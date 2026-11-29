@@ -234,31 +234,38 @@ what that process observed; it cannot prove that every browser event arrived.
 An offline page or terminated process can lose diagnostics. A failed disk flush
 must report failure even when the same records reached Railway standard output.
 
-Each file retains its current 10 MiB segment and one rotation. Browser and file
-queues are capped at 256 KiB; the browser also checks socket backpressure.
-Client ingress limits each socket to 120 messages and 256 KiB per minute.
-The socket is terminated once it passes that quota, or on the first malformed
-or invalid frame. Later frames on it are ignored, and a malformed frame warns
-once. A page keeps one log socket and waits five seconds before opening
-another, including after that close. An idle log socket does not reconnect.
-Upgrades past a per-window budget are refused before the handshake, so the
-browser does not treat them as open and drop its queue. Each lane has its own
-budget -- 300 log upgrades per sliding 60-second window and 600 gameplay
-upgrades per busy window -- and behind Railway public HTTP ingress **the fleet
-shares each one**, because the socket address the server sees is the edge proxy
-rather than the pilot. Both are
+Each file retains its current 10 MiB segment and one `.1` rotation (20 MiB total
+on disk). Browser and file queues are capped at 256 KiB; the browser also checks
+socket backpressure. Client ingress enforces both a per-socket quota (120
+messages and 256 KiB per 60-second window) and a **process-wide aggregate
+sliding 60-second budget** (600 messages and 1 MiB across all `/logs` sockets
+and reconnects). Frame byte counts cover raw wire bytes before `JSON.parse` as
+well as enriched `client.log` output bytes, so opening fresh sockets or
+reconnecting cannot reset the aggregate sink budget. At 1 MiB per sliding minute
+into two 10 MiB segments, even sustained maximum-rate client-log saturation
+takes at least 10 minutes to fill one segment and retains 10–20 minutes of
+`client.log` evidence while carrying full-fleet bursts (6 messages and ~10.2 KiB
+per pilot per minute across `MAX_PLAYERS` = 100). The socket is terminated once
+it passes either quota, or on the first malformed or invalid frame. Later frames
+on it are ignored; a malformed frame warns once per socket, and aggregate budget
+exhaustion logs one bounded `LOGGING` warning per 60-second window. A page keeps
+one log socket and waits five seconds before opening another, including after
+that close. An idle log socket does not reconnect. Upgrades past a per-window
+budget are refused before the handshake, so the browser does not treat them as
+open and drop its queue. Each lane has its own budget -- 300 log upgrades per
+sliding 60-second window and 600 gameplay upgrades per busy window -- and behind
+Railway public HTTP ingress **the fleet shares each one**, because the socket
+address the server sees is the edge proxy rather than the pilot. Both are
 therefore sized for a full fleet: `MAX_PLAYERS` times one pilot's demand in
 that lane -- for gameplay the upgrade plus every rung of the retry ladder, for
 logs the record a deploy makes every pilot forward plus two retries. The log
-lane is deliberately held below the twelve attempts a window the five-second
-socket floor above permits a pilot, so a page whose sockets keep closing can
-still be refused: each admitted socket brings a fresh 256 KiB quota and this
-file retains 20 MiB, so a fleet-wide twelve would license 300 MiB a window into
-it. Size the rotation before raising that lane. An earlier gameplay budget of
-50 sat below the 100 the server accepts, so a deploy that re-upgraded the whole
-fleet had its 51st reconnect refused and a full server could not come back; the
-log budget of 6 was for the entire server, when a deploy makes every pilot
-forward a record.
+upgrade lane stays deliberately below the twelve attempts a window the
+five-second socket floor above permits a pilot, complementing the aggregate
+ingress budget above so reconnect churn cannot crowd the handshake path either.
+An earlier gameplay budget of 50 sat below the 100 the server accepts, so a
+deploy that re-upgraded the whole fleet had its 51st reconnect refused and a
+full server could not come back; the log budget of 6 was for the entire server,
+when a deploy makes every pilot forward a record.
 
 The `/logs` lane uses one **process-wide sliding 60-second window** (300
 upgrades across all peer addresses) plus a **global concurrent log-socket cap**
@@ -281,12 +288,14 @@ after its fifth retry, 15.5 seconds in, and shows the permanent-disconnect
 banner, so a pilot refused through every rung needs a reload even though the
 bucket clears inside the minute. What neither lane provides is per-client
 fairness behind a single edge proxy: one abusive caller can spend the shared
-budget. The per-socket ingress quotas remain per socket rather than aggregate
-across sockets, `MAX_PLAYERS` is enforced on the join message rather than on
-the `/ws` upgrade, and an unjoined gameplay socket deadline and aggregate log
-ingress byte/message budget belong in their own changes. Inspect
-`logging.clientIngress` for accepted, invalid, rate-limited, dropped, queued and
-failed-write counts, and `logging.serverWriter` for server-file outcomes.
+budget. `MAX_PLAYERS` is enforced on the join message rather than on the `/ws`
+upgrade, and an unjoined gameplay socket deadline belongs in its own change.
+Inspect `logging.clientIngress` for accepted, invalid, rate-limited (including
+`aggregateRateLimited`), dropped, queued and failed-write counts,
+`logging.connectionAdmission` for rejected `/logs` and `/ws` handshakes
+(`logUpgradesRateLimited`, `logUpgradesConcurrencyLimited`,
+`gameplayUpgradesRateLimited`), and `logging.serverWriter` for server-file
+outcomes.
 `logging.gameplayIngress` reports the per-connection `/ws` message budget
 (90 messages/s sustained, 480 burst, 96 KiB/s and 256 KiB burst): `rejected`
 messages refused because a connection outran its token bucket and `disconnected`

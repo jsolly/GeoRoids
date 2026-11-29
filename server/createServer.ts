@@ -29,7 +29,7 @@ import {
   serverPerformanceMetricsEnabled,
 } from './performanceMetrics';
 import { SERVER_RELEASE_ID } from './release';
-import { ClientLogger } from './services/ClientLogger';
+import { ClientLogger, type createClientLogger } from './services/ClientLogger';
 import { createStaticClient } from './staticClient';
 import { renderStatusPage } from './statusPage';
 import {
@@ -55,6 +55,8 @@ type CreateServerOptions = {
   debugReports?: DebugReportConfiguration | false;
   /** Explicit admission policy for owned tests; production uses environment defaults. */
   connectionAdmission?: ReturnType<typeof createConnectionAdmission>;
+  /** Explicit client log ingress service for owned tests; production uses the shared ClientLogger. */
+  clientLogger?: ReturnType<typeof createClientLogger>;
 };
 
 function serveServerBanner(req: IncomingMessage, res: ServerResponse): void {
@@ -119,9 +121,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
   });
   const logClients = new Set<WebSocket>();
   const reservedLogSockets = new Set<IncomingMessage>();
+  const clientLogger = options.clientLogger ?? ClientLogger;
   const loggingDiagnostics = () => ({
     activeLogClients: logClients.size,
-    clientIngress: ClientLogger.getDiagnostics(),
+    clientIngress: clientLogger.getDiagnostics(),
+    connectionAdmission: admission.diagnostics(),
     gameplayIngress: messageBudget.diagnostics(),
     serverWriter: getServerLogDiagnostics(),
   });
@@ -257,6 +261,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
             currentPlayers: gameEngine.getPlayerCount(),
             maxPlayers: MAX_PLAYERS,
             activeLogClients: logClients.size,
+            maxConcurrentLogSockets: admission.maxConcurrentLogSockets,
           },
           logging: loggingDiagnostics(),
           endpoints: {
@@ -418,29 +423,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         if (logQuotaClosed.has(ws)) {
           return;
         }
-        try {
-          const message: unknown = JSON.parse(String(data));
-          if (
-            typeof message !== 'object' ||
-            message === null ||
-            Array.isArray(message) ||
-            !('type' in message) ||
-            message.type !== 'clientLog'
-          ) {
-            ClientLogger.recordInvalidMessage();
-            endLogSocket(false);
-            return;
-          }
-          const result = ClientLogger.logClientMessage(
-            'data' in message ? message.data : undefined,
-            ws
-          );
-          if (result === 'invalid' || result === 'rate-limited') {
-            endLogSocket(false);
-          }
-        } catch {
-          ClientLogger.recordInvalidMessage();
+        const result = clientLogger.logClientFrame(data, ws);
+        if (result === 'malformed') {
           endLogSocket(true);
+        } else if (result === 'invalid' || result === 'rate-limited') {
+          endLogSocket(false);
         }
       });
       ws.on('close', releaseLogSocket);
@@ -605,7 +592,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           errors.push(new Error('Debug report worker shutdown failed', { cause }));
         }
       }
-      if (!(await ClientLogger.flushPending())) {
+      if (!(await clientLogger.flushPending())) {
         errors.push(new Error('Timed out flushing forwarded client logs'));
       }
       if (errors.length === 1) {

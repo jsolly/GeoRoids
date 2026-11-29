@@ -1,7 +1,9 @@
 /* @vitest-environment node */
 import { once } from 'node:events';
+import { createConnection, type Socket } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
+import { createConnectionAdmission } from '../../../server/communication/connectionAdmission';
 import { createServerInstance } from '../../../server/createServer';
 import { ClientLogger } from '../../../server/services/ClientLogger';
 import { logger } from '../../../setup/serverLogger';
@@ -180,5 +182,189 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
     expect(warn).toHaveBeenCalledTimes(1);
   } finally {
     warn.mockRestore();
+  }
+});
+
+async function expectUpgradeRejected(path: string): Promise<{ statusCode: number; body: string }> {
+  if (!server) {
+    throw new Error('Test server is not running');
+  }
+  const socket = new WebSocket(`ws://127.0.0.1:${await server.listening}${path}`);
+  return await new Promise<{ statusCode: number; body: string }>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.terminate();
+      reject(new Error(`Timed out waiting for rejected upgrade on ${path}`));
+    }, 2000);
+    socket.once('unexpected-response', (_req, res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.once('end', () => {
+        clearTimeout(timer);
+        resolve({
+          statusCode: res.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+      });
+    });
+    socket.once('open', () => {
+      clearTimeout(timer);
+      socket.terminate();
+      reject(new Error(`Expected upgrade rejection on ${path}, but socket opened`));
+    });
+    socket.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
+test('/logs enforces concurrent socket and sliding-window limits while keeping /ws open', async () => {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  try {
+    server = createServerInstance({
+      port: 0,
+      nodeEnv: 'test',
+      connectionAdmission: createConnectionAdmission(false, {
+        logConnectionsPerWindow: 3,
+        maxConcurrentLogSockets: 2,
+      }),
+    });
+
+    const connectLogPeer = async (): Promise<{ socket: WebSocket; peer: WebSocket }> => {
+      if (!server) {
+        throw new Error('Test server is not running');
+      }
+      const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
+      const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
+      if (!(peer instanceof WebSocket)) {
+        throw new Error('Missing owned log peer');
+      }
+      return { socket, peer };
+    };
+
+    const first = await connectLogPeer();
+    const second = await connectLogPeer();
+
+    // Third concurrent /logs upgrade hits the concurrency cap with 429 without blocking /ws.
+    expect(await expectUpgradeRejected('/logs')).toEqual({
+      statusCode: 429,
+      body: 'Log connection concurrency limit exceeded',
+    });
+    const gameplay = await connect('/ws');
+    expect(gameplay.readyState).toBe(WebSocket.OPEN);
+
+    // Server-initiated termination on a malformed frame releases the concurrency slot.
+    negativeSockets.add(first.socket);
+    const firstClientClosed = once(first.socket, 'close', { signal: AbortSignal.timeout(2000) });
+    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    first.socket.send('{broken');
+    await Promise.all([firstClientClosed, firstPeerClosed]);
+
+    const third = await connectLogPeer();
+    expect(third.socket.readyState).toBe(WebSocket.OPEN);
+
+    // Closing another frees concurrency, but the 4th upgrade in the window hits the rate limit.
+    const secondClient = clients.get(second.socket);
+    if (!secondClient) {
+      throw new Error('Missing WireClient for second log socket');
+    }
+    const secondPeerClosed = once(second.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    await Promise.all([secondClient.close(), secondPeerClosed]);
+    clients.delete(second.socket);
+
+    expect(await expectUpgradeRejected('/logs')).toEqual({
+      statusCode: 429,
+      body: 'Log connection rate limit exceeded',
+    });
+    // Gameplay remains unaffected by the exhausted /logs upgrade window.
+    const secondGameplay = await connect('/ws');
+    expect(secondGameplay.readyState).toBe(WebSocket.OPEN);
+
+    const warnMessages = warn.mock.calls.map(([firstArg]) => String(firstArg));
+    expect(warnMessages).toEqual([
+      expect.stringContaining('Concurrent log socket limit reached'),
+      'Rejected malformed client log message',
+      expect.stringContaining('Rate limited log connection'),
+    ]);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test('a half-open /logs socket that triggers a WebSocket protocol error holds its concurrency slot until close', async () => {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  let rawClient: Socket | undefined;
+  try {
+    server = createServerInstance({
+      port: 0,
+      nodeEnv: 'test',
+      connectionAdmission: createConnectionAdmission(false, {
+        logConnectionsPerWindow: 10,
+        maxConcurrentLogSockets: 1,
+      }),
+    });
+    const port = await server.listening;
+    const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
+
+    // Open a raw half-open TCP socket and complete a valid /logs WebSocket handshake.
+    const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen: true });
+    rawClient = socket;
+    await once(socket, 'connect', { signal: AbortSignal.timeout(2000) });
+    const upgraded = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for 101 upgrade')), 2000);
+      let head = '';
+      const onData = (chunk: Buffer) => {
+        head += chunk.toString('latin1');
+        if (head.includes('\r\n\r\n')) {
+          socket.off('data', onData);
+          clearTimeout(timer);
+          if (head.startsWith('HTTP/1.1 101 ')) {
+            resolve();
+          } else {
+            reject(new Error(`Unexpected handshake response: ${head.split('\r\n', 1)[0]}`));
+          }
+        }
+      };
+      socket.on('data', onData);
+    });
+    const handshakeKey = Buffer.alloc(16, 0x41).toString('base64');
+    socket.write(
+      'GET /logs HTTP/1.1\r\n' +
+        `Host: 127.0.0.1:${port}\r\n` +
+        'Upgrade: websocket\r\n' +
+        'Connection: Upgrade\r\n' +
+        `Sec-WebSocket-Key: ${handshakeKey}\r\n` +
+        'Sec-WebSocket-Version: 13\r\n\r\n'
+    );
+    const [, [peer]] = await Promise.all([upgraded, connected]);
+    if (!(peer instanceof WebSocket)) {
+      throw new Error('Missing owned log peer');
+    }
+
+    // Send an unmasked client frame (RFC 6455 protocol error) while withholding TCP FIN.
+    const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(2000) });
+    socket.write(Buffer.from([0x81, 0x00]));
+    await peerErrored;
+
+    // The concurrency slot must remain held while the half-open peer stays alive.
+    expect(await expectUpgradeRejected('/logs')).toEqual({
+      statusCode: 429,
+      body: 'Log connection concurrency limit exceeded',
+    });
+
+    // Once the peer actually closes, the slot is released and a fresh /logs socket opens.
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+    socket.destroy();
+    rawClient = undefined;
+    await peerClosed;
+
+    const replacement = await connect('/logs');
+    expect(replacement.readyState).toBe(WebSocket.OPEN);
+    expect(errorSpy).toHaveBeenCalled();
+  } finally {
+    rawClient?.destroy();
+    warn.mockRestore();
+    errorSpy.mockRestore();
   }
 });

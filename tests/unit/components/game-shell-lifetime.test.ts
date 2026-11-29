@@ -3,6 +3,11 @@ import type { StoredDebugReport } from '../../../src/diagnostics/debugReportStor
 import type { GameRuntime, GameRuntimeHosts } from '../../../src/runtime/gameRuntime';
 import type { TownStoreView } from '../../../src/runtime/townStore';
 import type { GamePresentation, InventoryView } from '../../../src/runtime/uiTypes';
+import {
+  FakeLogSocket,
+  installFakeLogSocket,
+  readForwardedLogRecords,
+} from '../../support/fakeLogSocket';
 
 const boundary = vi.hoisted(() => ({
   create: vi.fn(),
@@ -17,6 +22,8 @@ vi.mock('../../../src/runtime/gameRuntime', async () => {
   await boundary.imported();
   return { createGameRuntime: boundary.create };
 });
+
+let restoreWebSocket: (() => void) | undefined;
 
 function deferred() {
   let release = () => {};
@@ -97,6 +104,7 @@ function element<T extends Element>(selector: string, type: { new (...args: neve
   return found;
 }
 beforeEach(async () => {
+  restoreWebSocket = installFakeLogSocket();
   window.history.replaceState(null, '', '/');
   boundary.readReport.mockReset().mockResolvedValue(null);
   boundary.writeReport.mockReset().mockRejectedValue(new Error('test browser storage failure'));
@@ -166,6 +174,8 @@ afterEach(async () => {
   shell = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
+  restoreWebSocket?.();
+  restoreWebSocket = undefined;
 });
 
 test('loading gestures are discarded and ready gestures call the runtime synchronously', async () => {
@@ -845,4 +855,91 @@ test('finishing a receipt reset after shell disposal does not reopen the report'
   await settle();
   expect(overlays.getOpenGameOverlay()).toBeNull();
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('a startup initialization failure forwards a redacted record over /logs before runtime attachment and recovers on retry', async () => {
+  boundary.create.mockImplementationOnce(() => {
+    throw new Error(
+      'Failed to load runtime chunk: https://www.georoids.com/_astro/gameRuntime.stale.js?resumeToken=secret-value#frag'
+    );
+  });
+  await start();
+  await vi.dynamicImportSettled();
+  await settle();
+
+  expect(document.body.textContent).toContain('Failed to load runtime chunk');
+  expect(document.body.textContent).not.toContain('secret-value');
+  expect(FakeLogSocket.instances).toHaveLength(1);
+  const logSocket = FakeLogSocket.instances[0];
+  if (!logSocket) {
+    throw new Error('Expected GameShell startup log socket');
+  }
+  logSocket.open();
+  const records = readForwardedLogRecords(logSocket);
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({
+    category: 'RUNTIME',
+    level: 'error',
+    message: 'Game runtime failed to initialize',
+    context: {
+      attempt: 1,
+      error: {
+        message:
+          'Failed to load runtime chunk: https://www.georoids.com/_astro/gameRuntime.stale.js',
+      },
+    },
+  });
+  expect(JSON.stringify(records[0])).not.toContain('secret-value');
+
+  const retry = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Retry'
+  );
+  if (!retry) {
+    throw new Error('Missing Retry button');
+  }
+  retry.click();
+  await vi.dynamicImportSettled();
+  await settle();
+  expect(boundary.create).toHaveBeenCalledTimes(2);
+  expect(element('#start-game', HTMLButtonElement).disabled).toBe(false);
+  expect(FakeLogSocket.instances).toHaveLength(1);
+
+  if (!shell) {
+    throw new Error('Missing shell');
+  }
+  await svelte.unmount(shell);
+  shell = undefined;
+  expect(logSocket.closed).toBe(true);
+});
+
+test('a broken remote log transport still exposes the Retry button and recovers on retry', async () => {
+  FakeLogSocket.throwOnConstruct = true;
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  boundary.create.mockImplementationOnce(() => {
+    throw new Error('WebGL setup failed');
+  });
+
+  await start();
+  await vi.dynamicImportSettled();
+  await settle();
+
+  expect(FakeLogSocket.attempts).toBe(1);
+  expect(consoleError).toHaveBeenCalledWith(
+    expect.stringContaining('Failed to create log transport'),
+    expect.objectContaining({ error: 'log WebSocket failed' })
+  );
+  expect(document.body.textContent).toContain('WebGL setup failed');
+  const retry = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Retry'
+  );
+  if (!retry) {
+    throw new Error('Missing Retry button');
+  }
+  retry.click();
+  await vi.dynamicImportSettled();
+  await settle();
+
+  expect(boundary.create).toHaveBeenCalledTimes(2);
+  expect(element('#start-game', HTMLButtonElement).disabled).toBe(false);
+  consoleError.mockRestore();
 });

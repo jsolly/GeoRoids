@@ -29,9 +29,9 @@ class Logger {
   private static instance: Logger;
   private currentLevel: LogLevel;
   private readonly recentDiagnostics: string[] = [];
-  private runtimeActive = false;
+  private readonly forwardingLeases = new Map<symbol, LogForwarderModule | undefined>();
   private runtimeGeneration = 0;
-  private forwarder: LogForwarderModule | undefined;
+  private activeForwarder: LogForwarderModule | undefined;
   private static forwarderLoad: Promise<LogForwarderModule> | null = null;
 
   private constructor() {
@@ -125,67 +125,121 @@ class Logger {
     return Logger.forwarderLoad;
   }
 
-  attachRuntime(): void {
-    this.runtimeActive = true;
+  attachForwarding(forwarder?: LogForwarderModule): () => void {
+    if (this.forwardingLeases.size === 0) {
+      Logger.forwardingFailureReported = false;
+    }
+    const lease = Symbol('log-forwarding');
+    this.forwardingLeases.set(lease, forwarder);
+    let released = false;
+    return () => {
+      if (released) {
+        return;
+      }
+      released = true;
+      this.releaseForwardingLease(lease);
+    };
   }
 
-  detachRuntime(): void {
-    this.runtimeActive = false;
+  private releaseForwardingLease(lease: symbol): void {
+    if (!this.forwardingLeases.delete(lease) || this.forwardingLeases.size > 0) {
+      return;
+    }
     this.runtimeGeneration++;
-    this.forwarder?.stopClientLogForwarder();
+    const forwarder = this.activeForwarder;
+    this.activeForwarder = undefined;
+    Logger.forwardingFailureReported = false;
+    if (forwarder) {
+      try {
+        forwarder.stopClientLogForwarder?.();
+      } catch (error) {
+        this.reportForwardingFailure(error);
+      }
+    }
+  }
+
+  private resolveProvidedForwarder(): LogForwarderModule | undefined {
+    for (const provided of this.forwardingLeases.values()) {
+      if (provided !== undefined) {
+        return provided;
+      }
+    }
+    return undefined;
+  }
+
+  private deliverToForwarder(forwarder: LogForwarderModule, line: string): void {
+    try {
+      this.activeForwarder = forwarder;
+      forwarder.startClientLogForwarder();
+      forwarder.forwardLogToServer(line);
+      Logger.forwardingFailureReported = false;
+    } catch (error) {
+      this.reportForwardingFailure(error);
+    }
+  }
+
+  private reportForwardingFailure(error: unknown): void {
+    if (Logger.forwardingFailureReported) {
+      return;
+    }
+    Logger.forwardingFailureReported = true;
+    try {
+      console.error(
+        `[LOG_FORWARD] Client log forwarding unavailable: ${describeForwardingFailure(error)}`
+      );
+    } catch {
+      // Console implementations are outside the logger contract.
+    }
   }
 
   private forwardToServer(line: string): void {
-    if (!this.runtimeActive) {
+    if (this.forwardingLeases.size === 0) {
+      return;
+    }
+    const provided = this.activeForwarder ?? this.resolveProvidedForwarder();
+    if (provided !== undefined) {
+      this.deliverToForwarder(provided, line);
       return;
     }
     const generation = this.runtimeGeneration;
     this.loadForwarder()
       .then((forwarder) => {
-        if (!this.runtimeActive || generation !== this.runtimeGeneration) {
+        if (this.forwardingLeases.size === 0 || generation !== this.runtimeGeneration) {
           return;
         }
-        this.forwarder = forwarder;
-        const { forwardLogToServer, startClientLogForwarder } = forwarder;
-        startClientLogForwarder();
-        forwardLogToServer(line);
-        Logger.forwardingFailureReported = false;
+        this.deliverToForwarder(forwarder, line);
       })
       .catch((error: unknown) => {
-        if (
-          !this.runtimeActive ||
-          generation !== this.runtimeGeneration ||
-          Logger.forwardingFailureReported
-        ) {
+        if (this.forwardingLeases.size === 0 || generation !== this.runtimeGeneration) {
           return;
         }
-        Logger.forwardingFailureReported = true;
-        try {
-          console.error(
-            `[LOG_FORWARD] Client log forwarding unavailable: ${describeForwardingFailure(error)}`
-          );
-        } catch {
-          // Console implementations are outside the logger contract.
-        }
+        this.reportForwardingFailure(error);
       });
   }
 
   private writeToConsole(level: LogLevel, line: string): void {
-    switch (level) {
-      case LogLevel.ERROR:
-        console.error(line);
-        break;
-      case LogLevel.WARN:
-        console.warn(line);
-        break;
-      case LogLevel.INFO:
-        console.info(line);
-        break;
-      case LogLevel.DEBUG:
-        console.debug(line);
-        break;
-      default:
-        throw new Error(`Unexpected log level: ${level}`);
+    try {
+      switch (level) {
+        case LogLevel.ERROR:
+          console.error(line);
+          break;
+        case LogLevel.WARN:
+          console.warn(line);
+          break;
+        case LogLevel.INFO:
+          console.info(line);
+          break;
+        case LogLevel.DEBUG:
+          console.debug(line);
+          break;
+        default:
+          throw new Error(`Unexpected log level: ${level}`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Unexpected log level:')) {
+        throw error;
+      }
+      // Console implementations are outside the logger contract.
     }
   }
 }

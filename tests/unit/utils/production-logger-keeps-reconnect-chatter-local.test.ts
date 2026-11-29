@@ -29,7 +29,7 @@ vi.mock('../../../src/constants', async (importOriginal) => {
 
 import { logger } from '../../../src/utils/Logger';
 
-logger.attachRuntime();
+logger.attachForwarding();
 afterEach(() => vi.unstubAllEnvs());
 
 test('the production logger keeps reconnect chatter off the log socket', async () => {

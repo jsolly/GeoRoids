@@ -7,7 +7,7 @@
     "config/quality/prettier.json": "sha256:d3fba49b5ca2805dbf4273dfc63273b3c1fdae87f98a8dbea3cd94fd3bdda0b6",
     "config/typescript/frontend.json": "sha256:f9e833a50ba954e61d8e8c326857d5c0c67498c4de31b9ec0608b1a0f4f29cd2",
     "config/typescript/tsconfig.json": "sha256:bcfd4a8c97fd1c4c0a49e85badf4f98457895b76698b50b0cdc688ce2403f01d",
-    "docs/diagnostics.md": "sha256:9ff12506dc52afb450c284f25cdaa867b96d9778e1b6b6376e6de68027399ae9",
+    "docs/diagnostics.md": "sha256:ec142e8b49389aecd508e7caeb6a8c32f32c8352e9f88371c13057fa4c082f56",
     "docs/protocol/snapshot-v3.md": "sha256:f0acbde122e7979e7ab1b88c3436bd8f043de71326d0d42fa9a9747b2f822fc2",
     "docs/sounds.md": "sha256:e1ba73957bfee66bf16a062a9ad58690884bfa51eaa40ce57dd8f618e7ba8bd2",
     "index.css": "sha256:6f758f11ca56b4b312836cc3d3330633e8d904de918be510d7498cba00abbb4c",
@@ -208,7 +208,7 @@
     "shared/snapshotMotion.ts": "sha256:e2e9e93f355b39b82d9fbd435bff15bc55a112e2c4833809be9ea9fd26a3881f",
     "shared/snapshotPrecision.ts": "sha256:592dcfd00520da748c0ef07acdfc537005223733e474d9dcf9282a46c6d7ee5d",
     "shared/snapshotProtocol.ts": "sha256:893cc071b98c71e648248f0b1bda55a1486214039aaf13ff61bee629b169efe1",
-    "shared/stateDiagnostics.ts": "sha256:24c4451ca1f573f817cf4f918c08517ecb1604154f3cdb8ecb0e014181b76cef",
+    "shared/stateDiagnostics.ts": "sha256:fa216e9f0ac4adcb00ece31978dd2c4cedb31b0d2cc5512af04247645083d2e3",
     "shared/surveyProbe.ts": "sha256:6ed9b4422c2eec0204a3b94d7eb0c9dcdf8c9b96c9eec39e76bce5ee50ecbaa8",
     "shared/surveyScan.ts": "sha256:e3c4391196edeee670c954418697c5be09b44c43104e0ca7598959ec9d325c19",
     "shared/terrainConfig.ts": "sha256:716c4521339f2ae42b21d77bd94c8abc72f85855cded69ab5e41403301b60934",
@@ -420,12 +420,12 @@
     "src/rendering/vectorJuice.ts": "sha256:63f437010a3d3a2cca149b3dfd460e6c7694235a2b6f6fbcdd43d3fe5e040f9b",
     "src/runtime/crewRescue.ts": "sha256:bd08843c84cc6ec46514e296f33295e0af7701d05cb2941926b4e5cf5b1d33e8",
     "src/runtime/debugPresentation.ts": "sha256:1d5f2463a94706ea4df28048de616eeefc0e35b7e9df1c36cd7504d952450a7d",
-    "src/runtime/gameRuntime.ts": "sha256:c7b953bf1216175ba92b3002b5c5bf9dd272aa41596d3a8de19badffb64a7a96",
+    "src/runtime/gameRuntime.ts": "sha256:5762eaa56a54c9e36ffa81dbfefe6b5b168ed55bf9461fa2b5cce7d161aa5957",
     "src/runtime/inventory.ts": "sha256:4f904519e088022b139b5f1185566b0100d7d6d2f2c155453ee4103ed3706634",
     "src/runtime/inventoryOverlay.ts": "sha256:6b6ad682e4daf00be55f0ceebfd9300de5d15e49ce1226d84524412422e7a4a3",
     "src/runtime/overlayState.ts": "sha256:30b41c06b5811337a6fb4f7b493c31f9886eca9ab3fd14823e65917153f135da",
     "src/runtime/presentation.ts": "sha256:3b009b5d5428a131b74ed3ef8649b115d3e308a0d822e02ab901872dc269b7eb",
-    "src/runtime/runtimeMount.ts": "sha256:55beb11d520a87354cc1116214abfd8eb8d06eba7cee91057b12036866226139",
+    "src/runtime/runtimeMount.ts": "sha256:b3a9487f4cc452e1c00cb1a99e270fa2d39341d070f288d7d8399ebe25669926",
     "src/runtime/shipSelection.ts": "sha256:0607fe92e1635e9f5419ab8be6dceb688397033a8ac12ad3f1b8e6330db44ef7",
     "src/runtime/townStore.ts": "sha256:e397ae292108d93a2f25ef7fe34a76e4ed706fe761c3896413071365cbc28dbe",
     "src/runtime/uiTypes.ts": "sha256:3881aa8111c22bce128ac943f28f947375a6617dde0b013e7c45e3938058050d",
@@ -445,14 +445,14 @@
     "src/ui/universeMap.ts": "sha256:626267ca2cfcf41962b523b622f0066348f00cd772deea11e1917226b6155666",
     "src/ui/universeMapLabels.ts": "sha256:d7eeef12743c6ce0d73c4c894cf4bb5386839f6c52167ce9793b78514e7be6a2",
     "src/ui/viewportChrome.ts": "sha256:582159cb92905d7ea0b7e2d83da2d8dbfa0a17735272321adf11e43bd9f79284",
-    "src/utils/Logger.ts": "sha256:93400bbebdf63e6706d74b2dfb563211ae1a08aef2d2713151592978225a6e81",
+    "src/utils/Logger.ts": "sha256:e964a3932c6484de676ddb23f4e31cfd4f5138af91b49726340363c10831afa9",
     "src/utils/buildInfo.ts": "sha256:a01cac4ed24d1b34aac395c2dceb2b502c9832b49e81e40c926b61d10fbbc760",
     "src/utils/clientLogContext.ts": "sha256:af42b479255409d5a37c1e4d01da4c9b45dca86e94aa187b8f7dc63127d70c9c",
     "src/utils/colorUtils.ts": "sha256:b71943b98a819ae1bc881ec8642b850fc0971aee34c3339cf30666bbb280d6bb",
     "src/utils/formatPoints.ts": "sha256:a752bfdf9ef65eb936b725b993753591057de7170442e509ef8bac0f4204665c",
-    "src/utils/globalErrorLogging.ts": "sha256:45ccaf0f8022deca01a8c0ee162251f39890dfcf1faab31b4b901ffae34b2e6f",
+    "src/utils/globalErrorLogging.ts": "sha256:1d982e57820373725d6387c98ecc4c541c44be7c21a7351a402059e66a8075b0",
     "src/utils/logForwardPolicy.ts": "sha256:a43283cb6f407c1c73022a83bfed26b7fb7a1102bf8912488592b58145f51b6a",
-    "src/utils/logForwarder.ts": "sha256:4786a5f03e93f4ec12cbaf12621a804ccc892f6cad52770c46648be33c753dc3",
+    "src/utils/logForwarder.ts": "sha256:f01a26e506091215df74cb4c1798e5b3b0912119f1d8e16d06d2ac974a98523d",
     "src/utils/logLevel.ts": "sha256:7fee2d1f18de529d2297e37d9c1609043bdcce18bd5e91d311e9553f70f017ef",
     "src/utils/logsWebSocketUrl.ts": "sha256:e42295acd48125bedc1ab867dd1616de888d82816e00f8c888cf68da449f65a2",
     "src/utils/mathUtils.ts": "sha256:e020acef679a1c4e56d06a2b655fd6567a6876906224d9510f37a56559cf72d9",
@@ -10299,6 +10299,43 @@
       "owners": {
         "server/communication/connectionAdmission.ts": "hud-network",
         "server/createServer.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Reviewed hud-network for shell-level startup failure reporting: player-facing controls, Retry UI, diagnostics workflows, generated reference values, and Wiki demonstrations are unchanged. Game-shell startup failures (rejected runtime-chunk imports, initialization exceptions, and early unhandled page errors/rejections) now forward bounded, redacted remote diagnostic records through a shell-owned lease across retries until unmount while /wiki/ remains off /logs.",
+      "sources": [
+        "docs/diagnostics.md",
+        "shared/stateDiagnostics.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/runtime/runtimeMount.ts",
+        "src/utils/Logger.ts",
+        "src/utils/globalErrorLogging.ts",
+        "src/utils/logForwarder.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "shared/stateDiagnostics.ts": "hud-network",
+        "src/runtime/runtimeMount.ts": "hud-network",
+        "src/utils/globalErrorLogging.ts": "hud-network",
+        "src/utils/logForwarder.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Re-reviewed hud-network after Round 1 review fixes (CR-1..CR-5): removed legacy Logger.attachRuntime/detachRuntime shim in favor of single lease-based attachForwarding(), made global error listener installation atomic on partial addEventListener failure, reset forwardingFailureReported on 0->1 lease start, and guarded AggregateError element extraction and runtimeMount cause building. Player-facing rules, controls, and Wiki pages/demonstrations remain unchanged.",
+      "sources": [
+        "shared/stateDiagnostics.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/runtime/runtimeMount.ts",
+        "src/utils/Logger.ts",
+        "src/utils/globalErrorLogging.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "shared/stateDiagnostics.ts": "hud-network",
+        "src/runtime/runtimeMount.ts": "hud-network",
+        "src/utils/globalErrorLogging.ts": "hud-network"
       }
     }
   ]

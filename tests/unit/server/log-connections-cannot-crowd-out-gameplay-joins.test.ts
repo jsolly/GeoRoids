@@ -181,6 +181,11 @@ test('log admission is globally bounded across distinct peer addresses and concu
     count: 1,
     limit: LOG_CONNECTIONS_PER_WINDOW,
   });
+  expect(admission.diagnostics()).toEqual({
+    logUpgradesRateLimited: 1,
+    logUpgradesConcurrencyLimited: 2,
+    gameplayUpgradesRateLimited: 0,
+  });
 });
 
 test('gameplay joins and log sockets do not spend one shared connection budget', () => {
@@ -195,6 +200,11 @@ test('gameplay joins and log sockets do not spend one shared connection budget',
   });
   expect(admission.admit('203.0.113.9', '/logs', now + 1).accepted).toBe(true);
   expect(admission.admit('203.0.113.10', '/logs', now).accepted).toBe(true);
+  expect(admission.diagnostics()).toEqual({
+    logUpgradesRateLimited: 0,
+    logUpgradesConcurrencyLimited: 0,
+    gameplayUpgradesRateLimited: 1,
+  });
 });
 
 test('disabled admission accepts a log storm and concurrency excess without touching the gameplay lane', () => {

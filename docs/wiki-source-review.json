@@ -7,7 +7,7 @@
     "config/quality/prettier.json": "sha256:d3fba49b5ca2805dbf4273dfc63273b3c1fdae87f98a8dbea3cd94fd3bdda0b6",
     "config/typescript/frontend.json": "sha256:f9e833a50ba954e61d8e8c326857d5c0c67498c4de31b9ec0608b1a0f4f29cd2",
     "config/typescript/tsconfig.json": "sha256:bcfd4a8c97fd1c4c0a49e85badf4f98457895b76698b50b0cdc688ce2403f01d",
-    "docs/diagnostics.md": "sha256:ec142e8b49389aecd508e7caeb6a8c32f32c8352e9f88371c13057fa4c082f56",
+    "docs/diagnostics.md": "sha256:7efb67a4c9a0684f72255878a7db7d25d9847542c079d62b26770a58d9338edd",
     "docs/protocol/snapshot-v3.md": "sha256:f0acbde122e7979e7ab1b88c3436bd8f043de71326d0d42fa9a9747b2f822fc2",
     "docs/sounds.md": "sha256:e1ba73957bfee66bf16a062a9ad58690884bfa51eaa40ce57dd8f618e7ba8bd2",
     "index.css": "sha256:6f758f11ca56b4b312836cc3d3330633e8d904de918be510d7498cba00abbb4c",
@@ -87,7 +87,7 @@
     "server/communication/MessageHandler.ts": "sha256:3ddb005c83c3b8d147e16fea897e14e763defe4db0a48f2a75e15050108a121d",
     "server/communication/WebSocketCore.ts": "sha256:6e052eaea9fdab07c4b124336f68b378a69cf4399dd9e9e7780989db90b2cca8",
     "server/communication/clientCommandDecoder.ts": "sha256:9b449bab5cdab7ca39ea9cef64f55305b294fbb7bf285cf4fc4765201f9e6d43",
-    "server/communication/connectionAdmission.ts": "sha256:cad725e13ce0fbdd4a59e3fcfa306e000631bfcc1fd85b50343be13ad15fba71",
+    "server/communication/connectionAdmission.ts": "sha256:e7fc8699ad7f7fbd8a8d5e3ae16331d11b3629d595eac5d7a3bc778d30ee860c",
     "server/communication/inboundMessageLog.ts": "sha256:a9ce18d51630fbbcdaa5145c7ad0940cddb41c5353be47dd3fa540155e74090a",
     "server/communication/messageBudget.ts": "sha256:2fb41f10f624428212246737a3b67a554143c9b393ede8ed449be17a739e9a69",
     "server/configuration.ts": "sha256:8c31383fb0c11922ffec139e30fe0b09b2461b541113152da5052e7bb2c5d88f",
@@ -128,8 +128,8 @@
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
     "server/core/types.ts": "sha256:ff14ea1f8ef36129223a897d4db554d3c1f506328ac0cbba4a4e2b40dd782a52",
-    "server/createServer.ts": "sha256:5fa7db423d2c3d5e0c1e7f8046fc5321cea5c986f465b415a8367421519cb1ca",
-    "server/services/ClientLogger.ts": "sha256:227f529d940aec0967aa6e35646cd87a58bc2484ed68bf09f8a29f90c2f26e8b",
+    "server/createServer.ts": "sha256:b468228a24d52a2c0dd522c62886475a05ed363b8c5a2cab4103f720855cfbdd",
+    "server/services/ClientLogger.ts": "sha256:4054d28b29826ba6194f6e7073bacb492727398e3c3dbb04b577522de9e73b85",
     "server/services/GameStateBroadcaster.ts": "sha256:1875fdcc995e7843daebc64f6261d0a035ab76ac205486ae1d4bcff8d21e7856",
     "server/staticClient.ts": "sha256:e68a7c48e159fbae08ef8428bccb87f396ca967b9e3b04e6dac82188ec143dac",
     "server/world/AsteroidSpatialIndex.ts": "sha256:603bee78266ffa2b84352ba94a0fad84eee482b577a6f4ce39b3a89be8cda5a9",
@@ -10336,6 +10336,38 @@
         "shared/stateDiagnostics.ts": "hud-network",
         "src/runtime/runtimeMount.ts": "hud-network",
         "src/utils/globalErrorLogging.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Reviewed hud-network after adding a process-wide sliding 60-second aggregate client-log ingress budget (600 messages and 1 MiB across raw wire and written bytes), bounded rejection counters in /health and /status, and client.log retention envelope documentation; player-facing Wiki topics, controls, and demonstrations remain unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts",
+        "server/services/ClientLogger.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network",
+        "server/services/ClientLogger.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Round 1 review fixes: removed legacy logClientMessage/payloadBytes ingress path so logClientFrame is the sole entrypoint, exposed active admission.maxConcurrentLogSockets, renamed logging.logAdmission to logging.connectionAdmission, and added defect-disproving byte-eviction and admission-counter tests; player-facing Wiki topics and demonstrations remain unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts",
+        "server/services/ClientLogger.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network",
+        "server/services/ClientLogger.ts": "hud-network"
       }
     }
   ]

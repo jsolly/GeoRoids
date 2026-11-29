@@ -27,12 +27,10 @@ export const UPGRADES_PER_DROP_EPISODE = 1 + RECONNECT_LADDER_STEPS;
  * This is deliberately BELOW the ceiling the client's own floor permits. A page
  * waits five seconds between log-socket attempts, so a pilot whose sockets keep
  * closing -- each one passing its message quota -- can attempt twelve times in a
- * window and will be refused for the rest of it. The sink is the reason: every
- * admitted socket brings a fresh 256 KiB ingress quota and `client.log` retains
- * one 10 MiB segment plus one rotation, so sizing this lane at the client's
- * twelve would license 300 MiB a window into 20 MiB of retained evidence.
- * Sizing that rotation and accounting aggregate forwarded bytes across sockets
- * belong in their own change.
+ * window and will be refused for the rest of it. Keeping the upgrade lane tight
+ * complements the process-wide aggregate log ingress budget in `ClientLogger.ts`
+ * (600 messages and 1 MiB per sliding 60-second window) that protects the 20 MiB
+ * `client.log` retention envelope against reconnect churn and multi-socket spam.
  */
 const LOG_SOCKETS_PER_PILOT_ON_DEPLOY = 3;
 
@@ -104,6 +102,12 @@ interface ConnectionAdmissionLimits {
   readonly gameplayConnectionsPerWindow?: number;
 }
 
+interface ConnectionAdmissionDiagnostics {
+  logUpgradesRateLimited: number;
+  logUpgradesConcurrencyLimited: number;
+  gameplayUpgradesRateLimited: number;
+}
+
 interface GameplayBucket {
   count: number;
   lastAttempt: number;
@@ -148,6 +152,9 @@ export function createConnectionAdmission(
   let lastLogRateWarnAt: number | null = null;
   let lastLogConcurrencyWarnAt: number | null = null;
   let lastSeenNow: number | null = null;
+  let logUpgradesRateLimited = 0;
+  let logUpgradesConcurrencyLimited = 0;
+  let gameplayUpgradesRateLimited = 0;
 
   function reanchorIfClockRegressed(now: number): void {
     if (lastSeenNow !== null && now < lastSeenNow) {
@@ -195,6 +202,7 @@ export function createConnectionAdmission(
         reanchorIfClockRegressed(now);
         evictExpiredLogTimestamps(now);
         if (activeLogSockets >= maxConcurrentLogs) {
+          logUpgradesConcurrencyLimited += 1;
           const firstRejection =
             lastLogConcurrencyWarnAt === null || now - lastLogConcurrencyWarnAt >= windowMs;
           if (firstRejection) {
@@ -210,6 +218,7 @@ export function createConnectionAdmission(
           };
         }
         if (logSize >= logLimit) {
+          logUpgradesRateLimited += 1;
           const firstRejection = lastLogRateWarnAt === null || now - lastLogRateWarnAt >= windowMs;
           if (firstRejection) {
             lastLogRateWarnAt = now;
@@ -239,6 +248,7 @@ export function createConnectionAdmission(
         return { accepted: true, lane, firstRejection: false, count: 1, limit: gameplayLimit };
       }
       if (existing.count >= gameplayLimit) {
+        gameplayUpgradesRateLimited += 1;
         const firstRejection = !existing.rejected;
         existing.rejected = true;
         return {
@@ -275,5 +285,13 @@ export function createConnectionAdmission(
         }
       }
     },
+    diagnostics(): ConnectionAdmissionDiagnostics {
+      return {
+        logUpgradesRateLimited,
+        logUpgradesConcurrencyLimited,
+        gameplayUpgradesRateLimited,
+      };
+    },
+    maxConcurrentLogSockets: maxConcurrentLogs,
   };
 }

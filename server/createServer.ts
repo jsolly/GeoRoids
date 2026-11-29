@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { getServerLogDiagnostics, logger, writeServerDiagnostic } from '../setup/serverLogger';
@@ -52,6 +53,8 @@ type CreateServerOptions = {
   perMessageDeflate?: false | WebSocket.PerMessageDeflateOptions;
   /** Isolated report store for owned tests; false never touches real reporting storage. */
   debugReports?: DebugReportConfiguration | false;
+  /** Explicit admission policy for owned tests; production uses environment defaults. */
+  connectionAdmission?: ReturnType<typeof createConnectionAdmission>;
 };
 
 function serveServerBanner(req: IncomingMessage, res: ServerResponse): void {
@@ -115,6 +118,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     },
   });
   const logClients = new Set<WebSocket>();
+  const reservedLogSockets = new Set<IncomingMessage>();
   const loggingDiagnostics = () => ({
     activeLogClients: logClients.size,
     clientIngress: ClientLogger.getDiagnostics(),
@@ -284,7 +288,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     ...(process.env['NODE_ENV'] ? { processNodeEnv: process.env['NODE_ENV'] } : {}),
     ...(process.env['VITEST'] ? { vitest: process.env['VITEST'] } : {}),
   });
-  const admission = createConnectionAdmission(limitsDisabled);
+  const admission = options.connectionAdmission ?? createConnectionAdmission(limitsDisabled);
   const logQuotaClosed = new WeakSet<WebSocket>();
 
   const wss = new WebSocketServer({
@@ -310,13 +314,25 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         done(false, 426, 'Client update required; refresh GeoRoids');
         return;
       }
-      const clientIp = info.req.socket.remoteAddress || 'unknown';
-      const admissionDecision = admission.admit(clientIp, url.pathname, Date.now());
+      const rawSocket = info.req.socket;
+      if (url.pathname === '/logs' && rawSocket.destroyed) {
+        done(false, 400, 'Socket already closed');
+        return;
+      }
+      const clientIp = rawSocket.remoteAddress || 'unknown';
+      const admissionDecision = admission.admit(
+        clientIp,
+        url.pathname,
+        performance.now(),
+        reservedLogSockets.size
+      );
       if (!admissionDecision.accepted) {
         if (admissionDecision.firstRejection) {
           logger.warn(
             admissionDecision.lane === 'logs'
-              ? `🚫 Rate limited log connection from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
+              ? admissionDecision.reason === 'concurrency-limit'
+                ? `🚫 Concurrent log socket limit reached from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
+                : `🚫 Rate limited log connection from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
               : `🚫 Rate limited connection attempt from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
           );
         }
@@ -324,10 +340,19 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           false,
           429,
           admissionDecision.lane === 'logs'
-            ? 'Log connection rate limit exceeded'
+            ? admissionDecision.reason === 'concurrency-limit'
+              ? 'Log connection concurrency limit exceeded'
+              : 'Log connection rate limit exceeded'
             : 'Rate limit exceeded'
         );
         return;
+      }
+      if (url.pathname === '/logs') {
+        const req = info.req;
+        reservedLogSockets.add(req);
+        rawSocket.once('close', () => {
+          reservedLogSockets.delete(req);
+        });
       }
       done(true);
     },
@@ -346,7 +371,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     });
   }
   const cleanupInterval = setInterval(() => {
-    admission.prune(Date.now());
+    admission.prune(performance.now());
   }, CONNECTION_ADMISSION_WINDOW_MS);
 
   wss.on('error', (error) => {
@@ -378,6 +403,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
     if (url === '/logs') {
       logClients.add(ws);
+      const releaseLogSocket = (): void => {
+        logClients.delete(ws);
+        reservedLogSockets.delete(req);
+      };
       const endLogSocket = (warn: boolean): void => {
         logQuotaClosed.add(ws);
         if (warn) {
@@ -414,11 +443,8 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           endLogSocket(true);
         }
       });
-      ws.on('close', () => {
-        logClients.delete(ws);
-      });
+      ws.on('close', releaseLogSocket);
       ws.on('error', (error) => {
-        logClients.delete(ws);
         logger.error('❌ Log WebSocket error:', error);
       });
       return;

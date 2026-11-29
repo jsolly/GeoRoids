@@ -3,7 +3,11 @@
   import type { ShipKitId } from '../../../shared-types';
   import { mountShipRadar, shipRatings } from '../../wiki/shipScorecard';
 
-  let { id, active = false }: { id: ShipKitId; active?: boolean } = $props();
+  let {
+    id,
+    active = false,
+    headingLevel = 2,
+  }: { id: ShipKitId; active?: boolean; headingLevel?: 2 | 3 } = $props();
   const kit = $derived(getShipKit(id));
   const ratings = $derived(shipRatings(id));
 </script>
@@ -12,7 +16,11 @@
   <div class="ship-scorecard-heading">
     <div>
       <p class="eyebrow">SHIP PROFILE</p>
-      <h2 class="ship-scorecard-title" id={`${id}-scorecard-title`}>At a glance</h2>
+      <svelte:element
+        this={`h${headingLevel}`}
+        class="ship-scorecard-title"
+        id={`${id}-scorecard-title`}>At a glance</svelte:element
+      >
     </div>
     <p class="ship-ability-name">
       <span class="ship-ability-label">E ABILITY</span>{kit.abilityName}

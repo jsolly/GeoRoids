@@ -28,7 +28,15 @@ export function checkBuiltClient(root = process.cwd()) {
       }
       const ids = [...document.querySelectorAll('[id]')].map((element) => element.id);
       assert.equal(new Set(ids).size, ids.length, `Duplicate anchors: ${path}`);
+      assert(
+        !document.querySelector(
+          '[data-context7-ask] h1, [data-context7-ask] h2, [data-context7-ask] h3, [data-context7-ask] h4, [data-context7-ask] h5, [data-context7-ask] h6'
+        ),
+        `Hidden Context7 note must not contain headings: ${path}`
+      );
       if (path === 'wiki/index.html') {
+        const h1s = [...document.querySelectorAll('h1')];
+        assert.equal(h1s.length, 1, `Expected 1 static Wiki H1, found ${h1s.length}`);
         assert(document.querySelector('#content h1'), 'The static Wiki overview is missing');
         assert(document.querySelector('#ships'), 'The static ship overview is missing');
         for (const file of readdirSync(join(root, 'content/wiki')).filter((name) =>
@@ -42,7 +50,17 @@ export function checkBuiltClient(root = process.cwd()) {
             panel?.matches('[data-panel="article"]') === true,
             `Static Wiki article is missing: ${id}`
           );
-          assert(panel.querySelector('h1,h2'), `Static Wiki article heading is missing: ${id}`);
+          const headings = [...panel.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+          assert(headings[0]?.tagName === 'H2', `Static Wiki article heading must be H2: ${id}`);
+          let previousLevel = 2;
+          for (const heading of headings.slice(1)) {
+            const level = Number(heading.tagName.slice(1));
+            assert(
+              level >= 3 && level <= previousLevel + 1,
+              `Static Wiki article has invalid subheading H${level} after H${previousLevel}: ${id}`
+            );
+            previousLevel = level;
+          }
           assert(panel.textContent.trim(), `Static Wiki article is empty: ${id}`);
         }
         assert(!document.querySelector('#gameCanvas'), 'The Wiki contains a game host');

@@ -45,7 +45,7 @@ function archive() {
   writeFileSync(
     join(root, 'dist/wiki/index.html'),
     document(
-      '<section id="content"><h1>Manual</h1></section><section id="ships"></section><article id="controls" data-panel="article"><h1>Controls</h1><p>Steer.</p></article>'
+      '<section id="content"><h1>Manual</h1></section><section id="ships"></section><article id="controls" data-panel="article"><h2>Controls</h2><p>Steer.</p></article>'
     )
   );
   writeFileSync(join(root, 'content/wiki/controls.md'), '# Controls\n');

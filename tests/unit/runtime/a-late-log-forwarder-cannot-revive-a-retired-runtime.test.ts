@@ -27,25 +27,59 @@ vi.mock('../../../src/constants', async (importOriginal) => {
 import { logger } from '../../../src/utils/Logger';
 
 test('a deferred log import serves only the currently mounted runtime and stops on disposal', async () => {
-  logger.attachRuntime();
+  const first = logger.attachForwarding();
   logger.warn('NETWORK', 'Retired pilot event');
-  logger.detachRuntime();
-  logger.attachRuntime();
+  first();
+  const second = logger.attachForwarding();
   logger.warn('NETWORK', 'Current pilot event');
   forwarding.accept();
   await vi.waitFor(() => expect(forwarding.send).toHaveBeenCalledOnce());
   expect(forwarding.start).toHaveBeenCalledOnce();
   expect(forwarding.send.mock.calls[0]?.[0]).toContain('Current pilot event');
   expect(forwarding.send.mock.calls[0]?.[0]).not.toContain('Retired pilot event');
-  logger.detachRuntime();
+  second();
   expect(forwarding.stop).toHaveBeenCalledOnce();
   logger.warn('NETWORK', 'Unmounted event');
   await Promise.resolve();
   expect(forwarding.send).toHaveBeenCalledOnce();
-  logger.attachRuntime();
+  const third = logger.attachForwarding();
   logger.warn('NETWORK', 'Remounted event');
   await vi.waitFor(() => expect(forwarding.send).toHaveBeenCalledTimes(2));
   expect(forwarding.start).toHaveBeenCalledTimes(2);
-  logger.detachRuntime();
+  third();
   expect(forwarding.stop).toHaveBeenCalledTimes(2);
+});
+
+test('a teardown stop failure does not suppress the next mount reporting its first forwarding failure', () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const firstStop = vi.fn(() => {
+      throw new Error('teardown close failed');
+    });
+    const first = logger.attachForwarding({
+      startClientLogForwarder: vi.fn(),
+      stopClientLogForwarder: firstStop,
+      forwardLogToServer: vi.fn(),
+    });
+    logger.warn('NETWORK', 'first mount log');
+    first();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenLastCalledWith(expect.stringContaining('teardown close failed'));
+
+    const second = logger.attachForwarding({
+      startClientLogForwarder: vi.fn(),
+      stopClientLogForwarder: vi.fn(),
+      forwardLogToServer: vi.fn(() => {
+        throw new Error('next mount send failed');
+      }),
+    });
+    logger.warn('NETWORK', 'second mount log');
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    expect(consoleError).toHaveBeenLastCalledWith(
+      expect.stringContaining('next mount send failed')
+    );
+    second();
+  } finally {
+    consoleError.mockRestore();
+  }
 });

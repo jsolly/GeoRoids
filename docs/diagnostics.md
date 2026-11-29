@@ -169,9 +169,13 @@ settings. Match these when reproducing low FPS: a large high-DPI canvas can cost
 much more to draw even when the entity counts and network timing are healthy.
 
 Repeated motion rejections and damage reports are sampled; death and respawn
-transitions remain explicit. Browser runtime errors and rejected promises enter
-the same pipeline. A failed game frame stops the affected loop and presents a
-restart notice, retaining the original error for diagnosis.
+transitions remain explicit. Browser runtime errors, rejected promises, and
+game-shell startup failures (rejected runtime-chunk imports and initialization
+exceptions before a game runtime attaches) enter the same bounded pipeline. The
+shell bundles the client log forwarder and holds its own diagnostic lease across
+retries until unmount, capping repeated startup error reports per mount while
+keeping `/wiki/` off `/logs`. A failed game frame stops the affected loop and
+presents a restart notice, retaining the original error for diagnosis.
 
 ## Search production logs
 

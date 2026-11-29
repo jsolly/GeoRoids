@@ -89,7 +89,7 @@ function clearHandshakeTimer(): void {
   }
 }
 
-export function getLogsWebSocketUrl(): string {
+function getLogsWebSocketUrl(): string {
   return logsWebSocketUrlFromGameplay(
     import.meta.env.VITE_WEBSOCKET_URL,
     location.host || location.hostname || 'localhost:3001',

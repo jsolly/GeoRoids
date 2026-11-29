@@ -70,6 +70,66 @@ const invalidBuilds: [string, (state: Fixture) => void, RegExp][] = [
       ),
     /Duplicate anchors/u,
   ],
+  [
+    'extra static Wiki H1',
+    ({ root, write }) =>
+      write(
+        'dist/wiki/index.html',
+        readFileSync(join(root, 'dist/wiki/index.html'), 'utf8').replace(
+          '<h2>Controls</h2>',
+          '<h1>Controls</h1>'
+        )
+      ),
+    /Expected 1 static Wiki H1, found 2/u,
+  ],
+  [
+    'non-H2 opening heading inside a static Wiki article',
+    ({ root, write }) =>
+      write(
+        'dist/wiki/index.html',
+        readFileSync(join(root, 'dist/wiki/index.html'), 'utf8').replace(
+          '<h2>Controls</h2>',
+          '<h3>Controls</h3>'
+        )
+      ),
+    /Static Wiki article heading must be H2: controls/u,
+  ],
+  [
+    'flat H2 subheading inside a static Wiki article',
+    ({ root, write }) =>
+      write(
+        'dist/wiki/index.html',
+        readFileSync(join(root, 'dist/wiki/index.html'), 'utf8').replace(
+          '<h2>Controls</h2>Fly the ship.',
+          '<h2>Controls</h2><h2>Keyboard</h2>Fly the ship.'
+        )
+      ),
+    /Static Wiki article has invalid subheading H2 after H2: controls/u,
+  ],
+  [
+    'skipped heading level inside a static Wiki article',
+    ({ root, write }) =>
+      write(
+        'dist/wiki/index.html',
+        readFileSync(join(root, 'dist/wiki/index.html'), 'utf8').replace(
+          '<h2>Controls</h2>Fly the ship.',
+          '<h2>Controls</h2><h4>Keyboard</h4>Fly the ship.'
+        )
+      ),
+    /Static Wiki article has invalid subheading H4 after H2: controls/u,
+  ],
+  [
+    'heading inside hidden Context7 note',
+    ({ root, write }) =>
+      write(
+        'dist/index.html',
+        readFileSync(join(root, 'dist/index.html'), 'utf8').replace(
+          '<body>',
+          '<body><blockquote data-context7-ask="true" aria-hidden="true"><h2>Search</h2></blockquote>'
+        )
+      ),
+    /Hidden Context7 note must not contain headings: index\.html/u,
+  ],
   ['missing gameplay chunk', ({ root }) => rmSync(join(root, 'dist/_astro/engine.js')), /ENOENT/u],
   [
     'unreachable gameplay',

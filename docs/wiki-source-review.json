@@ -280,10 +280,10 @@
     "src/components/ui/table/table-row.svelte": "sha256:2f5bb881c3b3c04855e50b6e6cfb04a51070924e570801bdde25bcc242027e03",
     "src/components/ui/table/table.svelte": "sha256:8323a611466d1730f05192a968e78b06225c51d2286ae7791769cc479a689cff",
     "src/components/wiki/ShipHull.svelte": "sha256:9c9578c26ff706ce87374808d06c72d9e9466e343c9caff80e886f49cdf6d17b",
-    "src/components/wiki/ShipScorecard.svelte": "sha256:63f578904badaa7007f9da834ed4b934f1f95c3aa1768b246d33de86c10a4412",
+    "src/components/wiki/ShipScorecard.svelte": "sha256:4aa38ebcfd57d3b6ea690212f7ddf4ccf16c01f2bfbe08fad7f21cdc4572c813",
     "src/components/wiki/TopicCard.svelte": "sha256:8a9b045b3be8ef1565cb9278c57bc9397a994ae6f5350e6894db578e2653e28e",
     "src/components/wiki/WikiOverview.svelte": "sha256:e855c34875a2ebbc7ea4003be4401ee3ae473fd0515f46520d43c114491d43b5",
-    "src/components/wiki/WikiShell.svelte": "sha256:aef882ea4fe7504d013a09f01a80acabdb9d8933b53dfea557e4b55c997a9903",
+    "src/components/wiki/WikiShell.svelte": "sha256:fc7d4a102bfcd49f5f95c7dce4ee12035e3e4681bc8017bc4cdb95ca5b5b18ab",
     "src/constants/context7.ts": "sha256:3a72e118e92f520684a84ec4c8cd91841f68ca8e83ec7b9a5cc547813ca2a18b",
     "src/constants/index.ts": "sha256:a81cd30fb2cff45b94d779ee0fbd13373d7f803e388d8efe4a511d2965c0a400",
     "src/constants/user-preferences.ts": "sha256:16869d59950f02e95cf15b57724883bff4b24463e43f82176d0461e2d9e3caff",
@@ -624,7 +624,8 @@
     "tests/unit/server/nearby-pilots-hear-each-new-shot-once.test.ts": "sha256:400d65193fcd77d8eb4e3ff5d481c7fb89b2c92df0b12fe5009625638c88caf7",
     "tests/unit/server/pilots-can-fire-only-from-owned-muzzles.test.ts": "sha256:b6e13b9cdc7d6ba1e2286b4e0e2c1e9c28c3f792b9eb2dc34b392bf0e1ab1b9a",
     "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts": "sha256:b9795ede784b51283c44cefbca9d7a79638aa53ab6207cc10d201c565469f7c2",
-    "server/core/CivicTransactions.ts": "sha256:dab6e765864d9ee4fea782882d1e03c751f5f1c16b0adc95e5905915c7378f99"
+    "server/core/CivicTransactions.ts": "sha256:dab6e765864d9ee4fea782882d1e03c751f5f1c16b0adc95e5905915c7378f99",
+    "src/wiki/articleHeadings.ts": "sha256:2c5b067fd11da0f2a6de607ab9a6b2e138de6d581b836f11983844e6ccd6b194"
   },
   "reviews": [
     {
@@ -10246,6 +10247,30 @@
       "media": [],
       "owners": {
         "scripts/build-vercel-output.mjs": "hud-network"
+      }
+    },
+    {
+      "note": "Updated WikiShell, ShipScorecard, and articleHeadings so static /wiki/ renders one H1 with logical H2/H3+ article subheadings while hydrated active articles promote to one H1 without replacing open disclosures or focus; Context7Note replaces its hidden H2 with a paragraph. Gameplay rules, article content, fragment IDs, and demonstrations are unchanged.",
+      "sources": [
+        "src/components/wiki/ShipScorecard.svelte",
+        "src/components/wiki/WikiShell.svelte",
+        "src/wiki/articleHeadings.ts"
+      ],
+      "topics": ["field-manual"],
+      "media": [],
+      "owners": {
+        "src/components/wiki/ShipScorecard.svelte": "field-manual",
+        "src/components/wiki/WikiShell.svelte": "field-manual",
+        "src/wiki/articleHeadings.ts": "field-manual"
+      }
+    },
+    {
+      "note": "Updated promoteArticleHeadings to preserve focus when a heading itself is active and to use the ownerDocument HTMLElement constructor across realms; player rules, article content, and demonstrations are unchanged.",
+      "sources": ["src/wiki/articleHeadings.ts"],
+      "topics": ["field-manual"],
+      "media": [],
+      "owners": {
+        "src/wiki/articleHeadings.ts": "field-manual"
       }
     }
   ]

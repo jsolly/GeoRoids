@@ -34,6 +34,74 @@ def pinned_versions():
             'semgrep': gate_pin('GATE_SEMGREP_VERSION')}
 
 
+def distinct_executables(name):
+    """PATH entries for name, one path per resolved file, in PATH order.
+
+    /bin and /usr/bin are often the same file. A later directory that resolves
+    to a file already seen is not another program.
+    """
+    found = []
+    seen = set()
+    for directory in os.environ.get('PATH', '').split(os.pathsep):
+        if not directory:
+            continue
+        candidate = Path(directory) / name
+        try:
+            if not candidate.is_file() or not os.access(candidate, os.X_OK):
+                continue
+            identity = candidate.resolve(strict=True)
+        except OSError:
+            continue
+        if identity in seen:
+            continue
+        seen.add(identity)
+        found.append(candidate)
+    return found
+
+
+def delegates_to_later_path_entry(candidate):
+    """True when candidate does nothing but exec a later PATH entry of its own name.
+
+    With PATH reduced to the candidate's directory, that lookup finds only itself.
+    A stand-in then exits 127 (or waits, trying to re-exec itself). A real tool
+    runs: rm reports a missing operand, bash reads EOF, mktemp uses TMPDIR.
+    The probe passes no operands, so it cannot delete a fixture path.
+    """
+    with tempfile.TemporaryDirectory(prefix='fixture-tool-probe-') as scratch:
+        env = os.environ.copy()
+        env['PATH'] = str(candidate.parent)
+        env['TMPDIR'] = scratch
+        try:
+            result = subprocess.run(
+                [str(candidate)], env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=2, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+    return result.returncode == 127
+
+
+def real_executable(name):
+    """The first PATH executable for name that still works as the only one on PATH.
+
+    Fixture bins symlink every tool a script will call, then become that script's
+    whole PATH. Linking a stand-in that execs "the next name on PATH" leaves the
+    stand-in with nothing to exec. Keep search order, so a newer bash earlier on
+    PATH is still chosen when it is a real bash; only the delegating stand-in is skipped.
+    """
+    candidates = distinct_executables(name)
+    if not candidates:
+        raise FileNotFoundError(f'{name}: no executable on PATH')
+    for candidate in candidates[:-1]:
+        if not delegates_to_later_path_entry(candidate):
+            return str(candidate)
+    return str(candidates[-1])
+
+
+def link_real_executable(directory, name):
+    (Path(directory) / name).symlink_to(real_executable(name))
+
+
 def write_executable(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -404,7 +472,7 @@ class PublicMiseBootstrap(unittest.TestCase):
         (self.root / 'scripts').mkdir()
         shutil.copy2(SOURCE / 'scripts/repo-python.sh', self.root / 'scripts/repo-python.sh')
         for name in ('bash', 'chmod', 'cp', 'dirname', 'install', 'mktemp', 'rm'):
-            (self.bin / name).symlink_to(shutil.which(name))
+            link_real_executable(self.bin, name)
         (self.bin / 'python3').symlink_to(sys.executable)
         self.executions = self.root / 'executed'
         self.downloads = self.root / 'downloads'
@@ -511,7 +579,7 @@ class SessionBootstrap(unittest.TestCase):
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         for name in ('bash', 'dirname', 'touch', 'rm', 'mkdir', 'mktemp', 'mv', 'cat', 'env'):
-            (self.bin / name).symlink_to(shutil.which(name))
+            link_real_executable(self.bin, name)
         (self.bin / 'python3').symlink_to(sys.executable)
         self.log = self.root / 'commands.jsonl'
         self.env = {k: v for k, v in os.environ.items()
@@ -765,7 +833,7 @@ else:
         staging = self.root / 'staging'
         for name in ('tar', 'gzip', 'install', 'sha256sum', 'cp', 'grep', 'chmod'):
             if not (self.bin / name).exists():
-                (self.bin / name).symlink_to(shutil.which(name))
+                link_real_executable(self.bin, name)
         answers = pinned_versions()
         digests = {}
         for tool in ('gitleaks', 'zizmor', 'osv-scanner'):
@@ -842,7 +910,7 @@ shutil.copy(source, sys.argv[sys.argv.index('-o') + 1])
         self.assertEqual(len([c for c in self.commands() if c[0] == 'curl']), 1)
 
     def test_session_hook_adds_env_file_to_the_claude_session_once(self):
-        (self.bin / 'grep').symlink_to(shutil.which('grep'))
+        link_real_executable(self.bin, 'grep')
         session_env = self.root / 'claude-session-env'
         session_env.write_text('export EXISTING=1\n')
         extra = {'CLAUDE_ENV_FILE': str(session_env)}
@@ -1033,6 +1101,65 @@ shutil.copy(source, sys.argv[sys.argv.index('-o') + 1])
                 self.assertNotIn('install', [c[1] for c in self.commands() if c[0] == 'hooks'])
                 self.assertNotIn('git', [c[0] for c in self.commands()])
                 self.assertEqual(self.tree(), before)
+
+
+class DelegatingCommandStandIn(unittest.TestCase):
+    """Fixture bins keep a real rm when the caller PATH leads with a delegating stand-in.
+
+    The stand-in execs the next rm on PATH and exits 127 when that PATH has no
+    other rm. Symlinking the stand-in into an isolated fixture PATH is that case.
+    """
+
+    STAND_IN = '''#!/bin/sh
+resolve() {
+  /usr/bin/readlink -f "$1" 2>/dev/null || /bin/readlink -f "$1"
+}
+self=$(resolve "$0")
+IFS=:
+for dir in $PATH; do
+  [ -n "$dir" ] || continue
+  cand=$dir/rm
+  [ -x "$cand" ] && [ ! -d "$cand" ] || continue
+  [ "$(resolve "$cand")" = "$self" ] && continue
+  exec "$cand" "$@"
+done
+echo "rm: command not found" >&2
+exit 127
+'''
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.saved_path = os.environ['PATH']
+        self.addCleanup(self.restore_path)
+        stand_in_dir = Path(scratch.name) / 'lead'
+        self.stand_in = stand_in_dir / 'rm'
+        write_executable(self.stand_in, self.STAND_IN)
+        os.environ['PATH'] = str(stand_in_dir) + os.pathsep + self.saved_path
+
+    def restore_path(self):
+        os.environ['PATH'] = self.saved_path
+
+    def exercise(self, case, method):
+        try:
+            case.setUp()
+            linked = (case.bin / 'rm').resolve()
+            self.assertNotEqual(linked, self.stand_in.resolve())
+            doomed = case.root / 'doomed'
+            doomed.mkdir()
+            result = subprocess.run([str(case.bin / 'rm'), '-rf', str(doomed)],
+                                    env=case.env, text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(doomed.exists())
+            getattr(case, method)()
+        finally:
+            case.doCleanups()
+
+    def test_mise_and_session_bootstrap_still_run(self):
+        self.exercise(PublicMiseBootstrap('test_verified_download_installs_once_without_global_config'),
+                      'test_verified_download_installs_once_without_global_config')
+        self.exercise(SessionBootstrap('test_fresh_setup_asks_mise_only_for_node_and_writes_the_env_file'),
+                      'test_fresh_setup_asks_mise_only_for_node_and_writes_the_env_file')
 
 
 class SemgrepLookup(unittest.TestCase):

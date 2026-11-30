@@ -1,0 +1,97 @@
+# Changing gameplay
+
+Read this before changing gameplay, physics, controls, rendering, multiplayer,
+saved-world or frame-pacing behavior. Module ownership lives in
+[architecture](agent-operations.md#architecture); testing rules live in
+[tests/AGENTS.md](../tests/AGENTS.md).
+
+## Trace the change
+
+Name the player-visible result and the side that owns it. When a change crosses
+client and server, follow one input through client prediction, server
+acceptance, the snapshot and rendering. Trace every changed shared field from
+its producer through the wire format to its consumer.
+
+Build on the existing TypeScript, Canvas 2D and WebSocket stack, the
+`getInstance()` managers and the tuning constants. Do not add a second renderer,
+physics engine, network layer or game loop.
+
+## Authority and timing
+
+- The server decides movement, damage, death, score and respawn. A client
+  display fix must not skip server validation.
+- When changing reconciliation, check motion epochs, input acknowledgments,
+  snapshot sequences and baselines. Keep stale-packet rejection and resync.
+  WebSocket order holds within one connection only; reconnects still need an
+  explicit baseline.
+- Change client collision prediction and server resolution together. Exercise
+  fast projectiles, simultaneous contacts and sector or world boundaries for the
+  mechanic you touched.
+- Keep the fixed server tick, bounded catch-up and render interpolation.
+  Hide/resume and reconnect must not start a second loop or replay held input.
+- Keep world, camera, logical viewport and backing-store coordinates separate.
+  Check resize, device pixel ratio and pointer conversion when rendering or
+  aiming changes.
+
+## Controls, audio and lifecycle
+
+- Test held actions apart from press and release edges. Check blur,
+  hide/resume, menu focus, pointer cancellation and the return to play.
+- For touch, steer and fire together, lift and replace the steering finger while
+  another stays down, and rotate the viewport. Physical touch claims need a real
+  device.
+- Audio stays behind the user-gesture activation and mute controls. A restart or
+  reconnect must not duplicate sounds, listeners, sockets or loops.
+- Never add a local pause that suggests the shared world paused.
+
+## Saved world
+
+Read [persistent world](persistent-world.md) first. A new flight, a death, a
+reconnect, a server restart and a world reset each keep different state.
+
+- Never change `WORLD.generation` as a test reset. It wipes saved progress.
+- When the save format changes, load old saved rows and start the server twice.
+- Keep resume tokens out of logs, fixtures and reports.
+
+## Evidence
+
+Pick the evidence that matches the change. A build, a unit test or one
+screenshot alone does not prove a gameplay change.
+
+| Change | Show |
+| --- | --- |
+| Movement or combat | Steer, fire, collide, take damage, die, respawn and keep playing; the server outcome matches the client display |
+| Input or HUD | Current bindings, focus/blur and resize at the affected desktop and touch widths |
+| Multiplayer or snapshots | Two independent clients see each other's actions and the same authoritative result; disconnect and rejoin leave no duplicate entities |
+| Saved world or pilot state | An isolated database: change state, disconnect, restart, return and read it back |
+| Rendering or performance | The changed scene and camera states, console and network errors, matched-workload measurements |
+
+Two mocked players are not two connected browsers. For a multiplayer check
+without a local browser, use the hosted smoke's
+[`remote-motion` focus](../tests/AGENTS.md#hosted-browser-smoke).
+
+A coordinate difference between client and server logs does not prove a bug on
+its own; compare predicted and authoritative records as
+[diagnostics](diagnostics.md) describes.
+
+For performance work, follow [benchmarks](../benchmarks/README.md). Keep the raw
+frame intervals and report p95 and p99 with the device, browser and viewport.
+Canvas submission time is not presented FPS, direct server ticks are not live
+capacity, and desktop mobile emulation is not phone GPU, thermal or frame-pacing
+evidence. Never reset a budget or turn a report-only threshold into a gate
+without John's approval.
+
+## Hand off a play-test
+
+Before asking John to play, run `npm run dev:check` and restart a stopped or
+stale session with `npm run dev`. Give him the client URL the launcher printed
+and the checkout's absolute path. From a cloud session, send screenshots and
+recordings as attachments he can open; a container file path is not evidence.
+
+## Report
+
+Lead with any required check that did not run. Then give the changed player
+behavior, the checks actually run, browser and device evidence, multiplayer or
+saved-state evidence, open gameplay gaps, and the Wiki pages changed or why none
+were. Keep mobile emulation apart from physical-device results, and local
+multiplayer apart from production.

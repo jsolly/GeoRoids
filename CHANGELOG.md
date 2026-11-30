@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30
+
+- Added [changing gameplay](docs/gameplay-changes.md), the repository-owned guide for gameplay, controls, multiplayer, saved-world and performance changes. It replaces the personal `game-engine` skill, which dotagents retires; stale parts (browser test lanes, `MockPlayerInput`) were dropped and rules other docs already own are linked rather than copied.
+
 ## 2026-11-22
 
 - Removed the `auto-merge.yml` workflow, its `AUTO_MERGE_TOKEN` use, its contract test and the throwaway auto-merge probe note. Each agent now arms native squash auto-merge on its own reviewed pull request, and GitHub merges it on green required checks.

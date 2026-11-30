@@ -85,10 +85,11 @@ without John's approval.
 ## Hand off a play-test
 
 Before asking John to play, run `npm run dev:check`. Start a stopped session
-with `npm run dev`. The game server does not reload, so after any change it loads
-(`server.ts`, `shared-types.ts`, `server/`, `shared/` or `setup/`) restart a
-running session with `npm run dev:kill`, then `npm run dev`. Play against that local pair through the client's `/ws` proxy,
-never the production server. Give John the client URL the launcher printed and
+with `npm run dev`. The game server does not reload. After changing `.env.local`
+or any server input that `scripts/server-release-inputs.mjs` lists (such as
+`server.ts`, `shared-types.ts`, `server/`, `shared/` or `setup/`), restart a
+running session with `npm run dev:kill`, then `npm run dev`. Play against that
+local pair through the client's `/ws` proxy, never the production server. Give John the client URL the launcher printed and
 the checkout's absolute path. From a cloud session, send screenshots and
 recordings as attachments he can open; a container file path is not evidence.
 

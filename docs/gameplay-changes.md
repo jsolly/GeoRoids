@@ -71,8 +71,9 @@ without a local browser, use the hosted smoke's
 [`remote-motion` focus](../tests/AGENTS.md#hosted-browser-smoke).
 
 A coordinate difference between client and server logs does not prove a bug on
-its own; compare predicted and authoritative records as
-[diagnostics](diagnostics.md) describes.
+its own. Correlate the client and server records by player, connection and
+receive time, and treat the server record as the authority
+([diagnostics](diagnostics.md#find-the-same-incident-on-both-sides)).
 
 For performance work, follow [benchmarks](../benchmarks/README.md). Keep the raw
 frame intervals and report p95 and p99 with the device, browser and viewport.
@@ -83,9 +84,12 @@ without John's approval.
 
 ## Hand off a play-test
 
-Before asking John to play, run `npm run dev:check` and restart a stopped or
-stale session with `npm run dev`. Give him the client URL the launcher printed
-and the checkout's absolute path. From a cloud session, send screenshots and
+Before asking John to play, run `npm run dev:check`. Start a stopped session
+with `npm run dev`. The game server does not reload, so after any `server/` or
+`shared/` change restart a running session with `npm run dev:kill`, then
+`npm run dev`. Play against that local pair through the client's `/ws` proxy,
+never the production server. Give John the client URL the launcher printed and
+the checkout's absolute path. From a cloud session, send screenshots and
 recordings as attachments he can open; a container file path is not evidence.
 
 ## Report

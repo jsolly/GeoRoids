@@ -13,6 +13,7 @@ import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
+import { selectOwnedToolSlot } from '../input/toolSwitching';
 import {
   disposeTouchControls,
   initializeTouchControls,
@@ -253,6 +254,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         controls: Object.freeze({
           ...controls,
           ability: Object.freeze(controls.ability),
+          tools: Object.freeze(controls.tools ?? []),
           contourLock: Object.freeze(controls.contourLock),
         }),
         spawnActive,
@@ -457,6 +459,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         };
         actionBindings.add(retire);
         return retire;
+      },
+      selectToolSlot(slotIndex) {
+        const player = PlayerManager.getInstance().getLocalPlayer();
+        if (!disposed && isPlayViewOn() && player) {
+          selectOwnedToolSlot(player, slotIndex);
+        }
       },
       activateHint(id) {
         if (!disposed && isPlayViewOn() && getOpenGameOverlay() === null) {

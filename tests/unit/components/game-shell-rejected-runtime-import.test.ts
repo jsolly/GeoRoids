@@ -98,6 +98,7 @@ beforeEach(() => {
       closeUniverseMap: vi.fn(),
       mountUniverseMap: vi.fn(),
       mountTouchActions: vi.fn(() => () => {}),
+      selectToolSlot: vi.fn(),
       activateHint: vi.fn(),
       toggleDebugHud: vi.fn(),
       readDiagnostics: vi.fn(() => ''),

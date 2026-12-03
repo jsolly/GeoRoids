@@ -123,15 +123,28 @@ export function equipInventorySatellite(id: string): void {
   });
 }
 
-export function equipInventoryUtility(id: HaulerUtilityId | ScoutUtilityId): void {
-  const player = PlayerManager.getInstance().getLocalPlayer();
-  if (!player || !canUseInventory() || !canEquipUtility(player.ship, id)) {
-    return;
+export function equipInventoryUtility(
+  id: HaulerUtilityId | ScoutUtilityId,
+  targetPlayer:
+    | import('../entities/player/Player').Player
+    | null = PlayerManager.getInstance().getLocalPlayer()
+): boolean {
+  const player = targetPlayer;
+  const ship = player?.ship;
+  if (
+    !player ||
+    !ship ||
+    ship.health <= 0 ||
+    ship.exploding ||
+    ship.furnaceTransit ||
+    !canEquipUtility(ship, id)
+  ) {
+    return false;
   }
-  const ship = player.ship;
   const network = ConnectionManager.getInstance();
   if (ship.kitId === 'hauler' && isHaulerUtilityId(id)) {
-    if (haulerUtilityOf(ship) !== id) {
+    const changed = haulerUtilityOf(ship) !== id;
+    if (changed) {
       playFeedback('interface');
     }
     setHaulerUtilityOnHost(ship, id);
@@ -142,8 +155,11 @@ export function equipInventoryUtility(id: HaulerUtilityId | ScoutUtilityId): voi
         data: { utilityId: id },
       });
     }
-  } else if (ship.kitId === 'scout' && isScoutUtilityId(id)) {
-    if (scoutUtilityOf(ship) !== id) {
+    return changed;
+  }
+  if (ship.kitId === 'scout' && isScoutUtilityId(id)) {
+    const changed = scoutUtilityOf(ship) !== id;
+    if (changed) {
       playFeedback('interface');
     }
     setScoutUtilityOnHost(ship, id);
@@ -154,5 +170,7 @@ export function equipInventoryUtility(id: HaulerUtilityId | ScoutUtilityId): voi
         data: { utilityId: id },
       });
     }
+    return changed;
   }
+  return false;
 }

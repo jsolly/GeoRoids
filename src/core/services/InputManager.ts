@@ -6,12 +6,22 @@ import {
   keyDown,
   keyUp,
   reconcilePlayerInput,
+  resetKeyboardCharge,
 } from '../../input/keybindings';
-import { handleMouseDown, handleMouseMove, preventContextMenu } from '../../input/mouse';
+import {
+  handleCanvasPointerDown,
+  handleCanvasPointerLeave,
+  handleCanvasPointerMove,
+  handleCanvasPointerUp,
+  handleCanvasWheel,
+  preventContextMenu,
+  resetDesktopMouse,
+} from '../../input/mouse';
 import {
   disposePlayfieldSelection,
   initializePlayfieldSelection,
 } from '../../input/playfieldSelection';
+import { selectOwnedToolSlot } from '../../input/toolSwitching';
 import {
   closeGameOverlay,
   getOpenGameOverlay,
@@ -81,6 +91,16 @@ export class InputManager {
         }
 
         if (this.gameStateManager.getIsGameRunning()) {
+          if (
+            !ev.repeat &&
+            !ev.ctrlKey &&
+            !ev.metaKey &&
+            !ev.altKey &&
+            (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
+          ) {
+            selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);
+            return;
+          }
           keyDown(ev, localPlayer);
         }
       },
@@ -104,26 +124,46 @@ export class InputManager {
       { signal }
     );
 
-    // Mouse listeners on canvas
+    // Desktop pointer and scroll wheel listeners on canvas
     canvas.addEventListener(
-      'mousemove',
+      'pointerdown',
       (ev) => {
         const localPlayer = getLocalPlayer();
         if (localPlayer && this.gameStateManager.getIsGameRunning()) {
-          handleMouseMove(ev, localPlayer);
+          handleCanvasPointerDown(ev, localPlayer);
         }
       },
       { signal }
     );
     canvas.addEventListener(
-      'mousedown',
+      'pointermove',
       (ev) => {
         const localPlayer = getLocalPlayer();
         if (localPlayer && this.gameStateManager.getIsGameRunning()) {
-          handleMouseDown(ev, localPlayer);
+          handleCanvasPointerMove(ev, localPlayer);
         }
       },
       { signal }
+    );
+    const onPointerEnd = (ev: PointerEvent) => {
+      const localPlayer = getLocalPlayer();
+      if (localPlayer) {
+        handleCanvasPointerUp(ev, localPlayer);
+      }
+    };
+    canvas.addEventListener('pointerup', onPointerEnd, { signal });
+    canvas.addEventListener('pointercancel', onPointerEnd, { signal });
+    canvas.addEventListener('lostpointercapture', onPointerEnd, { signal });
+    canvas.addEventListener('pointerleave', handleCanvasPointerLeave, { signal });
+    canvas.addEventListener(
+      'wheel',
+      (ev) => {
+        const localPlayer = getLocalPlayer();
+        if (localPlayer && this.gameStateManager.getIsGameRunning()) {
+          handleCanvasWheel(ev, localPlayer);
+        }
+      },
+      { passive: false, signal }
     );
     // Keep browser context menus out of the playfield
     canvas.addEventListener('contextmenu', preventContextMenu, { signal });
@@ -135,19 +175,6 @@ export class InputManager {
         }
       },
       { passive: false, signal }
-    );
-
-    // Reset shoot cooldown if the mouse is released outside the canvas
-    document.addEventListener(
-      'mouseup',
-      (ev) => {
-        const localPlayer = getLocalPlayer();
-        if (localPlayer && ev.button === 0) {
-          localPlayer.ship.canShoot = true;
-          localPlayer.ship.finishWeaponCharge(false);
-        }
-      },
-      { signal }
     );
 
     const releaseInput = () => this.releaseHeldInput();
@@ -169,11 +196,12 @@ export class InputManager {
   releaseHeldInput(): void {
     this.updateMovementLock();
     const localPlayer = PlayerManager.getInstance().getLocalPlayer();
+    resetDesktopMouse(localPlayer);
     resetControlSources();
     if (localPlayer) {
       getPressedKeysForPlayer(localPlayer).clear();
+      resetKeyboardCharge(localPlayer);
       localPlayer.ship.canShoot = true;
-      localPlayer.ship.finishWeaponCharge(false);
       reconcilePlayerInput(localPlayer);
     }
   }

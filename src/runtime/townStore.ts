@@ -7,7 +7,6 @@ import { getSettlement, worldFurnaces } from '../network/worldExploration';
 import { isPlayViewOn } from '../ui/uiUtils';
 import {
   closeGameOverlay,
-  getOpenGameOverlay,
   isGameOverlayOpen,
   openGameOverlay,
   subscribeGameOverlay,
@@ -35,13 +34,21 @@ export interface TownStoreView {
 
 const BLOCKED_GAMEPLAY_KEYS = new Set([
   'Space',
-  'KeyE',
+  'KeyW',
+  'KeyS',
   'KeyA',
   'KeyD',
+  'KeyE',
+  'KeyQ',
+  'ArrowUp',
+  'ArrowDown',
   'ArrowLeft',
   'ArrowRight',
   'ShiftLeft',
   'ShiftRight',
+  'Digit1',
+  'Digit2',
+  'Digit3',
 ]);
 let view: TownView = 'entry';
 let status = '';
@@ -237,20 +244,7 @@ function editable(target: EventTarget | null): boolean {
 
 function handleKeydown(event: KeyboardEvent): void {
   const open = isGameOverlayOpen('town-store');
-  if (event.code === 'KeyE' && !open) {
-    if (
-      !event.repeat &&
-      getOpenGameOverlay() === null &&
-      !editable(event.target) &&
-      canEnterTownStore()
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      openTownStore();
-    }
-    return;
-  }
-  if (event.code === 'KeyB') {
+  if (event.code === 'KeyF') {
     if (!open && (editable(event.target) || !canEnterTownStore())) {
       return;
     }

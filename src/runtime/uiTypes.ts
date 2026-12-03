@@ -66,6 +66,7 @@ export interface GameCommands {
     onChrome: (chrome: UniverseMapChrome) => void
   ): UniverseMapController;
   mountTouchActions(elements: TouchActionElements): () => void;
+  selectToolSlot(slotIndex: number): void;
   activateHint(id: FieldHintId): void;
   toggleDebugHud(): void;
   readDiagnostics(): string;

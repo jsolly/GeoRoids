@@ -205,11 +205,13 @@ test('a failed child input initializer retires partial handlers before the pilot
   }
   const shoot = vi.spyOn(pilot.ship, 'shoot');
   keyboard('Space');
+  document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(shoot).toHaveBeenCalledOnce();
   expect(pilot.ship.lasers).toHaveLength(1);
   current.dispose();
   expect(canvasContextMenuIsPrevented()).toBe(false);
   keyboard('Space');
+  document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(shoot).toHaveBeenCalledOnce();
 });
 
@@ -380,6 +382,7 @@ test('a real transport join can retire and rejoin with one input and network own
   }
   const shoot = vi.spyOn(pilot.ship, 'shoot');
   keyboard('Space');
+  document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(shoot).toHaveBeenCalledOnce();
   expect(pilot.ship.lasers).toHaveLength(1);
   // The accepted key skips the spawn fly-in; the single game loop remains.
@@ -387,6 +390,7 @@ test('a real transport join can retire and rejoin with one input and network own
   current.dispose();
   expect(canvasContextMenuIsPrevented()).toBe(false);
   keyboard('Space');
+  document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(shoot).toHaveBeenCalledOnce();
   expect(second.close).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(0);
@@ -462,7 +466,7 @@ test('the travel presentation follows living crew snapshots without changing ear
   await settle();
   const views: GamePresentation[] = [];
   runtime.subscribe((view) => views.push(view));
-  keyboard('KeyB');
+  keyboard('KeyF');
   runtime.commands.selectTownView('travel');
   const first = views.at(-1)?.townTravel;
   if (!first) {
@@ -564,6 +568,7 @@ test('a failed touch mount removes its partial playfield listeners before a new 
     touchControls.readActionControls(GameController.getInstance().getCurrPlayer() ?? null).inPlay
   ).toBe(true);
   keyboard('Space');
+  document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(GameController.getInstance().getCurrPlayer()?.ship.lasers).toHaveLength(1);
   current?.dispose();
   expect(frames.size).toBe(0);
@@ -571,7 +576,7 @@ test('a failed touch mount removes its partial playfield listeners before a new 
 });
 
 test.each(['alive', 'dead', 'exploding'])(
-  'document left release rearms the %s pilot and cancels charge while right release preserves held actions',
+  'Space release settles the %s pilot charge cleanly while right click preserves Contour Lock',
   async (state) => {
     await joinWithAcceptedWorld();
     const player = GameController.getInstance().getCurrPlayer();
@@ -584,13 +589,14 @@ test.each(['alive', 'dead', 'exploding'])(
     const sendCharge = vi
       .spyOn(ConnectionManager.getInstance().combatNetwork, 'sendCharge')
       .mockReturnValue(true);
-    hosts.canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+    keyboard('Space');
+    document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
-    expect(ship.canShoot).toBe(false);
     expect(ship.thrusting).toBe(false);
 
-    ship.beginWeaponCharge();
+    keyboard('Space');
+    await vi.advanceTimersByTimeAsync(220);
     const startedAt = ship.weaponChargeStartedAt;
     expect(startedAt).not.toBeNull();
     ship.weaponChargeFrames = 20;
@@ -598,13 +604,17 @@ test.each(['alive', 'dead', 'exploding'])(
       typeof ship.contourLock
     >;
     ship.contourLock = contourLock;
-    document.dispatchEvent(new MouseEvent('mouseup', { button: 2 }));
+    const rightClick = new MouseEvent('pointerdown', { button: 2, clientX: 400, clientY: 300 });
+    Object.defineProperties(rightClick, {
+      pointerId: { value: 1 },
+      pointerType: { value: 'mouse' },
+    });
+    hosts.canvas.dispatchEvent(rightClick);
     expect(toggle).not.toHaveBeenCalled();
     expect(ship.contourLock).toBe(contourLock);
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
     expect(ship.thrusting).toBe(false);
-    expect(ship.canShoot).toBe(false);
     expect(ship.weaponChargeStartedAt).toBe(startedAt);
     expect(ship.weaponChargeFrames).toBe(20);
     expect(sendCharge.mock.calls).toEqual([['start']]);
@@ -615,16 +625,16 @@ test.each(['alive', 'dead', 'exploding'])(
     if (state === 'exploding') {
       ship.exploding = true;
     }
-    document.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
-    expect(ship.canShoot).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
     expect(ship.weaponChargeStartedAt).toBeNull();
     expect(ship.weaponChargeFrames).toBe(0);
-    expect(sendCharge.mock.calls).toEqual([['start'], ['cancel']]);
+    expect(sendCharge.mock.calls).toEqual([['start'], [state === 'alive' ? 'release' : 'cancel']]);
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
     if (state === 'alive') {
       expect(ship.thrusting).toBe(false);
-      hosts.canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+      keyboard('Space');
+      document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
       expect(shoot).toHaveBeenCalledTimes(2);
       expect(ship.lasers).toHaveLength(2);
     }
@@ -770,9 +780,11 @@ test('Space activates interactive chrome without firing while canvas Space still
   document.body.append(button, link);
   for (const target of [button, link]) {
     keyboard('Space', target);
+    target.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
     expect(GameController.getInstance().getCurrPlayer()?.ship.lasers).toHaveLength(0);
   }
   keyboard('Space', hosts.canvas);
+  hosts.canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   expect(GameController.getInstance().getCurrPlayer()?.ship.lasers).toHaveLength(1);
 });
 

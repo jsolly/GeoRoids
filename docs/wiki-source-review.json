@@ -289,9 +289,9 @@
     "src/constants/user-preferences.ts": "sha256:c34cfe91b449676f1870cd1f11bbcb31898cbc927cc8604dbfca946c881522be",
     "src/content.config.ts": "sha256:36cd5fa9c536571a40d5464019e6572e98904b0d335bb849389df299a5deef77",
     "src/core/eventLoop.ts": "sha256:84377f7ccf49339bd0a7f78bfe77236776c42971e9ca3cdd788137a37f058f47",
-    "src/core/gameController.ts": "sha256:059e0a8c8f213343eb57d97eaa61bbd0851b001be753e5b3ba740de77d7ea6ea",
+    "src/core/gameController.ts": "sha256:ca1626470034145c50458e09ed39700632168673d1f74c41e0aced6d1217c3ae",
     "src/core/services/GameStateManager.ts": "sha256:f7558f319c4164fe7e008b526556e61e65a89cd13bb81637c4582842cf8fd8a7",
-    "src/core/services/InputManager.ts": "sha256:a05fb55e22f9c8286a30c4eb7a169f875ee3a4f4c1d59a046b71f619af91dd62",
+    "src/core/services/InputManager.ts": "sha256:e04a48bef33ed3ae858967cceb4e36c02f7ebf337c69df02d10ca3a473d132f1",
     "src/diagnostics/clientDiagnostics.ts": "sha256:5b8d08eb3a461ff0530108f7abaf01bf8dafd8598a23c24434be5a7fa6eab371",
     "src/diagnostics/debugHudMetrics.ts": "sha256:497f2c54dbecc70120256b3b33e7d7d01888628eb1c87ac787cb8810b10c7a87",
     "src/diagnostics/debugReportClient.ts": "sha256:a5c9ad047183d75781c8be22a4ed1cf89f61752df49ddeb8a36385cdda11d398",
@@ -334,14 +334,14 @@
     "src/entities/ship/shipUtils.ts": "sha256:40c2fbe0880630b574309e90b1e270bacc4c587d7a09bf31ce6543f6d68687f8",
     "src/fx/furnacePipePulse.ts": "sha256:386a89e1ebe677b72468a2c6af654246e53487d650ce455b78c669f45280b3d1",
     "src/fx/haptics.ts": "sha256:0103890d5445814ec8159706fdcd71ffd9af748d2a152b2f5687817f25975d15",
-    "src/input/controlSources.ts": "sha256:8ebec52624ffc2b172dc183ac3286e83c93908f02cb48947341e0e97c1212977",
-    "src/input/keybindings.ts": "sha256:3f56f6bf2e55827cbd36e1b0264fcf07cbcad8e8b0b5342d1005e784a0ae02b0",
-    "src/input/mouse.ts": "sha256:b915dd83c4f96a6ee18d96ecb8b49c0642333321f2d12d1f2c9957a5a7a5046a",
+    "src/input/controlSources.ts": "sha256:6772a0893079a0152fa79adff03151cc0a736a1bbd96b3e4a8a593a6e3b794d0",
+    "src/input/keybindings.ts": "sha256:ef5b52d649b06085d87a6001408a467b5f103bb369e10c8ad1c92270d92bd368",
+    "src/input/mouse.ts": "sha256:488539662420058368ef094da29854838caed28f989f3f989c51642556b5340c",
     "src/input/objectActions.ts": "sha256:e7a4f11a9b8ad969d00b45aa4a912338e41b0a3071ade22376cfebd083e4e82e",
     "src/input/playfieldSelection.ts": "sha256:85ec3959e63df0e1730cc518385270ab42ef7a04f1ed8f52723cdc1a25b68ba0",
     "src/input/pointerSteering.ts": "sha256:7c85e4a3f553223a44cbc097f09a66bec4d7258b38399ef1f998f64829cfa729",
     "src/input/touchAbility.ts": "sha256:f217b0bd65ee591354e6cacc8ebca5ec5e33e5ad5ac68764601675191231b34c",
-    "src/input/touchControls.ts": "sha256:e87b42f4f020bc6dfe56aeb7809be431d4cc7bd58d534441983975794d452790",
+    "src/input/touchControls.ts": "sha256:9786e733266bee3606945abff08e992058106016143ec356e6dec2b3128090c5",
     "src/network/services/ConnectionManager.ts": "sha256:c6bf68543d674987bdd7decd0bbab72cf282c9a2b30f7aee652d19afb7e60bba",
     "src/network/services/PlayerMotionReconciliation.ts": "sha256:a13a7eb3c813fc97bd4ac9c757735f0712065a1b12ba8c1f889ea662ada808e1",
     "src/network/services/asteroidFieldSync.ts": "sha256:4e6a002c4e6340547bd12b005730a6ab26f9c8d289a2c0836992357687bd7cd0",
@@ -502,9 +502,9 @@
     "tests/unit/entities/tapLootRenderer.test.ts": "sha256:eb429328632ef30e321d6a751920d5bcb339dcbb359e3b9b72d38d1de3861fe1",
     "tests/unit/entities/terrain-makes-pilots-choose-their-route.test.ts": "sha256:da59cd70d9d885c63bc750d6b8ba55a9b3536856bc32a8ce073c2b6b9ab7ee57",
     "tests/unit/fx/haptics.test.ts": "sha256:8d63fd67b56313f6d7b55f20c573dbaf29dee0a998d7c556e7609565d2cb3727",
-    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts": "sha256:8ef71b12e9e197169e384de72dee765d520a4f6498820b6a7e8d5747548bf638",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts": "sha256:6f1eaadf455d1a5b22880cb087f237d262305eecbb916d21d4d9e14a0dbeca9d",
     "tests/unit/input/mobile-pilots-command-travel-and-combat.test.ts": "sha256:13594a318b9ff80f48de267f9386a925c28b6a2d7726d698c92e6d3ad18b8a4f",
-    "tests/unit/input/mouseDesktop.test.ts": "sha256:8eeb13c9a2a0e8347fa4c7a3d84daaaacb7da62670a6b6f71d95009415c2e89f",
+    "tests/unit/input/mouseDesktop.test.ts": "sha256:a5765221aba96cfb0f38022a6e7a50f3a74e705c43512dd364c14c3785a1d9aa",
     "tests/unit/input/playfield-taps-do-not-open-copy-banners.test.ts": "sha256:22a1ac82af28b0dc5960427ddbfea5d538782e30607ba182ac7d6768dbeb7de2",
     "tests/unit/input/touchAbility.test.ts": "sha256:68a7586f1ef877029ed1b5d12ebdbf16cb1a0b41f0f9f83d98cecfa52490e4f4",
     "tests/unit/network/asteroidFieldSync.test.ts": "sha256:fd665ad3d5ebecebfb33574fa926a32025d7264c25992599a5ca47a85bb51c4a",
@@ -10448,6 +10448,22 @@
         "src/components/game/FieldHints.svelte": "controls",
         "src/wiki/gameReference.ts": "controls"
       }
+    },
+    {
+      "note": "Clear transient inspect/signal status on desktop travel, S stop, and reset; cancel chorded left-drag on right-click and reset desktop mouse on death; ignore modifier keys on Digit1-3 tool shortcuts. Wiki pages unchanged.",
+      "sources": [
+        "src/core/gameController.ts",
+        "src/core/services/InputManager.ts",
+        "src/input/controlSources.ts",
+        "src/input/keybindings.ts",
+        "src/input/mouse.ts",
+        "src/input/touchControls.ts",
+        "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+        "tests/unit/input/mouseDesktop.test.ts"
+      ],
+      "topics": ["controls", "field-manual", "hud-network"],
+      "media": [],
+      "owners": {}
     }
   ]
 }

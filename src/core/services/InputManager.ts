@@ -93,6 +93,9 @@ export class InputManager {
         if (this.gameStateManager.getIsGameRunning()) {
           if (
             !ev.repeat &&
+            !ev.ctrlKey &&
+            !ev.metaKey &&
+            !ev.altKey &&
             (ev.code === 'Digit1' || ev.code === 'Digit2' || ev.code === 'Digit3')
           ) {
             selectOwnedToolSlot(localPlayer, Number(ev.code.slice('Digit'.length)) - 1);

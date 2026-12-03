@@ -90,7 +90,6 @@ let firing: {
   dragging: boolean;
 } | null = null;
 let menu: ObjectMenu | null = null;
-let status = '';
 let rotationHeading: number | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
@@ -247,7 +246,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       status:
         p?.ship.navigationStatus !== undefined && p.ship.navigationStatus.length > 0
           ? p.ship.navigationStatus
-          : status,
+          : controlSources.actionStatus,
       travelling: Boolean(p?.ship.navigation),
     },
     shield: {
@@ -272,9 +271,9 @@ export function activateObjectMenuAction(action: ObjectAction): void {
   }
   const message = chooseObjectAction(p, selected.target, action);
   if (action === 'inspect' || action === 'signal') {
-    status = message;
+    controlSources.actionStatus = message;
   } else {
-    status = '';
+    controlSources.actionStatus = '';
     p.ship.navigationStatus = message;
   }
   menu = null;
@@ -284,7 +283,7 @@ export function openObjectMenuAt(p: Player, clientX: number, clientY: number): b
   if (getOpenGameOverlay() !== null || p.ship.health <= 0 || p.ship.exploding) {
     return false;
   }
-  status = '';
+  controlSources.actionStatus = '';
   menu = objectMenuAt(p, clientX, clientY);
   notify();
   return true;
@@ -315,7 +314,7 @@ export function cycleObjectMenuTarget(): void {
   const index = targets.findIndex((candidate) => candidate.id === menu?.target.id);
   const target = targets[index + 1] ?? targets[0];
   if (!target) {
-    status = 'No visible objects';
+    controlSources.actionStatus = 'No visible objects';
     menu = null;
   } else {
     const rect = host.canvas.getBoundingClientRect();
@@ -353,7 +352,7 @@ function down(ev: PointerEvent): void {
     return;
   }
   menu = null;
-  status = '';
+  controlSources.actionStatus = '';
   const pos = worldPoint(p, ev.clientX, ev.clientY);
   gesture = {
     kind: 'pending',
@@ -686,7 +685,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       if (p) {
         stopNavigation(p.ship);
         p.ship.navigationStatus = '';
-        status = '';
+        controlSources.actionStatus = '';
       }
     },
     () => {}

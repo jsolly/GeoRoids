@@ -300,6 +300,7 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       if (!ev.repeat) {
         stopNavigation(player.ship);
         player.ship.navigationStatus = '';
+        controlSources.actionStatus = '';
         controlSources.pointerHeading = null;
         reconcilePlayerInput(player);
         notifyActionState();

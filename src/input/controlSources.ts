@@ -6,11 +6,13 @@ export const controlSources: {
   cursorClientPos: { x: number; y: number } | null;
   touchFire: boolean;
   steeringEpoch: number;
+  actionStatus: string;
 } = {
   pointerHeading: null,
   cursorClientPos: null,
   touchFire: false,
   steeringEpoch: 0,
+  actionStatus: '',
 };
 
 export function setActionStateListener(listener: (() => void) | null): void {
@@ -27,4 +29,5 @@ export function resetControlSources(): void {
   controlSources.cursorClientPos = null;
   controlSources.steeringEpoch++;
   controlSources.touchFire = false;
+  controlSources.actionStatus = '';
 }

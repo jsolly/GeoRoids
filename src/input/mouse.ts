@@ -108,6 +108,10 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
 
   if (ev.button === 2) {
     ev.preventDefault();
+    if (leftGesture !== null) {
+      resetDesktopMouse(player);
+      controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
+    }
     openObjectMenuAt(player, ev.clientX, ev.clientY);
     return;
   }
@@ -119,6 +123,11 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   if (hasOpenObjectMenu()) {
     dismissObjectMenu();
     return;
+  }
+
+  if (controlSources.actionStatus.length > 0) {
+    controlSources.actionStatus = '';
+    notifyActionState();
   }
 
   const id = pointerIdOf(ev);

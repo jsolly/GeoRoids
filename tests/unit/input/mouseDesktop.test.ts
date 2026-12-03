@@ -21,10 +21,12 @@ import {
   resetDesktopMouse,
 } from '../../../src/input/mouse';
 import {
+  activateObjectMenuAction,
   dismissObjectMenu,
   disposeTouchControls,
   initializeTouchControls,
   readActionControls,
+  tickTouchControls,
 } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
@@ -337,4 +339,81 @@ test('preventContextMenu prevents default on right click', () => {
   ev.preventDefault = preventDefault;
   preventContextMenu(ev);
   expect(preventDefault).toHaveBeenCalled();
+});
+
+test('desktop inspect status clears on left-click travel, S stop, and ship death reset', () => {
+  player.ship.position = { x: 0, y: 0 };
+
+  // Right-click Town Square to open the object menu; Inspect sets a transient status readout.
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
+    player
+  );
+  expect(readActionControls(player).menu?.target.name).toBe('Town Square');
+  activateObjectMenuAction('inspect');
+  expect(readActionControls(player).navigation?.status).toContain('Town Square');
+
+  // Starting a left-click/drag flight clears the stale inspect status readout.
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 0, clientX: 560, clientY: 300 }),
+    player
+  );
+  expect(readActionControls(player).navigation?.status).toBe('');
+  handleCanvasPointerUp(
+    mousePointer('pointerup', { button: 0, clientX: 560, clientY: 300 }),
+    player
+  );
+
+  // Inspect again, then press S to clear the readout cleanly.
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
+    player
+  );
+  activateObjectMenuAction('inspect');
+  expect(readActionControls(player).navigation?.status).toContain('Town Square');
+  keyDown(new KeyboardEvent('keydown', { code: 'KeyS' }), player);
+  expect(readActionControls(player).navigation?.status).toBe('');
+
+  // Inspect again, then die: reset clears the status readout.
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
+    player
+  );
+  activateObjectMenuAction('inspect');
+  expect(readActionControls(player).navigation?.status).toContain('Town Square');
+  player.ship.health = 0;
+  tickTouchControls(player);
+  expect(readActionControls(player).navigation?.status).toBe('');
+});
+
+test('chorded right-click cancels an active left-drag gesture before opening the object menu', () => {
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
+    player
+  );
+  handleCanvasPointerMove(
+    mousePointer('pointermove', { button: 0, clientX: 450, clientY: 300 }),
+    player
+  );
+  expect(controlSources.pointerHeading).not.toBeNull();
+
+  // Chorded right-click cancels aiming and opens the menu instead of spinning or launching travel.
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 2, clientX: 460, clientY: 310 }),
+    player
+  );
+  expect(controlSources.pointerHeading).toBeNull();
+  expect(controlSources.cursorClientPos).toEqual({ x: 460, y: 310 });
+  expect(readActionControls(player).menu).not.toBeNull();
+
+  handleCanvasPointerMove(
+    mousePointer('pointermove', { button: 0, clientX: 500, clientY: 360 }),
+    player
+  );
+  expect(controlSources.pointerHeading).toBeNull();
+  handleCanvasPointerUp(
+    mousePointer('pointerup', { button: 0, clientX: 500, clientY: 360 }),
+    player
+  );
+  expect(player.ship.navigation).toBeNull();
 });

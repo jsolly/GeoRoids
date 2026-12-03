@@ -168,6 +168,17 @@ test('number keys 1-3 switch owned tools live via InputManager and send networke
     expect(player.ship.haulerUtility).toBe('boost_coupling');
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', bubbles: true }));
     expect(player.ship.haulerUtility).toBe('tow_cable');
+    // Browser tab shortcuts with modifiers must not switch equipped tools.
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Digit2', metaKey: true, bubbles: true })
+    );
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Digit3', ctrlKey: true, bubbles: true })
+    );
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Digit2', altKey: true, bubbles: true })
+    );
+    expect(player.ship.haulerUtility).toBe('tow_cable');
     expect(send.mock.calls.map((call) => call[0])).toEqual([
       { type: 'setHaulerUtility', id: 'hauler', data: { utilityId: 'resource_tap' } },
       { type: 'setHaulerUtility', id: 'hauler', data: { utilityId: 'boost_coupling' } },

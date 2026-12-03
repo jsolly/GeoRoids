@@ -163,16 +163,15 @@ test('opposing turn keys cancel and releasing either resumes the other turn', ()
   expect(player.ship.thrusting).toBe(false);
 });
 
-test('Space fires and release re-arms without starting propulsion', () => {
+test('Space quick tap fires on release without starting propulsion', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   expect(player.ship.lasers).toHaveLength(0);
   press('Space');
+  expect(shoot).not.toHaveBeenCalled();
+  expect(player.ship.thrusting).toBe(false);
+  release('Space');
   expect(shoot).toHaveBeenCalledOnce();
   expect(player.ship.lasers).toHaveLength(1);
-  expect(player.ship.thrusting).toBe(false);
-  expect(player.ship.canShoot).toBe(false);
-  release('Space');
-  expect(player.ship.canShoot).toBe(true);
   expect(player.ship.thrusting).toBe(false);
 });
 

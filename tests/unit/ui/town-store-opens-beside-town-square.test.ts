@@ -52,7 +52,7 @@ afterAll(() => {
   hideFieldHints();
 });
 
-test('the store opens at Town Square via E and buys a placeholder without an upgrade', () => {
+test('the store opens at Town Square via F and buys a placeholder without an upgrade while E stays on the tool', () => {
   const player = PlayerManager.getInstance().getLocalPlayer();
   if (!player) {
     throw new Error('Missing local pilot');
@@ -70,6 +70,8 @@ test('the store opens at Town Square via E and buys a placeholder without an upg
   expect(readAbilityChrome(player.ship).label).toBe('HOOK');
   player.ship.position = { x: 40, y: 0 };
   document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
+  expect(isGameOverlayOpen('town-store')).toBe(false);
+  document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
   expect(isGameOverlayOpen('town-store')).toBe(true);
   expect(readTownStoreView().mode).toBe('entry');
   selectTownView('store');
@@ -99,15 +101,15 @@ test('the store opens at Town Square via E and buys a placeholder without an upg
   send.mockRestore();
 });
 
-test('B still toggles the store on a keyboard without an on-screen Store button', () => {
+test('F toggles the store on a keyboard without leaving legacy shortcuts active', () => {
   const player = PlayerManager.getInstance().getLocalPlayer();
   if (!player) {
     throw new Error('Missing local pilot');
   }
   player.ship.position = { x: 0, y: 0 };
-  document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', bubbles: true }));
+  document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
   expect(isGameOverlayOpen('town-store')).toBe(true);
-  document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', bubbles: true }));
+  document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
   expect(isGameOverlayOpen('town-store')).toBe(false);
 });
 
@@ -263,12 +265,20 @@ test('boarding hints query the current touch mode only while a live pilot can bo
     expect(shown()).toBe(false);
     expect(media).not.toHaveBeenCalled();
 
-    // Positive work control: visible hints still read both actual media queries.
+    // Nearby outside the footprint on desktop offers a clickable approach button without a misleading (F) badge.
+    player.ship.position = { x: TOWN_HEARTH.radius + player.ship.r, y: 0 };
+    syncFurnaceTravelPrompt();
+    expect(shown()).toBe(true);
+    expect(hint()?.text).toBe('');
+    expect(hint()?.actionLabel).toBe('Enter');
+
+    // Positive work control: visible hints still read both actual media queries and show (F) inside the footprint.
+    media.mockClear();
     player.ship.position = { ...TOWN_HEARTH.position };
     syncFurnaceTravelPrompt();
     expect(shown()).toBe(true);
-    expect(hint()?.text).toBe('Press E to enter');
-    expect(hint()?.actionLabel).toBeNull();
+    expect(hint()?.text).toBe('');
+    expect(hint()?.actionLabel).toBe('Enter (F)');
     expect(media.mock.calls).toEqual([['(pointer: coarse)'], ['(hover: none)']]);
 
     media.mockClear();
@@ -291,8 +301,8 @@ test('boarding hints query the current touch mode only while a live pilot can bo
     expect(hint()?.actionLabel).toBe('Travel');
     coarse = false;
     syncFurnaceTravelPrompt();
-    expect(hint()?.text).toBe('Press E to travel');
-    expect(hint()?.actionLabel).toBeNull();
+    expect(hint()?.text).toBe('');
+    expect(hint()?.actionLabel).toBe('Travel (F)');
     expect(media).toHaveBeenCalledTimes(4);
 
     media.mockClear();

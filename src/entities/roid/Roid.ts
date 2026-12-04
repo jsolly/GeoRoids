@@ -31,6 +31,8 @@ class Roid {
   miningContributors?: string[];
   /** Optional server-owned reflection metadata. */
   phenomenon?: AsteroidPhenomenon;
+  /** Server-owned surge marker: breaking this rock releases a ring. */
+  surge?: true;
   glowtoy?: AsteroidData['glowtoy'];
   contourRider?: AsteroidData['contourRider'];
   boost?: AsteroidBoost | null;
@@ -88,6 +90,11 @@ class Roid {
       this.phenomenon = { ...row.phenomenon };
     } else {
       delete this.phenomenon;
+    }
+    if (row.surge === true) {
+      this.surge = true;
+    } else {
+      delete this.surge;
     }
   }
 }

@@ -364,10 +364,22 @@ function drawReflectiveCue(
   }
 }
 
+/** Three tight contour lines hug a surge rock: the ring it will release. */
+function drawSurgeCue(ctx: DrawingContext, radius: number): void {
+  ctx.strokeStyle = PALETTE.SURGE;
+  ctx.lineWidth = Math.max(0.7, Math.min(1.1, radius * 0.05));
+  for (let index = 0; index < 3; index += 1) {
+    ctx.globalAlpha = 0.62 - index * 0.16;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (1.18 + index * 0.14), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
 /** Draw only sparse, screen-readable metadata cues; the rock remains an outline. */
 export function drawRoidInteractionCues(
   ctx: DrawingContext,
-  roid: Pick<Roid, 'phenomenon'>,
+  roid: Pick<Roid, 'phenomenon' | 'surge'>,
   radius: number,
   centerX = 0,
   centerY = 0
@@ -376,7 +388,7 @@ export function drawRoidInteractionCues(
     return;
   }
   const phenomenon = roid.phenomenon;
-  if (!phenomenon) {
+  if (!phenomenon && roid.surge !== true) {
     return;
   }
   ctx.save();
@@ -385,6 +397,9 @@ export function drawRoidInteractionCues(
   ctx.translate(centerX, centerY);
   if (phenomenon?.kind === 'reflective') {
     drawReflectiveCue(ctx, radius, phenomenon.energy, phenomenon.maxEnergy);
+  }
+  if (roid.surge === true) {
+    drawSurgeCue(ctx, radius);
   }
   ctx.restore();
 }

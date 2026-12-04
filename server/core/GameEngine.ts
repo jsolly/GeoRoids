@@ -75,6 +75,7 @@ import { ShipAbilityManager } from './ShipAbilityManager';
 import { ShipDamage } from './ShipDamage';
 import { SpiderField } from './SpiderField';
 import { SpiderPopulationBudget } from './SpiderPopulationBudget';
+import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
@@ -236,6 +237,7 @@ export class GameEngine {
   public readonly furnaceTravel: FurnaceTravelManager;
   private departedPlayers: string[] = [];
   public readonly asteroidHitFeedback = new AsteroidHitFeedback();
+  public readonly surgeRings: SurgeRings;
   private persistenceFailure: Error | undefined;
 
   private readonly bots: BotFleet;
@@ -309,6 +311,7 @@ export class GameEngine {
       frame: () => this.gameTime,
       fire: (ownerId, start, velocity) => this.laserCombat.spawnPlayer(ownerId, start, velocity),
     });
+    this.surgeRings = new SurgeRings({ actors: this.entityManager, motion: this.playerMotion });
     this.asteroidManager = new AsteroidManager(this.rngService, this.furnaces, (rock) => {
       this.asteroidLifecycle.afterDestruction(rock);
     });
@@ -316,6 +319,7 @@ export class GameEngine {
       rocks: this.asteroidManager,
       probes: this.surveyProbeManager,
       crawlers: this.beltCrawlers,
+      surges: this.surgeRings,
       currentFrame: () => this.gameTime,
     });
     this.asteroidField = new AsteroidField({
@@ -719,6 +723,7 @@ export class GameEngine {
     this.asteroidField.advanceFixtureSeeding(this.gameTime);
     this.asteroidHitFeedback.emit(this.laserCombat.advance(serverNow));
     this.contactCombat.advance();
+    this.surgeRings.advance(serverNow);
     this.cargoOffload.advance();
     this.asteroidField.advanceRegions(this.gameTime);
     // Write-behind: everything that changed this second leaves the loop as one
@@ -858,6 +863,7 @@ export class GameEngine {
     this.laserCombat.clearShotSounds();
     this.satelliteField.clearPendingFeedback();
     this.furnaceDeliveries.clearPendingFeedback();
+    this.surgeRings.clear();
   }
 
   // Clear ambient entities and pending combat without replacing player sessions.

@@ -345,6 +345,20 @@
       "contentType": "image/png"
     },
     {
+      "path": "/wiki/media/surge.gif",
+      "sha256": "aec72940ca7f7f1fb42c946a480ce616d7ae3ba8146d12928ff851d4e60cdc94",
+      "bytes": 582249,
+      "key": "sha256/aec72940ca7f7f1fb42c946a480ce616d7ae3ba8146d12928ff851d4e60cdc94/wiki/media/surge.gif",
+      "contentType": "image/gif"
+    },
+    {
+      "path": "/wiki/media/surge.png",
+      "sha256": "a25a1632fcba3cc589118ea5994bb0e3bd10d3f8dce1b565253ff7aff069df9a",
+      "bytes": 56591,
+      "key": "sha256/a25a1632fcba3cc589118ea5994bb0e3bd10d3f8dce1b565253ff7aff069df9a/wiki/media/surge.png",
+      "contentType": "image/png"
+    },
+    {
       "path": "/wiki/media/survival.gif",
       "sha256": "c80725eef771af0914200c048dfb3d354161c0beaace56191fbff94e1dbd9b96",
       "bytes": 528070,

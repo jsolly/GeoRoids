@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { ExplorationMap } from '../../../shared/exploration';
 import { CIVIC_LOTS, civicLot, TOWN_HEARTH } from '../../../shared/furnaces';
+import { PALETTE } from '../../../src/constants';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { Roid } from '../../../src/entities/roid/Roid';
@@ -388,6 +389,79 @@ test('universe chart hides an unlit glow crystal and shows its charged mark in e
   crystal.glowtoy.charge = 0.8;
   const lit = paint([ordinary, crystal]);
   expect(lit.some((value, i) => value !== control[i])).toBe(true);
+});
+
+test('the universe map circles a nearby surge rock with a surge-blue ring and leaves an ordinary rock unringed', () => {
+  clock = 0;
+  const { open, canvas, ctx } = mountUniverseMap();
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 400));
+  const pilot = new Player({ id: 'surge-chart', name: 'Observer', type: 'local' });
+  const origin = { x: 10000, y: 10000 };
+  pilot.ship.position = origin;
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(pilot);
+  const row = asteroidRow({ x: origin.x + 600, y: origin.y }, 14, 'chart-surge');
+  const exploration = new ExplorationMap();
+  exploration.reveal(origin, 1200);
+  setWorldExploration(exploration.snapshot());
+  setWorldMapAssets([]);
+  let shown: Roid[] = [];
+  bindUniverseMapField(() => shown);
+  ctx.strokeStyle = PALETTE.SURGE;
+  const surgeInk = ctx.strokeStyle;
+  const paint = (rocks: Roid[]) => {
+    shown = rocks;
+    let surgeStrokes = 0;
+    const stroke = ctx.stroke;
+    const spy = vi.spyOn(ctx, 'stroke').mockImplementation(function (
+      this: CanvasRenderingContext2D,
+      ...args
+    ) {
+      if (this.strokeStyle === surgeInk) {
+        surgeStrokes += 1;
+      }
+      Reflect.apply(stroke, this, args);
+    });
+    open();
+    spy.mockRestore();
+    return { surgeStrokes, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+  };
+  const changed = (before: Uint8ClampedArray, after: Uint8ClampedArray) => {
+    const points: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < after.length; i += 4) {
+      if ([0, 1, 2, 3].some((channel) => after[i + channel] !== before[i + channel])) {
+        points.push({ x: (i / 4) % canvas.width, y: Math.floor(i / 4 / canvas.width) });
+      }
+    }
+    return points;
+  };
+
+  const empty = paint([]);
+  const plain = paint([new Roid(row)]);
+  const ringed = paint([new Roid({ ...row, surge: true })]);
+  // An ordinary rock adds no surge-blue stroke; a surge rock adds exactly one.
+  expect(plain.surgeStrokes).toBe(empty.surgeStrokes);
+  expect(ringed.surgeStrokes).toBe(plain.surgeStrokes + 1);
+
+  const mark = changed(empty.pixels, plain.pixels);
+  expect(mark.length).toBeGreaterThan(0);
+  const xs = mark.map(({ x }) => x);
+  const ys = mark.map(({ y }) => y);
+  const center = {
+    x: (Math.min(...xs) + Math.max(...xs)) / 2,
+    y: (Math.min(...ys) + Math.max(...ys)) / 2,
+  };
+  const markRadius = Math.max(...mark.map(({ x, y }) => Math.hypot(x - center.x, y - center.y)));
+  const ring = changed(plain.pixels, ringed.pixels);
+  expect(ring.length).toBeGreaterThan(0);
+  const distances = ring.map(({ x, y }) => Math.hypot(x - center.x, y - center.y));
+  // The ring encloses the rock's mark without painting over it…
+  expect(Math.min(...distances)).toBeGreaterThan(markRadius - 1.5);
+  expect(Math.max(...distances)).toBeLessThan(markRadius + 6);
+  // …and closes on every side of it.
+  expect(ring.some(({ x }) => x < center.x - markRadius)).toBe(true);
+  expect(ring.some(({ x }) => x > center.x + markRadius)).toBe(true);
+  expect(ring.some(({ y }) => y < center.y - markRadius)).toBe(true);
+  expect(ring.some(({ y }) => y > center.y + markRadius)).toBe(true);
 });
 
 test('an exhausted bitmap budget preserves explored ground with one retained vector path and releases the map on close', () => {

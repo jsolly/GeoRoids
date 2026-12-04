@@ -16,7 +16,7 @@ test('a dead pilot resumes the countdown and preserves bank and exploration', ()
     assert(registered.ok);
     actor.score = 1200;
     actor.spawnProtectionTimer = 0;
-    engine.useAbility(actor.id);
+    engine.abilities.use(actor.id);
     const revealed = engine.getGameState().exploration;
     expect(engine.shipDamage.apply(actor.id, 'asteroid', actor.health).isDestroyed).toBe(true);
     expect(actor.score).toBe(1200);

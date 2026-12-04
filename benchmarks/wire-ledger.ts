@@ -804,7 +804,7 @@ export async function runWireLedgerSample(
       }
       if (tick === options.warmupTicks + 1) {
         const first = streams[0];
-        assert(first && engine.useAbility(first.id), 'Real Mineral Scan activation failed');
+        assert(first && engine.abilities.use(first.id), 'Real Mineral Scan activation failed');
         work.abilityActivations++;
       }
       engine.advanceOneFrame();

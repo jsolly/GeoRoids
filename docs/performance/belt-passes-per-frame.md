@@ -62,7 +62,7 @@ entry is a defect, and each way a boost can appear has a home:
   standalone `engine.furnaceDeliveries.advance()` call sites in
   `tests/unit/server/` depend on: they never run a motion pass.
 - **Armed or ignited in place** — `shared/shipAbilities.ts` writes `boost`
-  onto a live row. Its one production caller is `GameEngine.useAbility`, which
+  onto a live row. Its one production caller is `ShipAbilityManager.use`, which
   calls `noteBoost` for the rock just latched and the one left burning. This
   mirrors `refile`, the manager's existing convention for geometry written in
   place.
@@ -103,7 +103,7 @@ before. Each row is the case whose failure you will see.
 | `removeAsteroid` `crawlerHosts.delete` | a belt four times larger |
 | `updateMotion` boost backstop | a boost written straight onto a tracked row |
 | `updateMotion` crawler backstop | crawler rows written straight onto a tracked row |
-| `GameEngine.useAbility`'s `noteBoost` | an owner dies; a belt four times larger |
+| `ShipAbilityManager.use`'s `noteBoost` | an owner dies; a belt four times larger |
 | `hostsToVisit`'s body union | a migrant keeps crawling (crawler suite) |
 | weakening: boost add made unconditional | a belt four times larger |
 | weakening: `hostsBeltCrawlers` always true | a belt four times larger |

@@ -61,7 +61,7 @@ export function attachTowForScenario(
   target.position = { x: pilot.position.x + target.size + 120, y: pilot.position.y };
   engine.asteroidLifecycle.insert(target);
   pilot.angle = 0;
-  expect(engine.useAbility(pilotId)).toBe(true);
+  expect(engine.abilities.use(pilotId)).toBe(true);
   resolveToolFlights(engine);
   expect(pilot.harpoonTargetId).toBe(asteroidId);
   target.position = original;

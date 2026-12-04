@@ -1,4 +1,3 @@
-import axe from 'axe-core';
 import { flushSync, mount, unmount } from 'svelte';
 import { fromStore, writable } from 'svelte/store';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -6,6 +5,7 @@ import UniverseMap from '../../../src/components/game/UniverseMap.svelte';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import type { UniverseMapChrome, UniverseMapController } from '../../../src/ui/universeMap';
+import { accessibleName } from '../../support/accessibleName';
 
 let component: ReturnType<typeof mount> | undefined;
 const initial: UniverseMapChrome = {
@@ -40,14 +40,6 @@ function element<T extends Element>(selector: string, type: { new (...args: neve
     throw new Error(`Missing ${selector}`);
   }
   return result;
-}
-function accessibleName(node: Element) {
-  axe.setup(document.body);
-  try {
-    return axe.commons.text.accessibleText(node);
-  } finally {
-    axe.teardown();
-  }
 }
 function button(label: string) {
   const result = [...document.querySelectorAll('button')].find(

@@ -1,9 +1,9 @@
-import axe from 'axe-core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { StoredDebugReport } from '../../../src/diagnostics/debugReportStorage';
 import type { GameRuntime, GameRuntimeHosts } from '../../../src/runtime/gameRuntime';
 import type { TownStoreView } from '../../../src/runtime/townStore';
 import type { GamePresentation, InventoryView } from '../../../src/runtime/uiTypes';
+import { accessibleName } from '../../support/accessibleName';
 import {
   FakeLogSocket,
   installFakeLogSocket,
@@ -404,15 +404,10 @@ test('desktop inventory and map toggles carry their visible labels, inventory Re
   const opener = element('#ship-schematic-toggle', HTMLButtonElement);
   expect(opener.getAttribute('aria-keyshortcuts')).toBe('V');
   expect(opener.querySelector('kbd')?.textContent).toBe('V');
-  axe.setup(document.body);
-  try {
-    expect(axe.commons.text.accessibleText(opener)).toBe('Inventory V');
-    expect(
-      axe.commons.text.accessibleText(element('#universe-map-toggle', HTMLButtonElement))
-    ).toBe('Open universe map, M');
-  } finally {
-    axe.teardown();
-  }
+  expect(accessibleName(opener)).toBe('Inventory V');
+  expect(accessibleName(element('#universe-map-toggle', HTMLButtonElement))).toBe(
+    'Open universe map, M'
+  );
   opener.focus();
   opener.click();
   await settle();

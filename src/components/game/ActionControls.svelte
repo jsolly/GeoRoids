@@ -79,7 +79,7 @@
           <Button
             variant="outline"
             class={['tool-slot', { 'is-selected': tool.selected }]}
-            aria-label={`Equip ${tool.name} (${tool.slot})`}
+            aria-keyshortcuts={String(tool.slot)}
             aria-pressed={tool.selected}
             title={`${tool.name} — Scroll wheel or press ${tool.slot}`}
             onpointerdown={(event) => {
@@ -114,7 +114,6 @@
           'is-unavailable': view.ability.unavailable,
         },
       ]}
-      aria-label={view.touchMode ? view.ability.name : `${view.ability.name} (E)`}
       aria-keyshortcuts={view.touchMode ? undefined : 'E'}
       aria-disabled={view.ability.disabled}
       title={view.touchMode ? view.ability.name : `${view.ability.name} (E)`}
@@ -133,7 +132,6 @@
           'is-unavailable': view.contourLock.disabled,
         },
       ]}
-      aria-label={view.touchMode ? view.contourLock.name : `${view.contourLock.name} (Shift)`}
       aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
@@ -153,7 +151,7 @@
       class="touch-stop"
       variant="outline"
       hidden={!view.touchMode && !view.navigation?.travelling}
-      aria-label={view.touchMode ? 'Stop travelling' : 'Stop travelling (S)'}
+      title={view.touchMode ? 'Stop travelling' : 'Stop travelling (S)'}
       aria-keyshortcuts={view.touchMode ? undefined : 'S'}
       >STOP{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
@@ -162,7 +160,6 @@
       class="touch-shield"
       variant="outline"
       disabled={view.shield?.disabled}
-      aria-label={view.touchMode ? 'Activate shield' : 'Activate shield (Q)'}
       aria-keyshortcuts={view.touchMode ? undefined : 'Q'}
       title={view.touchMode ? 'Activate shield' : 'Activate shield (Q)'}
       style={`--shield-cool: ${view.shield?.ratio ?? 0}`}

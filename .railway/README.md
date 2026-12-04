@@ -1,9 +1,10 @@
 # Railway production configuration
 
-`.railway/railway.ts` describes production. Railway's Git integration deploys
-server code from `main`; merging this definition alone does not apply service
-configuration. The preview workflow removes `.railway/` before uploading code
-and must never receive this production definition or its token.
+`.railway/railway.ts` records production's reviewed settings. Railway's Git
+integration deploys server code from `main`; merging this definition does not
+change service configuration, and nothing applies it. The preview workflow
+removes `.railway/` before uploading code and must never receive this
+production definition or any production Railway token.
 
 | Resource | Exact ID |
 | --- | --- |
@@ -28,10 +29,25 @@ mount path before opening the database. Daily and weekly volume backups remain
 human-owned. Railway's verified restart defaults are `ON_FAILURE` with 10
 retries and are omitted because the importer omits them.
 
-All production configuration is human-owned. Review the complete live graph
-before a separate manual apply and preserve unrelated staged work. The
-definition preserves the intentionally configured `TODOIST_API_TOKEN` without
+All production configuration is human-owned and changed by hand in the
+Railway dashboard. Do not run `railway config apply` against production. A
+first apply records `*` ownership of the declared `Georoids` service and
+`world-data` volume even when it changes no setting. Reverting the source does
+not release that ownership, and later whole-project plans can propose deleting
+resources the definition omits. Applying the definition is a separate decision
+for John, made only after reviewing an ownership-only plan and the complete
+live graph, and preserving unrelated staged work. The definition preserves the intentionally configured `TODOIST_API_TOKEN` without
 copying its value; Railway's planner treats an omitted service variable as a
 deletion request, so human-owned credentials must remain explicitly preserved.
 Follow [world operations](../docs/persistent-world.md) before volume,
 database, replica or recovery changes.
+
+## Retired automation
+
+The manual version-pin and ownership-plan workflows were removed on
+2026-12-04. They read a production-scoped Railway project token from the
+`RAILWAY_CONFIG_TOKEN` secret in the GitHub Environment
+`railway-production-config`, and nothing in this repository uses either now.
+Revoking that token in Railway and deleting the Environment are human-owned.
+No workflow may name that Environment or its secret again;
+`scripts/ci-contract.test.ts` fails if one does.

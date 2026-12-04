@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -1135,5 +1136,18 @@ test('required PR CI rejects every unsuccessful security result without caching 
       assert.equal(result.error, undefined);
       assert.equal(result.status === 0, outcome === 'success');
     }
+  }
+});
+
+test('no workflow reuses the retired production Railway configuration token', () => {
+  const workflows = new URL('../.github/workflows/', import.meta.url);
+  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/u.test(name));
+  assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
+  for (const name of names) {
+    assert.doesNotMatch(
+      readFileSync(new URL(name, workflows), 'utf8'),
+      /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/u,
+      `${name} must not use the retired production Railway token; revoke it instead`
+    );
   }
 });

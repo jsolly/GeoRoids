@@ -633,7 +633,7 @@
     "shared/surgeRock.ts": "sha256:a005002043f631d8980f2f79e6588b478175f0cd0206047f649811129cb8ebc4",
     "src/rendering/surgeRingRenderer.ts": "sha256:31d7a21ff7d47d646ebf92dd747ff88c3b8579ec4d58ac74acdf8dc46d9282f1",
     "tests/unit/rendering/surge-rings-spread-dense-contours-from-the-broken-rock.test.ts": "sha256:36355ff906a94d0c777f4a8e83f20a2c9e08bafb1a71a4d89606319cd70dafe1",
-    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": "sha256:9a9d6f1a49e869207213022987489ab87ff24939122f103a5be9069db5b03e1c"
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": "sha256:03e839568e6622ac63afcdb5dabbd93795304958daca22c6d674d54eaa3712b2"
   },
   "reviews": [
     {
@@ -10591,6 +10591,13 @@
         "src/wiki/articleSources.json": "asteroids",
         "src/wiki/gameReference.ts": "asteroids"
       }
+    },
+    {
+      "note": "Reviewed the surge rock frequency test against Asteroids' Surge rocks section and its reference line (1 of every 6 sectors). The test now counts hosting sectors from generated rows alone and holds the rate between one in eight and one in five for the fixed seed (45 of 289); player rules, Wiki text and the surge demonstration are unchanged.",
+      "sources": ["tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts"],
+      "topics": ["asteroids"],
+      "media": [],
+      "owners": {}
     }
   ]
 }

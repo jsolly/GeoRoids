@@ -411,7 +411,7 @@ test('the last pilot leaving stops a ring, so returning crews are not pushed by 
   }
 });
 
-test('one sector in six hosts a single surge rock, always in the same undecorated slot', () => {
+test('about one sector in six hosts a single surge rock, always in the same undecorated slot', () => {
   const seed = 0x5eed;
   let hosts = 0;
   let sectors = 0;
@@ -421,15 +421,13 @@ test('one sector in six hosts a single surge rock, always in the same undecorate
       const rows = sectorDeposits(seed, x, y);
       const surges = rows.filter((row) => row.surge === true);
       expect(surges.length).toBeLessThanOrEqual(1);
-      if (!sectorHostsSurge(x, y, seed)) {
-        expect(surges).toEqual([]);
-        continue;
-      }
       const [surge] = surges;
       if (!surge) {
         continue;
       }
       hosts++;
+      // Only a sector the shared hash names may carry one.
+      expect(sectorHostsSurge(x, y, seed)).toBe(true);
       // A marked slot keeps its generated identity and carries no other marker.
       expect(surge.id.startsWith(`deposit-${seed}-${x}-${y}-`)).toBe(true);
       expect(surge.phenomenon).toBeUndefined();
@@ -439,9 +437,10 @@ test('one sector in six hosts a single surge rock, always in the same undecorate
       expect(again).toEqual(surge);
     }
   }
-  // One sector in six by construction; far from every sector, and never none.
-  expect(hosts).toBeGreaterThan(0);
-  expect(hosts).toBeLessThan(sectors / 3);
+  // Counted from the generated rows alone, so the hash cannot decide both sides:
+  // near one in six means between one in eight and one in five.
+  expect(hosts / sectors).toBeGreaterThan(1 / 8);
+  expect(hosts / sectors).toBeLessThan(1 / 5);
 });
 
 test('a mined surge rock regrows out of sight in its home slot, still a surge rock', () => {

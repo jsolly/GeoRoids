@@ -152,15 +152,12 @@
     "server/world/RegionalAsteroidField.ts": "sha256:acac5f455055955bf824acfaf5ad435a5c0aa871b2edf50b81dc9c19d2bbcca4",
     "server/world/WorkerWorldPersistence.ts": "sha256:62c36d2ce77968ceef89e92a6f8387287cf1e957399354bb95ed1eacd8d01074",
     "server/world/WorldRemains.ts": "sha256:c33b88806c9504fd5727e08a44ebf92d4718b92043369bb0ce685b6f72390110",
-    "server/world/WorldStore.ts": "sha256:185fd0aa6fdc86bfb98dc76f6fd5b17d54041ed99d676d1fa89262e4345c82ee",
+    "server/world/WorldStore.ts": "sha256:b4621ce58334a911569d1e78e805eb21c3d8d99b5ca2a02ae01c7e6b7b2a74ad",
     "server/world/cooperativeSchema.ts": "sha256:52aaa91e55748ced07e5c58ed831aadb1b01ad3ba15fc7dfd0f1f8eff9f325c2",
     "server/world/depositLayout.ts": "sha256:0cbc8ec8e0cdcc4e4095c277fb3a51fc2a84d053d660c20834ab6c0bece8e871",
-    "server/world/explorationSchema.ts": "sha256:bd1f3c15f6ffc36e02e8d94d3d65a77ca52ef287598d2bffdab9b5ee1aab7b2a",
     "server/world/openWorldPersistence.ts": "sha256:3aed1f7650463bc093af50086c120568c49a959d6bbd486f5611a729b9a0ecde",
-    "server/world/savedWorld.ts": "sha256:5c77353275e1277e97b99c826f53a52f914eb377ca5797821d82a32f744e61c1",
     "server/world/spatialQueryBounds.ts": "sha256:5b1ff4fd81460be2a0dd6bb4ea00ebf63873587cb5613abd041bd0c87f4083f8",
-    "server/world/sqliteSnapshot.ts": "sha256:9d0c02c9bb57acf35eab8af67e7d415ca483f7c65811a056430e127573dab8ec",
-    "server/world/worldDataValidation.ts": "sha256:f73c03da614d6195a951f94d5079e79b168c3b95881ebbb6581c08e13b894356",
+    "server/world/worldDataValidation.ts": "sha256:ffdc0dd0d1f614cc8b1700a37f66670dc8a61fbac5e133e8b90d5d0a95529b6a",
     "server/world/worldPersistence.ts": "sha256:64d8794262d1f1059033ebc1e3c77357d4a564f455324047aa5abd91ceac3302",
     "server/world/worldStoreWorker.ts": "sha256:d051dfb86ede3da4eb82f6eeac4cf8aba57a04f55a32e9a48de6d7dd0b17955f",
     "server/world/worldStoreWorkerProtocol.ts": "sha256:8864d0c2925d0d3f574477e3de84fd29b69211a86e4ab30223c234f4a4b776da",
@@ -591,7 +588,7 @@
     "tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts": "sha256:d9f9246b8cace56695ca00aacebf786abdd804ce2130af1f2bf5c46ab2b4cd4d",
     "tests/unit/server/nearby-pilots-hear-each-new-shot-once.test.ts": "sha256:400d65193fcd77d8eb4e3ff5d481c7fb89b2c92df0b12fe5009625638c88caf7",
     "tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts": "sha256:6ddd6e88fdeab5aa67cbf44fe639f1d28fe9f48b0c0c8f49b352ceb98f9bb5c4",
-    "tests/unit/server/persistent-world-boundaries.test.ts": "sha256:9bacc162065135ccd0e57d8a83f0320db881dd6492b856c38e5b147de4ca6668",
+    "tests/unit/server/persistent-world-boundaries.test.ts": "sha256:135e43af3d5c98e0a999693674e82d76378caf9983e31b88f4ecb7809ecb8a19",
     "tests/unit/server/physical-supplies-restore-frontier.test.ts": "sha256:550d4f7f5e21318c8f9a8aeeb254365ac8e356b9050a2feeeff91b7fb6102d51",
     "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": "sha256:2017441a5faf9b99c8c3ff7ecd4e659636725b7ef5ac30b841e089cdbae464b6",
     "tests/unit/server/pilots-bank-shots-at-the-central-court.test.ts": "sha256:4e0cbf3b7251c61a9a8a272083daef31f25f083c13221cc7e8fc0158952ded18",
@@ -10947,6 +10944,35 @@
       "media": ["cargo", "hauler", "scout"],
       "owners": {
         "src/wiki/articleSources.json": "asteroids"
+      }
+    },
+    {
+      "note": "Reviewed the field-manual, loot-growth, teamwork and terrain articles after retiring the offline exploration-storage transition, whose tile-table runtime never landed: its schema and SQLite snapshot helpers, migration script, transition test and fixture, and two design docs. The live WorldStore never read or wrote the exploration tile table; it keeps the shared atlas in the world row and refuses a row without a valid one, so the chart still survives restarts as the articles say. A new restart case in persistent-world-boundaries pins that refusal, which only the deleted test covered; removing either guard fails it. Only a WorldStore comment changed in live source. No player rule, control or demonstration changed, so no GIF regeneration or native UI acceptance is claimed; no production operation was performed.",
+      "sources": [
+        "server/world/WorldStore.ts",
+        "server/world/explorationSchema.ts",
+        "server/world/sqliteSnapshot.ts",
+        "tests/unit/server/persistent-world-boundaries.test.ts"
+      ],
+      "topics": ["field-manual", "loot-growth", "teamwork", "terrain"],
+      "media": [],
+      "owners": {
+        "server/world/explorationSchema.ts": "field-manual",
+        "server/world/sqliteSnapshot.ts": "field-manual"
+      }
+    },
+    {
+      "note": "Reviewed the field-manual, loot-growth, teamwork and terrain articles after folding the world-row parser into worldDataValidation.ts beside the pilot, sector and economy parsers and deleting savedWorld.ts, whose separate metadata-only parser and duplicate SavedWorld type existed for the retired offline exploration tool. readSavedWorld now returns the complete row including the shared atlas and refuses a missing or malformed atlas with the same message and check order as before; WorldStore declares SavedWorld once. The shared chart still survives restarts as the articles say. Removing either atlas guard fails the persistent-world-boundaries restart case. No player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+      "sources": [
+        "server/world/WorldStore.ts",
+        "server/world/savedWorld.ts",
+        "server/world/worldDataValidation.ts"
+      ],
+      "topics": ["field-manual", "loot-growth", "teamwork", "terrain"],
+      "media": [],
+      "owners": {
+        "server/world/savedWorld.ts": "field-manual",
+        "server/world/worldDataValidation.ts": "field-manual"
       }
     }
   ]

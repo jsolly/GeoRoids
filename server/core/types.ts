@@ -84,8 +84,7 @@ export type ShipDamageInputs = {
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
   readonly remains: Pick<WorldRemains, 'add'>;
-  /** Deferred: ShipAbilityManager is constructed after ShipDamage. */
-  readonly cancelBoost: (id: string, targetId: GameEntity['harpoonTargetId']) => boolean;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly serverNow: () => number;
   readonly currentFrame: () => number;
 };
@@ -96,7 +95,7 @@ export type CrewRescueInputs = {
   readonly motion: Pick<PlayerMotionService, 'invalidateLife'>;
   readonly now: () => number;
   readonly cancelCharge: (actor: GameEntity) => void;
-  readonly cancelBoost: (id: string, targetId: GameEntity['harpoonTargetId']) => boolean;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly capturePilot: (id: string) => void;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
 };

@@ -93,7 +93,7 @@ export class ShipDamage {
     if (attackerId) {
       entity.deathCause = attackerId;
     }
-    this.inputs.cancelBoost(entity.id, entity.harpoonTargetId);
+    this.inputs.abilities.cancelArmedBoost(entity.id, entity.harpoonTargetId);
     this.inputs.motion.invalidateLife(entity.id, this.inputs.serverNow());
     this.inputs.pickups.releaseOwner(entity.id);
     entity.cargo = 0;

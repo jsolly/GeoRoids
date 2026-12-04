@@ -105,11 +105,11 @@
     "server/core/ContactCombat.ts": "sha256:6b12dd1b9d866ba80b870182ed731949709a7a4a051cf875d14c6c1f1195c146",
     "server/core/CooperativeContourBridges.ts": "sha256:fa74540a509a2361a3cc787112a91a1b58cb70d0972f77f50de2ea303d145618",
     "server/core/CooperativeSupplyRestoration.ts": "sha256:d2271b7f309701a27b5c9d75e9820ab536e6e36b28b75fafa65917ad337a8560",
-    "server/core/CrewRescueManager.ts": "sha256:a1b0775e969e9578f808374839a2830aa7a645eb9110ef37bf24587af552d5fe",
+    "server/core/CrewRescueManager.ts": "sha256:b66b15b8afde98d2b7a407e87b93eed6598a4d535bea583c113266cbc185c57f",
     "server/core/EntityManager.ts": "sha256:a5e9788e74041f9480c6af4a1853cc6641f7f19056a8e1058ab30ce7496b8ac9",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
     "server/core/FurnaceTravelManager.ts": "sha256:005dadec3ca39e6cc6a65e6460d192daa8ce17b7bda093c5d3479a2db225be73",
-    "server/core/GameEngine.ts": "sha256:c4c198351a6d6a1cb4e05888b2d81693b8ba29074662343a5c7830f2deeb357e",
+    "server/core/GameEngine.ts": "sha256:1eaffd6f8afc51fa80f38c8009899222672bf26135db3e0785ebf2226966a435",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
@@ -126,7 +126,7 @@
     "server/core/ServerClock.ts": "sha256:049f40cf33f1eaf35a36890f96a1bd763dd8bdc3209668f062ef40e7c6d986b3",
     "server/core/SettlementLedger.ts": "sha256:c4a02399a8b7eb3f19f8f23a057614b6ca57847add49aa2f0078cea0664a281e",
     "server/core/ShipAbilityManager.ts": "sha256:c7296fed9dad7d599e8a4f56c1598ddfc5b327a2a94c1d984eeefda4cfdbfa91",
-    "server/core/ShipDamage.ts": "sha256:585dce81e5bfedf745b7ae7666bec8754c885479651a057082b35b052834f591",
+    "server/core/ShipDamage.ts": "sha256:5ffb567376071ced21df22c961dde597bc650897d220919bc72d73fd9e09fdf8",
     "server/core/SpiderField.ts": "sha256:81644419ac0a60212d7bfe0a3c4faa711dedfed2711668fa0dce3a1bc247ce29",
     "server/core/SpiderPopulationBudget.ts": "sha256:92b9eea3e8efebe40c5f1ac6397d1e4a7aeecfd61a272fde84ba8e2b9085a62f",
     "server/core/SurveyProbeManager.ts": "sha256:526bb3ed8de8ec2219d1369fcaed49810fe39fcc08028ca5a94bca006151f4c4",
@@ -137,7 +137,7 @@
     "server/core/constants.ts": "sha256:7d249e4c4e193e7deaf1fd9f963cadb986fcde5758e5d7ac0929d4fd93a876f9",
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
-    "server/core/types.ts": "sha256:1d989a5ccd35e996c5cf0acdba30fa0a166573f3e32ff76cc7a706009d55e79a",
+    "server/core/types.ts": "sha256:c78acf37093dbfa282f21a6bb7fed908d2980a3cafdfd09399b262e151f5a894",
     "server/createServer.ts": "sha256:db187cb375e4e38634e8029b333b2404a439dc29a60fdd14a1b20014bc162c4b",
     "server/services/ClientLogger.ts": "sha256:c8fd277cb10cd2ab619ee6d15bd952fe9ada1f414de9b3ffe018278fc7e1da28",
     "server/services/GameStateBroadcaster.ts": "sha256:1875fdcc995e7843daebc64f6261d0a035ab76ac205486ae1d4bcff8d21e7856",
@@ -10741,6 +10741,30 @@
       "sources": ["tests/unit/server/authoritative-combat.test.ts"],
       "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
       "media": [],
+      "owners": {}
+    },
+    {
+      "note": "Reviewed every article after ShipAbilityManager moved ahead of CrewRescueManager and ShipDamage in GameEngine's constructor, so both now release an armed Boost Coupling through a ShipAbilityManager object port instead of a deferred closure. Its constructor only stores inputs, and every object it takes already exists at that point, so nothing runs earlier. Death, bleed-out and Give Up still release the coupling in the same place in their sequences; the Hauler destroyed with its coupling armed still frees the rock at once, and removing the release fails that scenario. No player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+      "sources": [
+        "server/core/CrewRescueManager.ts",
+        "server/core/GameEngine.ts",
+        "server/core/ShipDamage.ts",
+        "server/core/types.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
       "owners": {}
     }
   ]

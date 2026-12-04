@@ -108,7 +108,7 @@ export class CrewRescueManager {
     actor.velocity = { x: 0, y: 0 };
     actor.thrusting = false;
     actor.contourLock = null;
-    this.inputs.cancelBoost(actor.id, actor.harpoonTargetId);
+    this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId);
     actor.harpoonTargetId = null;
     actor.utilityFlight = null;
     actor.abilityActiveFrames = 0;

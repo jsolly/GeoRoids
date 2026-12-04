@@ -407,32 +407,6 @@ export class GameEngine {
       actors: this.entityManager,
       hit: (id) => this.shipDamage.apply(id, 'asteroid', 50),
     });
-    this.crewRescue = new CrewRescueManager({
-      actors: this.entityManager,
-      campaign: this.cooperative,
-      motion: this.playerMotion,
-      now: () => this.getServerTime(),
-      cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
-      cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
-      capturePilot: (id) => this.pilotLedger.capture(id),
-      // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
-      terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
-    });
-    this.shipDamage = new ShipDamage({
-      actors: this.entityManager,
-      motion: this.playerMotion,
-      rescue: this.crewRescue,
-      campaign: this.cooperative,
-      ledger: this.pilotLedger,
-      loot: this.lootManager,
-      charged: this.chargedWeapons,
-      pickups: this.satellitePickupManager,
-      remains: this.remains,
-      // Deferred: ShipAbilityManager is constructed after ShipDamage.
-      cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
-      serverNow: () => this.getServerTime(),
-      currentFrame: () => this.gameTime,
-    });
     this.abilities = new ShipAbilityManager({
       actors: this.entityManager,
       rocks: this.asteroidManager,
@@ -448,6 +422,31 @@ export class GameEngine {
       now: () => this.getServerTime(),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
       maximumPendingEjections: MAX_PENDING_LOOT_COLLECTIONS,
+    });
+    this.crewRescue = new CrewRescueManager({
+      actors: this.entityManager,
+      campaign: this.cooperative,
+      motion: this.playerMotion,
+      now: () => this.getServerTime(),
+      cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
+      abilities: this.abilities,
+      capturePilot: (id) => this.pilotLedger.capture(id),
+      // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
+      terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
+    });
+    this.shipDamage = new ShipDamage({
+      actors: this.entityManager,
+      motion: this.playerMotion,
+      rescue: this.crewRescue,
+      campaign: this.cooperative,
+      ledger: this.pilotLedger,
+      loot: this.lootManager,
+      charged: this.chargedWeapons,
+      pickups: this.satellitePickupManager,
+      remains: this.remains,
+      abilities: this.abilities,
+      serverNow: () => this.getServerTime(),
+      currentFrame: () => this.gameTime,
     });
     this.toolFlights = new ToolFlightManager({
       actors: this.entityManager,

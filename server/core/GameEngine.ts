@@ -1,14 +1,13 @@
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import type { BeltSlotState } from '../../shared/asteroidBelt';
-import { GAME, ROID, SHIP } from '../../shared/constants/gameplay';
+import { GAME, ROID } from '../../shared/constants/gameplay';
 import { EQUIPMENT_IDS } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { chooseCrewSpawn } from '../../shared/player';
-import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { GROWTH } from '../../shared/shipGrowth';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import { boundedDiagnosticError, captureDiagnosticActorState } from '../../shared/stateDiagnostics';
@@ -511,13 +510,15 @@ export class GameEngine {
       ledger: this.pilotLedger,
       campaign: this.cooperative,
       rescue: this.crewRescue,
+      travel: this.furnaceTravel,
+      abilities: this.abilities,
+      charged: this.chargedWeapons,
       now: () => this.getServerTime(),
       localPlayground: this.localPlayground,
       addActor: ({ id, name, socket, position, kitId }) =>
         this.addPlayer(id, name, socket, position, kitId),
       removeActor: (id) => this.removePlayer(id),
       seedInteractions: () => this.asteroidField.seedFixtures(),
-      cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
     });
 
     ensureTerrain(this.worldSeed);
@@ -1186,24 +1187,6 @@ export class GameEngine {
     return this.persistenceFailure === undefined;
   }
 
-  public transportClosed(ws: WebSocket): boolean {
-    const actor = this.entityManager.getEntityBySocket(ws);
-    if (actor?.furnaceTransit) {
-      this.furnaceTravel.finish(actor, this.getServerTime());
-    }
-    if (actor) {
-      this.crewRescue.transportClosed(actor.id);
-    }
-    const closed = this.playerMotion.transportClosed(ws, this.getServerTime());
-    if (closed && actor) {
-      this.chargedWeapons.cancel(actor);
-      if (this.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId)) {
-        clearHaulerLatch(actor);
-      }
-    }
-    return closed;
-  }
-
   public drainDepartedPlayers(): string[] {
     return this.departedPlayers.splice(0);
   }
@@ -1246,38 +1229,6 @@ export class GameEngine {
 
   public getPlayerCount(): number {
     return this.getAllPlayers().length;
-  }
-
-  /**
-   * Map/schematic hold: freeze this hull, skip collisions, and blink when the
-   * overlay closes. Session-only; not written to the world database.
-   */
-  public setOverlayHold(id: string, held: boolean): void {
-    const entity = this.entityManager.getEntity(id);
-    if (!entity) {
-      return;
-    }
-    if (entity.furnaceTransit) {
-      return;
-    }
-    const wasHeld = entity.overlayHold === true;
-    if (held) {
-      this.crewRescue.cancel(id);
-      entity.contourLock = null;
-      entity.overlayHold = true;
-      entity.velocity = { x: 0, y: 0 };
-      entity.knockbackVelocityLimit = 0;
-      entity.thrusting = false;
-      return;
-    }
-    if (wasHeld) {
-      entity.overlayHold = false;
-      if (!entity.exploding && entity.health > 0 && entity.respawnTimer === undefined) {
-        entity.spawnProtectionTimer = SHIP.INVINCIBILITY_DURATION_FRAMES;
-      }
-      return;
-    }
-    entity.overlayHold = false;
   }
 
   public getAsteroid(asteroidId: string): AsteroidData | undefined {

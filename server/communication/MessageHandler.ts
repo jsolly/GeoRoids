@@ -372,7 +372,7 @@ export class MessageHandler {
         update.angle
       );
     }
-    this.gameEngine.setOverlayHold(id, update.overlayHold === true);
+    this.gameEngine.pilotSessions.setOverlayHold(id, update.overlayHold === true);
 
     // Ignore movement updates while the player is dead, exploding, or waiting to
     // respawn. Otherwise the client's stale position keeps overwriting the

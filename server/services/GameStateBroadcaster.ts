@@ -744,7 +744,7 @@ export class GameStateBroadcaster {
 
   private closeSocketForRecovery(ws: WebSocket, code: number, reason: string): void {
     const player = this.gameEngine.getPlayerBySocket(ws);
-    const resumable = this.gameEngine.transportClosed(ws);
+    const resumable = this.gameEngine.pilotSessions.transportClosed(ws);
     if (!resumable && player) {
       const removed = this.gameEngine.removePlayer(player.id);
       if (removed) {

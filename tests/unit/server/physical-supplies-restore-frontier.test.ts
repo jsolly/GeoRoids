@@ -399,7 +399,7 @@ test('a pilot in reconnect grace draws no supply until the session resumes', () 
     { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 500, nextShipment: 0 },
   ]);
   const shipment = `supply:${TOWN_HEARTH.id}:0`;
-  engine.transportClosed(socket);
+  engine.pilotSessions.transportClosed(socket);
   expect(engine.getPlayer(pilot.id)).toBe(pilot);
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(false);
   expect(engine.getAsteroid(shipment)).toBeUndefined();

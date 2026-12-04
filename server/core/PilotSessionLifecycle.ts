@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { GAME } from '../../shared/constants/gameplay';
+import type { WebSocket } from 'ws';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
 import { sanitizePlayerName } from '../../shared/player';
+import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
 import { type RestorableFlight, restorableFlight } from '../world/WorldStore';
@@ -23,7 +25,11 @@ type RecentPilotFlight = {
   readonly requestedKit: ShipKitId | undefined;
 };
 
-/** Owns registration, live/saved resume, requested identity and saved-flight restoration. */
+/**
+ * Owns a pilot's session: registration, live/saved resume, requested identity,
+ * saved-flight restoration, the socket close that decides resume grace versus
+ * removal, and the map/schematic overlay hold.
+ */
 export class PilotSessionLifecycle {
   constructor(private readonly inputs: PilotSessionInputs) {}
 
@@ -62,7 +68,7 @@ export class PilotSessionLifecycle {
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
       if (live.supersededSocket) {
-        this.inputs.cancelCharge(live.actor);
+        this.inputs.charged.cancel(live.actor);
       }
       this.inputs.ledger.rememberClientRelease(live.actor.id, clientReleaseId);
       this.inputs.rescue.finishIfExpired(live.actor);
@@ -127,6 +133,60 @@ export class PilotSessionLifecycle {
     }
     this.inputs.ledger.capture(actor.id);
     return { ok: true, actor, resumeToken: registered.resumeToken };
+  }
+
+  /**
+   * The gameplay socket closed. Returns true when the pilot keeps a resume
+   * grace window; false tells the caller to remove the pilot.
+   */
+  transportClosed(ws: WebSocket): boolean {
+    const actor = this.inputs.actors.getEntityBySocket(ws);
+    if (actor?.furnaceTransit) {
+      this.inputs.travel.finish(actor, this.inputs.now());
+    }
+    if (actor) {
+      this.inputs.rescue.transportClosed(actor.id);
+    }
+    const closed = this.inputs.motion.transportClosed(ws, this.inputs.now());
+    if (closed && actor) {
+      this.inputs.charged.cancel(actor);
+      if (this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId)) {
+        clearHaulerLatch(actor);
+      }
+    }
+    return closed;
+  }
+
+  /**
+   * Map/schematic hold: freeze this hull, skip collisions, and blink when the
+   * overlay closes. Session-only; not written to the world database.
+   */
+  setOverlayHold(id: string, held: boolean): void {
+    const entity = this.inputs.actors.getEntity(id);
+    if (!entity) {
+      return;
+    }
+    if (entity.furnaceTransit) {
+      return;
+    }
+    const wasHeld = entity.overlayHold === true;
+    if (held) {
+      this.inputs.rescue.cancel(id);
+      entity.contourLock = null;
+      entity.overlayHold = true;
+      entity.velocity = { x: 0, y: 0 };
+      entity.knockbackVelocityLimit = 0;
+      entity.thrusting = false;
+      return;
+    }
+    if (wasHeld) {
+      entity.overlayHold = false;
+      if (!entity.exploding && entity.health > 0 && entity.respawnTimer === undefined) {
+        entity.spawnProtectionTimer = SHIP.INVINCIBILITY_DURATION_FRAMES;
+      }
+      return;
+    }
+    entity.overlayHold = false;
   }
 
   private applyRequestedPilotIdentity({

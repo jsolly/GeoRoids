@@ -480,7 +480,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       });
       ws.on('close', () => {
         const player = gameEngine.getPlayerBySocket(ws);
-        const resumable = gameEngine.transportClosed(ws);
+        const resumable = gameEngine.pilotSessions.transportClosed(ws);
         logger.info('STATE', 'Gameplay transport closed', {
           ...(player ? { playerId: player.id } : {}),
           resumable,

@@ -144,7 +144,7 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
     expect(world.engine.furnaceTravel.start(traveller.id, street.id)).toBeUndefined();
 
     // The map or schematic is open.
-    world.engine.setOverlayHold(mapReader.id, true);
+    world.engine.pilotSessions.setOverlayHold(mapReader.id, true);
 
     // Caught a charged contour bridge: the server owns this glide until it lands.
     const now = world.engine.getServerTime();

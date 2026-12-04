@@ -1149,7 +1149,16 @@ function workflowStrings(value: unknown, found: string[] = []): string[] {
       workflowStrings(item, found);
     }
   } else if (isRecord(value)) {
+    // A tagged node (`!!omap`, `!!set`, `!!binary`) parses to a Map, Set or Buffer
+    // whose entries this walk cannot see, and a `<<` merge hides a job's fields from
+    // the Environment check, so a workflow may hold neither.
+    const prototype: unknown = Object.getPrototypeOf(value);
+    assert.ok(
+      prototype === Object.prototype || prototype === null,
+      'a workflow may only hold plain YAML mappings, sequences and scalars'
+    );
     for (const [key, item] of Object.entries(value)) {
+      assert.notEqual(key, '<<', 'a workflow may not merge mappings with <<');
       found.push(key);
       workflowStrings(item, found);
     }
@@ -1176,68 +1185,91 @@ function expressionBodies(text: string): string[] {
   return bodies;
 }
 
-// Every expression a parsed workflow evaluates. GitHub also evaluates an `if`
-// condition written without `${{ }}`.
-function workflowExpressions(value: unknown, found: string[] = []): string[] {
-  if (typeof value === 'string') {
-    found.push(...expressionBodies(value));
-  } else if (Array.isArray(value)) {
-    for (const item of value) {
-      workflowExpressions(item, found);
-    }
-  } else if (isRecord(value)) {
-    for (const [key, item] of Object.entries(value)) {
-      found.push(...expressionBodies(key));
-      if (key === 'if' && typeof item === 'string' && !item.includes('${{')) {
-        found.push(item);
-      } else {
-        workflowExpressions(item, found);
-      }
-    }
-  }
-  return found;
-}
+// A single-quoted expression literal is text; it reaches no context.
+const expressionLiteral = /'(?:[^']|'')*'/gu;
 
 // `secrets.NAME` is the only way to reach a secret by name. Any other use of the
 // context (an index, a `*` filter, a dump, grouping or `||`) can reach every
-// secret without naming one, so a name check cannot see it.
+// secret without naming one, so a name check cannot see it. GitHub refuses the
+// context in an `if` condition, so a condition written without `${{ }}` cannot
+// reach one.
 const unnamedSecretAccess = /(?<![\w.-])secrets\b(?!\s*\.\s*[A-Za-z_][\w-]*)/iu;
 
-function reachesUnnamedSecret(source: string): boolean {
-  return workflowExpressions(parse(source)).some((expression) =>
-    unnamedSecretAccess.test(expression)
-  );
+function reachesUnnamedSecret(parsed: unknown): boolean {
+  return workflowStrings(parsed)
+    .flatMap((text) => expressionBodies(text))
+    .some((expression) => unnamedSecretAccess.test(expression.replace(expressionLiteral, "''")));
 }
 
+// Secret and variable names are case-insensitive in GitHub expressions. The parsed
+// strings catch a name spelled with YAML escapes; the source catches comments.
+const retiredCredential = /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu;
+
+function namesRetiredCredential(source: string, parsed: unknown): boolean {
+  return [source, ...workflowStrings(parsed)].some((text) => retiredCredential.test(text));
+}
+
+const probeJob = (lines: string) => `jobs:\n  probe:\n    runs-on: ubuntu-24.04\n${lines}`;
+const probeStep = (line: string) => probeJob(`    steps:\n      - run: ${line}\n`);
+const probeEnv = (key: string) =>
+  probeJob(`    env:\n      "${key}": x\n    steps:\n      - run: echo\n`);
+
 test('a workflow reaches each secret only by name, in every spelling', () => {
-  const step = (line: string) =>
-    `jobs:\n  probe:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ${line}\n`;
-  const guarded = (condition: string) =>
-    `jobs:\n  probe:\n    if: ${condition}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
   const unnamed = [
-    step(`echo '\${{ secrets['X'] }}'`),
-    step(`echo '\${{ SECRETS['x'] }}'`),
-    step(`echo '\${{ toJSON(secrets) }}'`),
-    step(`echo '\${{ toJSON(secrets.*) }}'`),
-    step(`echo '\${{ join(secrets.*, ' ') }}'`),
-    step(`echo '\${{ toJSON((secrets)) }}'`),
-    step(`echo '\${{ toJSON(secrets || '') }}'`),
-    step(`echo '\${{ format('}}', toJSON(secrets)) }}'`),
-    step(`"echo \${{ secr\\x65ts['X'] }}"`),
-    guarded("toJSON(secrets) != ''"),
+    probeStep(`echo '\${{ secrets['X'] }}'`),
+    probeStep(`echo '\${{ SECRETS['x'] }}'`),
+    probeStep(`echo '\${{ toJSON(secrets) }}'`),
+    probeStep(`echo '\${{ toJSON(secrets.*) }}'`),
+    probeStep(`echo '\${{ join(secrets.*, ' ') }}'`),
+    probeStep(`echo '\${{ toJSON((secrets)) }}'`),
+    probeStep(`echo '\${{ toJSON(secrets || '') }}'`),
+    probeStep(`echo '\${{ format('}}', toJSON(secrets)) }}'`),
+    probeStep(`"echo \${{ secr\\x65ts['X'] }}"`),
+    probeEnv(`\${{ toJSON(secrets) }}`),
   ];
   for (const source of unnamed) {
-    assert.ok(reachesUnnamedSecret(source), `unnamed secret access must be rejected:\n${source}`);
+    assert.ok(
+      reachesUnnamedSecret(parse(source)),
+      `unnamed secret access must be rejected:\n${source}`
+    );
   }
   const named = [
-    step(`echo '\${{ secrets.RAILWAY_TOKEN }}'`),
-    step('echo needs secrets RAILWAY_TOKEN'),
-    step(`echo '\${{ inputs.secrets }}'`),
-    guarded("secrets.RAILWAY_TOKEN != ''"),
+    probeStep(`echo '\${{ secrets.RAILWAY_TOKEN }}'`),
+    probeStep('echo needs secrets RAILWAY_TOKEN'),
+    probeStep(`echo '\${{ inputs.secrets }}'`),
+    probeStep(`echo '\${{ hashFiles('config/secrets/**') }}'`),
     'jobs:\n  probe:\n    uses: ./.github/workflows/ci.yml\n    secrets: inherit\n',
   ];
   for (const source of named) {
-    assert.ok(!reachesUnnamedSecret(source), `a named secret must be allowed:\n${source}`);
+    assert.ok(!reachesUnnamedSecret(parse(source)), `a named secret must be allowed:\n${source}`);
+  }
+});
+
+test('a workflow never names the retired production Railway credential, in any spelling', () => {
+  const retired = [
+    probeStep(`"echo \${{ secrets.RAILWAY_CONFIG_TOK\\x45N }}"`),
+    probeEnv('RAILWAY_CONFIG_APPLY_\\x45NABLED'),
+    probeStep('echo  # railway-production-config'),
+  ];
+  for (const source of retired) {
+    assert.ok(
+      namesRetiredCredential(source, parse(source)),
+      `the retired credential must be rejected:\n${source}`
+    );
+  }
+  const current = probeStep(`echo '\${{ secrets.RAILWAY_TOKEN }}'`);
+  assert.ok(!namesRetiredCredential(current, parse(current)));
+});
+
+test('a workflow holds only plain YAML, so no tag or merge hides a field from these checks', () => {
+  const hidden = [
+    probeJob(`    steps: !!omap\n      - run: echo \${{ toJSON(secrets) }}\n`),
+    probeJob(`    env: !!set\n      ? \${{ toJSON(secrets) }}\n    steps:\n      - run: echo\n`),
+    probeStep('!!binary cmFpbHdheQ=='),
+    probeJob('    <<: { environment: production }\n    steps:\n      - run: echo\n'),
+  ];
+  for (const source of hidden) {
+    assert.throws(() => workflowStrings(parse(source)), assert.AssertionError, source);
   }
 });
 
@@ -1247,21 +1279,16 @@ test('no workflow reaches a production Railway credential', () => {
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
   for (const name of names) {
     const source = readFileSync(new URL(name, workflows), 'utf8');
-    assert.ok(!reachesUnnamedSecret(source), `${name} must reach each secret as secrets.NAME`);
-    // Secret and variable names are case-insensitive in GitHub expressions. The parsed
-    // strings catch a name spelled with YAML escapes; the source catches comments.
-    const retired = /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu;
-    for (const text of [source, ...workflowStrings(parse(source))]) {
-      assert.doesNotMatch(
-        text,
-        retired,
-        `${name} must not use the retired production Railway token; revoke it instead`
-      );
-    }
+    const parsed: unknown = parse(source);
+    assert.ok(!reachesUnnamedSecret(parsed), `${name} must reach each secret as secrets.NAME`);
+    assert.ok(
+      !namesRetiredCredential(source, parsed),
+      `${name} must not use the retired production Railway token; revoke it instead`
+    );
     // A name check misses an Environment chosen by expression or a job handed to
     // another repository's workflow, so every job must name a literal Environment
     // from this list and may only call this repository's own reusable workflows.
-    for (const [job, entry] of Object.entries(record(record(parse(source))['jobs']))) {
+    for (const [job, entry] of Object.entries(record(record(parsed)['jobs']))) {
       const fields = record(entry);
       const environment = fields['environment'];
       const environmentName = isRecord(environment) ? environment['name'] : environment;

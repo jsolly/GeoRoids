@@ -319,6 +319,12 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   assert.equal(required['runs-on'], 'ubuntu-24.04-arm');
   assert.match(laneScan, /^ {2}ARM64\) gitleaks_arch=arm64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
   assert.match(laneScan, /^ {2}X64\) gitleaks_arch=x64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
+  // Each download attempt is bounded, no retry starts after 100 s, and a server's Retry-After
+  // cannot stretch a wait past that, so the download ends inside the shortest (4-minute) lane.
+  assert.match(
+    laneScan,
+    /^curl --fail --location --silent --show-error --retry 2 --retry-all-errors \\\n {2}--retry-max-time 100 --connect-timeout 10 --max-time 45 \\$/mu
+  );
   const aggregateScan = required.steps.find((step) => step.name === 'Secrets scan (range)');
   assert.ok(aggregateScan);
   assert.equal(laneScan, aggregateScan.run);

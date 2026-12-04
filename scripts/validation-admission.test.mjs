@@ -63,10 +63,16 @@ fs.writeFileSync(started + '.tmp', JSON.stringify({pid:process.pid, start, at:Da
 fs.renameSync(started + '.tmp', started);
 setInterval(() => { if(fs.existsSync(release)) finish(); }, 20);
 `;
+// A description may be a function, read only on timeout, so it can report
+// output gathered while waiting.
 async function until(predicate, description) {
   const deadline = Date.now() + 10000;
   while (!predicate()) {
-    assert(Date.now() < deadline, `Timed out waiting for ${description}`);
+    if (Date.now() >= deadline) {
+      assert.fail(
+        `Timed out waiting for ${typeof description === 'function' ? description() : description}`
+      );
+    }
     await delay(25);
   }
 }
@@ -345,6 +351,123 @@ for (const fault of ['birth inspection', 'command publication']) {
   });
 }
 
+// verifyChild waits a few seconds for the supervisor to publish the birth of the child it
+// issued. Here the child's clock stands still except across one stalled ancestry inspection,
+// which moves it a minute on, so the wait can only expire there, however loaded the host.
+for (const published of [true, false]) {
+  test(
+    published
+      ? 'a birth record published before the deadline authorizes a child whose last read was slow'
+      : 'a birth record still missing when a slow read passes the deadline fails closed',
+    async (t) => {
+      const f = fixture(t);
+      const unpublished = join(f.directory, 'unpublished-read');
+      const stalled = join(f.directory, 'stalled-read');
+      const exited = join(f.directory, 'child-exited');
+      const verified = join(f.directory, 'verified');
+      // The supervisor publishes once the child has re-read the unpublished record inside its
+      // wait loop, or only once the child has given up and exited.
+      const supervisor = join(f.directory, 'late-publication.mjs');
+      writeFileSync(
+        supervisor,
+        `
+      import fs from 'node:fs';
+      import {syncBuiltinESMExports} from 'node:module';
+      const renameSync = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (String(to).includes('/children/') && JSON.parse(fs.readFileSync(from, 'utf8')).command) {
+          const deadline = Date.now() + 20000;
+          while (!fs.existsSync(${JSON.stringify(published ? unpublished : exited)}) && Date.now() < deadline) {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+          }
+        }
+        return renameSync(from, to);
+      };
+      syncBuiltinESMExports();
+    `
+      );
+      // That read's own authentication then stalls, as a process inspection does on a saturated
+      // host: until the publication has landed, when one will, and past the whole wait on the
+      // child's clock. A wait that is over reads at most once more, so a further read means the
+      // stall did not pass the deadline, and the missing-record case fails on it.
+      const child = join(f.directory, 'slow-authentication.mjs');
+      writeFileSync(
+        child,
+        `
+      import cp from 'node:child_process';
+      import fs from 'node:fs';
+      import {syncBuiltinESMExports} from 'node:module';
+      const {readFileSync, writeFileSync} = fs;
+      const spawnSync = cp.spawnSync;
+      const now = Date.now();
+      let stalledFor = 0;
+      Date.now = () => now + stalledFor;
+      process.on('exit', () => writeFileSync(${JSON.stringify(exited)}, ''));
+      let record;
+      let reads = 0;
+      let stall = false;
+      fs.readFileSync = (path, ...rest) => {
+        const text = readFileSync(path, ...rest);
+        if (String(path).includes('/children/') && !JSON.parse(text).command) {
+          reads += 1;
+          if (reads === 2) {
+            record = String(path);
+            writeFileSync(${JSON.stringify(unpublished)}, '');
+            stall = true;
+          } else if (reads > 3) {
+            throw new Error('fixture: the stalled read did not pass the wait deadline');
+          }
+        }
+        return text;
+      };
+      cp.spawnSync = (file, args, options) => {
+        if (stall && file === 'ps') {
+          stall = false;
+          const limit = performance.now() + 20000;
+          while (${published} && !JSON.parse(readFileSync(record, 'utf8')).command) {
+            if (performance.now() > limit) throw new Error('Publication fixture timed out');
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+          }
+          stalledFor = 60000;
+          writeFileSync(${JSON.stringify(stalled)}, '');
+        }
+        return spawnSync(file, args, options);
+      };
+      syncBuiltinESMExports();
+    `
+      );
+      const command = [
+        process.execPath,
+        '--import',
+        child,
+        '--input-type=module',
+        '-e',
+        `import {writeFileSync} from 'node:fs';
+       const {verifyChild} = await import(${JSON.stringify(helper)});
+       verifyChild(process.cwd(), 'checkout');
+       writeFileSync(${JSON.stringify(verified)}, '');`,
+      ];
+      const issued = f.start('late-publication', {
+        kind: 'checkout',
+        preload: supervisor,
+        command,
+      });
+      const completed = await issued.child.completed;
+      assert(existsSync(stalled), 'the child re-read the unpublished record in its wait');
+      assert.doesNotMatch(issued.child.output, /did not pass the wait deadline/u);
+      if (published) {
+        assert.deepEqual(completed, { code: 0, signal: null }, issued.child.output);
+        assert(existsSync(verified), 'the published birth authorized its issued child');
+      } else {
+        assert.deepEqual(completed, { code: 1, signal: null }, issued.child.output);
+        assert.match(issued.child.output, /Validation command is not the issued direct child/u);
+        assert(!existsSync(verified), 'a birth missing at the deadline authorizes nothing');
+      }
+      assert(!existsSync(join(f.common, 'georoids-validation-checkout.lock')));
+    }
+  );
+}
+
 test('linked checkouts enter heavy validation in ticket order and cancelled waiters leave the queue', async (t) => {
   const f = fixture(t);
   const a = f.start('a', { kind: 'frame' });
@@ -509,7 +632,7 @@ for (const [kind, signal, title] of [
       runner.child.kill(signal);
       await until(
         () => existsSync(`${runner.started}.forwarded`),
-        'first supervisor signal delivered'
+        () => `first supervisor signal delivered; supervisor output: ${runner.child.output}`
       );
       writeFileSync(`${runner.started}.cleanup-release`, '');
       const failedCleanup = signal === 'SIGHUP';

@@ -732,7 +732,9 @@ test('installed identity ignores the caches validation itself writes', () => {
     // inspection, not authored test-driver modules. Preserve their exact bytes.
     // Stages then write their own scratch, exactly as a real run does: pinned
     // tool archives and their extraction directory, jiti's loader cache for the
-    // Vitest configuration, and the build and test caches.
+    // Vitest configuration, the build and test caches, and the API token the
+    // pinned Vitest falls back to writing in node_modules/.vitest whenever its
+    // user data directory is not writable, as in a sandbox confined to the checkout.
     const scratch = {
       '.cache/check-actions': { 'actionlint-abc.tar.gz': 'archive', 'shellcheck-def.tar.gz': 'ar' },
       '.cache/check-actions/run.abc123': { extracted: 'tool' },
@@ -740,6 +742,7 @@ test('installed identity ignores the caches validation itself writes', () => {
       '.vite/deps': { '_metadata.json': '{}\n' },
       '.vite-temp': {},
       '.vitest-cache': { 'results.json': '{}\n' },
+      '.vitest': { '.vitest-secret-token': 'fixture token\n' },
     };
     for (const [directory, files] of Object.entries(scratch)) {
       mkdirSync(join(f.root, 'node_modules', directory), { recursive: true });
@@ -759,6 +762,11 @@ test('installed identity ignores the caches validation itself writes', () => {
       recursive: true,
       force: true,
     });
+    // Each Vitest start that finds no token writes a fresh one.
+    writeFileSync(
+      join(f.root, 'node_modules/.vitest/.vitest-secret-token'),
+      'fresh fixture token\n'
+    );
     assert.equal(identity(f.root, env).installation, cold, 'Cache churn is not an install change');
 
     // The exclusion must stay narrow: a real installed package still counts.
@@ -770,6 +778,17 @@ test('installed identity ignores the caches validation itself writes', () => {
       'A package whose name merely begins with .cache must still be inventoried'
     );
     rmSync(join(f.root, 'node_modules/.cache-like-package'), { recursive: true, force: true });
+    mkdirSync(join(f.root, 'node_modules/.vitest-like-package'));
+    writeFileSync(
+      join(f.root, 'node_modules/.vitest-like-package/index.js'),
+      'module.exports=3;\n'
+    );
+    assert.notEqual(
+      identity(f.root, env).installation,
+      cold,
+      'A package whose name merely begins with .vitest must still be inventoried'
+    );
+    rmSync(join(f.root, 'node_modules/.vitest-like-package'), { recursive: true, force: true });
 
     writeFileSync(join(f.root, 'node_modules', 'installed.js'), 'module.exports = 2;\n');
     assert.notEqual(

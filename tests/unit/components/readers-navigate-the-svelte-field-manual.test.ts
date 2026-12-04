@@ -440,3 +440,119 @@ test('blocked history writes report once while in-memory scroll restoration rema
   await vi.waitFor(() => expect(scrollY).toBe(320));
   expect(report).toHaveBeenCalledOnce();
 });
+
+test('initial hydration promotes an active article to one H1 without closing or blurring open disclosures', async () => {
+  history.replaceState({}, '', '/wiki/#hauler');
+  shell = mount(WikiShell, { target: document.body, props: { articles } });
+
+  // Before mount settles, the static multi-article render keeps one H1 on the overview and demotes articles.
+  expect(document.querySelectorAll('h1')).toHaveLength(1);
+  const haulerBefore = document.querySelector('#hauler');
+  if (!haulerBefore) {
+    throw new Error('Hauler entry missing before mount');
+  }
+  expect(haulerBefore.querySelector('.article-title h2')?.textContent).toBe('Hauler');
+  expect(haulerBefore.querySelector('.article-title h1')).toBeNull();
+  expect(haulerBefore.querySelector('.ship-scorecard-title')?.tagName).toBe('H3');
+  expect(haulerBefore.querySelector('.related h3')?.textContent).toBe('Related entries');
+  expect(haulerBefore.querySelector('.article-body h2')).toBeNull();
+  expect(haulerBefore.querySelectorAll('.article-body h3').length).toBeGreaterThan(0);
+
+  const reference = haulerBefore.querySelector<HTMLDetailsElement>('details.game-reference');
+  const summary = reference?.querySelector<HTMLElement>('summary');
+  const ratingGuide = haulerBefore.querySelector<HTMLDetailsElement>('details.ship-rating-guide');
+  if (!reference || !summary || !ratingGuide) {
+    throw new Error('Expected article disclosures missing before mount');
+  }
+  reference.open = true;
+  ratingGuide.open = true;
+  summary.focus();
+  expect(document.activeElement).toBe(summary);
+
+  await settle();
+
+  expect(document.querySelectorAll('h1')).toHaveLength(1);
+  expect(document.querySelector('#hauler .article-title h1')?.textContent).toBe('Hauler');
+  expect(document.querySelector('#hauler .ship-scorecard-title')?.tagName).toBe('H2');
+  expect(document.querySelector('#hauler .related h2')?.textContent).toBe('Related entries');
+  expect(document.querySelector('#hauler [data-wiki-heading-level]')).toBeNull();
+  expect(document.querySelectorAll('#hauler .article-body h2').length).toBeGreaterThan(0);
+  for (const labelled of document.querySelectorAll('#hauler section[aria-labelledby]')) {
+    const labelId = labelled.getAttribute('aria-labelledby');
+    expect(labelId && document.querySelector(`#${labelId}`)).not.toBeNull();
+  }
+  expect(document.querySelector('#hauler details.game-reference')).toBe(reference);
+  expect(reference.open).toBe(true);
+  expect(document.activeElement).toBe(summary);
+  expect(document.querySelector('#hauler details.ship-rating-guide')).toBe(ratingGuide);
+  expect(ratingGuide.open).toBe(true);
+});
+
+test('nested article subheadings promote in place on navigation while preserving genuine H6 headings', async () => {
+  const controls = articles.find((entry) => entry.id === 'controls');
+  if (!controls) {
+    throw new Error('Controls entry missing');
+  }
+  const nested: WikiArticle = {
+    ...controls,
+    id: 'heading-depth',
+    title: 'Heading depth',
+    order: 998,
+    html: '<section aria-labelledby="heading-depth-section-0"><h2 id="heading-depth-section-0" tabindex="-1">Primary</h2><h3><a id="heading-depth-link" href="#controls">Secondary</a></h3><h4>Tertiary</h4><h5>Quaternary</h5><h6>Deepest</h6></section>',
+    sections: [],
+    related: ['controls'],
+    media: [],
+  };
+  const customArticles = [...articles, nested];
+  history.replaceState({}, '', '/wiki/#heading-depth');
+  shell = mount(WikiShell, { target: document.body, props: { articles: customArticles } });
+
+  const preMountTags = [
+    ...document.querySelectorAll(
+      '#heading-depth .article-body h1, #heading-depth .article-body h2, #heading-depth .article-body h3, #heading-depth .article-body h4, #heading-depth .article-body h5, #heading-depth .article-body h6'
+    ),
+  ].map((heading) => heading.tagName);
+  expect(preMountTags).toEqual(['H3', 'H4', 'H5', 'H6', 'H6']);
+
+  const demotedHeading = document.querySelector<HTMLElement>('#heading-depth-section-0');
+  if (!demotedHeading) {
+    throw new Error('Demoted heading missing before mount');
+  }
+  demotedHeading.focus();
+  expect(document.activeElement).toBe(demotedHeading);
+
+  await settle();
+
+  expect(document.querySelectorAll('h1')).toHaveLength(1);
+  const promotedTags = [
+    ...document.querySelectorAll(
+      '#heading-depth .article-body h1, #heading-depth .article-body h2, #heading-depth .article-body h3, #heading-depth .article-body h4, #heading-depth .article-body h5, #heading-depth .article-body h6'
+    ),
+  ].map((heading) => heading.tagName);
+  expect(promotedTags).toEqual(['H2', 'H3', 'H4', 'H5', 'H6']);
+  const promotedHeading = document.querySelector('#heading-depth-section-0');
+  expect(promotedHeading?.tagName).toBe('H2');
+  expect(document.activeElement).toBe(promotedHeading);
+  expect(document.querySelector('#heading-depth [data-wiki-heading-level]')).toBeNull();
+
+  await unmount(shell);
+  shell = undefined;
+  document.body.innerHTML = '';
+  history.replaceState({}, '', '/wiki/#heading-depth');
+  shell = mount(WikiShell, { target: document.body, props: { articles: customArticles } });
+  const headingLink = document.querySelector<HTMLAnchorElement>('#heading-depth-link');
+  if (!headingLink) {
+    throw new Error('Heading link missing before mount');
+  }
+  headingLink.focus();
+  expect(document.activeElement).toBe(headingLink);
+  await settle();
+  expect(document.activeElement).toBe(headingLink);
+  expect(headingLink.parentElement?.tagName).toBe('H3');
+
+  await show('#content');
+  expect(document.querySelectorAll('h1')).toHaveLength(1);
+  await show('#heading-depth');
+  expect(document.querySelectorAll('h1')).toHaveLength(1);
+  expect(document.querySelector('#heading-depth-section-0')?.tagName).toBe('H2');
+});

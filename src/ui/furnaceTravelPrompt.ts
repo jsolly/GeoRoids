@@ -36,7 +36,7 @@ function darkLotBuildHint(): string | undefined {
 }
 
 function boardFromTap(): void {
-  // Open after the tap completes so it cannot land on a new modal control,
+  // Open after the click/tap completes so it cannot land on a new modal control,
   // and only while the ship is still on the footprint that offered it.
   if (canEnterTownStore() && getOpenGameOverlay() === null) {
     openTownStore();
@@ -44,7 +44,7 @@ function boardFromTap(): void {
   }
 }
 
-/** Furnace footprint prompts: boarding on lit furnaces, the Scout-only note on dark lots. */
+/** Furnace footprint prompts: clickable boarding/build prompts on both desktop and touch. */
 export function syncFurnaceTravelPrompt(): void {
   if (typeof document === 'undefined') {
     return;
@@ -60,51 +60,54 @@ export function syncFurnaceTravelPrompt(): void {
       ? nearbyFurnaceTarget(player)
       : undefined;
   const canBoard = canEnterTownStore();
-  const touchMode = (candidate !== undefined || canBoard) && shouldUseTouchControls();
-  const nearby = candidate && touchMode ? candidate : undefined;
   const offer =
-    nearby && player
-      ? actionsForTarget(player, nearby).find(
-          (a) => a.action === (nearby.kind === 'foundation' ? 'build' : 'enter')
+    candidate && player
+      ? actionsForTarget(player, candidate).find(
+          (a) => a.action === (candidate.kind === 'foundation' ? 'build' : 'enter')
         )
       : undefined;
   const unavailableBuild = offer?.action === 'build' && offer.disabled;
-  const travel = overlaysClosed && (canBoard || (nearby !== undefined && !unavailableBuild));
+  const travel = overlaysClosed && (canBoard || (candidate !== undefined && !unavailableBuild));
+  const touchMode =
+    overlaysClosed && (travel || unavailableBuild) ? shouldUseTouchControls() : false;
   if (travel) {
     const town = isAtTownSquare();
-    // Boarding is a contextual touch action; desktop keeps its E shortcut.
-    setFieldHint(
-      'furnace-travel-prompt',
-      true,
-      touchMode
-        ? offer?.disabled
-          ? { text: offer.label }
-          : {
-              action: {
-                label: offer?.label ?? (town ? 'Enter' : 'Travel'),
-                run: () => {
-                  if (nearby && player) {
-                    chooseObjectAction(
-                      player,
-                      nearby,
-                      nearby.kind === 'foundation' ? 'build' : 'enter'
-                    );
-                    syncFurnaceTravelPrompt();
-                  } else {
-                    boardFromTap();
-                  }
-                },
-              },
-            }
-        : { text: town ? 'Press E to enter' : 'Press E to travel' }
-    );
+    const baseLabel = offer?.label ?? (town ? 'Enter' : 'Travel');
+    const inBuildFootprint =
+      offer?.action === 'build' &&
+      player !== null &&
+      onDarkFurnaceFootprint(player.ship.position, (id) => worldFurnaces.isLit(id));
+    const shortcut =
+      !touchMode && inBuildFootprint
+        ? 'E'
+        : !touchMode && offer?.action !== 'build' && canBoard
+          ? 'F'
+          : null;
+    const actionLabel = shortcut === null ? baseLabel : `${baseLabel} (${shortcut})`;
+    setFieldHint('furnace-travel-prompt', true, {
+      action: {
+        label: actionLabel,
+        run: () => {
+          if (candidate && player) {
+            chooseObjectAction(
+              player,
+              candidate,
+              candidate.kind === 'foundation' ? 'build' : 'enter'
+            );
+            syncFurnaceTravelPrompt();
+          } else {
+            boardFromTap();
+          }
+        },
+      },
+    });
   } else {
     // Hidden hints ignore content; skip viewport/media queries until boarding is available.
     setFieldHint('furnace-travel-prompt', false);
   }
   const buildHint =
     overlaysClosed && !travel
-      ? (darkLotBuildHint() ?? (unavailableBuild ? offer.label : undefined))
+      ? (darkLotBuildHint() ?? (touchMode && unavailableBuild && offer ? offer.label : undefined))
       : undefined;
   setFieldHint(
     'furnace-build-hint',

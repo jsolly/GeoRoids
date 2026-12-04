@@ -28,6 +28,7 @@ import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/ha
 import { clearLaserBoltArtwork } from '../entities/ship/shipRenderer';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
+import { resetDesktopMouse } from '../input/mouse';
 import { tickTouchControls } from '../input/touchControls';
 import {
   applyAsteroidKinematics,
@@ -436,6 +437,9 @@ export class GameController {
     InputManager.getInstance().updateMovementLock();
     syncFurnaceTravelPrompt();
     syncCargoFullHint();
+    if (currPlayer.ship.health <= 0 || currPlayer.ship.exploding) {
+      resetDesktopMouse(currPlayer);
+    }
     tickTouchControls(currPlayer);
     currPlayer.ship.update();
 

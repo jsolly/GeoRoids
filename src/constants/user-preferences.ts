@@ -6,6 +6,7 @@ export const LOCAL_STORAGE_KEYS = {
   musicOn: 'musicOn',
   hapticsOn: 'hapticsOn',
   mobileFlightHelpDismissed: 'mobileFlightHelpDismissed',
+  desktopFlightHelpDismissed: 'desktopFlightHelpDismissed',
   debugHudHidden: 'debugHudHidden',
 };
 

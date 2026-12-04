@@ -13,11 +13,16 @@
   let {
     view,
     mountActions,
+    onselecttool,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
+    onselecttool?: (slotIndex: number) => void;
   } = $props();
   let showHelp = $state(getStoredItem(LOCAL_STORAGE_KEYS.mobileFlightHelpDismissed) !== 'true');
+  let showDesktopHelp = $state(
+    getStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed) !== 'true'
+  );
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
 
@@ -51,6 +56,14 @@
     }
     return undefined;
   });
+
+  const statusText = $derived(
+    view.navigation?.status !== undefined && view.navigation.status.length > 0
+      ? view.navigation.status
+      : view.holding === true
+        ? 'Hold for actions…'
+        : ''
+  );
 </script>
 
 <div
@@ -59,66 +72,105 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  <Button
-    bind:ref={ability}
-    id="touch-ability"
-    variant="outline"
-    hidden={!view.touchMode}
-    class={[
-      'touch-ability',
-      {
-        'is-ready': view.ability.ready,
-        'is-pressed': view.ability.pressed,
-        'is-active': view.ability.active,
-        'is-cooling': view.ability.cooling && !view.ability.active,
-        'is-unavailable': view.ability.unavailable,
-      },
-    ]}
-    aria-label={view.ability.name}
-    aria-disabled={view.ability.disabled}
-    title={view.ability.name}
-    style={`--action-cool: ${view.ability.cooldownRatio}`}>{view.ability.label}</Button
-  >
-  <Button
-    bind:ref={contourLock}
-    id="touch-contour-lock"
-    variant="outline"
-    class={[
-      'touch-contour-lock',
-      {
-        'is-pressed': view.contourLock.pressed,
-        'is-active': view.contourLock.active,
-        'is-unavailable': view.contourLock.disabled,
-      },
-    ]}
-    aria-label={view.contourLock.name}
-    aria-pressed={view.contourLock.active}
-    aria-disabled={view.contourLock.disabled}
-    disabled={view.contourLock.disabled}
-    title={view.contourLock.name}>{view.contourLock.label}</Button
-  >
-  <Button
-    bind:ref={fire}
-    class="touch-fire"
-    variant="outline"
-    hidden={!view.touchMode}
-    aria-label="Fire: tap for a shot, hold to charge, drag to aim">FIRE</Button
-  >
-  <Button bind:ref={stop} class="touch-stop" hidden={!view.touchMode} aria-label="Stop travelling"
-    >STOP</Button
-  >
-  <Button
-    bind:ref={shield}
-    class="touch-shield"
-    variant="outline"
-    hidden={!view.touchMode}
-    disabled={view.shield?.disabled}
-    aria-label="Activate shield"
-    style={`--shield-cool: ${view.shield?.ratio ?? 0}`}
-  >
-    {view.shield?.active ? 'SHIELDED' : 'SHIELD'}
-    {view.shield?.seconds || ''}
-  </Button>
+  <div class="action-dock">
+    {#if !view.touchMode && (view.tools?.length ?? 0) > 1}
+      <div class="tool-slots" role="group" aria-label="Switch owned tools (Scroll wheel or 1–3)">
+        {#each view.tools ?? [] as tool (tool.id)}
+          <Button
+            variant="outline"
+            class={['tool-slot', { 'is-selected': tool.selected }]}
+            aria-label={`Equip ${tool.name} (${tool.slot})`}
+            aria-pressed={tool.selected}
+            title={`${tool.name} — Scroll wheel or press ${tool.slot}`}
+            onpointerdown={(event) => {
+              if (event.pointerType !== 'touch' && event.button !== 0) {
+                return;
+              }
+              event.preventDefault();
+              event.stopPropagation();
+              onselecttool?.(tool.slot - 1);
+            }}
+            onclick={(event) => {
+              event.stopPropagation();
+              if (event.detail === 0) {
+                onselecttool?.(tool.slot - 1);
+              }
+            }}><kbd class="dock-kbd">{tool.slot}</kbd><span>{tool.label}</span></Button
+          >
+        {/each}
+      </div>
+    {/if}
+    <Button
+      bind:ref={ability}
+      id="touch-ability"
+      variant="outline"
+      class={[
+        'touch-ability',
+        {
+          'is-ready': view.ability.ready,
+          'is-pressed': view.ability.pressed,
+          'is-active': view.ability.active,
+          'is-cooling': view.ability.cooling && !view.ability.active,
+          'is-unavailable': view.ability.unavailable,
+        },
+      ]}
+      aria-label={view.touchMode ? view.ability.name : `${view.ability.name} (E)`}
+      aria-keyshortcuts={view.touchMode ? undefined : 'E'}
+      aria-disabled={view.ability.disabled}
+      title={view.touchMode ? view.ability.name : `${view.ability.name} (E)`}
+      style={`--action-cool: ${view.ability.cooldownRatio}`}
+      >{view.ability.label}{#if !view.touchMode}<kbd class="dock-kbd">E</kbd>{/if}</Button
+    >
+    <Button
+      bind:ref={contourLock}
+      id="touch-contour-lock"
+      variant="outline"
+      class={[
+        'touch-contour-lock',
+        {
+          'is-pressed': view.contourLock.pressed,
+          'is-active': view.contourLock.active,
+          'is-unavailable': view.contourLock.disabled,
+        },
+      ]}
+      aria-label={view.touchMode ? view.contourLock.name : `${view.contourLock.name} (Shift)`}
+      aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
+      aria-pressed={view.contourLock.active}
+      aria-disabled={view.contourLock.disabled}
+      disabled={view.contourLock.disabled}
+      title={view.touchMode ? view.contourLock.name : `${view.contourLock.name} (Shift)`}
+      >{view.contourLock.label}{#if !view.touchMode}<kbd class="dock-kbd">Shift</kbd>{/if}</Button
+    >
+    <Button
+      bind:ref={fire}
+      class="touch-fire"
+      variant="outline"
+      hidden={!view.touchMode}
+      aria-label="Fire: tap for a shot, hold to charge, drag to aim">FIRE</Button
+    >
+    <Button
+      bind:ref={stop}
+      class="touch-stop"
+      variant="outline"
+      hidden={!view.touchMode && !view.navigation?.travelling}
+      aria-label={view.touchMode ? 'Stop travelling' : 'Stop travelling (S)'}
+      aria-keyshortcuts={view.touchMode ? undefined : 'S'}
+      >STOP{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
+    >
+    <Button
+      bind:ref={shield}
+      class="touch-shield"
+      variant="outline"
+      disabled={view.shield?.disabled}
+      aria-label={view.touchMode ? 'Activate shield' : 'Activate shield (Q)'}
+      aria-keyshortcuts={view.touchMode ? undefined : 'Q'}
+      title={view.touchMode ? 'Activate shield' : 'Activate shield (Q)'}
+      style={`--shield-cool: ${view.shield?.ratio ?? 0}`}
+    >
+      {view.shield?.active ? 'SHIELDED' : 'SHIELD'}
+      {view.shield?.seconds || ''}{#if !view.touchMode}<kbd class="dock-kbd">Q</kbd>{/if}
+    </Button>
+  </div>
   {#if view.touchMode && showHelp}
     <div class="flight-help" role="group" aria-label="Mobile flight controls">
       <p>
@@ -132,9 +184,25 @@
         }}>Got it</Button
       >
     </div>
+  {:else if !view.touchMode && showDesktopHelp}
+    <div class="flight-help desktop-flight-help" role="group" aria-label="Desktop flight controls">
+      <p>
+        Left-click to fly, drag to aim. Right-click objects to inspect, enter, or build. Scroll
+        wheel swaps tools — or climbs contours while locked (Shift). Hold Space to charge your
+        mining beam, E for your tool, Q for shield, WASD to override.
+      </p>
+      <Button
+        onpointerdown={(event) => event.stopPropagation()}
+        onclick={(event) => {
+          event.stopPropagation();
+          showDesktopHelp = false;
+          setStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed, 'true');
+        }}>Got it</Button
+      >
+    </div>
   {/if}
-  <p class="travel-status" aria-live="polite">
-    {view.navigation?.status || (view.holding ? 'Hold for actions…' : '')}
+  <p class={['travel-status', { 'has-status': statusText.length > 0 }]} aria-live="polite">
+    {statusText}
   </p>
   {#if view.menu}
     <div
@@ -159,9 +227,71 @@
 </div>
 
 <style>
-  .touch-controls :global(.touch-fire),
-  .touch-controls :global(.touch-stop),
-  .touch-controls :global(.touch-shield) {
+  .is-touch .action-dock {
+    display: contents;
+  }
+  .is-desktop .action-dock {
+    position: absolute;
+    left: 50%;
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
+    pointer-events: auto;
+    max-width: calc(100% - 260px);
+    flex-wrap: wrap;
+  }
+  .tool-slots {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 6px;
+    border-right: 1px solid var(--border);
+  }
+  .touch-controls :global(.tool-slot) {
+    height: 36px;
+    min-width: 0;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    pointer-events: auto;
+  }
+  .touch-controls :global(.tool-slot.is-selected) {
+    border-color: var(--primary);
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .dock-kbd {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.3;
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    opacity: 0.9;
+  }
+  .tool-slots .dock-kbd {
+    margin-left: 0;
+    padding: 0 4px;
+    font-size: 0.62rem;
+  }
+  .is-touch :global(.touch-fire),
+  .is-touch :global(.touch-stop),
+  .is-touch :global(.touch-shield) {
     position: absolute;
     pointer-events: auto;
     touch-action: none;
@@ -169,16 +299,16 @@
     min-height: 48px;
     bottom: max(20px, env(safe-area-inset-bottom, 0px));
   }
-  .touch-controls :global(.touch-fire) {
+  .is-touch :global(.touch-fire) {
     right: 16px;
     width: 72px;
     height: 72px;
     border-radius: 50%;
   }
-  .touch-controls :global(.touch-stop) {
+  .is-touch :global(.touch-stop) {
     left: 16px;
   }
-  .touch-controls :global(.touch-shield) {
+  .is-touch :global(.touch-shield) {
     left: 16px;
     bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 108px));
     background: conic-gradient(var(--accent) calc(var(--shield-cool) * 360deg), var(--card) 0);
@@ -195,6 +325,21 @@
     pointer-events: auto;
     font-size: 13px;
   }
+  .desktop-flight-help {
+    top: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, calc(100% - 48px));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
+  }
+  .desktop-flight-help p {
+    margin: 0;
+    line-height: 1.45;
+  }
   .travel-status {
     position: absolute;
     bottom: 170px;
@@ -203,9 +348,24 @@
     font-size: 12px;
     color: var(--foreground);
   }
+  .is-desktop .travel-status {
+    left: 50%;
+    bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 76px));
+    transform: translateX(-50%);
+    max-width: min(560px, 80vw);
+    text-align: center;
+    margin: 0;
+  }
+  .is-desktop .travel-status.has-status {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    border: 1px solid var(--border);
+  }
   .object-menu {
     position: absolute;
     top: var(--object-menu-top);
+    z-index: 30;
     width: 200px;
     max-height: calc(100% - var(--object-menu-top) - 8px);
     overflow-y: auto;
@@ -216,6 +376,10 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     pointer-events: auto;
+  }
+  .is-desktop .object-menu {
+    top: min(var(--object-menu-top), max(8px, calc(100% - 448px)));
+    max-height: calc(100% - min(var(--object-menu-top), max(8px, calc(100% - 448px))) - 76px);
   }
   .object-menu :global(button) {
     min-height: 44px;
@@ -230,8 +394,8 @@
   .touch-controls :global([hidden]) {
     display: none;
   }
-  .touch-controls :global(.touch-ability),
-  .touch-controls :global(.touch-contour-lock) {
+  .is-touch :global(.touch-ability),
+  .is-touch :global(.touch-contour-lock) {
     --action-cool: 0;
     pointer-events: auto;
     touch-action: none;
@@ -257,11 +421,11 @@
     border: 1px solid var(--border);
     box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
   }
-  .touch-controls :global(.touch-ability) {
+  .is-touch :global(.touch-ability) {
     right: max(16px, env(safe-area-inset-right, 0px));
     z-index: 2;
   }
-  .touch-controls :global(.touch-contour-lock) {
+  .is-touch :global(.touch-contour-lock) {
     left: 50%;
     transform: translateX(-50%);
     width: 152px;
@@ -270,6 +434,43 @@
     isolation: isolate;
     font-size: 0.62rem;
     z-index: 1;
+  }
+  .is-desktop :global(.touch-ability),
+  .is-desktop :global(.touch-contour-lock),
+  .is-desktop :global(.touch-shield),
+  .is-desktop :global(.touch-stop) {
+    --action-cool: 0;
+    position: static;
+    transform: none;
+    pointer-events: auto;
+    user-select: none;
+    height: 40px;
+    min-width: 0;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--card) 95%, transparent);
+    border: 1px solid var(--border);
+  }
+  .is-desktop :global(.touch-shield) {
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--accent) 45%, transparent) calc(var(--shield-cool) * 100%),
+      color-mix(in srgb, var(--card) 95%, transparent) 0
+    );
+  }
+  .is-desktop :global(.touch-ability.is-cooling) {
+    opacity: 0.7;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, currentColor 25%, transparent) calc(var(--action-cool) * 100%),
+      color-mix(in srgb, var(--card) 95%, transparent) 0
+    );
   }
   .touch-controls :global(.touch-contour-lock.is-active) {
     border-color: var(--primary);
@@ -284,7 +485,7 @@
     background: var(--accent);
     color: var(--accent-foreground);
   }
-  .touch-controls :global(.touch-ability.is-cooling) {
+  .is-touch :global(.touch-ability.is-cooling) {
     opacity: 0.58;
     background: conic-gradient(
       color-mix(in srgb, currentColor 45%, transparent) calc(var(--action-cool) * 360deg),
@@ -299,14 +500,14 @@
     outline-offset: 3px;
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .touch-controls :global(.touch-ability),
-    .touch-controls :global(.touch-contour-lock) {
+    .is-touch :global(.touch-ability),
+    .is-touch :global(.touch-contour-lock) {
       width: 140px;
       height: 48px;
       bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);
       font-size: 0.5rem;
     }
-    .touch-controls :global(.touch-ability) {
+    .is-touch :global(.touch-ability) {
       width: 48px;
       right: max(20px, env(safe-area-inset-right, 0px));
     }

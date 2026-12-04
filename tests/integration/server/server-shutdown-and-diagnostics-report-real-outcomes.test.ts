@@ -122,14 +122,24 @@ test('status reports the actual connected log clients and bounded writer counter
   expect(body).toMatchObject({
     server: { status: 'healthy' },
     websockets: { game: { status: 'available' } },
-    connections: { activeLogClients: 1 },
+    connections: {
+      activeLogClients: 1,
+      maxConcurrentLogSockets: expect.any(Number),
+    },
     logging: {
       activeLogClients: 1,
       clientIngress: {
         accepted: expect.any(Number),
+        rateLimited: expect.any(Number),
+        aggregateRateLimited: expect.any(Number),
         droppedRecords: expect.any(Number),
         clientReportedDroppedRecords: expect.any(Number),
         writeErrors: expect.any(Number),
+      },
+      connectionAdmission: {
+        logUpgradesRateLimited: 0,
+        logUpgradesConcurrencyLimited: 0,
+        gameplayUpgradesRateLimited: 0,
       },
       gameplayIngress: { rejected: 0, disconnected: 0 },
       serverWriter: {

@@ -523,13 +523,16 @@ export function renderStatusPage(diagnosticsEnabled: boolean): string {
         function renderLoggingHealth(logging) {
             const panel = document.getElementById('loggingHealth');
             const ingress = logging && logging.clientIngress;
+            const admission = logging && logging.connectionAdmission;
             const writer = logging && logging.serverWriter;
-            const counts = logging && ingress && writer ? [logging.activeLogClients,
+            const counts = logging && ingress && admission && writer ? [logging.activeLogClients,
                 ingress.queuedBytes, ingress.droppedRecords, ingress.writeErrors,
-                ingress.invalid, ingress.rateLimited, ingress.clientReportedDroppedRecords,
+                ingress.invalid, ingress.rateLimited, ingress.aggregateRateLimited,
+                ingress.clientReportedDroppedRecords,
+                admission.logUpgradesRateLimited, admission.logUpgradesConcurrencyLimited,
                 writer.queuedBytes, writer.droppedRecords, writer.writeErrors,
                 writer.stdoutDroppedRecords, writer.stdoutWriteErrors] : [];
-            if (counts.length !== 12 || counts.some(value => !Number.isSafeInteger(value) || value < 0)) {
+            if (counts.length !== 15 || counts.some(value => !Number.isSafeInteger(value) || value < 0)) {
                 const unavailable = 'Logging diagnostics unavailable: invalid or missing counters.';
                 if (panel.textContent !== unavailable) panel.textContent = unavailable;
                 delete panel.dataset.signature;
@@ -549,8 +552,10 @@ export function renderStatusPage(diagnosticsEnabled: boolean): string {
                     writer.stdoutDroppedRecords ? 'warn' : 'info'],
                 ['Standard-output write errors: ' + writer.stdoutWriteErrors,
                     writer.stdoutWriteErrors ? 'warn' : 'info'],
-                ['Rejected client records: invalid ' + ingress.invalid + ', rate limited ' + ingress.rateLimited,
-                    ingress.invalid || ingress.rateLimited ? 'warn' : 'info']
+                ['Rejected client records: invalid ' + ingress.invalid + ', rate limited ' + ingress.rateLimited + ' (aggregate ' + ingress.aggregateRateLimited + ')',
+                    ingress.invalid || ingress.rateLimited ? 'warn' : 'info'],
+                ['Rejected log upgrades: rate limited ' + admission.logUpgradesRateLimited + ', concurrency cap ' + admission.logUpgradesConcurrencyLimited,
+                    admission.logUpgradesRateLimited || admission.logUpgradesConcurrencyLimited ? 'warn' : 'info']
             ];
             const signature = JSON.stringify(rows);
             if (panel.dataset.signature === signature) return;

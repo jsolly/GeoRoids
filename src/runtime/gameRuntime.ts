@@ -13,6 +13,7 @@ import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
+import { selectOwnedToolSlot } from '../input/toolSwitching';
 import {
   disposeTouchControls,
   initializeTouchControls,
@@ -40,7 +41,7 @@ import { isPlayViewOn, resetPlayView } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { getBuildInfoString } from '../utils/buildInfo';
-import { disposeGlobalErrorLogging, installGlobalErrorLogging } from '../utils/globalErrorLogging';
+import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
 import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
 import { readCrewRescue, sendCrewAction, signalHere } from './crewRescue';
@@ -145,8 +146,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
   try {
     signal.addEventListener('abort', dispose, { once: true });
     cleanup.push(() => signal.removeEventListener('abort', dispose));
-    cleanup.push(() => logger.detachRuntime());
-    logger.attachRuntime();
+    cleanup.push(logger.attachForwarding());
     cleanup.push(hideFieldHints, resetCargoFullHint);
     cleanup.push(
       mountSpawnFlyIn(hosts.spawnCanvas, (visible) => {
@@ -156,8 +156,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
       })
     );
-    cleanup.push(disposeGlobalErrorLogging);
-    installGlobalErrorLogging();
+    cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusicBeds);
     mountMusicBeds();
     clientPerformance.observeServerRelease(() =>
@@ -255,6 +254,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         controls: Object.freeze({
           ...controls,
           ability: Object.freeze(controls.ability),
+          tools: Object.freeze(controls.tools ?? []),
           contourLock: Object.freeze(controls.contourLock),
         }),
         spawnActive,
@@ -459,6 +459,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         };
         actionBindings.add(retire);
         return retire;
+      },
+      selectToolSlot(slotIndex) {
+        const player = PlayerManager.getInstance().getLocalPlayer();
+        if (!disposed && isPlayViewOn() && player) {
+          selectOwnedToolSlot(player, slotIndex);
+        }
       },
       activateHint(id) {
         if (!disposed && isPlayViewOn() && getOpenGameOverlay() === null) {

@@ -381,7 +381,7 @@ test('both status log controls send fresh bounded client records accepted by rea
       expect(message.data).toMatchObject({ level: 'info', pageUrl: 'http://status.test/status' });
       expect(message.data).not.toHaveProperty('message');
       sessions.add(message.data.sessionId);
-      expect(ClientLogger.logClientMessage(message.data, {})).toBe('accepted');
+      expect(ClientLogger.logClientFrame(wire, {})).toBe('accepted');
     }
     expect(sessions.size).toBe(2);
     expect(await ClientLogger.flushPending()).toBe(true);
@@ -405,15 +405,53 @@ test('both status log controls send fresh bounded client records accepted by rea
   }
 });
 
-test('a healthy reply renders as healthy', async () => {
+test('a healthy reply renders as healthy and surfaces aggregate log rejection counters', async () => {
   StatusPageSocket.reset();
-  const status = createStatusDocument();
+  const status = createStatusDocument({
+    ok: true,
+    status: 200,
+    body: {
+      world: { players: 0 },
+      status: 'healthy',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      uptime: 1,
+      logging: {
+        activeLogClients: 2,
+        clientIngress: {
+          accepted: 10,
+          invalid: 1,
+          rateLimited: 3,
+          aggregateRateLimited: 2,
+          droppedRecords: 0,
+          clientReportedDroppedRecords: 0,
+          queuedBytes: 0,
+          writeErrors: 0,
+        },
+        connectionAdmission: {
+          logUpgradesRateLimited: 4,
+          logUpgradesConcurrencyLimited: 5,
+          gameplayUpgradesRateLimited: 0,
+        },
+        serverWriter: {
+          queuedBytes: 0,
+          droppedRecords: 0,
+          writeErrors: 0,
+          stdoutDroppedRecords: 0,
+          stdoutWriteErrors: 0,
+        },
+      },
+    },
+  });
   try {
     await settleMicrotasks();
     const health = text(status.window, 'serverHealth');
     expect(health).toContain('Server is healthy');
     expect(health).toContain('Players: 0');
     expect(health).not.toMatch(/unhealthy|failed/u);
+    const logging = text(status.window, 'loggingHealth');
+    expect(logging).toContain('Connected log clients: 2');
+    expect(logging).toContain('Rejected client records: invalid 1, rate limited 3 (aggregate 2)');
+    expect(logging).toContain('Rejected log upgrades: rate limited 4, concurrency cap 5');
   } finally {
     status.dispose();
   }

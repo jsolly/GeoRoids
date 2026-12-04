@@ -128,6 +128,9 @@ const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({
   energy,
   maxEnergy: energy,
 });
+const surge = shape<Extract<AsteroidPhenomenon, { kind: 'surge' }>>({
+  kind: choice('surge'),
+});
 const hearthId: Rule = (value) =>
   typeof value === 'string' &&
   (value === TOWN_HEARTH.id || civicLot(value) !== undefined || frontierSite(value) !== undefined);
@@ -259,7 +262,7 @@ const asteroidShape = shape<AsteroidData>({
   ore: optional((value) => value === null || material(value)),
   surveyedBy: optional(array(string)),
   miningContributors: optional(array(string)),
-  phenomenon: optional(reflective),
+  phenomenon: optional((value) => reflective(value) || surge(value)),
   contourRider: optional((value) => value === null || isContourLockState(value)),
   glowtoy: optional(
     shape({

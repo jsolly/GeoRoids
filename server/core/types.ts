@@ -32,6 +32,7 @@ import type { ShipAbilityManager } from './ShipAbilityManager';
 import type { ShipDamage } from './ShipDamage';
 import type { SpiderField } from './SpiderField';
 import type { SpiderPopulationBudget } from './SpiderPopulationBudget';
+import type { SurgeRings } from './SurgeRings';
 import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
 
@@ -187,6 +188,7 @@ export type AsteroidLifecycleInputs = {
   >;
   readonly probes: Pick<SurveyProbeManager, 'registerAsteroid' | 'unregister'>;
   readonly crawlers: Pick<BeltCrawlerManager, 'escapeDestroyedHost'>;
+  readonly surges: Pick<SurgeRings, 'ignite'>;
   readonly currentFrame: () => number;
 };
 

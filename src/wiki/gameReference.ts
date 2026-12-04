@@ -41,6 +41,7 @@ import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { ROLY_POLY } from '../../shared/rolyPoly';
 import { GROWTH } from '../../shared/shipGrowth';
 import { getShipKit, SHIP_ABILITY, SHIP_KIT_IDS } from '../../shared/shipKits';
+import { SURGE, SURGE_LIFETIME_FRAMES } from '../../shared/surgeRock';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { SPIDER } from '../../shared/terrainSpider';
@@ -176,6 +177,12 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Mining and score values',
       paragraphs: [
         `Ordinary ice and crystal rocks break on one laser hit. Large scoring starts at size ${ROID.LARGE_MIN_SIZE}. Colossal deposits begin at size ${ROID.COLOSSAL_MIN_SIZE}, need ${ROID.COLOSSAL_CREW} Tow Cables to haul or Boost Couplings for full burn speed, take ${ROID.COLOSSAL_LASER_HITS} Scout laser hits, and appear in 1 of every ${ROID.COLOSSAL_SECTOR_PERIOD} sectors outside the ${ROID.COLOSSAL_CORE_EXCLUSION * 2 - 1}×${ROID.COLOSSAL_CORE_EXCLUSION * 2 - 1} launch neighborhood. Asteroid point drops are colossal ${ROID.POINTS_COLOSSAL}, large ${ROID.POINTS_LARGE}, medium ${ROID.POINTS_MEDIUM}, and small ${ROID.POINTS_SMALL}.`,
+      ],
+    },
+    {
+      heading: 'Surge rock values',
+      paragraphs: [
+        `Surge rocks appear in 1 of every ${SURGE.sectorPeriod} sectors. Breaking one by laser, ram, or towed-cargo impact releases a ring that grows ${(SURGE.ringSpeed * GAME.FPS).toLocaleString('en-US')} world units per second to ${SURGE.maxRadius} units over ${frameValue(SURGE_LIFETIME_FRAMES)}. Each pilot whose hull the front crosses gets one outward push of ${(SURGE.pushSpeed * GAME.FPS).toFixed(1)} world units per second, capped at ${(SURGE.maxShipSpeed * GAME.FPS).toFixed(1)}, which then decays to normal cruise. Pilots within ${SURGE.rimGuard.toLocaleString('en-US')} units of the world edge, AI ships, and hulls in furnace transit are never pushed. A rock consumed by a furnace releases no ring.`,
       ],
     },
     {

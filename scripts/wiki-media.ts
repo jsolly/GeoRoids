@@ -20,11 +20,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { type CanvasRenderingContext2D, createCanvas } from 'canvas';
+import { AsteroidManager } from '../server/core/AsteroidManager';
 import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
+import { SurgeRings } from '../server/core/SurgeRings';
 import { GameStateBroadcaster } from '../server/services/GameStateBroadcaster';
 import { stepAsteroidMotion } from '../shared/asteroidMotion';
 import {
@@ -60,6 +62,7 @@ import { cruiseVelocity } from '../shared/shipFlight';
 import { GROWTH, lootOverlap } from '../shared/shipGrowth';
 import { getShipKit, hullRadiusForKit } from '../shared/shipKits';
 import { SnapshotDecoder } from '../shared/snapshotProtocol';
+import { SURGE, SURGE_LIFETIME_FRAMES, surgeRingRadius } from '../shared/surgeRock';
 import { TERRAIN } from '../shared/terrainConfig';
 import { getTerrainField, getTerrainSeed } from '../shared/terrainField';
 import type { AsteroidData, Position, SatellitePickupTypeId, Velocity } from '../shared-types';
@@ -85,6 +88,7 @@ import { drawContourSpeedLines } from '../src/rendering/contourSpeedLines';
 import type { DrawingContext } from '../src/rendering/drawingContext';
 import { drawFurnaceArtwork } from '../src/rendering/furnaceRenderer';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
+import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import {
   polygonPoints,
   strokePhosphorPolyline,
@@ -103,6 +107,7 @@ type MediaId =
   | 'cargo'
   | 'loot'
   | 'reflection'
+  | 'surge'
   | 'satellites'
   | 'pickups'
   | 'survival';
@@ -115,6 +120,7 @@ const MEDIA_IDS: readonly MediaId[] = [
   'cargo',
   'loot',
   'reflection',
+  'surge',
   'satellites',
   'pickups',
   'survival',
@@ -1393,6 +1399,172 @@ function makeLootDemo(): Demo {
   };
 }
 
+function makeSurgeDemo(): Demo {
+  const displayScale = 0.45;
+  const origin = { x: 0, y: 0 };
+  const rock: AsteroidData = {
+    ...makeAsteroid('surge-rock', copyPosition(origin), 34, 'ice', 0.4),
+    phenomenon: { kind: 'surge' },
+  };
+  const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
+    { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
+    { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
+    { id: 'wing', kitId: 'scout', start: { x: 10, y: 75 }, angle: Math.PI / 2 },
+    {
+      id: 'outside',
+      kitId: 'scout',
+      start: { x: SURGE.maxRadius + 50, y: 30 },
+      angle: Math.PI,
+    },
+  ];
+  const crew = placements.map(({ id, kitId, start, angle }) => {
+    const ship = new Ship({ kitId, position: copyPosition(start) });
+    ship.angle = angle;
+    const actor = {
+      id,
+      kitId,
+      health: 100,
+      exploding: false,
+      position: ship.position,
+      velocity: ship.velocity,
+    } as GameEntity;
+    return { id, kitId, ship, actor };
+  });
+  const pushes = new Map<string, number>();
+  let surgeTick = 0;
+  const rings = new SurgeRings({
+    actors: { getAllEntities: () => crew.map((member) => member.actor) },
+    motion: {
+      // The client adopts the new epoch's velocity as its knockback allowance.
+      applyExternalImpulse: (actorId) => {
+        const member = crew.find((candidate) => candidate.id === actorId);
+        invariant(member !== undefined, `surge pushed an unknown ship ${actorId}`);
+        member.ship.velocity = { ...member.actor.velocity };
+        member.ship.knockbackVelocityLimit = Math.hypot(
+          member.actor.velocity.x,
+          member.actor.velocity.y
+        );
+        pushes.set(actorId, (pushes.get(actorId) ?? 0) + 1);
+      },
+    },
+  });
+  const field = new AsteroidManager(new RNGService(0x5e4e), undefined, (destroyed) =>
+    rings.ignite(destroyed)
+  );
+  field.addAsteroid(rock);
+  const shotStart = { x: -105, y: 13 };
+  const shotDirection = { x: 105 / Math.hypot(105, 13), y: -13 / Math.hypot(105, 13) };
+  let broken = false;
+  let ringTicks = -1;
+  let maxPushedSpeed = 0;
+  const display = (position: Position): Position => ({
+    x: position.x * displayScale,
+    y: position.y * displayScale,
+  });
+  return {
+    id: 'surge',
+    posterFrame: 11,
+    verify: () => {
+      invariant(broken, 'surge rock never broke');
+      invariant(ringTicks >= SURGE_LIFETIME_FRAMES, 'surge ring did not reach full size');
+      for (const member of crew) {
+        const expected = member.id === 'outside' ? 0 : 1;
+        invariant(
+          (pushes.get(member.id) ?? 0) === expected,
+          `${member.id} was pushed ${pushes.get(member.id) ?? 0} times`
+        );
+      }
+      invariant(
+        maxPushedSpeed <= SURGE.maxShipSpeed + 1e-9,
+        'a pushed ship exceeded the surge speed cap'
+      );
+      invariant(field.getAsteroid(rock.id) === undefined, 'broken surge rock remained');
+    },
+    render: (ctx, frame) => {
+      drawFrameChrome(
+        ctx,
+        'SURGE ROCK · ONE RING',
+        'break the rock → its ring pushes each nearby pilot outward once',
+        frame,
+        PALETTE.SURGE
+      );
+      runSimulationTicks(SIM_TICKS_PER_FRAME, () => {
+        surgeTick += 1;
+        if (!broken && surgeTick === 8 * SIM_TICKS_PER_FRAME) {
+          const outcome = field.registerLaserHit(rock.id, 'shooter');
+          invariant(outcome.outcome === 'destroyed', 'surge rock survived its laser hit');
+          broken = true;
+          ringTicks = 0;
+        }
+        for (const member of crew) {
+          member.actor.position = member.ship.position;
+          member.actor.velocity = member.ship.velocity;
+        }
+        rings.advance(surgeTick);
+        if (ringTicks >= 0) {
+          ringTicks += 1;
+        }
+        for (const member of crew) {
+          maxPushedSpeed = Math.max(
+            maxPushedSpeed,
+            pushes.has(member.id) ? Math.hypot(member.ship.velocity.x, member.ship.velocity.y) : 0
+          );
+          member.ship.update();
+        }
+      });
+      if (!broken) {
+        drawRoid(ctx, rock, displayScale);
+      }
+      if (ringTicks > 0 && ringTicks < SURGE_LIFETIME_FRAMES) {
+        drawSurgeRingArtwork(
+          ctx,
+          screenPoint(origin, displayScale),
+          surgeRingRadius(ringTicks) * displayScale,
+          ringTicks / SURGE_LIFETIME_FRAMES,
+          displayScale
+        );
+      }
+      if (frame >= 4 && frame < 8) {
+        const travelled = (frame - 3) * 22;
+        drawLaser(
+          ctx,
+          display({
+            x: shotStart.x + shotDirection.x * travelled,
+            y: shotStart.y + shotDirection.y * travelled,
+          }),
+          shotDirection
+        );
+      }
+      for (const member of crew) {
+        const at = display(member.ship.position);
+        drawShip(
+          ctx,
+          member.kitId,
+          at,
+          member.ship.angle,
+          member.id === 'outside' ? PALETTE.HUD_MUTED : PALETTE.LOCAL,
+          member.ship.r
+        );
+        if (
+          pushes.has(member.id) &&
+          Math.hypot(member.ship.velocity.x, member.ship.velocity.y) > 0.2
+        ) {
+          drawArrow(ctx, at, member.ship.velocity, PALETTE.SURGE, 5);
+        }
+      }
+      let tag = 'crew gathers around a ringed rock';
+      if (broken && ringTicks < SURGE_LIFETIME_FRAMES) {
+        tag = 'ring front pushes each pilot once';
+      } else if (broken) {
+        tag = 'push fades back to cruise · outside pilot untouched';
+      } else if (frame >= 4) {
+        tag = 'one laser hit breaks it';
+      }
+      drawTag(ctx, tag, 330, 330, PALETTE.HUD_MUTED);
+    },
+  };
+}
+
 function makeReflectionDemo(): Demo {
   const center = { x: 0, y: 0 };
   const cluster = layoutReflectiveCluster(center).map((placement, index) => {
@@ -1878,6 +2050,7 @@ function buildDemos(): Demo[] {
     makeCargoDemo(),
     makeLootDemo(),
     makeReflectionDemo(),
+    makeSurgeDemo(),
     makeSatellitesDemo(),
     makePickupsDemo(),
     makeSurvivalDemo(),

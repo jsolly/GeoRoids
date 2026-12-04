@@ -317,6 +317,10 @@ class ScanFrame {
           '#ffffff'
         );
       }
+      if (rock.phenomenon?.kind === 'surge') {
+        this.circle(at, r + 3, PALETTE.SURGE);
+        this.circle(at, r + 6, PALETTE.SURGE);
+      }
       if (rock.contourRider) {
         this.circle(at, r + 3, '#a4eeff');
       }

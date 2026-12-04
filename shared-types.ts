@@ -154,12 +154,15 @@ export interface SettlementState {
   resources: Record<AsteroidMaterial, number>;
 }
 
-export interface AsteroidPhenomenon {
-  kind: 'reflective';
-  clusterId: string;
-  energy: number;
-  maxEnergy: number;
-}
+export type AsteroidPhenomenon =
+  | {
+      kind: 'reflective';
+      clusterId: string;
+      energy: number;
+      maxEnergy: number;
+    }
+  /** Breaking it releases one expanding contour ring (`shared/surgeRock.ts`). */
+  | { kind: 'surge' };
 
 export interface PlayerMotionState {
   epoch: number;
@@ -315,6 +318,13 @@ export interface AsteroidDestroyEvent {
   origin?: Position;
   /** Furnace intake; clients shatter the outline in danger-red with a smoke poof. */
   consumedBy?: 'furnace';
+}
+
+/** A surge rock broke; nearby pilots draw its ring from these shared values. */
+export interface SurgeRingEvent {
+  ringId: string;
+  asteroidId: string;
+  origin: Position;
 }
 
 /**

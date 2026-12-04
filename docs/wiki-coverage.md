@@ -24,7 +24,7 @@ while the surviving deterministic cases define the automated proof.
 | scout | Ships | Stats scorecard, shared cruise, Contour Lock, passive exploration reveal, one-pulse shared radar mineral scan with a longer recharge and a camera that widens to fit the scan range, scan spider repulsion, persistent named furnaces paid with personal score, scattered furnace lots, right-angle fire trails only after a furnace is lit, escape construction and living spider retreat, moving probe beacons, and delivery tags |
 | hauler | Ships | Stats scorecard, ~2× Scout hull, shared cruise, Contour Lock, schematic utility slot, Resource Tap extract, self-guided Boost Coupling, momentum-preserving tow cable, cargo collision break, crew-scale colossal tows and couplings, furnace delivery with a red shatter and smoke poof, a right-angle fire trail only after the furnace is lit, and double metal mining damage |
 | loot-growth | Systems | Cargo, silk, and equipment pickups without ship-stat changes, Tap canister extract, shoot-a-drop blast |
-| asteroids | Arena | Materials, health, score, rubble fragments, first-hit ice/crystal mining, a per-hit chip cue on deposits that survive, rare colossal deposits, reflection, armed coupling and furnace-guided powered flight |
+| asteroids | Arena | Materials, health, score, rubble fragments, first-hit ice/crystal mining, a per-hit chip cue on deposits that survive, rare colossal deposits, surge rocks and their one-time outward ring push, reflection, armed coupling and furnace-guided powered flight |
 | satellites | Arena | Six stationary, glowing, invulnerable EO pickups, ship inventory, equipped scanning and exhaustion, and map/schematic hold skips scoop |
 | terrain | Arena | Broad gentle plains, neutral gray contours, bidirectional contour speed bonus, guided Contour Lock with ignored steering and physical contact release during protection, with lasers passing through invulnerable hulls, normal-speed crossings, no terrain drift, circular boundary, no ordinary terrain damage, denser resource nests with mixed salvage and rare equipment (a web lasts until its last guard dies or its guarded resource is collected or moved), ten initial guards per nest, territorial pursuit and return, rare roaming hunters, contour trails, hunt warnings, bites, and one-shot spider kills |
 | combat-survival | Combat | Damage, teammate safety, asteroid-impact survival, map/schematic hold immunity and blink on return, cargo loss, unlimited respawn, brief-disconnect return, and score |
@@ -48,6 +48,7 @@ while the surviving deterministic cases define the automated proof.
 | What happens when I shoot a loot drop? | loot-growth, combat-survival | shared/lootBlast.ts, server/core/GameEngine.ts, loot tests |
 | Where is the rich belt, how do crawlers attack, and when do mined deposits return? | asteroids, terrain | shared/asteroidBelt.ts, shared/beltCrawler.ts, AsteroidLifecycle.ts destruction/escape, RegionalAsteroidField.ts raw unload, BeltCrawlerManager.ts, belt scenario tests |
 | Why did an asteroid break, fragment, reflect, or award a score? | asteroids | AsteroidManager.ts splitting, AsteroidLifecycle.ts explicit commands and post-fragment escape, shared asteroid helpers, mining/reflection tests |
+| Why did breaking a rock shove my crew outward? | asteroids, teamwork | shared/surgeRock.ts, server/core/SurgeRings.ts, depositLayout.ts surge slot, AsteroidLifecycle.ts destruction hook, src/rendering/surgeRingRenderer.ts, surge scenario tests |
 | Why won't this huge rock tow, ignite, or break from a ram? | asteroids, hauler, teamwork | shared/asteroidScale.ts, GameEngine.ts, ContactCombat.ts, colossal crew tests |
 | How does a Hauler tow an asteroid to a furnace? | hauler, teamwork | shared/shipAbilities.ts, towCable.ts, shared/furnaces.ts, FurnaceDeliveryManager.ts physical intake/credit/feedback, AsteroidLifecycle.ts complete removal, PilotLedger.ts live/offline awards |
 | How do I arm, ignite, and cancel an asteroid thruster? | hauler, controls, asteroids, teamwork | shared/asteroidBoost.ts, shipAbilities.ts, GameEngine.ts, boost lifecycle and persistence tests |
@@ -85,7 +86,7 @@ while the surviving deterministic cases define the automated proof.
   article's media placements. Requested demonstrations
   include ship abilities, movement, reflection, mining,
   Hauler tow cable and furnace delivery, shared scans, reflective asteroids,
-  satellites, pickups, contour travel, and
+  satellites, pickups, contour travel, a surge ring pushing a crew outward,
   loot collection or blast, and surviving an environmental asteroid impact.
 - When gameplay source changes, review the affected article and demonstration
   before accepting a new docs/wiki-source-review.json digest. Run the normal

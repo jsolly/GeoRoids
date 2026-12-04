@@ -27,6 +27,7 @@ The deterministic PCM generator uses the system `afconvert` to encode mono
 | Ship destruction | Deeper and longer C/G body, without sharp noise |
 | Local hull damage | Short low knock, only on a surviving damage event |
 | Boost Coupling ignition | Rounded push with a rising C/G crystal tail |
+| Surge ring release | Reuses the Boost Coupling push, placed at the broken surge rock |
 | Furnace reward | E4–G4–C5 cadence for each rewarded pilot, including distant collaborators |
 | Ship selection, map, schematic and utility selection | Quiet crystal tick on actual open/close/change |
 | Satellite equip | C4–G4 confirmation when stored hardware enters orbit |

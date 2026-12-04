@@ -303,6 +303,7 @@ describe('authoritative Scout probes', () => {
       rocks,
       probes,
       crawlers: new BeltCrawlerManager((id) => rocks.getAsteroid(id)),
+      surges: { ignite: () => undefined },
       currentFrame: () => 17,
     });
     const host = asteroidAt('lifecycle-host', { x: 300, y: 0 });

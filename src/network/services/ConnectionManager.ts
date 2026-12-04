@@ -69,6 +69,7 @@ import { setContourBridges } from '../../physics/terrain/contourBridgeSession';
 import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
 import { setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
+import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
 import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
@@ -351,6 +352,7 @@ export class ConnectionManager {
   private readonly playedLootCollectionIds = new Set<string>();
   private readonly playedTapEjectionIds = new Set<string>();
   private readonly playedLootExplosionIds = new Set<string>();
+  private readonly playedSurgeRingIds = new Set<string>();
   private readonly asteroidScratch = createAsteroidFieldSyncScratch();
   private readonly pingPayload: PingMessage = { type: 'ping' };
   private readonly updateEnvelope: Extract<ClientWireMessage, { type: 'update' }> = {
@@ -1188,6 +1190,9 @@ export class ConnectionManager {
       case 'asteroidHit':
         this.handleAsteroidHit(data as AsteroidHitEvent);
         break;
+      case 'surgeRing':
+        this.handleSurgeRing(data);
+        break;
       case 'satellitePickupCollected':
         this.handleSatellitePickupCollected(data as SatellitePickupCollected);
         break;
@@ -1254,6 +1259,8 @@ export class ConnectionManager {
     this.playedLootCollectionIds.clear();
     this.playedTapEjectionIds.clear();
     this.playedLootExplosionIds.clear();
+    this.playedSurgeRingIds.clear();
+    clearSurgeRings();
     setSpiderField(undefined);
     setRolyPolys();
     setContourBridges();
@@ -1881,6 +1888,24 @@ export class ConnectionManager {
       return;
     }
     playHitSound(data.position);
+  }
+
+  /** A nearby surge rock broke; the server already owns the push this ring draws. */
+  private handleSurgeRing(data: unknown): void {
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      !('ringId' in data) ||
+      typeof data.ringId !== 'string' ||
+      !data.ringId ||
+      !('origin' in data) ||
+      !isFinitePosition(data.origin) ||
+      !rememberOnce(this.playedSurgeRingIds, data.ringId)
+    ) {
+      return;
+    }
+    noteSurgeRing(data.origin);
+    playFeedback('boostIgnite', data.origin);
   }
 
   private handleSatellitePickupCollected(data: SatellitePickupCollected): void {

@@ -269,6 +269,7 @@ function drawAsteroidMarks(
     }
   }
   ctx.stroke();
+  drawSurgeMarks(ctx, roids, geometry);
   const hasSurveyedDeposits = roids.some(
     (roid) => (Array.isArray(roid.surveyedBy) && roid.surveyedBy.length > 0) || Boolean(roid.probe)
   );
@@ -300,6 +301,32 @@ function drawAsteroidMarks(
     }
   }
   ctx.restore();
+}
+
+/** A surge rock wears a contour ring on the radar so a crew can gather around it. */
+function drawSurgeMarks(
+  ctx: CanvasRenderingContext2D,
+  roids: readonly Roid[],
+  geometry: MiniMapGeometry
+): void {
+  const { projection } = geometry;
+  for (const roid of roids) {
+    if (
+      roid.phenomenon?.kind !== 'surge' ||
+      !canDrawAsteroidOnMiniMap(roid) ||
+      !isExploredPosition(geometry, roid.position) ||
+      !projectPosition(geometry, roid.position)
+    ) {
+      continue;
+    }
+    ctx.save();
+    ctx.strokeStyle = PALETTE.SURGE;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(projection.x, projection.y, MINIMAP_ROID_SIZE + 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawProbePulse(

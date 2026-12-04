@@ -773,6 +773,7 @@ test('locked palette hexes stay the playfield swatch', () => {
     CLEARED_NEST: '#444444',
     HEALTH: '#4ADE80',
     LOOT: '#E8D5A3',
+    SURGE: '#7DD3FC',
   });
   expect(WIRE_PALETTE).toEqual({ REMOTE: '#7DD3FC', SATELLITE: '#C4B5FD' });
   expect(TITLE.ACCENT).toBe('#A78BFA');

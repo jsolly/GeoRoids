@@ -69,13 +69,17 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-# INT and TERM end the run through cleanup with 130 and 143. Only the bootstrap and
-# cleanup replace these traps, and none resets one with `trap -`: for INT, that makes
-# this non-interactive Bash re-enable a signal ignored on entry, as in a background run.
+# INT and TERM end the run through cleanup with 130 and 143. Only registration, the
+# bootstrap and cleanup replace these traps; registration and the bootstrap put them
+# back with plain_traps. None resets one with `trap -`: for INT, that makes this
+# non-interactive Bash re-enable a signal ignored on entry, as in a background run.
 # Setting a trap leaves such a signal ignored, so a caller that ignores one keeps
 # ignoring it.
-trap 'exit 130' INT
-trap 'exit 143' TERM
+plain_traps() {
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+plain_traps
 
 archive="railpack-v$RAILPACK_VERSION-x86_64-unknown-linux-musl.tar.gz"
 url="https://github.com/railwayapp/railpack/releases/download/v$RAILPACK_VERSION/$archive"
@@ -101,13 +105,25 @@ version=$("$work/railpack" --version)
   fail "Railpack $RAILPACK_VERSION could not plan this checkout (see its output above)"
 
 # Registering the builder starts nothing and succeeds only when the name is free,
-# so from then on it is this run's to remove. Bootstrap pulls the BuildKit image
+# so from then on it is this run's to remove. Bash runs a signal's trap only once
+# Docker returns, so an INT or TERM that lands during registration waits until this
+# run has recorded the builder as its own: exiting first would leave a registered
+# builder that cleanup does not know to remove. Bootstrap pulls the BuildKit image
 # and starts its container; a failed or timed-out bootstrap leaves the builder
 # registered, and cleanup removes it.
+pending_signal=
+registration_status=0
+trap 'pending_signal=130' INT
+trap 'pending_signal=143' TERM
 docker buildx create --name "$builder" --driver docker-container \
   --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||
-  fail "could not register the BuildKit builder $builder"
-builder_owned=1
+  registration_status=$?
+if ((registration_status == 0)); then
+  builder_owned=1
+fi
+plain_traps
+[[ -z "$pending_signal" ]] || exit "$pending_signal"
+((registration_status == 0)) || fail "could not register the BuildKit builder $builder"
 # timeout runs the bootstrap in a process group of its own, so that it can stop Docker and
 # everything Docker started, which also keeps a terminal's Ctrl-C from reaching it. So wait
 # for it here: an INT or TERM to this script stops the bootstrap through timeout (TERM, then
@@ -116,8 +132,7 @@ builder_owned=1
 # result is judged, so they cover the bootstrap's whole life and never a failure's
 # cleanup. A signal that lands before the fork finds no $! and only fails the build.
 stop_bootstrap() { # <signal> <exit status>
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+  plain_traps
   if [[ -n "${!:-}" ]]; then
     kill -TERM "$!" 2>/dev/null || true
     wait "$!" || true
@@ -130,8 +145,7 @@ trap 'stop_bootstrap TERM 143' TERM
 timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null &
 bootstrap_status=0
 wait "$!" || bootstrap_status=$?
-trap 'exit 130' INT
-trap 'exit 143' TERM
+plain_traps
 ((bootstrap_status == 0)) ||
   fail "could not start BuildKit from $BUILDKIT_IMAGE within $BOOTSTRAP_SECONDS seconds"
 docker buildx build --builder "$builder" \

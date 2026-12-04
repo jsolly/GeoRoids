@@ -68,10 +68,11 @@ setInterval(() => { if(fs.existsSync(release)) finish(); }, 20);
 async function until(predicate, description) {
   const deadline = Date.now() + 10000;
   while (!predicate()) {
-    assert(
-      Date.now() < deadline,
-      `Timed out waiting for ${typeof description === 'function' ? description() : description}`
-    );
+    if (Date.now() >= deadline) {
+      assert.fail(
+        `Timed out waiting for ${typeof description === 'function' ? description() : description}`
+      );
+    }
     await delay(25);
   }
 }

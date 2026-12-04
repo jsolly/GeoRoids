@@ -116,7 +116,8 @@ type BuildRun = { status: number | null; stdout: string; stderr: string; docker:
  * Stand-ins for the release download, Railpack and Docker, so the builder lifecycle is
  * observed without a network or a daemon. `failing` names the Docker steps that fail:
  * create, bootstrap, build or rm. A `hanging` step records its PID and logs that it hangs,
- * then runs until it is sent TERM, and logs that too.
+ * then runs until it is sent TERM, which fails it, or USR1, which lets it succeed, and
+ * logs which.
  */
 function buildFixture(
   scratch: string,
@@ -155,6 +156,7 @@ esac
 case " $HANGING " in
   *" $step "*)
     trap 'echo "$step stopped" >> "$DOCKER_LOG"; exit 143' TERM
+    trap 'echo "$step released" >> "$DOCKER_LOG"; exit 0' USR1
     echo "$$" > "$HANGING_PIDS/$step"
     echo "$step hangs" >> "$DOCKER_LOG"
     while :; do sleep 0.05; done ;;
@@ -212,6 +214,42 @@ function runBuild(failing: readonly string[]): BuildRun {
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+type StartedBuild = {
+  child: ChildProcess;
+  stdout: () => string;
+  stderr: () => string;
+  closed: () => boolean;
+};
+
+/**
+ * Starts the build script against the stand-ins in a process group of its own, so that a
+ * build which fails to stop is stopped whole by killGroup. A caller that ignores SIGINT
+ * starts it with SIGINT ignored, as a background job does.
+ */
+function startBuild(fixture: ReturnType<typeof buildFixture>, ignoreInt = false): StartedBuild {
+  const args = ignoreInt
+    ? ['-c', 'trap "" INT; exec bash "$@"', 'ignoring-caller', ...fixture.args]
+    : fixture.args;
+  const child = spawn('bash', args, {
+    env: fixture.env,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  let closed = false;
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk;
+  });
+  child.once('close', () => {
+    closed = true;
+  });
+  return { child, stdout: () => stdout, stderr: () => stderr, closed: () => closed };
 }
 
 /** Kills whatever is left of a process group this test started; a group already gone is fine. */
@@ -282,37 +320,27 @@ for (const [signal, status] of [
 ] as const) {
   test(`${signal} during a stalled bootstrap stops it, fails the build and removes the builder`, async () => {
     const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-interrupt-'));
-    let build: ChildProcess | undefined;
+    let build: StartedBuild | undefined;
     try {
       const fixture = buildFixture(scratch, [], ['bootstrap']);
-      // In a process group of its own, so that a build which fails to stop is stopped whole below.
-      build = spawn('bash', fixture.args, {
-        env: fixture.env,
-        detached: true,
-        stdio: ['ignore', 'ignore', 'pipe'],
-      });
-      let stderr = '';
-      let closed = false;
-      build.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
-        stderr += chunk;
-      });
-      build.once('close', () => {
-        closed = true;
-      });
+      build = startBuild(fixture);
       await until(
         () => dockerCalls(fixture.dockerLog).includes('bootstrap hangs'),
         'the bootstrap to hang'
       );
       // timeout runs the bootstrap in a process group of its own, so a terminal's Ctrl-C
       // reaches only the script, as this signal does.
-      build.kill(signal);
-      await until(() => closed, `the build to stop on ${signal}`);
+      build.child.kill(signal);
+      await until(build.closed, `the build to stop on ${signal}`);
       assert.deepEqual(
-        { code: build.exitCode, signal: build.signalCode },
+        { code: build.child.exitCode, signal: build.child.signalCode },
         { code: status, signal: null },
-        stderr
+        build.stderr()
       );
-      assert.match(stderr, new RegExp(`✗ ${signal.slice(3)} stopped the BuildKit bootstrap`, 'u'));
+      assert.match(
+        build.stderr(),
+        new RegExp(`✗ ${signal.slice(3)} stopped the BuildKit bootstrap`, 'u')
+      );
       const docker = dockerCalls(fixture.dockerLog);
       const builder = docker[0]?.match(/^buildx create --name (railpack-build-\d+) /u)?.[1];
       assert.ok(builder, docker.join('\n'));
@@ -324,8 +352,8 @@ for (const [signal, status] of [
       ]);
       assert.deepEqual(readdirSync(fixture.temporary), [], 'The build must remove its scratch');
     } finally {
-      if (build?.pid !== undefined) {
-        killGroup(build.pid);
+      if (build?.child.pid !== undefined) {
+        killGroup(build.child.pid);
       }
       rmSync(scratch, { recursive: true, force: true });
     }
@@ -344,47 +372,33 @@ for (const [interruption, signal, ignoredOnEntry] of [
   ] as const) {
     test(`${interruption} during cleanup after ${outcome} lets cleanup finish and report the builder it could not remove`, async () => {
       const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-cleanup-interrupt-'));
-      let build: ChildProcess | undefined;
+      let build: StartedBuild | undefined;
       try {
         const fixture = buildFixture(scratch, failing, ['rm']);
-        const args = ignoredOnEntry
-          ? ['-c', 'trap "" INT; exec bash "$@"', 'ignoring-caller', ...fixture.args]
-          : fixture.args;
-        // In a process group of its own, so that a build which fails to stop is stopped whole below.
-        build = spawn('bash', args, {
-          env: fixture.env,
-          detached: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        let stdout = '';
-        let stderr = '';
-        let closed = false;
-        build.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
-          stdout += chunk;
-        });
-        build.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
-          stderr += chunk;
-        });
-        build.once('close', () => {
-          closed = true;
-        });
+        build = startBuild(fixture, ignoredOnEntry);
         await until(
           () => dockerCalls(fixture.dockerLog).includes('rm hangs'),
           'cleanup to wait on the builder removal'
         );
         // Only the script is signalled, so the removal it waits on hangs until stopped here.
-        build.kill(signal);
+        build.child.kill(signal);
         process.kill(fixture.hangingPid('rm'), 'SIGTERM');
-        await until(() => closed, `the build to stop after ${interruption}`);
+        await until(build.closed, `the build to stop after ${interruption}`);
         assert.deepEqual(
-          { code: build.exitCode, signal: build.signalCode },
+          { code: build.child.exitCode, signal: build.child.signalCode },
           { code: 1, signal: null },
-          stderr
+          build.stderr()
         );
         const built = failing.length === 0;
-        assert.equal(/built this checkout through every Railway build step/u.test(stdout), built);
-        const lines = stderr.split('\n').filter((line) => line.startsWith('✗'));
-        assert.equal(lines.length, built ? 1 : 2, stderr);
+        assert.equal(
+          /built this checkout through every Railway build step/u.test(build.stdout()),
+          built
+        );
+        const lines = build
+          .stderr()
+          .split('\n')
+          .filter((line) => line.startsWith('✗'));
+        assert.equal(lines.length, built ? 1 : 2, build.stderr());
         if (!built) {
           assert.match(lines[0] ?? '', /^✗ could not start BuildKit from .* within \d+ seconds$/u);
         }
@@ -403,11 +417,103 @@ for (const [interruption, signal, ignoredOnEntry] of [
         ]);
         assert.deepEqual(readdirSync(fixture.temporary), [], 'The build must remove its scratch');
       } finally {
-        if (build?.pid !== undefined) {
-          killGroup(build.pid);
+        if (build?.child.pid !== undefined) {
+          killGroup(build.child.pid);
         }
         rmSync(scratch, { recursive: true, force: true });
       }
     });
   }
+}
+
+test('a SIGINT its caller ignores stays ignored after TERM stops the bootstrap, so cleanup finishes', async () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-stopped-bootstrap-'));
+  let build: StartedBuild | undefined;
+  try {
+    const fixture = buildFixture(scratch, [], ['bootstrap', 'rm']);
+    build = startBuild(fixture, true);
+    await until(
+      () => dockerCalls(fixture.dockerLog).includes('bootstrap hangs'),
+      'the bootstrap to hang'
+    );
+    build.child.kill('SIGTERM');
+    await until(
+      () => dockerCalls(fixture.dockerLog).includes('rm hangs'),
+      'cleanup to wait on the builder removal'
+    );
+    // Stopping the bootstrap put the plain traps back, so the caller's ignored SIGINT is
+    // still ignored here and cannot cut cleanup short.
+    build.child.kill('SIGINT');
+    process.kill(fixture.hangingPid('rm'), 'SIGTERM');
+    await until(build.closed, 'the build to stop after TERM');
+    assert.deepEqual(
+      { code: build.child.exitCode, signal: build.child.signalCode },
+      { code: 143, signal: null },
+      build.stderr()
+    );
+    const lines = build
+      .stderr()
+      .split('\n')
+      .filter((line) => line.startsWith('✗'));
+    assert.equal(lines.length, 2, build.stderr());
+    assert.equal(lines[0], '✗ TERM stopped the BuildKit bootstrap');
+    assert.match(
+      lines[1] ?? '',
+      /^✗ cleanup: could not remove BuildKit builder railpack-build-\d+: no output$/u
+    );
+    assert.deepEqual(readdirSync(fixture.temporary), [], 'The build must remove its scratch');
+  } finally {
+    if (build?.child.pid !== undefined) {
+      killGroup(build.child.pid);
+    }
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+for (const [interruption, signal, ignoredOnEntry, status] of [
+  ['SIGINT', 'SIGINT', false, 130],
+  ['SIGTERM', 'SIGTERM', false, 143],
+  ['a SIGINT its caller ignores', 'SIGINT', true, 0],
+] as const) {
+  test(`${interruption} while Docker registers the builder still removes the builder it registered`, async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-register-interrupt-'));
+    let build: StartedBuild | undefined;
+    try {
+      const fixture = buildFixture(scratch, [], ['create']);
+      build = startBuild(fixture, ignoredOnEntry);
+      await until(
+        () => dockerCalls(fixture.dockerLog).includes('create hangs'),
+        'registration to hang'
+      );
+      // Only the script is signalled, so registration succeeds once it is released here.
+      build.child.kill(signal);
+      process.kill(fixture.hangingPid('create'), 'SIGUSR1');
+      await until(build.closed, `the build to stop after ${interruption}`);
+      assert.deepEqual(
+        { code: build.child.exitCode, signal: build.child.signalCode },
+        { code: status, signal: null },
+        build.stderr()
+      );
+      const docker = dockerCalls(fixture.dockerLog);
+      const builder = docker[0]?.match(/^buildx create --name (railpack-build-\d+) /u)?.[1];
+      assert.ok(builder, docker.join('\n'));
+      assert.deepEqual(docker.slice(1, 3), ['create hangs', 'create released']);
+      // An interrupted run builds nothing; a caller-ignored SIGINT changes nothing.
+      assert.equal(
+        docker.some((call) => call.startsWith('buildx build ')),
+        status === 0,
+        docker.join('\n')
+      );
+      assert.deepEqual(
+        docker.filter((call) => call.startsWith('buildx rm ')),
+        [`buildx rm --force ${builder}`]
+      );
+      assert.deepEqual(readdirSync(fixture.temporary), [], 'The build must remove its scratch');
+    } finally {
+      if (build?.child.pid !== undefined) {
+        killGroup(build.child.pid);
+      }
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 }

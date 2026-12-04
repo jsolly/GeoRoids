@@ -82,7 +82,6 @@ export class CooperativeSupplyRestoration {
     if (!this.ports.campaign.activated || !actor?.ws || actor.furnaceTransit) {
       return false;
     }
-    this.ports.clock.now();
     return this.issueShipment(actor);
   }
 

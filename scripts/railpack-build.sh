@@ -47,6 +47,10 @@ builder_owned=
 cleanup() {
   local status=$? removal problem
   local -a problems=()
+  # Bash runs a pending trap even inside this EXIT trap, as soon as the interrupted
+  # command returns, so the plain `exit` traps would stop cleanup halfway and leave the
+  # scratch directory behind with the builder unreported. INT and TERM now let it finish.
+  trap : INT TERM
   if [[ -n "$builder_owned" ]] && ! removal=$(docker buildx rm --force "$builder" 2>&1); then
     problems+=("could not remove BuildKit builder $builder: ${removal:-no output}")
   fi
@@ -65,6 +69,13 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+# INT and TERM end the run through cleanup with 130 and 143. Only the bootstrap and
+# cleanup replace these traps, and none resets one with `trap -`: for INT, that makes
+# this non-interactive Bash re-enable a signal ignored on entry, as in a background run.
+# Setting a trap leaves such a signal ignored, so a caller that ignores one keeps
+# ignoring it.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 archive="railpack-v$RAILPACK_VERSION-x86_64-unknown-linux-musl.tar.gz"
 url="https://github.com/railwayapp/railpack/releases/download/v$RAILPACK_VERSION/$archive"
@@ -101,11 +112,12 @@ builder_owned=1
 # everything Docker started, which also keeps a terminal's Ctrl-C from reaching it. So wait
 # for it here: an INT or TERM to this script stops the bootstrap through timeout (TERM, then
 # KILL after 10 seconds), fails the build, and cleanup still removes the builder.
-# The traps go in before the fork and come out before the result is judged, so they
-# cover the bootstrap's whole life and never a failure's cleanup. A signal that lands
-# before the fork finds no $! and only fails the build.
+# The bootstrap's traps go in before the fork and give way to the plain ones before the
+# result is judged, so they cover the bootstrap's whole life and never a failure's
+# cleanup. A signal that lands before the fork finds no $! and only fails the build.
 stop_bootstrap() { # <signal> <exit status>
-  trap - INT TERM
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   if [[ -n "${!:-}" ]]; then
     kill -TERM "$!" 2>/dev/null || true
     wait "$!" || true
@@ -118,7 +130,8 @@ trap 'stop_bootstrap TERM 143' TERM
 timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null &
 bootstrap_status=0
 wait "$!" || bootstrap_status=$?
-trap - INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 ((bootstrap_status == 0)) ||
   fail "could not start BuildKit from $BUILDKIT_IMAGE within $BOOTSTRAP_SECONDS seconds"
 docker buildx build --builder "$builder" \

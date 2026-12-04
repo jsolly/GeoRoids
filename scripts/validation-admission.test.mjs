@@ -63,10 +63,15 @@ fs.writeFileSync(started + '.tmp', JSON.stringify({pid:process.pid, start, at:Da
 fs.renameSync(started + '.tmp', started);
 setInterval(() => { if(fs.existsSync(release)) finish(); }, 20);
 `;
+// A description may be a function, read only on timeout, so it can report
+// output gathered while waiting.
 async function until(predicate, description) {
   const deadline = Date.now() + 10000;
   while (!predicate()) {
-    assert(Date.now() < deadline, `Timed out waiting for ${description}`);
+    assert(
+      Date.now() < deadline,
+      `Timed out waiting for ${typeof description === 'function' ? description() : description}`
+    );
     await delay(25);
   }
 }
@@ -626,7 +631,7 @@ for (const [kind, signal, title] of [
       runner.child.kill(signal);
       await until(
         () => existsSync(`${runner.started}.forwarded`),
-        'first supervisor signal delivered'
+        () => `first supervisor signal delivered; supervisor output: ${runner.child.output}`
       );
       writeFileSync(`${runner.started}.cleanup-release`, '');
       const failedCleanup = signal === 'SIGHUP';

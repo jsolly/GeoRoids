@@ -132,8 +132,11 @@ test('status reports the actual connected log clients and bounded writer counter
         accepted: expect.any(Number),
         rateLimited: expect.any(Number),
         aggregateRateLimited: expect.any(Number),
-        droppedRecords: expect.any(Number),
-        clientReportedDroppedRecords: expect.any(Number),
+        discardedAfterClose: expect.any(Number),
+        queueFullRecords: expect.any(Number),
+        writeFailedRecords: expect.any(Number),
+        clientReportedLostLocally: expect.any(Number),
+        clientReportedUnsentAtClose: expect.any(Number),
         writeErrors: expect.any(Number),
       },
       connectionAdmission: {

@@ -1,4 +1,5 @@
 import {
+  CLIENT_LOG_LOSS_REPORT_MESSAGE,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   parseLogRecord,
@@ -8,7 +9,33 @@ import { getClientReleaseId } from './buildInfo';
 import { getClientLogContext } from './clientLogContext';
 import { logsWebSocketUrlFromGameplay } from './logsWebSocketUrl';
 
+/*
+ * Delivery contract: best effort, with no receipt.
+ *
+ * The receiver sends no acknowledgement, so handing a record to
+ * `WebSocket.send` is not delivery. The forwarder owns a record only until that
+ * handoff; afterwards it can still be lost without any acknowledgement:
+ *
+ * - in the browser's send buffer, when the socket closes first. The forwarder
+ *   observes this from `bufferedAmount` at close and counts the newest handed
+ *   records that cover it as unsent at close;
+ * - in transit or in the receiver's socket buffer, which neither side observes;
+ * - at the receiver, which counts its own rate-limit closures, frames discarded
+ *   after it ended a socket, full-queue drops and failed writes
+ *   (`server/services/ClientLogger.ts`).
+ *
+ * Before the handoff, records lost to the bounded queue are counted as lost
+ * locally. Both browser counts travel to the receiver in the next loss report
+ * (`CLIENT_LOG_LOSS_REPORT_MESSAGE`); records still queued when the forwarder
+ * stops or the page unloads are discarded uncounted. See docs/diagnostics.md
+ * "Boundaries and loss".
+ */
+
 type QueuedLine = { line: string; bytes: number };
+/** One wire frame handed to a socket, and the loss counts it reported, if it is a loss report. */
+type Handoff = { wireBytes: number; lostLocally: number; unsentAtClose: number };
+type SocketHandoffs = { entries: Handoff[]; bytes: number };
+type LossReportCounts = { lostLocally: number; unsentAtClose: number };
 
 let ws: WebSocket | null = null;
 let messageQueue: QueuedLine[] = [];
@@ -16,8 +43,12 @@ let queuedBytes = 0;
 let reconnectTimer: number | null = null;
 let handshakeTimer: number | null = null;
 let isInitialized = false;
-let droppedMessageCount = 0;
-let reportedDroppedMessageCount = 0;
+let lostLocallyCount = 0;
+let reportedLostLocallyCount = 0;
+let unsentAtCloseCount = 0;
+let reportedUnsentAtCloseCount = 0;
+let handedToSocketCount = 0;
+const handoffsBySocket = new WeakMap<WebSocket, SocketHandoffs>();
 let transportFailureReported = false;
 let lastSocketAttemptAt = 0;
 
@@ -52,19 +83,19 @@ function normalizeLine(line: string): QueuedLine {
 
 function enqueue(item: QueuedLine): void {
   if (item.bytes > MAX_QUEUE_BYTES) {
-    droppedMessageCount++;
+    lostLocallyCount++;
     return;
   }
   while (queuedBytes + item.bytes > MAX_QUEUE_BYTES && messageQueue.length > 0) {
     const dropped = messageQueue.shift();
     queuedBytes -= dropped?.bytes ?? 0;
-    droppedMessageCount++;
+    lostLocallyCount++;
   }
   messageQueue.push(item);
   queuedBytes += item.bytes;
-  if (droppedMessageCount % 100 === 1) {
-    reportTransportFailure('Client log queue dropped records before delivery', {
-      droppedMessageCount,
+  if (lostLocallyCount % 100 === 1) {
+    reportTransportFailure('Client log queue lost records before handing them to a socket', {
+      lostLocallyCount,
       queuedBytes,
     });
   }
@@ -97,8 +128,65 @@ function getLogsWebSocketUrl(): string {
   );
 }
 
+function unreportedLosses(): LossReportCounts {
+  return {
+    lostLocally: lostLocallyCount - reportedLostLocallyCount,
+    unsentAtClose: unsentAtCloseCount - reportedUnsentAtCloseCount,
+  };
+}
+
 function pendingDelivery(): boolean {
-  return messageQueue.length > 0 || droppedMessageCount !== reportedDroppedMessageCount;
+  const losses = unreportedLosses();
+  return messageQueue.length > 0 || losses.lostLocally !== 0 || losses.unsentAtClose !== 0;
+}
+
+/**
+ * Remembers a frame handed to `socket`. Older frames are dropped from the
+ * record once the newer ones alone cover `bufferedAmount`: those older bytes
+ * have left the browser's send buffer.
+ */
+function recordHandoff(socket: WebSocket, handoff: Handoff): void {
+  let handoffs = handoffsBySocket.get(socket);
+  if (!handoffs) {
+    handoffs = { entries: [], bytes: 0 };
+    handoffsBySocket.set(socket, handoffs);
+  }
+  handoffs.entries.push(handoff);
+  handoffs.bytes += handoff.wireBytes;
+  let oldest = handoffs.entries[0];
+  while (oldest && handoffs.bytes - oldest.wireBytes >= socket.bufferedAmount) {
+    handoffs.entries.shift();
+    handoffs.bytes -= oldest.wireBytes;
+    oldest = handoffs.entries[0];
+  }
+}
+
+/**
+ * Counts the handed records a closed socket never transmitted: the newest
+ * frames that cover its final `bufferedAmount`, which per the WebSocket
+ * standard does not reset when the connection closes. A loss report among
+ * them returns its counts to the unreported total.
+ */
+function accountClosedSocket(socket: WebSocket): void {
+  const handoffs = handoffsBySocket.get(socket);
+  handoffsBySocket.delete(socket);
+  let untransmitted = socket.bufferedAmount;
+  if (!handoffs || untransmitted <= 0) {
+    return;
+  }
+  for (let index = handoffs.entries.length - 1; index >= 0 && untransmitted > 0; index--) {
+    const handoff = handoffs.entries[index];
+    if (!handoff) {
+      break;
+    }
+    untransmitted -= handoff.wireBytes;
+    unsentAtCloseCount++;
+    reportedLostLocallyCount -= handoff.lostLocally;
+    reportedUnsentAtCloseCount -= handoff.unsentAtClose;
+  }
+  reportTransportFailure('Log transport closed before sending handed records', {
+    unsentAtCloseCount,
+  });
 }
 
 function transportBusy(): boolean {
@@ -129,7 +217,11 @@ function retireSocket(socket: WebSocket): void {
   ws = null;
   socket.onopen = null;
   socket.onerror = null;
-  socket.onclose = null;
+  // A retired socket still flushes its send buffer before closing; count what it could not.
+  socket.onclose = () => {
+    accountClosedSocket(socket);
+    scheduleReconnect();
+  };
   try {
     socket.close();
   } catch (error) {
@@ -156,7 +248,15 @@ function wirePayload(item: QueuedLine): string {
   });
 }
 
-function trySend(socket: WebSocket, item: QueuedLine): boolean {
+/**
+ * Hands one record to the socket. `true` means only that `send` accepted it,
+ * not that the receiver did; see the delivery contract above.
+ */
+function handToSocket(
+  socket: WebSocket,
+  item: QueuedLine,
+  reported: LossReportCounts = { lostLocally: 0, unsentAtClose: 0 }
+): boolean {
   if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
     reportTransportFailure('Log transport backpressure; retaining records for reconnect', {
       bufferedBytes: socket.bufferedAmount,
@@ -165,7 +265,10 @@ function trySend(socket: WebSocket, item: QueuedLine): boolean {
     return false;
   }
   try {
-    socket.send(wirePayload(item));
+    const payload = wirePayload(item);
+    socket.send(payload);
+    handedToSocketCount++;
+    recordHandoff(socket, { wireBytes: byteLength(payload), ...reported });
     transportFailureReported = false;
     return true;
   } catch (error) {
@@ -177,8 +280,9 @@ function trySend(socket: WebSocket, item: QueuedLine): boolean {
   }
 }
 
-function sendLossTelemetry(socket: WebSocket): boolean {
-  if (droppedMessageCount === reportedDroppedMessageCount) {
+function sendLossReport(socket: WebSocket): boolean {
+  const losses = unreportedLosses();
+  if (losses.lostLocally === 0 && losses.unsentAtClose === 0) {
     return true;
   }
   const item = normalizeLine(
@@ -189,19 +293,23 @@ function sendLossTelemetry(socket: WebSocket): boolean {
         level: 'error',
         releaseId: getClientReleaseId(),
         category: 'STATE',
-        message: 'Client log records dropped before delivery',
+        message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
         context: {
-          droppedRecords: droppedMessageCount,
-          droppedSinceLastReport: droppedMessageCount - reportedDroppedMessageCount,
+          lostLocallyRecords: lostLocallyCount,
+          lostLocallySinceLastReport: losses.lostLocally,
+          unsentAtCloseRecords: unsentAtCloseCount,
+          unsentAtCloseSinceLastReport: losses.unsentAtClose,
+          handedToSocketRecords: handedToSocketCount,
         },
         ...getClientLogContext(),
       })
     )
   );
-  if (!trySend(socket, item)) {
+  if (!handToSocket(socket, item, losses)) {
     return false;
   }
-  reportedDroppedMessageCount = droppedMessageCount;
+  reportedLostLocallyCount += losses.lostLocally;
+  reportedUnsentAtCloseCount += losses.unsentAtClose;
   return true;
 }
 
@@ -211,7 +319,7 @@ function flushQueue(socket: WebSocket): void {
       return;
     }
     const item = messageQueue[0];
-    if (!item || !trySend(socket, item)) {
+    if (!item || !handToSocket(socket, item)) {
       return;
     }
     messageQueue.shift();
@@ -243,12 +351,13 @@ function connectWebSocket(): void {
       if (ws === socket) {
         clearHandshakeTimer();
         transportFailureReported = false;
-        if (sendLossTelemetry(socket)) {
+        if (sendLossReport(socket)) {
           flushQueue(socket);
         }
       }
     };
     socket.onclose = (event) => {
+      accountClosedSocket(socket);
       if (ws !== socket) {
         return;
       }
@@ -312,13 +421,14 @@ export function stopClientLogForwarder(): void {
   }
   messageQueue = [];
   queuedBytes = 0;
-  reportedDroppedMessageCount = droppedMessageCount;
+  reportedLostLocallyCount = lostLocallyCount;
+  reportedUnsentAtCloseCount = unsentAtCloseCount;
   lastSocketAttemptAt = 0;
 }
 
 export function forwardLogToServer(line: string): void {
   const item = normalizeLine(line);
-  if (ws?.readyState === WebSocket.OPEN && trySend(ws, item)) {
+  if (ws?.readyState === WebSocket.OPEN && handToSocket(ws, item)) {
     return;
   }
   enqueue(item);

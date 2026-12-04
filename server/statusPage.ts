@@ -526,34 +526,41 @@ export function renderStatusPage(diagnosticsEnabled: boolean): string {
             const admission = logging && logging.connectionAdmission;
             const writer = logging && logging.serverWriter;
             const counts = logging && ingress && admission && writer ? [logging.activeLogClients,
-                ingress.queuedBytes, ingress.droppedRecords, ingress.writeErrors,
-                ingress.invalid, ingress.rateLimited, ingress.aggregateRateLimited,
-                ingress.clientReportedDroppedRecords,
+                ingress.queuedBytes, ingress.writeErrors, ingress.invalid,
+                ingress.rateLimited, ingress.aggregateRateLimited, ingress.discardedAfterClose,
+                ingress.queueFullRecords, ingress.writeFailedRecords,
+                ingress.clientReportedLostLocally, ingress.clientReportedUnsentAtClose,
                 admission.logUpgradesRateLimited, admission.logUpgradesConcurrencyLimited,
                 writer.queuedBytes, writer.droppedRecords, writer.writeErrors,
                 writer.stdoutDroppedRecords, writer.stdoutWriteErrors] : [];
-            if (counts.length !== 15 || counts.some(value => !Number.isSafeInteger(value) || value < 0)) {
+            if (counts.length !== 18 || counts.some(value => !Number.isSafeInteger(value) || value < 0)) {
                 const unavailable = 'Logging diagnostics unavailable: invalid or missing counters.';
                 if (panel.textContent !== unavailable) panel.textContent = unavailable;
                 delete panel.dataset.signature;
                 panel.className = 'error';
                 return;
             }
-            const losses = ingress.droppedRecords + writer.droppedRecords;
+            const receiverLosses = ingress.rateLimited + ingress.discardedAfterClose +
+                ingress.queueFullRecords + ingress.writeFailedRecords;
+            const browserLosses = ingress.clientReportedLostLocally + ingress.clientReportedUnsentAtClose;
             const failures = ingress.writeErrors + writer.writeErrors;
             const rows = [
                 ['Connected log clients: ' + logging.activeLogClients, 'info'],
                 ['Queued bytes: client ' + ingress.queuedBytes + ', server ' + writer.queuedBytes, 'info'],
-                ['Dropped file records since startup: ' + losses, losses ? 'warn' : 'info'],
-                ['Browser-reported dropped records: ' + ingress.clientReportedDroppedRecords,
-                    ingress.clientReportedDroppedRecords ? 'warn' : 'info'],
+                ['Client records lost at the receiver since startup: rate limited ' + ingress.rateLimited +
+                    ' (aggregate ' + ingress.aggregateRateLimited + '), after socket close ' +
+                    ingress.discardedAfterClose + ', queue full ' + ingress.queueFullRecords +
+                    ', write failed ' + ingress.writeFailedRecords, receiverLosses ? 'warn' : 'info'],
+                ['Browser-reported client record losses: before socket handoff ' + ingress.clientReportedLostLocally +
+                    ', unsent at socket close ' + ingress.clientReportedUnsentAtClose, browserLosses ? 'warn' : 'info'],
+                ['Server records dropped since startup: ' + writer.droppedRecords,
+                    writer.droppedRecords ? 'warn' : 'info'],
                 ['File write errors since startup: ' + failures, failures ? 'warn' : 'info'],
                 ['Standard-output records dropped: ' + writer.stdoutDroppedRecords,
                     writer.stdoutDroppedRecords ? 'warn' : 'info'],
                 ['Standard-output write errors: ' + writer.stdoutWriteErrors,
                     writer.stdoutWriteErrors ? 'warn' : 'info'],
-                ['Rejected client records: invalid ' + ingress.invalid + ', rate limited ' + ingress.rateLimited + ' (aggregate ' + ingress.aggregateRateLimited + ')',
-                    ingress.invalid || ingress.rateLimited ? 'warn' : 'info'],
+                ['Rejected invalid client records: ' + ingress.invalid, ingress.invalid ? 'warn' : 'info'],
                 ['Rejected log upgrades: rate limited ' + admission.logUpgradesRateLimited + ', concurrency cap ' + admission.logUpgradesConcurrencyLimited,
                     admission.logUpgradesRateLimited || admission.logUpgradesConcurrencyLimited ? 'warn' : 'info']
             ];

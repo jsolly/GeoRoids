@@ -275,3 +275,11 @@ export function stringifyLogRecord(envelope: DiagnosticLogRecord): string {
     context: { truncated: true },
   });
 }
+
+/**
+ * Message of the browser's client-log loss report. The forwarder sends it on the
+ * next socket after records were lost in the browser; the receiver adds its
+ * `lostLocallySinceLastReport` and `unsentAtCloseSinceLastReport` deltas to the
+ * browser-reported counters in `/health`.
+ */
+export const CLIENT_LOG_LOSS_REPORT_MESSAGE = 'Client log records lost before reaching the server';

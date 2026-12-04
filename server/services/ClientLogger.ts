@@ -4,6 +4,7 @@ import type { RawData } from 'ws';
 import { RotatingLogFile } from '../../setup/rotatingLogFile';
 import { emitExternalLogRecord, logger } from '../../setup/serverLogger';
 import {
+  CLIENT_LOG_LOSS_REPORT_MESSAGE,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   parseClientLogRecord,
@@ -12,6 +13,30 @@ import {
 import type { DiagnosticLogRecord } from '../../shared-types';
 import { SERVER_RELEASE_ID } from '../release';
 
+/*
+ * Delivery contract: best effort, with no receipt. The receiver sends nothing
+ * back over `/logs`, so the browser's successful `send` is a handoff, never a
+ * delivery (see `src/utils/logForwarder.ts`). A valid record frame this module
+ * receives is appended to `client.log` or counted here as one of these losses,
+ * each reported as a bounded `LOGGING` error once per reason and window:
+ *
+ * - `rateLimited`: the frame exceeded a per-socket or aggregate quota, and the
+ *   server then ends that socket (`aggregateRateLimited` is the aggregate part);
+ * - `discardedAfterClose`: the frame reached the message handler after the
+ *   server had already ended its socket for a quota or an invalid frame;
+ * - `queueFullRecords`: the bounded file queue had no room;
+ * - `writeFailedRecords`: the append to `client.log` failed.
+ *
+ * A warning, error or `STATE` record reaches standard output before the file
+ * queue, so the last two lose only its `client.log` copy.
+ *
+ * Frames still in transit or in the socket buffer when a socket ends never
+ * reach this module and are not observable here. The browser reports its own
+ * losses, which arrive as `clientReportedLostLocally` (never handed to a
+ * socket) and `clientReportedUnsentAtClose` (handed, but still in the browser's
+ * send buffer when the socket closed). Those are reported counts, not verified
+ * delivery. See docs/diagnostics.md "Boundaries and loss".
+ */
 const FIELDS = new Set(['level', 'line', 'sessionId', 'userAgent', 'pageUrl']);
 export const CLIENT_LOG_QUOTA_WINDOW_MS = 60_000;
 export const CLIENT_LOG_MESSAGES_PER_SOCKET_PER_WINDOW = 120;
@@ -40,13 +65,17 @@ type Payload = {
 type Quota = { startedAt: number; messages: number; bytes: number };
 type QueuedLine = { value: string; bytes: number };
 type ClientLogFrameResult = 'accepted' | 'invalid' | 'malformed' | 'rate-limited' | 'queue-full';
+type ReceiverLoss = 'socket-rate-limit' | 'aggregate-rate-limit' | 'after-close' | 'queue-full';
 type ClientLogDiagnostics = {
   accepted: number;
   invalid: number;
   rateLimited: number;
   aggregateRateLimited: number;
-  droppedRecords: number;
-  clientReportedDroppedRecords: number;
+  discardedAfterClose: number;
+  queueFullRecords: number;
+  writeFailedRecords: number;
+  clientReportedLostLocally: number;
+  clientReportedUnsentAtClose: number;
   queuedBytes: number;
   writeErrors: number;
   lastWriteErrorAt?: string;
@@ -157,6 +186,17 @@ function decodeRawFrame(rawData: RawData | string): string {
   return Buffer.from(rawData).toString('utf8');
 }
 
+/** A browser-reported loss delta, bounded so a forged report cannot inflate the counter. */
+function reportedLossCount(record: DiagnosticLogRecord, key: string): number {
+  const reported = record.context?.[key];
+  return typeof reported === 'number' &&
+    Number.isSafeInteger(reported) &&
+    reported > 0 &&
+    reported <= 1_000_000
+    ? reported
+    : 0;
+}
+
 function receivedRecord(payload: Payload): DiagnosticLogRecord {
   const receivedAt = new Date().toISOString();
   return createLogRecord({
@@ -212,13 +252,15 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
   let invalid = 0;
   let rateLimited = 0;
   let aggregateRateLimited = 0;
-  let droppedRecords = 0;
-  let clientReportedDroppedRecords = 0;
+  let discardedAfterClose = 0;
+  let queueFullRecords = 0;
+  let writeFailedRecords = 0;
+  let clientReportedLostLocally = 0;
+  let clientReportedUnsentAtClose = 0;
   let writeErrors = 0;
   let lastWriteErrorAt: string | undefined;
   let writeFailureSinceFlush = false;
-  let lastAggregateRateLimitWarnAt: number | null = null;
-  let lastQueueErrorAt: number | null = null;
+  const lastLossReportedAt = new Map<ReceiverLoss, number>();
   let lastWriteErrorReportedAt: number | null = null;
 
   function currentTimeMs(): number {
@@ -250,18 +292,28 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     }
   }
 
-  function reportAggregateRateLimit(now: number): void {
-    if (lastAggregateRateLimitWarnAt !== null && now - lastAggregateRateLimitWarnAt < windowMs) {
+  function reportReceiverLoss(reason: ReceiverLoss, now: number): void {
+    const lastReportedAt = lastLossReportedAt.get(reason);
+    if (lastReportedAt !== undefined && now - lastReportedAt < windowMs) {
       return;
     }
-    lastAggregateRateLimitWarnAt = now;
-    logger.warn('LOGGING', 'Aggregate client log ingress budget exceeded', {
+    lastLossReportedAt.set(reason, now);
+    logger.error('LOGGING', 'Forwarded client log records lost at the receiver', {
+      reason,
       rateLimited,
       aggregateRateLimited,
+      discardedAfterClose,
+      queueFullRecords,
+      writeFailedRecords,
       windowMs,
-      aggregateMessagesLimit,
-      aggregateBytesLimit,
+      ...(reason === 'aggregate-rate-limit' ? { aggregateMessagesLimit, aggregateBytesLimit } : {}),
     });
+  }
+
+  function rejectOverAggregate(now: number): void {
+    rateLimited += 1;
+    aggregateRateLimited += 1;
+    reportReceiverLoss('aggregate-rate-limit', now);
   }
 
   function rejectIfOverQuota(source: object, now: number, rawBytes: number): boolean {
@@ -276,15 +328,14 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
       currentSocketBytes + rawBytes > perSocketBytesLimit
     ) {
       rateLimited += 1;
+      reportReceiverLoss('socket-rate-limit', now);
       return true;
     }
     if (
       aggregateSize + 1 > aggregateMessagesLimit ||
       aggregateBytes + rawBytes > aggregateBytesLimit
     ) {
-      rateLimited += 1;
-      aggregateRateLimited += 1;
-      reportAggregateRateLimit(now);
+      rejectOverAggregate(now);
       return true;
     }
     return false;
@@ -315,7 +366,7 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     writeFailureSinceFlush = true;
     writeErrors += 1;
     if (recordDropped) {
-      droppedRecords += 1;
+      writeFailedRecords += 1;
     }
     lastWriteErrorAt = new Date().toISOString();
     const now = currentTimeMs();
@@ -402,22 +453,14 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     const writtenBytes = Buffer.byteLength(value, 'utf8');
     const effectiveAggregateBytes = Math.max(bytes, writtenBytes);
     if (aggregateBytes + effectiveAggregateBytes > aggregateBytesLimit) {
-      rateLimited += 1;
-      aggregateRateLimited += 1;
-      reportAggregateRateLimit(now);
+      rejectOverAggregate(now);
       return 'rate-limited';
     }
     commitQuotaCharge(source, now, bytes, effectiveAggregateBytes);
 
-    if (
-      record.category === 'STATE' &&
-      record.message === 'Client log records dropped before delivery' &&
-      typeof record.context?.['droppedSinceLastReport'] === 'number'
-    ) {
-      const reported = record.context['droppedSinceLastReport'];
-      if (Number.isSafeInteger(reported) && reported > 0 && reported <= 1_000_000) {
-        clientReportedDroppedRecords += reported;
-      }
+    if (record.category === 'STATE' && record.message === CLIENT_LOG_LOSS_REPORT_MESSAGE) {
+      clientReportedLostLocally += reportedLossCount(record, 'lostLocallySinceLastReport');
+      clientReportedUnsentAtClose += reportedLossCount(record, 'unsentAtCloseSinceLastReport');
     }
     if (
       record.level === 'warn' ||
@@ -427,13 +470,8 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
       emitExternalLogRecord(record);
     }
     if (queuedBytes + writtenBytes > QUEUE_MAX_BYTES) {
-      droppedRecords += 1;
-      if (lastQueueErrorAt === null || now - lastQueueErrorAt >= windowMs) {
-        lastQueueErrorAt = now;
-        logger.error('LOGGING', 'Client log queue full; dropping forwarded logs', {
-          droppedRecords,
-        });
-      }
+      queueFullRecords += 1;
+      reportReceiverLoss('queue-full', now);
       return 'queue-full';
     }
     accepted += 1;
@@ -441,6 +479,12 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     queuedBytes += writtenBytes;
     startDrain();
     return 'accepted';
+  }
+
+  /** Counts a frame that arrived after the server ended its socket; it is never parsed. */
+  function discardFrameAfterClose(): void {
+    discardedAfterClose += 1;
+    reportReceiverLoss('after-close', currentTimeMs());
   }
 
   async function flushPending(timeoutMs = FLUSH_TIMEOUT_MS): Promise<boolean> {
@@ -481,8 +525,11 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
       invalid,
       rateLimited,
       aggregateRateLimited,
-      droppedRecords,
-      clientReportedDroppedRecords,
+      discardedAfterClose,
+      queueFullRecords,
+      writeFailedRecords,
+      clientReportedLostLocally,
+      clientReportedUnsentAtClose,
       queuedBytes,
       writeErrors,
       ...(lastWriteErrorAt != null && lastWriteErrorAt !== '' ? { lastWriteErrorAt } : {}),
@@ -491,6 +538,7 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
 
   return {
     logClientFrame,
+    discardFrameAfterClose,
     flushPending,
     getDiagnostics,
   };

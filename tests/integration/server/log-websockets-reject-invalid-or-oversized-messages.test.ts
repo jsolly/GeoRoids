@@ -179,9 +179,56 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
     const after = ClientLogger.getDiagnostics();
     expect(after.invalid).toBe(before.invalid + 2);
     expect(after.accepted).toBe(before.accepted);
+    // Each socket's second frame reached the handler after the socket ended and was counted lost.
+    expect(after.discardedAfterClose).toBe(before.discardedAfterClose + 2);
     expect(warn).toHaveBeenCalledTimes(1);
   } finally {
     warn.mockRestore();
+  }
+});
+
+test('a rate-limit closure counts the rejected frame and the frames that followed it as receiver losses', async () => {
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  try {
+    const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2 });
+    server = createServerInstance({ port: 0, nodeEnv: 'test', clientLogger });
+    const port = await server.listening;
+    const { socket, peer } = await connectLogPeer();
+    negativeSockets.add(socket);
+    const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+
+    // A browser hands five records to its socket in one burst; send() succeeds for every one.
+    sendOneChunk(socket, Array(5).fill(structuredLogFrame()));
+    const [[code]] = await Promise.all([closed, peerClosed]);
+    expect(code).toBe(1006);
+
+    const health = await fetch(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({
+      logging: {
+        clientIngress: {
+          accepted: 2,
+          rateLimited: 1,
+          aggregateRateLimited: 0,
+          discardedAfterClose: 2,
+          queueFullRecords: 0,
+          writeFailedRecords: 0,
+        },
+      },
+    });
+    const lossReasons = error.mock.calls
+      .filter(
+        ([category, message]) =>
+          category === 'LOGGING' && message === 'Forwarded client log records lost at the receiver'
+      )
+      .map(([, , context]) => (context as { reason?: unknown }).reason);
+    expect(lossReasons).toEqual(['socket-rate-limit', 'after-close']);
+    expect(await clientLogger.flushPending()).toBe(true);
+  } finally {
+    error.mockRestore();
   }
 });
 
@@ -385,7 +432,7 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
 });
 
 test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte budgets and surfaces bounded diagnostics', async () => {
-  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const clientLogger = createClientLogger({
       aggregateMessagesPerWindow: 4,
@@ -491,19 +538,21 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
       },
     });
 
-    const aggregateWarnings = warn.mock.calls.filter(
-      ([category, message]) =>
-        category === 'LOGGING' && message === 'Aggregate client log ingress budget exceeded'
+    const aggregateErrors = error.mock.calls.filter(
+      ([category, message, context]) =>
+        category === 'LOGGING' &&
+        message === 'Forwarded client log records lost at the receiver' &&
+        (context as { reason?: unknown }).reason === 'aggregate-rate-limit'
     );
-    expect(aggregateWarnings).toHaveLength(1);
+    expect(aggregateErrors).toHaveLength(1);
     expect(await clientLogger.flushPending()).toBe(true);
   } finally {
-    warn.mockRestore();
+    error.mockRestore();
   }
 });
 
 test('fresh /logs sockets share the aggregate byte cap across reconnects', async () => {
-  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const paddedFrame = JSON.stringify({
       type: 'clientLog',
@@ -559,6 +608,6 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
     });
     expect(await clientLogger.flushPending()).toBe(true);
   } finally {
-    warn.mockRestore();
+    error.mockRestore();
   }
 });

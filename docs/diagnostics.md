@@ -234,6 +234,34 @@ what that process observed; it cannot prove that every browser event arrived.
 An offline page or terminated process can lose diagnostics. A failed disk flush
 must report failure even when the same records reached Railway standard output.
 
+Client-log delivery is best effort by design: the server never acknowledges a
+forwarded record, and the browser never retries one it has handed to the
+socket. A successful `WebSocket.send` is a handoff, not a receipt. Records can
+be lost at these points, and each is counted where it can be observed:
+
+| Where the record is lost | Counted by | Counter |
+| --- | --- | --- |
+| Browser queue overflow before any socket takes it | browser, reported on the next socket | `clientReportedLostLocally` |
+| Browser send buffer when the socket closes first (receiver closure, network loss, backpressure retirement) | browser, from the socket's final `bufferedAmount`, reported on the next socket | `clientReportedUnsentAtClose` |
+| In transit, or in the receiver's socket buffer when a socket ends | nobody | none |
+| Receiver per-socket or aggregate quota, which also ends the socket | server | `rateLimited` (`aggregateRateLimited`) |
+| Frames reaching the receiver after it ended their socket | server | `discardedAfterClose` |
+| Receiver file queue full | server | `queueFullRecords` |
+| Failed `client.log` append | server | `writeFailedRecords` |
+| Still queued in the browser when it stops or unloads | nobody | none |
+
+The two browser counts are reported, not verified: they arrive in a
+`Client log records lost before reaching the server` `STATE` error record,
+which is itself best effort. A loss report stranded in a closing socket's send
+buffer returns its counts for the next report. The report's
+`handedToSocketRecords` is a handoff total, never a delivered count. Each
+receiver loss writes one bounded `Forwarded client log records lost at the
+receiver` `LOGGING` error per reason (`socket-rate-limit`,
+`aggregate-rate-limit`, `after-close`, `queue-full`) and 60-second window; a
+failed append writes `Failed to write forwarded client log` instead. A queue-full
+or failed-write warning, error or `STATE` record still reached Railway standard
+output; only its `client.log` copy is lost.
+
 Each file retains its current 10 MiB segment and one `.1` rotation (20 MiB total
 on disk). Browser and file queues are capped at 256 KiB; the browser also checks
 socket backpressure. Client ingress enforces both a per-socket quota (120
@@ -247,8 +275,9 @@ takes at least 10 minutes to fill one segment and retains 10–20 minutes of
 `client.log` evidence while carrying full-fleet bursts (6 messages and ~10.2 KiB
 per pilot per minute across `MAX_PLAYERS` = 100). The socket is terminated once
 it passes either quota, or on the first malformed or invalid frame. Later frames
-on it are ignored; a malformed frame warns once per socket, and aggregate budget
-exhaustion logs one bounded `LOGGING` warning per 60-second window. A page keeps
+on it are counted as `discardedAfterClose` and never parsed; a malformed frame
+warns once per socket, and quota closures log the bounded receiver-loss error
+above. A page keeps
 one log socket and waits five seconds before opening another, including after
 that close. An idle log socket does not reconnect. Upgrades past a per-window
 budget are refused before the handshake, so the browser does not treat them as
@@ -290,8 +319,9 @@ bucket clears inside the minute. What neither lane provides is per-client
 fairness behind a single edge proxy: one abusive caller can spend the shared
 budget. `MAX_PLAYERS` is enforced on the join message rather than on the `/ws`
 upgrade, and an unjoined gameplay socket deadline belongs in its own change.
-Inspect `logging.clientIngress` for accepted, invalid, rate-limited (including
-`aggregateRateLimited`), dropped, queued and failed-write counts,
+Inspect `logging.clientIngress` for accepted, invalid and queued counts, the
+receiver and browser-reported loss counters in the table above, and
+`writeErrors`,
 `logging.connectionAdmission` for rejected `/logs` and `/ws` handshakes
 (`logUpgradesRateLimited`, `logUpgradesConcurrencyLimited`,
 `gameplayUpgradesRateLimited`), and `logging.serverWriter` for server-file
@@ -308,9 +338,8 @@ standard-output and file failures must not mask one another.
 An stdout failure or buffer-limit drop writes a bounded `stdout_write_failed` error, including its
 safe cause and error code, directly to the file queue. That fallback never
 re-enters stdout; if both sinks fail, the health counters still show degradation.
-`clientReportedDroppedRecords` records browser-reported queue loss after a
-connection recovers; it is a reported count, not independently verified delivery.
-The status page labels lifetime losses separately from current queue size.
+The status page lists receiver losses and browser-reported losses on separate
+rows, and labels lifetime losses separately from current queue size.
 
 The game loop reports its own health the same way. `/health` `world.loop`
 counts clock steps that were blocked for 250 ms or more (`stalls`), the longest

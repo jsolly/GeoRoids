@@ -7,10 +7,11 @@ import { isTowCableUtility } from '../../shared/shipUtilities';
 import { attachTowCable } from '../../shared/towCable';
 import type { AsteroidData, MapAsset, Position } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
-import type { GameEntity } from './EntityManager';
+import type { EntityManager, GameEntity } from './EntityManager';
 import type { ServerClock } from './ServerClock';
 
 interface SupplyRestorationPorts {
+  actors: Pick<EntityManager, 'getEntity'>;
   campaign: Pick<CooperativeCampaign, 'activated' | 'all' | 'get' | 'set'>;
   furnaces: Pick<FurnaceField, 'intakeAt' | 'isLit' | 'replaceFrontier'>;
   clock: Pick<ServerClock, 'now'>;
@@ -18,7 +19,10 @@ interface SupplyRestorationPorts {
   revealArea: (position: Position, range: number) => void;
 }
 
-/** Physical stock, shipment issuance and the cleared-ruin commissioning transition. */
+/**
+ * Physical stock, the supply withdrawal command, shipment issuance and the
+ * cleared-ruin commissioning transition.
+ */
 export class CooperativeSupplyRestoration {
   private readonly commissioned = new Set<string>();
 
@@ -73,7 +77,16 @@ export class CooperativeSupplyRestoration {
     );
   }
 
-  withdraw(actor: GameEntity): boolean {
+  withdraw(id: string): boolean {
+    const actor = this.ports.actors.getEntity(id);
+    if (!this.ports.campaign.activated || !actor?.ws || actor.furnaceTransit) {
+      return false;
+    }
+    this.ports.clock.now();
+    return this.issueShipment(actor);
+  }
+
+  private issueShipment(actor: GameEntity): boolean {
     if (
       actor.health <= 0 ||
       actor.exploding ||

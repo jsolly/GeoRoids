@@ -187,7 +187,7 @@ test('a due intake consumes the identified collision threat before authoritative
     world.engine.asteroidLifecycle.insert(rock);
     actor.position = { x: 65, y: 0 };
     actor.angle = Math.PI;
-    expect(world.engine.useAbility(actor.id)).toBe(true);
+    expect(world.engine.abilities.use(actor.id)).toBe(true);
     expect(actor.harpoonTargetId).toBeNull();
     expect(actor.utilityFlight?.phase).toBe('outbound');
 

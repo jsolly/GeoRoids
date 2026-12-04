@@ -139,7 +139,7 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
     const travellerShip = world.entity(traveller);
     travellerShip.position = { ...street.position };
     travellerShip.score = street.cost;
-    expect(world.engine.useAbility(traveller.id)).toBe(true);
+    expect(world.engine.abilities.use(traveller.id)).toBe(true);
     travellerShip.position = { ...TOWN_HEARTH.position };
     expect(world.engine.furnaceTravel.start(traveller.id, street.id)).toBeUndefined();
 

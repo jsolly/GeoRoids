@@ -1,12 +1,11 @@
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import type { BeltSlotState } from '../../shared/asteroidBelt';
-import { boostOwnerIds, removeBoostOwner } from '../../shared/asteroidBoost';
 import { GAME, ROID, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
-import { canEquipUtility, EQUIPMENT_IDS, isEquipmentId } from '../../shared/equipment';
+import { EQUIPMENT_IDS, isEquipmentId } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
-import { FurnaceField, onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { FurnaceField } from '../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import {
@@ -17,21 +16,10 @@ import {
   LOOT_BLAST,
 } from '../../shared/lootBlast';
 import { chooseCrewSpawn } from '../../shared/player';
-import { activatePlayerShield } from '../../shared/playerShield';
-import {
-  activateAbilityOnHost,
-  clearHaulerLatch,
-  setHaulerUtilityOnHost,
-  setScoutUtilityOnHost,
-} from '../../shared/shipAbilities';
+import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { GROWTH } from '../../shared/shipGrowth';
-import { hullRadiusForKit, SHIP_ABILITY } from '../../shared/shipKits';
-import {
-  haulerUtilityOf,
-  isResourceTapUtility,
-  isTowCableUtility,
-  scoutUtilityOf,
-} from '../../shared/shipUtilities';
+import { hullRadiusForKit } from '../../shared/shipKits';
+import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import { boundedDiagnosticError, captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain, getTerrainSeed } from '../../shared/terrainField';
@@ -320,7 +308,7 @@ export class GameEngine {
       motion: this.playerMotion,
       frame: () => this.gameTime,
       now: () => this.getServerTime(),
-      cancelArmedBoost: (ownerId, targetId) => this.cancelArmedBoost(ownerId, targetId),
+      cancelArmedBoost: (ownerId, targetId) => this.abilities.cancelArmedBoost(ownerId, targetId),
     });
     this.contourBridges = new CooperativeContourBridges({
       actors: this.entityManager,
@@ -436,7 +424,7 @@ export class GameEngine {
       motion: this.playerMotion,
       now: () => this.getServerTime(),
       cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
-      cancelBoost: (id, targetId) => this.cancelArmedBoost(id, targetId),
+      cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
       capturePilot: (id) => this.pilotLedger.capture(id),
       terminalDeath: (actor, cause) => this.applyShipDeath(actor, cause),
     });
@@ -458,7 +446,12 @@ export class GameEngine {
       spiders: this.spiderManager,
       hives: this.hives,
       loot: this.lootManager,
+      furnaces: this.furnaces,
+      civic: this.civicTransactions,
+      probes: this.surveyProbeManager,
+      canTarget: (entity, asteroid, cargo) => this.toolFlights.canTarget(entity, asteroid, cargo),
       frame: () => this.gameTime,
+      now: () => this.getServerTime(),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
       maximumPendingEjections: MAX_PENDING_LOOT_COLLECTIONS,
     });
@@ -977,7 +970,7 @@ export class GameEngine {
     this.playerMotion.forgetActor(id);
     const departing = this.getPlayer(id);
     if (departing) {
-      this.cancelArmedBoost(departing.id, departing.harpoonTargetId);
+      this.abilities.cancelArmedBoost(departing.id, departing.harpoonTargetId);
       departing.harpoonTargetId = null;
       delete departing.harpoonLatchPos;
     }
@@ -1206,7 +1199,7 @@ export class GameEngine {
     const closed = this.playerMotion.transportClosed(ws, this.getServerTime());
     if (closed && actor) {
       this.chargedWeapons.cancel(actor);
-      if (this.cancelArmedBoost(actor.id, actor.harpoonTargetId)) {
+      if (this.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId)) {
         clearHaulerLatch(actor);
       }
     }
@@ -1417,26 +1410,12 @@ export class GameEngine {
     if (attackerId) {
       entity.deathCause = attackerId;
     }
-    this.cancelArmedBoost(entity.id, entity.harpoonTargetId);
+    this.abilities.cancelArmedBoost(entity.id, entity.harpoonTargetId);
     this.playerMotion.invalidateLife(entity.id, this.getServerTime());
     this.satellitePickupManager.releaseOwner(entity.id);
     entity.cargo = 0;
     this.entityManager.scheduleShipRespawn(entity);
     this.pilotLedger.capture(entity.id);
-  }
-
-  /** The owning socket requests protection; the server owns activation and cooldown. */
-  public activateShield(ownerId: string): boolean {
-    const pilot = this.entityManager.getEntity(ownerId);
-    return Boolean(
-      pilot &&
-        pilot.health > 0 &&
-        !pilot.exploding &&
-        !pilot.furnaceTransit &&
-        pilot.overlayHold !== true &&
-        (pilot.downedUntil ?? 0) <= 0 &&
-        activatePlayerShield(pilot)
-    );
   }
 
   // Game state
@@ -1575,137 +1554,9 @@ export class GameEngine {
     return gameState;
   }
 
-  public useAbility(entityId: string): boolean {
-    const entity = this.entityManager.getEntity(entityId);
-    if (!entity || entity.health <= 0 || entity.exploding || entity.furnaceTransit) {
-      return false;
-    }
-    if (entity.kitId === 'scout') {
-      if (onDarkFurnaceFootprint(entity.position, (id) => this.furnaces.isLit(id))) {
-        return this.civicTransactions.build(entity);
-      }
-      if (scoutUtilityOf(entity) === 'survey_probe') {
-        return this.launchSurveyProbe(entity);
-      }
-      const activated = activateAbilityOnHost(entity, { asteroids: [] }).activated;
-      if (activated) {
-        this.abilities.survey(
-          entity.id,
-          entity.position,
-          this.getAllAsteroids(),
-          SHIP_ABILITY.SCAN_RANGE
-        );
-      }
-      return activated;
-    }
-    if (
-      isTowCableUtility(entity) &&
-      (entity.harpoonTargetId == null || entity.harpoonTargetId === '')
-    ) {
-      return activateAbilityOnHost(entity, { asteroids: [] }).activated;
-    }
-    const cargo = new Set(
-      this.entityManager.getAllEntities().map((actor) => actor.harpoonTargetId)
-    );
-    const world = {
-      furnaces: this.furnaces,
-      asteroids: [
-        ...this.getAllAsteroids().filter((asteroid) =>
-          this.toolFlights.canTarget(entity, asteroid, cargo)
-        ),
-        ...this.spiderManager
-          .getBodies()
-          .filter((spider) => !cargo.has(spider.id) || spider.id === entity.harpoonTargetId),
-      ],
-    };
-    const priorTargetId = entity.harpoonTargetId;
-    const activation = activateAbilityOnHost(entity, world);
-    // Arming and ignition write `boost` straight onto the row, so the manager
-    // hears about both the rock just latched and the one left burning.
-    for (const id of [priorTargetId, entity.harpoonTargetId]) {
-      if (id != null && id !== '') {
-        this.asteroidManager.noteBoost(id);
-      }
-    }
-    if (
-      activation.activated &&
-      entity.harpoonTargetId != null &&
-      entity.harpoonTargetId !== '' &&
-      isResourceTapUtility(entity)
-    ) {
-      this.spiderManager.provoke(entity.harpoonTargetId, entity.id);
-    }
-    if (activation.activated && priorTargetId != null && priorTargetId !== '') {
-      const ignited = this.getAsteroid(priorTargetId);
-      if (ignited?.boost?.phase === 'burning') {
-        for (const ownerId of boostOwnerIds(ignited.boost)) {
-          const owner = this.entityManager.getEntity(ownerId);
-          if (owner) {
-            clearHaulerLatch(owner);
-          }
-        }
-      }
-    }
-    return activation.activated;
-  }
-
   private clearTown(): void {
     this.settlementLedger.reset();
     this.furnaces.replaceLit([]);
-  }
-
-  private launchSurveyProbe(scout: GameEntity): boolean {
-    const now = this.getServerTime();
-    this.surveyProbeManager.prune(
-      now,
-      (hostId) => this.getAsteroid(hostId) ?? this.spiderManager.getBody(hostId)
-    );
-    return this.surveyProbeManager.launch(scout);
-  }
-
-  public setHaulerUtility(entityId: string, utilityId: unknown): boolean {
-    const entity = this.entityManager.getEntity(entityId);
-    if (
-      entity === undefined ||
-      (entity.downedUntil != null &&
-        entity.downedUntil !== 0 &&
-        !Number.isNaN(entity.downedUntil)) ||
-      entity.furnaceTransit
-    ) {
-      return false;
-    }
-    const targetId = entity.harpoonTargetId;
-    if (!canEquipUtility(entity, utilityId)) {
-      return false;
-    }
-    const changed = setHaulerUtilityOnHost(entity, utilityId);
-    if (changed && entity.harpoonTargetId !== targetId) {
-      this.cancelArmedBoost(entity.id, targetId);
-    }
-    return changed;
-  }
-
-  public setScoutUtility(entityId: string, utilityId: unknown): boolean {
-    const entity = this.entityManager.getEntity(entityId);
-    if (
-      entity?.kitId !== 'scout' ||
-      (entity.downedUntil != null &&
-        entity.downedUntil !== 0 &&
-        !Number.isNaN(entity.downedUntil)) ||
-      entity.furnaceTransit
-    ) {
-      return false;
-    }
-    return canEquipUtility(entity, utilityId) && setScoutUtilityOnHost(entity, utilityId);
-  }
-
-  private cancelArmedBoost(ownerId: string, targetId: string | null): boolean {
-    const target = targetId != null && targetId !== '' ? this.getAsteroid(targetId) : undefined;
-    if (target?.boost?.phase !== 'armed' || !boostOwnerIds(target.boost).includes(ownerId)) {
-      return false;
-    }
-    target.boost = removeBoostOwner(target.boost, ownerId);
-    return true;
   }
 
   public dropEquipmentAt(

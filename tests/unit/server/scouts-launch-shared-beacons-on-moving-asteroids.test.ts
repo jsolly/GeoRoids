@@ -58,7 +58,7 @@ function launchWorld(): {
   pilot.angle = 0;
   clearAsteroids(engine);
   pilot.equipment = ['survey_probe'];
-  engine.setScoutUtility(pilot.id, 'survey_probe');
+  engine.abilities.setScoutUtility(pilot.id, 'survey_probe');
   vi.spyOn(engine, 'getServerTime').mockImplementation(() => now.value);
   return { engine, scout: engine.getPlayer(pilot.id), now };
 }
@@ -88,7 +88,7 @@ describe('authoritative Scout probes', () => {
     engine.asteroidLifecycle.insert(host);
     engine.asteroidLifecycle.insert(fartherHost);
 
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     assert.ok(host.probe);
     expect(host.probe.ownerId).toBe(scout.id);
@@ -108,7 +108,7 @@ describe('authoritative Scout probes', () => {
     assert.ok(scout);
     const host = asteroidAt('moving-host', { x: 200, y: 0 });
     engine.asteroidLifecycle.insert(host);
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     assert.ok(host.probe);
     const before = probePosition(host, host.probe);
@@ -143,7 +143,7 @@ describe('authoritative Scout probes', () => {
       engine.clearSpiderField();
       const host = asteroidAt('departing-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
-      expect(engine.useAbility(scout.id)).toBe(true);
+      expect(engine.abilities.use(scout.id)).toBe(true);
       resolveToolFlights(engine);
       assert.ok(host.probe);
       expect(
@@ -182,7 +182,7 @@ describe('authoritative Scout probes', () => {
       engine.clearSpiderField();
       const host = asteroidAt('expired-survey-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
-      expect(engine.useAbility(scout.id)).toBe(true);
+      expect(engine.abilities.use(scout.id)).toBe(true);
       resolveToolFlights(engine);
       assert.ok(host.probe);
       expect(engine.asteroidLifecycle.update(host.id, { position: { x: 4_400, y: 0 } })).toBe(host);
@@ -396,7 +396,7 @@ describe('authoritative Scout probes', () => {
     largeHost.size = 1_000;
     engine.asteroidLifecycle.insert(largeHost);
 
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     assert.ok(largeHost.probe);
     const beacon = probePosition(largeHost, largeHost.probe);
@@ -417,7 +417,7 @@ describe('authoritative Scout probes', () => {
       scout.position = { x: 0, y: host.position.y };
       scout.abilityCooldownFrames = 0;
       now.value += 1_000;
-      expect(engine.useAbility(scout.id)).toBe(true);
+      expect(engine.abilities.use(scout.id)).toBe(true);
       resolveToolFlights(engine);
       if (index < 3) {
         expect(host.probe).toBeDefined();
@@ -429,7 +429,7 @@ describe('authoritative Scout probes', () => {
     scout.position = { x: 0, y: -400 };
     scout.abilityCooldownFrames = 0;
     now.value += 1_000;
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     expect(scout.utilityFlight?.phase).toBe('disintegrating');
     expect(hosts[1]?.probe).toBeDefined();
@@ -442,7 +442,7 @@ describe('authoritative Scout probes', () => {
     assert.ok(scout);
     const host = asteroidAt('projectile-host', { x: 200, y: 0 });
     engine.asteroidLifecycle.insert(host);
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     assert.ok(host.probe);
 
@@ -462,7 +462,7 @@ describe('authoritative Scout probes', () => {
     assert.ok(scout);
     const host = asteroidAt('expiring-host', { x: 200, y: 0 });
     engine.asteroidLifecycle.insert(host);
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     now.value += SURVEY_PROBE.LIFETIME_MS;
     scout.lastUpdate = now.value;
@@ -471,7 +471,7 @@ describe('authoritative Scout probes', () => {
 
     scout.abilityCooldownFrames = 0;
     now.value += 1;
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     expect(engine.asteroidLifecycle.remove(host.id)).toBe(host);
     expect(engine.getAsteroid(host.id)).toBeUndefined();
@@ -484,7 +484,7 @@ describe('authoritative Scout probes', () => {
     assert.ok(scout);
     const host = asteroidAt('distant-host', { x: 200, y: 0 });
     engine.asteroidLifecycle.insert(host);
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     assert.ok(host.probe);
 
@@ -563,7 +563,7 @@ describe('authoritative Scout probes', () => {
     }
   });
 
-  test('a socket cannot equip or activate a Scout utility for another pilot', () => {
+  test('only the owning socket equips and launches a Scout probe with E', () => {
     const engine = new GameEngine(42);
     const core = new WebSocketCore(engine);
     const ownerSocket = new RecordingSocket();
@@ -588,7 +588,7 @@ describe('authoritative Scout probes', () => {
     clearAsteroids(engine);
     const owner = engine.getPlayer('owner');
     assert.ok(owner);
-    const host = asteroidAt('spoof-host', { x: 200, y: owner.position.y });
+    const host = asteroidAt('spoof-host', { x: owner.position.x + 200, y: owner.position.y });
     engine.asteroidLifecycle.insert(host);
     owner.angle = 0;
     owner.equipment = ['survey_probe'];
@@ -601,6 +601,19 @@ describe('authoritative Scout probes', () => {
 
     expect(owner.scoutUtility).toBeUndefined();
     expect(host.probe).toBeUndefined();
+
+    core.handleClientMessage(
+      { type: 'setScoutUtility', id: owner.id, data: { utilityId: 'survey_probe' } },
+      ownerSocket
+    );
+    expect(owner.scoutUtility).toBe('survey_probe');
+    core.handleClientMessage({ type: 'useAbility', id: owner.id }, ownerSocket);
+    // E with Survey Probe selected launches a beacon flight instead of a Mineral Scan.
+    expect(owner.utilityFlight).toMatchObject({ kind: 'probe', phase: 'outbound' });
+    expect(owner.abilityActiveFrames).toBe(0);
+    resolveToolFlights(engine);
+    expect(host.probe?.ownerId).toBe(owner.id);
+    expect(host.surveyedBy).toEqual([owner.id]);
   });
 
   test('a distant attached probe wakes a neighboring sector outside every human pilot view', () => {
@@ -610,7 +623,7 @@ describe('authoritative Scout probes', () => {
       const host = asteroidAt('distant-observer-host', { x: 7_900, y: 7_000 });
       scout.position = { x: 7_700, y: 7_000 };
       engine.asteroidLifecycle.insert(host);
-      expect(engine.useAbility(scout.id)).toBe(true);
+      expect(engine.abilities.use(scout.id)).toBe(true);
       resolveToolFlights(engine);
       assert.ok(host.probe);
       scout.position = { x: 0, y: 0 };

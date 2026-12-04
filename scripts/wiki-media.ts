@@ -2114,7 +2114,7 @@ function verifyCrewToolDemonstrations(): void {
       }
       throw new Error('wiki-media verification failed: tool flight did not resolve');
     };
-    invariant(engine.useAbility(scout.id), 'authoritative Scout scan did not launch');
+    invariant(engine.abilities.use(scout.id), 'authoritative Scout scan did not launch');
     resolveFlight();
     invariant(rock.surveyedBy?.includes(scout.id) === true, 'authoritative scan did not tag metal');
     const broadcaster = new GameStateBroadcaster(engine);
@@ -2132,7 +2132,7 @@ function verifyCrewToolDemonstrations(): void {
         'nearby crew recipient did not receive the surveyed metal'
       );
     }
-    invariant(engine.useAbility(hauler.id), 'authoritative Hauler tow did not launch');
+    invariant(engine.abilities.use(hauler.id), 'authoritative Hauler tow did not launch');
     resolveFlight();
     invariant(hauler.harpoonTargetId === rock.id, 'authoritative tow did not attach');
     const furnace = FURNACES[0];

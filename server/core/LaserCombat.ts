@@ -12,7 +12,13 @@ import { DAMAGE, GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { isEquipmentId } from '../../shared/equipment';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { findLaserSurfaceImpact } from '../../shared/laserSurface';
-import { LOOT_BLAST } from '../../shared/lootBlast';
+import {
+  blastPush,
+  inBlastRadius,
+  inLootArmRange,
+  isSmallRoid,
+  LOOT_BLAST,
+} from '../../shared/lootBlast';
 import { getShipKit, hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
@@ -25,6 +31,7 @@ import type {
   Velocity,
 } from '../../shared-types';
 import { crawlerEvidence, FixtureCombatRecorder } from '../testing/FixtureCombatRecorder';
+import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { GameEntity } from './EntityManager';
 import type { AppliedAsteroidHit, LaserCombatInputs } from './types';
 
@@ -454,7 +461,7 @@ export class LaserCombat {
             ...(pickup.ownerId === null ? {} : { ownerId: pickup.ownerId }),
             kind: 'satellitePickup' as const,
           })),
-        // The arm-range circle query is exact; handleLootExplode re-checks before any blast.
+        // The arm-range circle query is exact; explodeLoot re-checks before any blast.
         ...(owner ? this.inputs.loot.queryCircle(owner.position, LOOT_BLAST.ARM_RANGE) : [])
           .filter((loot) => loot.kind !== 'points' && !isEquipmentId(loot.kind))
           .map((loot) => ({
@@ -519,7 +526,7 @@ export class LaserCombat {
         } else if (auxiliary.kind === 'satellitePickup') {
           this.inputs.pickups.damage(auxiliary.id, DAMAGE.LASER_HIT * laser.energy);
         } else if (auxiliary.kind === 'loot') {
-          const blast = this.inputs.explodeLoot(laser.ownerId, auxiliary.id);
+          const blast = this.explodeLoot(laser.ownerId, auxiliary.id);
           if (blast.success && blast.origin) {
             this.pendingLootBlasts.push({
               lootId: auxiliary.id,
@@ -684,6 +691,63 @@ export class LaserCombat {
     laser.hasExploded = true;
     this.observeFixtureTerminal(laser, 'segment-budget');
     return null;
+  }
+
+  /**
+   * Shooting a drop consumes it and pushes nearby small asteroids. Crew hulls are safe.
+   */
+  public explodeLoot(
+    playerId: string,
+    lootId: string
+  ): {
+    success: boolean;
+    origin?: Position;
+    pushedAsteroidIds: string[];
+  } {
+    const empty = { success: false, pushedAsteroidIds: [] as string[] };
+    const shooter = this.inputs.actors.getEntity(playerId);
+    if (
+      !shooter ||
+      shooter.exploding ||
+      shooter.health <= 0 ||
+      shooter.respawnTimer !== undefined
+    ) {
+      return empty;
+    }
+
+    const loot = this.inputs.loot.get(lootId);
+    if (
+      !loot ||
+      loot.kind === 'points' ||
+      isEquipmentId(loot.kind) ||
+      !inLootArmRange(shooter.position, loot.position)
+    ) {
+      return empty;
+    }
+
+    this.inputs.loot.remove(lootId);
+    const origin = loot.position;
+    const pushedAsteroidIds: string[] = [];
+
+    // Blast reach is bounded: a rock qualifies only when `size <= SMALL_ROID_MAX`
+    // and within `RADIUS + size`, so nothing beyond their sum can be pushed.
+    for (const asteroid of this.inputs.rocks
+      .spatialIndex()
+      .query(spatialQueryBounds(origin, LOOT_BLAST.RADIUS + LOOT_BLAST.SMALL_ROID_MAX))) {
+      if (
+        asteroid.boost?.phase === 'burning' ||
+        !isSmallRoid(asteroid.size) ||
+        !inBlastRadius(origin, asteroid.position, asteroid.size)
+      ) {
+        continue;
+      }
+      const impulse = blastPush(origin, asteroid.position);
+      asteroid.velocity.x += impulse.x;
+      asteroid.velocity.y += impulse.y;
+      pushedAsteroidIds.push(asteroid.id);
+    }
+
+    return { success: true, origin, pushedAsteroidIds };
   }
 
   private validatePosition(position: Position): Position | null {

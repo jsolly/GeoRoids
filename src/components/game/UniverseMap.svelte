@@ -156,7 +156,8 @@
         <DialogTitle id="universe-map-title">Universe map</DialogTitle>
         <DialogDescription class="universe-map-subtitle"
           >Your nearby discoveries. Pan to choose a nearby spot; Signal help at center marks it for
-          crew.</DialogDescription
+          crew.{#if !touch}{' '}
+            Press <kbd>Esc</kbd> to close.{/if}</DialogDescription
         >
       </div>
       <div class="universe-map-actions">
@@ -166,9 +167,8 @@
         <Button
           id={UNIVERSE_MAP_IDS.close}
           bind:ref={closeButton}
-          aria-label="Close"
-          onclick={onclose}
-          >Close {#if !touch}<kbd>Esc</kbd>{/if}</Button
+          aria-keyshortcuts={touch ? undefined : 'Escape'}
+          onclick={onclose}>Close</Button
         >
       </div>
     </header>

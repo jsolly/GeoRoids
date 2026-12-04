@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import { flushSync, mount, unmount } from 'svelte';
 import { fromStore, writable } from 'svelte/store';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -169,7 +170,9 @@ test.each([true, false])(
     expect(ability().hidden).toBe(false);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
-    expect(ability().getAttribute('aria-label')).toBeTruthy();
+    expect(ability().textContent).toContain('SCAN');
+    expect(ability().getAttribute('aria-label')).toBeNull();
+    expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
     expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
@@ -193,7 +196,7 @@ test('Contour Lock explains unavailable, ready and releasable states through the
   const eligible = vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
   refresh();
   expect(contour().disabled).toBe(true);
-  expect(contour().getAttribute('aria-label')).toContain('approach a contour');
+  expect(contour().title).toContain('approach a contour');
   eligible.mockReturnValue(true);
   refresh();
   expect(contour().disabled).toBe(false);
@@ -302,12 +305,15 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
 
   const shieldSpy = vi.spyOn(player.ship, 'activateShield');
   const shieldButton = target.querySelector<HTMLButtonElement>('.touch-shield');
+  if (!shieldButton) {
+    throw new Error('Missing shield button');
+  }
   const rightShield = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
   Object.defineProperties(rightShield, {
     pointerId: { value: 2 },
     pointerType: { value: 'mouse' },
   });
-  shieldButton?.dispatchEvent(rightShield);
+  shieldButton.dispatchEvent(rightShield);
   expect(shieldSpy).not.toHaveBeenCalled();
 
   // Primary click on tool slot prevents focus theft and invokes onselecttool once.
@@ -322,8 +328,15 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   // Primary click on shield activates it.
   const leftShield = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
   Object.defineProperties(leftShield, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
-  shieldButton?.dispatchEvent(leftShield);
+  shieldButton.dispatchEvent(leftShield);
   expect(shieldSpy).toHaveBeenCalledOnce();
+  refresh();
+  axe.setup(target);
+  try {
+    expect(axe.commons.text.accessibleText(shieldButton)).toMatch(/SHIELDED\s+2/u);
+  } finally {
+    axe.teardown();
+  }
 
   // Dismissing the one-time desktop help card hides it and saves preference.
   const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');

@@ -75,7 +75,7 @@ export interface SavedEconomy {
   pointLoot: SavedPointLoot[];
 }
 
-/** The legacy runtime still requires its atlas until an explicitly stopped transition. */
+/** World metadata plus the shared exploration atlas, which the world row stores and requires. */
 export interface SavedWorld extends SavedWorldMetadata {
   exploration: ExplorationTile[];
 }

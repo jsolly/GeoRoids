@@ -47,10 +47,9 @@ node --import tsx server/maintenance.ts
 
 This is a proposed production configuration handoff, not a command to run beside
 the existing game process. Keep one replica and the existing `/data` mount and
-world generation. Preserve unrelated staged Railway changes and the separately
-held exploration-storage rollout. Do not use the environment-wide Apply/Deploy
-button to enter maintenance, and do not use a pre-deploy hook: Railway does not
-mount the volume during pre-deploy.
+world generation. Preserve unrelated staged Railway changes. Do not use the
+environment-wide Apply/Deploy button to enter maintenance, and do not use a
+pre-deploy hook: Railway does not mount the volume during pre-deploy.
 
 Establish the maintenance window and stop live play. Verify the previous game
 instance completed its graceful final checkpoint, released its writer and

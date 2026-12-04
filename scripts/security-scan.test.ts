@@ -104,8 +104,12 @@ exit "\${SECRET_EXIT:-0}"
     }
     assert.throws(() => readFileSync(runs));
     assert.notEqual(push(ref('not-a-sha', base)).status, 0);
-    // Exercise root history with log.showRoot=false using the actual pinned scanner.
-    const scanner = spawnSync('bash', ['-c', 'command -v gitleaks'], { encoding: 'utf8' });
+    // Exercise root history with log.showRoot=false using the actual pinned scanner, resolved
+    // exactly as the hooks resolve it: PATH when it is the pinned release (CI), else mise's
+    // pinned install, else setup's verified toolchain copy, which cloud sessions keep off PATH.
+    const scanner = spawnSync('bash', ['-c', '. gate/gate-lib.sh && gate_gitleaks_bin'], {
+      encoding: 'utf8',
+    });
     assert.equal(scanner.status, 0, scanner.stderr);
     assert.ok(isAbsolute(scanner.stdout.trim()));
     copyFileSync(scanner.stdout.trim(), join(bin, 'gitleaks'));
@@ -133,6 +137,53 @@ exit "\${SECRET_EXIT:-0}"
     assert.ok(!(blockedRoot.stdout + blockedRoot.stderr).includes(token));
     git('update-ref', '-d', 'refs/remotes/origin/main');
     assert.notEqual(push(ref(tip, zero)).status, 0);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('a stalled scanner download in CI fails with its URL after bounded attempts', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'georoids-scanner-download-'));
+  try {
+    const root = join(scratch, 'checkout');
+    const bin = join(scratch, 'bin');
+    const calls = join(scratch, 'curl-calls');
+    for (const directory of [bin, join(root, 'gate'), join(root, 'scripts')]) {
+      mkdirSync(directory, { recursive: true });
+    }
+    for (const relative of ['gate/gate-lib.sh', 'scripts/security-scan.sh']) {
+      copyFileSync(new URL(`../${relative}`, import.meta.url), join(root, relative));
+    }
+    // curl's own exit status for an attempt that reached --max-time.
+    writeFileSync(
+      join(bin, 'curl'),
+      '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$CALLS"\necho "curl: (28) Operation timed out" >&2\nexit 28\n',
+      { mode: 0o755 }
+    );
+    const env = {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: join(scratch, 'home'),
+      CALLS: calls,
+      GITHUB_ACTIONS: 'true',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    };
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root, env }).status, 0);
+    const result = spawnSync('bash', ['scripts/security-scan.sh', 'osv'], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(
+      result.stderr,
+      /✗ could not download https:\/\/github\.com\/google\/osv-scanner\/releases\/download\//u
+    );
+    const [call, ...others] = readFileSync(calls, 'utf8').trim().split('\n');
+    assert.deepEqual(others, [], 'curl owns the retries, so the script calls it once');
+    for (const bound of ['--retry 3 ', '--connect-timeout 10 ', '--max-time 120 ']) {
+      assert.ok(call?.includes(bound), `the download must pass ${bound.trim()}: ${call}`);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

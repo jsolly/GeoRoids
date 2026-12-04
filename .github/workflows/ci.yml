@@ -39,7 +39,9 @@ jobs:
             X64) gitleaks_arch=x64 gitleaks_sha256=fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e ;;
             *) echo "::error::no pinned gitleaks archive for runner architecture $RUNNER_ARCH"; exit 1 ;;
           esac
-          curl --fail --location --silent --show-error \
+          # Bounded so that three attempts fit well inside the shortest lane's 4-minute limit.
+          curl --fail --location --silent --show-error --retry 2 --retry-all-errors \
+            --connect-timeout 10 --max-time 45 \
             "https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_${gitleaks_arch}.tar.gz" \
             --output "$tmp/gitleaks.tar.gz"
           echo "$gitleaks_sha256  $tmp/gitleaks.tar.gz" | sha256sum --check

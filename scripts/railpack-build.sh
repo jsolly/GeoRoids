@@ -24,6 +24,7 @@ RAILPACK_SHA256=248a8f60f36854aabed6124113631078a802de3461660855fc4de9c26065c1fb
 RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.43.0@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc
 BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
 START_COMMAND='node --import tsx server.ts'
+BOOTSTRAP_SECONDS=180
 
 fail() {
   echo "✗ $1" >&2
@@ -40,9 +41,28 @@ fi
 app=$(cd "${1:-.}" && pwd)
 work=$(mktemp -d)
 builder="railpack-build-$$"
+builder_owned=
+# Cleanup keeps the first failure's exit status and message. A cleanup failure is
+# reported after it, and fails a build that otherwise passed.
 cleanup() {
-  docker buildx rm --force "$builder" >/dev/null 2>&1 || true
-  rm -rf "$work"
+  local status=$? removal problem
+  local -a problems=()
+  if [[ -n "$builder_owned" ]] && ! removal=$(docker buildx rm --force "$builder" 2>&1); then
+    problems+=("could not remove BuildKit builder $builder: ${removal:-no output}")
+  fi
+  if ! rm -rf "$work"; then
+    problems+=("could not remove the scratch directory $work")
+  fi
+  for problem in "${problems[@]}"; do
+    echo "✗ cleanup: $problem" >&2
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+      echo "::error title=Railway server build cleanup::$problem"
+    fi
+  done
+  if ((status == 0 && ${#problems[@]} > 0)); then
+    status=1
+  fi
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -65,9 +85,16 @@ version=$("$work/railpack" --version)
   --start-cmd "$START_COMMAND" ||
   fail "Railpack $RAILPACK_VERSION could not plan this checkout (see its output above)"
 
+# Registering the builder starts nothing and succeeds only when the name is free,
+# so from then on it is this run's to remove. Bootstrap pulls the BuildKit image
+# and starts its container; a failed or timed-out bootstrap leaves the builder
+# registered, and cleanup removes it.
 docker buildx create --name "$builder" --driver docker-container \
-  --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap >/dev/null ||
-  fail "could not start BuildKit from $BUILDKIT_IMAGE"
+  --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||
+  fail "could not register the BuildKit builder $builder"
+builder_owned=1
+timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null ||
+  fail "could not start BuildKit from $BUILDKIT_IMAGE within $BOOTSTRAP_SECONDS seconds"
 docker buildx build --builder "$builder" \
   --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \
   --file "$work/railpack-plan.json" \

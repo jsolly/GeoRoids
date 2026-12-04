@@ -12,9 +12,13 @@ source "$root/gate/gate-lib.sh"
 
 security_tool_dir="${HOME}/.local/bin"
 
+# Each attempt is bounded, and the retries fit inside the scan jobs' 15-minute limit,
+# so a stalled release download fails with its URL instead of the job's timeout.
 security_download() { # <url> <sha256> <dest>
   local url="$1" sha="$2" dest="$3"
-  curl --fail --location --silent --show-error "$url" --output "$dest"
+  curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+    --connect-timeout 10 --max-time 120 "$url" --output "$dest" ||
+    { echo "✗ could not download $url" >&2; return 1; }
   echo "$sha  $dest" | sha256sum --check
 }
 

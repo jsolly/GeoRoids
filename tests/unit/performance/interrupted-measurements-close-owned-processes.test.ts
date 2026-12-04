@@ -1,6 +1,6 @@
 // @vitest-environment node
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { type FileHandle, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return { ...actual, open: vi.fn(actual.open) };
 });
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 function running(pid: number): boolean {
   const result = spawnSync('ps', ['-p', String(pid), '-o', 'stat='], { encoding: 'utf8' });
@@ -24,7 +28,67 @@ function running(pid: number): boolean {
   return !result.stdout.trim().startsWith('Z');
 }
 
-test.each(['working', 'missing', 'failing'])(
+/**
+ * Starts a measured command whose process and child both ignore SIGTERM.
+ * `outcome` settles with the command's failure. `pids` fills once both run, so
+ * a caller's cleanup can reach them even when the wait for them fails.
+ */
+async function startUncooperativeWorkload(
+  directory: string,
+  signal: AbortSignal,
+  pids: number[]
+): Promise<{ outcome: Promise<unknown>; ready: Promise<void> }> {
+  const fixture = join(directory, 'workload.mjs');
+  await writeFile(
+    fixture,
+    `
+  import { spawn } from 'node:child_process';
+  import { writeFileSync } from 'node:fs';
+  process.on('SIGTERM', () => {});
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  child.stdout.once('data', () => writeFileSync(process.argv[2], JSON.stringify([process.pid, child.pid])));
+  setInterval(() => {}, 1000);
+`
+  );
+  const outcome = commands(directory, signal)(
+    process.execPath,
+    [fixture, join(directory, 'pids.json')],
+    directory,
+    10_000
+  ).then(
+    () => undefined,
+    (error: unknown) => error
+  );
+  return { outcome, ready: workloadReady(directory, pids) };
+}
+
+async function workloadReady(directory: string, pids: number[]) {
+  const readyDeadline = Date.now() + 5_000;
+  let ready = false;
+  while (!ready && Date.now() < readyDeadline) {
+    try {
+      const values: unknown = JSON.parse(await readFile(join(directory, 'pids.json'), 'utf8'));
+      if (
+        !Array.isArray(values) ||
+        values.length !== 2 ||
+        !values.every((pid: unknown) => typeof pid === 'number' && pid > 0)
+      ) {
+        throw new Error('Invalid workload process IDs');
+      }
+      pids.push(...values);
+      ready = true;
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error;
+      }
+      await delay(20);
+    }
+  }
+  expect(ready, 'The owned workload must start before cancellation').toBe(true);
+  expect(pids.every(running)).toBe(true);
+}
+
+test.each(['working', 'missing', 'failing', 'malformed'])(
   'cancelling a measurement stops its uncooperative descendants with %s process inspection',
   async (inspection) => {
     const directory = await mkdtemp(join(tmpdir(), 'georoids-benchmark-cancellation-'));
@@ -34,50 +98,9 @@ test.each(['working', 'missing', 'failing'])(
     const signals = vi.spyOn(process, 'kill');
     let outcome: Promise<unknown> | undefined;
     try {
-      const fixture = join(directory, 'workload.mjs');
-      await writeFile(
-        fixture,
-        `
-      import { spawn } from 'node:child_process';
-      import { writeFileSync } from 'node:fs';
-      process.on('SIGTERM', () => {});
-      const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);"], { stdio: ['ignore', 'pipe', 'inherit'] });
-      child.stdout.once('data', () => writeFileSync(process.argv[2], JSON.stringify([process.pid, child.pid])));
-      setInterval(() => {}, 1000);
-    `
-      );
-      outcome = commands(directory, controller.signal)(
-        process.execPath,
-        [fixture, join(directory, 'pids.json')],
-        directory,
-        10_000
-      ).then(
-        () => undefined,
-        (error: unknown) => error
-      );
-      const readyDeadline = Date.now() + 5_000;
-      let ready = false;
-      while (!ready && Date.now() < readyDeadline) {
-        try {
-          const values: unknown = JSON.parse(await readFile(join(directory, 'pids.json'), 'utf8'));
-          if (
-            !Array.isArray(values) ||
-            values.length !== 2 ||
-            !values.every((pid: unknown) => typeof pid === 'number' && pid > 0)
-          ) {
-            throw new Error('Invalid workload process IDs');
-          }
-          pids.push(...values);
-          ready = true;
-        } catch (error) {
-          if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-            throw error;
-          }
-          await delay(20);
-        }
-      }
-      expect(ready, 'The owned workload must start before cancellation').toBe(true);
-      expect(pids.every(running)).toBe(true);
+      const workload = await startUncooperativeWorkload(directory, controller.signal, pids);
+      outcome = workload.outcome;
+      await workload.ready;
       const ownedPid = pids[0];
       assert(ownedPid !== undefined);
       if (inspection !== 'working') {
@@ -92,6 +115,13 @@ test.each(['working', 'missing', 'failing'])(
             }
           );
         }
+        if (inspection === 'malformed') {
+          // A Z that is not the run-state letter is no zombie. Read as one, the
+          // live group would look exited and never be forced.
+          await writeFile(join(inspector, 'ps'), `#!/bin/sh\necho "${ownedPid} SZ"\n`, {
+            mode: 0o755,
+          });
+        }
         vi.stubEnv('PATH', inspector);
       }
       controller.abort(new Error('Operator cancelled measurement'));
@@ -103,7 +133,8 @@ test.each(['working', 'missing', 'failing'])(
       expect(signals).toHaveBeenCalledWith(-ownedPid, 'SIGKILL');
       const record = await readFile(join(directory, 'command-1.json'), 'utf8');
       expect(record).toContain('Operator cancelled measurement');
-      expect(record).toContain('SIGKILL');
+      // The forced exit of the direct child is observed before the record is written.
+      expect(JSON.parse(record)).toMatchObject({ exitCode: null, signal: 'SIGKILL' });
       if (inspection === 'working') {
         expect(JSON.parse(record)).toMatchObject({ errors: [{ name: 'AbortError' }] });
       } else {
@@ -113,7 +144,11 @@ test.each(['working', 'missing', 'failing'])(
             expect.objectContaining({ name: 'AbortError' }),
             expect.objectContaining({
               name: 'AssertionError',
-              message: expect.stringContaining('Cannot inspect measurement process group'),
+              message: expect.stringContaining(
+                inspection === 'malformed'
+                  ? 'Malformed measurement process state "SZ"'
+                  : 'Cannot inspect measurement process group'
+              ),
             }),
           ]),
         });
@@ -133,6 +168,56 @@ test.each(['working', 'missing', 'failing'])(
   },
   20_000
 );
+
+test('a forced kill the system refuses is reported at once and leaves no exit wait behind', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'georoids-benchmark-refused-kill-'));
+  const controller = new AbortController();
+  const pids: number[] = [];
+  const kill = process.kill.bind(process);
+  let outcome: Promise<unknown> | undefined;
+  const signals = vi.spyOn(process, 'kill');
+  try {
+    const workload = await startUncooperativeWorkload(directory, controller.signal, pids);
+    outcome = workload.outcome;
+    await workload.ready;
+    const ownedPid = pids[0];
+    assert(ownedPid !== undefined);
+    // The group survives SIGTERM, so cleanup escalates, and the kernel refuses that.
+    signals.mockImplementation((pid, signal) => {
+      if (pid === -ownedPid && signal === 'SIGKILL') {
+        throw Object.assign(new Error('kill EPERM'), { code: 'EPERM', syscall: 'kill' });
+      }
+      return kill(pid, signal);
+    });
+    const started = Date.now();
+    controller.abort(new Error('Operator cancelled measurement'));
+    const failure = await outcome;
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(failure).toBeInstanceOf(AggregateError);
+    const record: unknown = JSON.parse(await readFile(join(directory, 'command-1.json'), 'utf8'));
+    expect(record).toMatchObject({
+      exitCode: null,
+      signal: null,
+      errors: [{ name: 'AbortError' }, { message: 'kill EPERM' }],
+    });
+    // A wait still listening for the exit would reject unobserved once its own
+    // deadline passed, long after this command reported its failure.
+    const child = vi.mocked(spawn).mock.results.at(-1)?.value as ChildProcess | undefined;
+    expect(child?.pid).toBe(ownedPid);
+    expect(child?.listenerCount('exit')).toBe(0);
+    expect(pids.every(running)).toBe(true);
+  } finally {
+    signals.mockRestore();
+    controller.abort(new Error('Test cleanup'));
+    await outcome;
+    for (const pid of pids) {
+      if (running(pid)) {
+        process.kill(pid, 'SIGKILL');
+      }
+    }
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20_000);
 
 test('a failed compiler preserves its exit status and diagnostic output', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'georoids-benchmark-compiler-'));

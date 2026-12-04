@@ -345,6 +345,82 @@ for (const fault of ['birth inspection', 'command publication']) {
   });
 }
 
+test('a birth record published before the deadline authorizes a child whose last read was slow', async (t) => {
+  const f = fixture(t);
+  const unpublished = join(f.directory, 'unpublished-read');
+  const stalled = join(f.directory, 'stalled-read');
+  const verified = join(f.directory, 'verified');
+  // The supervisor's publication waits until the child has re-read the
+  // unpublished record inside its wait loop, then lands at once.
+  const supervisor = join(f.directory, 'late-publication.mjs');
+  writeFileSync(
+    supervisor,
+    `
+    import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const renameSync = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      if (String(to).includes('/children/') && JSON.parse(fs.readFileSync(from, 'utf8')).command) {
+        const deadline = Date.now() + 20000;
+        while (!fs.existsSync(${JSON.stringify(unpublished)}) && Date.now() < deadline) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        }
+      }
+      return renameSync(from, to);
+    };
+    syncBuiltinESMExports();
+  `
+  );
+  // That read's own authentication then outlasts the whole wait, as a stalled
+  // process inspection does on a saturated host.
+  const child = join(f.directory, 'slow-authentication.mjs');
+  writeFileSync(
+    child,
+    `
+    import cp from 'node:child_process';
+    import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const readFileSync = fs.readFileSync;
+    const spawnSync = cp.spawnSync;
+    let reads = 0;
+    let stall = false;
+    fs.readFileSync = (path, ...rest) => {
+      const text = readFileSync(path, ...rest);
+      if (String(path).includes('/children/') && !JSON.parse(text).command && ++reads === 2) {
+        fs.writeFileSync(${JSON.stringify(unpublished)}, '');
+        stall = true;
+      }
+      return text;
+    };
+    cp.spawnSync = (file, args, options) => {
+      if (stall && file === 'ps') {
+        stall = false;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5500);
+        fs.writeFileSync(${JSON.stringify(stalled)}, '');
+      }
+      return spawnSync(file, args, options);
+    };
+    syncBuiltinESMExports();
+  `
+  );
+  const command = [
+    process.execPath,
+    '--import',
+    child,
+    '--input-type=module',
+    '-e',
+    `import {writeFileSync} from 'node:fs';
+     const {verifyChild} = await import(${JSON.stringify(helper)});
+     verifyChild(process.cwd(), 'checkout');
+     writeFileSync(${JSON.stringify(verified)}, '');`,
+  ];
+  const issued = f.start('late-publication', { kind: 'checkout', preload: supervisor, command });
+  assert.deepEqual(await issued.child.completed, { code: 0, signal: null }, issued.child.output);
+  assert(existsSync(stalled), 'the child re-read the record before its publication');
+  assert(existsSync(verified), 'the published birth authorized its issued child');
+  assert(!existsSync(join(f.common, 'georoids-validation-checkout.lock')));
+});
+
 test('linked checkouts enter heavy validation in ticket order and cancelled waiters leave the queue', async (t) => {
   const f = fixture(t);
   const a = f.start('a', { kind: 'frame' });

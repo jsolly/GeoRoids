@@ -184,8 +184,11 @@ export function verifyChild(root, kind, pid = process.pid) {
   let owner = childOwner(home, process.env);
   // The supervisor records the issued child's birth immediately after spawn.
   // A fast shell can reach authorization before that atomic update completes.
+  // Each authenticated read spawns inspections that a loaded host can stall,
+  // so sample the deadline before reading: a record published in time is seen.
   const deadline = Date.now() + 5000;
-  while (!owner.command && Date.now() < deadline) {
+  for (let expired = false; !owner.command && !expired; ) {
+    expired = Date.now() >= deadline;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
     owner = childOwner(home, process.env);
   }

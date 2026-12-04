@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { createRailwayContext, project, type ServiceNode } from 'railway/iac';
 import { test } from 'vitest';
 import { parse } from 'yaml';
@@ -80,7 +85,7 @@ test('CI builds with the Railpack release and start command Railway production u
   const lines = script.split('\n');
   for (const use of [
     '  --start-cmd "$START_COMMAND" ||',
-    '  --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap >/dev/null ||',
+    '  --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||',
     '  --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \\',
   ]) {
     assert.ok(lines.includes(use), `scripts/railpack-build.sh must contain the line: ${use}`);
@@ -97,4 +102,117 @@ test('CI builds with the Railpack release and start command Railway production u
     [['bash scripts/railpack-build.sh', "steps.verified-tree.outputs.run_full != 'false'"]]
   );
   assert.ok(ci.jobs.ci.needs.includes('railpack-build'));
+});
+
+type BuildRun = { status: number | null; stdout: string; stderr: string; docker: string[] };
+
+/**
+ * Runs the build script against stand-ins for the release download, Railpack and
+ * Docker, so the builder lifecycle is observed without a network or a daemon.
+ * `failing` names the Docker steps that fail: create, bootstrap, build or rm.
+ */
+function runBuild(failing: readonly string[]): BuildRun {
+  const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
+  try {
+    const bin = join(scratch, 'bin');
+    const temporary = join(scratch, 'tmp');
+    const dockerLog = join(scratch, 'docker.log');
+    mkdirSync(bin);
+    mkdirSync(temporary);
+    const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
+    const tools: Record<string, string> = {
+      uname: 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
+      // Writes the requested output; the archive check and extraction are stand-ins too.
+      curl: 'while [ $# -gt 0 ]; do [ "$1" = --output ] && printf archive > "$2"; shift; done\n',
+      sha256sum: 'cat >/dev/null\n',
+      tar: `while [ $# -gt 0 ]; do [ "$1" = -C ] && dir="$2"; shift; done
+printf '#!/bin/sh\\n[ "$1" = --version ] && echo "railpack version ${version}"\\nexit 0\\n' > "$dir/railpack"
+chmod +x "$dir/railpack"
+`,
+      // Records the bound, then runs the bounded command.
+      timeout: 'echo "timeout $1 $2" >> "$DOCKER_LOG"\nshift 2\nexec "$@"\n',
+      docker: `echo "$*" >> "$DOCKER_LOG"
+case "$2" in
+  create) step=create ;;
+  inspect) step=bootstrap ;;
+  build) step=build ;;
+  rm) step=rm ;;
+esac
+case " $FAILING " in
+  *" $step "*) echo "fixture $step failed" >&2; exit 1 ;;
+esac
+`,
+    };
+    for (const [name, body] of Object.entries(tools)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}`, { mode: 0o755 });
+    }
+    const result = spawnSync(
+      'bash',
+      [fileURLToPath(new URL('railpack-build.sh', import.meta.url)), scratch],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+          TMPDIR: temporary,
+          DOCKER_LOG: dockerLog,
+          FAILING: failing.join(' '),
+        },
+      }
+    );
+    assert.deepEqual(readdirSync(temporary), [], 'The build must remove its scratch directory');
+    let docker: string[] = [];
+    try {
+      docker = readFileSync(dockerLog, 'utf8').trim().split('\n');
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error;
+      }
+    }
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, docker };
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+const removals = (run: BuildRun) => run.docker.filter((call) => call.startsWith('buildx rm '));
+
+test('a build bootstraps BuildKit within its bound and removes the builder it registered', () => {
+  const run = runBuild([]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /built this checkout through every Railway build step/u);
+  const builder = run.docker[0]?.match(/^buildx create --name (railpack-build-\d+) /u)?.[1];
+  assert.ok(builder, `the first Docker call registers the builder: ${run.docker.join('\n')}`);
+  assert.deepEqual(run.docker.slice(1, 3), [
+    `timeout --kill-after=10 ${scriptSetting(read('scripts/railpack-build.sh'), 'BOOTSTRAP_SECONDS')}`,
+    `buildx inspect --bootstrap ${builder}`,
+  ]);
+  assert.deepEqual(removals(run), [`buildx rm --force ${builder}`]);
+});
+
+test('a builder this run could not register is never removed', () => {
+  // Registration fails when the name is taken: that builder belongs to someone else.
+  const run = runBuild(['create']);
+  assert.deepEqual(removals(run), []);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /could not register the BuildKit builder railpack-build-\d+/u);
+});
+
+test('a failed bootstrap removes its builder and a failed removal keeps the original failure first', () => {
+  const run = runBuild(['bootstrap', 'rm']);
+  assert.equal(run.status, 1);
+  const lines = run.stderr.split('\n').filter((line) => line.startsWith('✗'));
+  assert.equal(lines.length, 2, run.stderr);
+  assert.match(lines[0] ?? '', /could not start BuildKit from .* within \d+ seconds/u);
+  assert.match(
+    lines[1] ?? '',
+    /^✗ cleanup: could not remove BuildKit builder railpack-build-\d+: fixture rm failed$/u
+  );
+  assert.equal(removals(run).length, 1);
+});
+
+test('a build whose builder cannot be removed does not pass', () => {
+  const run = runBuild(['rm']);
+  assert.match(run.stdout, /built this checkout through every Railway build step/u);
+  assert.equal(run.status, 1, 'A leaked builder must fail the lane');
+  assert.match(run.stderr, /✗ cleanup: could not remove BuildKit builder/u);
 });

@@ -956,9 +956,11 @@ export class GameEngine {
   }
 
   /**
-   * Full removal. The pilot's session departs first, while the actor is still
-   * registered; AI holds spill next; then the registry entry goes; the pause is
-   * re-evaluated last, because the final departure's checkpoint must carry both.
+   * Full removal. The pilot's session departs first and an AI ship's hold spills
+   * next, both while the actor is still registered; then the registry entry
+   * goes; the pause is re-evaluated last, so the final departure's checkpoint
+   * carries the capture. The AI ships' holds reach that checkpoint through the
+   * nested removals the pause triggers.
    */
   public removePlayer(id: string): GameEntity | undefined {
     this.pilotSessions.depart(id);

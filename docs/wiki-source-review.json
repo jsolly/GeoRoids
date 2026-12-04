@@ -111,7 +111,7 @@
     "server/core/EntityManager.ts": "sha256:4283721b71153425d6f5a9a2279a3d7793f1050c65d66c0a8b6b73237853b6fa",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
     "server/core/FurnaceTravelManager.ts": "sha256:1917acb38f0ef3c979e66f9a033b32e7577827779c1bd948264e22173e63679c",
-    "server/core/GameEngine.ts": "sha256:346cdb11292120a0c60813b04745b2fa5775e3d37ca24283dcdd94aca2557545",
+    "server/core/GameEngine.ts": "sha256:7aa3dd227ab97a8dc399bc02911e0750e3836e3a4c2e975500d513c72830fa16",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
@@ -11161,6 +11161,25 @@
         "server/core/PilotSessionLifecycle.ts",
         "server/core/types.ts"
       ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Comment only. The removePlayer docblock now states the real constraint: the session departs and an AI ship's hold spills while the actor is still registered, and the AI ships' holds reach the final checkpoint through the nested removals the pause triggers. No code, rule or article changed.",
+      "sources": ["server/core/GameEngine.ts"],
       "topics": [
         "asteroids",
         "combat-survival",

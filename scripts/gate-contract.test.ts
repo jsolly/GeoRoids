@@ -765,7 +765,7 @@ test('installed identity ignores the caches validation itself writes', () => {
     // Each Vitest start that finds no token writes a fresh one.
     writeFileSync(
       join(f.root, 'node_modules/.vitest/.vitest-secret-token'),
-      '7c9e2d14-5a3b-4f61-8e27-3d0a9b4c6e85\n'
+      'fresh fixture token\n'
     );
     assert.equal(identity(f.root, env).installation, cold, 'Cache churn is not an install change');
 

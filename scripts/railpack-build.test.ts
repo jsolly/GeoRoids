@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createRailwayContext, project, type ServiceNode } from 'railway/iac';
 import { test } from 'vitest';
@@ -72,6 +73,11 @@ test('CI builds with the Railpack release and start command Railway production u
     script,
     /sha256sum --check --status <<<"\$RAILPACK_SHA256 {2}\$work\/railpack\.tar\.gz"/u
   );
+  // A Retry-After header cannot stretch the download past the lane's limit.
+  assert.match(
+    script,
+    /--retry 3 --retry-all-errors \\\n {2}--retry-max-time 200 --connect-timeout 10 --max-time 120 \\$/mu
+  );
   assert.equal(
     scriptSetting(script, 'RAILPACK_FRONTEND').replace(/@sha256:[0-9a-f]{64}$/u, ''),
     `ghcr.io/railwayapp/railpack-frontend:v${version}`
@@ -107,31 +113,34 @@ test('CI builds with the Railpack release and start command Railway production u
 type BuildRun = { status: number | null; stdout: string; stderr: string; docker: string[] };
 
 /**
- * Runs the build script against stand-ins for the release download, Railpack and
- * Docker, so the builder lifecycle is observed without a network or a daemon.
- * `failing` names the Docker steps that fail: create, bootstrap, build or rm.
+ * Stand-ins for the release download, Railpack and Docker, so the builder lifecycle is
+ * observed without a network or a daemon. `failing` names the Docker steps that fail:
+ * create, bootstrap, build or rm. A `hanging` step logs that it hangs, then runs until it is
+ * sent TERM, and logs that too.
  */
-function runBuild(failing: readonly string[]): BuildRun {
-  const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
-  try {
-    const bin = join(scratch, 'bin');
-    const temporary = join(scratch, 'tmp');
-    const dockerLog = join(scratch, 'docker.log');
-    mkdirSync(bin);
-    mkdirSync(temporary);
-    const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
-    const tools: Record<string, string> = {
-      uname: 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
-      // Writes the requested output; the archive check and extraction are stand-ins too.
-      curl: 'while [ $# -gt 0 ]; do [ "$1" = --output ] && printf archive > "$2"; shift; done\n',
-      sha256sum: 'cat >/dev/null\n',
-      tar: `while [ $# -gt 0 ]; do [ "$1" = -C ] && dir="$2"; shift; done
+function buildFixture(
+  scratch: string,
+  failing: readonly string[],
+  hanging: readonly string[] = []
+) {
+  const bin = join(scratch, 'bin');
+  const temporary = join(scratch, 'tmp');
+  const dockerLog = join(scratch, 'docker.log');
+  mkdirSync(bin);
+  mkdirSync(temporary);
+  const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
+  const tools: Record<string, string> = {
+    uname: 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
+    // Writes the requested output; the archive check and extraction are stand-ins too.
+    curl: 'while [ $# -gt 0 ]; do [ "$1" = --output ] && printf archive > "$2"; shift; done\n',
+    sha256sum: 'cat >/dev/null\n',
+    tar: `while [ $# -gt 0 ]; do [ "$1" = -C ] && dir="$2"; shift; done
 printf '#!/bin/sh\\n[ "$1" = --version ] && echo "railpack version ${version}"\\nexit 0\\n' > "$dir/railpack"
 chmod +x "$dir/railpack"
 `,
-      // Records the bound, then runs the bounded command.
-      timeout: 'echo "timeout $1 $2" >> "$DOCKER_LOG"\nshift 2\nexec "$@"\n',
-      docker: `echo "$*" >> "$DOCKER_LOG"
+    // Records the bound, then runs the bounded command.
+    timeout: 'echo "timeout $1 $2" >> "$DOCKER_LOG"\nshift 2\nexec "$@"\n',
+    docker: `echo "$*" >> "$DOCKER_LOG"
 case "$2" in
   create) step=create ;;
   inspect) step=bootstrap ;;
@@ -141,36 +150,80 @@ esac
 case " $FAILING " in
   *" $step "*) echo "fixture $step failed" >&2; exit 1 ;;
 esac
+case " $HANGING " in
+  *" $step "*)
+    trap 'echo "$step stopped" >> "$DOCKER_LOG"; exit 143' TERM
+    echo "$step hangs" >> "$DOCKER_LOG"
+    while :; do sleep 0.05; done ;;
+esac
 `,
-    };
-    for (const [name, body] of Object.entries(tools)) {
-      writeFileSync(join(bin, name), `#!/bin/sh\n${body}`, { mode: 0o755 });
+  };
+  for (const [name, body] of Object.entries(tools)) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}`, { mode: 0o755 });
+  }
+  return {
+    temporary,
+    dockerLog,
+    args: [fileURLToPath(new URL('railpack-build.sh', import.meta.url)), scratch],
+    env: {
+      PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+      TMPDIR: temporary,
+      DOCKER_LOG: dockerLog,
+      FAILING: failing.join(' '),
+      HANGING: hanging.join(' '),
+    },
+  };
+}
+
+function dockerCalls(log: string): string[] {
+  try {
+    return readFileSync(log, 'utf8').trim().split('\n');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return [];
     }
-    const result = spawnSync(
-      'bash',
-      [fileURLToPath(new URL('railpack-build.sh', import.meta.url)), scratch],
-      {
-        encoding: 'utf8',
-        env: {
-          PATH: `${bin}:${process.env['PATH'] ?? ''}`,
-          TMPDIR: temporary,
-          DOCKER_LOG: dockerLog,
-          FAILING: failing.join(' '),
-        },
-      }
+    throw error;
+  }
+}
+
+/** Runs the build script to completion against the stand-ins. */
+function runBuild(failing: readonly string[]): BuildRun {
+  const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
+  try {
+    const fixture = buildFixture(scratch, failing);
+    const result = spawnSync('bash', fixture.args, { encoding: 'utf8', env: fixture.env });
+    assert.deepEqual(
+      readdirSync(fixture.temporary),
+      [],
+      'The build must remove its scratch directory'
     );
-    assert.deepEqual(readdirSync(temporary), [], 'The build must remove its scratch directory');
-    let docker: string[] = [];
-    try {
-      docker = readFileSync(dockerLog, 'utf8').trim().split('\n');
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        throw error;
-      }
-    }
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, docker };
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      docker: dockerCalls(fixture.dockerLog),
+    };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Kills whatever is left of a process group this test started; a group already gone is fine. */
+function killGroup(leader: number): void {
+  try {
+    process.kill(-leader, 'SIGKILL');
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) {
+      throw error;
+    }
+  }
+}
+
+async function until(predicate: () => boolean, description: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, `Timed out waiting for ${description}`);
+    await delay(20);
   }
 }
 
@@ -216,3 +269,59 @@ test('a build whose builder cannot be removed does not pass', () => {
   assert.equal(run.status, 1, 'A leaked builder must fail the lane');
   assert.match(run.stderr, /✗ cleanup: could not remove BuildKit builder/u);
 });
+
+for (const [signal, status] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+] as const) {
+  test(`${signal} during a stalled bootstrap stops it, fails the build and removes the builder`, async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-interrupt-'));
+    let build: ChildProcess | undefined;
+    try {
+      const fixture = buildFixture(scratch, [], ['bootstrap']);
+      // In a process group of its own, so that a build which fails to stop is stopped whole below.
+      build = spawn('bash', fixture.args, {
+        env: fixture.env,
+        detached: true,
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      let closed = false;
+      build.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr += chunk;
+      });
+      build.once('close', () => {
+        closed = true;
+      });
+      await until(
+        () => dockerCalls(fixture.dockerLog).includes('bootstrap hangs'),
+        'the bootstrap to hang'
+      );
+      // timeout runs the bootstrap in a process group of its own, so a terminal's Ctrl-C
+      // reaches only the script, as this signal does.
+      build.kill(signal);
+      await until(() => closed, `the build to stop on ${signal}`);
+      assert.deepEqual(
+        { code: build.exitCode, signal: build.signalCode },
+        { code: status, signal: null },
+        stderr
+      );
+      assert.match(stderr, new RegExp(`✗ ${signal.slice(3)} stopped the BuildKit bootstrap`, 'u'));
+      const docker = dockerCalls(fixture.dockerLog);
+      const builder = docker[0]?.match(/^buildx create --name (railpack-build-\d+) /u)?.[1];
+      assert.ok(builder, docker.join('\n'));
+      // The bootstrap stops before cleanup removes its builder, and nothing is built.
+      assert.deepEqual(docker.slice(3), [
+        'bootstrap hangs',
+        'bootstrap stopped',
+        `buildx rm --force ${builder}`,
+      ]);
+      assert.deepEqual(readdirSync(fixture.temporary), [], 'The build must remove its scratch');
+    } finally {
+      if (build?.pid !== undefined) {
+        killGroup(build.pid);
+      }
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+}

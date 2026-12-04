@@ -1,36 +1,53 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { test } from 'vitest';
 
-test('pre-push scans outgoing commits for secrets without dependency scanners or probes', () => {
-  const detectedBash = spawnSync(
+/**
+ * Puts the invoking environment's Bash >= 5 first on a fixture's isolated system PATH, as
+ * `bash`, recording each run. macOS keeps a supported Bash outside that PATH, where
+ * /bin/bash is 3.2 and the scripts refuse to run.
+ */
+function selectSupportedBash(bin: string, runs: string) {
+  const detected = spawnSync(
     'bash',
     ['-c', '(( BASH_VERSINFO[0] >= 5 )) && printf \'%s\\n\' "$BASH"'],
     { encoding: 'utf8' }
   );
-  assert.equal(detectedBash.status, 0, 'The invoking environment must provide Bash >= 5');
-  const supportedBash = detectedBash.stdout.trim();
-  assert.ok(isAbsolute(supportedBash));
+  assert.equal(detected.status, 0, 'The invoking environment must provide Bash >= 5');
+  const supported = detected.stdout.trim();
+  assert.ok(isAbsolute(supported));
+  const shell = join(bin, 'bash');
+  writeFileSync(
+    shell,
+    '#!/bin/sh\nprintf \'selected-bash\\n\' >> "$SHELL_RUNS"\nexec "$SUPPORTED_BASH" "$@"\n',
+    { mode: 0o755 }
+  );
+  return { shell, env: { SHELL_RUNS: runs, SUPPORTED_BASH: supported } };
+}
+
+test('pre-push scans outgoing commits for secrets without dependency scanners or probes', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'georoids-pre-push-'));
   try {
     const root = join(scratch, 'checkout');
     const bin = join(scratch, 'bin');
     const runs = join(scratch, 'runs');
     const shellRuns = join(scratch, 'shell-runs');
-    const shell = join(bin, 'bash');
     for (const directory of [bin, join(root, 'gate'), join(root, 'scripts')]) {
       mkdirSync(directory, { recursive: true });
     }
-    // Model a supported Bash outside the isolated system PATH, as on macOS.
-    writeFileSync(
-      shell,
-      '#!/bin/sh\nprintf \'selected-bash\\n\' >> "$SHELL_RUNS"\nexec "$SUPPORTED_BASH" "$@"\n',
-      { mode: 0o755 }
-    );
+    const bash = selectSupportedBash(bin, shellRuns);
     for (const relative of ['gate/gate-lib.sh', 'scripts/security-scan.sh']) {
       copyFileSync(new URL(`../${relative}`, import.meta.url), join(root, relative));
     }
@@ -56,8 +73,7 @@ exit "\${SECRET_EXIT:-0}"
       PATH: `${bin}:/usr/bin:/bin`,
       HOME: join(scratch, 'home'),
       RUNS: runs,
-      SHELL_RUNS: shellRuns,
-      SUPPORTED_BASH: supportedBash,
+      ...bash.env,
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Fixture',
@@ -81,7 +97,7 @@ exit "\${SECRET_EXIT:-0}"
     const tip = git('rev-parse', 'HEAD');
     const zero = '0'.repeat(40);
     const push = (input: string, extra: Record<string, string> = {}) =>
-      spawnSync(shell, ['scripts/security-scan.sh', 'pre-push'], {
+      spawnSync(bash.shell, ['scripts/security-scan.sh', 'pre-push'], {
         cwd: root,
         env: { ...env, ...extra },
         input,
@@ -147,10 +163,13 @@ test('a stalled scanner download in CI fails with its URL after bounded attempts
   try {
     const root = join(scratch, 'checkout');
     const bin = join(scratch, 'bin');
+    const temporary = join(scratch, 'tmp');
     const calls = join(scratch, 'curl-calls');
-    for (const directory of [bin, join(root, 'gate'), join(root, 'scripts')]) {
+    const shellRuns = join(scratch, 'shell-runs');
+    for (const directory of [bin, temporary, join(root, 'gate'), join(root, 'scripts')]) {
       mkdirSync(directory, { recursive: true });
     }
+    const bash = selectSupportedBash(bin, shellRuns);
     for (const relative of ['gate/gate-lib.sh', 'scripts/security-scan.sh']) {
       copyFileSync(new URL(`../${relative}`, import.meta.url), join(root, relative));
     }
@@ -163,13 +182,15 @@ test('a stalled scanner download in CI fails with its URL after bounded attempts
     const env = {
       PATH: `${bin}:/usr/bin:/bin`,
       HOME: join(scratch, 'home'),
+      TMPDIR: temporary,
       CALLS: calls,
+      ...bash.env,
       GITHUB_ACTIONS: 'true',
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
     };
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: root, env }).status, 0);
-    const result = spawnSync('bash', ['scripts/security-scan.sh', 'osv'], {
+    const result = spawnSync(bash.shell, ['scripts/security-scan.sh', 'osv'], {
       cwd: root,
       env,
       encoding: 'utf8',
@@ -181,9 +202,15 @@ test('a stalled scanner download in CI fails with its URL after bounded attempts
     );
     const [call, ...others] = readFileSync(calls, 'utf8').trim().split('\n');
     assert.deepEqual(others, [], 'curl owns the retries, so the script calls it once');
-    for (const bound of ['--retry 3 ', '--connect-timeout 10 ', '--max-time 120 ']) {
+    for (const bound of [
+      '--retry 3 ',
+      '--retry-max-time 400 ',
+      '--connect-timeout 10 ',
+      '--max-time 120 ',
+    ]) {
       assert.ok(call?.includes(bound), `the download must pass ${bound.trim()}: ${call}`);
     }
+    assert.deepEqual(readdirSync(temporary), [], 'A failed download must remove its scratch');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

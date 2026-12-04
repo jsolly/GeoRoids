@@ -68,8 +68,11 @@ trap cleanup EXIT
 
 archive="railpack-v$RAILPACK_VERSION-x86_64-unknown-linux-musl.tar.gz"
 url="https://github.com/railwayapp/railpack/releases/download/v$RAILPACK_VERSION/$archive"
+# --retry-max-time stops curl from starting a retry after 200 s, so a Retry-After header
+# cannot stretch the download: it ends within about 200 + 120 s, leaving the build most of
+# the CI lane's 10-minute limit.
 curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
-  --connect-timeout 10 --max-time 120 \
+  --retry-max-time 200 --connect-timeout 10 --max-time 120 \
   "$url" --output "$work/railpack.tar.gz" ||
   fail "could not download Railpack $RAILPACK_VERSION from $url"
 sha256sum --check --status <<<"$RAILPACK_SHA256  $work/railpack.tar.gz" ||
@@ -93,8 +96,24 @@ docker buildx create --name "$builder" --driver docker-container \
   --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||
   fail "could not register the BuildKit builder $builder"
 builder_owned=1
-timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null ||
+# timeout runs the bootstrap in a process group of its own, so that it can stop Docker and
+# everything Docker started, which also keeps a terminal's Ctrl-C from reaching it. So wait
+# for it here: an INT or TERM to this script stops the bootstrap through timeout (TERM, then
+# KILL after 10 seconds), fails the build, and cleanup still removes the builder.
+timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null &
+bootstrap=$!
+stop_bootstrap() { # <signal> <exit status>
+  trap - INT TERM
+  kill -TERM "$bootstrap" 2>/dev/null || true
+  wait "$bootstrap" || true
+  echo "✗ $1 stopped the BuildKit bootstrap" >&2
+  exit "$2"
+}
+trap 'stop_bootstrap INT 130' INT
+trap 'stop_bootstrap TERM 143' TERM
+wait "$bootstrap" ||
   fail "could not start BuildKit from $BUILDKIT_IMAGE within $BOOTSTRAP_SECONDS seconds"
+trap - INT TERM
 docker buildx build --builder "$builder" \
   --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \
   --file "$work/railpack-plan.json" \

@@ -21,6 +21,7 @@ import { ConnectionManager } from '../../../src/network/services/ConnectionManag
 import { resetWorldExploration, setWorldMapAssets } from '../../../src/network/worldExploration';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { setPlayView } from '../../../src/ui/uiUtils';
+import { accessibleName } from '../../support/accessibleName';
 
 let panel: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement;
@@ -172,12 +173,7 @@ test.each([true, false])(
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
     expect(ability().textContent).toContain('SCAN');
-    axe.setup(target);
-    try {
-      expect(axe.commons.text.accessibleText(ability())).toMatch(/^SCAN/u);
-    } finally {
-      axe.teardown();
-    }
+    expect(accessibleName(ability(), target)).toMatch(/^SCAN/u);
     expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
@@ -356,12 +352,7 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   shieldButton.dispatchEvent(leftShield);
   expect(shieldSpy).toHaveBeenCalledOnce();
   refresh();
-  axe.setup(target);
-  try {
-    expect(axe.commons.text.accessibleText(shieldButton)).toMatch(/SHIELDED\s+2/u);
-  } finally {
-    axe.teardown();
-  }
+  expect(accessibleName(shieldButton, target)).toMatch(/SHIELDED\s+2/u);
 
   // Dismissing the one-time desktop help card hides it and saves preference.
   const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');

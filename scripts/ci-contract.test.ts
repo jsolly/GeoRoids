@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -318,6 +319,12 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   assert.equal(required['runs-on'], 'ubuntu-24.04-arm');
   assert.match(laneScan, /^ {2}ARM64\) gitleaks_arch=arm64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
   assert.match(laneScan, /^ {2}X64\) gitleaks_arch=x64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
+  // Each download attempt is bounded, no retry starts after 100 s, and a server's Retry-After
+  // cannot stretch a wait past that, so the download ends inside the shortest (4-minute) lane.
+  assert.match(
+    laneScan,
+    /^curl --fail --location --silent --show-error --retry 2 --retry-all-errors \\\n {2}--retry-max-time 100 --connect-timeout 10 --max-time 45 \\$/mu
+  );
   const aggregateScan = required.steps.find((step) => step.name === 'Secrets scan (range)');
   assert.ok(aggregateScan);
   assert.equal(laneScan, aggregateScan.run);
@@ -1134,6 +1141,175 @@ test('required PR CI rejects every unsuccessful security result without caching 
       });
       assert.equal(result.error, undefined);
       assert.equal(result.status === 0, outcome === 'success');
+    }
+  }
+});
+
+// Every string a parsed workflow holds, keys included, after YAML has resolved its
+// quoting, escapes and line folding.
+function workflowStrings(value: unknown, found: string[] = []): string[] {
+  if (typeof value === 'string') {
+    found.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      workflowStrings(item, found);
+    }
+  } else if (isRecord(value)) {
+    // A tagged node (`!!omap`, `!!set`, `!!binary`) parses to a Map, Set or Buffer
+    // whose entries this walk cannot see, and a `<<` merge hides a job's fields from
+    // the Environment check, so a workflow may hold neither.
+    const prototype: unknown = Object.getPrototypeOf(value);
+    assert.ok(
+      prototype === Object.prototype || prototype === null,
+      'a workflow may only hold plain YAML mappings, sequences and scalars'
+    );
+    for (const [key, item] of Object.entries(value)) {
+      assert.notEqual(key, '<<', 'a workflow may not merge mappings with <<');
+      found.push(key);
+      workflowStrings(item, found);
+    }
+  }
+  return found;
+}
+
+// The body of each `${{ … }}` in a string. A `}}` inside a single-quoted
+// expression literal does not close the expression.
+function expressionBodies(text: string): string[] {
+  const bodies: string[] = [];
+  for (let start = text.indexOf('${{'); start !== -1; start = text.indexOf('${{', start)) {
+    let end = start + 3;
+    for (let quoted = false; end < text.length; end++) {
+      if (text[end] === "'") {
+        quoted = !quoted;
+      } else if (!quoted && text.startsWith('}}', end)) {
+        break;
+      }
+    }
+    bodies.push(text.slice(start + 3, end));
+    start = end;
+  }
+  return bodies;
+}
+
+// A single-quoted expression literal is text; it reaches no context.
+const expressionLiteral = /'(?:[^']|'')*'/gu;
+
+// `secrets.NAME` is the only way to reach a secret by name. Any other use of the
+// context (an index, a `*` filter, a dump, grouping or `||`) can reach every
+// secret without naming one, so a name check cannot see it. GitHub refuses the
+// context in an `if` condition, so a condition written without `${{ }}` cannot
+// reach one.
+const unnamedSecretAccess = /(?<![\w.-])secrets\b(?!\s*\.\s*[A-Za-z_][\w-]*)/iu;
+
+function reachesUnnamedSecret(parsed: unknown): boolean {
+  return workflowStrings(parsed)
+    .flatMap((text) => expressionBodies(text))
+    .some((expression) => unnamedSecretAccess.test(expression.replace(expressionLiteral, "''")));
+}
+
+// Secret and variable names are case-insensitive in GitHub expressions. The parsed
+// strings catch a name spelled with YAML escapes; the source catches comments.
+const retiredCredential = /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu;
+
+function namesRetiredCredential(source: string, parsed: unknown): boolean {
+  return [source, ...workflowStrings(parsed)].some((text) => retiredCredential.test(text));
+}
+
+const probeJob = (lines: string) => `jobs:\n  probe:\n    runs-on: ubuntu-24.04\n${lines}`;
+const probeStep = (line: string) => probeJob(`    steps:\n      - run: ${line}\n`);
+const probeEnv = (key: string) =>
+  probeJob(`    env:\n      "${key}": x\n    steps:\n      - run: echo\n`);
+
+test('a workflow reaches each secret only by name, in every spelling', () => {
+  const unnamed = [
+    probeStep(`echo '\${{ secrets['X'] }}'`),
+    probeStep(`echo '\${{ SECRETS['x'] }}'`),
+    probeStep(`echo '\${{ toJSON(secrets) }}'`),
+    probeStep(`echo '\${{ toJSON(secrets.*) }}'`),
+    probeStep(`echo '\${{ join(secrets.*, ' ') }}'`),
+    probeStep(`echo '\${{ toJSON((secrets)) }}'`),
+    probeStep(`echo '\${{ toJSON(secrets || '') }}'`),
+    probeStep(`echo '\${{ format('}}', toJSON(secrets)) }}'`),
+    probeStep(`"echo \${{ secr\\x65ts['X'] }}"`),
+    probeEnv(`\${{ toJSON(secrets) }}`),
+  ];
+  for (const source of unnamed) {
+    assert.ok(
+      reachesUnnamedSecret(parse(source)),
+      `unnamed secret access must be rejected:\n${source}`
+    );
+  }
+  const named = [
+    probeStep(`echo '\${{ secrets.RAILWAY_TOKEN }}'`),
+    probeStep('echo needs secrets RAILWAY_TOKEN'),
+    probeStep(`echo '\${{ inputs.secrets }}'`),
+    probeStep(`echo '\${{ hashFiles('config/secrets/**') }}'`),
+    'jobs:\n  probe:\n    uses: ./.github/workflows/ci.yml\n    secrets: inherit\n',
+  ];
+  for (const source of named) {
+    assert.ok(!reachesUnnamedSecret(parse(source)), `a named secret must be allowed:\n${source}`);
+  }
+});
+
+test('a workflow never names the retired production Railway credential, in any spelling', () => {
+  const retired = [
+    probeStep(`"echo \${{ secrets.RAILWAY_CONFIG_TOK\\x45N }}"`),
+    probeEnv('RAILWAY_CONFIG_APPLY_\\x45NABLED'),
+    probeStep('echo  # railway-production-config'),
+    probeStep(`"echo \${{ secrets.railway_config_tok\\x65n }}"`),
+    probeStep('echo  # Railway-Production-Config'),
+  ];
+  for (const source of retired) {
+    assert.ok(
+      namesRetiredCredential(source, parse(source)),
+      `the retired credential must be rejected:\n${source}`
+    );
+  }
+  const current = probeStep(`echo '\${{ secrets.RAILWAY_TOKEN }}'`);
+  assert.ok(!namesRetiredCredential(current, parse(current)));
+});
+
+test('a workflow holds only plain YAML, so no tag or merge hides a field from these checks', () => {
+  const hidden = [
+    probeJob(`    steps: !!omap\n      - run: echo \${{ toJSON(secrets) }}\n`),
+    probeJob(`    env: !!set\n      ? \${{ toJSON(secrets) }}\n    steps:\n      - run: echo\n`),
+    probeStep('!!binary cmFpbHdheQ=='),
+    probeJob('    <<: { environment: production }\n    steps:\n      - run: echo\n'),
+  ];
+  for (const source of hidden) {
+    assert.throws(() => workflowStrings(parse(source)), assert.AssertionError, source);
+  }
+});
+
+test('no workflow reaches a production Railway credential', () => {
+  const workflows = new URL('../.github/workflows/', import.meta.url);
+  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
+  assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
+  for (const name of names) {
+    const source = readFileSync(new URL(name, workflows), 'utf8');
+    const parsed: unknown = parse(source);
+    assert.ok(!reachesUnnamedSecret(parsed), `${name} must reach each secret as secrets.NAME`);
+    assert.ok(
+      !namesRetiredCredential(source, parsed),
+      `${name} must not use the retired production Railway token; revoke it instead`
+    );
+    // A name check misses an Environment chosen by expression or a job handed to
+    // another repository's workflow, so every job must name a literal Environment
+    // from this list and may only call this repository's own reusable workflows.
+    for (const [job, entry] of Object.entries(record(record(parsed)['jobs']))) {
+      const fields = record(entry);
+      const environment = fields['environment'];
+      const environmentName = isRecord(environment) ? environment['name'] : environment;
+      assert.ok(
+        environmentName === undefined || environmentName === 'railway-preview',
+        `${name} job ${job} may only use the railway-preview Environment`
+      );
+      const reusable = fields['uses'];
+      assert.ok(
+        reusable === undefined ||
+          (typeof reusable === 'string' && reusable.startsWith('./.github/workflows/')),
+        `${name} job ${job} may only call a reusable workflow from this repository`
+      );
     }
   }
 });

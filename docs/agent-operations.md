@@ -153,26 +153,20 @@ The IaC package is a development-only dependency and the CLI must be at least
 5.42.1. `build.railpackVersion` pins the Railpack release; CI's `railpack-build`
 lane builds every PR with that release, so a change that breaks Railway's
 `mise install` or build fails before merge
-([Railway IaC](../.railway/README.md)). The pin is live only after a reviewed configuration apply and actual readback.
-The approved version-pin policy has a guarded saved-plan runner. Its workflow
-permits manual plan-only runs from trusted `main` with a dedicated
-production-scoped token. Production application and automatic triggers remain
-disabled. A variable cannot enable application; that requires separate approval
-and a reviewed workflow change. All other configuration stays human-owned.
-Follow the exact scope and first-run prerequisites in
-[Railway production configuration](../.railway/README.md).
+([Railway IaC](../.railway/README.md)). John sets the Railpack version by hand
+in the service's Build settings; no workflow changes production Railway
+settings. All production configuration stays human-owned.
 
-Railway stops reading legacy `railway.json` files on **2026-12-01**. The
-[IaC migration](https://docs.railway.com/infrastructure-as-code) is now prepared
-in `.railway/railway.ts`: it preserves the two existing service variables and
-leaves generated Railway domains platform-managed. Before the first production
-apply, link the exact GeoRoids production project/environment/service, run
-`railway config plan --json`, and review the existing staged platform patch.
-Apply only the reviewed plan; do not include variable values in source or plan
-output. Authenticated pull/plan and service readback validate this definition;
-the start-command update takes effect on the next deployment. Railway's verified
-restart defaults are `ON_FAILURE` with 10 retries and are omitted from the IaC
-because the platform importer omits these default values.
+Railway stopped reading legacy `railway.json` files on **2026-12-01**.
+`.railway/railway.ts` records production's settings in Railway's
+[IaC format](https://docs.railway.com/infrastructure-as-code): it preserves the
+two existing service variables and leaves generated Railway domains
+platform-managed. Production settings are changed by hand in the dashboard, and
+nothing applies this definition. Do not run `railway config apply` against
+production: a first apply takes ownership of the service and its volume, as
+[Railway production configuration](../.railway/README.md) explains. Railway's
+verified restart defaults are `ON_FAILURE` with 10 retries and are omitted from
+the definition because the platform importer omits these default values.
 
 Smoke: `curl -i https://georoids-production-2403.up.railway.app/health`. The player count is `world.players`, alongside `world.loop` and `world.persistence`; `/status` reads that same count. The server exposes `RAILWAY_GIT_COMMIT_SHA` in health JSON `releaseId` for diagnostics; host deployment status and gameplay smoke establish production verification.
 
@@ -439,7 +433,7 @@ browser smoke policy live in [tests/AGENTS.md](../tests/AGENTS.md).
 ### Two processes, one game
 
 - **Client** (`src/`, served and built by Astro with Vite): rendering, input, prediction, HUD. Static game and debug routes share `src/components/GameDocument.astro` → `src/components/game/GameShell.svelte` → `src/runtime/gameRuntime.ts`, which composes an injected `EventLoop` and bootstraps `GameController` (singleton) which wires `GameStateManager`, `PlayerManager`, `InputManager`, `ConnectionManager`, `CollisionManager`.
-- **Server** (`server.ts` → `server/`): authoritative game loop. `GameEngine` owns world state via `EntityManager`, `AsteroidManager`, deterministic `RNGService`. `WorldDiscovery` reveals shared ground and records valuable loot in newly explored cells for abilities, probes and cooperative restoration. `ShipAbilityManager` owns the ability commands (E, shield, utility selection and armed-boost release) and applies surveys; it reaches `ToolFlightManager.canTarget` through a typed deferred port because tool flights are constructed after it; `SurveyProbeManager` prunes attached hosts and emits recurring surveys before world movement. `ToolFlightManager` captures pre-motion target poses and resolves tool contact after world movement. `SpiderPopulationBudget` allocates shared terrain and belt capacity while reserving swarm slots; its five refresh sites stay around the original producers. `SpiderField` owns terrain and crawler frame inputs, local resource lookup, nest rewards and queued bites. Combat drains those intents and checks each against live body and host state before applying damage. `WorldHazards` checks campaign activation, requests the shared population refresh and reads live actors before applying meteor damage. `GameEngine` schedules its frame before the pause check. `HiveEncounters` selects the live human view, refreshes nearby hives at its original cadence and requests the shared budget before births. `RolyPolyManager` reads the live actor view and each hull radius at its frame slot, then owns wildlife admission, habitats and motion. `WebSocketCore` (`server/communication/`) routes messages through `MessageHandler`. `GameStateBroadcaster` periodically pushes state.
+- **Server** (`server.ts` → `server/`): authoritative game loop. `GameEngine` owns world state via `EntityManager`, `AsteroidManager`, deterministic `RNGService`. `WorldDiscovery` reveals shared ground and records valuable loot in newly explored cells for abilities, probes and cooperative restoration. `ShipAbilityManager` owns the ability commands (E, shield, utility selection and armed-boost release) and applies surveys; it reaches `ToolFlightManager.canTarget` through a typed deferred port because tool flights are constructed after it; `SurveyProbeManager` prunes attached hosts and emits recurring surveys before world movement. `ToolFlightManager` captures pre-motion target poses and resolves tool contact after world movement. `SatellitePickupField` owns the satellite equip command, advances human-owned hardware and resolves automatic collection. `LaserCombat` owns loot detonation (consumes the drop and pushes small rocks); `SatellitePickupField` credits the satellite cargo bonus and drops what the hold cannot take. `CooperativeSupplyRestoration` owns the supply withdrawal command and shipment issuance, and `CrewRescueManager` owns the rescue crew commands (release, give up, signal, revive); `MessageHandler` dispatches each owned `crewAction` directly to one of them. `SpiderPopulationBudget` allocates shared terrain and belt capacity while reserving swarm slots; its five refresh sites stay around the original producers. `SpiderField` owns terrain and crawler frame inputs, local resource lookup, nest rewards and queued bites. Combat drains those intents and checks each against live body and host state before applying damage. `WorldHazards` checks campaign activation, requests the shared population refresh and reads live actors before applying meteor damage. `GameEngine` schedules its frame before the pause check. `HiveEncounters` selects the live human view, refreshes nearby hives at its original cadence and requests the shared budget before births. `RolyPolyManager` reads the live actor view and each hull radius at its frame slot, then owns wildlife admission, habitats and motion. `WebSocketCore` (`server/communication/`) routes messages through `MessageHandler`. `GameStateBroadcaster` periodically pushes state.
 - **Two WebSocket paths on the same server**: `/ws` for gameplay, `/logs` for forwarded client logs (`ClientLogger` writes them to `logs/client.log`). HTTP routes on the same port: `/health`, `/status` (HTML or JSON depending on Accept/UA), `/debug-reports` and capability-protected report status, `/test-server-log` (development/test only).
 
 The Svelte shell owns the start screen, preferences, inventory, store, furnace travel, map controls, touch actions, field hints, network banners and diagnostics, including their responsive dialogs. It imports the browser-only runtime after mounting; initialization failure offers Retry and never queues Enter Game. The command port delegates to gameplay operations, while frozen presentation values update at most ten times per second and semantic transitions publish immediately. Canvas dimensions and pixels remain engine-owned; a separate geometry callback places shell controls. TypeScript painters receive explicit canvas elements from Svelte; the shell owns DOM state and styles. Map and touch adapters own their scoped gestures, while bounded presentation snapshots carry only visible controls and diagnostic values. Teardown retires the runtime, subscriptions, listeners, timers, painters, and owned connections. No legacy migration hosts remain. Renderer unit suites share only a canvas and safe-area probe; DOM scenarios mount the real Svelte components.

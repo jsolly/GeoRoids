@@ -118,7 +118,11 @@ export class MessageHandler {
         case 'crewAction': {
           const owner = this.gameEngine.getPlayerBySocket(ws);
           if (owner?.id === command.id) {
-            this.gameEngine.crewAction(owner.id, command.action);
+            if (command.action.kind === 'withdraw-supply') {
+              this.gameEngine.supplyRestoration.withdraw(owner.id);
+            } else {
+              this.gameEngine.crewRescue.act(owner.id, command.action);
+            }
           }
           break;
         }
@@ -130,7 +134,7 @@ export class MessageHandler {
           const player = this.gameEngine.getPlayerBySocket(ws);
           if (
             player?.id === command.id &&
-            this.gameEngine.equipSatellite(command.id, command.pickupId)
+            this.gameEngine.satelliteField.equip(command.id, command.pickupId)
           ) {
             this.broadcaster.broadcastGameState();
           }

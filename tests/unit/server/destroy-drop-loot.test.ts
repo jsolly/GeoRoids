@@ -10,10 +10,15 @@ import { LOOT_BLAST } from '../../../shared/lootBlast';
 import { GROWTH } from '../../../shared/shipGrowth';
 import { RecordingSocket } from '../../support/recordingSocket';
 
-function addSmallAsteroid(engine: GameEngine, id: string, size = 12): void {
+function addSmallAsteroid(
+  engine: GameEngine,
+  id: string,
+  size = 12,
+  position = { x: 20, y: 30 }
+): void {
   engine.asteroidLifecycle.insert({
     id,
-    position: { x: 20, y: 30 },
+    position: { ...position },
     velocity: { x: 2, y: -1 },
     size,
     jaggedness: 0.5,
@@ -213,7 +218,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     assert.ok(shard, 'shard loot');
 
     const healthBefore = bystander.health;
-    const blast = engine.handleLootExplode(shooter.id, shard.id);
+    const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
     expect(blast.success).toBe(true);
     expect(engine.getLoot().filter((drop) => drop.kind !== 'points')).toHaveLength(0);
@@ -268,13 +273,43 @@ describe('destroying asteroids drops shared shards into game state', () => {
     engine.asteroidMining.hit('seed-roid', shooter.id, 'laser');
     const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
-    const blast = engine.handleLootExplode(shooter.id, shard.id);
+    const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
     expect(blast.success).toBe(true);
     expect(blast.pushedAsteroidIds).toContain('small-1');
     expect(blast.pushedAsteroidIds).not.toContain('big-1');
     expect(engine.getAsteroid('small-1')?.velocity.x).toBeGreaterThan(0);
     expect(engine.getAsteroid('big-1')?.velocity.x).toBe(0);
+  });
+
+  test('a burning asteroid holds its course through a shard blast that pushes an unpowered neighbour', () => {
+    const shooter = engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
+    shooter.spawnProtectionTimer = 0;
+    for (const rock of engine.getAllAsteroids()) {
+      engine.asteroidLifecycle.remove(rock.id);
+    }
+    addSmallAsteroid(engine, 'seed-roid');
+    expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
+    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    assert.ok(shard, 'shard loot');
+    // Both rocks sit 40 units from the shard, well inside the 92-unit reach of a size-12 rock.
+    addSmallAsteroid(engine, 'burning', 12, { x: shard.position.x + 40, y: shard.position.y });
+    addSmallAsteroid(engine, 'drifting', 12, { x: shard.position.x - 40, y: shard.position.y });
+    engine.asteroidLifecycle.update('burning', {
+      boost: { phase: 'burning', ownerId: shooter.id, angle: 0 },
+    });
+    const burning = engine.getAsteroid('burning');
+    const drifting = engine.getAsteroid('drifting');
+    assert.ok(burning?.boost?.phase === 'burning' && drifting);
+    const burningBefore = { ...burning.velocity };
+    const driftingBefore = { ...drifting.velocity };
+
+    const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
+
+    expect(blast.success).toBe(true);
+    expect(engine.getAsteroid('burning')?.velocity).toEqual(burningBefore);
+    expect(engine.getAsteroid('drifting')?.velocity.x).toBeLessThan(driftingBefore.x);
+    expect(blast.pushedAsteroidIds).toEqual(['drifting']);
   });
 
   test('blast reaches its exact edge without reading rocks beyond it', () => {
@@ -323,7 +358,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
     distantReads = 0;
-    const blast = engine.handleLootExplode(shooter.id, shard.id);
+    const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
     expect(blast.success).toBe(true);
     expect(blast.pushedAsteroidIds).toContain('edge');
@@ -331,6 +366,49 @@ describe('destroying asteroids drops shared shards into game state', () => {
     expect(engine.getAsteroid('edge')?.velocity.x).toBeGreaterThan(0);
     expect(engine.getAsteroid('past-edge')?.velocity.x).toBe(0);
     expect(distantReads).toBe(0);
+  });
+
+  test('a shot still in flight when its pilot dies stops at a shard without detonating it', () => {
+    const shooter = engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
+    shooter.spawnProtectionTimer = 0;
+    for (const rock of engine.getAllAsteroids()) {
+      engine.asteroidLifecycle.remove(rock.id);
+    }
+    engine.parkSatellitePickups();
+    engine.clearSpiderField();
+    addSmallAsteroid(engine, 'seed-roid', 12, { x: 200, y: 0 });
+    expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
+    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    assert.ok(shard, 'shard loot');
+    // Off the shot's line, inside the blast it would take.
+    addSmallAsteroid(engine, 'neighbour', 12, { x: 200, y: 40 });
+    const neighbour = engine.getAsteroid('neighbour');
+    assert.ok(neighbour);
+    const neighbourBefore = { ...neighbour.velocity };
+    engine.laserCombat.observeFixtureShots('test', [shooter.id]);
+    const shot = engine.laserCombat.spawn(shooter.id, { x: 0, y: 0 }, { x: 20, y: 0 });
+    assert.ok(shot);
+    const pose = { ...shooter.position };
+
+    expect(engine.shipDamage.apply(shooter.id, 'asteroid', 1e3).isDestroyed).toBe(true);
+    expect(shooter.respawnTimer).toBeDefined();
+    expect(shooter.position).toEqual(pose);
+    for (let frame = 0; frame < 20 && engine.laserCombat.shots().length > 0; frame++) {
+      engine.laserCombat.advance();
+    }
+
+    expect(engine.laserCombat.shots()).toEqual([]);
+    expect(engine.laserCombat.getFixtureCombatEvidence().events).toContainEqual(
+      expect.objectContaining({
+        kind: 'terminal',
+        projectileId: shot.id,
+        reason: 'loot',
+        targetId: shard.id,
+      })
+    );
+    expect(engine.getLoot().some((drop) => drop.id === shard.id)).toBe(true);
+    expect(engine.laserCombat.drainLootBlasts()).toEqual([]);
+    expect(engine.getAsteroid('neighbour')?.velocity).toEqual(neighbourBefore);
   });
 
   test('reset clears shards with the rest of the world', () => {
@@ -348,7 +426,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
   test.each(['broadcast', 'last pilot leaves', 'world reset'] as const)(
     '%s handles laser-created blast feedback without replaying a detonation',
     (ending) => {
-      const blastEffect = vi.spyOn(engine, 'handleLootExplode');
+      const blastEffect = vi.spyOn(engine.laserCombat, 'explodeLoot');
       try {
         const socket = new RecordingSocket();
         const shooter = engine.addPlayer('blast-pilot', 'Pilot', socket, { x: 0, y: 0 });

@@ -732,7 +732,9 @@ test('installed identity ignores the caches validation itself writes', () => {
     // inspection, not authored test-driver modules. Preserve their exact bytes.
     // Stages then write their own scratch, exactly as a real run does: pinned
     // tool archives and their extraction directory, jiti's loader cache for the
-    // Vitest configuration, and the build and test caches.
+    // Vitest configuration, the build and test caches, and the API token the
+    // pinned Vitest falls back to writing in node_modules/.vitest whenever its
+    // user data directory is not writable, as in a sandbox confined to the checkout.
     const scratch = {
       '.cache/check-actions': { 'actionlint-abc.tar.gz': 'archive', 'shellcheck-def.tar.gz': 'ar' },
       '.cache/check-actions/run.abc123': { extracted: 'tool' },
@@ -740,6 +742,7 @@ test('installed identity ignores the caches validation itself writes', () => {
       '.vite/deps': { '_metadata.json': '{}\n' },
       '.vite-temp': {},
       '.vitest-cache': { 'results.json': '{}\n' },
+      '.vitest': { '.vitest-secret-token': 'fixture token\n' },
     };
     for (const [directory, files] of Object.entries(scratch)) {
       mkdirSync(join(f.root, 'node_modules', directory), { recursive: true });
@@ -759,6 +762,11 @@ test('installed identity ignores the caches validation itself writes', () => {
       recursive: true,
       force: true,
     });
+    // Each Vitest start that finds no token writes a fresh one.
+    writeFileSync(
+      join(f.root, 'node_modules/.vitest/.vitest-secret-token'),
+      'fresh fixture token\n'
+    );
     assert.equal(identity(f.root, env).installation, cold, 'Cache churn is not an install change');
 
     // The exclusion must stay narrow: a real installed package still counts.
@@ -770,6 +778,17 @@ test('installed identity ignores the caches validation itself writes', () => {
       'A package whose name merely begins with .cache must still be inventoried'
     );
     rmSync(join(f.root, 'node_modules/.cache-like-package'), { recursive: true, force: true });
+    mkdirSync(join(f.root, 'node_modules/.vitest-like-package'));
+    writeFileSync(
+      join(f.root, 'node_modules/.vitest-like-package/index.js'),
+      'module.exports=3;\n'
+    );
+    assert.notEqual(
+      identity(f.root, env).installation,
+      cold,
+      'A package whose name merely begins with .vitest must still be inventoried'
+    );
+    rmSync(join(f.root, 'node_modules/.vitest-like-package'), { recursive: true, force: true });
 
     writeFileSync(join(f.root, 'node_modules', 'installed.js'), 'module.exports = 2;\n');
     assert.notEqual(
@@ -985,6 +1004,43 @@ test('staging a deletion preserves working content identity but changes candidat
     f.git('add', '-u');
     assert.deepEqual(sourceRows(f.root), before);
     assert.equal(candidateMatches(f.root, before), true);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test('an interrupted type check leaves no cache the source identity counts', () => {
+  const f = fixture();
+  try {
+    // The repository's own ignore rules, as the gate reads them in a real checkout.
+    writeFileSync(
+      join(f.root, '.gitignore'),
+      readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')
+    );
+    f.git('add', '.gitignore');
+    const before = f.capture().sourceDigest;
+
+    // mypy writes its databases first and its own `*` ignore file only when the
+    // run finishes, so an interrupted first pass leaves the databases unignored.
+    const cache = join(f.root, '.mypy_cache', '3.11');
+    mkdirSync(cache, { recursive: true });
+    for (const name of ['cache.db', 'cache.db-shm', 'cache.db-wal']) {
+      writeFileSync(join(cache, name), 'type-check cache\n');
+    }
+    assert.equal(f.capture().sourceDigest, before, 'An interrupted cache is not source');
+
+    // The next complete run adds mypy's ignore file and rewrites the databases.
+    writeFileSync(
+      join(f.root, '.mypy_cache', '.gitignore'),
+      '# Automatically created by mypy\n*\n'
+    );
+    writeFileSync(join(cache, 'cache.db'), 'rewritten type-check cache\n');
+    assert.equal(f.capture().sourceDigest, before, 'A finished cache is not source either');
+
+    // The rule stays narrow: a real Python source change still moves the identity.
+    mkdirSync(join(f.root, 'scripts'));
+    writeFileSync(join(f.root, 'scripts', 'encode.py'), 'print("frame")\n');
+    assert.notEqual(f.capture().sourceDigest, before, 'Untracked Python source still counts');
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

@@ -23,6 +23,30 @@ the shooter. After a bounce off a wall, reflective face, or court panel, the sam
 becomes a ricochet that damages any hull it then hits and is consumed. A broken reflector leaves ordinary salvage. Shots, damage, and collection belong to the shared
 world, so reconnecting does not replay rewards.
 
+## Surge rocks
+
+`shared/surgeRock.ts` owns every surge rule. `sectorDeposits` marks one
+undecorated slot in one sector of `SURGE.sectorPeriod` with the additive
+`surge: true` key, using a pure sector hash and no random draws,
+so other slots keep their seeded properties; the marker saves with the sector's
+rows and a regrown slot is a surge rock again, while split fragments never
+inherit it ([release skew](protocol/snapshot-v3.md#coordinated-code-release)).
+Breaking one (laser, ram, towed impact) reaches `AsteroidLifecycle.afterDestruction`, which ignites a ring in
+`server/core/SurgeRings.ts`; furnace intake is consumption and releases none.
+Each frame the front grows `SURGE.ringSpeed` up to `SURGE.maxRadius` and pushes
+every human pilot whose hull it crosses outward once, capped at
+`SURGE.maxShipSpeed`, through `PlayerMotionService.applyExternalImpulse` — the
+same new-epoch knockback a ram uses, so the client adopts it without
+prediction. Only `getHumanPlayers` is read, so bots are never considered, and
+the motion service refuses dead, exploding or respawning ships. Pilots in an
+overlay hold (map or schematic open, and every furnace ride, which holds the
+overlay until it ends), on a contour-bridge glide (`contourTransit`), or
+within `SURGE.rimGuard` of the world edge are skipped. The work is rings ×
+pilots; it never walks the belt or touches the disk. Rings are memory only:
+pausing, a world reset and a restart drop them. Pilots inside the interest
+square receive one `surgeRing` event (`SurgeRingEvent`) and draw the band with
+`src/rendering/surgeRingRenderer.ts`.
+
 ## Ricochet Court
 
 One permanent court northeast of Town Square uses the fixed segments in

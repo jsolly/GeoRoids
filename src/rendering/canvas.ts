@@ -63,6 +63,7 @@ import { drawShipLighting } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawStarfield, visibleStarTiles } from './starfield';
+import { drawSurgeRings } from './surgeRingRenderer';
 
 /** Mineral Scan widens the view to the whole scanned disc plus this margin. */
 const SCAN_VIEW_MARGIN = 1.15;
@@ -173,6 +174,7 @@ function drawWorldLayers(
   drawFurnaceFoundations(currShip.position);
   drawFurnacesRelative(currShip.position);
   drawAsteroidShatterBursts(currShip);
+  drawSurgeRings(currShip.position);
 
   drawLootRelative(currShip, loot);
   drawSatellitePickups(satellitePickups, currShip.position);

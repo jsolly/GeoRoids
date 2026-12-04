@@ -46,5 +46,6 @@ export class AsteroidLifecycle {
       this.inputs.rocks.spatialIndex(),
       this.inputs.currentFrame()
     );
+    this.inputs.surges.ignite(rock);
   }
 }

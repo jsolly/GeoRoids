@@ -10,6 +10,7 @@ import {
 } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
 import { sampleGradient, sampleHeight } from '../../../shared/heightfield';
+import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { validateSnapshotDto } from '../../../shared/snapshotDto';
 import { SnapshotEncoder } from '../../../shared/snapshotProtocol';
 import { TERRAIN } from '../../../shared/terrainConfig';
@@ -1129,35 +1130,63 @@ test('opening the map as a bridge glide lands drops the rail and the thrust flam
   expect(row?.thrusting).toBe(false);
 });
 
+/** A rail-side pose just beyond ordinary capture that only a navigation crystal reaches. */
+function beyondOrdinaryCapture(origin: Position, state: ContourLockState): Position {
+  const gradient = sampleGradient(getTerrainField(), origin.x, origin.y, 0.25);
+  const magnitude = Math.hypot(gradient.x, gradient.y);
+  let position = origin;
+  let low = 0;
+  let high = 54;
+  for (let step = 0; step < 30; step++) {
+    const distance = (low + high) / 2;
+    position = {
+      x: origin.x + (gradient.x / magnitude) * distance,
+      y: origin.y + (gradient.y / magnitude) * distance,
+    };
+    if (contourLockDistance(position, state) > 54) {
+      high = distance;
+    } else {
+      low = distance;
+    }
+  }
+  expect(contourLockDistance(position, state)).toBeGreaterThan(CONTOUR_LOCK.captureRadius);
+  expect(contourLockDistance(position, state)).toBeLessThan(60);
+  return position;
+}
+
 test.each([0, 1200])(
   'navigation salvage widens authoritative acquisition only while its %s-frame timer is active',
   (frames) => {
     const { actor, state, pose, now } = railPilot();
-    const field = getTerrainField();
-    const gradient = sampleGradient(field, actor.position.x, actor.position.y, 0.25);
-    const magnitude = Math.hypot(gradient.x, gradient.y);
-    const origin = { ...actor.position };
-    let low = 0;
-    let high = 54;
-    for (let step = 0; step < 30; step++) {
-      const distance = (low + high) / 2;
-      actor.position = {
-        x: origin.x + (gradient.x / magnitude) * distance,
-        y: origin.y + (gradient.y / magnitude) * distance,
-      };
-      if (contourLockDistance(actor.position, state) > 54) {
-        high = distance;
-      } else {
-        low = distance;
-      }
-    }
-    expect(contourLockDistance(actor.position, state)).toBeGreaterThan(CONTOUR_LOCK.captureRadius);
-    expect(contourLockDistance(actor.position, state)).toBeLessThan(60);
+    actor.position = beyondOrdinaryCapture({ ...actor.position }, state);
     world.engine.playerMotion.placeActorForTesting(actor.id, actor.position, now);
     actor.navigationAssistFrames = frames;
     expect(pose(0, state).ok).toBe(frames > 0);
   }
 );
+
+test("contour boosts end with the pilot's death", () => {
+  const { pilot, actor, state, pose, now } = railPilot();
+  const widenedOnly = beyondOrdinaryCapture({ ...actor.position }, state);
+  actor.spawnProtectionTimer = 0;
+  actor.navigationAssistFrames = NAVIGATION_SALVAGE.frames;
+  actor.contourDraftFrames = CONTOUR_BRIDGE.draftFrames;
+  world.hitBoundary(pilot);
+  expect(world.entity(pilot).health).toBe(0);
+  // Respawn is far shorter than either boost, so only the death itself can end them.
+  expect(SHIP.RESPAWN_DELAY_FRAMES).toBeLessThan(CONTOUR_BRIDGE.draftFrames);
+  world.tickThroughRespawn();
+  const respawned = world.entity(pilot);
+  expect(respawned.health).toBe(respawned.maxHealth);
+  world.broadcastGameState();
+  expect(world.snapshot(pilot).entities.find((row) => row.id === pilot.id)).toMatchObject({
+    navigationAssistFrames: 0,
+    contourDraftFrames: 0,
+  });
+  // The new life acquires a rail at ordinary reach only.
+  world.engine.playerMotion.placeActorForTesting(pilot.id, widenedOnly, now);
+  expect(pose(0, state).ok).toBe(false);
+});
 
 test('crew bridges cap population, refuse their owner, refresh for different followers and expire at a fixed maximum', () => {
   const { actor, state } = railPilot();

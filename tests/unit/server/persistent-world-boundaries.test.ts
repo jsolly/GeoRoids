@@ -23,6 +23,7 @@ const DUPLICATE_ASTEROID_IDENTITY_PATTERN = /duplicate asteroid identity/u;
 const INVALID_SAVED_ASTEROID_PATTERN = /Saved sector 0,0 asteroid 0 is invalid/u;
 const DUPLICATE_SECTOR_ASTEROID_PATTERN = /appears in sectors/u;
 const INVALID_SAVED_PILOT_PATTERN = /Saved pilot is invalid/u;
+const INVALID_SAVED_WORLD_PATTERN = /Saved world is invalid/u;
 
 function asteroid(id: string, position: { x: number; y: number }): AsteroidData {
   return {
@@ -426,6 +427,35 @@ test('a restart refuses a saved pilot without a finite saved score', () => {
     } finally {
       store.close();
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('a restart refuses a saved world whose shared exploration atlas is missing or malformed', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'georoids-world-atlas-validation-'));
+  const path = join(directory, 'world.sqlite');
+  const metadata = { seed: 83, startedAt: 10_000, generation: WORLD.generation };
+  const charted = { id: '30,30', bits: `03${'00'.repeat(31)}` };
+  const loadWorldRow = (world: object) => {
+    const db = new DatabaseSync(path);
+    db.prepare('INSERT OR REPLACE INTO world(id,json) VALUES(1,?)').run(JSON.stringify(world));
+    db.close();
+    const store = new WorldStore(path);
+    try {
+      return store.loadWorld();
+    } finally {
+      store.close();
+    }
+  };
+  try {
+    new WorldStore(path).close();
+
+    expect(loadWorldRow({ ...metadata, exploration: [charted] })?.exploration).toEqual([charted]);
+    expect(() => loadWorldRow(metadata)).toThrow(INVALID_SAVED_WORLD_PATTERN);
+    expect(() =>
+      loadWorldRow({ ...metadata, exploration: [{ id: charted.id, bits: '03' }] })
+    ).toThrow(INVALID_SAVED_WORLD_PATTERN);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

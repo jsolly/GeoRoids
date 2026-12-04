@@ -122,6 +122,19 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     expect(rock.boost).toBeNull();
   });
 
+  test('a Hauler destroyed with its coupling armed frees the rock at once', () => {
+    activate(alice);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: alice.id });
+    world.entity(alice).spawnProtectionTimer = 0;
+    expect(world.engine.shipDamage.apply(alice.id, 'ricochet', 1000).isDestroyed).toBe(true);
+    // Released by the death itself, before any frame could prune the dead owner.
+    expect(rock.boost).toBeNull();
+    expect(world.entity(alice).harpoonTargetId).toBeNull();
+    activate(bob);
+    expect(world.entity(bob).harpoonTargetId).toBe(rock.id);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: bob.id });
+  });
+
   test('a lethal hit after ignition leaves the independent burn running', () => {
     activate(alice);
     activate(alice);

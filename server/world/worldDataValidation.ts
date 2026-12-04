@@ -1,6 +1,9 @@
+import { readBeltState } from '../../shared/asteroidBelt';
 import { ECONOMY, emptySettlement, validSettlement } from '../../shared/economy';
 import { epochField } from '../../shared/epochField';
 import { validEquipment } from '../../shared/equipment';
+import { validExploration } from '../../shared/exploration';
+import { validCivicModules } from '../../shared/furnaces';
 import { finiteMotionVector } from '../../shared/playerMotion';
 import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { releaseField } from '../../shared/releaseId';
@@ -8,9 +11,15 @@ import { isShipKitId } from '../../shared/shipKits';
 import { validateAsteroidDto } from '../../shared/snapshotDto';
 import { purchasedHullColor } from '../../shared/townStore';
 import { parseSectorId, sectorAt, WORLD } from '../../shared/world';
-import type { AsteroidData, Position, SavedPointLoot, SettlementState } from '../../shared-types';
+import type {
+  AsteroidData,
+  CivicModule,
+  Position,
+  SavedPointLoot,
+  SettlementState,
+} from '../../shared-types';
 
-import type { PersistentPilot, SavedEconomy } from './WorldStore';
+import type { PersistentPilot, SavedEconomy, SavedWorld } from './WorldStore';
 
 const PILOT_TOKEN_HASH_PATTERN = /^[a-f0-9]{64}$/u;
 
@@ -287,4 +296,55 @@ export function readSavedEconomy(saved: unknown): SavedEconomy {
     throw new Error('Invalid saved economy');
   }
   return { settlement: readSettlement(saved), pointLoot: readPointLoot(saved) };
+}
+
+/**
+ * Parse the world row, refusing one without a valid shared exploration atlas.
+ * Fields it does not know are left out of the result.
+ */
+export function readSavedWorld(value: unknown): SavedWorld {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    !('seed' in value) ||
+    !('startedAt' in value) ||
+    typeof value.seed !== 'number' ||
+    !Number.isFinite(value.seed) ||
+    typeof value.startedAt !== 'number' ||
+    !Number.isFinite(value.startedAt)
+  ) {
+    throw new Error('Saved world is invalid; refusing to replace player progress');
+  }
+  const asteroidBelt = readBeltState('asteroidBelt' in value ? value.asteroidBelt : undefined);
+  const civicModules = readCivicModules(value);
+  if (!('exploration' in value) || !validExploration(value.exploration)) {
+    throw new Error('Saved world is invalid; refusing to replace player progress');
+  }
+  return {
+    seed: value.seed,
+    ...(asteroidBelt ? { asteroidBelt } : {}),
+    civicModules,
+    startedAt: value.startedAt,
+    generation:
+      'generation' in value &&
+      typeof value.generation === 'number' &&
+      Number.isSafeInteger(value.generation)
+        ? value.generation
+        : 0,
+    ...releaseField(
+      'writtenReleaseId',
+      'writtenReleaseId' in value ? value.writtenReleaseId : undefined
+    ),
+    exploration: value.exploration,
+  };
+}
+
+function readCivicModules(value: object): CivicModule[] {
+  if ('civicModules' in value) {
+    if (!validCivicModules(value.civicModules)) {
+      throw new Error('Saved furnaces are invalid; refusing to replace player progress');
+    }
+    return value.civicModules;
+  }
+  return [];
 }

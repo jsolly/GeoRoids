@@ -172,6 +172,15 @@ export class GameStateBroadcaster {
         data.charged === true ? undefined : data.ownerId
       );
     }
+    for (const ring of this.gameEngine.surgeRings.drainIgnitions()) {
+      // Only pilots who could be inside the ring hear it; the interest square
+      // is far wider than the ring's full radius.
+      this.broadcastToAll(
+        { type: 'surgeRing', data: ring, timestamp: Date.now() },
+        undefined,
+        (pilot) => isWithinWorldInterest(ring.origin, pilot.position)
+      );
+    }
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
       this.broadcastToAll({ type: 'tapEjected', data, timestamp: Date.now() });
     }

@@ -1085,6 +1085,50 @@ test('opening the map mid bridge glide parks the hull where it is', () => {
   expect(actor.position).toEqual(parked);
 });
 
+test('opening the map as a bridge glide lands drops the rail and the thrust flame', () => {
+  const { charged } = crewBridge();
+  const follower = world.join('Landing follower', { x: 0, y: 0 });
+  const actor = world.entity(follower);
+  world.engine.playerMotion.placeActorForTesting(
+    actor.id,
+    charged.from,
+    world.engine.getServerTime()
+  );
+  actor.contourLock = charged.source;
+  actor.velocity = { x: 2, y: 0 };
+  world.engine.advanceOneFrame();
+  expect(actor.contourTransit).toBeDefined();
+  const glideEpoch = actor.playerMotion?.epoch ?? -1;
+  for (let frame = 0; frame < CONTOUR_BRIDGE.transitFrames && actor.contourTransit; frame++) {
+    world.engine.advanceOneFrame();
+  }
+  // The glide landed: the server put the hull on the target rail with thrust, in a new epoch.
+  expect(actor.contourTransit).toBeUndefined();
+  expect(actor.contourLock).not.toBeNull();
+  expect(actor.thrusting).toBe(true);
+  expect(actor.playerMotion?.epoch).toBeGreaterThan(glideEpoch);
+
+  // The pilot opens the map before the client has seen the landing epoch.
+  world.send(follower, {
+    type: 'update',
+    id: follower.id,
+    data: {
+      position: { ...actor.position },
+      velocity: { x: 0, y: 0 },
+      angle: actor.angle,
+      thrusting: true,
+      contourLock: charged.source,
+      overlayHold: true,
+      motionEpoch: glideEpoch,
+      motionSequence: 1,
+    },
+  });
+  const row = world.engine.getSnapshotState().entities.find(({ id }) => id === actor.id);
+  expect(actor.overlayHold).toBe(true);
+  expect(row?.contourLock ?? null).toBeNull();
+  expect(row?.thrusting).toBe(false);
+});
+
 test.each([0, 1200])(
   'navigation salvage widens authoritative acquisition only while its %s-frame timer is active',
   (frames) => {

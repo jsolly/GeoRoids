@@ -560,7 +560,7 @@
     "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts": "sha256:8615b75a73e013dded70a8fb02570e3b59603144ed33cd9beccd2aae9a310cb4",
     "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": "sha256:4df242d4dbd39b3214425d47074538771cc638af1adac6b70ccbeb851a50158e",
     "tests/unit/server/colossal-asteroids-need-a-crew.test.ts": "sha256:8efdd6ede29aa55d0ff66f4f65da576f50c45983213d7b44da66f2cd41db1c2b",
-    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": "sha256:001018132b203333b419a85135db4578143656d55b99db049fd6f7e3c105e6e9",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": "sha256:d86f1a6cece20d211cef955aa672dd7d12466728f6a42d88b5cae120d52b05a6",
     "tests/unit/server/contour-riding-rocks-drop-navigation-crystals.test.ts": "sha256:f2d848dde1402bbdf3c58c575b6c7832b45ff0db8387a751f51e261e6786924a",
     "tests/unit/server/cooperative-frontier-and-hazards.test.ts": "sha256:ff3289bfcea406ee2e386ffead3f7e0cd286c8a71b399d0b583ab35d44926252",
     "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts": "sha256:d77e2d47745db1b423eb5597999d8b507dd254bf5c64ef942fe4c6bd33f9ccb9",
@@ -10752,6 +10752,13 @@
         "terrain"
       ],
       "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Reviewed the controls article after adding a contour-lock scenario: opening the map just as a bridge glide lands drops the rail and the thrust flame, because the landing starts a new motion epoch and the held update's stale pose is refused, so only PilotSessionLifecycle.setOverlayHold clears them. Test-only change; no player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+      "sources": ["tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"],
+      "topics": ["controls"],
+      "media": [],
       "owners": {}
     }
   ]

@@ -23,7 +23,7 @@ runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout, and a
 digest-pinned BuildKit runs that plan through the release's digest-pinned
 frontend, from `mise install` through `npm run build`, as Railway's production
-build does once the reviewed `railway config apply` has applied that pin
+build does once that pin is set in the service's Build settings
 ([Railway IaC](../.railway/README.md)). It uses no Railway credential and exports
 no image. It does not reproduce Railway's BuildKit daemon, service variables or
 build secrets, and the plan's builder and runtime images come by tag, as on

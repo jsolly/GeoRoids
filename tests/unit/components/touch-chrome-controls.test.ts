@@ -1,3 +1,4 @@
+import axe from 'axe-core';
 import { flushSync, mount, unmount } from 'svelte';
 import { fromStore, writable } from 'svelte/store';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { GameStateManager } from '../../../src/core/services/GameStateManager';
 import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
+import { beginNavigation } from '../../../src/entities/ship/navigation';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
 
 import {
@@ -169,7 +171,14 @@ test.each([true, false])(
     expect(ability().hidden).toBe(false);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
-    expect(ability().getAttribute('aria-label')).toBeTruthy();
+    expect(ability().textContent).toContain('SCAN');
+    axe.setup(target);
+    try {
+      expect(axe.commons.text.accessibleText(ability())).toMatch(/^SCAN/u);
+    } finally {
+      axe.teardown();
+    }
+    expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
     expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
@@ -188,12 +197,31 @@ test.each([true, false])(
   }
 );
 
+test('a travelling, shielded desktop pilot finds each dock control named by its visible label', async () => {
+  const { player, refresh } = start(false);
+  player.ship.equipment = ['survey_probe'];
+  vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
+  beginNavigation(player.ship, { x: 2_500, y: 0 });
+  expect(player.ship.activateShield()).toBe(true);
+  refresh();
+  expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
+  expect(target.querySelector<HTMLButtonElement>('.touch-stop')?.hidden).toBe(false);
+  expect(target.querySelector('.touch-shield')?.textContent).toContain('SHIELDED');
+  expect(contour().disabled).toBe(true);
+  const { violations, incomplete } = await axe.run(target, {
+    runOnly: { type: 'rule', values: ['label-content-name-mismatch'] },
+  });
+  expect(
+    [...violations, ...incomplete].flatMap((result) => result.nodes.map((node) => node.html))
+  ).toEqual([]);
+});
+
 test('Contour Lock explains unavailable, ready and releasable states through the mounted Button', () => {
   const { player, refresh } = start();
   const eligible = vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
   refresh();
   expect(contour().disabled).toBe(true);
-  expect(contour().getAttribute('aria-label')).toContain('approach a contour');
+  expect(contour().title).toContain('approach a contour');
   eligible.mockReturnValue(true);
   refresh();
   expect(contour().disabled).toBe(false);
@@ -281,7 +309,7 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, and desktop help dismissal persists', () => {
+test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, an activated shield names its countdown, and desktop help dismissal persists', () => {
   const onselecttool = vi.fn();
   localStorage.removeItem('desktopFlightHelpDismissed');
   const { player, refresh } = start(false, onselecttool);
@@ -302,12 +330,15 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
 
   const shieldSpy = vi.spyOn(player.ship, 'activateShield');
   const shieldButton = target.querySelector<HTMLButtonElement>('.touch-shield');
+  if (!shieldButton) {
+    throw new Error('Missing shield button');
+  }
   const rightShield = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
   Object.defineProperties(rightShield, {
     pointerId: { value: 2 },
     pointerType: { value: 'mouse' },
   });
-  shieldButton?.dispatchEvent(rightShield);
+  shieldButton.dispatchEvent(rightShield);
   expect(shieldSpy).not.toHaveBeenCalled();
 
   // Primary click on tool slot prevents focus theft and invokes onselecttool once.
@@ -322,8 +353,15 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   // Primary click on shield activates it.
   const leftShield = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
   Object.defineProperties(leftShield, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
-  shieldButton?.dispatchEvent(leftShield);
+  shieldButton.dispatchEvent(leftShield);
   expect(shieldSpy).toHaveBeenCalledOnce();
+  refresh();
+  axe.setup(target);
+  try {
+    expect(axe.commons.text.accessibleText(shieldButton)).toMatch(/SHIELDED\s+2/u);
+  } finally {
+    axe.teardown();
+  }
 
   // Dismissing the one-time desktop help card hides it and saves preference.
   const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');

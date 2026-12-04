@@ -8,14 +8,17 @@ import type { SatellitePickupManager } from './SatellitePickupManager';
 const MAX_PENDING_COLLECTIONS = 32;
 
 type SatelliteFieldInputs = Readonly<{
-  actors: Pick<EntityManager, 'getAllEntities'>;
-  pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect'>;
+  actors: Pick<EntityManager, 'getAllEntities' | 'getEntity'>;
+  pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equip'>;
   addCargo: (actor: GameEntity, points: number) => void;
   paused: () => boolean;
   now: () => number;
 }>;
 
-/** Advances human-owned hardware and resolves automatic collection and feedback. */
+/**
+ * Owns the satellite equip command, advances human-owned hardware and resolves
+ * automatic collection and feedback.
+ */
 export class SatellitePickupField {
   private pendingCollections: SatellitePickupCollected[] = [];
 
@@ -103,6 +106,27 @@ export class SatellitePickupField {
       this.pendingCollections.shift();
     }
     this.pendingCollections.push(event);
+  }
+
+  public equip(entityId: string, pickupId: string): boolean {
+    const owner = this.inputs.actors.getEntity(entityId);
+    if (
+      !owner ||
+      owner.furnaceTransit ||
+      owner.respawnTimer !== undefined ||
+      this.inputs.paused()
+    ) {
+      return false;
+    }
+    return (
+      this.inputs.pickups.equip(pickupId, {
+        id: owner.id,
+        position: owner.position,
+        radius: hullRadiusForKit(owner.kitId),
+        health: owner.health,
+        exploding: owner.exploding,
+      }) !== null
+    );
   }
 
   public drainCollections(): SatellitePickupCollected[] {

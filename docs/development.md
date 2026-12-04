@@ -175,7 +175,7 @@ infrastructure/database operations. Review Railway's complete
 redacted live configuration and plan before any production configuration apply;
 preserve unrelated staged dashboard changes. Follow the repository's
 [deployment operations](agent-operations.md#deploy) and
-[Railway plan procedure](../.railway/README.md). Production configuration, data
+[Railway production configuration](../.railway/README.md). Production configuration, data
 changes and protection changes remain a concrete handoff to the human owner with
 the exact reviewed repository commands. A successful code deploy does not prove
 infrastructure adoption.

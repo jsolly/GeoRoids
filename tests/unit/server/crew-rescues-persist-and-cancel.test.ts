@@ -86,11 +86,11 @@ test('a different live pilot revives at 100 units after three seconds to 35% hul
   downed.equipment = ['resource_tap'];
   expect(engine.abilities.setHaulerUtility(downed.id, 'resource_tap')).toBe(false);
   expect(downed.haulerUtility).not.toBe('resource_tap');
-  expect(engine.crewAction(downed.id, { kind: 'revive', targetId: downed.id })).toBe(false);
+  expect(engine.crewRescue.act(downed.id, { kind: 'revive', targetId: downed.id })).toBe(false);
   rescuer.position.x = 2300.01;
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(false);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(false);
   rescuer.position.x = 2300;
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
   tick(2999);
   expect(downed.health).toBe(0);
   tick(3000);
@@ -104,10 +104,10 @@ test.each(['release', 'movement', 'overlay', 'damage', 'disconnect'] as const)(
   '%s cancels an active rescue',
   (cause) => {
     const { engine, downed, rescuer, rescuerSocket, tick } = scenario();
-    engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id });
+    engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id });
     switch (cause) {
       case 'release':
-        engine.crewAction(rescuer.id, { kind: 'release' });
+        engine.crewRescue.act(rescuer.id, { kind: 'release' });
         break;
       case 'movement':
         engine.crewRescue.cancelOnMovement(rescuer.id, { x: 2301, y: 2200 });
@@ -139,7 +139,7 @@ test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
     const { engine, downed, rescuer, tick } = scenario();
     rescuer.cargo = 30;
     const health = rescuer.health;
-    expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+    expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
     const rescue = rescuer.rescue;
     expect(rescue).toBeDefined();
     expect(engine.shipDamage.apply(rescuer.id, 'asteroid', damage)).toEqual({
@@ -167,8 +167,8 @@ test('downed deadlines persist and giving up cannot finalize the same death twic
     deadline: 130_000,
     cause: 'asteroid',
   });
-  expect(engine.crewAction(downed.id, { kind: 'give-up' })).toBe(true);
-  expect(engine.crewAction(downed.id, { kind: 'give-up' })).toBe(false);
+  expect(engine.crewRescue.act(downed.id, { kind: 'give-up' })).toBe(true);
+  expect(engine.crewRescue.act(downed.id, { kind: 'give-up' })).toBe(false);
   expect(downed.cargo).toBe(0);
   const timer = downed.respawnTimer;
   tick(30_000);
@@ -180,11 +180,13 @@ test('downed deadlines persist and giving up cannot finalize the same death twic
 test('signals are bounded to one per pilot, nearby coordinates and a two-second placement interval', () => {
   const { engine, rescuer, tick } = scenario();
   const signal = { kind: 'signal', signal: 'help', position: { x: 2500, y: 2200 } } as const;
-  expect(engine.crewAction(rescuer.id, signal)).toBe(true);
-  expect(engine.crewAction(rescuer.id, signal)).toBe(false);
+  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(false);
   tick(2000);
-  expect(engine.crewAction(rescuer.id, { ...signal, position: { x: 50_000, y: 0 } })).toBe(false);
-  expect(engine.crewAction(rescuer.id, signal)).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { ...signal, position: { x: 50_000, y: 0 } })).toBe(
+    false
+  );
+  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
   tick(32_000);
   expect(rescuer.crewSignal).toBeNull();
 });
@@ -274,8 +276,8 @@ test('simultaneous rescuers complete one revival and retire both holds', () => {
     'scout'
   );
   other.position = { x: 2250, y: 2200 };
-  engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id });
-  engine.crewAction(other.id, { kind: 'revive', targetId: downed.id });
+  engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id });
+  engine.crewRescue.act(other.id, { kind: 'revive', targetId: downed.id });
   const epoch = downed.playerMotion?.epoch;
   tick(3000);
   expect(downed.health).toBe(downed.maxHealth * 0.35);
@@ -288,7 +290,7 @@ test('bleed-out wins when a revive would complete exactly at the downed deadline
   const { engine, downed, rescuer, tick } = scenario();
   downed.cargo = 100;
   tick(27_000);
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
   tick(30_000);
   expect(downed.downedUntil).toBeNull();
   expect(downed.health).toBe(0);
@@ -369,10 +371,10 @@ test('a saved downed pilot expiring offline finalizes on resume and stays finali
 
 test('the full always frame completes a stationary rescue without a combat-only step', () => {
   const { engine, downed, rescuer, setElapsed, store } = scenario();
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
   const completion = rescuer.rescue?.completesAt;
   setElapsed(1000);
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
   expect(rescuer.rescue?.completesAt).toBe(completion);
   setElapsed(3000);
   engine.advanceOneFrame();
@@ -386,15 +388,15 @@ test('the full always frame completes a stationary rescue without a combat-only 
 test('diagnostic rearrangement preserves signal cooldown while removal retires its identity', () => {
   const { engine, rescuer, rescuerSocket } = scenario();
   const signal = { kind: 'signal', signal: 'help', position: { ...rescuer.position } } as const;
-  expect(engine.crewAction(rescuer.id, signal)).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
   engine.prepareDiagnosticWorld('traversal');
-  expect(engine.crewAction(rescuer.id, signal)).toBe(false);
+  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(false);
   const position = { ...rescuer.position };
   engine.removePlayer(rescuer.id);
   const rejoined = engine.addPlayer(rescuer.id, 'Rescuer', rescuerSocket, position, 'scout');
-  expect(engine.crewAction(rejoined.id, { ...signal, position: { ...rejoined.position } })).toBe(
-    true
-  );
+  expect(
+    engine.crewRescue.act(rejoined.id, { ...signal, position: { ...rejoined.position } })
+  ).toBe(true);
   engine.resetForTesting();
   expect(engine.getAllPlayers()).toEqual([]);
   expect(engine.cooperativeEnabled()).toBe(false);
@@ -402,7 +404,7 @@ test('diagnostic rearrangement preserves signal cooldown while removal retires i
 
 test('sub-threshold movement preserves the hold and a turn beyond the existing threshold cancels it', () => {
   const { engine, downed, rescuer, tick } = scenario();
-  expect(engine.crewAction(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
   const completion = rescuer.rescue?.completesAt;
   engine.crewRescue.cancelOnMovement(
     rescuer.id,

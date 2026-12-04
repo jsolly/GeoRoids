@@ -60,6 +60,8 @@ Keep that directory when reviewing a result. It contains the invocation and
 environment, archived runtime setup, before/after hashes, command stdout/stderr,
 measurement data, and a completion or failure report. Owned child process groups,
 browser contexts, sockets, and servers are closed before a result can be complete.
+When `ps` is missing, fails or reports a process state it cannot parse, the
+command fails and its whole group is still killed.
 
 ## What each runner measures
 

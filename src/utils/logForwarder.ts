@@ -1,5 +1,7 @@
 import {
   CLIENT_LOG_LOSS_REPORT_MESSAGE,
+  type ClientLogLossCounts,
+  clientLogLossReportContext,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   parseLogRecord,
@@ -26,8 +28,9 @@ import { logsWebSocketUrlFromGameplay } from './logsWebSocketUrl';
  *
  * Before the handoff, records lost to the bounded queue are counted as lost
  * locally. Both browser counts travel to the receiver in the next loss report
- * (`CLIENT_LOG_LOSS_REPORT_MESSAGE`); records still queued when the forwarder
- * stops or the page unloads are discarded uncounted. See docs/diagnostics.md
+ * (`CLIENT_LOG_LOSS_REPORT_MESSAGE`), on the socket open when they are counted
+ * or else the next one to open; records still queued when the forwarder stops
+ * or the page unloads are discarded uncounted. See docs/diagnostics.md
  * "Boundaries and loss".
  */
 
@@ -35,7 +38,6 @@ type QueuedLine = { line: string; bytes: number };
 /** One wire frame handed to a socket, and the loss counts it reported, if it is a loss report. */
 type Handoff = { wireBytes: number; lostLocally: number; unsentAtClose: number };
 type SocketHandoffs = { entries: Handoff[]; bytes: number };
-type LossReportCounts = { lostLocally: number; unsentAtClose: number };
 
 let ws: WebSocket | null = null;
 let messageQueue: QueuedLine[] = [];
@@ -128,7 +130,7 @@ function getLogsWebSocketUrl(): string {
   );
 }
 
-function unreportedLosses(): LossReportCounts {
+function unreportedLosses(): ClientLogLossCounts {
   return {
     lostLocally: lostLocallyCount - reportedLostLocallyCount,
     unsentAtClose: unsentAtCloseCount - reportedUnsentAtCloseCount,
@@ -220,7 +222,7 @@ function retireSocket(socket: WebSocket): void {
   // A retired socket still flushes its send buffer before closing; count what it could not.
   socket.onclose = () => {
     accountClosedSocket(socket);
-    scheduleReconnect();
+    reportAfterClose();
   };
   try {
     socket.close();
@@ -255,7 +257,7 @@ function wirePayload(item: QueuedLine): string {
 function handToSocket(
   socket: WebSocket,
   item: QueuedLine,
-  reported: LossReportCounts = { lostLocally: 0, unsentAtClose: 0 }
+  reported: ClientLogLossCounts = { lostLocally: 0, unsentAtClose: 0 }
 ): boolean {
   if (socket.bufferedAmount > MAX_SOCKET_BUFFERED_BYTES) {
     reportTransportFailure('Log transport backpressure; retaining records for reconnect', {
@@ -294,13 +296,14 @@ function sendLossReport(socket: WebSocket): boolean {
         releaseId: getClientReleaseId(),
         category: 'STATE',
         message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
-        context: {
-          lostLocallyRecords: lostLocallyCount,
-          lostLocallySinceLastReport: losses.lostLocally,
-          unsentAtCloseRecords: unsentAtCloseCount,
-          unsentAtCloseSinceLastReport: losses.unsentAtClose,
-          handedToSocketRecords: handedToSocketCount,
-        },
+        context: clientLogLossReportContext(
+          {
+            lostLocally: lostLocallyCount,
+            unsentAtClose: unsentAtCloseCount,
+            handedToSocket: handedToSocketCount,
+          },
+          losses
+        ),
         ...getClientLogContext(),
       })
     )
@@ -327,6 +330,26 @@ function flushQueue(socket: WebSocket): void {
   }
 }
 
+/** Hands an open socket the unreported losses first, then the queued records. */
+function deliverPending(socket: WebSocket): void {
+  if (sendLossReport(socket)) {
+    flushQueue(socket);
+  }
+}
+
+/**
+ * Reports what a socket's close just counted. A socket retired earlier can
+ * finish closing after its replacement opened, so the losses go on that open
+ * replacement; otherwise the next socket reports them.
+ */
+function reportAfterClose(): void {
+  if (ws?.readyState === WebSocket.OPEN) {
+    deliverPending(ws);
+    return;
+  }
+  scheduleReconnect();
+}
+
 function connectWebSocket(): void {
   if (!isInitialized || transportBusy() || reconnectTimer !== null) {
     return;
@@ -351,23 +374,20 @@ function connectWebSocket(): void {
       if (ws === socket) {
         clearHandshakeTimer();
         transportFailureReported = false;
-        if (sendLossReport(socket)) {
-          flushQueue(socket);
-        }
+        deliverPending(socket);
       }
     };
     socket.onclose = (event) => {
       accountClosedSocket(socket);
-      if (ws !== socket) {
-        return;
+      if (ws === socket) {
+        clearHandshakeTimer();
+        ws = null;
+        reportTransportFailure('Log transport disconnected', {
+          code: event.code,
+          reason: event.reason,
+        });
       }
-      clearHandshakeTimer();
-      ws = null;
-      reportTransportFailure('Log transport disconnected', {
-        code: event.code,
-        reason: event.reason,
-      });
-      scheduleReconnect();
+      reportAfterClose();
     };
     socket.onerror = () => {
       if (ws === socket) {

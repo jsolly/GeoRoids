@@ -179,15 +179,15 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
     const after = ClientLogger.getDiagnostics();
     expect(after.invalid).toBe(before.invalid + 2);
     expect(after.accepted).toBe(before.accepted);
-    // Each socket's second frame reached the handler after the socket ended and was counted lost.
-    expect(after.discardedAfterClose).toBe(before.discardedAfterClose + 2);
+    // Each socket's second frame reached the handler after the socket ended and was counted as a frame.
+    expect(after.framesDiscardedAfterClose).toBe(before.framesDiscardedAfterClose + 2);
     expect(warn).toHaveBeenCalledTimes(1);
   } finally {
     warn.mockRestore();
   }
 });
 
-test('a rate-limit closure counts the rejected frame and the frames that followed it as receiver losses', async () => {
+test('a rate-limit closure counts the rejected record as lost and the frames that followed it as discarded frames', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2 });
@@ -213,19 +213,24 @@ test('a rate-limit closure counts the rejected frame and the frames that followe
           accepted: 2,
           rateLimited: 1,
           aggregateRateLimited: 0,
-          discardedAfterClose: 2,
+          framesDiscardedAfterClose: 2,
           queueFullRecords: 0,
           writeFailedRecords: 0,
         },
       },
     });
-    const lossReasons = error.mock.calls
+    const lossErrors = error.mock.calls
       .filter(
         ([category, message]) =>
-          category === 'LOGGING' && message === 'Forwarded client log records lost at the receiver'
+          category === 'LOGGING' &&
+          typeof message === 'string' &&
+          message.startsWith('Forwarded client log ')
       )
-      .map(([, , context]) => (context as { reason?: unknown }).reason);
-    expect(lossReasons).toEqual(['socket-rate-limit', 'after-close']);
+      .map(([, message, context]) => [message, (context as { reason?: unknown }).reason]);
+    expect(lossErrors).toEqual([
+      ['Forwarded client log records lost at the receiver', 'socket-rate-limit'],
+      ['Forwarded client log frames discarded after their socket was ended', 'after-close'],
+    ]);
     expect(await clientLogger.flushPending()).toBe(true);
   } finally {
     error.mockRestore();

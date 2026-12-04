@@ -420,8 +420,8 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         ws.terminate();
       };
       // Best-effort ingress with no acknowledgement: ClientLogger counts every
-      // record frame it drops, including frames still arriving after this
-      // socket was ended. See its delivery contract.
+      // record frame it drops, and counts as frames, unparsed, whatever still
+      // arrives after this socket was ended. See its delivery contract.
       ws.on('message', (data) => {
         if (logQuotaClosed.has(ws)) {
           clientLogger.discardFrameAfterClose();

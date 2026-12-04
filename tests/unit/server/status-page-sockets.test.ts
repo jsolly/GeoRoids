@@ -422,7 +422,7 @@ test('a healthy reply renders as healthy and surfaces aggregate log rejection co
           invalid: 1,
           rateLimited: 3,
           aggregateRateLimited: 2,
-          discardedAfterClose: 6,
+          framesDiscardedAfterClose: 6,
           queueFullRecords: 7,
           writeFailedRecords: 8,
           clientReportedLostLocally: 9,
@@ -454,8 +454,9 @@ test('a healthy reply renders as healthy and surfaces aggregate log rejection co
     const logging = text(status.window, 'loggingHealth');
     expect(logging).toContain('Connected log clients: 2');
     expect(logging).toContain(
-      'Client records lost at the receiver since startup: rate limited 3 (aggregate 2), after socket close 6, queue full 7, write failed 8'
+      'Client records lost at the receiver since startup: rate limited 3 (aggregate 2), queue full 7, write failed 8'
     );
+    expect(logging).toContain('Client log frames discarded after socket close since startup: 6');
     expect(logging).toContain(
       'Browser-reported client record losses: before socket handoff 9, unsent at socket close 11'
     );

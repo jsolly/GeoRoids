@@ -1,8 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   CLIENT_LOG_LOSS_REPORT_MESSAGE,
+  type ClientLogLossReportContext,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
+  readClientLogLossReport,
   stringifyLogRecord,
 } from '../../../shared/logRecords';
 
@@ -49,12 +51,24 @@ class FakeWebSocket {
     }
   }
 
+  /** As in a browser, `close()` only starts closing; `close` arrives later, from `finishClosing`. */
   close(): void {
     if (this.failClose) {
       throw new Error('close failed');
     }
+    if (this.readyState === FakeWebSocket.CONNECTING || this.readyState === FakeWebSocket.OPEN) {
+      this.readyState = FakeWebSocket.CLOSING;
+    }
+  }
+
+  /**
+   * Ends the connection and delivers `close`, as the browser does once a closing
+   * handshake completes or the connection drops. `bufferedAmount` keeps
+   * whatever was never transmitted.
+   */
+  finishClosing(code = 1006, reason = ''): void {
     this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code: 1006, reason: 'test disconnect' });
+    this.onclose?.({ code, reason });
   }
 }
 
@@ -98,7 +112,7 @@ test('an idle log socket stays down after it closes', async () => {
     startClientLogForwarder();
     expect(FakeWebSocket.instances).toHaveLength(1);
 
-    FakeWebSocket.instances[0]?.close();
+    FakeWebSocket.instances[0]?.finishClosing();
     await vi.advanceTimersByTimeAsync(15_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
   } finally {
@@ -438,9 +452,10 @@ test('browser queue overflow is bounded and reported before retained records', a
       category: 'STATE',
       message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
       releaseId: 'abc123def456abc123def456abc123def456abc1',
-      context: { unsentAtCloseSinceLastReport: 0 },
+      context: { unsentAtCloseSinceLastReport: 0 } satisfies Partial<ClientLogLossReportContext>,
     });
-    expect(lossRecord.context?.lostLocallySinceLastReport).toBeGreaterThan(0);
+    // The receiver's reader finds the overflow in the report the forwarder built.
+    expect(readClientLogLossReport(lossRecord)?.lostLocally).toBeGreaterThan(0);
     expect(socket.sent.length).toBeLessThan(200);
   } finally {
     stopClientLogForwarder();
@@ -563,7 +578,7 @@ test('records still in the send buffer when the receiver drops the socket are re
         unsentAtCloseRecords: 2,
         unsentAtCloseSinceLastReport: 2,
         handedToSocketRecords: 3,
-      },
+      } satisfies Partial<ClientLogLossReportContext>,
     });
   } finally {
     stopClientLogForwarder();
@@ -597,7 +612,7 @@ test('a loss report stranded in the send buffer returns its counts for the next 
     openSocket(1);
     expect(forwardedRecord(second.sent[0]).context).toMatchObject({
       unsentAtCloseSinceLastReport: 1,
-    });
+    } satisfies Partial<ClientLogLossReportContext>);
     // The report itself never leaves the browser before this socket drops too.
     second.readyState = FakeWebSocket.CLOSED;
     second.onclose?.({ code: 1006, reason: '' });
@@ -612,7 +627,7 @@ test('a loss report stranded in the send buffer returns its counts for the next 
         unsentAtCloseRecords: 2,
         unsentAtCloseSinceLastReport: 2,
         handedToSocketRecords: 2,
-      },
+      } satisfies Partial<ClientLogLossReportContext>,
     });
   } finally {
     stopClientLogForwarder();
@@ -642,15 +657,75 @@ test('a socket retired for backpressure counts the records it could not flush be
     // Past the 64 KiB bound the next record stays queued and the socket is retired.
     forwardLogToServer(warning('held for the next socket'));
     expect(first.sent).toHaveLength(handed);
-    expect(first.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(first.readyState).toBe(FakeWebSocket.CLOSING);
+    // It finishes closing inside the five-second gap, its buffer never sent.
+    first.finishClosing();
 
     await vi.advanceTimersByTimeAsync(5000);
     const replacement = openSocket(1);
     expect(forwardedRecord(replacement.sent[0])).toMatchObject({
       message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
-      context: { unsentAtCloseSinceLastReport: handed, handedToSocketRecords: handed },
+      context: {
+        unsentAtCloseSinceLastReport: handed,
+        handedToSocketRecords: handed,
+      } satisfies Partial<ClientLogLossReportContext>,
     });
     expect(forwardedRecord(replacement.sent[1]).message).toBe('held for the next socket');
+  } finally {
+    stopClientLogForwarder();
+    failure.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a socket retired for backpressure that finishes closing after its replacement opened reports its unsent records on that replacement', async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  installFakeWebSocket();
+  const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { forwardLogToServer, startClientLogForwarder, stopClientLogForwarder } = await import(
+    '../../../src/utils/logForwarder'
+  );
+  try {
+    startClientLogForwarder();
+    const retired = openSocket(0);
+    // Long past the five-second gap, so retiring this socket opens its replacement at once.
+    await vi.advanceTimersByTimeAsync(30_000);
+    retired.stalled = true;
+    const padding = 'x'.repeat(1900);
+    let index = 0;
+    while (retired.bufferedAmount <= 64 * 1024) {
+      forwardLogToServer(warning(`buffered ${index++} ${padding}`));
+    }
+    const handed = retired.sent.length;
+    forwardLogToServer(warning('held for the replacement'));
+    // Retired, but its stalled buffer keeps the closing handshake from completing.
+    expect(retired.readyState).toBe(FakeWebSocket.CLOSING);
+
+    await vi.advanceTimersByTimeAsync(0);
+    const replacement = openSocket(1);
+    // Nothing is known lost when the replacement opens, so it starts with the held record.
+    expect(replacement.sent.map((message) => forwardedRecord(message).message)).toEqual([
+      'held for the replacement',
+    ]);
+
+    retired.finishClosing();
+    expect(replacement.sent).toHaveLength(2);
+    expect(forwardedRecord(replacement.sent[1])).toMatchObject({
+      message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
+      context: {
+        lostLocallySinceLastReport: 0,
+        unsentAtCloseRecords: handed,
+        unsentAtCloseSinceLastReport: handed,
+        handedToSocketRecords: handed + 1,
+      } satisfies Partial<ClientLogLossReportContext>,
+    });
+
+    // Reported once: the replacement then closes with nothing stranded and no socket follows.
+    replacement.finishClosing(1000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(replacement.sent).toHaveLength(2);
   } finally {
     stopClientLogForwarder();
     failure.mockRestore();

@@ -245,22 +245,26 @@ be lost at these points, and each is counted where it can be observed:
 | Browser send buffer when the socket closes first (receiver closure, network loss, backpressure retirement) | browser, from the socket's final `bufferedAmount`, reported on the next socket | `clientReportedUnsentAtClose` |
 | In transit, or in the receiver's socket buffer when a socket ends | nobody | none |
 | Receiver per-socket or aggregate quota, which also ends the socket | server | `rateLimited` (`aggregateRateLimited`) |
-| Frames reaching the receiver after it ended their socket | server | `discardedAfterClose` |
+| Frames reaching the receiver after it ended their socket | server, as frames: never parsed, so junk counts too | `framesDiscardedAfterClose` |
 | Receiver file queue full | server | `queueFullRecords` |
 | Failed `client.log` append | server | `writeFailedRecords` |
 | Still queued in the browser when it stops or unloads | nobody | none |
 
 The two browser counts are reported, not verified: they arrive in a
 `Client log records lost before reaching the server` `STATE` error record,
-which is itself best effort. A loss report stranded in a closing socket's send
-buffer returns its counts for the next report. The report's
+which is itself best effort, and any client can forge one. The receiver adds at
+most 1,000,000 per count from one report. A loss report stranded in a closing
+socket's send buffer returns its counts for the next report. The report's
 `handedToSocketRecords` is a handoff total, never a delivered count. Each
-receiver loss writes one bounded `Forwarded client log records lost at the
-receiver` `LOGGING` error per reason (`socket-rate-limit`,
-`aggregate-rate-limit`, `after-close`, `queue-full`) and 60-second window; a
-failed append writes `Failed to write forwarded client log` instead. A queue-full
-or failed-write warning, error or `STATE` record still reached Railway standard
-output; only its `client.log` copy is lost.
+receiver record loss writes one bounded `Forwarded client log records lost at
+the receiver` `LOGGING` error per reason (`socket-rate-limit`,
+`aggregate-rate-limit`, `queue-full`) and 60-second window; a failed append
+writes `Failed to write forwarded client log` instead. `framesDiscardedAfterClose`
+counts frames, not records, so `/status` shows it apart from the records lost
+at the receiver, and it writes its own bounded `Forwarded client log frames
+discarded after their socket was ended` error (reason `after-close`). A
+queue-full or failed-write warning, error or `STATE` record still reached
+Railway standard output; only its `client.log` copy is lost.
 
 Each file retains its current 10 MiB segment and one `.1` rotation (20 MiB total
 on disk). Browser and file queues are capped at 256 KiB; the browser also checks
@@ -275,7 +279,7 @@ takes at least 10 minutes to fill one segment and retains 10–20 minutes of
 `client.log` evidence while carrying full-fleet bursts (6 messages and ~10.2 KiB
 per pilot per minute across `MAX_PLAYERS` = 100). The socket is terminated once
 it passes either quota, or on the first malformed or invalid frame. Later frames
-on it are counted as `discardedAfterClose` and never parsed; a malformed frame
+on it are counted as `framesDiscardedAfterClose` and never parsed; a malformed frame
 warns once per socket, and quota closures log the bounded receiver-loss error
 above. A page keeps
 one log socket and waits five seconds before opening another, including after

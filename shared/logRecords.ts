@@ -277,9 +277,79 @@ export function stringifyLogRecord(envelope: DiagnosticLogRecord): string {
 }
 
 /**
- * Message of the browser's client-log loss report. The forwarder sends it on the
- * next socket after records were lost in the browser; the receiver adds its
- * `lostLocallySinceLastReport` and `unsentAtCloseSinceLastReport` deltas to the
- * browser-reported counters in `/health`.
+ * Message of the browser's client-log loss report. The forwarder sends it on an
+ * open socket after records were lost in the browser, with a context built by
+ * `clientLogLossReportContext`; the receiver adds the deltas that
+ * `readClientLogLossReport` returns to the browser-reported counters in
+ * `/health`. See docs/diagnostics.md "Boundaries and loss".
  */
 export const CLIENT_LOG_LOSS_REPORT_MESSAGE = 'Client log records lost before reaching the server';
+
+/** Browser client-log record losses, by where the browser lost them. */
+export type ClientLogLossCounts = {
+  /** Records the bounded browser queue dropped before any socket took them. */
+  lostLocally: number;
+  /** Records handed to a socket that were still in its send buffer when it closed. */
+  unsentAtClose: number;
+};
+
+/** The context a loss report carries on the wire; only the two deltas feed the receiver. */
+export type ClientLogLossReportContext = {
+  lostLocallyRecords: number;
+  lostLocallySinceLastReport: number;
+  unsentAtCloseRecords: number;
+  unsentAtCloseSinceLastReport: number;
+  handedToSocketRecords: number;
+};
+
+/**
+ * Builds a loss report's context from the forwarder's running totals and the
+ * losses no earlier report carried. `handedToSocket` counts handoffs, never
+ * deliveries.
+ */
+export function clientLogLossReportContext(
+  totals: ClientLogLossCounts & { handedToSocket: number },
+  sinceLastReport: ClientLogLossCounts
+): ClientLogLossReportContext {
+  return {
+    lostLocallyRecords: totals.lostLocally,
+    lostLocallySinceLastReport: sinceLastReport.lostLocally,
+    unsentAtCloseRecords: totals.unsentAtClose,
+    unsentAtCloseSinceLastReport: sinceLastReport.unsentAtClose,
+    handedToSocketRecords: totals.handedToSocket,
+  };
+}
+
+const MAX_REPORTED_LOSS_DELTA = 1_000_000;
+
+/**
+ * One browser-reported loss delta. The cap limits a single report's
+ * contribution to 1,000,000; any client can still forge reports, so the
+ * counters these deltas feed are reported, not verified.
+ */
+function reportedLossDelta(value: unknown): number {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value > 0 &&
+    value <= MAX_REPORTED_LOSS_DELTA
+    ? value
+    : 0;
+}
+
+/**
+ * The deltas a received loss report adds to the browser-reported counters, or
+ * `undefined` when the record is not a loss report. A delta that is not a safe
+ * integer from 1 to 1,000,000 adds nothing.
+ */
+export function readClientLogLossReport(
+  record: DiagnosticLogRecord
+): ClientLogLossCounts | undefined {
+  if (record.category !== 'STATE' || record.message !== CLIENT_LOG_LOSS_REPORT_MESSAGE) {
+    return;
+  }
+  const context: Partial<Record<keyof ClientLogLossReportContext, unknown>> = record.context ?? {};
+  return {
+    lostLocally: reportedLossDelta(context.lostLocallySinceLastReport),
+    unsentAtClose: reportedLossDelta(context.unsentAtCloseSinceLastReport),
+  };
+}

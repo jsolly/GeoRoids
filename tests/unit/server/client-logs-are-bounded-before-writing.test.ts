@@ -1,6 +1,9 @@
 /* @vitest-environment node */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+  CLIENT_LOG_LOSS_REPORT_MESSAGE,
+  type ClientLogLossReportContext,
+  clientLogLossReportContext,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   stringifyLogRecord,
@@ -221,7 +224,6 @@ test('the client log rotates before a write would exceed its disk bound', async 
 });
 
 test('a browser loss report adds only its bounded deltas to the browser-reported counters', async () => {
-  const { CLIENT_LOG_LOSS_REPORT_MESSAGE } = await import('../../../shared/logRecords');
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
   const report = (context: Record<string, unknown>) =>
     clientFrame({
@@ -241,13 +243,12 @@ test('a browser loss report adds only its bounded deltas to the browser-reported
 
   expect(
     ClientLogger.logClientFrame(
-      report({
-        lostLocallyRecords: 9,
-        lostLocallySinceLastReport: 4,
-        unsentAtCloseRecords: 3,
-        unsentAtCloseSinceLastReport: 3,
-        handedToSocketRecords: 40,
-      }),
+      report(
+        clientLogLossReportContext(
+          { lostLocally: 9, unsentAtClose: 3, handedToSocket: 40 },
+          { lostLocally: 4, unsentAtClose: 3 }
+        )
+      ),
       {}
     )
   ).toBe('accepted');
@@ -256,15 +257,24 @@ test('a browser loss report adds only its bounded deltas to the browser-reported
     clientReportedUnsentAtClose: 3,
   });
 
+  // A delta above the one-report cap of 1,000,000, below one or missing adds nothing.
   expect(
     ClientLogger.logClientFrame(
-      report({ lostLocallySinceLastReport: 1_000_001, unsentAtCloseSinceLastReport: -2 }),
+      report(
+        clientLogLossReportContext(
+          { lostLocally: 2_000_000, unsentAtClose: 0, handedToSocket: 0 },
+          { lostLocally: 1_000_001, unsentAtClose: -2 }
+        )
+      ),
       {}
     )
   ).toBe('accepted');
-  expect(ClientLogger.logClientFrame(report({ unsentAtCloseSinceLastReport: 2 }), {})).toBe(
-    'accepted'
-  );
+  expect(
+    ClientLogger.logClientFrame(
+      report({ unsentAtCloseSinceLastReport: 2 } satisfies Partial<ClientLogLossReportContext>),
+      {}
+    )
+  ).toBe('accepted');
   expect(ClientLogger.getDiagnostics()).toMatchObject({
     clientReportedLostLocally: 4,
     clientReportedUnsentAtClose: 5,

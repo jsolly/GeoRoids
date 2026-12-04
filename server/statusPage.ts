@@ -527,7 +527,7 @@ export function renderStatusPage(diagnosticsEnabled: boolean): string {
             const writer = logging && logging.serverWriter;
             const counts = logging && ingress && admission && writer ? [logging.activeLogClients,
                 ingress.queuedBytes, ingress.writeErrors, ingress.invalid,
-                ingress.rateLimited, ingress.aggregateRateLimited, ingress.discardedAfterClose,
+                ingress.rateLimited, ingress.aggregateRateLimited, ingress.framesDiscardedAfterClose,
                 ingress.queueFullRecords, ingress.writeFailedRecords,
                 ingress.clientReportedLostLocally, ingress.clientReportedUnsentAtClose,
                 admission.logUpgradesRateLimited, admission.logUpgradesConcurrencyLimited,
@@ -540,17 +540,17 @@ export function renderStatusPage(diagnosticsEnabled: boolean): string {
                 panel.className = 'error';
                 return;
             }
-            const receiverLosses = ingress.rateLimited + ingress.discardedAfterClose +
-                ingress.queueFullRecords + ingress.writeFailedRecords;
+            const receiverLosses = ingress.rateLimited + ingress.queueFullRecords + ingress.writeFailedRecords;
             const browserLosses = ingress.clientReportedLostLocally + ingress.clientReportedUnsentAtClose;
             const failures = ingress.writeErrors + writer.writeErrors;
             const rows = [
                 ['Connected log clients: ' + logging.activeLogClients, 'info'],
                 ['Queued bytes: client ' + ingress.queuedBytes + ', server ' + writer.queuedBytes, 'info'],
                 ['Client records lost at the receiver since startup: rate limited ' + ingress.rateLimited +
-                    ' (aggregate ' + ingress.aggregateRateLimited + '), after socket close ' +
-                    ingress.discardedAfterClose + ', queue full ' + ingress.queueFullRecords +
+                    ' (aggregate ' + ingress.aggregateRateLimited + '), queue full ' + ingress.queueFullRecords +
                     ', write failed ' + ingress.writeFailedRecords, receiverLosses ? 'warn' : 'info'],
+                ['Client log frames discarded after socket close since startup: ' + ingress.framesDiscardedAfterClose,
+                    ingress.framesDiscardedAfterClose ? 'warn' : 'info'],
                 ['Browser-reported client record losses: before socket handoff ' + ingress.clientReportedLostLocally +
                     ', unsent at socket close ' + ingress.clientReportedUnsentAtClose, browserLosses ? 'warn' : 'info'],
                 ['Server records dropped since startup: ' + writer.droppedRecords,

@@ -4,10 +4,10 @@ import type { RawData } from 'ws';
 import { RotatingLogFile } from '../../setup/rotatingLogFile';
 import { emitExternalLogRecord, logger } from '../../setup/serverLogger';
 import {
-  CLIENT_LOG_LOSS_REPORT_MESSAGE,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   parseClientLogRecord,
+  readClientLogLossReport,
   stringifyLogRecord,
 } from '../../shared/logRecords';
 import type { DiagnosticLogRecord } from '../../shared-types';
@@ -17,25 +17,30 @@ import { SERVER_RELEASE_ID } from '../release';
  * Delivery contract: best effort, with no receipt. The receiver sends nothing
  * back over `/logs`, so the browser's successful `send` is a handoff, never a
  * delivery (see `src/utils/logForwarder.ts`). A valid record frame this module
- * receives is appended to `client.log` or counted here as one of these losses,
- * each reported as a bounded `LOGGING` error once per reason and window:
+ * receives on a socket it has not ended is appended to `client.log` or counted
+ * as one of these record losses, each reported as a bounded `LOGGING` error
+ * once per reason and window:
  *
  * - `rateLimited`: the frame exceeded a per-socket or aggregate quota, and the
  *   server then ends that socket (`aggregateRateLimited` is the aggregate part);
- * - `discardedAfterClose`: the frame reached the message handler after the
- *   server had already ended its socket for a quota or an invalid frame;
  * - `queueFullRecords`: the bounded file queue had no room;
  * - `writeFailedRecords`: the append to `client.log` failed.
  *
  * A warning, error or `STATE` record reaches standard output before the file
  * queue, so the last two lose only its `client.log` copy.
  *
+ * Once the server ends a socket for a quota or an invalid frame, every later
+ * frame on it is counted in `framesDiscardedAfterClose` and never parsed. That
+ * counts frames, valid records and junk alike, so it is reported on its own
+ * bounded error and kept out of the record losses above.
+ *
  * Frames still in transit or in the socket buffer when a socket ends never
  * reach this module and are not observable here. The browser reports its own
  * losses, which arrive as `clientReportedLostLocally` (never handed to a
  * socket) and `clientReportedUnsentAtClose` (handed, but still in the browser's
- * send buffer when the socket closed). Those are reported counts, not verified
- * delivery. See docs/diagnostics.md "Boundaries and loss".
+ * send buffer when the socket closed). Any client can forge a loss report, so
+ * those counters are reported, not verified; `readClientLogLossReport` caps
+ * what one report adds. See docs/diagnostics.md "Boundaries and loss".
  */
 const FIELDS = new Set(['level', 'line', 'sessionId', 'userAgent', 'pageUrl']);
 export const CLIENT_LOG_QUOTA_WINDOW_MS = 60_000;
@@ -71,7 +76,7 @@ type ClientLogDiagnostics = {
   invalid: number;
   rateLimited: number;
   aggregateRateLimited: number;
-  discardedAfterClose: number;
+  framesDiscardedAfterClose: number;
   queueFullRecords: number;
   writeFailedRecords: number;
   clientReportedLostLocally: number;
@@ -186,17 +191,6 @@ function decodeRawFrame(rawData: RawData | string): string {
   return Buffer.from(rawData).toString('utf8');
 }
 
-/** A browser-reported loss delta, bounded so a forged report cannot inflate the counter. */
-function reportedLossCount(record: DiagnosticLogRecord, key: string): number {
-  const reported = record.context?.[key];
-  return typeof reported === 'number' &&
-    Number.isSafeInteger(reported) &&
-    reported > 0 &&
-    reported <= 1_000_000
-    ? reported
-    : 0;
-}
-
 function receivedRecord(payload: Payload): DiagnosticLogRecord {
   const receivedAt = new Date().toISOString();
   return createLogRecord({
@@ -252,7 +246,7 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
   let invalid = 0;
   let rateLimited = 0;
   let aggregateRateLimited = 0;
-  let discardedAfterClose = 0;
+  let framesDiscardedAfterClose = 0;
   let queueFullRecords = 0;
   let writeFailedRecords = 0;
   let clientReportedLostLocally = 0;
@@ -298,11 +292,15 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
       return;
     }
     lastLossReportedAt.set(reason, now);
-    logger.error('LOGGING', 'Forwarded client log records lost at the receiver', {
+    const message =
+      reason === 'after-close'
+        ? 'Forwarded client log frames discarded after their socket was ended'
+        : 'Forwarded client log records lost at the receiver';
+    logger.error('LOGGING', message, {
       reason,
       rateLimited,
       aggregateRateLimited,
-      discardedAfterClose,
+      framesDiscardedAfterClose,
       queueFullRecords,
       writeFailedRecords,
       windowMs,
@@ -458,9 +456,10 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     }
     commitQuotaCharge(source, now, bytes, effectiveAggregateBytes);
 
-    if (record.category === 'STATE' && record.message === CLIENT_LOG_LOSS_REPORT_MESSAGE) {
-      clientReportedLostLocally += reportedLossCount(record, 'lostLocallySinceLastReport');
-      clientReportedUnsentAtClose += reportedLossCount(record, 'unsentAtCloseSinceLastReport');
+    const reportedLosses = readClientLogLossReport(record);
+    if (reportedLosses) {
+      clientReportedLostLocally += reportedLosses.lostLocally;
+      clientReportedUnsentAtClose += reportedLosses.unsentAtClose;
     }
     if (
       record.level === 'warn' ||
@@ -481,9 +480,9 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
     return 'accepted';
   }
 
-  /** Counts a frame that arrived after the server ended its socket; it is never parsed. */
+  /** Counts a frame, of any content, that arrived after the server ended its socket; it is never parsed. */
   function discardFrameAfterClose(): void {
-    discardedAfterClose += 1;
+    framesDiscardedAfterClose += 1;
     reportReceiverLoss('after-close', currentTimeMs());
   }
 
@@ -525,7 +524,7 @@ export function createClientLogger(options: ClientLogIngressOptions = {}) {
       invalid,
       rateLimited,
       aggregateRateLimited,
-      discardedAfterClose,
+      framesDiscardedAfterClose,
       queueFullRecords,
       writeFailedRecords,
       clientReportedLostLocally,

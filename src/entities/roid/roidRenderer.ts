@@ -379,7 +379,7 @@ function drawSurgeCue(ctx: DrawingContext, radius: number): void {
 /** Draw only sparse, screen-readable metadata cues; the rock remains an outline. */
 export function drawRoidInteractionCues(
   ctx: DrawingContext,
-  roid: Pick<Roid, 'phenomenon'>,
+  roid: Pick<Roid, 'phenomenon' | 'surge'>,
   radius: number,
   centerX = 0,
   centerY = 0
@@ -388,16 +388,17 @@ export function drawRoidInteractionCues(
     return;
   }
   const phenomenon = roid.phenomenon;
-  if (!phenomenon) {
+  if (!phenomenon && roid.surge !== true) {
     return;
   }
   ctx.save();
   // Cue geometry is authored around the origin so each marker stays aligned
   // with its rock after the world-to-screen projection.
   ctx.translate(centerX, centerY);
-  if (phenomenon.kind === 'reflective') {
+  if (phenomenon?.kind === 'reflective') {
     drawReflectiveCue(ctx, radius, phenomenon.energy, phenomenon.maxEnergy);
-  } else {
+  }
+  if (roid.surge === true) {
     drawSurgeCue(ctx, radius);
   }
   ctx.restore();

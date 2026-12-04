@@ -182,7 +182,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Surge rock values',
       paragraphs: [
-        `Surge rocks appear in 1 of every ${SURGE.sectorPeriod} sectors. Breaking one by laser, ram, or towed-cargo impact releases a ring that grows ${(SURGE.ringSpeed * GAME.FPS).toLocaleString('en-US')} world units per second to ${SURGE.maxRadius} units over ${frameValue(SURGE_LIFETIME_FRAMES)}. Each pilot whose hull the front crosses gets one outward push of ${(SURGE.pushSpeed * GAME.FPS).toFixed(1)} world units per second, capped at ${(SURGE.maxShipSpeed * GAME.FPS).toFixed(1)}, which then decays to normal cruise. Pilots within ${SURGE.rimGuard.toLocaleString('en-US')} units of the world edge, AI ships, and hulls in furnace transit are never pushed. A rock consumed by a furnace releases no ring.`,
+        `Surge rocks appear in 1 of every ${SURGE.sectorPeriod} sectors. Breaking one by laser, ram, or towed-cargo impact releases a ring that grows ${(SURGE.ringSpeed * GAME.FPS).toLocaleString('en-US')} world units per second to ${SURGE.maxRadius} units over ${frameValue(SURGE_LIFETIME_FRAMES)}. Each pilot whose hull the front crosses gets one outward push of ${(SURGE.pushSpeed * GAME.FPS).toFixed(1)} world units per second, capped at ${(SURGE.maxShipSpeed * GAME.FPS).toFixed(1)}, which then decays to normal cruise. Pilots within ${SURGE.rimGuard.toLocaleString('en-US')} units of the world edge, AI ships, hulls in furnace transit, pilots with the map or schematic open, and pilots gliding on a contour bridge are never pushed. A rock consumed by a furnace releases no ring.`,
       ],
     },
     {

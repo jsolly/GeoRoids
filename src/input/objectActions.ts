@@ -78,7 +78,7 @@ function asteroidReadout(rock: Roid): string {
   }
   const anomalies = [
     rock.phenomenon?.kind === 'reflective' && 'Reflective faces',
-    rock.phenomenon?.kind === 'surge' && 'Surge ring on break',
+    rock.surge === true && 'Surge ring on break',
     rock.glowtoy && 'Phosphorescent',
     rock.contourRider && 'Riding a contour',
     rock.boost && 'Boost Coupling attached',

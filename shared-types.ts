@@ -154,15 +154,12 @@ export interface SettlementState {
   resources: Record<AsteroidMaterial, number>;
 }
 
-export type AsteroidPhenomenon =
-  | {
-      kind: 'reflective';
-      clusterId: string;
-      energy: number;
-      maxEnergy: number;
-    }
-  /** Breaking it releases one expanding contour ring (`shared/surgeRock.ts`). */
-  | { kind: 'surge' };
+export interface AsteroidPhenomenon {
+  kind: 'reflective';
+  clusterId: string;
+  energy: number;
+  maxEnergy: number;
+}
 
 export interface PlayerMotionState {
   epoch: number;
@@ -233,6 +230,12 @@ export interface AsteroidData {
   /** Pilots who have mined this deposit; persisted until the deposit is destroyed. */
   miningContributors?: string[];
   phenomenon?: AsteroidPhenomenon;
+  /**
+   * Breaking it releases one expanding contour ring (`shared/surgeRock.ts`).
+   * An additive key: readers that predate it ignore it, while `phenomenon`
+   * still rejects any kind it does not know.
+   */
+  surge?: true;
   contourRider?: ContourLockState | null;
   /** Server-owned phosphorescent charge and one-time nearby hidden cache. */
   glowtoy?: { charge: number; cachePosition: Position; cacheRevealed: boolean };

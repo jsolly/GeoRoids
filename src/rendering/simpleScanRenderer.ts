@@ -317,7 +317,7 @@ class ScanFrame {
           '#ffffff'
         );
       }
-      if (rock.phenomenon?.kind === 'surge') {
+      if (rock.surge === true) {
         this.circle(at, r + 3, PALETTE.SURGE);
         this.circle(at, r + 6, PALETTE.SURGE);
       }

@@ -192,7 +192,7 @@ function renderMaterial(
 
 function renderRoidCue(
   ctx: RenderContext,
-  roid: Pick<AsteroidData, 'phenomenon'>,
+  roid: Pick<AsteroidData, 'phenomenon' | 'surge'>,
   radius: number,
   x: number,
   y: number
@@ -384,6 +384,7 @@ function drawRoid(
     | 'health'
     | 'maxHealth'
     | 'phenomenon'
+    | 'surge'
   >,
   scale = 1,
   alpha = 1
@@ -413,9 +414,12 @@ function drawRoid(
       rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1
     );
   }
-  const cues: Pick<AsteroidData, 'phenomenon'> = {};
+  const cues: Pick<AsteroidData, 'phenomenon' | 'surge'> = {};
   if (rock.phenomenon !== undefined) {
     cues.phenomenon = rock.phenomenon;
+  }
+  if (rock.surge === true) {
+    cues.surge = true;
   }
   renderRoidCue(ctx, cues, radius, screen.x, screen.y);
   ctx.restore();
@@ -1404,12 +1408,13 @@ function makeSurgeDemo(): Demo {
   const origin = { x: 0, y: 0 };
   const rock: AsteroidData = {
     ...makeAsteroid('surge-rock', copyPosition(origin), 34, 'ice', 0.4),
-    phenomenon: { kind: 'surge' },
+    surge: true,
   };
   const placements: Array<{ id: string; kitId: ShipKitId; start: Position; angle: number }> = [
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
-    { id: 'wing', kitId: 'scout', start: { x: 10, y: 75 }, angle: Math.PI / 2 },
+    // Up and left of the rock, so its push never carries it under the caption.
+    { id: 'wing', kitId: 'scout', start: { x: -50, y: -65 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',
@@ -1433,17 +1438,16 @@ function makeSurgeDemo(): Demo {
   const pushes = new Map<string, number>();
   let surgeTick = 0;
   const rings = new SurgeRings({
-    actors: { getAllEntities: () => crew.map((member) => member.actor) },
+    actors: { getHumanPlayers: () => crew.map((member) => member.actor) },
     motion: {
       // The client adopts the new epoch's velocity as its knockback allowance.
-      applyExternalImpulse: (actorId) => {
+      applyExternalImpulse: (actorId, _now, velocity) => {
         const member = crew.find((candidate) => candidate.id === actorId);
         invariant(member !== undefined, `surge pushed an unknown ship ${actorId}`);
-        member.ship.velocity = { ...member.actor.velocity };
-        member.ship.knockbackVelocityLimit = Math.hypot(
-          member.actor.velocity.x,
-          member.actor.velocity.y
-        );
+        invariant(velocity !== undefined, `surge pushed ${actorId} without a velocity`);
+        member.actor.velocity = { ...velocity };
+        member.ship.velocity = { ...velocity };
+        member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);
         pushes.set(actorId, (pushes.get(actorId) ?? 0) + 1);
       },
     },
@@ -1560,7 +1564,7 @@ function makeSurgeDemo(): Demo {
       } else if (frame >= 4) {
         tag = 'one laser hit breaks it';
       }
-      drawTag(ctx, tag, 330, 330, PALETTE.HUD_MUTED);
+      drawTag(ctx, tag, 330, 286, PALETTE.HUD_MUTED);
     },
   };
 }

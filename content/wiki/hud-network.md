@@ -34,7 +34,7 @@ The cyan open-corner marker northeast of Town Square is always visible on both m
 
 ## Surge rock marks
 
-A blue ring around a radar or map rock marks a [surge rock](/wiki/#asteroids). Like other rock marks, it appears only for rocks near your ship.
+A blue ring around a rock on the radar or the full map marks a [surge rock](/wiki/#asteroids), and the simplified Mineral Scan view on lighter devices rings it twice. Like other rock marks, it appears only for rocks near your ship.
 
 ## Probe beacons
 

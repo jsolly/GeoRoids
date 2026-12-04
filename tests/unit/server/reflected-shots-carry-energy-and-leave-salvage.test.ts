@@ -8,13 +8,8 @@ import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcas
 import { previewChargedReflections } from '../../../shared/asteroidPhenomena';
 import { GAME, LASER, ROID } from '../../../shared/constants/gameplay';
 import { captureSnapshot } from '../../../shared/snapshotProtocol';
-import type { AsteroidData, AsteroidPhenomenon } from '../../../shared-types';
+import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
-
-/** Stored charge of a reflective rock; any other phenomenon has none. */
-function reflectorEnergy(phenomenon: AsteroidPhenomenon | undefined): number | undefined {
-  return phenomenon?.kind === 'reflective' ? phenomenon.energy : undefined;
-}
 
 function arena() {
   const engine = new GameEngine(419);
@@ -92,7 +87,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     // This tiny rock is on the false start/end chord, outside both actual legs.
     engine.asteroidLifecycle.insert(blocker);
     const before = structuredClone(shot);
-    const charge = reflectorEnergy(reflector.phenomenon);
+    const charge = reflector.phenomenon?.energy;
     const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
     handler.handleMessage(
       {
@@ -108,7 +103,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     expect(engine.laserCombat.shots()).toHaveLength(2);
     expect(shot).toEqual(before);
     expect(engine.getAsteroid(blocker.id)?.health).toBe(75);
-    expect(reflectorEnergy(reflector.phenomenon)).toBe(charge);
+    expect(reflector.phenomenon?.energy).toBe(charge);
   });
 
   test('charging a reflector destroys it once, leaves ordinary salvage, and preserves normal firing', () => {
@@ -132,10 +127,10 @@ describe('reflected shots remain authoritative across snapshots and resource col
       if (index < 5) {
         expect(engine.getAsteroid(reflector.id)).toBe(reflector);
         expect(reflector.health).toBe(75);
-        expect(reflectorEnergy(reflector.phenomenon)).toBe(index + 1);
-        expect(
-          reflectorEnergy(state.asteroids.find((rock) => rock.id === reflector.id)?.phenomenon)
-        ).toBe(index + 1);
+        expect(reflector.phenomenon?.energy).toBe(index + 1);
+        expect(state.asteroids.find((rock) => rock.id === reflector.id)?.phenomenon?.energy).toBe(
+          index + 1
+        );
         expect(shot.bounces).toBe(1);
         expect(engine.getLoot()).toHaveLength(0);
       } else {

@@ -170,7 +170,7 @@ function placeSurgeRock(rocks: AsteroidData[], x: number, y: number, seed: numbe
       Math.hypot(rock.position.x, rock.position.y) <= WORLD.radius - SURGE_RIM_CLEARANCE
   );
   if (slot) {
-    slot.phenomenon = { kind: 'surge' };
+    slot.surge = true;
   }
 }
 

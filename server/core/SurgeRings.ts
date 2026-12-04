@@ -11,14 +11,13 @@ import type { EntityManager, GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
 
 interface SurgeRingInputs {
-  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
   readonly motion: Pick<PlayerMotionService, 'applyExternalImpulse'>;
 }
 
 interface ActiveRing {
   origin: Position;
   frames: number;
-  radius: number;
   pushed: Set<string>;
 }
 
@@ -36,12 +35,12 @@ export class SurgeRings {
 
   /** Called for every destroyed rock; only a surge rock releases a ring. */
   ignite(rock: AsteroidData): void {
-    if (rock.phenomenon?.kind !== 'surge') {
+    if (rock.surge !== true) {
       return;
     }
     const origin = { x: rock.position.x, y: rock.position.y };
     this.sequence += 1;
-    this.rings.push({ origin, frames: 0, radius: 0, pushed: new Set() });
+    this.rings.push({ origin, frames: 0, pushed: new Set() });
     this.ignitions.push({
       ringId: `${rock.id}:${this.sequence}`,
       asteroidId: rock.id,
@@ -49,16 +48,20 @@ export class SurgeRings {
     });
   }
 
-  /** One 60 Hz step: cost is live rings × live pilots, never the asteroid field. */
+  /**
+   * One 60 Hz step: cost is live rings × live pilots, never the asteroid field.
+   * The motion service refuses an impulse for a dead, exploding or respawning
+   * ship, so only ride and rim rules are decided here.
+   */
   advance(now: number): void {
     if (this.rings.length === 0) {
       return;
     }
-    const pilots = this.inputs.actors.getAllEntities().filter(pushable);
+    const pilots = this.inputs.actors.getHumanPlayers().filter(pushable);
     for (const ring of this.rings) {
-      const previous = ring.radius;
+      const previous = surgeRingRadius(ring.frames);
       ring.frames += 1;
-      ring.radius = surgeRingRadius(ring.frames);
+      const radius = surgeRingRadius(ring.frames);
       for (const pilot of pilots) {
         if (ring.pushed.has(pilot.id)) {
           continue;
@@ -67,12 +70,15 @@ export class SurgeRings {
           pilot.position.x - ring.origin.x,
           pilot.position.y - ring.origin.y
         );
-        if (!surgeFrontCrosses(previous, ring.radius, distance, hullRadiusForKit(pilot.kitId))) {
+        if (!surgeFrontCrosses(previous, radius, distance, hullRadiusForKit(pilot.kitId))) {
           continue;
         }
         ring.pushed.add(pilot.id);
-        pilot.velocity = surgePushVelocity(ring.origin, pilot.position, pilot.velocity);
-        this.inputs.motion.applyExternalImpulse(pilot.id, now);
+        this.inputs.motion.applyExternalImpulse(
+          pilot.id,
+          now,
+          surgePushVelocity(ring.origin, pilot.position, pilot.velocity)
+        );
       }
     }
     this.rings = this.rings.filter((ring) => ring.frames < SURGE_LIFETIME_FRAMES);
@@ -92,15 +98,13 @@ export class SurgeRings {
   }
 }
 
-/** Live human pilots in free flight; bots steer their own velocity. */
+/**
+ * Pilots flying under their own control, clear of the rim. A contour-bridge
+ * glide is server-owned, and the impulse would end it (`contourTransit`). An
+ * open map or schematic holds the ship still; furnace travel holds it the same
+ * way for the whole ride (`FurnaceTravelManager.start` sets the hold and it
+ * cannot be released mid-ride), so this one rule also keeps riders in place.
+ */
 function pushable(pilot: GameEntity): boolean {
-  return (
-    pilot.botRole === undefined &&
-    pilot.health > 0 &&
-    !pilot.exploding &&
-    pilot.respawnTimer === undefined &&
-    !pilot.furnaceTransit &&
-    pilot.overlayHold !== true &&
-    surgeMayPush(pilot.position)
-  );
+  return !pilot.contourTransit && pilot.overlayHold !== true && surgeMayPush(pilot.position);
 }

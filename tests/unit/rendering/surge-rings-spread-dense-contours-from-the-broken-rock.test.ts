@@ -104,7 +104,7 @@ test('a ring entirely off screen is not painted', () => {
 test('a surge rock wears three tight contour rings around its outline', () => {
   const strokes = recordStrokes();
   const ctx = canvasManager.requireContext();
-  drawRoidInteractionCues(ctx, { phenomenon: { kind: 'surge' } }, 20, 125, 240);
+  drawRoidInteractionCues(ctx, { surge: true }, 20, 125, 240);
   expect(strokes.map((stroke) => stroke.color)).toEqual(['#7dd3fc', '#7dd3fc', '#7dd3fc']);
   // Arc centres are local to the translated rock; record their radii.
   expect(strokes.map((stroke) => stroke.points[0]?.x)).toEqual([

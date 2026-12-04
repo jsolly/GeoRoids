@@ -46,7 +46,12 @@ import {
   MINIMAP_FURNACE_MARK_SIZE,
 } from './furnaceMapMark';
 import type { HudLayout } from './hudLayout';
-import { addResourceMapPath, asteroidMapInk, drawResourceMapMark } from './resourceMapMark';
+import {
+  addResourceMapPath,
+  asteroidMapInk,
+  drawResourceMapMark,
+  drawSurgeMapRing,
+} from './resourceMapMark';
 
 const LOOT_MARK_KINDS = [
   'shard',
@@ -312,20 +317,14 @@ function drawSurgeMarks(
   const { projection } = geometry;
   for (const roid of roids) {
     if (
-      roid.phenomenon?.kind !== 'surge' ||
+      roid.surge !== true ||
       !canDrawAsteroidOnMiniMap(roid) ||
       !isExploredPosition(geometry, roid.position) ||
       !projectPosition(geometry, roid.position)
     ) {
       continue;
     }
-    ctx.save();
-    ctx.strokeStyle = PALETTE.SURGE;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(projection.x, projection.y, MINIMAP_ROID_SIZE + 2.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    drawSurgeMapRing(ctx, projection.x, projection.y, MINIMAP_ROID_SIZE);
   }
 }
 

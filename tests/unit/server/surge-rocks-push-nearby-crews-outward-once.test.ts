@@ -1,11 +1,16 @@
 /* @vitest-environment node */
 import { expect, test } from 'vitest';
+import { AsteroidManager } from '../../../server/core/AsteroidManager';
 import type { GameEntity } from '../../../server/core/EntityManager';
 import { GameEngine } from '../../../server/core/GameEngine';
+import { RNGService } from '../../../server/core/RNGService';
 import { sectorDeposits } from '../../../server/world/depositLayout';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
+import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidField';
 import { WorldStore } from '../../../server/world/WorldStore';
-import { SHIP } from '../../../shared/constants/gameplay';
+import { readSavedSector } from '../../../server/world/worldDataValidation';
+import { DEPOSIT_FIELD, SHIP } from '../../../shared/constants/gameplay';
+import { civicLot, TOWN_HEARTH } from '../../../shared/furnaces';
 import { isAsteroidDto } from '../../../shared/snapshotDto';
 import { SURGE, SURGE_LIFETIME_FRAMES, sectorHostsSurge } from '../../../shared/surgeRock';
 import { WORLD } from '../../../shared/world';
@@ -38,7 +43,7 @@ function rock(id: string, position: Position, surge: boolean): AsteroidData {
     maxHealth: 40,
     vertices: 8,
     offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-    ...(surge ? { phenomenon: { kind: 'surge' as const } } : {}),
+    ...(surge ? { surge: true as const } : {}),
   };
 }
 
@@ -113,6 +118,107 @@ test('breaking a surge rock pushes both nearby pilots outward once at a capped s
   }
 });
 
+test('the ring leaves bots, held, travelling, gliding and wrecked ships alone and pushes the free pilot beside them', () => {
+  const world = new GameServerWorld();
+  try {
+    // Furnace travel starts on the Town Square hearth, so the ring breaks beside it.
+    const origin = { x: TOWN_HEARTH.position.x + 130, y: TOWN_HEARTH.position.y };
+    const free = world.join('Free', { x: origin.x, y: origin.y + 150 });
+    const traveller = world.join('Traveller');
+    const mapReader = world.join('Map reader', { x: origin.x, y: origin.y - 150 });
+    const glider = world.join('Glider', { x: origin.x + 150, y: origin.y });
+    const wrecked = world.join('Wrecked', { x: origin.x - 100, y: origin.y + 100 });
+    world.clearAsteroids();
+    world.engine.clearSpiderField();
+
+    // A real ride: build a street furnace, then board at Town Square.
+    const street = civicLot('street-1-0');
+    if (!street) {
+      throw new Error('Missing street furnace lot');
+    }
+    const travellerShip = world.entity(traveller);
+    travellerShip.position = { ...street.position };
+    travellerShip.score = street.cost;
+    expect(world.engine.useAbility(traveller.id)).toBe(true);
+    travellerShip.position = { ...TOWN_HEARTH.position };
+    expect(world.engine.furnaceTravel.start(traveller.id, street.id)).toBeUndefined();
+
+    // The map or schematic is open.
+    world.engine.setOverlayHold(mapReader.id, true);
+
+    // Caught a charged contour bridge: the server owns this glide until it lands.
+    const now = world.engine.getServerTime();
+    const gliderShip = world.entity(glider);
+    world.engine.playerMotion.handoffActor(glider.id, now);
+    gliderShip.contourTransit = {
+      from: { ...gliderShip.position },
+      to: { x: gliderShip.position.x + 40, y: gliderShip.position.y },
+      target: { height: 0.08, direction: 1 },
+      frame: 3,
+    };
+
+    // Exploded a moment ago.
+    const wreckedShip = world.entity(wrecked);
+    wreckedShip.spawnProtectionTimer = 0;
+    expect(world.engine.shipDamage.apply(wrecked.id, 'asteroid', 1_000).applied).toBe(true);
+    expect(wreckedShip.health).toBe(0);
+
+    const bot = world.engine.entityManager.addBot('surge-worker', 'worker', {
+      x: origin.x + 100,
+      y: origin.y + 100,
+    });
+
+    const freeShip = world.entity(free);
+    freeShip.velocity = { x: 0, y: 0 };
+    gliderShip.velocity = { x: 0.5, y: 0 };
+    bot.velocity = { x: 0, y: 0.25 };
+    const sitters = [
+      { name: 'bot', ship: bot },
+      { name: 'traveller', ship: travellerShip },
+      { name: 'map reader', ship: world.entity(mapReader) },
+      { name: 'glider', ship: gliderShip },
+      { name: 'wrecked', ship: wreckedShip },
+    ].map(({ name, ship }) => ({
+      name,
+      ship,
+      velocity: { ...ship.velocity },
+      epoch: ship.playerMotion?.epoch,
+    }));
+    // Every one of them sits inside the ring's reach.
+    for (const { name, ship } of sitters) {
+      const distance = Math.hypot(ship.position.x - origin.x, ship.position.y - origin.y);
+      expect(distance, name).toBeLessThan(SURGE.maxRadius);
+    }
+    const freeEpoch = epoch(freeShip);
+
+    world.engine.asteroidLifecycle.insert(rock('surge', origin, true));
+    breakRock(world, 'surge', free);
+    // Step only the ring, so bot steering, the furnace ride and the glide's
+    // own motion cannot move anyone: every change below is the ring's.
+    for (let frame = 0; frame < SURGE_LIFETIME_FRAMES; frame++) {
+      world.engine.surgeRings.advance(now);
+    }
+
+    expect(freeShip.velocity.x).toBeCloseTo(0, 9);
+    expect(freeShip.velocity.y).toBeCloseTo(PUSH, 9);
+    expect(epoch(freeShip)).toBe(freeEpoch + 1);
+    expect(
+      sitters.map(({ name, ship }) => ({
+        name,
+        velocity: ship.velocity,
+        epoch: ship.playerMotion?.epoch,
+      }))
+    ).toEqual(
+      sitters.map(({ name, velocity, epoch: before }) => ({ name, velocity, epoch: before }))
+    );
+    // The rides themselves carry on.
+    expect(travellerShip.furnaceTransit?.destinationId).toBe(street.id);
+    expect(gliderShip.contourTransit?.frame).toBe(3);
+  } finally {
+    world.dispose();
+  }
+});
+
 test('an ordinary rock breaks without a ring or a push', () => {
   const world = new GameServerWorld();
   try {
@@ -133,6 +239,35 @@ test('an ordinary rock breaks without a ring or a push', () => {
     expect(pilot.socket.received('surgeRing')).toEqual([]);
     expect(ship.velocity).toEqual({ x: 0, y: 0 });
     expect(epoch(ship)).toBe(before);
+  } finally {
+    world.dispose();
+  }
+});
+
+test('a split surge rock leaves ordinary fragments that release no ring of their own', () => {
+  const world = new GameServerWorld();
+  try {
+    const origin = { x: 600, y: -400 };
+    const pilot = world.join('Pilot', { x: origin.x + 300, y: origin.y });
+    world.clearAsteroids();
+    world.engine.asteroidLifecycle.insert({
+      ...rock('rubble-surge', origin, true),
+      material: 'rubble',
+      size: 40,
+    });
+
+    const hit = world.engine.asteroidMining.apply('rubble-surge', pilot.id);
+    expect(hit.outcome).toBe('destroyed');
+    expect(hit.newAsteroids).toHaveLength(3);
+    expect(hit.newAsteroids.filter((piece) => 'surge' in piece)).toEqual([]);
+    expect(world.engine.surgeRings.drainIgnitions()).toHaveLength(1);
+
+    const [fragment] = hit.newAsteroids;
+    if (!fragment) {
+      throw new Error('The rubble surge rock left no fragment');
+    }
+    expect(world.engine.asteroidMining.apply(fragment.id, pilot.id).outcome).toBe('destroyed');
+    expect(world.engine.surgeRings.drainIgnitions()).toEqual([]);
   } finally {
     world.dispose();
   }
@@ -225,7 +360,7 @@ test('a ring in flight does not survive a restart, while the surge rock itself i
     resumed.position = { ...waiting };
     resumed.velocity = { x: 0, y: 0 };
     const before = epoch(resumed);
-    expect(restored.getAsteroid('surge-kept')?.phenomenon).toEqual({ kind: 'surge' });
+    expect(restored.getAsteroid('surge-kept')?.surge).toBe(true);
     expect(restored.getAsteroid('surge-broken')).toBeUndefined();
 
     for (let frame = 0; frame < SURGE_LIFETIME_FRAMES; frame++) {
@@ -276,7 +411,7 @@ test('the last pilot leaving stops a ring, so returning crews are not pushed by 
   }
 });
 
-test('surge rocks are rare generated slots that regrow identically', () => {
+test('one sector in six hosts a single surge rock, always in the same undecorated slot', () => {
   const seed = 0x5eed;
   let hosts = 0;
   let sectors = 0;
@@ -284,7 +419,7 @@ test('surge rocks are rare generated slots that regrow identically', () => {
     for (let x = -8; x <= 8; x++) {
       sectors++;
       const rows = sectorDeposits(seed, x, y);
-      const surges = rows.filter((row) => row.phenomenon?.kind === 'surge');
+      const surges = rows.filter((row) => row.surge === true);
       expect(surges.length).toBeLessThanOrEqual(1);
       if (!sectorHostsSurge(x, y, seed)) {
         expect(surges).toEqual([]);
@@ -295,8 +430,9 @@ test('surge rocks are rare generated slots that regrow identically', () => {
         continue;
       }
       hosts++;
-      // A marked slot keeps its generated identity and every other property.
+      // A marked slot keeps its generated identity and carries no other marker.
       expect(surge.id.startsWith(`deposit-${seed}-${x}-${y}-`)).toBe(true);
+      expect(surge.phenomenon).toBeUndefined();
       expect(surge.glowtoy).toBeUndefined();
       expect(surge.contourRider).toBeUndefined();
       const again = sectorDeposits(seed, x, y).find((row) => row.id === surge.id);
@@ -308,8 +444,71 @@ test('surge rocks are rare generated slots that regrow identically', () => {
   expect(hosts).toBeLessThan(sectors / 3);
 });
 
-test('snapshots and saves accept only the bare surge marker', () => {
-  const base = rock('marker', { x: 0, y: 0 }, true);
-  expect(isAsteroidDto(base)).toBe(true);
-  expect(isAsteroidDto({ ...base, phenomenon: { kind: 'pull' } })).toBe(false);
+test('a mined surge rock regrows out of sight in its home slot, still a surge rock', () => {
+  // Seed 82 hosts a surge rock in the launch sector.
+  const seed = 82;
+  const t0 = 1_790_000_000_000;
+  const slot = sectorDeposits(seed, 0, 0).find((row) => row.surge === true);
+  if (!slot) {
+    throw new Error('Sector 0,0 should host a surge rock for seed 82');
+  }
+  // Just beyond the no-regrowth square, while the slot's sector stays awake.
+  const observer = {
+    x: slot.position.x - DEPOSIT_FIELD.REGROWTH_HIDDEN_DISTANCE - 50,
+    y: slot.position.y,
+  };
+  const field = new RegionalAsteroidField(seed);
+  const manager = new AsteroidManager(new RNGService(seed));
+  field.update(manager, [observer], t0);
+  const home = structuredClone(manager.getAsteroid(slot.id));
+  expect(home?.surge).toBe(true);
+
+  manager.removeAsteroid(slot.id);
+  expect(field.update(manager, [observer], t0 + DEPOSIT_FIELD.REGROWTH_INTERVAL_MS - 1)).toEqual(
+    []
+  );
+  const grown = field.update(manager, [observer], t0 + DEPOSIT_FIELD.REGROWTH_INTERVAL_MS);
+  expect(grown.map((row) => row.id)).toEqual([slot.id]);
+  expect(manager.getAsteroid(slot.id)).toEqual(home);
+});
+
+test('a surge rock arrives in snapshots and loads from saves as a strict marker that older readers ignore', () => {
+  const world = new GameServerWorld();
+  try {
+    // The fixture client decodes through the live, validating snapshot decoder.
+    const origin = { x: 600, y: -400 };
+    const watcher = world.join('Watcher', { x: origin.x + 200, y: origin.y });
+    world.clearAsteroids();
+    world.engine.asteroidLifecycle.insert(rock('surge', origin, true));
+    world.broadcastGameState();
+    const seen = world.snapshot(watcher).asteroids.find((sent) => sent.id === 'surge');
+    expect(seen?.surge).toBe(true);
+  } finally {
+    world.dispose();
+  }
+
+  const row = rock('marker', { x: 0, y: 0 }, true);
+  const [loaded] = readSavedSector('0,0', [structuredClone(row)]);
+  expect(loaded?.surge).toBe(true);
+  // The marker is exactly `true`; no other value or payload rides on it.
+  for (const surge of [false, 1, 'true', null, {}, { strength: 9 }]) {
+    expect(isAsteroidDto({ ...row, surge })).toBe(false);
+    expect(() => readSavedSector('0,0', [{ ...row, surge }])).toThrow(
+      'Saved sector 0,0 asteroid 0 is invalid'
+    );
+  }
+
+  // Code from before surge rocks lists no `surge` key, and an asteroid shape
+  // ignores keys it does not list, so an older client or server reads this row
+  // as an ordinary rock in either deploy order.
+  const { surge: _marker, ...ordinary } = row;
+  expect(isAsteroidDto({ ...ordinary, aKeyFromALaterRelease: { any: 'payload' } })).toBe(true);
+  // `phenomenon` keeps the rule it had then and refuses a kind it does not know:
+  // carried there, the marker would make older clients reject every snapshot
+  // and an older server refuse the saved sector.
+  const inPhenomenon = { ...ordinary, phenomenon: { kind: 'surge' } };
+  expect(isAsteroidDto(inPhenomenon)).toBe(false);
+  expect(() => readSavedSector('0,0', [inPhenomenon])).toThrow(
+    'Saved sector 0,0 asteroid 0 is invalid'
+  );
 });

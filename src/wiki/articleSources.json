@@ -657,7 +657,8 @@
     "server/staticClient.ts",
     "server/core/LaserCombat.ts",
     "tests/unit/server/nearby-pilots-hear-each-new-shot-once.test.ts",
-    "server/core/CivicTransactions.ts"
+    "server/core/CivicTransactions.ts",
+    "src/rendering/simpleScanRenderer.ts"
   ],
   "scout": [
     "server/core/ToolFlightManager.ts",

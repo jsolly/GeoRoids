@@ -133,13 +133,6 @@ resolutions. The setting does not retroactively reject versions in a lockfile.
 Current OSV scans accept the mature graph with only the existing dispositions.
 No package override, advisory exception or expiry extension is added.
 
-## Restore rehearsal transport
-
-The local restore rehearsal keeps its snapshot decoder attached across join,
-movement and firing observations. This retains baselines for frames arriving
-between those phases. Invalid frames and transport failures still fail the drill
-with fixed redacted errors; the existing five-second observation deadline remains.
-
 ## Review and integration
 
 Work from fresh main on an isolated branch. Review the actual final diff for bugs,

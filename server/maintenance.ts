@@ -4,7 +4,7 @@ import process from 'node:process';
 import { readServerConfiguration } from './configuration';
 import { SERVER_RELEASE_ID } from './release';
 
-// This entrypoint deliberately imports no gameplay, persistence, backup or report owner.
+// This entrypoint deliberately imports no gameplay, persistence or report owner.
 // Operator commands run separately in the container Console after explicit approval.
 const { port } = readServerConfiguration();
 const status = {

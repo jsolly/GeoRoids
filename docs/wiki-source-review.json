@@ -11,7 +11,7 @@
     "docs/protocol/snapshot-v3.md": "sha256:f0acbde122e7979e7ab1b88c3436bd8f043de71326d0d42fa9a9747b2f822fc2",
     "docs/sounds.md": "sha256:e1ba73957bfee66bf16a062a9ad58690884bfa51eaa40ce57dd8f618e7ba8bd2",
     "index.css": "sha256:6f758f11ca56b4b312836cc3d3330633e8d904de918be510d7498cba00abbb4c",
-    "package.json": "sha256:0d489b12d28707c2eeec631323c3afafc2944f3ef1672d7fedf93f9554cf5d02",
+    "package.json": "sha256:f00022c01a71966b6485ab9f9e0f3017474eb28fc80713f2ecbc4d8056e366f8",
     "public/music/README.md": "sha256:4fe5586c0f903329e343427a33538bda6e301ff577b89976e15e4ba7684bcc8d",
     "public/music/danger-bed.mp3": "sha256:1ef1e5df3e06fa787c45599409d8180c2e5e31aea289c3ededa58cf5dd31e509",
     "public/music/danger-bed.ogg": "sha256:17dda03d81b59cb1ce53fe769dceae65ccecac19b2ce71bc415d1905c7c12f9f",
@@ -83,7 +83,7 @@
     "scripts/wiki-media.ts": "sha256:c6b842c55e0bbf0e98cc493d7d2d90c4ca31f42ccc9b3458ed58bb761843768c",
     "scripts/wiki-satellite-demo.ts": "sha256:7ecaae18ab604448b3706caab776aaf48e7f4b18fc5781e97cae2838fca52f88",
     "scripts/wiki-source-digest.ts": "sha256:00b9839528d372a5a8ec7a6bfe761f23e68837c3f2f3b7afe3fd7b1bcfaedc94",
-    "server.ts": "sha256:a62cb69f897fd54f91e95293b873e5a4c4ec2a9237d6e11869eadce012ec8358",
+    "server.ts": "sha256:59210b7720b95338cebbb531e6f2548f60c6b8dee86847eec65c8d5b86347b5e",
     "server/communication/MessageHandler.ts": "sha256:3ddb005c83c3b8d147e16fea897e14e763defe4db0a48f2a75e15050108a121d",
     "server/communication/WebSocketCore.ts": "sha256:6e052eaea9fdab07c4b124336f68b378a69cf4399dd9e9e7780989db90b2cca8",
     "server/communication/clientCommandDecoder.ts": "sha256:9b449bab5cdab7ca39ea9cef64f55305b294fbb7bf285cf4fc4765201f9e6d43",
@@ -128,7 +128,7 @@
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
     "server/core/types.ts": "sha256:ff14ea1f8ef36129223a897d4db554d3c1f506328ac0cbba4a4e2b40dd782a52",
-    "server/createServer.ts": "sha256:b468228a24d52a2c0dd522c62886475a05ed363b8c5a2cab4103f720855cfbdd",
+    "server/createServer.ts": "sha256:4780c1f9efc6b91b2c71b92ef7d5b4cdfa0406741dd898ddd69cfc5c16ef3efe",
     "server/services/ClientLogger.ts": "sha256:4054d28b29826ba6194f6e7073bacb492727398e3c3dbb04b577522de9e73b85",
     "server/services/GameStateBroadcaster.ts": "sha256:1875fdcc995e7843daebc64f6261d0a035ab76ac205486ae1d4bcff8d21e7856",
     "server/staticClient.ts": "sha256:e68a7c48e159fbae08ef8428bccb87f396ca967b9e3b04e6dac82188ec143dac",
@@ -140,7 +140,7 @@
     "server/world/WorkerWorldPersistence.ts": "sha256:62c36d2ce77968ceef89e92a6f8387287cf1e957399354bb95ed1eacd8d01074",
     "server/world/WorldRemains.ts": "sha256:c33b88806c9504fd5727e08a44ebf92d4718b92043369bb0ce685b6f72390110",
     "server/world/WorldStore.ts": "sha256:185fd0aa6fdc86bfb98dc76f6fd5b17d54041ed99d676d1fa89262e4345c82ee",
-    "server/world/cooperativeSchema.ts": "sha256:7f28ba0f44dac3430127dca245cbb0c08f87caf22292bbe0cad5af20d7697307",
+    "server/world/cooperativeSchema.ts": "sha256:52aaa91e55748ced07e5c58ed831aadb1b01ad3ba15fc7dfd0f1f8eff9f325c2",
     "server/world/depositLayout.ts": "sha256:5fe2e83866fe5cd843e4187e753839b22b840170d90de855b02efb2129d5d0c5",
     "server/world/explorationSchema.ts": "sha256:bd1f3c15f6ffc36e02e8d94d3d65a77ca52ef287598d2bffdab9b5ee1aab7b2a",
     "server/world/openWorldPersistence.ts": "sha256:3aed1f7650463bc093af50086c120568c49a959d6bbd486f5611a729b9a0ecde",
@@ -10464,6 +10464,22 @@
       "topics": ["controls", "field-manual", "hud-network"],
       "media": [],
       "owners": {}
+    },
+    {
+      "note": "Reviewed the field-manual and hud-network articles after retiring the never-activated S3 world backup service: its startup and shutdown hook, the loopback-only server binding used by its restore rehearsal, two cooperative row helpers it alone imported, and the @aws-sdk/client-s3 dependency. No Wiki article mentions backups, and restart, reconnect, saved-progress and campaign behavior are unchanged. Lint, types, Knip, ts-prune and the member check passed; all 107 server unit files (935 cases) and the world-maintenance integration file passed; a local server.ts start, /health request and SIGTERM shutdown succeeded. No player rule, control or demonstration changed, so no GIF regeneration or native UI acceptance is claimed. Production world backups now use Railway volume backups, described in docs/persistent-world.md; no production operation was performed.",
+      "sources": [
+        "package.json",
+        "server.ts",
+        "server/createServer.ts",
+        "server/world/cooperativeSchema.ts"
+      ],
+      "topics": ["field-manual", "hud-network"],
+      "media": [],
+      "owners": {
+        "package.json": "field-manual",
+        "server.ts": "field-manual",
+        "server/world/cooperativeSchema.ts": "field-manual"
+      }
     }
   ]
 }

@@ -513,6 +513,7 @@ export class GameEngine {
       travel: this.furnaceTravel,
       abilities: this.abilities,
       charged: this.chargedWeapons,
+      pickups: this.satellitePickupManager,
       now: () => this.getServerTime(),
       localPlayground: this.localPlayground,
       addActor: ({ id, name, socket, position, kitId }) =>
@@ -954,26 +955,19 @@ export class GameEngine {
     });
   }
 
+  /**
+   * Full removal. The pilot's session departs first, while the actor is still
+   * registered; AI holds spill next; then the registry entry goes; the pause is
+   * re-evaluated last, because the final departure's checkpoint must carry both.
+   */
   public removePlayer(id: string): GameEntity | undefined {
-    this.crewRescue.forget(id);
-    const traveler = this.getPlayer(id);
-    if (traveler?.furnaceTransit) {
-      this.furnaceTravel.finish(traveler, this.getServerTime());
-    }
-    if (traveler?.botRole && traveler.cargo > 0) {
-      this.lootManager.spawnPoints(traveler.position, traveler.cargo);
-      traveler.cargo = 0;
+    this.pilotSessions.depart(id);
+    const departing = this.getPlayer(id);
+    if (departing?.botRole && departing.cargo > 0) {
+      this.lootManager.spawnPoints(departing.position, departing.cargo);
+      departing.cargo = 0;
     }
     this.bots.forget(id);
-    this.pilotLedger.capture(id);
-    this.playerMotion.forgetActor(id);
-    const departing = this.getPlayer(id);
-    if (departing) {
-      this.abilities.cancelArmedBoost(departing.id, departing.harpoonTargetId);
-      departing.harpoonTargetId = null;
-      delete departing.harpoonLatchPos;
-    }
-    this.satellitePickupManager.releaseOwner(id);
     const entity = this.entityManager.removeEntity(id);
     this.updatePauseState();
     return entity;

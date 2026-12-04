@@ -28,7 +28,8 @@ type RecentPilotFlight = {
 /**
  * Owns a pilot's session: registration, live/saved resume, requested identity,
  * saved-flight restoration, the socket close that decides resume grace versus
- * removal, and the map/schematic overlay hold.
+ * removal, the map/schematic overlay hold, and the departure cleanup that runs
+ * before the engine drops the registry entry.
  */
 export class PilotSessionLifecycle {
   constructor(private readonly inputs: PilotSessionInputs) {}
@@ -155,6 +156,29 @@ export class PilotSessionLifecycle {
       }
     }
     return closed;
+  }
+
+  /**
+   * Release what a departing pilot's session holds. GameEngine.removePlayer
+   * calls this while the actor is still registered, so the final capture reads
+   * the live hull, and before the pause re-evaluation, so the last departure's
+   * checkpoint carries it. Call it only through GameEngine.removePlayer.
+   */
+  depart(id: string): void {
+    this.inputs.rescue.forget(id);
+    const traveler = this.inputs.actors.getEntity(id);
+    if (traveler?.furnaceTransit) {
+      this.inputs.travel.finish(traveler, this.inputs.now());
+    }
+    this.inputs.ledger.capture(id);
+    this.inputs.motion.forgetActor(id);
+    const departing = this.inputs.actors.getEntity(id);
+    if (departing) {
+      this.inputs.abilities.cancelArmedBoost(departing.id, departing.harpoonTargetId);
+      departing.harpoonTargetId = null;
+      delete departing.harpoonLatchPos;
+    }
+    this.inputs.pickups.releaseOwner(id);
   }
 
   /**

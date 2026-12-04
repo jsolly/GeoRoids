@@ -105,6 +105,39 @@ test('a mining break and a changed score reach the database on the next one-seco
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(999);
 });
 
+test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  const { engine, miner, frame } = world(new InlineWorldPersistence(store));
+  const crewSocket = new RecordingSocket();
+  const crewmate = engine.addPlayer('crewmate', 'Crewmate', crewSocket, { x: 80, y: 0 }, 'scout');
+  assert(engine.pilotSessions.register({ actor: crewmate, socket: crewSocket }).ok);
+  engine.checkpointWorld();
+  commits.mockClear();
+
+  // The miner's last moments are plain state changes; none of them is saved yet.
+  miner.score = 640;
+  miner.cargo = 35;
+  miner.position = { x: 1_200, y: -300 };
+  engine.removePlayer(miner.id);
+
+  // The crew keeps flying: the leave neither pauses the world nor writes.
+  expect(engine.getDiagnostics().isPaused).toBe(false);
+  expect(commits).not.toHaveBeenCalled();
+  expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(0);
+
+  for (let tick = 0; tick < GAME.FPS; tick++) {
+    frame();
+  }
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(store.loadPilots().find((pilot) => pilot.id === miner.id)).toMatchObject({
+    score: 640,
+    cargo: 35,
+    position: { x: 1_200, y: -300 },
+  });
+});
+
 /** A writer whose commits finish only when the test says so. */
 class InFlightPersistence implements WorldPersistence {
   readonly batches: WorldCheckpoint[] = [];

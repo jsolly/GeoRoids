@@ -122,7 +122,7 @@ export type PilotSessionInputs = {
   >;
   readonly motion: Pick<
     PlayerMotionService,
-    'register' | 'resume' | 'invalidateLife' | 'transportClosed'
+    'register' | 'resume' | 'invalidateLife' | 'transportClosed' | 'forgetActor'
   >;
   readonly ledger: Pick<
     PilotLedger,
@@ -131,11 +131,12 @@ export type PilotSessionInputs = {
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
   readonly rescue: Pick<
     CrewRescueManager,
-    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'
+    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel' | 'forget'
   >;
   readonly travel: Pick<FurnaceTravelManager, 'finish'>;
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
+  readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
   readonly addActor: (input: {
@@ -145,6 +146,7 @@ export type PilotSessionInputs = {
     readonly position: Position | undefined;
     readonly kitId: ShipKitId | undefined;
   }) => ReturnType<EntityManager['addPlayer']>;
+  /** The engine's full removal: departure cleanup, registry entry, then the pause re-evaluation. */
   readonly removeActor: EntityManager['removeEntity'];
   readonly seedInteractions: () => void;
 };

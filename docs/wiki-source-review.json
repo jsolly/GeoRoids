@@ -108,10 +108,10 @@
     "server/core/CooperativeContourBridges.ts": "sha256:fa74540a509a2361a3cc787112a91a1b58cb70d0972f77f50de2ea303d145618",
     "server/core/CooperativeSupplyRestoration.ts": "sha256:d2271b7f309701a27b5c9d75e9820ab536e6e36b28b75fafa65917ad337a8560",
     "server/core/CrewRescueManager.ts": "sha256:d1029fa45b562a6a1a677626c5ba5c398797880106cba5d6fce8820637059f3c",
-    "server/core/EntityManager.ts": "sha256:a5e9788e74041f9480c6af4a1853cc6641f7f19056a8e1058ab30ce7496b8ac9",
+    "server/core/EntityManager.ts": "sha256:4283721b71153425d6f5a9a2279a3d7793f1050c65d66c0a8b6b73237853b6fa",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
     "server/core/FurnaceTravelManager.ts": "sha256:1917acb38f0ef3c979e66f9a033b32e7577827779c1bd948264e22173e63679c",
-    "server/core/GameEngine.ts": "sha256:20d1b7a2efeece1726339d362379ae1d36e64d8b1ba511793cd8b3d3bb0a0c23",
+    "server/core/GameEngine.ts": "sha256:346cdb11292120a0c60813b04745b2fa5775e3d37ca24283dcdd94aca2557545",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
@@ -119,7 +119,7 @@
     "server/core/LootCollectionManager.ts": "sha256:4d5f498804e841bbbc6ef5795ff85761b87d7bd0f96174a55a39b9c6aeb5ea5d",
     "server/core/LootManager.ts": "sha256:bad0eaa4e555d9853b5054ebc9ec7e32aae26fed2a9d78b902d6c63925568a5e",
     "server/core/PilotLedger.ts": "sha256:4929fc130aa9b8d5309ee33aba58e87d939bd6a0b539d4dccc9db907eb2df393",
-    "server/core/PilotSessionLifecycle.ts": "sha256:1f6af4972380477ab3c0ddcfafe74cf9041c28e1a8feb6c0c4d9596bb13c2b7e",
+    "server/core/PilotSessionLifecycle.ts": "sha256:84ccf146e607bd397b2ab9f8d37ff0aeee94521d5d4cb798714380c3494038e1",
     "server/core/PlayerMotionService.ts": "sha256:cfce1487a3fd5c384153fa521f03adc49a678e07e45774813a5c33177f8718cb",
     "server/core/RNGService.ts": "sha256:d539b5041594b9e7037d6967a149a42348b47febf3a5275c302e6a34166af582",
     "server/core/RolyPolyManager.ts": "sha256:5fcdf24fa53b1ac794aa9f8ea3fcc4e2f33df9105eca0b6ffb155909ffdc03ba",
@@ -140,7 +140,7 @@
     "server/core/constants.ts": "sha256:7d249e4c4e193e7deaf1fd9f963cadb986fcde5758e5d7ac0929d4fd93a876f9",
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
-    "server/core/types.ts": "sha256:1c5cb3c238cc07628c5fd30892df6c6516d321c58f86f457ae26981ca583f036",
+    "server/core/types.ts": "sha256:a34e9f287c0f3673e8269e6ce9899e234f82a84dd29be262f72b6b76fc62523d",
     "server/createServer.ts": "sha256:f6fdc3c690a10fc102327a44c8a6f715c6cfa2737fc7710cdbc0235d1e1e8581",
     "server/services/ClientLogger.ts": "sha256:c8fd277cb10cd2ab619ee6d15bd952fe9ada1f414de9b3ffe018278fc7e1da28",
     "server/services/GameStateBroadcaster.ts": "sha256:b482711ccb61dbb87a8072924169f960417d374bc574bd3d4fcfd987f5d1e1fc",
@@ -11151,6 +11151,30 @@
       "sources": ["tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts"],
       "topics": ["asteroids"],
       "media": [],
+      "owners": {}
+    },
+    {
+      "note": "Move only. Pilot departure cleanup (rescue cooldown, transit arrival, final capture, motion session, armed coupling, satellites) moves from GameEngine.removePlayer to PilotSessionLifecycle.depart; the engine keeps the AI-hold spill, bot forget, registry removal and pause re-evaluation, and still runs depart first. Re-read satellites Storage and loss, hud-network Connection interruptions, field-manual brief disconnect, combat-survival rescue interruption and hauler Boost Coupling; all still hold. Articles unchanged; no demonstration shows a departure.",
+      "sources": [
+        "server/core/EntityManager.ts",
+        "server/core/GameEngine.ts",
+        "server/core/PilotSessionLifecycle.ts",
+        "server/core/types.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
       "owners": {}
     }
   ]

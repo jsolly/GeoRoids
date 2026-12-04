@@ -298,9 +298,7 @@
       class={touchControls ? 'inventory-toggle touch-toggle min-h-11' : 'inventory-toggle min-h-11'}
       hidden={!view.inPlay}
       disabled={startup.kind !== 'ready'}
-      aria-label={touchControls
-        ? 'Open inventory and ship schematic'
-        : 'Open inventory and ship schematic (V)'}
+      title="Open inventory and ship schematic"
       aria-keyshortcuts={touchControls ? undefined : 'V'}
       aria-expanded={view.overlay === 'inventory'}
       onclick={openInventory}
@@ -326,7 +324,7 @@
         id="universe-map-toggle"
         variant="outline"
         class={touchControls ? 'map-toggle touch-toggle min-h-11' : 'map-toggle min-h-11'}
-        aria-label={touchControls ? 'Open universe map' : 'Open universe map (M)'}
+        aria-label={touchControls ? 'Open universe map' : 'Open universe map, M'}
         aria-keyshortcuts={touchControls ? undefined : 'M'}
         aria-expanded={view.overlay === 'universe-map'}
         onclick={startup.runtime.commands.openUniverseMap}

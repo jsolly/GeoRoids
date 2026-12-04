@@ -66,7 +66,7 @@ test('building multiple named furnaces keeps delivery payouts equal for all cont
   assert(registered.ok);
   scout.abilityCooldownFrames = 0;
   scout.score = furnace.cost;
-  expect(engine.useAbility(scout.id)).toBe(true);
+  expect(engine.abilities.use(scout.id)).toBe(true);
   expect(engine.getGameState().civicModules).toEqual([
     { id: furnace.id, builderName: 'scout', builderId: scout.id },
   ]);
@@ -80,7 +80,7 @@ test('building multiple named furnaces keeps delivery payouts equal for all cont
   scout.position = { ...child.position };
   scout.abilityCooldownFrames = 0;
   scout.score = child.cost;
-  expect(engine.useAbility(scout.id)).toBe(true);
+  expect(engine.abilities.use(scout.id)).toBe(true);
   const before = { scout: scout.score, hauler: hauler.score };
   const second = deliver(engine, 'second-haul', hauler.id, scout.id);
   expect(second).toBe(300);

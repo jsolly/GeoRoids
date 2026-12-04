@@ -193,10 +193,10 @@ describe('spiders carry Scout probes', () => {
     scout.position = { x: 0, y: 0 };
     scout.angle = 0;
     scout.equipment = ['survey_probe'];
-    engine.setScoutUtility(scout.id, 'survey_probe');
+    engine.abilities.setScoutUtility(scout.id, 'survey_probe');
     const spider = engine.spawnTerrainSpider({ x: 200, y: 0 });
     assert.ok(spider);
-    expect(engine.useAbility(scout.id)).toBe(true);
+    expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     expect(
       engine.getSpiderField().spiders.find((body) => body.id === spider.id)?.probe?.ownerId

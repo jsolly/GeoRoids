@@ -217,13 +217,6 @@ function retireSocket(socket: WebSocket): void {
   }
   clearHandshakeTimer();
   ws = null;
-  socket.onopen = null;
-  socket.onerror = null;
-  // A retired socket still flushes its send buffer before closing; count what it could not.
-  socket.onclose = () => {
-    accountClosedSocket(socket);
-    reportAfterClose();
-  };
   try {
     socket.close();
   } catch (error) {
@@ -377,6 +370,8 @@ function connectWebSocket(): void {
         deliverPending(socket);
       }
     };
+    // A retired socket is no longer current but still flushes its send buffer before it
+    // closes, so every close counts what the socket could not send and reports it.
     socket.onclose = (event) => {
       accountClosedSocket(socket);
       if (ws === socket) {

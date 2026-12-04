@@ -452,7 +452,7 @@
     "src/utils/formatPoints.ts": "sha256:a752bfdf9ef65eb936b725b993753591057de7170442e509ef8bac0f4204665c",
     "src/utils/globalErrorLogging.ts": "sha256:1d982e57820373725d6387c98ecc4c541c44be7c21a7351a402059e66a8075b0",
     "src/utils/logForwardPolicy.ts": "sha256:a43283cb6f407c1c73022a83bfed26b7fb7a1102bf8912488592b58145f51b6a",
-    "src/utils/logForwarder.ts": "sha256:3c627860a3c77eb866e9cf32cace1fab9fa4feb91e9e0ffda47712274301c8f7",
+    "src/utils/logForwarder.ts": "sha256:82109623ce9af0ae99f9e4843c36b6ffb10a9806876a731c39463616151727f2",
     "src/utils/logLevel.ts": "sha256:7fee2d1f18de529d2297e37d9c1609043bdcce18bd5e91d311e9553f70f017ef",
     "src/utils/logsWebSocketUrl.ts": "sha256:e42295acd48125bedc1ab867dd1616de888d82816e00f8c888cf68da449f65a2",
     "src/utils/mathUtils.ts": "sha256:e020acef679a1c4e56d06a2b655fd6567a6876906224d9510f37a56559cf72d9",
@@ -10496,6 +10496,15 @@
       "owners": {
         "server/services/ClientLogger.ts": "hud-network",
         "shared/logRecords.ts": "hud-network",
+        "src/utils/logForwarder.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Removed the retired socket's duplicate close handler; every close runs one path. The HUD and network article's logging description is unchanged.",
+      "sources": ["src/utils/logForwarder.ts"],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
         "src/utils/logForwarder.ts": "hud-network"
       }
     }

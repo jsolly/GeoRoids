@@ -99,10 +99,9 @@ readable by that release after `prepare`.
 After the tooling is reviewed, gated, on main and available to the operator,
 take a fresh consistent legacy snapshot, verify its off-volume copy and record
 an isolated restore rehearsal before changing production exploration storage.
-The backup implementation may be published disabled before this transition;
-creating its resources, supplying credentials, copying real data and running the
-restore remain separately authorized operations. Do not infer approval from a
-code merge or enable the recurring schedule as part of this transition.
+Take a manual Railway [volume backup](persistent-world.md#volume-backups) first.
+Copying real data and running the restore remain separately authorized
+operations. Do not infer approval from a code merge.
 
 Record a read-only inspection of that verified backup. Verify that the chosen
 backup filesystem has space for each complete database copy and retains the

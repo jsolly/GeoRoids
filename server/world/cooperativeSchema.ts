@@ -13,8 +13,8 @@ export function readCooperativeWorld(db: DatabaseSync): CooperativeWorld | undef
   return { schemaVersion: 1, activated, records: [...iterateCooperativeRecords(db)] };
 }
 
-/** Shared read-only marker validation; false means a prepared, inactive schema. */
-export function readCooperativeSchema(db: DatabaseSync): boolean | undefined {
+/** Read-only marker validation; false means a prepared, inactive schema. */
+function readCooperativeSchema(db: DatabaseSync): boolean | undefined {
   const tables = db
     .prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('cooperative_schema','cooperative_records')"
@@ -38,8 +38,8 @@ export function readCooperativeSchema(db: DatabaseSync): boolean | undefined {
   return marker['activated'] === 1;
 }
 
-/** Iterate validation without loading a second campaign into the backup process. */
-export function* iterateCooperativeRecords(db: DatabaseSync): Generator<CooperativeRecord> {
+/** Validate each record as it is read. */
+function* iterateCooperativeRecords(db: DatabaseSync): Generator<CooperativeRecord> {
   for (const row of db.prepare('SELECT id,json FROM cooperative_records ORDER BY id').iterate()) {
     const value: unknown = JSON.parse(String(row['json']));
     if (!validCooperativeRecord(value) || `${value.kind}:${value.id}` !== row['id']) {

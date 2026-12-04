@@ -1250,6 +1250,8 @@ test('a workflow never names the retired production Railway credential, in any s
     probeStep(`"echo \${{ secrets.RAILWAY_CONFIG_TOK\\x45N }}"`),
     probeEnv('RAILWAY_CONFIG_APPLY_\\x45NABLED'),
     probeStep('echo  # railway-production-config'),
+    probeStep(`"echo \${{ secrets.railway_config_tok\\x65n }}"`),
+    probeStep('echo  # Railway-Production-Config'),
   ];
   for (const source of retired) {
     assert.ok(

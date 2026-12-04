@@ -38,7 +38,7 @@ afterEach(async () => {
   document.body.classList.remove('in-play', 'touch-play');
 });
 
-function start(touchMode = true) {
+function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
   target = document.createElement('div');
   document.body.append(target);
   const player = new Player({
@@ -66,6 +66,7 @@ function start(touchMode = true) {
         return state.current;
       },
       mountActions: mountTouchActionControls,
+      ...(onselecttool ? { onselecttool } : {}),
     },
   });
   flushSync();
@@ -161,20 +162,27 @@ test('setPlayView announces play chrome so the overlay can appear', () => {
 });
 
 test.each([true, false])(
-  'touch mode %s shows only its action chrome and leaving play hides all actions',
+  'touch mode %s shows its tailored action chrome and leaving play hides all actions',
   (touchMode) => {
-    const { leave } = start(touchMode);
+    const { player, refresh, leave } = start(touchMode);
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(false);
-    expect(ability().hidden).toBe(!touchMode);
+    expect(ability().hidden).toBe(false);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
     expect(ability().getAttribute('aria-label')).toBeTruthy();
     expect(contour().tagName).toBe('BUTTON');
-    expect(contour().textContent).toBe('CONTOUR LOCK');
-    expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(!touchMode);
+    expect(contour().textContent).toContain('CONTOUR LOCK');
+    expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
     expect(contour().hidden).toBe(false);
     expect(target.querySelector('#touch-stick')).toBeNull();
     expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
+    expect(target.querySelector<HTMLButtonElement>('.touch-stop')?.hidden).toBe(!touchMode);
+    if (!touchMode) {
+      expect(target.querySelector('.desktop-flight-help')).not.toBeNull();
+      player.ship.equipment = ['survey_probe'];
+      refresh();
+      expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
+    }
     leave();
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(true);
   }
@@ -272,3 +280,56 @@ test.each(['action button', 'details summary'])(
     }
   }
 );
+
+test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, and desktop help dismissal persists', () => {
+  const onselecttool = vi.fn();
+  localStorage.removeItem('desktopFlightHelpDismissed');
+  const { player, refresh } = start(false, onselecttool);
+  player.ship.equipment = ['survey_probe'];
+  refresh();
+
+  const slots = target.querySelectorAll<HTMLButtonElement>('.tool-slot');
+  expect(slots).toHaveLength(2);
+  const secondSlot = slots[1];
+  if (!secondSlot) {
+    throw new Error('Missing second tool slot');
+  }
+  // Right-click on tool slot and shield is ignored.
+  const rightSlot = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
+  Object.defineProperty(rightSlot, 'pointerType', { value: 'mouse' });
+  secondSlot.dispatchEvent(rightSlot);
+  expect(onselecttool).not.toHaveBeenCalled();
+
+  const shieldSpy = vi.spyOn(player.ship, 'activateShield');
+  const shieldButton = target.querySelector<HTMLButtonElement>('.touch-shield');
+  const rightShield = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
+  Object.defineProperties(rightShield, {
+    pointerId: { value: 2 },
+    pointerType: { value: 'mouse' },
+  });
+  shieldButton?.dispatchEvent(rightShield);
+  expect(shieldSpy).not.toHaveBeenCalled();
+
+  // Primary click on tool slot prevents focus theft and invokes onselecttool once.
+  const leftSlot = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
+  Object.defineProperty(leftSlot, 'pointerType', { value: 'mouse' });
+  secondSlot.dispatchEvent(leftSlot);
+  expect(leftSlot.defaultPrevented).toBe(true);
+  expect(onselecttool).toHaveBeenCalledExactlyOnceWith(1);
+  secondSlot.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+  expect(onselecttool).toHaveBeenCalledTimes(1);
+
+  // Primary click on shield activates it.
+  const leftShield = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
+  Object.defineProperties(leftShield, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
+  shieldButton?.dispatchEvent(leftShield);
+  expect(shieldSpy).toHaveBeenCalledOnce();
+
+  // Dismissing the one-time desktop help card hides it and saves preference.
+  const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');
+  expect(dismiss).not.toBeNull();
+  dismiss?.click();
+  flushSync();
+  expect(target.querySelector('.desktop-flight-help')).toBeNull();
+  expect(localStorage.getItem('desktopFlightHelpDismissed')).toBe('true');
+});

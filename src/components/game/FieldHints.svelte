@@ -22,6 +22,11 @@
       <Button
         variant="outline"
         class="min-h-11 bg-card/95"
+        onpointerdown={(event) => {
+          if (event.pointerType === 'touch' || event.button === 0) {
+            event.preventDefault();
+          }
+        }}
         onclick={(event) => {
           event.stopPropagation();
           onactivate(hint.id);

@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { getServerLogDiagnostics, logger, writeServerDiagnostic } from '../setup/serverLogger';
@@ -28,7 +29,7 @@ import {
   serverPerformanceMetricsEnabled,
 } from './performanceMetrics';
 import { SERVER_RELEASE_ID } from './release';
-import { ClientLogger } from './services/ClientLogger';
+import { ClientLogger, type createClientLogger } from './services/ClientLogger';
 import { createStaticClient } from './staticClient';
 import { renderStatusPage } from './statusPage';
 import {
@@ -52,6 +53,10 @@ type CreateServerOptions = {
   perMessageDeflate?: false | WebSocket.PerMessageDeflateOptions;
   /** Isolated report store for owned tests; false never touches real reporting storage. */
   debugReports?: DebugReportConfiguration | false;
+  /** Explicit admission policy for owned tests; production uses environment defaults. */
+  connectionAdmission?: ReturnType<typeof createConnectionAdmission>;
+  /** Explicit client log ingress service for owned tests; production uses the shared ClientLogger. */
+  clientLogger?: ReturnType<typeof createClientLogger>;
 };
 
 function serveServerBanner(req: IncomingMessage, res: ServerResponse): void {
@@ -115,9 +120,12 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     },
   });
   const logClients = new Set<WebSocket>();
+  const reservedLogSockets = new Set<IncomingMessage>();
+  const clientLogger = options.clientLogger ?? ClientLogger;
   const loggingDiagnostics = () => ({
     activeLogClients: logClients.size,
-    clientIngress: ClientLogger.getDiagnostics(),
+    clientIngress: clientLogger.getDiagnostics(),
+    connectionAdmission: admission.diagnostics(),
     gameplayIngress: messageBudget.diagnostics(),
     serverWriter: getServerLogDiagnostics(),
   });
@@ -253,6 +261,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
             currentPlayers: gameEngine.getPlayerCount(),
             maxPlayers: MAX_PLAYERS,
             activeLogClients: logClients.size,
+            maxConcurrentLogSockets: admission.maxConcurrentLogSockets,
           },
           logging: loggingDiagnostics(),
           endpoints: {
@@ -284,7 +293,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     ...(process.env['NODE_ENV'] ? { processNodeEnv: process.env['NODE_ENV'] } : {}),
     ...(process.env['VITEST'] ? { vitest: process.env['VITEST'] } : {}),
   });
-  const admission = createConnectionAdmission(limitsDisabled);
+  const admission = options.connectionAdmission ?? createConnectionAdmission(limitsDisabled);
   const logQuotaClosed = new WeakSet<WebSocket>();
 
   const wss = new WebSocketServer({
@@ -310,13 +319,25 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         done(false, 426, 'Client update required; refresh GeoRoids');
         return;
       }
-      const clientIp = info.req.socket.remoteAddress || 'unknown';
-      const admissionDecision = admission.admit(clientIp, url.pathname, Date.now());
+      const rawSocket = info.req.socket;
+      if (url.pathname === '/logs' && rawSocket.destroyed) {
+        done(false, 400, 'Socket already closed');
+        return;
+      }
+      const clientIp = rawSocket.remoteAddress || 'unknown';
+      const admissionDecision = admission.admit(
+        clientIp,
+        url.pathname,
+        performance.now(),
+        reservedLogSockets.size
+      );
       if (!admissionDecision.accepted) {
         if (admissionDecision.firstRejection) {
           logger.warn(
             admissionDecision.lane === 'logs'
-              ? `🚫 Rate limited log connection from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
+              ? admissionDecision.reason === 'concurrency-limit'
+                ? `🚫 Concurrent log socket limit reached from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
+                : `🚫 Rate limited log connection from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
               : `🚫 Rate limited connection attempt from ${clientIp} (${admissionDecision.count}/${admissionDecision.limit})`
           );
         }
@@ -324,10 +345,19 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           false,
           429,
           admissionDecision.lane === 'logs'
-            ? 'Log connection rate limit exceeded'
+            ? admissionDecision.reason === 'concurrency-limit'
+              ? 'Log connection concurrency limit exceeded'
+              : 'Log connection rate limit exceeded'
             : 'Rate limit exceeded'
         );
         return;
+      }
+      if (url.pathname === '/logs') {
+        const req = info.req;
+        reservedLogSockets.add(req);
+        rawSocket.once('close', () => {
+          reservedLogSockets.delete(req);
+        });
       }
       done(true);
     },
@@ -346,7 +376,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     });
   }
   const cleanupInterval = setInterval(() => {
-    admission.prune(Date.now());
+    admission.prune(performance.now());
   }, CONNECTION_ADMISSION_WINDOW_MS);
 
   wss.on('error', (error) => {
@@ -378,6 +408,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
     if (url === '/logs') {
       logClients.add(ws);
+      const releaseLogSocket = (): void => {
+        logClients.delete(ws);
+        reservedLogSockets.delete(req);
+      };
       const endLogSocket = (warn: boolean): void => {
         logQuotaClosed.add(ws);
         if (warn) {
@@ -389,36 +423,15 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         if (logQuotaClosed.has(ws)) {
           return;
         }
-        try {
-          const message: unknown = JSON.parse(String(data));
-          if (
-            typeof message !== 'object' ||
-            message === null ||
-            Array.isArray(message) ||
-            !('type' in message) ||
-            message.type !== 'clientLog'
-          ) {
-            ClientLogger.recordInvalidMessage();
-            endLogSocket(false);
-            return;
-          }
-          const result = ClientLogger.logClientMessage(
-            'data' in message ? message.data : undefined,
-            ws
-          );
-          if (result === 'invalid' || result === 'rate-limited') {
-            endLogSocket(false);
-          }
-        } catch {
-          ClientLogger.recordInvalidMessage();
+        const result = clientLogger.logClientFrame(data, ws);
+        if (result === 'malformed') {
           endLogSocket(true);
+        } else if (result === 'invalid' || result === 'rate-limited') {
+          endLogSocket(false);
         }
       });
-      ws.on('close', () => {
-        logClients.delete(ws);
-      });
+      ws.on('close', releaseLogSocket);
       ws.on('error', (error) => {
-        logClients.delete(ws);
         logger.error('❌ Log WebSocket error:', error);
       });
       return;
@@ -579,7 +592,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           errors.push(new Error('Debug report worker shutdown failed', { cause }));
         }
       }
-      if (!(await ClientLogger.flushPending())) {
+      if (!(await clientLogger.flushPending())) {
         errors.push(new Error('Timed out flushing forwarded client logs'));
       }
       if (errors.length === 1) {

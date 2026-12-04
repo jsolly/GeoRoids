@@ -45,7 +45,7 @@ test('a full fleet rejoins after a deploy without one refusal', () => {
   expect(refused).toBe(0);
 });
 
-test('a full fleet forwards its records after a deploy without one refusal', () => {
+test('a full fleet forwards its records after a deploy and again after one window without refusal', () => {
   const admission = createConnectionAdmission(false);
   const now = 3_000_000;
 
@@ -61,6 +61,15 @@ test('a full fleet forwards its records after a deploy without one refusal', () 
     }
   }
   expect(refused).toBe(0);
+
+  // One window later the sliding window has replenished for a second full-fleet burst.
+  let secondBurstRefused = 0;
+  for (let socket = 0; socket < fleetDemand; socket += 1) {
+    if (!admission.admit(EDGE, '/logs', now + CONNECTION_ADMISSION_WINDOW_MS + socket).accepted) {
+      secondBurstRefused += 1;
+    }
+  }
+  expect(secondBurstRefused).toBe(0);
 });
 
 test('each budget covers a full fleet of the demand its client defines', () => {
@@ -118,17 +127,17 @@ test('the budget is still a budget: the fleet is refused past it, and recovers',
   );
 });
 
-test('a budget is spent per busy period, not refilled per minute', () => {
+test('the gameplay budget is spent per busy period, not refilled per minute', () => {
   const admission = createConnectionAdmission(false);
   const start = 5_000_000;
 
-  // admit() rolls a bucket only after a full window with no ACCEPTED upgrade in
-  // the lane, so accepted upgrades accumulate with no decay while the lane stays
-  // busy. One upgrade every half window -- two a minute, a fraction of the
-  // budget's size -- still spends the whole budget and is then refused. The
-  // budgets are therefore headroom for a burst, not a rate per minute, and the
-  // documentation must not promise a minute. The shape is the limiter's own and
-  // predates these values; what changes here is how far away this point sits.
+  // For `/ws` gameplay, admit() rolls a bucket only after a full window with no
+  // ACCEPTED gameplay upgrade in that lane, so accepted gameplay upgrades
+  // accumulate with no decay while the lane stays busy. One upgrade every half
+  // window -- two a minute, a fraction of the budget's size -- still spends the
+  // whole gameplay budget and is then refused. The gameplay budget is therefore
+  // headroom for a burst, not a rate per minute, unlike `/logs` which uses a
+  // sliding replenishment window.
   const step = CONNECTION_ADMISSION_WINDOW_MS / 2;
   for (let upgrade = 0; upgrade < GAMEPLAY_CONNECTIONS_PER_WINDOW; upgrade += 1) {
     expect(admission.admit(EDGE, '/ws', start + upgrade * step).accepted).toBe(true);

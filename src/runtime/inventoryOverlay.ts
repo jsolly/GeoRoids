@@ -36,7 +36,7 @@ export function mountInventoryShortcuts(inPlay: () => boolean): () => void {
       if (!isGameOverlayOpen('inventory')) {
         return;
       }
-      if (event.code === 'KeyM' || event.code === 'KeyB') {
+      if (event.code === 'KeyM' || event.code === 'KeyF') {
         // The map and store command listeners handle these shortcuts.
         return;
       }
@@ -49,13 +49,21 @@ export function mountInventoryShortcuts(inPlay: () => boolean): () => void {
       } else if (
         [
           'Space',
-          'KeyE',
+          'KeyW',
+          'KeyS',
           'KeyA',
           'KeyD',
+          'KeyE',
+          'KeyQ',
+          'ArrowUp',
+          'ArrowDown',
           'ArrowLeft',
           'ArrowRight',
           'ShiftLeft',
           'ShiftRight',
+          'Digit1',
+          'Digit2',
+          'Digit3',
         ].includes(event.code)
       ) {
         event.preventDefault();

@@ -61,6 +61,7 @@
         pressed: false,
         disabled: true,
       },
+      tools: [],
       contourLock: {
         label: 'CONTOUR LOCK',
         name: 'Contour Lock',
@@ -319,6 +320,7 @@
       <ActionControls
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
+        onselecttool={startup.runtime.commands.selectToolSlot}
       />
       <Button
         id="universe-map-toggle"

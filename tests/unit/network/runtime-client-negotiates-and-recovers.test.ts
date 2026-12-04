@@ -24,7 +24,7 @@ import { publishHarpoonField } from '../../../src/entities/ship/harpoonField';
 import { resetHapticsForTests, setHaptics } from '../../../src/fx/haptics';
 import { resetControlSources } from '../../../src/input/controlSources';
 import { keyDown, keyUp } from '../../../src/input/keybindings';
-import { handleMouseDown } from '../../../src/input/mouse';
+import { handleCanvasPointerDown, resetDesktopMouse } from '../../../src/input/mouse';
 import { setTouchHeading } from '../../../src/input/touchControls';
 import {
   applyAsteroidKinematics,
@@ -1312,7 +1312,11 @@ describe('actual ConnectionManager WebSocket message path', () => {
       source: 'right mouse',
       expectedThrust: false,
       press: (player: Player) =>
-        handleMouseDown(new MouseEvent('mousedown', { button: 2 }), player),
+        handleCanvasPointerDown(
+          new MouseEvent('pointerdown', { button: 2 }) as PointerEvent,
+          player
+        ),
+      release: (player: Player) => resetDesktopMouse(player),
     },
     {
       source: 'touch steering',

@@ -3,6 +3,7 @@
   import { onMount, tick } from 'svelte';
   import { isShipKitId } from '../../../shared/shipKits';
   import type { WikiArticle } from '../../wiki/article';
+  import { demoteArticleHeadings, promoteArticleHeadings } from '../../wiki/articleHeadings';
   import { setMediaSource, shouldAutoplayMedia } from '../../wiki/mediaPlayback';
   import { WikiScrollMemory } from '../../wiki/scrollMemory';
   import { searchArticles } from '../../wiki/search';
@@ -330,18 +331,31 @@
                 <p class="eyebrow">{entry.category}</p>
                 <div class="article-title">
                   {#if isShipKitId(entry.id)}<ShipHull id={entry.id} size={80} />{/if}
-                  <h1>
+                  <svelte:element this={initialized ? 'h1' : 'h2'}>
                     {entry.title}
-                  </h1>
+                  </svelte:element>
                 </div>
                 <p class="article-summary">{entry.summary}</p>
               </header>
-              {#if isShipKitId(entry.id)}<ShipScorecard id={entry.id} active={initialized} />{/if}
+              {#if isShipKitId(entry.id)}<ShipScorecard
+                  id={entry.id}
+                  active={initialized}
+                  headingLevel={initialized ? 2 : 3}
+                />{/if}
               <!-- Compiled at build time with Markdown HTML disabled; scripts/wiki-content.ts owns .demo. -->
-              <div class="article-body">{@html entry.html}</div>
+              <div
+                class="article-body"
+                {@attach initialized &&
+                  ((element) => {
+                    void entry.html;
+                    promoteArticleHeadings(element);
+                  })}
+              >
+                {@html demoteArticleHeadings(entry.html)}
+              </div>
               <aside class="related">
                 <p class="eyebrow">KEEP EXPLORING</p>
-                <h2>Related entries</h2>
+                <svelte:element this={initialized ? 'h2' : 'h3'}>Related entries</svelte:element>
                 <div>
                   {#each relatedArticles(entry) as item (item.id)}<a
                       class="related-link"
@@ -445,7 +459,8 @@
   main {
     min-width: 0;
   }
-  main :global(h1) {
+  main :global(h1),
+  .article-title :global(h2) {
     font-size: clamp(2rem, 5vw, 3.5rem);
     font-weight: 700;
     letter-spacing: -0.04em;

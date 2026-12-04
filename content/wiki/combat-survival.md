@@ -18,7 +18,7 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; hold Space to repeat them, while a mouse click fires once. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
+Shots inherit your ship's motion; tap Space on desktop or Fire on mobile for a quick mining pulse. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
 
 ## AI Raiders
 
@@ -26,7 +26,7 @@ Red ships named AI Raider pursue nearby pilots and workers and fire ordinary dam
 
 ## Charged beam
 
-Hold Fire on mobile, or F on desktop, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap on Fire shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
+Hold Space on desktop, or Fire on mobile, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
 
 ## Ricochet Court
 

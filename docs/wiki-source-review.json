@@ -7,7 +7,7 @@
     "config/quality/prettier.json": "sha256:d3fba49b5ca2805dbf4273dfc63273b3c1fdae87f98a8dbea3cd94fd3bdda0b6",
     "config/typescript/frontend.json": "sha256:f9e833a50ba954e61d8e8c326857d5c0c67498c4de31b9ec0608b1a0f4f29cd2",
     "config/typescript/tsconfig.json": "sha256:bcfd4a8c97fd1c4c0a49e85badf4f98457895b76698b50b0cdc688ce2403f01d",
-    "docs/diagnostics.md": "sha256:66286789dcf76c8380bb41fe6f7df3bca76d871907ef8afbdb0cca485b1b0583",
+    "docs/diagnostics.md": "sha256:7efb67a4c9a0684f72255878a7db7d25d9847542c079d62b26770a58d9338edd",
     "docs/protocol/snapshot-v3.md": "sha256:f0acbde122e7979e7ab1b88c3436bd8f043de71326d0d42fa9a9747b2f822fc2",
     "docs/sounds.md": "sha256:e1ba73957bfee66bf16a062a9ad58690884bfa51eaa40ce57dd8f618e7ba8bd2",
     "index.css": "sha256:6f758f11ca56b4b312836cc3d3330633e8d904de918be510d7498cba00abbb4c",
@@ -87,7 +87,7 @@
     "server/communication/MessageHandler.ts": "sha256:3ddb005c83c3b8d147e16fea897e14e763defe4db0a48f2a75e15050108a121d",
     "server/communication/WebSocketCore.ts": "sha256:6e052eaea9fdab07c4b124336f68b378a69cf4399dd9e9e7780989db90b2cca8",
     "server/communication/clientCommandDecoder.ts": "sha256:9b449bab5cdab7ca39ea9cef64f55305b294fbb7bf285cf4fc4765201f9e6d43",
-    "server/communication/connectionAdmission.ts": "sha256:52710c40140b63941dc0b13b4cfbc805dda043992460c45c3c1c3a8c331901ea",
+    "server/communication/connectionAdmission.ts": "sha256:e7fc8699ad7f7fbd8a8d5e3ae16331d11b3629d595eac5d7a3bc778d30ee860c",
     "server/communication/inboundMessageLog.ts": "sha256:a9ce18d51630fbbcdaa5145c7ad0940cddb41c5353be47dd3fa540155e74090a",
     "server/communication/messageBudget.ts": "sha256:2fb41f10f624428212246737a3b67a554143c9b393ede8ed449be17a739e9a69",
     "server/configuration.ts": "sha256:8c31383fb0c11922ffec139e30fe0b09b2461b541113152da5052e7bb2c5d88f",
@@ -128,8 +128,8 @@
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
     "server/core/types.ts": "sha256:ff14ea1f8ef36129223a897d4db554d3c1f506328ac0cbba4a4e2b40dd782a52",
-    "server/createServer.ts": "sha256:4a8d18ca5228e6dabc5c989756d217d0f2bf5d8708a1fd7ca319952159b41c3e",
-    "server/services/ClientLogger.ts": "sha256:227f529d940aec0967aa6e35646cd87a58bc2484ed68bf09f8a29f90c2f26e8b",
+    "server/createServer.ts": "sha256:b468228a24d52a2c0dd522c62886475a05ed363b8c5a2cab4103f720855cfbdd",
+    "server/services/ClientLogger.ts": "sha256:4054d28b29826ba6194f6e7073bacb492727398e3c3dbb04b577522de9e73b85",
     "server/services/GameStateBroadcaster.ts": "sha256:1875fdcc995e7843daebc64f6261d0a035ab76ac205486ae1d4bcff8d21e7856",
     "server/staticClient.ts": "sha256:e68a7c48e159fbae08ef8428bccb87f396ca967b9e3b04e6dac82188ec143dac",
     "server/world/AsteroidSpatialIndex.ts": "sha256:603bee78266ffa2b84352ba94a0fad84eee482b577a6f4ce39b3a89be8cda5a9",
@@ -208,7 +208,7 @@
     "shared/snapshotMotion.ts": "sha256:e2e9e93f355b39b82d9fbd435bff15bc55a112e2c4833809be9ea9fd26a3881f",
     "shared/snapshotPrecision.ts": "sha256:592dcfd00520da748c0ef07acdfc537005223733e474d9dcf9282a46c6d7ee5d",
     "shared/snapshotProtocol.ts": "sha256:893cc071b98c71e648248f0b1bda55a1486214039aaf13ff61bee629b169efe1",
-    "shared/stateDiagnostics.ts": "sha256:24c4451ca1f573f817cf4f918c08517ecb1604154f3cdb8ecb0e014181b76cef",
+    "shared/stateDiagnostics.ts": "sha256:fa216e9f0ac4adcb00ece31978dd2c4cedb31b0d2cc5512af04247645083d2e3",
     "shared/surveyProbe.ts": "sha256:6ed9b4422c2eec0204a3b94d7eb0c9dcdf8c9b96c9eec39e76bce5ee50ecbaa8",
     "shared/surveyScan.ts": "sha256:e3c4391196edeee670c954418697c5be09b44c43104e0ca7598959ec9d325c19",
     "shared/terrainConfig.ts": "sha256:716c4521339f2ae42b21d77bd94c8abc72f85855cded69ab5e41403301b60934",
@@ -241,15 +241,15 @@
     "src/components/Context7Verification.astro": "sha256:1786a9ca8e2cf86fe7260058b76a3fc314321fb79b3dcc38d6713d1aa2dbda91",
     "src/components/GameDocument.astro": "sha256:67a3fe71ca560db23e5764c6aa87644ddd3af6cc1e1021e61cfe30cb591e42f2",
     "src/components/UpdateNotice.svelte": "sha256:5b84008e476dfc180e1c0afda269f8b208e057cdad614c71f393a2d88a0b3328",
-    "src/components/game/ActionControls.svelte": "sha256:53b1408e5eafd95da6d3cff9b982452f0d6095b0b0ce0ef36a497c620c85e700",
+    "src/components/game/ActionControls.svelte": "sha256:300de1d540144533080133b07c6c42193da179a6053d09a90f23abf4d22308c3",
     "src/components/game/CopyControl.svelte": "sha256:f371385a8a0b9b76ad1fa5030e9a5d8f42c15757669525824f1dc7baff1b0c83",
     "src/components/game/CrewControls.svelte": "sha256:88c1d930fe62bacff17f1ff23f78120742ff7f3d8ef0b6932ef029e930768ef1",
     "src/components/game/DebugPanel.svelte": "sha256:f2bbaaf8a62abb1a1f780709ae580a5e157dedb097d43746fd3db53c185a4ab3",
     "src/components/game/DebugReportForm.svelte": "sha256:e4c36e2e7a3d9d15e5b7c30e188e566b4acd0f7a29613c1a68b1b7d81f10a9f1",
-    "src/components/game/FieldHints.svelte": "sha256:0e5c04183edf7d65d25b249646dfa4ad9bc18c98831bbb59363f0d004075d609",
+    "src/components/game/FieldHints.svelte": "sha256:b9a1ce3309488d05a3f671e0005f448591d1b99dcd2924ba633c486fb5f93a13",
     "src/components/game/FurnaceTravelMap.svelte": "sha256:be236cc2753114ec1cf8293d5250cb85ca61a92f1ed821dbb46d2d3fa2fde2aa",
     "src/components/game/GameOverlay.svelte": "sha256:ad2eb07bba13999a7612c37f07d5b20237720c6411b9e41d1aca5874f02ef66b",
-    "src/components/game/GameShell.svelte": "sha256:b5ee2fdb126a6b081ac10d44cbf327656be82d56537ac32eefa3a0deb23f382a",
+    "src/components/game/GameShell.svelte": "sha256:8f249b751e40a0b8e37eb4c6eeb30648fb308a6f1959c7e0461679447108a073",
     "src/components/game/InventoryPanel.svelte": "sha256:784caec9a55d8f03bffcd63e2890b0133c7088f563d0c35fc76b4f4b7c206fec",
     "src/components/game/PhoneCollector.svelte": "sha256:296e6787bf691061acec4175523e857af29bc6c732fcec0ea911dd591daa4879",
     "src/components/game/Preferences.svelte": "sha256:c453ec353720c68006ec02b54a310b7472bc3584d438004f78f0bf95bd9f14ea",
@@ -280,18 +280,18 @@
     "src/components/ui/table/table-row.svelte": "sha256:2f5bb881c3b3c04855e50b6e6cfb04a51070924e570801bdde25bcc242027e03",
     "src/components/ui/table/table.svelte": "sha256:8323a611466d1730f05192a968e78b06225c51d2286ae7791769cc479a689cff",
     "src/components/wiki/ShipHull.svelte": "sha256:9c9578c26ff706ce87374808d06c72d9e9466e343c9caff80e886f49cdf6d17b",
-    "src/components/wiki/ShipScorecard.svelte": "sha256:63f578904badaa7007f9da834ed4b934f1f95c3aa1768b246d33de86c10a4412",
+    "src/components/wiki/ShipScorecard.svelte": "sha256:4aa38ebcfd57d3b6ea690212f7ddf4ccf16c01f2bfbe08fad7f21cdc4572c813",
     "src/components/wiki/TopicCard.svelte": "sha256:8a9b045b3be8ef1565cb9278c57bc9397a994ae6f5350e6894db578e2653e28e",
     "src/components/wiki/WikiOverview.svelte": "sha256:e855c34875a2ebbc7ea4003be4401ee3ae473fd0515f46520d43c114491d43b5",
-    "src/components/wiki/WikiShell.svelte": "sha256:aef882ea4fe7504d013a09f01a80acabdb9d8933b53dfea557e4b55c997a9903",
+    "src/components/wiki/WikiShell.svelte": "sha256:fc7d4a102bfcd49f5f95c7dce4ee12035e3e4681bc8017bc4cdb95ca5b5b18ab",
     "src/constants/context7.ts": "sha256:3a72e118e92f520684a84ec4c8cd91841f68ca8e83ec7b9a5cc547813ca2a18b",
     "src/constants/index.ts": "sha256:a81cd30fb2cff45b94d779ee0fbd13373d7f803e388d8efe4a511d2965c0a400",
-    "src/constants/user-preferences.ts": "sha256:16869d59950f02e95cf15b57724883bff4b24463e43f82176d0461e2d9e3caff",
+    "src/constants/user-preferences.ts": "sha256:c34cfe91b449676f1870cd1f11bbcb31898cbc927cc8604dbfca946c881522be",
     "src/content.config.ts": "sha256:36cd5fa9c536571a40d5464019e6572e98904b0d335bb849389df299a5deef77",
     "src/core/eventLoop.ts": "sha256:84377f7ccf49339bd0a7f78bfe77236776c42971e9ca3cdd788137a37f058f47",
-    "src/core/gameController.ts": "sha256:059e0a8c8f213343eb57d97eaa61bbd0851b001be753e5b3ba740de77d7ea6ea",
+    "src/core/gameController.ts": "sha256:ca1626470034145c50458e09ed39700632168673d1f74c41e0aced6d1217c3ae",
     "src/core/services/GameStateManager.ts": "sha256:f7558f319c4164fe7e008b526556e61e65a89cd13bb81637c4582842cf8fd8a7",
-    "src/core/services/InputManager.ts": "sha256:4bda2decc191b6a716d58fac1a7c3d0ce67476eb3666bc65d81de2660e8b7d43",
+    "src/core/services/InputManager.ts": "sha256:e04a48bef33ed3ae858967cceb4e36c02f7ebf337c69df02d10ca3a473d132f1",
     "src/diagnostics/clientDiagnostics.ts": "sha256:5b8d08eb3a461ff0530108f7abaf01bf8dafd8598a23c24434be5a7fa6eab371",
     "src/diagnostics/debugHudMetrics.ts": "sha256:497f2c54dbecc70120256b3b33e7d7d01888628eb1c87ac787cb8810b10c7a87",
     "src/diagnostics/debugReportClient.ts": "sha256:a5c9ad047183d75781c8be22a4ed1cf89f61752df49ddeb8a36385cdda11d398",
@@ -334,14 +334,14 @@
     "src/entities/ship/shipUtils.ts": "sha256:40c2fbe0880630b574309e90b1e270bacc4c587d7a09bf31ce6543f6d68687f8",
     "src/fx/furnacePipePulse.ts": "sha256:386a89e1ebe677b72468a2c6af654246e53487d650ce455b78c669f45280b3d1",
     "src/fx/haptics.ts": "sha256:0103890d5445814ec8159706fdcd71ffd9af748d2a152b2f5687817f25975d15",
-    "src/input/controlSources.ts": "sha256:4330412b1749268ef6a390fa753e576cfe788ee17b5e7660ee6835faeedc6db4",
-    "src/input/keybindings.ts": "sha256:dd5df87b4be091cfe6d6844fc1393673efa08f3c749593cd10eeb479e1fdf306",
-    "src/input/mouse.ts": "sha256:93c92b5f28227ba963a26c65c4975f99f986bbd778b7aa4b4fd9d6a6a86ed65b",
+    "src/input/controlSources.ts": "sha256:6772a0893079a0152fa79adff03151cc0a736a1bbd96b3e4a8a593a6e3b794d0",
+    "src/input/keybindings.ts": "sha256:ef5b52d649b06085d87a6001408a467b5f103bb369e10c8ad1c92270d92bd368",
+    "src/input/mouse.ts": "sha256:488539662420058368ef094da29854838caed28f989f3f989c51642556b5340c",
     "src/input/objectActions.ts": "sha256:e7a4f11a9b8ad969d00b45aa4a912338e41b0a3071ade22376cfebd083e4e82e",
     "src/input/playfieldSelection.ts": "sha256:85ec3959e63df0e1730cc518385270ab42ef7a04f1ed8f52723cdc1a25b68ba0",
     "src/input/pointerSteering.ts": "sha256:7c85e4a3f553223a44cbc097f09a66bec4d7258b38399ef1f998f64829cfa729",
-    "src/input/touchAbility.ts": "sha256:06700bc6fcee05b0a2f3163092cc73d6a10dee5f6cec86acc01fca02802e4c92",
-    "src/input/touchControls.ts": "sha256:92da23874d99b5ee851f042f2797ea618fec29137d5c06ef9af80eb3a8849991",
+    "src/input/touchAbility.ts": "sha256:f217b0bd65ee591354e6cacc8ebca5ec5e33e5ad5ac68764601675191231b34c",
+    "src/input/touchControls.ts": "sha256:9786e733266bee3606945abff08e992058106016143ec356e6dec2b3128090c5",
     "src/network/services/ConnectionManager.ts": "sha256:c6bf68543d674987bdd7decd0bbab72cf282c9a2b30f7aee652d19afb7e60bba",
     "src/network/services/PlayerMotionReconciliation.ts": "sha256:a13a7eb3c813fc97bd4ac9c757735f0712065a1b12ba8c1f889ea662ada808e1",
     "src/network/services/asteroidFieldSync.ts": "sha256:4e6a002c4e6340547bd12b005730a6ab26f9c8d289a2c0836992357687bd7cd0",
@@ -420,15 +420,15 @@
     "src/rendering/vectorJuice.ts": "sha256:63f437010a3d3a2cca149b3dfd460e6c7694235a2b6f6fbcdd43d3fe5e040f9b",
     "src/runtime/crewRescue.ts": "sha256:bd08843c84cc6ec46514e296f33295e0af7701d05cb2941926b4e5cf5b1d33e8",
     "src/runtime/debugPresentation.ts": "sha256:1d5f2463a94706ea4df28048de616eeefc0e35b7e9df1c36cd7504d952450a7d",
-    "src/runtime/gameRuntime.ts": "sha256:c7b953bf1216175ba92b3002b5c5bf9dd272aa41596d3a8de19badffb64a7a96",
-    "src/runtime/inventory.ts": "sha256:4f904519e088022b139b5f1185566b0100d7d6d2f2c155453ee4103ed3706634",
-    "src/runtime/inventoryOverlay.ts": "sha256:6b6ad682e4daf00be55f0ceebfd9300de5d15e49ce1226d84524412422e7a4a3",
+    "src/runtime/gameRuntime.ts": "sha256:f795c1a79311e6e48bfb27e0f5373ef929b6197c37a83e9ba8afa8748f5b1a87",
+    "src/runtime/inventory.ts": "sha256:1c27805b1a5c1f2587aeecf56d223e6fa4af1ce9f8d0e7531455ac0447bf6f88",
+    "src/runtime/inventoryOverlay.ts": "sha256:b83608323469dbec9feef6694042de970673e7ed4ea59ef1395a6d798ca7135a",
     "src/runtime/overlayState.ts": "sha256:30b41c06b5811337a6fb4f7b493c31f9886eca9ab3fd14823e65917153f135da",
     "src/runtime/presentation.ts": "sha256:3b009b5d5428a131b74ed3ef8649b115d3e308a0d822e02ab901872dc269b7eb",
-    "src/runtime/runtimeMount.ts": "sha256:55beb11d520a87354cc1116214abfd8eb8d06eba7cee91057b12036866226139",
+    "src/runtime/runtimeMount.ts": "sha256:b3a9487f4cc452e1c00cb1a99e270fa2d39341d070f288d7d8399ebe25669926",
     "src/runtime/shipSelection.ts": "sha256:0607fe92e1635e9f5419ab8be6dceb688397033a8ac12ad3f1b8e6330db44ef7",
-    "src/runtime/townStore.ts": "sha256:e397ae292108d93a2f25ef7fe34a76e4ed706fe761c3896413071365cbc28dbe",
-    "src/runtime/uiTypes.ts": "sha256:3881aa8111c22bce128ac943f28f947375a6617dde0b013e7c45e3938058050d",
+    "src/runtime/townStore.ts": "sha256:84a032fe4303f80d04f13ae5b6733f50338a12e5fdb6bce06fd841a4b646b1ff",
+    "src/runtime/uiTypes.ts": "sha256:a505865ccb642da801c2a20bc76af89a18161aafe3232069a5acb7b6ac0c0b10",
     "src/styles/theme.css": "sha256:8b21d0d9eafe70c2451ba38fffee149394be0b588e4d8b8f2ef76a0a294b49c9",
     "src/ui/cargoFullHint.ts": "sha256:1cfc881d55b234a39459a97c864a4ac22e8c86749a92a30adb0ea00db5bcf481",
     "src/ui/constants.ts": "sha256:ac3573292fe80e325749303e4f95b07b20ab9c29f41851148fb6b6598a3b3576",
@@ -436,23 +436,23 @@
     "src/ui/fieldHint.ts": "sha256:5b9a94f4e979ecfabd2b2a663300164b8cf67ace51c75b74d067c33ee6e18a1f",
     "src/ui/focusReturn.ts": "sha256:88978c309d551e08613a5d124bcfba45658001f562b8cea35cc42e3f368fb4c6",
     "src/ui/furnaceTravelMap.ts": "sha256:b7c87c0807de7fe1fbdcf16b9111e3b4a4d28f186decf11a91c2c6d4bc3a2628",
-    "src/ui/furnaceTravelPrompt.ts": "sha256:6d1e772560030950d11ec3ccdcec013e10e91b9323d5318f733ca09be9bb5e7c",
+    "src/ui/furnaceTravelPrompt.ts": "sha256:d571f53b5d85c3cda5e4a05dd90ebec38973a6dc89d7d811530050c5e7cb2bd6",
     "src/ui/mapCoordinates.ts": "sha256:782466b2b970d6f8dab1f66c7fad5340de6d0d9c9d66da3b759da6ec4e1a4aba",
     "src/ui/networkStatus.ts": "sha256:5a8198723cb044cb736d2d6906dc92bbdc38249e6701e5c4d54fe00d88507495",
     "src/ui/schematicEquipHint.ts": "sha256:fa1e1828e171f8c1094f23a27e9357a195d728cb47bffcb6c1d21e7f735c3bc4",
     "src/ui/spawnFlyIn.ts": "sha256:ae05d70281f1ddcf7cc2dc02254c152d3fbbf103e6fd11e30f04fd647f15626f",
     "src/ui/uiUtils.ts": "sha256:25528132dfa526865ead56e8075471f9c67d2aaf21593eaa34b5e206fd3f6fdc",
-    "src/ui/universeMap.ts": "sha256:626267ca2cfcf41962b523b622f0066348f00cd772deea11e1917226b6155666",
+    "src/ui/universeMap.ts": "sha256:1026cbcd3c15ec95af20d02d2438a08b7f6d548cf8d3c524a61d5f4c57c7e129",
     "src/ui/universeMapLabels.ts": "sha256:d7eeef12743c6ce0d73c4c894cf4bb5386839f6c52167ce9793b78514e7be6a2",
     "src/ui/viewportChrome.ts": "sha256:582159cb92905d7ea0b7e2d83da2d8dbfa0a17735272321adf11e43bd9f79284",
-    "src/utils/Logger.ts": "sha256:93400bbebdf63e6706d74b2dfb563211ae1a08aef2d2713151592978225a6e81",
+    "src/utils/Logger.ts": "sha256:e964a3932c6484de676ddb23f4e31cfd4f5138af91b49726340363c10831afa9",
     "src/utils/buildInfo.ts": "sha256:a01cac4ed24d1b34aac395c2dceb2b502c9832b49e81e40c926b61d10fbbc760",
     "src/utils/clientLogContext.ts": "sha256:af42b479255409d5a37c1e4d01da4c9b45dca86e94aa187b8f7dc63127d70c9c",
     "src/utils/colorUtils.ts": "sha256:b71943b98a819ae1bc881ec8642b850fc0971aee34c3339cf30666bbb280d6bb",
     "src/utils/formatPoints.ts": "sha256:a752bfdf9ef65eb936b725b993753591057de7170442e509ef8bac0f4204665c",
-    "src/utils/globalErrorLogging.ts": "sha256:45ccaf0f8022deca01a8c0ee162251f39890dfcf1faab31b4b901ffae34b2e6f",
+    "src/utils/globalErrorLogging.ts": "sha256:1d982e57820373725d6387c98ecc4c541c44be7c21a7351a402059e66a8075b0",
     "src/utils/logForwardPolicy.ts": "sha256:a43283cb6f407c1c73022a83bfed26b7fb7a1102bf8912488592b58145f51b6a",
-    "src/utils/logForwarder.ts": "sha256:4786a5f03e93f4ec12cbaf12621a804ccc892f6cad52770c46648be33c753dc3",
+    "src/utils/logForwarder.ts": "sha256:f01a26e506091215df74cb4c1798e5b3b0912119f1d8e16d06d2ac974a98523d",
     "src/utils/logLevel.ts": "sha256:7fee2d1f18de529d2297e37d9c1609043bdcce18bd5e91d311e9553f70f017ef",
     "src/utils/logsWebSocketUrl.ts": "sha256:e42295acd48125bedc1ab867dd1616de888d82816e00f8c888cf68da449f65a2",
     "src/utils/mathUtils.ts": "sha256:e020acef679a1c4e56d06a2b655fd6567a6876906224d9510f37a56559cf72d9",
@@ -460,9 +460,9 @@
     "src/utils/safeStorage.ts": "sha256:e3d362890bdaca7f8458227114fe2422b6cd0774095ab7e9dc64bce311313cfa",
     "src/utils/spawnPosition.ts": "sha256:47ed09b507d9b1124bb6a0215ceb7f4708b81815f32c2da30bd617e0d2d0a4c7",
     "src/wiki/article.ts": "sha256:b62f1df19562aa8d5f970a31a162080adaf833e1ac97f68c2a229f4b8dde13fe",
-    "src/wiki/articleSources.json": "sha256:02e45a8bf37120c1b6de6f7dfc1088d0ca518041199edb472178e469a50810a0",
+    "src/wiki/articleSources.json": "sha256:48c2c4cadffd9f5fa77a332dce11a450e2f6b4783a52c80680b5f15d61181a2c",
     "src/wiki/contentLoader.ts": "sha256:abe0ee24945205113a07ededf0b8b54888a7d08e619b9d7a018d80a273e5afa4",
-    "src/wiki/gameReference.ts": "sha256:8a16f2749f6225333e103dc0989bfe7a0b24b83ce33814d4879ee657e533b5cb",
+    "src/wiki/gameReference.ts": "sha256:653175e1e5c5fdd128d618db78b445aa460a70fb0a921c24c0d40d937bd51b43",
     "src/wiki/media.ts": "sha256:1974cd25c3c195b8adaa4de36f281c5b2659d5b57c989f7c06ec41a11d44d9c8",
     "src/wiki/mediaPlayback.ts": "sha256:642adacbffd7dc70307a4197531664ce7eed12f4f032d535ab5aa17e9b1eb4c9",
     "src/wiki/scrollMemory.ts": "sha256:ccbbe47812fc19f4c2048eb3db605d5351e070cab3257269bee95478fcc9df39",
@@ -473,7 +473,7 @@
     "tests/integration/server/satellite-pickup-scoring.test.ts": "sha256:1980215bd994eb20ab94196e01c3cfbacc0d6d4de4ab9c2cd2316c34782fd7e9",
     "tests/unit/audio/title-and-play-loop-music-beds.test.ts": "sha256:5b117d30340357b3d24641a8690be93e5b79b6875dd04d4f965301a3098e6e6d",
     "tests/unit/audio/travel-route-music-requires-moving-through-a-real-passage.test.ts": "sha256:ad5c0bc7221f2ea0d0b8ea5443c15a96bed0b910360e6e28d02d4f8085385c4a",
-    "tests/unit/components/debug-controls.test.ts": "sha256:f630bcae8b900129e9d6a1c21453de02d4e9d937af358ebea7b78d0c54811149",
+    "tests/unit/components/debug-controls.test.ts": "sha256:5124d9e02fc9d6a4a1da5da2dfe2a9c259e0c43b872fe2cd514fc854c5446465",
     "tests/unit/components/universe-map-controls.test.ts": "sha256:ca8295f97d4249bd03be8a0ed4a63f883912f1f3b705c69ebeb533d5e4c720c6",
     "tests/unit/diagnostics/debugHudMetrics.test.ts": "sha256:932a9430957b8d172cb80179e347912fbc7fb9078576825005c9b98574d40760",
     "tests/unit/entities/asteroids.test.ts": "sha256:4fd8d10f2e83cc2dcd0036c9dbd9834afbede779defb1b82fb21f62c5a65b79c",
@@ -482,7 +482,7 @@
     "tests/unit/entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke.test.ts": "sha256:ff32d551b78dde952936ae727e5ab013b9447cbbedc476c49aaef6cc7f3c763a",
     "tests/unit/entities/haulerHarpoonLatchSync.test.ts": "sha256:116bff491b193fbf94032ce0801c4ad4fe80b5a056fbc64aff6e13464cc901da",
     "tests/unit/entities/haulerUtility.test.ts": "sha256:42490969780ab310da8b788c2ede90159731f08724e863a3c03325324e6d3479",
-    "tests/unit/entities/input/keyboardControls.test.ts": "sha256:fdc96b1f99c223eec2ef06dc5de0be9d30bb63633ffefbb55ff582b17fabde8f",
+    "tests/unit/entities/input/keyboardControls.test.ts": "sha256:e835bb66c0c1f0ab4300d1595bba364093833f4505f2ad9c5c8580b20e6b1327",
     "tests/unit/entities/launched-tools-hit-or-return.test.ts": "sha256:d92f40f7576b2993b4d7f3169b5049b8a9c47014843814a0f3e5b8709d2420a1",
     "tests/unit/entities/local-ship-haptics.test.ts": "sha256:f8e150e4adf1d03b96bec5cda66918528e75af440f399e9317dfdeaa9594c9ef",
     "tests/unit/entities/menu-stops-flight-and-protects-the-hull.test.ts": "sha256:cf80428c37197ea95aaaf2eaf0dc55dd70ba31bd00c5def3078b91b3c80bce83",
@@ -502,9 +502,9 @@
     "tests/unit/entities/tapLootRenderer.test.ts": "sha256:eb429328632ef30e321d6a751920d5bcb339dcbb359e3b9b72d38d1de3861fe1",
     "tests/unit/entities/terrain-makes-pilots-choose-their-route.test.ts": "sha256:da59cd70d9d885c63bc750d6b8ba55a9b3536856bc32a8ce073c2b6b9ab7ee57",
     "tests/unit/fx/haptics.test.ts": "sha256:8d63fd67b56313f6d7b55f20c573dbaf29dee0a998d7c556e7609565d2cb3727",
-    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts": "sha256:d682b2b9530fc7826422f6256a3f38be212751bfb6c6b21eee7d93ee095b73da",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts": "sha256:6f1eaadf455d1a5b22880cb087f237d262305eecbb916d21d4d9e14a0dbeca9d",
     "tests/unit/input/mobile-pilots-command-travel-and-combat.test.ts": "sha256:13594a318b9ff80f48de267f9386a925c28b6a2d7726d698c92e6d3ad18b8a4f",
-    "tests/unit/input/mouseDesktop.test.ts": "sha256:dfeca5eaf62954bf0f129bdbd946264ecd9a8fbe0ea2c4707b013c7a15aa427b",
+    "tests/unit/input/mouseDesktop.test.ts": "sha256:a5765221aba96cfb0f38022a6e7a50f3a74e705c43512dd364c14c3785a1d9aa",
     "tests/unit/input/playfield-taps-do-not-open-copy-banners.test.ts": "sha256:22a1ac82af28b0dc5960427ddbfea5d538782e30607ba182ac7d6768dbeb7de2",
     "tests/unit/input/touchAbility.test.ts": "sha256:68a7586f1ef877029ed1b5d12ebdbf16cb1a0b41f0f9f83d98cecfa52490e4f4",
     "tests/unit/network/asteroidFieldSync.test.ts": "sha256:fd665ad3d5ebecebfb33574fa926a32025d7264c25992599a5ca47a85bb51c4a",
@@ -600,7 +600,7 @@
     "tests/unit/ui/furnace-names-stay-hidden-until-the-chart-is-zoomed-in.test.ts": "sha256:9b3c8cffc8bf62d8bc7ece3d0319911a78f0a0929eef1581b6d9beac404b8541",
     "tests/unit/ui/schematicEquipHint.test.ts": "sha256:89ba653d324c15783c067180f7a246b4391bb475c673c876e4771cc8d15b8a44",
     "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts": "sha256:ca28fa02c697e2c1dff76e9ad564bd6c1d78fa927a5b57d27884411d376c50af",
-    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": "sha256:fb4a56f524c9e9bf52e69d5d8ddfc0a84b92e47a41ea7ee3261704690dbb6871",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": "sha256:a4d9f965e2ee4661d073bed8e7db5c7146c166c50aaa6a6002b3561d116ac1e4",
     "tests/unit/ui/universeMap.test.ts": "sha256:612101bf332ec0445eb1ee95e6d4208cbddf14367326e0b1c771d6b07a8965ce",
     "tests/unit/utils/player-name.test.ts": "sha256:a59789dd3f31954dd58d8a1ceb3368dabd75522bff56f8d42786003913221cc0",
     "tsconfig.frontend.json": "sha256:0ff24e47ee1b05c42c624560a219b8f100713daae7295d3cf009d4b3ed892848",
@@ -624,7 +624,9 @@
     "tests/unit/server/nearby-pilots-hear-each-new-shot-once.test.ts": "sha256:400d65193fcd77d8eb4e3ff5d481c7fb89b2c92df0b12fe5009625638c88caf7",
     "tests/unit/server/pilots-can-fire-only-from-owned-muzzles.test.ts": "sha256:b6e13b9cdc7d6ba1e2286b4e0e2c1e9c28c3f792b9eb2dc34b392bf0e1ab1b9a",
     "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts": "sha256:b9795ede784b51283c44cefbca9d7a79638aa53ab6207cc10d201c565469f7c2",
-    "server/core/CivicTransactions.ts": "sha256:dab6e765864d9ee4fea782882d1e03c751f5f1c16b0adc95e5905915c7378f99"
+    "server/core/CivicTransactions.ts": "sha256:dab6e765864d9ee4fea782882d1e03c751f5f1c16b0adc95e5905915c7378f99",
+    "src/wiki/articleHeadings.ts": "sha256:2c5b067fd11da0f2a6de607ab9a6b2e138de6d581b836f11983844e6ccd6b194",
+    "src/input/toolSwitching.ts": "sha256:f1d3ce84e67efb3c72519e99cf76208b392cedf6c62d46db959d8fc1c6b973b5"
   },
   "reviews": [
     {
@@ -10247,6 +10249,221 @@
       "owners": {
         "scripts/build-vercel-output.mjs": "hud-network"
       }
+    },
+    {
+      "note": "Updated WikiShell, ShipScorecard, and articleHeadings so static /wiki/ renders one H1 with logical H2/H3+ article subheadings while hydrated active articles promote to one H1 without replacing open disclosures or focus; Context7Note replaces its hidden H2 with a paragraph. Gameplay rules, article content, fragment IDs, and demonstrations are unchanged.",
+      "sources": [
+        "src/components/wiki/ShipScorecard.svelte",
+        "src/components/wiki/WikiShell.svelte",
+        "src/wiki/articleHeadings.ts"
+      ],
+      "topics": ["field-manual"],
+      "media": [],
+      "owners": {
+        "src/components/wiki/ShipScorecard.svelte": "field-manual",
+        "src/components/wiki/WikiShell.svelte": "field-manual",
+        "src/wiki/articleHeadings.ts": "field-manual"
+      }
+    },
+    {
+      "note": "Updated promoteArticleHeadings to preserve focus when a heading itself is active and to use the ownerDocument HTMLElement constructor across realms; player rules, article content, and demonstrations are unchanged.",
+      "sources": ["src/wiki/articleHeadings.ts"],
+      "topics": ["field-manual"],
+      "media": [],
+      "owners": {
+        "src/wiki/articleHeadings.ts": "field-manual"
+      }
+    },
+    {
+      "note": "Reviewed hud-network after replacing the /logs busy-period admission bucket with a process-wide sliding 60-second window (300 upgrades across all peers) and a global 100-socket concurrent /logs cap; /ws gameplay admission and all player-facing controls, messages, HUD rules, and demonstrations are unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Round 1 review fixes: keep /logs concurrency reservations until socket close (preventing half-open ws error bypass), switch server admission timestamps to monotonic performance.now() with backward-clock re-anchoring in connectionAdmission.ts, and clarify /ws busy-window wording in diagnostics.md; player-facing Wiki topics and demonstrations remain unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Reviewed hud-network for shell-level startup failure reporting: player-facing controls, Retry UI, diagnostics workflows, generated reference values, and Wiki demonstrations are unchanged. Game-shell startup failures (rejected runtime-chunk imports, initialization exceptions, and early unhandled page errors/rejections) now forward bounded, redacted remote diagnostic records through a shell-owned lease across retries until unmount while /wiki/ remains off /logs.",
+      "sources": [
+        "docs/diagnostics.md",
+        "shared/stateDiagnostics.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/runtime/runtimeMount.ts",
+        "src/utils/Logger.ts",
+        "src/utils/globalErrorLogging.ts",
+        "src/utils/logForwarder.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "shared/stateDiagnostics.ts": "hud-network",
+        "src/runtime/runtimeMount.ts": "hud-network",
+        "src/utils/globalErrorLogging.ts": "hud-network",
+        "src/utils/logForwarder.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Re-reviewed hud-network after Round 1 review fixes (CR-1..CR-5): removed legacy Logger.attachRuntime/detachRuntime shim in favor of single lease-based attachForwarding(), made global error listener installation atomic on partial addEventListener failure, reset forwardingFailureReported on 0->1 lease start, and guarded AggregateError element extraction and runtimeMount cause building. Player-facing rules, controls, and Wiki pages/demonstrations remain unchanged.",
+      "sources": [
+        "shared/stateDiagnostics.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/runtime/runtimeMount.ts",
+        "src/utils/Logger.ts",
+        "src/utils/globalErrorLogging.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "shared/stateDiagnostics.ts": "hud-network",
+        "src/runtime/runtimeMount.ts": "hud-network",
+        "src/utils/globalErrorLogging.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Reviewed hud-network after adding a process-wide sliding 60-second aggregate client-log ingress budget (600 messages and 1 MiB across raw wire and written bytes), bounded rejection counters in /health and /status, and client.log retention envelope documentation; player-facing Wiki topics, controls, and demonstrations remain unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts",
+        "server/services/ClientLogger.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network",
+        "server/services/ClientLogger.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Round 1 review fixes: removed legacy logClientMessage/payloadBytes ingress path so logClientFrame is the sole entrypoint, exposed active admission.maxConcurrentLogSockets, renamed logging.logAdmission to logging.connectionAdmission, and added defect-disproving byte-eviction and admission-counter tests; player-facing Wiki topics and demonstrations remain unchanged.",
+      "sources": [
+        "docs/diagnostics.md",
+        "server/communication/connectionAdmission.ts",
+        "server/createServer.ts",
+        "server/services/ClientLogger.ts"
+      ],
+      "topics": ["hud-network"],
+      "media": [],
+      "owners": {
+        "server/communication/connectionAdmission.ts": "hud-network",
+        "server/createServer.ts": "hud-network",
+        "server/services/ClientLogger.ts": "hud-network"
+      }
+    },
+    {
+      "note": "Rewrote desktop controls around click-to-fly, left-drag aiming, right-click object actions, scroll-wheel tool switching and contour elevation hopping, unified Space tap-mine/hold-charge, dedicated E tool and F furnace shortcuts, A/D/S contour hopping/reversing, clickable nearby furnace prompts, and a compact desktop action dock; updated controls, terrain, hauler, and scout Wiki articles and verified hud-network, satellites, teamwork, and field-manual remain accurate.",
+      "sources": [
+        "src/components/game/ActionControls.svelte",
+        "src/components/game/GameShell.svelte",
+        "src/constants/user-preferences.ts",
+        "src/core/services/InputManager.ts",
+        "src/input/controlSources.ts",
+        "src/input/keybindings.ts",
+        "src/input/mouse.ts",
+        "src/input/toolSwitching.ts",
+        "src/input/touchControls.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/runtime/inventory.ts",
+        "src/runtime/inventoryOverlay.ts",
+        "src/runtime/townStore.ts",
+        "src/runtime/uiTypes.ts",
+        "src/ui/furnaceTravelPrompt.ts",
+        "src/ui/universeMap.ts",
+        "src/wiki/articleSources.json",
+        "tests/unit/components/debug-controls.test.ts",
+        "tests/unit/entities/input/keyboardControls.test.ts",
+        "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+        "tests/unit/input/mouseDesktop.test.ts",
+        "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+      ],
+      "topics": [
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": [],
+      "owners": {
+        "src/components/game/ActionControls.svelte": "controls",
+        "src/runtime/uiTypes.ts": "controls",
+        "src/wiki/articleSources.json": "controls"
+      }
+    },
+    {
+      "note": "Clamped desktop object action menu above the bottom action dock so tall furnace menus never overlap dock buttons.",
+      "sources": ["src/components/game/ActionControls.svelte"],
+      "topics": ["controls"],
+      "media": [],
+      "owners": {
+        "src/components/game/ActionControls.svelte": "controls"
+      }
+    },
+    {
+      "note": "Addressed all Round 1 review findings: removed Space-charge pointerHeading mutation, prevented focus theft on desktop tool chips and field hints, gated (F)/(E) furnace prompt badges to footprint range while preserving mobile nearby unavailable-build hints, removed setToolEquipHandler indirection by routing 1-3 through InputManager directly to equipInventoryUtility, ignored non-primary clicks on dock buttons, enabled narrow-desktop dock wrapping, updated combat-survival.md, gameReference.ts, and wiki-coverage.md, and added scenario tests.",
+      "sources": [
+        "src/components/game/ActionControls.svelte",
+        "src/components/game/FieldHints.svelte",
+        "src/core/services/InputManager.ts",
+        "src/input/keybindings.ts",
+        "src/input/mouse.ts",
+        "src/input/toolSwitching.ts",
+        "src/input/touchAbility.ts",
+        "src/input/touchControls.ts",
+        "src/runtime/gameRuntime.ts",
+        "src/ui/furnaceTravelPrompt.ts",
+        "src/wiki/gameReference.ts",
+        "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+        "tests/unit/input/mouseDesktop.test.ts",
+        "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+      ],
+      "topics": ["combat-survival", "controls", "hud-network", "scout"],
+      "media": [],
+      "owners": {
+        "src/components/game/ActionControls.svelte": "controls",
+        "src/components/game/FieldHints.svelte": "controls",
+        "src/wiki/gameReference.ts": "controls"
+      }
+    },
+    {
+      "note": "Clear transient inspect/signal status on desktop travel, S stop, and reset; cancel chorded left-drag on right-click and reset desktop mouse on death; ignore modifier keys on Digit1-3 tool shortcuts. Wiki pages unchanged.",
+      "sources": [
+        "src/core/gameController.ts",
+        "src/core/services/InputManager.ts",
+        "src/input/controlSources.ts",
+        "src/input/keybindings.ts",
+        "src/input/mouse.ts",
+        "src/input/touchControls.ts",
+        "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+        "tests/unit/input/mouseDesktop.test.ts"
+      ],
+      "topics": ["controls", "field-manual", "hud-network"],
+      "media": [],
+      "owners": {}
     }
   ]
 }

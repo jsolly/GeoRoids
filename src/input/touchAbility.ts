@@ -20,6 +20,13 @@ const HAULER_READY_LABEL: Record<HaulerUtilityId, string> = {
   tow_cable: 'HOOK',
 };
 
+/** Short phosphor label for an owned utility chip. */
+export function utilityShortLabel(id: HaulerUtilityId | ScoutUtilityId): string {
+  return id in SCOUT_ABILITY_LABEL
+    ? SCOUT_ABILITY_LABEL[id as ScoutUtilityId]
+    : HAULER_READY_LABEL[id as HaulerUtilityId];
+}
+
 type AbilityChromeHost = {
   kitId: ShipKitId | string;
   exploding: boolean;

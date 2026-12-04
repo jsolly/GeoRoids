@@ -776,7 +776,8 @@
     "server/core/LaserCombat.ts",
     "tests/unit/server/destroy-drop-loot.test.ts",
     "server/core/CivicTransactions.ts",
-    "server/core/ShipAbilityManager.ts"
+    "server/core/ShipAbilityManager.ts",
+    "server/core/SatellitePickupField.ts"
   ],
   "teamwork": [
     "server/core/ToolFlightManager.ts",

@@ -279,9 +279,8 @@ export type LaserCombatInputs = {
   readonly crawlers: Pick<BeltCrawlerManager, 'findLaserHit' | 'getBody' | 'resolveLaserHit'>;
   readonly hives: Pick<HiveEncounters, 'targetsNear' | 'hit'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
-  readonly loot: Pick<LootManager, 'queryCircle'>;
+  readonly loot: Pick<LootManager, 'queryCircle' | 'get' | 'remove'>;
   readonly combat: Pick<ContactCombat, 'directedHit' | 'emit'>;
-  readonly explodeLoot: (owner: string, id: string) => { success: boolean; origin?: Position };
   readonly now: () => number;
   readonly frame: () => number;
 };

@@ -111,11 +111,11 @@
     "server/core/EntityManager.ts": "sha256:a5e9788e74041f9480c6af4a1853cc6641f7f19056a8e1058ab30ce7496b8ac9",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
     "server/core/FurnaceTravelManager.ts": "sha256:005dadec3ca39e6cc6a65e6460d192daa8ce17b7bda093c5d3479a2db225be73",
-    "server/core/GameEngine.ts": "sha256:7b2ea4ebb1a5a8f85f30914dbafa0a44e865fb5ba241a2a48085be0b7ba86e38",
+    "server/core/GameEngine.ts": "sha256:edb05a13c17f839c5f82d563cdcb5d20a3d894cb0ad5994d4ed374426c10200b",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
-    "server/core/LaserCombat.ts": "sha256:279d96f362b2b242d74d16211a4b595f9481eb27306f06fcc43c86e0df8d440a",
+    "server/core/LaserCombat.ts": "sha256:342e7049ba797c02ec0b61fa349714fb0e4184f9dc00b0653ec6ee56bbaed28c",
     "server/core/LootCollectionManager.ts": "sha256:aed4bcd007069707710844a4257b4dc76d3e5b01fca0f26317554e5cd26babba",
     "server/core/LootManager.ts": "sha256:bad0eaa4e555d9853b5054ebc9ec7e32aae26fed2a9d78b902d6c63925568a5e",
     "server/core/PilotLedger.ts": "sha256:4929fc130aa9b8d5309ee33aba58e87d939bd6a0b539d4dccc9db907eb2df393",
@@ -123,7 +123,7 @@
     "server/core/PlayerMotionService.ts": "sha256:cfce1487a3fd5c384153fa521f03adc49a678e07e45774813a5c33177f8718cb",
     "server/core/RNGService.ts": "sha256:d539b5041594b9e7037d6967a149a42348b47febf3a5275c302e6a34166af582",
     "server/core/RolyPolyManager.ts": "sha256:5fcdf24fa53b1ac794aa9f8ea3fcc4e2f33df9105eca0b6ffb155909ffdc03ba",
-    "server/core/SatellitePickupField.ts": "sha256:1cbfa75d761b72d71ec932114c70b23ae556dc819a3c29f403a8f9d9f42d3ed2",
+    "server/core/SatellitePickupField.ts": "sha256:95f63281c8e329eee9cf5332124c7e9c8532a0d42f85958eee79bfd9b20d7124",
     "server/core/SatellitePickupManager.ts": "sha256:e44b5e648b8490c81fec961a251ef8f8473d78036331ebdac9acb7ce5c83083a",
     "server/core/ServerClock.ts": "sha256:049f40cf33f1eaf35a36890f96a1bd763dd8bdc3209668f062ef40e7c6d986b3",
     "server/core/SettlementLedger.ts": "sha256:c4a02399a8b7eb3f19f8f23a057614b6ca57847add49aa2f0078cea0664a281e",
@@ -140,7 +140,7 @@
     "server/core/constants.ts": "sha256:7d249e4c4e193e7deaf1fd9f963cadb986fcde5758e5d7ac0929d4fd93a876f9",
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
-    "server/core/types.ts": "sha256:e97be2cabf5b09509f85fe5e4767887fafcc13b32f86af2215455f86d816a9a8",
+    "server/core/types.ts": "sha256:1515201064b56193f153ce22ccdbe2a807056cd7fb507ac3418087879411d474",
     "server/createServer.ts": "sha256:db187cb375e4e38634e8029b333b2404a439dc29a60fdd14a1b20014bc162c4b",
     "server/services/ClientLogger.ts": "sha256:c8fd277cb10cd2ab619ee6d15bd952fe9ada1f414de9b3ffe018278fc7e1da28",
     "server/services/GameStateBroadcaster.ts": "sha256:67a8f0388ce16b4a9acf48d4c425f73a04034de41a1859301fa1f66fe8e88aff",
@@ -477,7 +477,7 @@
     "src/utils/spawnPosition.ts": "sha256:47ed09b507d9b1124bb6a0215ceb7f4708b81815f32c2da30bd617e0d2d0a4c7",
     "src/wiki/article.ts": "sha256:b62f1df19562aa8d5f970a31a162080adaf833e1ac97f68c2a229f4b8dde13fe",
     "src/wiki/articleHeadings.ts": "sha256:2c5b067fd11da0f2a6de607ab9a6b2e138de6d581b836f11983844e6ccd6b194",
-    "src/wiki/articleSources.json": "sha256:55b91e77c6c02d253ebd39c10754d6bd39f8fd54a9d8e2e1ed84bac577f55df4",
+    "src/wiki/articleSources.json": "sha256:05806f44fc9f9c312aca5eee4bacc5b8472488fb133cc7b8fd867711dc7527a3",
     "src/wiki/contentLoader.ts": "sha256:abe0ee24945205113a07ededf0b8b54888a7d08e619b9d7a018d80a273e5afa4",
     "src/wiki/gameReference.ts": "sha256:6159ade0148ad5e414fdb3f14ac858f99e0904c8910a40663507336956f67563",
     "src/wiki/media.ts": "sha256:e8b91e87f7e38d5cac613278879e68feec857ca40793fda4f9879a6cb3c45b0f",
@@ -509,7 +509,7 @@
     "tests/unit/entities/roidScore.test.ts": "sha256:553a3a4dea2221e81978c0acc22e0d4234520bfbe513caba25f54ba0c97d0669",
     "tests/unit/entities/satellite-pickups-follow-authoritative-health.test.ts": "sha256:8482599dca947f904286cb6f3fdc796a1c1d15a4a795fd21f79e84365b0801ae",
     "tests/unit/entities/satellitePickupMath.test.ts": "sha256:b025d6e8b049666d58937e7bad146f19044f5c24d98af675deafc37ac7f78de2",
-    "tests/unit/entities/satellitePickups.test.ts": "sha256:cf3987b9ec6606205533c85c8aa8dba7a1d6d489687dd6e48f2d6a0e9f0db600",
+    "tests/unit/entities/satellitePickups.test.ts": "sha256:1ce772e584b8ac0eae106f46dc9d9384040cd52a51cb669a186dab48c375a0d5",
     "tests/unit/entities/scout-identifies-nearby-minerals.test.ts": "sha256:afd3d847acf25004904668739b2bfe5894f96a31c0b21d409e0786f8931d1775",
     "tests/unit/entities/scout-scan-vfx.test.ts": "sha256:aa86405ab1f8af15c59e803fabed97220ee732f400bcbe30c25049783cf22627",
     "tests/unit/entities/shipAbilities.test.ts": "sha256:2a6590e209b144b899d71a2aee162834782b682c9623b092326ea5e226cfed95",
@@ -575,7 +575,7 @@
     "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts": "sha256:36708ec051a1899396f11eac5d96c239229e4e27a6cc8e52daa8e42328e0ac4e",
     "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": "sha256:c4cde6d449b2b50ab7f4633828fb432a9c2ad7aed94cf531690249175cfc93cd",
     "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts": "sha256:bbe04a5291489f5d80731d3f90aec4a3f82427aa8ecd94e5090b95c13491b00d",
-    "tests/unit/server/destroy-drop-loot.test.ts": "sha256:1f2b0ff2dae381f3d4dbc9fdae1534c5ccd3e790494b19036db48e2f4ea77add",
+    "tests/unit/server/destroy-drop-loot.test.ts": "sha256:b2314cc59d2375c4970f5ee0357f89eaea0f8962114d5885405d876db856e44e",
     "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": "sha256:2b462f3bb96d621ec6276f5c24bb548c32e247139a72636b7bdb4ff48539ac89",
     "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts": "sha256:4859177354cac61896818895beca0bf8c3b0e5987502d29bece3a3135ad7ee25",
     "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": "sha256:1d20849689156050396bd0fa487f17de10a303e839d3fb979e24c2f3cf935129",
@@ -10672,6 +10672,53 @@
       "owners": {}
     },
     {
+      "note": "Owners 35-36 refactor: GameEngine.handleLootExplode moved into public LaserCombat.explodeLoot, and private GameEngine.addCargo moved into private SatellitePickupField.addCargo. Both bodies are token-for-token under declared substitutions (entityManager.getEntity to inputs.actors.getEntity, lootManager.get/remove to inputs.loot.get/remove, asteroidManager.spatialIndex to inputs.rocks.spatialIndex; lootManager.spawnPoints to inputs.loot.spawnPoints, pilotLedger.capture to inputs.ledger.capture), checked by diffing the old and new bodies after those substitutions. The explodeLoot and addCargo ports are gone. LaserCombat's loot port widens to queryCircle, get and remove as closures because laserCombat is a field initializer built before lootManager; a direct this.lootManager reference fails tsc with TS2729 and eight destroy-drop-loot cases. SatellitePickupField takes loot.spawnPoints and ledger.capture directly. LaserCombat calls this.explodeLoot, so the retargeted vi.spyOn(engine.laserCombat, 'explodeLoot') still intercepts. Frame order, MessageHandler, createServer, GameStateBroadcaster, pause, checkpoint and snapshot code are unchanged, and no new disk path exists: the overflow crate's pointRevision bump still reaches disk only through the once-a-second checkpoint. No player rule, control, copy or rendering change: all article Markdown, gameReference.ts and media.ts are byte-identical to base. The satellites article already says full holds leave satellites for the crew and does not claim overflow is lost. articleSources.json now cites SatellitePickupField.ts for loot-growth because the cargo-credit and overflow body left GameEngine.ts. docs/wiki-coverage.md corrects the wrong \"cargo bonus overflow lost\" row (the remainder drops as a points crate at the hull, a documentation correction, not a rule change) and replaces stale GameEngine owners with LaserCombat.explodeLoot, LaserCombat.resolveEnhancedLaser, PilotSessionLifecycle.fitCargo and AsteroidMining.hit. New scenarios: a shot whose pilot dies in flight stops at a shard without detonating it; a burning rock holds its course through a blast that pushes an unpowered neighbour; a nearly full Scout fills its hold from a satellite and leaves the 30-point remainder as a crate at its hull for a teammate. Each failed under a controlled defect (all three shooter-state guard clauses removed; the burning exemption removed; the spill moved to the pickup position, the crate removed, the full bonus credited) and passed once restored. Known gaps, kept verbatim and not given gate-clearing tests: the three shooter-state clauses mask each other (deleting any one alone keeps the new scenario green); addCargo's ledger.capture is masked by checkpoint and removal captures, and its Math.max(0, ...) clamp is unreachable because canCollectLoot excludes full holds (both mutations left 46 satellite and persistence unit files green); explodeLoot's pushedAsteroidIds return field is read only by tests. The full unit suite passed (430 files, 2809 tests). npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+      "sources": [
+        "server/core/GameEngine.ts",
+        "server/core/LaserCombat.ts",
+        "server/core/SatellitePickupField.ts",
+        "server/core/types.ts",
+        "src/wiki/articleSources.json",
+        "tests/unit/entities/satellitePickups.test.ts",
+        "tests/unit/server/destroy-drop-loot.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {
+        "src/wiki/articleSources.json": "field-manual"
+      }
+    },
+    {
+      "note": "Review fix after owners 35-36: LaserCombat.explodeLoot no longer returns the shot loot record, which nothing read (no production, test, benchmark or script reader), and the LootData import that typed it is gone. The blast guards, the bounded spatial query, the burning-rock exemption, the velocity writes and the success, origin and pushedAsteroidIds results are unchanged, so no player rule, control, copy, rendering or GIF changes.",
+      "sources": ["server/core/LaserCombat.ts"],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": [],
+      "owners": {}
+    },
+    {
       "note": "Surge rocks (#538): Asteroids gains the Surge rocks section, exact values in the reference and the surge demo; HUD & Network gains the surge rock mark. GameEngine, broadcaster, canvas, minimap, scan, inspection and network edits only wire surge rocks in; the other demos regenerate byte-identical and the other topics' rules are unchanged.",
       "sources": [
         "docs/sounds.md",
@@ -10827,8 +10874,33 @@
       }
     },
     {
-      "note": "Merge of main (Railway plan retirement #1018, satellite/supply/rescue command owners #1019) into the surge rocks slice. Both sides changed these two files, and each keeps both changes with no hand edits. GameEngine.ts is main's version (equipSatellite and crewAction wrappers removed, owners in SatellitePickupField, CooperativeSupplyRestoration and CrewRescueManager) plus only surge's SurgeRings wiring: the import, the field, construction after the tool-flight manager, the surges port into the asteroid lifecycle, advance after contactCombat and clear with pending feedback. articleSources.json is main's version plus only surge's seven asteroids sources and its simplifiedScan citation in hud-network. docs/wiki-coverage.md keeps surge's surge-rock row and main's updated colossal-rock owners. No player rule, control, copy, rendering or GIF changes from the merge: npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 11 GIFs and 11 posters unchanged on the merged tree.",
+      "note": "Merge of main (Railway plan retirement #1018, satellite/supply/rescue command owners #1019) into the surge rocks slice. Both sides changed these two files, and each keeps both changes with no hand edits. GameEngine.ts is main's version (equipSatellite and crewAction wrappers removed, owners in SatellitePickupField, CooperativeSupplyRestoration and CrewRescueManager) plus only surge's SurgeRings wiring: the import, the field, construction after the charged-weapon manager and before the asteroid manager, the surges port into the asteroid lifecycle, advance after contactCombat and clear with pending feedback. articleSources.json is main's version plus only surge's seven asteroids sources and its src/rendering/simpleScanRenderer.ts citation in hud-network. docs/wiki-coverage.md keeps surge's surge-rock row and main's updated colossal-rock owners. No player rule, control, copy, rendering or GIF changes from the merge: npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 11 GIFs and 11 posters unchanged on the merged tree.",
       "sources": ["server/core/GameEngine.ts", "src/wiki/articleSources.json"],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {
+        "src/wiki/articleSources.json": "asteroids"
+      }
+    },
+    {
+      "note": "Merge of main through #1021 (loot blast and satellite cargo owners) into the surge rocks slice. GameEngine.ts, types.ts and articleSources.json were re-recorded by both sides and merged with no conflict or hand edit: each is main's version plus only this slice's surge additions (the SurgeRings import, field, construction after the charged-weapon manager and before the asteroid manager, the asteroid-lifecycle surges port, the frame step after contact combat, the pause-time clear, and the surge sources in the asteroids and hud-network article lists). #1021's LaserCombat.explodeLoot and SatellitePickupField cargo credit do not interact with surge rings, which only push pilots when a surge rock is destroyed. No player rule, control, copy, rendering or GIF change beyond the surge slice's own.",
+      "sources": [
+        "server/core/GameEngine.ts",
+        "server/core/types.ts",
+        "src/wiki/articleSources.json"
+      ],
       "topics": [
         "asteroids",
         "combat-survival",

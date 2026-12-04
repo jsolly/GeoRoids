@@ -31,11 +31,11 @@ separate campaign scenario tests.
 ### Keep the container available without starting gameplay
 
 The separate `server/maintenance.ts` entrypoint keeps an HTTP listener alive for
-Railway Console access. It imports no game engine, world store, backup scheduler
-or debug-report writer. It does not open the world, create a database, run a
-migration, activate a campaign or start gameplay. Database operations remain
-separate, explicitly approved operator commands in the Console. It provides no
-HTTP command endpoint.
+Railway Console access. It imports no game engine, world store or debug-report
+writer. It does not open the world, create a database, run a migration,
+activate a campaign or start gameplay. Database operations remain separate,
+explicitly approved operator commands in the Console. It provides no HTTP
+command endpoint.
 
 After reviewing and publishing a release containing this entrypoint, John can
 approve a maintenance deployment on the existing production service and volume.
@@ -162,7 +162,8 @@ count only active simulation frames. A hard crash retains the last committed
 checkpoint, consistent with the existing world contract.
 
 If verification fails, stop live play and follow the human-owned volume recovery
-procedure in [persistent world operations](persistent-world.md#railway-deployment-and-recovery).
+procedure in [persistent world operations](persistent-world.md#railway-deployment-and-recovery)
+and [volume backups](persistent-world.md#volume-backups).
 Never copy a SQLite main file over a live writer or discard WAL/SHM files while
 it is running. Restoring the pre-migration backup loses subsequent play, so it
 requires an explicit recovery decision; do not silently reset or downgrade the

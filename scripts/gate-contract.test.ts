@@ -1009,6 +1009,43 @@ test('staging a deletion preserves working content identity but changes candidat
   }
 });
 
+test('an interrupted type check leaves no cache the source identity counts', () => {
+  const f = fixture();
+  try {
+    // The repository's own ignore rules, as the gate reads them in a real checkout.
+    writeFileSync(
+      join(f.root, '.gitignore'),
+      readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')
+    );
+    f.git('add', '.gitignore');
+    const before = f.capture().sourceDigest;
+
+    // mypy writes its databases first and its own `*` ignore file only when the
+    // run finishes, so an interrupted first pass leaves the databases unignored.
+    const cache = join(f.root, '.mypy_cache', '3.11');
+    mkdirSync(cache, { recursive: true });
+    for (const name of ['cache.db', 'cache.db-shm', 'cache.db-wal']) {
+      writeFileSync(join(cache, name), 'type-check cache\n');
+    }
+    assert.equal(f.capture().sourceDigest, before, 'An interrupted cache is not source');
+
+    // The next complete run adds mypy's ignore file and rewrites the databases.
+    writeFileSync(
+      join(f.root, '.mypy_cache', '.gitignore'),
+      '# Automatically created by mypy\n*\n'
+    );
+    writeFileSync(join(cache, 'cache.db'), 'rewritten type-check cache\n');
+    assert.equal(f.capture().sourceDigest, before, 'A finished cache is not source either');
+
+    // The rule stays narrow: a real Python source change still moves the identity.
+    mkdirSync(join(f.root, 'scripts'));
+    writeFileSync(join(f.root, 'scripts', 'encode.py'), 'print("frame")\n');
+    assert.notEqual(f.capture().sourceDigest, before, 'Untracked Python source still counts');
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test('every gate stage writes generated caches in its issued artifact session', async () => {
   const f = fixture();
   try {

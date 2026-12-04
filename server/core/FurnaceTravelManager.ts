@@ -10,6 +10,7 @@ import { GAME_TICK_MS } from '../../shared/gameClock';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
+import type { ShipAbilityManager } from './ShipAbilityManager';
 
 type FurnaceTravelInputs = Readonly<{
   actors: Pick<EntityManager, 'getEntity'>;
@@ -17,7 +18,7 @@ type FurnaceTravelInputs = Readonly<{
   motion: Pick<PlayerMotionService, 'handoffActor'>;
   frame: () => number;
   now: () => number;
-  cancelArmedBoost: (ownerId: string, targetId: string | null) => boolean;
+  abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
 }>;
 
 /** Owns admission, simulation-frame progress and motion handoff for pipe travel. */
@@ -46,7 +47,7 @@ export class FurnaceTravelManager {
       return 'Choose another lit furnace';
     }
     const now = this.inputs.now();
-    this.inputs.cancelArmedBoost(actor.id, actor.harpoonTargetId);
+    this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId);
     clearHaulerLatch(actor);
     actor.abilityActiveFrames = 0;
     actor.contourLock = null;

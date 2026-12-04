@@ -294,14 +294,6 @@ export class GameEngine {
       furnaces: this.furnaces,
       paused: () => this.isPaused,
     });
-    this.furnaceTravel = new FurnaceTravelManager({
-      actors: this.entityManager,
-      furnaces: this.furnaces,
-      motion: this.playerMotion,
-      frame: () => this.gameTime,
-      now: () => this.getServerTime(),
-      cancelArmedBoost: (ownerId, targetId) => this.abilities.cancelArmedBoost(ownerId, targetId),
-    });
     this.contourBridges = new CooperativeContourBridges({
       actors: this.entityManager,
       motion: this.playerMotion,
@@ -345,7 +337,7 @@ export class GameEngine {
       actors: this.entityManager,
       loot: this.lootManager,
       now: () => this.getServerTime(),
-      capturePilot: (id) => this.pilotLedger.capture(id),
+      ledger: this.pilotLedger,
       maximumPendingCollections: MAX_PENDING_LOOT_COLLECTIONS,
     });
     this.bots = new BotFleet({
@@ -427,14 +419,22 @@ export class GameEngine {
       revealArea: (position, range) => this.discovery.revealArea(position, range),
       maximumPendingEjections: MAX_PENDING_LOOT_COLLECTIONS,
     });
+    this.furnaceTravel = new FurnaceTravelManager({
+      actors: this.entityManager,
+      furnaces: this.furnaces,
+      motion: this.playerMotion,
+      frame: () => this.gameTime,
+      now: () => this.getServerTime(),
+      abilities: this.abilities,
+    });
     this.crewRescue = new CrewRescueManager({
       actors: this.entityManager,
       campaign: this.cooperative,
       motion: this.playerMotion,
       now: () => this.getServerTime(),
-      cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
+      charged: this.chargedWeapons,
       abilities: this.abilities,
-      capturePilot: (id) => this.pilotLedger.capture(id),
+      ledger: this.pilotLedger,
       // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
       terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
     });

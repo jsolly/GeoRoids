@@ -95,9 +95,9 @@ export type CrewRescueInputs = {
   readonly campaign: Pick<CooperativeCampaign, 'activated' | 'get' | 'set' | 'removeDowned'>;
   readonly motion: Pick<PlayerMotionService, 'invalidateLife'>;
   readonly now: () => number;
-  readonly cancelCharge: (actor: GameEntity) => void;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
-  readonly capturePilot: (id: string) => void;
+  readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
 };
 

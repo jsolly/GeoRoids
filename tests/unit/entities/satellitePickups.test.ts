@@ -296,6 +296,47 @@ describe('Satellite pickups', () => {
     expect(gameEngine.getLoot()).toEqual([]);
   });
 
+  test('a satellite claimed by a nearly full hold fills it and leaves the rest as a points crate for the crew', () => {
+    const claimant = addPilot('claimant');
+    const teammate = addPilot('teammate', { x: 4000, y: 0 });
+    const pickup = gameEngine.getAllSatellitePickups()[0];
+    assert.ok(pickup);
+    moveNearPickup(claimant.id, pickup.id);
+    claimant.cargo = ECONOMY.scoutCapacity - 20;
+    const hull = { ...claimant.position };
+    expect(hull).not.toEqual(pickup.position);
+    expect(gameEngine.getLoot()).toEqual([]);
+
+    gameEngine.satelliteField.advance();
+
+    expect(gameEngine.getSatellitePickup(pickup.id)).toMatchObject({
+      state: 'stored',
+      ownerId: claimant.id,
+    });
+    expect(claimant.cargo).toBe(ECONOMY.scoutCapacity);
+    expect(teammate.cargo).toBe(0);
+    const crates = gameEngine.getLoot();
+    expect(crates).toEqual([
+      expect.objectContaining({
+        kind: 'points',
+        points: SATELLITE_PICKUP.SCORE_BONUS - 20,
+        position: hull,
+      }),
+    ]);
+    const crate = crates[0];
+    assert.ok(crate);
+
+    gameEngine.satelliteField.advance();
+    gameEngine.lootCollection.collect();
+    expect(claimant.cargo).toBe(ECONOMY.scoutCapacity);
+    expect(gameEngine.getLoot().map((drop) => drop.id)).toEqual([crate.id]);
+
+    gameEngine.updatePlayer(teammate.id, { position: { ...crate.position } });
+    gameEngine.lootCollection.collect();
+    expect(teammate.cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS - 20);
+    expect(gameEngine.getLoot()).toEqual([]);
+  });
+
   test('collected hardware stays stored and only one owned satellite can be equipped', () => {
     addPilot();
     addPilot('other', { x: 4000, y: 0 });

@@ -1,8 +1,11 @@
 import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
+import { cargoCapacity } from '../../shared/economy';
 import { canCollectLoot } from '../../shared/shipGrowth';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { SatellitePickupCollected } from '../../shared-types';
 import type { EntityManager, GameEntity } from './EntityManager';
+import type { LootManager } from './LootManager';
+import type { PilotLedger } from './PilotLedger';
 import type { SatellitePickupManager } from './SatellitePickupManager';
 
 const MAX_PENDING_COLLECTIONS = 32;
@@ -10,14 +13,15 @@ const MAX_PENDING_COLLECTIONS = 32;
 type SatelliteFieldInputs = Readonly<{
   actors: Pick<EntityManager, 'getAllEntities' | 'getEntity'>;
   pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equip'>;
-  addCargo: (actor: GameEntity, points: number) => void;
+  loot: Pick<LootManager, 'spawnPoints'>;
+  ledger: Pick<PilotLedger, 'capture'>;
   paused: () => boolean;
   now: () => number;
 }>;
 
 /**
  * Owns the satellite equip command, advances human-owned hardware and resolves
- * automatic collection and feedback.
+ * automatic collection, its cargo bonus and feedback.
  */
 export class SatellitePickupField {
   private pendingCollections: SatellitePickupCollected[] = [];
@@ -88,7 +92,7 @@ export class SatellitePickupField {
         continue;
       }
 
-      this.inputs.addCargo(collector, SATELLITE_PICKUP.SCORE_BONUS);
+      this.addCargo(collector, SATELLITE_PICKUP.SCORE_BONUS);
       collector.lastUpdate = this.inputs.now();
       this.queueCollected({
         position: { ...pickup.position },
@@ -99,6 +103,13 @@ export class SatellitePickupField {
         scoreBonus: SATELLITE_PICKUP.SCORE_BONUS,
       });
     }
+  }
+
+  private addCargo(entity: GameEntity, points: number): void {
+    const accepted = Math.min(points, Math.max(0, cargoCapacity(entity.kitId) - entity.cargo));
+    entity.cargo += accepted;
+    this.inputs.loot.spawnPoints(entity.position, points - accepted);
+    this.inputs.ledger.capture(entity.id);
   }
 
   private queueCollected(event: SatellitePickupCollected): void {

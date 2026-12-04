@@ -113,7 +113,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
   rock.ore = 'metal';
   engine.asteroidLifecycle.insert(rock);
   const initial = { scout: actor('scout').score, hauler: actor('hauler').score };
-  expect(engine.useAbility('scout')).toBe(true);
+  expect(engine.abilities.use('scout')).toBe(true);
   resolveToolFlights(engine);
   expect(rock.surveyedBy).toEqual(['scout']);
   const downedTow = engine.addPlayer(
@@ -124,7 +124,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
     'hauler'
   );
   downedTow.health = 0;
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
   expect(actor('hauler').harpoonTargetId).toBe(rock.id);
   downedTow.harpoonTargetId = rock.id;
@@ -184,7 +184,7 @@ test('mining a latched deposit releases its tow only on the terminal hit', () =>
   const rock = deposit('mined-tow');
   engine.asteroidLifecycle.insert(rock);
   const hauler = actor('hauler');
-  expect(engine.useAbility(hauler.id)).toBe(true);
+  expect(engine.abilities.use(hauler.id)).toBe(true);
   resolveToolFlights(engine);
   expect(hauler.harpoonTargetId).toBe(rock.id);
 
@@ -205,7 +205,7 @@ test('a towed burning rock pays the tow crew once instead of substituting its di
   const rock = deposit('shared-intake');
   rock.ore = 'metal';
   engine.asteroidLifecycle.insert(rock);
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
   const hauler = actor('hauler');
   expect(hauler.harpoonTargetId).toBe(rock.id);
@@ -255,7 +255,7 @@ test('towing preserves attachment momentum, follows the moving Hauler, and relea
   engine.asteroidLifecycle.insert(rock);
   hauler.angle = Math.PI;
   const original = structuredClone(rock);
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
   expect(rock.position).toEqual(original.position);
   expect(rock.velocity).toEqual(original.velocity);
@@ -270,7 +270,7 @@ test('towing preserves attachment momentum, follows the moving Hauler, and relea
   expect(hauler.position.x - rock.position.x).toBeGreaterThan(60);
   expect(hauler.position.x - rock.position.x).toBeLessThan(125);
   expect(hauler.harpoonTargetId).toBe(rock.id);
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
   expect(hauler.harpoonTargetId).toBeNull();
   const releasedVelocity = { ...rock.velocity };
@@ -287,7 +287,7 @@ test('an owned player motion session still pulls cargo on the authoritative serv
   const rock = deposit('cargo', { x: 0, y: 0 });
   engine.asteroidLifecycle.insert(rock);
   hauler.angle = Math.PI;
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
   hauler.position.x += 30;
   hauler.velocity.x = 1;
@@ -302,9 +302,9 @@ test('a second Hauler cannot steal attached cargo and loose rocks do not pay at 
   }
   const rock = deposit();
   engine.asteroidLifecycle.insert(rock);
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   resolveToolFlights(engine);
-  expect(engine.useAbility('other')).toBe(true);
+  expect(engine.abilities.use('other')).toBe(true);
   resolveToolFlights(engine);
   expect(actor('other').harpoonTargetId).toBeNull();
   expect(actor('other').utilityFlight?.phase).toBe('reeling');
@@ -333,22 +333,22 @@ test('simultaneous tow arrivals claim cargo once and a later release makes it av
   engine.asteroidLifecycle.insert(rock);
   actor('hauler').angle = 0;
   other.angle = 0;
-  expect(engine.useAbility('hauler')).toBe(true);
-  expect(engine.useAbility(other.id)).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
+  expect(engine.abilities.use(other.id)).toBe(true);
 
   resolveToolFlights(engine);
 
   expect(actor('hauler').harpoonTargetId).toBe(rock.id);
   expect(other.harpoonTargetId).toBeNull();
   expect(other.utilityFlight?.phase).toBe('reeling');
-  expect(engine.useAbility('hauler')).toBe(true);
+  expect(engine.abilities.use('hauler')).toBe(true);
   expect(actor('hauler').harpoonTargetId).toBeNull();
   for (let frame = 0; frame < SHIP_ABILITY.COOLDOWN_FRAMES.hauler; frame++) {
     engine.abilities.advance();
     engine.toolFlights.advance();
   }
   expect(other.utilityFlight).toBeNull();
-  expect(engine.useAbility(other.id)).toBe(true);
+  expect(engine.abilities.use(other.id)).toBe(true);
 
   resolveToolFlights(engine);
 
@@ -360,7 +360,7 @@ test('scans retain map discoveries after expiry without crediting distant Scouts
   engine.asteroidLifecycle.insert(rock);
   const far = deposit('far', { x: SHIP_ABILITY.SCAN_RANGE + 10, y: 0 });
   engine.asteroidLifecycle.insert(far);
-  expect(engine.useAbility('scout')).toBe(true);
+  expect(engine.abilities.use('scout')).toBe(true);
   resolveToolFlights(engine);
   for (let frame = 0; frame < SHIP_ABILITY.SCAN_FRAMES + 1; frame++) {
     engine.abilities.advance();

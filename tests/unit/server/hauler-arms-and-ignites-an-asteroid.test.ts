@@ -91,6 +91,37 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     }
   );
 
+  test.each(['boost_coupling', 'resource_tap'] as const)(
+    'a %s cannot take an ordinary rock another Hauler is towing until the tow is released',
+    (utility) => {
+      equip(alice, 'tow_cable');
+      activate(alice);
+      expect(world.entity(alice).harpoonTargetId).toBe(rock.id);
+      equip(bob, utility);
+      activate(bob);
+      expect(world.entity(bob).harpoonTargetId).toBeNull();
+      expect(rock.boost ?? null).toBeNull();
+      // E on a held tow releases it; the rock is free cargo again.
+      activate(alice);
+      expect(world.entity(alice).harpoonTargetId).toBeNull();
+      activate(bob);
+      expect(world.entity(bob).harpoonTargetId).toBe(rock.id);
+    }
+  );
+
+  test('swapping away from Boost Coupling releases its armed rock at once', () => {
+    activate(alice);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: alice.id });
+    // Another socket cannot swap Alice's utility by claiming her id.
+    world.send(bob, { type: 'setHaulerUtility', id: alice.id, data: { utilityId: 'tow_cable' } });
+    expect(world.entity(alice).haulerUtility).toBe('boost_coupling');
+    expect(rock.boost?.phase).toBe('armed');
+    equip(alice, 'tow_cable');
+    expect(world.entity(alice).harpoonTargetId).toBeNull();
+    // Released by the command itself, before any frame could prune the owner.
+    expect(rock.boost).toBeNull();
+  });
+
   test('a lethal hit after ignition leaves the independent burn running', () => {
     activate(alice);
     activate(alice);
@@ -162,7 +193,7 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     const original = structuredClone(rock);
     expect(world.engine.asteroidMining.apply(rock.id, bob.id).outcome).toBe('ignored');
     const scout = world.join('Scout', { x: 150, y: 0 });
-    world.engine.useAbility(scout.id);
+    world.engine.abilities.use(scout.id);
     expect(rock).toEqual(original);
     const laser = world.engine.laserCombat.spawn(bob.id, { x: 100, y: 0 }, { x: 8, y: 0 });
     expect(laser).toBeTruthy();

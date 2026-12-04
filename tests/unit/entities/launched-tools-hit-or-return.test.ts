@@ -238,7 +238,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     pilot.angle = 0;
-    expect(engine.useAbility(pilot.id)).toBe(true);
+    expect(engine.abilities.use(pilot.id)).toBe(true);
     const flight = pilot.utilityFlight;
     if (flight?.phase !== 'outbound') {
       throw new Error('Expected the real launched tow');
@@ -262,7 +262,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
       { x: spider.position.x, y: -300 },
       'scout'
     );
-    expect(engine.useAbility(scanner.id)).toBe(true);
+    expect(engine.abilities.use(scanner.id)).toBe(true);
     expect(scanner.abilityActiveFrames).toBeGreaterThan(0);
 
     engine.advanceOneFrame();
@@ -296,7 +296,7 @@ test('an outbound tow intercepts a drifting rock in a spider-free sector', async
     engine.parkSatellitePickups();
     engine.clearSpiderField();
     pilot.angle = 0;
-    expect(engine.useAbility(pilot.id)).toBe(true);
+    expect(engine.abilities.use(pilot.id)).toBe(true);
     const flight = pilot.utilityFlight;
     if (flight?.phase !== 'outbound') {
       throw new Error('Expected the real launched tow');
@@ -339,7 +339,7 @@ test('a pilot joining after empty pose capture still flies a tool and claims its
     const target = rock('newcomer-cargo', 120);
     engine.asteroidLifecycle.insert(target);
     newcomer.angle = 0;
-    expect(engine.useAbility(newcomer.id)).toBe(true);
+    expect(engine.abilities.use(newcomer.id)).toBe(true);
     expect(engine.toolFlights.hasOutboundFlight()).toBe(true);
     const launched = newcomer.utilityFlight;
     if (launched?.phase !== 'outbound') {

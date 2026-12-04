@@ -355,7 +355,7 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
   expect(engine.getGameState().campaign?.hives.find((h) => h.id === site.id)?.queenHealth).toBe(
     500
   );
-  expect(engine.useAbility(pilot.id)).toBe(true);
+  expect(engine.abilities.use(pilot.id)).toBe(true);
   resolveToolFlights(engine);
   expect(pilot.harpoonTargetId).toBe(site.id);
   engine.advanceOneFrame();
@@ -422,7 +422,7 @@ test('actual hive state reaches only nearby snapshot recipients and carries shie
   expect(hives(remoteSocket, farDecoder)).toEqual([
     expect.objectContaining({ id: far.id, queenHealth: 500, shieldOpen: false }),
   ]);
-  expect(engine.useAbility(pilot.id)).toBe(true);
+  expect(engine.abilities.use(pilot.id)).toBe(true);
   resolveToolFlights(engine);
   expect(pilot.harpoonTargetId).toBe(near.id);
   engine.advanceOneFrame();

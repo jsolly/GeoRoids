@@ -342,11 +342,11 @@ test('offline delivery credit restamps the server score without copying the last
   }
   const rock = cargo('delivery', { x: 180, y: 0 });
   engine.asteroidLifecycle.insert(rock);
-  expect(engine.useAbility(scout.id)).toBe(true);
+  expect(engine.abilities.use(scout.id)).toBe(true);
   resolveToolFlights(engine);
   expect(rock.surveyedBy).toEqual(['scout']);
   engine.removePlayer('scout');
-  expect(engine.useAbility(hauler.id)).toBe(true);
+  expect(engine.abilities.use(hauler.id)).toBe(true);
   resolveToolFlights(engine);
   const station = FURNACES[0];
   assert(station);
@@ -476,7 +476,7 @@ test('a transit checkpoint saves the furnace arrival without moving the live hul
   assert(street);
   actor.position = { ...street.position };
   actor.score = street.cost;
-  expect(engine.useAbility(actor.id)).toBe(true);
+  expect(engine.abilities.use(actor.id)).toBe(true);
   actor.position = { ...TOWN_HEARTH.position };
   expect(engine.furnaceTravel.start(actor.id, street.id)).toBeUndefined();
   expect(actor.furnaceTransit?.destinationId).toBe(street.id);

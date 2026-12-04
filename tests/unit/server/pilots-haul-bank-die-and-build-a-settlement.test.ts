@@ -57,7 +57,7 @@ test('death repeatedly discards cargo, preserves the bank, and always respawns',
   actor.position = { ...outerFurnace.position };
   actor.score = outerFurnace.cost + 731;
   actor.abilityCooldownFrames = 0;
-  expect(engine.useAbility(actor.id)).toBe(true);
+  expect(engine.abilities.use(actor.id)).toBe(true);
   expect(engine.getGameState().civicModules).toContainEqual({
     id: outerFurnace.id,
     builderName: actor.name,
@@ -348,7 +348,7 @@ test('moving between two lit furnaces begins a fresh cargo pulse', () => {
     actor.position = { ...outer.position };
     actor.score = outer.cost;
     actor.abilityCooldownFrames = 0;
-    expect(engine.useAbility(actor.id)).toBe(true);
+    expect(engine.abilities.use(actor.id)).toBe(true);
     actor.cargo = 28;
     actor.position = { ...TOWN_HEARTH.position };
     for (let frame = 0; frame < 11; frame++) {

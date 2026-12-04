@@ -153,7 +153,7 @@ export class MessageHandler {
         case 'activateShield': {
           const pilot = this.gameEngine.getPlayerBySocket(ws);
           if (pilot?.id === command.id) {
-            this.gameEngine.activateShield(pilot.id);
+            this.gameEngine.abilities.activateShield(pilot.id);
           }
           break;
         }
@@ -578,7 +578,7 @@ export class MessageHandler {
     if (!socketPlayer || socketPlayer.id !== command.id || socketPlayer.kitId !== 'hauler') {
       return;
     }
-    if (!this.gameEngine.setHaulerUtility(command.id, command.utilityId)) {
+    if (!this.gameEngine.abilities.setHaulerUtility(command.id, command.utilityId)) {
       return;
     }
     this.broadcaster.broadcastGameState();
@@ -613,7 +613,7 @@ export class MessageHandler {
     if (!socketPlayer || socketPlayer.id !== command.id || socketPlayer.kitId !== 'scout') {
       return;
     }
-    if (!this.gameEngine.setScoutUtility(command.id, command.utilityId)) {
+    if (!this.gameEngine.abilities.setScoutUtility(command.id, command.utilityId)) {
       return;
     }
     this.broadcaster.broadcastGameState();
@@ -633,7 +633,7 @@ export class MessageHandler {
     const offeringBuild =
       socketPlayer.kitId === 'scout' &&
       onDarkFurnaceFootprint(socketPlayer.position, (id) => this.gameEngine.furnaces.isLit(id));
-    const activated = this.gameEngine.useAbility(playerId);
+    const activated = this.gameEngine.abilities.use(playerId);
     if (offeringBuild) {
       this.broadcaster.sendToWebSocket(ws, {
         type: 'furnaceBuildResult',

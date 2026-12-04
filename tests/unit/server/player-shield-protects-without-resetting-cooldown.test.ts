@@ -2,6 +2,9 @@ import { expect, test } from 'vitest';
 import { EntityManager } from '../../../server/core/EntityManager';
 import { RNGService } from '../../../server/core/RNGService';
 import { activatePlayerShield, PLAYER_SHIELD } from '../../../shared/playerShield';
+import { GameServerWorld, useQuietServerConsole } from '../scenarios/support/gameServerWorld';
+
+useQuietServerConsole();
 
 test('shield blocks damage for two seconds and stays on cooldown after protection ends', () => {
   const entities = new EntityManager(new RNGService(7));
@@ -22,4 +25,30 @@ test('shield blocks damage for two seconds and stays on cooldown after protectio
     entities.updateRespawns();
   }
   expect(activatePlayerShield(pilot)).toBe(true);
+});
+
+test('a shield command raises protection only for a live pilot who is flying freely', () => {
+  const world = new GameServerWorld();
+  try {
+    const pilot = world.join('Pilot', { x: 2000, y: 0 });
+    const actor = world.entity(pilot);
+    const raise = () => world.send(pilot, { type: 'activateShield', id: pilot.id, data: {} });
+
+    world.engine.setOverlayHold(pilot.id, true);
+    raise();
+    expect(actor.shieldFrames ?? 0).toBe(0);
+    world.engine.setOverlayHold(pilot.id, false);
+
+    actor.downedUntil = world.engine.getServerTime() + 10_000;
+    raise();
+    expect(actor.shieldFrames ?? 0).toBe(0);
+    expect(actor.shieldCooldownFrames ?? 0).toBe(0);
+    actor.downedUntil = null;
+
+    raise();
+    expect(actor.shieldFrames).toBe(PLAYER_SHIELD.durationFrames);
+    expect(actor.shieldCooldownFrames).toBe(PLAYER_SHIELD.cooldownFrames);
+  } finally {
+    world.dispose();
+  }
 });

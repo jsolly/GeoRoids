@@ -134,7 +134,8 @@
     "server/core/LaserCombat.ts",
     "tests/unit/server/pilots-can-fire-only-from-owned-muzzles.test.ts",
     "server/core/CivicTransactions.ts",
-    "server/core/ShipAbilityManager.ts"
+    "server/core/ShipAbilityManager.ts",
+    "server/core/SatellitePickupField.ts"
   ],
   "hauler": [
     "server/core/ToolFlightManager.ts",

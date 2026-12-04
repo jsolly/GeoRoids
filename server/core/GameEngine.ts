@@ -18,7 +18,6 @@ import {
 import { chooseCrewSpawn } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { GROWTH } from '../../shared/shipGrowth';
-import { hullRadiusForKit } from '../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import { boundedDiagnosticError, captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -28,7 +27,6 @@ import { hazardPhase } from '../../shared/worldHazards';
 import type {
   AsteroidData,
   CivicModule,
-  CrewAction,
   ExplorationTile,
   LootData,
   Position,
@@ -171,7 +169,7 @@ export class GameEngine {
   private readonly cooperative: CooperativeCampaign;
   private readonly hives: HiveEncounters;
   private readonly hazards: WorldHazards;
-  private readonly supplyRestoration: CooperativeSupplyRestoration;
+  public readonly supplyRestoration: CooperativeSupplyRestoration;
   public readonly crewRescue: CrewRescueManager;
   public readonly shipDamage: ShipDamage;
   private clockPrimed: boolean = false;
@@ -465,6 +463,7 @@ export class GameEngine {
       now: () => this.getServerTime(),
     });
     this.supplyRestoration = new CooperativeSupplyRestoration({
+      actors: this.entityManager,
       campaign: this.cooperative,
       furnaces: this.furnaces,
       clock: this.serverClock,
@@ -1352,22 +1351,6 @@ export class GameEngine {
     return this.satellitePickupManager.createPickups();
   }
 
-  public equipSatellite(entityId: string, pickupId: string): boolean {
-    const owner = this.entityManager.getEntity(entityId);
-    if (!owner || owner.furnaceTransit || owner.respawnTimer !== undefined || this.isPaused) {
-      return false;
-    }
-    return (
-      this.satellitePickupManager.equip(pickupId, {
-        id: owner.id,
-        position: owner.position,
-        radius: hullRadiusForKit(owner.kitId),
-        health: owner.health,
-        exploding: owner.exploding,
-      }) !== null
-    );
-  }
-
   private logRespawns(ids: readonly string[]): void {
     for (const playerId of ids) {
       const entity = this.entityManager.getEntity(playerId);
@@ -1386,18 +1369,6 @@ export class GameEngine {
 
   public cooperativeEnabled(): boolean {
     return this.cooperative.activated;
-  }
-
-  public crewAction(id: string, action: CrewAction): boolean {
-    if (action.kind !== 'withdraw-supply') {
-      return this.crewRescue.act(id, action);
-    }
-    const actor = this.getPlayer(id);
-    if (!this.cooperative.activated || !actor?.ws || actor.furnaceTransit) {
-      return false;
-    }
-    this.getServerTime();
-    return this.supplyRestoration.withdraw(actor);
   }
 
   /** One death path: discard carried points and respawn; banked points survive. */

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test } from 'vitest';
+import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
@@ -32,7 +33,7 @@ afterEach(() => {
     c();
   }
 });
-function scenario(records: CooperativeRecord[] = []) {
+function scenario(records: CooperativeRecord[] = [], { activated = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'physical-supply-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'world.sqlite');
@@ -44,6 +45,13 @@ function scenario(records: CooperativeRecord[] = []) {
   const store = new WorldStore(path);
   cleanups.push(() => store.close());
   store.checkpoint(undefined, new Map(), [], undefined, { records, removed: [] });
+  if (!activated) {
+    // No supported operation saves stock with the campaign off, but the loader accepts
+    // that state, and it is the only one where the activation guard decides anything.
+    const switchOff = new DatabaseSync(path);
+    switchOff.exec('UPDATE cooperative_schema SET activated=0');
+    switchOff.close();
+  }
   const engine = new GameEngine(
     82,
     new ServerClock({ wallNow: () => 500_000, monotonicNow: () => 0 }),
@@ -52,9 +60,12 @@ function scenario(records: CooperativeRecord[] = []) {
   cleanups.push(() => engine.stopGameLoop());
   const socket = new RecordingSocket();
   const pilot = engine.addPlayer('hauler', 'Hauler', socket, { x: 0, y: 0 }, 'hauler');
-  engine.pilotSessions.register({ actor: pilot, socket: socket });
+  const registration = engine.pilotSessions.register({ actor: pilot, socket: socket });
+  if (!registration.ok) {
+    throw new Error(registration.error);
+  }
   pilot.haulerUtility = 'tow_cable';
-  return { engine, pilot, store, socket };
+  return { engine, pilot, store, socket, token: registration.resumeToken };
 }
 function ore(id: string): AsteroidData {
   return {
@@ -116,7 +127,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
     nextShipment: 0,
   });
   pilot.position = { x: 0, y: 0 };
-  expect(engine.crewAction(pilot.id, { kind: 'withdraw-supply' })).toBe(true);
+  expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
   const supply = engine.getAsteroid(pilot.harpoonTargetId ?? '');
   expect(supply?.supply?.value).toBe(200);
   engine.checkpointWorld();
@@ -127,7 +138,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   engine.abilities.advance();
   expect(supply?.velocity.x).toBeLessThan(0);
 
-  expect(engine.crewAction(pilot.id, { kind: 'withdraw-supply' })).toBe(false);
+  expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(false);
   if (!supply) {
     throw new Error('Supply missing');
   }
@@ -153,7 +164,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
     { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 500, nextShipment: 0 },
   ]);
   pilot.position = { x: 0, y: 0 };
-  expect(engine.crewAction(pilot.id, { kind: 'withdraw-supply' })).toBe(true);
+  expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
   const id = pilot.harpoonTargetId ?? '';
   const rock = engine.getAsteroid(id);
   if (!rock) {
@@ -326,6 +337,76 @@ test('physical supply rejects dark, equal-radius, inward and same-site sources w
     restoredValue: 100,
     contributors: [pilot.id],
   });
+});
+
+test('only the pilot’s own socket draws a supply shipment, and never mid-ride', () => {
+  const { engine, pilot, socket } = scenario([
+    { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 500, nextShipment: 0 },
+  ]);
+  const impostorSocket = new RecordingSocket();
+  const impostor = engine.addPlayer(
+    'impostor',
+    'Impostor',
+    impostorSocket,
+    { x: 0, y: 0 },
+    'hauler'
+  );
+  engine.pilotSessions.register({ actor: impostor, socket: impostorSocket });
+  impostor.haulerUtility = 'tow_cable';
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const withdraw = { type: 'crewAction', id: pilot.id, data: { kind: 'withdraw-supply' } };
+  const shipment = `supply:${TOWN_HEARTH.id}:0`;
+  handler.handleMessage(withdraw, impostorSocket);
+  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  expect(pilot.harpoonTargetId).toBeNull();
+  expect(impostor.harpoonTargetId).toBeNull();
+
+  // A real ride also holds the hull, which refuses on its own; arrange the ride alone.
+  pilot.furnaceTransit = {
+    sourceId: TOWN_HEARTH.id,
+    destinationId: 'street-1-0',
+    startedAt: engine.getServerTime(),
+    durationMs: 3_000,
+  };
+  handler.handleMessage(withdraw, socket);
+  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  expect(pilot.harpoonTargetId).toBeNull();
+  pilot.furnaceTransit = null;
+  handler.handleMessage(withdraw, socket);
+  expect(pilot.harpoonTargetId).toBe(shipment);
+  expect(engine.getAsteroid(shipment)?.supply?.sourceId).toBe(TOWN_HEARTH.id);
+});
+
+test('a switched-off campaign sends no supply shipment', () => {
+  const stock = {
+    kind: 'supply',
+    id: TOWN_HEARTH.id,
+    availableValue: 500,
+    nextShipment: 0,
+  } as const;
+  const { engine, pilot, socket } = scenario([stock], { activated: false });
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  handler.handleMessage(
+    { type: 'crewAction', id: pilot.id, data: { kind: 'withdraw-supply' } },
+    socket
+  );
+  expect(engine.getAsteroid(`supply:${TOWN_HEARTH.id}:0`)).toBeUndefined();
+  expect(pilot.harpoonTargetId).toBeNull();
+});
+
+test('a pilot in reconnect grace draws no supply until the session resumes', () => {
+  const { engine, pilot, socket, token } = scenario([
+    { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 500, nextShipment: 0 },
+  ]);
+  const shipment = `supply:${TOWN_HEARTH.id}:0`;
+  engine.transportClosed(socket);
+  expect(engine.getPlayer(pilot.id)).toBe(pilot);
+  expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(false);
+  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  const resumed = engine.pilotSessions.resume({ token, socket: new RecordingSocket() });
+  expect(resumed.ok).toBe(true);
+  expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
+  expect(pilot.harpoonTargetId).toBe(shipment);
 });
 
 test('a launched Tow Cable pins the queen and real swept laser contact damages her shielded body', () => {

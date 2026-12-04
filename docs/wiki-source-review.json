@@ -86,7 +86,7 @@
     "scripts/wiki-satellite-demo.ts": "sha256:7ecaae18ab604448b3706caab776aaf48e7f4b18fc5781e97cae2838fca52f88",
     "scripts/wiki-source-digest.ts": "sha256:00b9839528d372a5a8ec7a6bfe761f23e68837c3f2f3b7afe3fd7b1bcfaedc94",
     "server.ts": "sha256:a62cb69f897fd54f91e95293b873e5a4c4ec2a9237d6e11869eadce012ec8358",
-    "server/communication/MessageHandler.ts": "sha256:93afe059140539a916523ef0d2bd4573b891b0dbb2c4e6246859d98f8be81eea",
+    "server/communication/MessageHandler.ts": "sha256:672758c055ebd732894d5f3f3bf6c5300c380e69def9506430d39961998dc7d5",
     "server/communication/WebSocketCore.ts": "sha256:6e052eaea9fdab07c4b124336f68b378a69cf4399dd9e9e7780989db90b2cca8",
     "server/communication/clientCommandDecoder.ts": "sha256:9b449bab5cdab7ca39ea9cef64f55305b294fbb7bf285cf4fc4765201f9e6d43",
     "server/communication/connectionAdmission.ts": "sha256:e7fc8699ad7f7fbd8a8d5e3ae16331d11b3629d595eac5d7a3bc778d30ee860c",
@@ -106,12 +106,12 @@
     "server/core/CollisionAuthority.ts": "sha256:d32d9e22b8efc7a922ebd9bf399bf71f773a4a8b372e879a288795771d93cfdc",
     "server/core/ContactCombat.ts": "sha256:6b12dd1b9d866ba80b870182ed731949709a7a4a051cf875d14c6c1f1195c146",
     "server/core/CooperativeContourBridges.ts": "sha256:fa74540a509a2361a3cc787112a91a1b58cb70d0972f77f50de2ea303d145618",
-    "server/core/CooperativeSupplyRestoration.ts": "sha256:ff34bc2b273d3d12beae2a1f185068c62f5c5a486b4cc2b833e2bf38946df82f",
+    "server/core/CooperativeSupplyRestoration.ts": "sha256:d2271b7f309701a27b5c9d75e9820ab536e6e36b28b75fafa65917ad337a8560",
     "server/core/CrewRescueManager.ts": "sha256:a1b0775e969e9578f808374839a2830aa7a645eb9110ef37bf24587af552d5fe",
     "server/core/EntityManager.ts": "sha256:a5e9788e74041f9480c6af4a1853cc6641f7f19056a8e1058ab30ce7496b8ac9",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
     "server/core/FurnaceTravelManager.ts": "sha256:005dadec3ca39e6cc6a65e6460d192daa8ce17b7bda093c5d3479a2db225be73",
-    "server/core/GameEngine.ts": "sha256:af55ba0e7ebdeeacedcb5b2ea2d5260d538a572cb54825ffec68b30b70e400e8",
+    "server/core/GameEngine.ts": "sha256:7b2ea4ebb1a5a8f85f30914dbafa0a44e865fb5ba241a2a48085be0b7ba86e38",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
@@ -123,7 +123,7 @@
     "server/core/PlayerMotionService.ts": "sha256:cfce1487a3fd5c384153fa521f03adc49a678e07e45774813a5c33177f8718cb",
     "server/core/RNGService.ts": "sha256:d539b5041594b9e7037d6967a149a42348b47febf3a5275c302e6a34166af582",
     "server/core/RolyPolyManager.ts": "sha256:5fcdf24fa53b1ac794aa9f8ea3fcc4e2f33df9105eca0b6ffb155909ffdc03ba",
-    "server/core/SatellitePickupField.ts": "sha256:7844444fd5a238fc00b95516d2d8038dca41dbd1e05e865813c394a7048e20d6",
+    "server/core/SatellitePickupField.ts": "sha256:1cbfa75d761b72d71ec932114c70b23ae556dc819a3c29f403a8f9d9f42d3ed2",
     "server/core/SatellitePickupManager.ts": "sha256:e44b5e648b8490c81fec961a251ef8f8473d78036331ebdac9acb7ce5c83083a",
     "server/core/ServerClock.ts": "sha256:049f40cf33f1eaf35a36890f96a1bd763dd8bdc3209668f062ef40e7c6d986b3",
     "server/core/SettlementLedger.ts": "sha256:c4a02399a8b7eb3f19f8f23a057614b6ca57847add49aa2f0078cea0664a281e",
@@ -477,7 +477,7 @@
     "src/utils/spawnPosition.ts": "sha256:47ed09b507d9b1124bb6a0215ceb7f4708b81815f32c2da30bd617e0d2d0a4c7",
     "src/wiki/article.ts": "sha256:b62f1df19562aa8d5f970a31a162080adaf833e1ac97f68c2a229f4b8dde13fe",
     "src/wiki/articleHeadings.ts": "sha256:2c5b067fd11da0f2a6de607ab9a6b2e138de6d581b836f11983844e6ccd6b194",
-    "src/wiki/articleSources.json": "sha256:48fee4691707315d97e7c7a27f24b4ec5608b64e7a1a0c3cf9aaad606261afdb",
+    "src/wiki/articleSources.json": "sha256:55b91e77c6c02d253ebd39c10754d6bd39f8fd54a9d8e2e1ed84bac577f55df4",
     "src/wiki/contentLoader.ts": "sha256:abe0ee24945205113a07ededf0b8b54888a7d08e619b9d7a018d80a273e5afa4",
     "src/wiki/gameReference.ts": "sha256:6159ade0148ad5e414fdb3f14ac858f99e0904c8910a40663507336956f67563",
     "src/wiki/media.ts": "sha256:e8b91e87f7e38d5cac613278879e68feec857ca40793fda4f9879a6cb3c45b0f",
@@ -509,7 +509,7 @@
     "tests/unit/entities/roidScore.test.ts": "sha256:553a3a4dea2221e81978c0acc22e0d4234520bfbe513caba25f54ba0c97d0669",
     "tests/unit/entities/satellite-pickups-follow-authoritative-health.test.ts": "sha256:8482599dca947f904286cb6f3fdc796a1c1d15a4a795fd21f79e84365b0801ae",
     "tests/unit/entities/satellitePickupMath.test.ts": "sha256:b025d6e8b049666d58937e7bad146f19044f5c24d98af675deafc37ac7f78de2",
-    "tests/unit/entities/satellitePickups.test.ts": "sha256:3161635ed4ea9898c59e24c354e01164f98b54a69db7c2c97db594ee7561ad98",
+    "tests/unit/entities/satellitePickups.test.ts": "sha256:cf3987b9ec6606205533c85c8aa8dba7a1d6d489687dd6e48f2d6a0e9f0db600",
     "tests/unit/entities/scout-identifies-nearby-minerals.test.ts": "sha256:afd3d847acf25004904668739b2bfe5894f96a31c0b21d409e0786f8931d1775",
     "tests/unit/entities/scout-scan-vfx.test.ts": "sha256:aa86405ab1f8af15c59e803fabed97220ee732f400bcbe30c25049783cf22627",
     "tests/unit/entities/shipAbilities.test.ts": "sha256:2a6590e209b144b899d71a2aee162834782b682c9623b092326ea5e226cfed95",
@@ -570,10 +570,10 @@
     "tests/unit/server/contour-riding-rocks-drop-navigation-crystals.test.ts": "sha256:f2d848dde1402bbdf3c58c575b6c7832b45ff0db8387a751f51e261e6786924a",
     "tests/unit/server/cooperative-frontier-and-hazards.test.ts": "sha256:ff3289bfcea406ee2e386ffead3f7e0cd286c8a71b399d0b583ab35d44926252",
     "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts": "sha256:d77e2d47745db1b423eb5597999d8b507dd254bf5c64ef942fe4c6bd33f9ccb9",
-    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": "sha256:cb6b984094262c1ae358259dc705534f478ae81ef65978abc8a17dd7ef33aaf7",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": "sha256:46befc9d83d7e2bfb71329b71628940250cd85f20727c5f563f3ac0f82f4bf25",
     "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": "sha256:77beda1246f879e9bb40c467e656f01bcd7e6a4e9b3aa08afd58ab6a536df240",
     "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts": "sha256:36708ec051a1899396f11eac5d96c239229e4e27a6cc8e52daa8e42328e0ac4e",
-    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": "sha256:d6e765f17499fdc7bc0ad6690a4440e1be032498b528525bd07eb8b07403b284",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": "sha256:c4cde6d449b2b50ab7f4633828fb432a9c2ad7aed94cf531690249175cfc93cd",
     "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts": "sha256:bbe04a5291489f5d80731d3f90aec4a3f82427aa8ecd94e5090b95c13491b00d",
     "tests/unit/server/destroy-drop-loot.test.ts": "sha256:1f2b0ff2dae381f3d4dbc9fdae1534c5ccd3e790494b19036db48e2f4ea77add",
     "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": "sha256:2b462f3bb96d621ec6276f5c24bb548c32e247139a72636b7bdb4ff48539ac89",
@@ -592,7 +592,7 @@
     "tests/unit/server/nearby-pilots-hear-each-new-shot-once.test.ts": "sha256:400d65193fcd77d8eb4e3ff5d481c7fb89b2c92df0b12fe5009625638c88caf7",
     "tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts": "sha256:6ddd6e88fdeab5aa67cbf44fe639f1d28fe9f48b0c0c8f49b352ceb98f9bb5c4",
     "tests/unit/server/persistent-world-boundaries.test.ts": "sha256:9bacc162065135ccd0e57d8a83f0320db881dd6492b856c38e5b147de4ca6668",
-    "tests/unit/server/physical-supplies-restore-frontier.test.ts": "sha256:0dd8dea3650db72081705ce74e22f4ec8ef0cb16eb3f02dcde27155818bc51b0",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": "sha256:550d4f7f5e21318c8f9a8aeeb254365ac8e356b9050a2feeeff91b7fb6102d51",
     "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": "sha256:2017441a5faf9b99c8c3ff7ecd4e659636725b7ef5ac30b841e089cdbae464b6",
     "tests/unit/server/pilots-bank-shots-at-the-central-court.test.ts": "sha256:4e0cbf3b7251c61a9a8a272083daef31f25f083c13221cc7e8fc0158952ded18",
     "tests/unit/server/pilots-can-fire-only-from-owned-muzzles.test.ts": "sha256:b6e13b9cdc7d6ba1e2286b4e0e2c1e9c28c3f792b9eb2dc34b392bf0e1ab1b9a",
@@ -10594,6 +10594,84 @@
       }
     },
     {
+      "note": "Owner 32 refactor: moved the satellite equip command from GameEngine.equipSatellite into SatellitePickupField.equip, which already advances human-owned hardware and resolves automatic collection with the same owner pose; MessageHandler and test callers call engine.satelliteField.equip directly (the wiki-media generator and benchmarks never called the engine wrapper). Moved body compared token-for-token against base under declared owner substitutions (identical apart from Biome line wrapping); the missing-owner, furnace-transit, respawn and world-pause guards and the owner pose are unchanged, no clock read or persistence write is involved, and construction order is unchanged. No player rule, control, copy or rendering change: all 11 article Markdown files, gameReference.ts and media.ts are byte-identical to base; articleSources.json only adds SatellitePickupField.ts to controls (developer reference, not rendered by WikiShell). npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. New command-boundary scenarios (only the owning socket deploys a stored satellite from held Inventory; stored hardware stays stored during a furnace ride) and the shield furnace-transit refusal each failed under a controlled defect and passed restored. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+      "sources": [
+        "server/communication/MessageHandler.ts",
+        "server/core/GameEngine.ts",
+        "server/core/SatellitePickupField.ts",
+        "src/wiki/articleSources.json",
+        "tests/unit/entities/satellitePickups.test.ts",
+        "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {
+        "src/wiki/articleSources.json": "field-manual"
+      }
+    },
+    {
+      "note": "Supply and rescue command owners (same batch as owner 32): GameEngine.crewAction is gone. Its withdraw-supply body moved into CooperativeSupplyRestoration.withdraw(id), which already issued shipments (that actor-level step is now private issueShipment). It reads the pilot through a new actors port and keeps the campaign-activation, live-socket and furnace-transit guards, the discarded clock read via ports.clock.now() and the guard order, token-for-token under declared substitutions. Rescue actions already lived in CrewRescueManager.act behind the same guards, so the GameEngine forwarder was removed. MessageHandler sends an owned crewAction straight to supplyRestoration.withdraw for withdraw-supply, otherwise to crewRescue.act; 24 test call sites migrated. No owner shares mutable state with another, construction order is unchanged and no persistence write moved. No player rule, control, copy or rendering change: all article Markdown, gameReference.ts and media.ts are byte-identical to base, and articleSources.json already cites both owners. npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. New supply command-boundary scenarios cover the impostor socket, a furnace ride arranged without the hull hold, and reconnect grace. Each failed under a controlled defect (routing, ownership, socket and transit guards) and passed once restored; the existing impostor/rescue socket test failed when every crewAction was routed to supply. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+      "sources": [
+        "server/communication/MessageHandler.ts",
+        "server/core/CooperativeSupplyRestoration.ts",
+        "server/core/GameEngine.ts",
+        "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+        "tests/unit/server/physical-supplies-restore-frontier.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Review fixes for the supply and rescue owners: removed the discarded ports.clock.now() read from CooperativeSupplyRestoration.withdraw, a leftover from #964 whose result nothing used (ServerClock.now has no other effect). Added a scenario where a saved world holds supply stock while its cooperative rules are switched off: a withdraw-supply from the owning socket leaves no supply rock, no harpoon target and the stock unchanged. It failed with the campaign-activation guard removed and passed restored. No player rule, control, copy or rendering change; article Markdown, gameReference.ts and media.ts are untouched. npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all GIFs and posters unchanged.",
+      "sources": [
+        "server/core/CooperativeSupplyRestoration.ts",
+        "tests/unit/server/physical-supplies-restore-frontier.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "hauler",
+        "hud-network",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["hauler"],
+      "owners": {}
+    },
+    {
+      "note": "Dropped an assertion that could not fail; the scenario still checks that a switched-off campaign sends no supply rock. No article describes this test, and the controls, hauler, teamwork, terrain, combat and HUD articles still match supply withdrawal.",
+      "sources": ["tests/unit/server/physical-supplies-restore-frontier.test.ts"],
+      "topics": ["combat-survival", "controls", "hauler", "hud-network", "teamwork", "terrain"],
+      "media": [],
+      "owners": {}
+    },
+    {
       "note": "Surge rocks (#538): Asteroids gains the Surge rocks section, exact values in the reference and the surge demo; HUD & Network gains the surge rock mark. GameEngine, broadcaster, canvas, minimap, scan, inspection and network edits only wire surge rocks in; the other demos regenerate byte-identical and the other topics' rules are unchanged.",
       "sources": [
         "docs/sounds.md",
@@ -10745,6 +10823,27 @@
       "media": ["cargo", "hauler", "scout", "surge"],
       "owners": {
         "scripts/wiki-media.ts": "asteroids",
+        "src/wiki/articleSources.json": "asteroids"
+      }
+    },
+    {
+      "note": "Merge of main (Railway plan retirement #1018, satellite/supply/rescue command owners #1019) into the surge rocks slice. Both sides changed these two files, and each keeps both changes with no hand edits. GameEngine.ts is main's version (equipSatellite and crewAction wrappers removed, owners in SatellitePickupField, CooperativeSupplyRestoration and CrewRescueManager) plus only surge's SurgeRings wiring: the import, the field, construction after the tool-flight manager, the surges port into the asteroid lifecycle, advance after contactCombat and clear with pending feedback. articleSources.json is main's version plus only surge's seven asteroids sources and its simplifiedScan citation in hud-network. docs/wiki-coverage.md keeps surge's surge-rock row and main's updated colossal-rock owners. No player rule, control, copy, rendering or GIF changes from the merge: npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 11 GIFs and 11 posters unchanged on the merged tree.",
+      "sources": ["server/core/GameEngine.ts", "src/wiki/articleSources.json"],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {
         "src/wiki/articleSources.json": "asteroids"
       }
     }

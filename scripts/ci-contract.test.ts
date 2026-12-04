@@ -1139,24 +1139,125 @@ test('required PR CI rejects every unsuccessful security result without caching 
   }
 });
 
+// Every string a parsed workflow holds, keys included, after YAML has resolved its
+// quoting, escapes and line folding.
+function workflowStrings(value: unknown, found: string[] = []): string[] {
+  if (typeof value === 'string') {
+    found.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      workflowStrings(item, found);
+    }
+  } else if (isRecord(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      found.push(key);
+      workflowStrings(item, found);
+    }
+  }
+  return found;
+}
+
+// The body of each `${{ … }}` in a string. A `}}` inside a single-quoted
+// expression literal does not close the expression.
+function expressionBodies(text: string): string[] {
+  const bodies: string[] = [];
+  for (let start = text.indexOf('${{'); start !== -1; start = text.indexOf('${{', start)) {
+    let end = start + 3;
+    for (let quoted = false; end < text.length; end++) {
+      if (text[end] === "'") {
+        quoted = !quoted;
+      } else if (!quoted && text.startsWith('}}', end)) {
+        break;
+      }
+    }
+    bodies.push(text.slice(start + 3, end));
+    start = end;
+  }
+  return bodies;
+}
+
+// Every expression a parsed workflow evaluates. GitHub also evaluates an `if`
+// condition written without `${{ }}`.
+function workflowExpressions(value: unknown, found: string[] = []): string[] {
+  if (typeof value === 'string') {
+    found.push(...expressionBodies(value));
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      workflowExpressions(item, found);
+    }
+  } else if (isRecord(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      found.push(...expressionBodies(key));
+      if (key === 'if' && typeof item === 'string' && !item.includes('${{')) {
+        found.push(item);
+      } else {
+        workflowExpressions(item, found);
+      }
+    }
+  }
+  return found;
+}
+
+// `secrets.NAME` is the only way to reach a secret by name. Any other use of the
+// context (an index, a `*` filter, a dump, grouping or `||`) can reach every
+// secret without naming one, so a name check cannot see it.
+const unnamedSecretAccess = /(?<![\w.-])secrets\b(?!\s*\.\s*[A-Za-z_][\w-]*)/iu;
+
+function reachesUnnamedSecret(source: string): boolean {
+  return workflowExpressions(parse(source)).some((expression) =>
+    unnamedSecretAccess.test(expression)
+  );
+}
+
+test('a workflow reaches each secret only by name, in every spelling', () => {
+  const step = (line: string) =>
+    `jobs:\n  probe:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ${line}\n`;
+  const guarded = (condition: string) =>
+    `jobs:\n  probe:\n    if: ${condition}\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
+  const unnamed = [
+    step(`echo '\${{ secrets['X'] }}'`),
+    step(`echo '\${{ SECRETS['x'] }}'`),
+    step(`echo '\${{ toJSON(secrets) }}'`),
+    step(`echo '\${{ toJSON(secrets.*) }}'`),
+    step(`echo '\${{ join(secrets.*, ' ') }}'`),
+    step(`echo '\${{ toJSON((secrets)) }}'`),
+    step(`echo '\${{ toJSON(secrets || '') }}'`),
+    step(`echo '\${{ format('}}', toJSON(secrets)) }}'`),
+    step(`"echo \${{ secr\\x65ts['X'] }}"`),
+    guarded("toJSON(secrets) != ''"),
+  ];
+  for (const source of unnamed) {
+    assert.ok(reachesUnnamedSecret(source), `unnamed secret access must be rejected:\n${source}`);
+  }
+  const named = [
+    step(`echo '\${{ secrets.RAILWAY_TOKEN }}'`),
+    step('echo needs secrets RAILWAY_TOKEN'),
+    step(`echo '\${{ inputs.secrets }}'`),
+    guarded("secrets.RAILWAY_TOKEN != ''"),
+    'jobs:\n  probe:\n    uses: ./.github/workflows/ci.yml\n    secrets: inherit\n',
+  ];
+  for (const source of named) {
+    assert.ok(!reachesUnnamedSecret(source), `a named secret must be allowed:\n${source}`);
+  }
+});
+
 test('no workflow reaches a production Railway credential', () => {
   const workflows = new URL('../.github/workflows/', import.meta.url);
   const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
   for (const name of names) {
     const source = readFileSync(new URL(name, workflows), 'utf8');
-    // An index or a whole-context dump reaches any secret without naming it.
-    assert.doesNotMatch(
-      source,
-      /secrets\s*\[|toJSON\(\s*secrets\s*\)/iu,
-      `${name} must name each secret it uses`
-    );
-    // Secret and variable names are case-insensitive in GitHub expressions.
-    assert.doesNotMatch(
-      source,
-      /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu,
-      `${name} must not use the retired production Railway token; revoke it instead`
-    );
+    assert.ok(!reachesUnnamedSecret(source), `${name} must reach each secret as secrets.NAME`);
+    // Secret and variable names are case-insensitive in GitHub expressions. The parsed
+    // strings catch a name spelled with YAML escapes; the source catches comments.
+    const retired = /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu;
+    for (const text of [source, ...workflowStrings(parse(source))]) {
+      assert.doesNotMatch(
+        text,
+        retired,
+        `${name} must not use the retired production Railway token; revoke it instead`
+      );
+    }
     // A name check misses an Environment chosen by expression or a job handed to
     // another repository's workflow, so every job must name a literal Environment
     // from this list and may only call this repository's own reusable workflows.

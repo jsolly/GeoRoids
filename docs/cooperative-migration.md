@@ -162,7 +162,8 @@ count only active simulation frames. A hard crash retains the last committed
 checkpoint, consistent with the existing world contract.
 
 If verification fails, stop live play and follow the human-owned volume recovery
-procedure in [persistent world operations](persistent-world.md#volume-backups).
+procedure in [persistent world operations](persistent-world.md#railway-deployment-and-recovery)
+and [volume backups](persistent-world.md#volume-backups).
 Never copy a SQLite main file over a live writer or discard WAL/SHM files while
 it is running. Restoring the pre-migration backup loses subsequent play, so it
 requires an explicit recovery decision; do not silently reset or downgrade the

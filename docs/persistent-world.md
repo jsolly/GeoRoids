@@ -94,9 +94,9 @@ cap an active transaction or guarantee space while another reader holds the WAL.
 
 ## Volume backups
 
-Railway's native volume backups protect the `world-data` volume. A daily backup is kept for about 6 days and a weekly backup for about 27 days. Before any risky operation, such as a migration or a volume change, take a manual backup with "Back up now" in the volume's Backups tab.
+Railway's volume backups protect the `world-data` volume only while its schedules are on. Railway schedules are opt-in: keep Daily (kept about 6 days) and Weekly (kept about 27 days) selected in the Georoids service's Backups tab, and confirm them again after attaching or restoring a volume. Before any risky operation, such as a migration or a volume change, create a manual backup from the same tab. Railway caps a manual backup at half the volume's size, and wiping the volume deletes all of its backups, so they are not copies kept apart from the volume.
 
-Restoring a backup in Railway stages a fresh volume from it, so restore only inside a maintenance window and verify the world afterwards. The 2026-11-15 restore rehearsal used the retired S3 backup path, not a Railway volume restore.
+A restore mounts a new volume built from the backup and redeploys this service in the same project and environment, so restore only inside a maintenance window and verify the world afterwards. No Railway volume restore has been rehearsed yet.
 
 ## Asteroid belt recovery
 

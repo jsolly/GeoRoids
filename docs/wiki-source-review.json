@@ -474,7 +474,7 @@
     "tests/unit/audio/title-and-play-loop-music-beds.test.ts": "sha256:5b117d30340357b3d24641a8690be93e5b79b6875dd04d4f965301a3098e6e6d",
     "tests/unit/audio/travel-route-music-requires-moving-through-a-real-passage.test.ts": "sha256:ad5c0bc7221f2ea0d0b8ea5443c15a96bed0b910360e6e28d02d4f8085385c4a",
     "tests/unit/components/debug-controls.test.ts": "sha256:5124d9e02fc9d6a4a1da5da2dfe2a9c259e0c43b872fe2cd514fc854c5446465",
-    "tests/unit/components/universe-map-controls.test.ts": "sha256:542d885e28324bad9d6c5d156c7bbee8e7e0fdfda2b59c2ba16233b23053bf27",
+    "tests/unit/components/universe-map-controls.test.ts": "sha256:394c5181a189ddba5cad0256a22d27848abc3b62dd3aea5a8b5b486a2fbf1ff4",
     "tests/unit/diagnostics/debugHudMetrics.test.ts": "sha256:932a9430957b8d172cb80179e347912fbc7fb9078576825005c9b98574d40760",
     "tests/unit/entities/asteroids.test.ts": "sha256:4fd8d10f2e83cc2dcd0036c9dbd9834afbede779defb1b82fb21f62c5a65b79c",
     "tests/unit/entities/combatDamage.test.ts": "sha256:3810aabbbb13fd544e155170f8bd52602029c3d08b8731b62974fa4194a531ad",
@@ -10540,6 +10540,13 @@
         "tests/unit/components/universe-map-controls.test.ts"
       ],
       "topics": ["controls", "hud-network"],
+      "media": [],
+      "owners": {}
+    },
+    {
+      "note": "Test-only refactor: the universe-map accessible-name lookup now uses the shared tests/support/accessibleName helper. The same axe-core computation runs against document.body with guaranteed teardown, the asserted names ('Close' and the map control labels) are unchanged, and no player-visible behavior, rule or media changed.",
+      "sources": ["tests/unit/components/universe-map-controls.test.ts"],
+      "topics": ["hud-network"],
       "media": [],
       "owners": {}
     }

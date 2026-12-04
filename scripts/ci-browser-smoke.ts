@@ -176,28 +176,28 @@ try {
     process.exitCode = 1;
     errors.push('Browser cleanup failed');
   }
-  await writeFile(
-    join(artifacts, 'receipt.json'),
-    `${JSON.stringify(
-      {
-        candidateSha,
-        focus,
-        workflowSha: process.env['BROWSER_SMOKE_WORKFLOW_SHA'],
-        candidateDecoder: candidateProtocol?.identity ?? null,
-        runId: process.env['GITHUB_RUN_ID'],
-        browser: browser?.version() ?? null,
-        node: process.version,
-        completed,
-        screenshots,
-        errors,
-        warnings: warnings.messages,
-        warningsDropped: warnings.dropped,
-        success: succeeded,
-        limitation:
-          'Hosted Chromium viewport checks do not certify physical touch, audio, iPhone memory pressure or remote motion quality.',
-      },
-      null,
-      2
-    )}\n`
-  );
+  const receipt = `${JSON.stringify(
+    {
+      candidateSha,
+      focus,
+      workflowSha: process.env['BROWSER_SMOKE_WORKFLOW_SHA'],
+      candidateDecoder: candidateProtocol?.identity ?? null,
+      runId: process.env['GITHUB_RUN_ID'],
+      browser: browser?.version() ?? null,
+      node: process.version,
+      completed,
+      screenshots,
+      errors,
+      warnings: warnings.messages,
+      warningsDropped: warnings.dropped,
+      success: succeeded,
+      limitation:
+        'Hosted Chromium viewport checks do not certify physical touch, audio, iPhone memory pressure or remote motion quality.',
+    },
+    null,
+    2
+  )}\n`;
+  await writeFile(join(artifacts, 'receipt.json'), receipt);
+  // The same bytes go to the job log, so an agent without artifact download can read the verdict.
+  process.stdout.write(receipt);
 }

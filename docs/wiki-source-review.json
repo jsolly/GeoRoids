@@ -241,7 +241,7 @@
     "src/components/Context7Verification.astro": "sha256:1786a9ca8e2cf86fe7260058b76a3fc314321fb79b3dcc38d6713d1aa2dbda91",
     "src/components/GameDocument.astro": "sha256:67a3fe71ca560db23e5764c6aa87644ddd3af6cc1e1021e61cfe30cb591e42f2",
     "src/components/UpdateNotice.svelte": "sha256:5b84008e476dfc180e1c0afda269f8b208e057cdad614c71f393a2d88a0b3328",
-    "src/components/game/ActionControls.svelte": "sha256:300de1d540144533080133b07c6c42193da179a6053d09a90f23abf4d22308c3",
+    "src/components/game/ActionControls.svelte": "sha256:5991aa5ca115a8177269fc2d72d92eea69f2a67acbb98b572928f8c904ea45cc",
     "src/components/game/CopyControl.svelte": "sha256:f371385a8a0b9b76ad1fa5030e9a5d8f42c15757669525824f1dc7baff1b0c83",
     "src/components/game/CrewControls.svelte": "sha256:88c1d930fe62bacff17f1ff23f78120742ff7f3d8ef0b6932ef029e930768ef1",
     "src/components/game/DebugPanel.svelte": "sha256:f2bbaaf8a62abb1a1f780709ae580a5e157dedb097d43746fd3db53c185a4ab3",
@@ -249,14 +249,14 @@
     "src/components/game/FieldHints.svelte": "sha256:b9a1ce3309488d05a3f671e0005f448591d1b99dcd2924ba633c486fb5f93a13",
     "src/components/game/FurnaceTravelMap.svelte": "sha256:be236cc2753114ec1cf8293d5250cb85ca61a92f1ed821dbb46d2d3fa2fde2aa",
     "src/components/game/GameOverlay.svelte": "sha256:ad2eb07bba13999a7612c37f07d5b20237720c6411b9e41d1aca5874f02ef66b",
-    "src/components/game/GameShell.svelte": "sha256:8f249b751e40a0b8e37eb4c6eeb30648fb308a6f1959c7e0461679447108a073",
+    "src/components/game/GameShell.svelte": "sha256:92fb3dbc7711e65b116f88c152a364ee81c31caf7f02f9f4799e1456d9b7b9a0",
     "src/components/game/InventoryPanel.svelte": "sha256:784caec9a55d8f03bffcd63e2890b0133c7088f563d0c35fc76b4f4b7c206fec",
     "src/components/game/PhoneCollector.svelte": "sha256:296e6787bf691061acec4175523e857af29bc6c732fcec0ea911dd591daa4879",
     "src/components/game/Preferences.svelte": "sha256:c453ec353720c68006ec02b54a310b7472bc3584d438004f78f0bf95bd9f14ea",
     "src/components/game/ShipPicker.svelte": "sha256:29c2db62ea90f64c5dfd97ab45ce6992570973d4c4b2c2b17800cfbd4165199a",
     "src/components/game/StartScreen.svelte": "sha256:ef9db1046a05c73c544c681ebf663e5c3742dce971718f13d7a15a3e4d35854c",
     "src/components/game/TownPanel.svelte": "sha256:533b3410a4a81a0260d41d36095a30d5106118abe9a30fe6b91b60566513b258",
-    "src/components/game/UniverseMap.svelte": "sha256:6f37efa897035b8ee2c090d9dc5876ad804b62d15b103a351512a271d988418b",
+    "src/components/game/UniverseMap.svelte": "sha256:5863adaaaccee9a6bef182682350cca372c95b374a8f46feee7e983445d7c6f6",
     "src/components/ui/button/button.svelte": "sha256:9225943b80347ddad9a06c5b00138d271294f5dac05e5d2f01ed436474d63f28",
     "src/components/ui/checkbox/checkbox.svelte": "sha256:9848aacf63ece5f501165a3906b1ca33c4fe29283d242d14bebd060d2a52cc99",
     "src/components/ui/dialog/dialog-close.svelte": "sha256:872e8c20bb05f41e85c0eebe43dad63637cc35d46a629f3a66210de0972a2c26",
@@ -10518,6 +10518,19 @@
       "owners": {
         "scripts/wiki-media.ts": "field-manual",
         "src/wiki/articleSources.json": "field-manual"
+      }
+    },
+    {
+      "note": "Checked flight control names against their visible labels, ship and shield states, key hints, and the map close instruction. The controls and HUD articles still describe the same actions and shortcuts.",
+      "sources": [
+        "src/components/game/ActionControls.svelte",
+        "src/components/game/GameShell.svelte",
+        "src/components/game/UniverseMap.svelte"
+      ],
+      "topics": ["controls", "hud-network"],
+      "media": [],
+      "owners": {
+        "src/components/game/ActionControls.svelte": "controls"
       }
     }
   ]

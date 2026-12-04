@@ -33,6 +33,7 @@
   "controls": [
     "src/input/keybindings.ts",
     "src/input/mouse.ts",
+    "src/input/toolSwitching.ts",
     "src/input/touchControls.ts",
     "src/input/objectActions.ts",
     "src/entities/ship/navigation.ts",

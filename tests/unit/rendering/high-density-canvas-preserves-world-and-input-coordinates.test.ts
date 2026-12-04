@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { Player } from '../../../src/entities/player/Player';
 import { reconcilePlayerInput } from '../../../src/input/keybindings';
 
-import { handleMouseMove } from '../../../src/input/mouse';
+import {
+  handleCanvasPointerDown,
+  handleCanvasPointerMove,
+  resetDesktopMouse,
+} from '../../../src/input/mouse';
 import { readBitmapBudget } from '../../../src/rendering/bitmapBudget';
 import { canvasManager, type PlayfieldGeometry } from '../../../src/rendering/canvasSurface';
 
@@ -184,13 +188,20 @@ describe('the playfield viewport stays in CSS-logical coordinates', () => {
       name: 'DPR Aim',
       type: 'local',
     });
-    handleMouseMove(new MouseEvent('mousemove', { clientX: 650, clientY: 300 }), player);
+    const pointer = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, { button: 0, clientX, clientY });
+      Object.defineProperties(ev, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+      return ev as PointerEvent;
+    };
+    handleCanvasPointerDown(pointer('pointerdown', 600, 450), player);
+    handleCanvasPointerMove(pointer('pointermove', 650, 300), player);
     expect(player.ship.angle).toBeCloseTo(Math.PI / 2);
     for (let frame = 0; frame < 10; frame++) {
       reconcilePlayerInput(player);
       player.ship.update();
     }
     expect(player.ship.angle).toBeCloseTo(Math.atan2(150, 50), 10);
+    resetDesktopMouse(player);
   });
 
   test('same-size resize and same-DOM reinitialization preserve the high-DPI contract', () => {

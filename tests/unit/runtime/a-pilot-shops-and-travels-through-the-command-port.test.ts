@@ -70,17 +70,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('E boards only unobstructed flight while B replaces another overlay and Escape restores flight', () => {
+test('F boards or replaces another overlay while E leaves overlays untouched and Escape restores flight', () => {
   openGameOverlay('inventory');
   expect(key('KeyE').defaultPrevented).toBe(false);
   expect(getOpenGameOverlay()).toBe('inventory');
   openGameOverlay('universe-map');
   key('KeyE');
   expect(getOpenGameOverlay()).toBe('universe-map');
-  expect(key('KeyB').defaultPrevented).toBe(true);
+  expect(key('KeyF').defaultPrevented).toBe(true);
   expect(getOpenGameOverlay()).toBe('town-store');
   expect(readTownStoreView()).toMatchObject({ mode: 'entry', title: 'Town Square', atTown: true });
-  expect(key('KeyB', document, true).defaultPrevented).toBe(true);
+  expect(key('KeyF', document, true).defaultPrevented).toBe(true);
   expect(getOpenGameOverlay()).toBe('town-store');
   expect(key('Escape').defaultPrevented).toBe(true);
   expect(getOpenGameOverlay()).toBeNull();
@@ -88,12 +88,12 @@ test('E boards only unobstructed flight while B replaces another overlay and Esc
   document.body.append(input);
   try {
     key('KeyE', input);
-    key('KeyB', input);
+    key('KeyF', input);
     expect(getOpenGameOverlay()).toBeNull();
   } finally {
     input.remove();
   }
-  key('KeyE');
+  key('KeyF');
   expect(getOpenGameOverlay()).toBe('town-store');
   const button = document.createElement('button');
   document.body.append(button);
@@ -224,7 +224,7 @@ test('unmount retires keyboard and result subscriptions, resets state and suppor
     dispose();
     expect(getOpenGameOverlay()).toBeNull();
     listener.mockClear();
-    key('KeyE');
+    key('KeyF');
     window.dispatchEvent(
       new CustomEvent('townStoreResult', { detail: { score: 4, message: 'late' } })
     );
@@ -232,7 +232,7 @@ test('unmount retires keyboard and result subscriptions, resets state and suppor
     expect(pilot().score).toBe(100);
     expect(listener).not.toHaveBeenCalled();
     dispose = mountTownStore();
-    key('KeyE');
+    key('KeyF');
     expect(getOpenGameOverlay()).toBe('town-store');
     expect(readTownStoreView().status).toBe('');
     window.dispatchEvent(
@@ -252,9 +252,9 @@ test('failed listener setup unwinds the partial mount before retry', () => {
   });
   expect(() => mountTownStore()).toThrow('Listener setup failed');
   add.mockRestore();
-  key('KeyE');
+  key('KeyF');
   expect(getOpenGameOverlay()).toBeNull();
   dispose = mountTownStore();
-  key('KeyE');
+  key('KeyF');
   expect(getOpenGameOverlay()).toBe('town-store');
 });

@@ -17,13 +17,14 @@ const state = vi.hoisted(() => ({
 }));
 const serverLogging = vi.hoisted(() => ({
   error: vi.fn(),
+  warn: vi.fn(),
   emitExternal: vi.fn(),
 }));
 const CLIENT_LOG_ROTATED_PATTERN = /client\.log\.1$/u;
 const CLIENT_LOG_PATTERN = /client\.log$/u;
 
 vi.mock('../../../setup/serverLogger', () => ({
-  logger: { error: serverLogging.error },
+  logger: { error: serverLogging.error, warn: serverLogging.warn },
   emitExternalLogRecord: serverLogging.emitExternal,
 }));
 
@@ -54,6 +55,7 @@ beforeEach(() => {
   state.rename.mockClear();
   state.appendError = null;
   serverLogging.error.mockClear();
+  serverLogging.warn.mockClear();
   serverLogging.emitExternal.mockClear();
 });
 
@@ -77,6 +79,10 @@ function payload(message: string, level: DiagnosticLogRecord['level'] = 'info') 
   };
 }
 
+function clientFrame(data: unknown): string {
+  return JSON.stringify({ type: 'clientLog', data });
+}
+
 test('forwarded client records redact secrets and use the envelope session for correlation', async () => {
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
   const line = JSON.stringify({
@@ -90,14 +96,14 @@ test('forwarded client records redact secrets and use the envelope session for c
     context: { authorization: 'private-credential', pageUrl: 'https://example.test/play?secret' },
   });
   expect(
-    ClientLogger.logClientMessage(
-      {
+    ClientLogger.logClientFrame(
+      clientFrame({
         level: 'warn',
         line,
         sessionId: 'session\nforged',
         userAgent: 'browser\nforged',
         pageUrl: 'https://example.test/status?token=private-token#fragment',
-      },
+      }),
       {}
     )
   ).toBe('accepted');
@@ -143,7 +149,7 @@ test('client ingress rejects plaintext, malformed records, level mismatches and 
     { ...valid, line: 'x'.repeat(LOG_LINE_MAX_BYTES + 1) },
     { ...valid, line: JSON.stringify({ ...JSON.parse(valid.line), message: '😀'.repeat(2100) }) },
   ]) {
-    expect(ClientLogger.logClientMessage(invalid, {})).toBe('invalid');
+    expect(ClientLogger.logClientFrame(clientFrame(invalid), {})).toBe('invalid');
   }
   expect(state.writes).toHaveLength(0);
   expect(ClientLogger.getDiagnostics()).toMatchObject({ accepted: 0, invalid: 15 });
@@ -152,7 +158,9 @@ test('client ingress rejects plaintext, malformed records, level mismatches and 
 test('a rejected client-log append makes the completed flush fail', async () => {
   state.appendError = new Error('client disk unavailable');
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
-  expect(ClientLogger.logClientMessage(payload('persist me', 'error'), {})).toBe('accepted');
+  expect(ClientLogger.logClientFrame(clientFrame(payload('persist me', 'error')), {})).toBe(
+    'accepted'
+  );
   await expect(ClientLogger.flushPending()).resolves.toBe(false);
   expect(serverLogging.error).toHaveBeenCalledExactlyOnceWith(
     'LOGGING',
@@ -170,7 +178,9 @@ test('a flush deadline records an actionable failure before returning false', as
   vi.useFakeTimers();
   state.stalled = true;
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
-  expect(ClientLogger.logClientMessage(payload('stalled write', 'error'), {})).toBe('accepted');
+  expect(ClientLogger.logClientFrame(clientFrame(payload('stalled write', 'error')), {})).toBe(
+    'accepted'
+  );
 
   const flushing = ClientLogger.flushPending(50);
   await vi.advanceTimersByTimeAsync(49);
@@ -197,7 +207,7 @@ test('the client log rotates before a write would exceed its disk bound', async 
   state.statSize = 10 * 1024 * 1024;
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
 
-  expect(ClientLogger.logClientMessage(payload('after rotation'), {})).toBe('accepted');
+  expect(ClientLogger.logClientFrame(clientFrame(payload('after rotation')), {})).toBe('accepted');
   expect(await ClientLogger.flushPending()).toBe(true);
   expect(state.rm).toHaveBeenCalledWith(expect.stringMatching(CLIENT_LOG_ROTATED_PATTERN), {
     force: true,
@@ -223,13 +233,16 @@ test('accepted client loss telemetry contributes only its bounded delta to diagn
   });
 
   expect(
-    ClientLogger.logClientMessage({ level: 'warn', line, sessionId: 'page-session' }, {})
+    ClientLogger.logClientFrame(clientFrame({ level: 'warn', line, sessionId: 'page-session' }), {})
   ).toBe('accepted');
   expect(ClientLogger.getDiagnostics().clientReportedDroppedRecords).toBe(4);
 
   const forged = line.replace('"droppedSinceLastReport":4', '"droppedSinceLastReport":1000001');
   expect(
-    ClientLogger.logClientMessage({ level: 'warn', line: forged, sessionId: 'page-session' }, {})
+    ClientLogger.logClientFrame(
+      clientFrame({ level: 'warn', line: forged, sessionId: 'page-session' }),
+      {}
+    )
   ).toBe('accepted');
   expect(ClientLogger.getDiagnostics().clientReportedDroppedRecords).toBe(4);
 });
@@ -239,26 +252,300 @@ test('valid records retain per-source message and byte quotas with a fresh minut
   vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
   const source = {};
-  const small = payload('small record');
+  const smallFrame = clientFrame(payload('small record'));
   for (let index = 0; index < 120; index++) {
-    expect(ClientLogger.logClientMessage(small, source)).toBe('accepted');
+    expect(ClientLogger.logClientFrame(smallFrame, source)).toBe('accepted');
   }
-  expect(ClientLogger.logClientMessage(small, source)).toBe('rate-limited');
-  expect(ClientLogger.logClientMessage(small, {})).toBe('accepted');
+  expect(ClientLogger.logClientFrame(smallFrame, source)).toBe('rate-limited');
+  expect(ClientLogger.logClientFrame(smallFrame, {})).toBe('accepted');
   vi.setSystemTime(new Date('2026-01-01T00:01:00.000Z'));
-  expect(ClientLogger.logClientMessage(small, source)).toBe('accepted');
+  expect(ClientLogger.logClientFrame(smallFrame, source)).toBe('accepted');
 
   const byteSource = {};
-  const large = {
+  const small = payload('small record');
+  const largeFrame = clientFrame({
     ...small,
     line: JSON.stringify({ ...JSON.parse(small.line), context: { padding: 'x'.repeat(7000) } }),
-  };
-  const allowance = Math.floor((256 * 1024) / Buffer.byteLength(JSON.stringify(large), 'utf8'));
+  });
+  const allowance = Math.floor((256 * 1024) / Buffer.byteLength(largeFrame, 'utf8'));
   expect(allowance).toBeLessThan(120);
   for (let index = 0; index < allowance; index++) {
-    expect(ClientLogger.logClientMessage(large, byteSource)).toBe('accepted');
+    expect(ClientLogger.logClientFrame(largeFrame, byteSource)).toBe('accepted');
   }
-  expect(ClientLogger.logClientMessage(large, byteSource)).toBe('rate-limited');
+  expect(ClientLogger.logClientFrame(largeFrame, byteSource)).toBe('rate-limited');
   expect(ClientLogger.getDiagnostics().rateLimited).toBe(2);
+  expect(ClientLogger.getDiagnostics().aggregateRateLimited).toBe(0);
+  expect(serverLogging.warn).not.toHaveBeenCalled();
   expect(await ClientLogger.flushPending()).toBe(true);
+});
+
+test('aggregate client-log limits are sized against client.log retention and reject invalid options', async () => {
+  const {
+    CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW,
+    CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW,
+    CLIENT_LOG_BYTES_PER_SOCKET_PER_WINDOW,
+    CLIENT_LOG_MESSAGES_PER_SOCKET_PER_WINDOW,
+    CLIENT_LOG_QUOTA_WINDOW_MS,
+    createClientLogger,
+  } = await import('../../../server/services/ClientLogger');
+  const { LOG_FILE_MAX_BYTES, LOG_FILE_RETENTION_SEGMENTS } = await import(
+    '../../../setup/rotatingLogFile'
+  );
+
+  expect(CLIENT_LOG_QUOTA_WINDOW_MS).toBe(60_000);
+  expect(CLIENT_LOG_MESSAGES_PER_SOCKET_PER_WINDOW).toBe(120);
+  expect(CLIENT_LOG_BYTES_PER_SOCKET_PER_WINDOW).toBe(256 * 1024);
+  expect(CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW).toBe(600);
+  expect(CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW).toBe(1024 * 1024);
+  expect(LOG_FILE_MAX_BYTES).toBe(10 * 1024 * 1024);
+  expect(LOG_FILE_RETENTION_SEGMENTS).toBe(2);
+  // At max sustained saturation (1 MiB/min), a 10 MiB active segment takes at least 10 minutes
+  // to fill and the two-segment envelope retains at least 10–20 minutes of evidence.
+  expect(LOG_FILE_MAX_BYTES / CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW).toBeGreaterThanOrEqual(10);
+  expect(
+    (LOG_FILE_MAX_BYTES * LOG_FILE_RETENTION_SEGMENTS) / CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW
+  ).toBeGreaterThanOrEqual(20);
+
+  expect(() => createClientLogger({ windowMs: 0 })).toThrow(RangeError);
+  expect(() => createClientLogger({ perSocketMessagesPerWindow: -1 })).toThrow(RangeError);
+  expect(() => createClientLogger({ perSocketBytesPerWindow: 1.5 })).toThrow(RangeError);
+  expect(() => createClientLogger({ aggregateMessagesPerWindow: 0 })).toThrow(RangeError);
+  expect(() => createClientLogger({ aggregateBytesPerWindow: Number.NaN })).toThrow(RangeError);
+});
+
+test('opening fresh sockets cannot reset the aggregate message budget or trigger double-bursts', async () => {
+  const {
+    CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW,
+    CLIENT_LOG_QUOTA_WINDOW_MS,
+    createClientLogger,
+  } = await import('../../../server/services/ClientLogger');
+  const now = 1_000_000;
+  const ingress = createClientLogger({ now: () => now });
+  const smallFrame = clientFrame(payload('fleet warning', 'warn'));
+
+  // Ten distinct sockets each stay well inside the 120/min per-socket quota yet fill the 600/min aggregate cap.
+  for (let socketIndex = 0; socketIndex < 10; socketIndex += 1) {
+    const source = {};
+    for (let messageIndex = 0; messageIndex < 60; messageIndex += 1) {
+      expect(ingress.logClientFrame(smallFrame, source)).toBe('accepted');
+    }
+  }
+  expect(ingress.getDiagnostics().accepted).toBe(CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW);
+  expect(serverLogging.warn).not.toHaveBeenCalled();
+
+  // Opening brand-new sockets cannot bypass the aggregate budget, and warnings are bounded once per window.
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('rate-limited');
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('rate-limited');
+  expect(ingress.getDiagnostics()).toMatchObject({
+    accepted: CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW,
+    rateLimited: 2,
+    aggregateRateLimited: 2,
+  });
+  expect(serverLogging.warn).toHaveBeenCalledTimes(1);
+  expect(serverLogging.warn).toHaveBeenCalledWith(
+    'LOGGING',
+    'Aggregate client log ingress budget exceeded',
+    expect.objectContaining({
+      rateLimited: 1,
+      aggregateRateLimited: 1,
+      aggregateMessagesLimit: CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW,
+    })
+  );
+
+  // Sliding window blocks boundary double-bursts on a smaller budget.
+  let slidingNow = 2_000_000;
+  const sliding = createClientLogger({
+    windowMs: CLIENT_LOG_QUOTA_WINDOW_MS,
+    aggregateMessagesPerWindow: 4,
+    now: () => slidingNow,
+  });
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  slidingNow += CLIENT_LOG_QUOTA_WINDOW_MS - 1;
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('rate-limited');
+
+  // At t=60,000 only the single t=0 entry expires; a second fresh socket is still refused.
+  slidingNow += 1;
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('rate-limited');
+
+  // Once the remaining t=59,999 entries expire, fresh capacity replenishes.
+  slidingNow += CLIENT_LOG_QUOTA_WINDOW_MS - 1;
+  expect(sliding.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(await ingress.flushPending()).toBe(true);
+  expect(await sliding.flushPending()).toBe(true);
+});
+
+test('fresh sockets share the aggregate byte budget across raw frame bytes, written expansion, and sliding eviction', async () => {
+  const { CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW, CLIENT_LOG_QUOTA_WINDOW_MS, createClientLogger } =
+    await import('../../../server/services/ClientLogger');
+  const now = 3_000_000;
+  const ingress = createClientLogger({ now: () => now });
+  const base = payload('large diagnostic', 'warn');
+  const largeFrame = clientFrame({
+    ...base,
+    line: JSON.stringify({ ...JSON.parse(base.line), context: { padding: 'x'.repeat(7000) } }),
+  });
+
+  // Send 20 records per distinct socket (well under per-socket 256 KiB) until aggregate 1 MiB caps out.
+  let acceptedCount = 0;
+  let rejected = false;
+  for (let socketIndex = 0; socketIndex < 15 && !rejected; socketIndex += 1) {
+    const source = {};
+    for (let messageIndex = 0; messageIndex < 20; messageIndex += 1) {
+      const outcome = ingress.logClientFrame(largeFrame, source);
+      if (outcome === 'rate-limited') {
+        rejected = true;
+        break;
+      }
+      expect(outcome).toBe('accepted');
+      acceptedCount += 1;
+    }
+  }
+  expect(rejected).toBe(true);
+  expect(acceptedCount).toBeGreaterThan(100);
+  expect(acceptedCount).toBeLessThan(200);
+  expect(ingress.getDiagnostics().aggregateRateLimited).toBe(1);
+  expect(await ingress.flushPending()).toBe(true);
+  const totalWrittenBytes = state.writes.reduce(
+    (sum, line) => sum + Buffer.byteLength(line, 'utf8'),
+    0
+  );
+  expect(totalWrittenBytes).toBeLessThanOrEqual(CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW);
+
+  // Raw frame bytes (including multibyte UTF-8 outer wrapper padding) count before JSON.parse,
+  // and expired byte charges release cleanly across the sliding window without losing unexpired bytes.
+  let frameNow = 4_000_000;
+  const smallPayload = payload('compact', 'warn');
+  const rawFrame = Buffer.from(
+    JSON.stringify({ type: 'clientLog', pad: '😀'.repeat(100), data: smallPayload }),
+    'utf8'
+  );
+  const frameIngress = createClientLogger({
+    windowMs: CLIENT_LOG_QUOTA_WINDOW_MS,
+    aggregateMessagesPerWindow: 20,
+    aggregateBytesPerWindow: rawFrame.byteLength * 2,
+    now: () => frameNow,
+  });
+  // Admit one frame at t=0 and one at t=30s to saturate the 2-frame byte budget.
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('accepted');
+  frameNow += CLIENT_LOG_QUOTA_WINDOW_MS / 2;
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('accepted');
+  // Budget is now full: even a malformed frame on a fresh socket is rejected BEFORE JSON.parse.
+  const invalidBefore = frameIngress.getDiagnostics().invalid;
+  expect(frameIngress.logClientFrame(Buffer.from('{broken', 'utf8'), {})).toBe('rate-limited');
+  expect(frameIngress.getDiagnostics().invalid).toBe(invalidBefore);
+  expect(frameIngress.getDiagnostics().aggregateRateLimited).toBe(1);
+
+  // One ms before t=60s, neither byte charge has expired.
+  frameNow += CLIENT_LOG_QUOTA_WINDOW_MS / 2 - 1;
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('rate-limited');
+
+  // At t=60s, the t=0 byte charge expires (freeing room for one frame), while t=30s remains active.
+  frameNow += 1;
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('accepted');
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('rate-limited');
+
+  // At t=90s, the t=30s byte charge expires too, freeing room for another frame.
+  frameNow += CLIENT_LOG_QUOTA_WINDOW_MS / 2;
+  expect(frameIngress.logClientFrame(rawFrame, {})).toBe('accepted');
+
+  // If raw frame fits but server enrichment/redaction expands written output past the aggregate
+  // byte budget, reject cleanly without emitting to stdout or enqueueing a disk write.
+  const expandingFrame = clientFrame({
+    level: 'warn',
+    sessionId: 's',
+    line: JSON.stringify({
+      version: 1,
+      timestamp: '2026-01-01T00:00:00.000Z',
+      source: 'client',
+      level: 'warn',
+      releaseId: 'r',
+      message: 'token=a '.repeat(20).trim(),
+    }),
+  });
+  const expandingRawBytes = Buffer.byteLength(expandingFrame, 'utf8');
+  const tightIngress = createClientLogger({
+    aggregateMessagesPerWindow: 10,
+    aggregateBytesPerWindow: expandingRawBytes + 1,
+    now: () => frameNow,
+  });
+  serverLogging.emitExternal.mockClear();
+  const writesBefore = state.writes.length;
+  expect(tightIngress.logClientFrame(expandingFrame, {})).toBe('rate-limited');
+  expect(tightIngress.getDiagnostics()).toMatchObject({
+    accepted: 0,
+    rateLimited: 1,
+    aggregateRateLimited: 1,
+  });
+  expect(serverLogging.emitExternal).not.toHaveBeenCalled();
+  expect(await tightIngress.flushPending()).toBe(true);
+  expect(state.writes.length).toBe(writesBefore);
+  expect(await frameIngress.flushPending()).toBe(true);
+});
+
+test('a per-socket rejection leaves the aggregate budget intact and a backward clock step cannot bypass or lock it', async () => {
+  const { CLIENT_LOG_QUOTA_WINDOW_MS, createClientLogger } = await import(
+    '../../../server/services/ClientLogger'
+  );
+  let now = 5_000_000;
+  const ingress = createClientLogger({
+    windowMs: CLIENT_LOG_QUOTA_WINDOW_MS,
+    perSocketMessagesPerWindow: 2,
+    aggregateMessagesPerWindow: 3,
+    now: () => now,
+  });
+  const smallFrame = clientFrame(payload('steady record', 'info'));
+  const noisySocket = {};
+
+  expect(ingress.logClientFrame(smallFrame, noisySocket)).toBe('accepted');
+  expect(ingress.logClientFrame(smallFrame, noisySocket)).toBe('accepted');
+  // Third frame on the same socket trips the per-socket quota, not the aggregate budget.
+  expect(ingress.logClientFrame(smallFrame, noisySocket)).toBe('rate-limited');
+  expect(ingress.getDiagnostics()).toMatchObject({
+    accepted: 2,
+    rateLimited: 1,
+    aggregateRateLimited: 0,
+  });
+  expect(serverLogging.warn).not.toHaveBeenCalled();
+
+  // A fresh socket can still use the remaining 1 aggregate slot.
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('rate-limited');
+  expect(ingress.getDiagnostics().aggregateRateLimited).toBe(1);
+
+  // Clock steps backward 5 minutes: active quota stays enforced (no bypass).
+  now -= 300_000;
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('rate-limited');
+
+  // After one full 60-second window of real elapsed time from the backward point, capacity returns.
+  now += CLIENT_LOG_QUOTA_WINDOW_MS;
+  expect(ingress.logClientFrame(smallFrame, {})).toBe('accepted');
+  expect(await ingress.flushPending()).toBe(true);
+});
+
+test('invalid frames over /logs still preserve the client-source trust boundary and spend aggregate budget', async () => {
+  const { createClientLogger } = await import('../../../server/services/ClientLogger');
+  const ingress = createClientLogger({
+    aggregateMessagesPerWindow: 2,
+    now: () => 6_000_000,
+  });
+  const forgedServerLine = payload('forged', 'warn').line.replace('"client"', '"server"');
+  const forgedFrame = JSON.stringify({
+    type: 'clientLog',
+    data: { level: 'warn', sessionId: 'forged-session', line: forgedServerLine },
+  });
+
+  expect(ingress.logClientFrame('{broken', {})).toBe('malformed');
+  expect(ingress.logClientFrame(forgedFrame, {})).toBe('invalid');
+  // The two invalid frames exhausted the aggregate message budget; a third frame is rate-limited before parse.
+  expect(ingress.logClientFrame('{broken', {})).toBe('rate-limited');
+  expect(ingress.getDiagnostics()).toMatchObject({
+    accepted: 0,
+    invalid: 2,
+    rateLimited: 1,
+    aggregateRateLimited: 1,
+  });
 });

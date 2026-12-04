@@ -65,14 +65,20 @@ const WORLD_DIAMETER = WORLD.radius * 2;
 const RASTER_SCALE = MAP_RASTER_SIZE / WORLD_DIAMETER;
 const BLOCKED_GAMEPLAY_KEYS = new Set([
   'Space',
+  'KeyW',
+  'KeyS',
   'KeyE',
   'KeyF',
+  'KeyQ',
   'KeyA',
   'KeyD',
   'ArrowLeft',
   'ArrowRight',
   'ShiftLeft',
   'ShiftRight',
+  'Digit1',
+  'Digit2',
+  'Digit3',
 ]);
 
 type MapCanvasDimensions = {

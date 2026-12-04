@@ -1,18 +1,25 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import {
-  disposeGlobalErrorLogging,
-  installGlobalErrorLogging,
-} from '../../../src/utils/globalErrorLogging';
+import { installGlobalErrorLogging } from '../../../src/utils/globalErrorLogging';
 import { logger } from '../../../src/utils/Logger';
 
+const cleanups: (() => void)[] = [];
+
+function attach(): () => void {
+  const dispose = installGlobalErrorLogging();
+  cleanups.push(dispose);
+  return dispose;
+}
+
 afterEach(() => {
-  disposeGlobalErrorLogging();
+  while (cleanups.length > 0) {
+    cleanups.pop()?.();
+  }
   vi.restoreAllMocks();
 });
 
 test('page-level errors retain a bounded cause without serializing rejection objects', () => {
   const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-  installGlobalErrorLogging();
+  attach();
 
   const source = new Error(
     `request failed https://example.test/play?resumeToken=private#state${'x'.repeat(3000)}`
@@ -35,7 +42,7 @@ test('page-level errors retain a bounded cause without serializing rejection obj
 test('a ResizeObserver loop notice is a warning, not an uncaught page error', () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-  installGlobalErrorLogging();
+  attach();
 
   // Browsers dispatch this notice with no Error object attached.
   window.dispatchEvent(
@@ -80,4 +87,54 @@ test('a ResizeObserver loop notice is a warning, not an uncaught page error', ()
     expect.any(Error),
     expect.objectContaining({ eventType: 'error' })
   );
+});
+
+test.each(['first-then-second', 'second-then-first'] as const)(
+  'overlapping global error leases report once and detach only when the last lease ends (%s)',
+  (order) => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const first = attach();
+    const second = attach();
+
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('during overlap') }));
+    expect(error).toHaveBeenCalledTimes(1);
+
+    const releaseFirst = order === 'first-then-second' ? first : second;
+    const releaseSecond = order === 'first-then-second' ? second : first;
+    releaseFirst();
+    releaseFirst();
+
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('after first release') }));
+    expect(error).toHaveBeenCalledTimes(2);
+
+    releaseSecond();
+    releaseSecond();
+
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('after last release') }));
+    expect(error).toHaveBeenCalledTimes(2);
+  }
+);
+
+test('a partial addEventListener failure cleans up its first listener and leaves later installs working', () => {
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  const originalAdd = window.addEventListener.bind(window);
+  let calls = 0;
+  const addSpy = vi.spyOn(window, 'addEventListener').mockImplementation((...args) => {
+    calls++;
+    if (calls === 2) {
+      throw new Error('blocked unhandledrejection listener');
+    }
+    return originalAdd(...(args as Parameters<typeof window.addEventListener>));
+  });
+
+  expect(() => installGlobalErrorLogging()).toThrow('blocked unhandledrejection listener');
+  addSpy.mockRestore();
+
+  window.dispatchEvent(new ErrorEvent('error', { error: new Error('should not be captured') }));
+  expect(error).not.toHaveBeenCalled();
+
+  const dispose = attach();
+  window.dispatchEvent(new ErrorEvent('error', { error: new Error('captured after recovery') }));
+  expect(error).toHaveBeenCalledTimes(1);
+  dispose();
 });

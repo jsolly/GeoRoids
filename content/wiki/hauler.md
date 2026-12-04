@@ -17,7 +17,7 @@ media:
 
 ## Utility slot
 
-Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then choose them in Inventory with V or its button. E uses the selected tool.
+Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel, keys 1–3, the action bar, or Inventory (V). E uses the selected tool.
 
 ## Resource Tap E
 

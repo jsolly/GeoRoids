@@ -5,6 +5,7 @@ import type { AsteroidData, CrewAction, Position, ShipKitId } from '../../shared
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { MapAssets } from '../world/MapAssets';
 import type { RegionalAsteroidField } from '../world/RegionalAsteroidField';
+import type { WorldRemains } from '../world/WorldRemains';
 import type { PersistentPilot } from '../world/WorldStore';
 import type { LoadedWorld } from '../world/worldPersistence';
 import type { AsteroidHitFeedback } from './AsteroidHitFeedback';
@@ -74,15 +75,19 @@ export type ShipDamageOutcome =
   | { applied: true; isDestroyed: boolean; entity: GameEntity };
 
 export type ShipDamageInputs = {
-  readonly actors: Pick<EntityManager, 'getEntity' | 'damageEntity'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock'>;
+  readonly actors: Pick<EntityManager, 'getEntity' | 'damageEntity' | 'scheduleShipRespawn'>;
+  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'invalidateLife'>;
   readonly rescue: Pick<CrewRescueManager, 'cancel' | 'down'>;
   readonly campaign: Pick<CooperativeCampaign, 'activated'>;
   readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly loot: Pick<LootManager, 'spawnPoints'>;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
+  readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
+  readonly remains: Pick<WorldRemains, 'add'>;
+  /** Deferred: ShipAbilityManager is constructed after ShipDamage. */
+  readonly cancelBoost: (id: string, targetId: GameEntity['harpoonTargetId']) => boolean;
   readonly serverNow: () => number;
   readonly currentFrame: () => number;
-  readonly terminalDeath: (actor: GameEntity, cause: string) => void;
 };
 
 export type CrewRescueInputs = {

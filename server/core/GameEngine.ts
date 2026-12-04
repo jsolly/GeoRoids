@@ -415,7 +415,8 @@ export class GameEngine {
       cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
       cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
       capturePilot: (id) => this.pilotLedger.capture(id),
-      terminalDeath: (actor, cause) => this.applyShipDeath(actor, cause),
+      // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
+      terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
     });
     this.shipDamage = new ShipDamage({
       actors: this.entityManager,
@@ -424,9 +425,13 @@ export class GameEngine {
       campaign: this.cooperative,
       ledger: this.pilotLedger,
       loot: this.lootManager,
+      charged: this.chargedWeapons,
+      pickups: this.satellitePickupManager,
+      remains: this.remains,
+      // Deferred: ShipAbilityManager is constructed after ShipDamage.
+      cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
       serverNow: () => this.getServerTime(),
       currentFrame: () => this.gameTime,
-      terminalDeath: (actor, cause) => this.applyShipDeath(actor, cause),
     });
     this.abilities = new ShipAbilityManager({
       actors: this.entityManager,
@@ -1358,24 +1363,6 @@ export class GameEngine {
 
   public cooperativeEnabled(): boolean {
     return this.cooperative.activated;
-  }
-
-  /** One death path: discard carried points and respawn; banked points survive. */
-  private applyShipDeath(entity: GameEntity, attackerId: string): void {
-    this.chargedWeapons.cancel(entity);
-    entity.navigationAssistFrames = 0;
-    entity.contourDraftFrames = 0;
-    delete entity.contourTransit;
-    this.remains.add('ship-remains', entity.position, this.gameTime);
-    if (attackerId) {
-      entity.deathCause = attackerId;
-    }
-    this.abilities.cancelArmedBoost(entity.id, entity.harpoonTargetId);
-    this.playerMotion.invalidateLife(entity.id, this.getServerTime());
-    this.satellitePickupManager.releaseOwner(entity.id);
-    entity.cargo = 0;
-    this.entityManager.scheduleShipRespawn(entity);
-    this.pilotLedger.capture(entity.id);
   }
 
   // Game state

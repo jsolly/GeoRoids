@@ -57,9 +57,12 @@ production-smoke-artifacts/
 # Generated Astro metadata
 /.astro/
 
-# Python test discovery and assertion caches
+# Python test discovery, assertion and type-check caches. mypy writes its own
+# ignore file into .mypy_cache only after a run finishes, so an interrupted run
+# leaves cache files the gate would otherwise count as source.
 __pycache__/
 .pytest_cache/
+/.mypy_cache/
 
 # Local axe scan reports
 /accessibility-results.json

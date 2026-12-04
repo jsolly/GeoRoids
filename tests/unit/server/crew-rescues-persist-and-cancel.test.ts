@@ -84,7 +84,7 @@ test('a different live pilot revives at 100 units after three seconds to 35% hul
   expect(downed.downedUntil).toBe(130_000);
   expect(downed.exploding).toBe(false);
   downed.equipment = ['resource_tap'];
-  expect(engine.setHaulerUtility(downed.id, 'resource_tap')).toBe(false);
+  expect(engine.abilities.setHaulerUtility(downed.id, 'resource_tap')).toBe(false);
   expect(downed.haulerUtility).not.toBe('resource_tap');
   expect(engine.crewAction(downed.id, { kind: 'revive', targetId: downed.id })).toBe(false);
   rescuer.position.x = 2300.01;

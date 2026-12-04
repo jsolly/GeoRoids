@@ -77,11 +77,11 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   }
   const rock = cargo('delivery', { x: 180, y: 0 });
   first.asteroidLifecycle.insert(rock);
-  expect(first.useAbility(scout.actor.id)).toBe(true);
+  expect(first.abilities.use(scout.actor.id)).toBe(true);
   resolveToolFlights(first);
   expect(rock.surveyedBy).toEqual(['scout']);
   first.removePlayer('scout');
-  expect(first.useAbility(hauler.actor.id)).toBe(true);
+  expect(first.abilities.use(hauler.actor.id)).toBe(true);
   resolveToolFlights(first);
   const station = FURNACES[0];
   assert(station);

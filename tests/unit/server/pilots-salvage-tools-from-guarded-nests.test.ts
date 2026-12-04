@@ -23,11 +23,11 @@ test('fresh pilots can use their starter tool but cannot equip rare tools before
   scout.position = { x: hauler.position.x + 1000, y: hauler.position.y };
   expect(hauler.equipment ?? []).toEqual([]);
   expect(scout.equipment ?? []).toEqual([]);
-  expect(engine.setHaulerUtility(hauler.id, 'tow_cable')).toBe(true);
-  expect(engine.setScoutUtility(scout.id, 'mineral_scan')).toBe(true);
-  expect(engine.setHaulerUtility(hauler.id, 'resource_tap')).toBe(false);
-  expect(engine.setHaulerUtility(hauler.id, 'boost_coupling')).toBe(false);
-  expect(engine.setScoutUtility(scout.id, 'survey_probe')).toBe(false);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'tow_cable')).toBe(true);
+  expect(engine.abilities.setScoutUtility(scout.id, 'mineral_scan')).toBe(true);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'resource_tap')).toBe(false);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'boost_coupling')).toBe(false);
+  expect(engine.abilities.setScoutUtility(scout.id, 'survey_probe')).toBe(false);
   for (const equipment of EQUIPMENT_IDS) {
     const actor = equipment === 'survey_probe' ? scout : hauler;
     const mass = actor.mass;
@@ -45,11 +45,11 @@ test('fresh pilots can use their starter tool but cannot equip rare tools before
     expect(actor.equipment).toContain(equipment);
     expect(actor.mass).toBe(mass);
   }
-  expect(engine.setHaulerUtility(hauler.id, 'resource_tap')).toBe(true);
-  expect(engine.setHaulerUtility(hauler.id, 'boost_coupling')).toBe(true);
-  expect(engine.setScoutUtility(scout.id, 'survey_probe')).toBe(true);
-  expect(engine.setHaulerUtility(hauler.id, 'survey_probe')).toBe(false);
-  expect(engine.setScoutUtility(scout.id, 'resource_tap')).toBe(false);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'resource_tap')).toBe(true);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'boost_coupling')).toBe(true);
+  expect(engine.abilities.setScoutUtility(scout.id, 'survey_probe')).toBe(true);
+  expect(engine.abilities.setHaulerUtility(hauler.id, 'survey_probe')).toBe(false);
+  expect(engine.abilities.setScoutUtility(scout.id, 'resource_tap')).toBe(false);
 });
 
 test('a duplicate tool stays available for a different pilot', () => {
@@ -154,7 +154,7 @@ test('salvaged tools survive an ordinary death, reconnect, and a server restart'
     assert(continued.ok);
     expect(continued.actor.equipment).toEqual(HAULER_TOOLS);
     expect(continued.actor).toMatchObject({ silk: 12, score: 400, color: '#FBBF24' });
-    expect(engine.setHaulerUtility(actor.id, 'boost_coupling')).toBe(true);
+    expect(engine.abilities.setHaulerUtility(actor.id, 'boost_coupling')).toBe(true);
     engine.removePlayer(actor.id);
     const reconnected = engine.pilotSessions.resume({
       token: continued.resumeToken,
@@ -163,7 +163,7 @@ test('salvaged tools survive an ordinary death, reconnect, and a server restart'
     });
     assert(reconnected.ok);
     expect(reconnected.actor.equipment).toEqual(HAULER_TOOLS);
-    expect(engine.setScoutUtility(actor.id, 'survey_probe')).toBe(false);
+    expect(engine.abilities.setScoutUtility(actor.id, 'survey_probe')).toBe(false);
     engine.checkpointWorld();
     const restarted = new GameEngine(0, undefined, new InlineWorldPersistence(store));
     const resumed = restarted.pilotSessions.resume({
@@ -174,7 +174,7 @@ test('salvaged tools survive an ordinary death, reconnect, and a server restart'
     assert(resumed.ok);
     expect(resumed.actor.equipment).toEqual(HAULER_TOOLS);
     expect(resumed.actor).toMatchObject({ silk: 12, score: 400, color: '#FBBF24' });
-    expect(restarted.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
+    expect(restarted.abilities.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
   } finally {
     store.close();
   }
@@ -200,7 +200,7 @@ test('saved pilots from before salvage unlocks return with no rare equipment', (
     });
     assert(resumed.ok);
     expect(resumed.actor.equipment).toEqual([]);
-    expect(engine.setHaulerUtility(resumed.actor.id, 'resource_tap')).toBe(false);
+    expect(engine.abilities.setHaulerUtility(resumed.actor.id, 'resource_tap')).toBe(false);
   } finally {
     store.close();
   }
@@ -288,7 +288,7 @@ test('death preserves bank and equipment through a restart', () => {
     actor.silk = 20;
     actor.score = 900;
     actor.color = '#FBBF24';
-    expect(engine.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
+    expect(engine.abilities.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
     actor.spawnProtectionTimer = 0;
     engine.shipDamage.apply(actor.id, 'asteroid', actor.health);
     expect(actor).toMatchObject({
@@ -318,7 +318,7 @@ test('death preserves bank and equipment through a restart', () => {
       equipment: HAULER_TOOLS,
       color: '#FBBF24',
     });
-    expect(restarted.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
+    expect(restarted.abilities.setHaulerUtility(actor.id, 'resource_tap')).toBe(true);
   } finally {
     store.close();
   }
@@ -361,7 +361,7 @@ test('a dead saved flight retains bank, equipment, paint, and silk', () => {
     });
     expect(resumed.actor.health).toBe(0);
     expect(resumed.actor.respawnTimer).toBeGreaterThan(0);
-    expect(engine.setScoutUtility(resumed.actor.id, 'survey_probe')).toBe(true);
+    expect(engine.abilities.setScoutUtility(resumed.actor.id, 'survey_probe')).toBe(true);
     for (let frame = 0; frame < 18; frame++) {
       engine.advanceCombatFrame();
     }

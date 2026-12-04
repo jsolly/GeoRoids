@@ -9,7 +9,10 @@ import { SERVER_RELEASE_ID } from '../release';
 import type { GameEntity } from './EntityManager';
 import type { ShipDamageInputs, ShipDamageOutcome } from './types';
 
-/** Owns authoritative ship damage, recoverable cargo spills and damage diagnostics. */
+/**
+ * Owns authoritative ship damage, the single terminal death path, recoverable
+ * cargo spills and damage diagnostics.
+ */
 export class ShipDamage {
   private readonly damageStateLogs = new WeakMap<GameEntity, number>();
 
@@ -72,12 +75,30 @@ export class ShipDamage {
     if (this.inputs.campaign.activated && damaged.botRole === undefined) {
       this.inputs.rescue.down(damaged, attackerId);
     } else {
-      this.inputs.terminalDeath(damaged, attackerId);
+      this.terminalDeath(damaged, attackerId);
     }
     const finalDeath =
       damaged.downedUntil == null || damaged.downedUntil === 0 || Number.isNaN(damaged.downedUntil);
     this.logState(damaged, attackerId, damage, healthBefore, finalDeath ? 'destroyed' : 'downed');
     return { applied: true, isDestroyed: finalDeath, entity: damaged };
+  }
+
+  /** One death path: discard carried points and respawn; banked points survive. */
+  terminalDeath(entity: GameEntity, attackerId: string): void {
+    this.inputs.charged.cancel(entity);
+    entity.navigationAssistFrames = 0;
+    entity.contourDraftFrames = 0;
+    delete entity.contourTransit;
+    this.inputs.remains.add('ship-remains', entity.position, this.inputs.currentFrame());
+    if (attackerId) {
+      entity.deathCause = attackerId;
+    }
+    this.inputs.abilities.cancelArmedBoost(entity.id, entity.harpoonTargetId);
+    this.inputs.motion.invalidateLife(entity.id, this.inputs.serverNow());
+    this.inputs.pickups.releaseOwner(entity.id);
+    entity.cargo = 0;
+    this.inputs.actors.scheduleShipRespawn(entity);
+    this.inputs.ledger.capture(entity.id);
   }
 
   /**

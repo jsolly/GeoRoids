@@ -392,6 +392,8 @@ describe('server-authoritative combat', () => {
       source: 'collision',
       healthBefore: DAMAGE.LASER_HIT,
       healthAfter: 0,
+      // The record describes the dead ship, so the death runs before it is written.
+      state: { respawnTimer: SHIP.RESPAWN_DELAY_FRAMES },
     });
     expect(stateEvents[2]?.[2]).toMatchObject({
       playerId: 'p1',

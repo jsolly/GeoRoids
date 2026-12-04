@@ -5,12 +5,13 @@ import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
 import type { LootCollected } from '../../shared-types';
 import type { EntityManager } from './EntityManager';
 import type { LootManager } from './LootManager';
+import type { PilotLedger } from './PilotLedger';
 
 interface LootCollectionInputs {
   actors: Pick<EntityManager, 'getAllEntities'>;
   loot: Pick<LootManager, 'expire' | 'collectOverlaps'>;
   now: () => number;
-  capturePilot: (id: string) => void;
+  ledger: Pick<PilotLedger, 'capture'>;
   maximumPendingCollections: number;
 }
 
@@ -40,11 +41,11 @@ export class LootCollectionManager {
       if (isEquipmentId(loot.kind)) {
         collector.equipment = [...(collector.equipment ?? []), loot.kind];
         collector.lastUpdate = this.inputs.now();
-        this.inputs.capturePilot(collector.id);
+        this.inputs.ledger.capture(collector.id);
         continue;
       }
       if ((loot.points ?? 0) > 0) {
-        this.inputs.capturePilot(collector.id);
+        this.inputs.ledger.capture(collector.id);
         continue;
       }
       if (loot.salvage === 'ice') {
@@ -59,7 +60,7 @@ export class LootCollectionManager {
       if (loot.kind === 'silk' || loot.salvage === 'rubble') {
         collector.silk = (collector.silk ?? 0) + 1;
         collector.lastUpdate = this.inputs.now();
-        this.inputs.capturePilot(collector.id);
+        this.inputs.ledger.capture(collector.id);
         continue;
       }
       collector.lastUpdate = this.inputs.now();

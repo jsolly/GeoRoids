@@ -294,14 +294,6 @@ export class GameEngine {
       furnaces: this.furnaces,
       paused: () => this.isPaused,
     });
-    this.furnaceTravel = new FurnaceTravelManager({
-      actors: this.entityManager,
-      furnaces: this.furnaces,
-      motion: this.playerMotion,
-      frame: () => this.gameTime,
-      now: () => this.getServerTime(),
-      cancelArmedBoost: (ownerId, targetId) => this.abilities.cancelArmedBoost(ownerId, targetId),
-    });
     this.contourBridges = new CooperativeContourBridges({
       actors: this.entityManager,
       motion: this.playerMotion,
@@ -345,7 +337,7 @@ export class GameEngine {
       actors: this.entityManager,
       loot: this.lootManager,
       now: () => this.getServerTime(),
-      capturePilot: (id) => this.pilotLedger.capture(id),
+      ledger: this.pilotLedger,
       maximumPendingCollections: MAX_PENDING_LOOT_COLLECTIONS,
     });
     this.bots = new BotFleet({
@@ -411,27 +403,6 @@ export class GameEngine {
       actors: this.entityManager,
       hit: (id) => this.shipDamage.apply(id, 'asteroid', 50),
     });
-    this.crewRescue = new CrewRescueManager({
-      actors: this.entityManager,
-      campaign: this.cooperative,
-      motion: this.playerMotion,
-      now: () => this.getServerTime(),
-      cancelCharge: (actor) => this.chargedWeapons.cancel(actor),
-      cancelBoost: (id, targetId) => this.abilities.cancelArmedBoost(id, targetId),
-      capturePilot: (id) => this.pilotLedger.capture(id),
-      terminalDeath: (actor, cause) => this.applyShipDeath(actor, cause),
-    });
-    this.shipDamage = new ShipDamage({
-      actors: this.entityManager,
-      motion: this.playerMotion,
-      rescue: this.crewRescue,
-      campaign: this.cooperative,
-      ledger: this.pilotLedger,
-      loot: this.lootManager,
-      serverNow: () => this.getServerTime(),
-      currentFrame: () => this.gameTime,
-      terminalDeath: (actor, cause) => this.applyShipDeath(actor, cause),
-    });
     this.abilities = new ShipAbilityManager({
       actors: this.entityManager,
       rocks: this.asteroidManager,
@@ -447,6 +418,39 @@ export class GameEngine {
       now: () => this.getServerTime(),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
       maximumPendingEjections: MAX_PENDING_LOOT_COLLECTIONS,
+    });
+    this.furnaceTravel = new FurnaceTravelManager({
+      actors: this.entityManager,
+      furnaces: this.furnaces,
+      motion: this.playerMotion,
+      frame: () => this.gameTime,
+      now: () => this.getServerTime(),
+      abilities: this.abilities,
+    });
+    this.crewRescue = new CrewRescueManager({
+      actors: this.entityManager,
+      campaign: this.cooperative,
+      motion: this.playerMotion,
+      now: () => this.getServerTime(),
+      charged: this.chargedWeapons,
+      abilities: this.abilities,
+      ledger: this.pilotLedger,
+      // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
+      terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
+    });
+    this.shipDamage = new ShipDamage({
+      actors: this.entityManager,
+      motion: this.playerMotion,
+      rescue: this.crewRescue,
+      campaign: this.cooperative,
+      ledger: this.pilotLedger,
+      loot: this.lootManager,
+      charged: this.chargedWeapons,
+      pickups: this.satellitePickupManager,
+      remains: this.remains,
+      abilities: this.abilities,
+      serverNow: () => this.getServerTime(),
+      currentFrame: () => this.gameTime,
     });
     this.toolFlights = new ToolFlightManager({
       actors: this.entityManager,
@@ -1364,24 +1368,6 @@ export class GameEngine {
 
   public cooperativeEnabled(): boolean {
     return this.cooperative.activated;
-  }
-
-  /** One death path: discard carried points and respawn; banked points survive. */
-  private applyShipDeath(entity: GameEntity, attackerId: string): void {
-    this.chargedWeapons.cancel(entity);
-    entity.navigationAssistFrames = 0;
-    entity.contourDraftFrames = 0;
-    delete entity.contourTransit;
-    this.remains.add('ship-remains', entity.position, this.gameTime);
-    if (attackerId) {
-      entity.deathCause = attackerId;
-    }
-    this.abilities.cancelArmedBoost(entity.id, entity.harpoonTargetId);
-    this.playerMotion.invalidateLife(entity.id, this.getServerTime());
-    this.satellitePickupManager.releaseOwner(entity.id);
-    entity.cargo = 0;
-    this.entityManager.scheduleShipRespawn(entity);
-    this.pilotLedger.capture(entity.id);
   }
 
   // Game state

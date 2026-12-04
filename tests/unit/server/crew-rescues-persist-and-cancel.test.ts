@@ -14,7 +14,9 @@ import {
 } from '../../../server/world/cooperativeSchema';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
+import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { resolveToolFlights } from '../../support/tool-flight';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -22,7 +24,8 @@ afterEach(() => {
     cleanup();
   }
 });
-function scenario() {
+/** An engine on a saved world whose cooperative campaign is activated. */
+function activatedWorld() {
   const dir = mkdtempSync(join(tmpdir(), 'crew-rescue-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'world.sqlite');
@@ -37,6 +40,18 @@ function scenario() {
   cleanups.push(() => store.close());
   const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
   cleanups.push(() => engine.stopGameLoop());
+  return {
+    engine,
+    clock,
+    store,
+    setElapsed: (ms: number) => {
+      elapsed = ms;
+    },
+  };
+}
+
+function scenario() {
+  const { engine, clock, store, setElapsed } = activatedWorld();
   const socket = new RecordingSocket();
   const downed = engine.addPlayer('downed', 'Downed', socket, { x: 2200, y: 2200 }, 'hauler');
   const joined = engine.pilotSessions.register({ actor: downed, socket: socket });
@@ -60,7 +75,7 @@ function scenario() {
   expect(outcome).toMatchObject({ applied: true, isDestroyed: false });
   expect(outcome.entity).toBe(downed);
   const tick = (ms: number) => {
-    elapsed = ms;
+    setElapsed(ms);
     engine.advanceCombatFrame();
   };
   return {
@@ -70,14 +85,64 @@ function scenario() {
     rescuerSocket,
     socket,
     clock,
-    setElapsed: (ms: number) => {
-      elapsed = ms;
-    },
+    setElapsed,
     tick,
     store,
     token: joined.resumeToken,
   };
 }
+
+test('a Hauler downed with its coupling armed frees the rock at once', () => {
+  const { engine } = activatedWorld();
+  const hauler = (id: string, position: { x: number; y: number }) => {
+    const socket = new RecordingSocket();
+    const actor = engine.addPlayer(id, id, socket, position, 'hauler');
+    expect(engine.pilotSessions.register({ actor, socket }).ok).toBe(true);
+    actor.position = { ...position };
+    actor.angle = 0;
+    actor.spawnProtectionTimer = 0;
+    actor.equipment = ['boost_coupling'];
+    expect(engine.abilities.setHaulerUtility(id, 'boost_coupling')).toBe(true);
+    return actor;
+  };
+  const alice = hauler('alice', { x: 2200, y: 2200 });
+  const bob = hauler('bob', { x: 2200, y: 2400 });
+  for (const asteroid of engine.getAllAsteroids()) {
+    engine.asteroidLifecycle.remove(asteroid.id);
+  }
+  const rock: AsteroidData = {
+    id: 'downed-boost-rock',
+    position: { x: 2350, y: 2200 },
+    velocity: { x: 0, y: 0 },
+    size: 20,
+    jaggedness: 0.4,
+    rotation: 0,
+    angularVelocity: 0.03,
+    health: 75,
+    maxHealth: 75,
+    vertices: 4,
+    offsets: [1, 1, 1, 1],
+    material: 'metal',
+  };
+  engine.asteroidLifecycle.insert(rock);
+  const arm = (pilot: typeof alice) => {
+    expect(engine.abilities.use(pilot.id)).toBe(true);
+    resolveToolFlights(engine);
+  };
+  arm(alice);
+  expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: alice.id });
+  expect(engine.shipDamage.apply(alice.id, 'ricochet', 1000)).toMatchObject({
+    applied: true,
+    isDestroyed: false,
+  });
+  expect(alice.downedUntil).not.toBeNull();
+  // Released by the downing itself, before any frame could prune the wrecked owner.
+  expect(rock.boost).toBeNull();
+  expect(alice.harpoonTargetId).toBeNull();
+  arm(bob);
+  expect(bob.harpoonTargetId).toBe(rock.id);
+  expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: bob.id });
+});
 
 test('a different live pilot revives at 100 units after three seconds to 35% hull', () => {
   const { engine, downed, rescuer, tick } = scenario();

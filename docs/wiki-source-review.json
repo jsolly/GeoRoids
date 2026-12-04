@@ -107,16 +107,16 @@
     "server/core/ContactCombat.ts": "sha256:6b12dd1b9d866ba80b870182ed731949709a7a4a051cf875d14c6c1f1195c146",
     "server/core/CooperativeContourBridges.ts": "sha256:fa74540a509a2361a3cc787112a91a1b58cb70d0972f77f50de2ea303d145618",
     "server/core/CooperativeSupplyRestoration.ts": "sha256:d2271b7f309701a27b5c9d75e9820ab536e6e36b28b75fafa65917ad337a8560",
-    "server/core/CrewRescueManager.ts": "sha256:a1b0775e969e9578f808374839a2830aa7a645eb9110ef37bf24587af552d5fe",
+    "server/core/CrewRescueManager.ts": "sha256:d1029fa45b562a6a1a677626c5ba5c398797880106cba5d6fce8820637059f3c",
     "server/core/EntityManager.ts": "sha256:a5e9788e74041f9480c6af4a1853cc6641f7f19056a8e1058ab30ce7496b8ac9",
     "server/core/FurnaceDeliveryManager.ts": "sha256:227a6381b2f4eb214fc53011056808526c27cc297f9a6af5874bf447ecaaf180",
-    "server/core/FurnaceTravelManager.ts": "sha256:005dadec3ca39e6cc6a65e6460d192daa8ce17b7bda093c5d3479a2db225be73",
-    "server/core/GameEngine.ts": "sha256:edb05a13c17f839c5f82d563cdcb5d20a3d894cb0ad5994d4ed374426c10200b",
+    "server/core/FurnaceTravelManager.ts": "sha256:1917acb38f0ef3c979e66f9a033b32e7577827779c1bd948264e22173e63679c",
+    "server/core/GameEngine.ts": "sha256:35d6d83afb5dbdc75d8116835753eadfa618ca5d022c8d2b760eb7040925b9cf",
     "server/core/GameLoopHealth.ts": "sha256:5d5470ee5a9ee04558513c7902460103f79e35fba4f11079e9cdc9e49973e1ef",
     "server/core/GlowtoyManager.ts": "sha256:55c870c8666d5abd70b839558da13e068f445b0edf2b13f9fff3c663db894837",
     "server/core/HiveEncounters.ts": "sha256:00cabaaa9b6ad0483f51ac095af0c23541341f4034d72fded32b851e7655fb08",
     "server/core/LaserCombat.ts": "sha256:342e7049ba797c02ec0b61fa349714fb0e4184f9dc00b0653ec6ee56bbaed28c",
-    "server/core/LootCollectionManager.ts": "sha256:aed4bcd007069707710844a4257b4dc76d3e5b01fca0f26317554e5cd26babba",
+    "server/core/LootCollectionManager.ts": "sha256:4d5f498804e841bbbc6ef5795ff85761b87d7bd0f96174a55a39b9c6aeb5ea5d",
     "server/core/LootManager.ts": "sha256:bad0eaa4e555d9853b5054ebc9ec7e32aae26fed2a9d78b902d6c63925568a5e",
     "server/core/PilotLedger.ts": "sha256:4929fc130aa9b8d5309ee33aba58e87d939bd6a0b539d4dccc9db907eb2df393",
     "server/core/PilotSessionLifecycle.ts": "sha256:980205610dbb29ef3738ffd8396568c30209dcfe907d4f0ac37828c501b3d284",
@@ -128,7 +128,7 @@
     "server/core/ServerClock.ts": "sha256:049f40cf33f1eaf35a36890f96a1bd763dd8bdc3209668f062ef40e7c6d986b3",
     "server/core/SettlementLedger.ts": "sha256:c4a02399a8b7eb3f19f8f23a057614b6ca57847add49aa2f0078cea0664a281e",
     "server/core/ShipAbilityManager.ts": "sha256:c7296fed9dad7d599e8a4f56c1598ddfc5b327a2a94c1d984eeefda4cfdbfa91",
-    "server/core/ShipDamage.ts": "sha256:7308412ec2beba4bbfd5ed9c0db931e58701f58ee00692db2bb2cfe8ef8ed8fa",
+    "server/core/ShipDamage.ts": "sha256:5ffb567376071ced21df22c961dde597bc650897d220919bc72d73fd9e09fdf8",
     "server/core/SpiderField.ts": "sha256:81644419ac0a60212d7bfe0a3c4faa711dedfed2711668fa0dce3a1bc247ce29",
     "server/core/SpiderPopulationBudget.ts": "sha256:92b9eea3e8efebe40c5f1ac6397d1e4a7aeecfd61a272fde84ba8e2b9085a62f",
     "server/core/SurgeRings.ts": "sha256:b3e23d67e9622e7209eb1308b3630b05754b4d172fb7338e0c70ae1da32b7259",
@@ -140,7 +140,7 @@
     "server/core/constants.ts": "sha256:7d249e4c4e193e7deaf1fd9f963cadb986fcde5758e5d7ac0929d4fd93a876f9",
     "server/core/spiderRescueTarget.ts": "sha256:8c1c24d87e00654169c5ddef1e93441f611b17b223cc7337329abfb236ac9405",
     "server/core/spiderResources.ts": "sha256:84454ab921c9b8b115488df297f79e625f38e00586cfe56539fc2fbf49f16548",
-    "server/core/types.ts": "sha256:1515201064b56193f153ce22ccdbe2a807056cd7fb507ac3418087879411d474",
+    "server/core/types.ts": "sha256:cd09b135440668affbd6cedd98a45754aba78d8a3509c745cf47d1149c1e0fd0",
     "server/createServer.ts": "sha256:83cf1a5ae2d5999fd97ca2756d33994aa197fafb2ffdbbf3f6f649fc1cf0b7d5",
     "server/services/ClientLogger.ts": "sha256:c8fd277cb10cd2ab619ee6d15bd952fe9ada1f414de9b3ffe018278fc7e1da28",
     "server/services/GameStateBroadcaster.ts": "sha256:67a8f0388ce16b4a9acf48d4c425f73a04034de41a1859301fa1f66fe8e88aff",
@@ -555,7 +555,7 @@
     "tests/unit/scenarios/session/rejoin-after-disconnect-keeps-cargo-and-bank.test.ts": "sha256:f599eff926157f07fc6ddcb3c0f8300a149656027467471bdbc1b6001424c0ea",
     "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts": "sha256:7ca2814773811421fb742f4b793f634754b3d4abc624b821515f9c3d70fec138",
     "tests/unit/server/authoritative-boundaries.test.ts": "sha256:f75658eee4e6d9bef252ca160a192c3b8cd972b68ca644381e98d23f8d872843",
-    "tests/unit/server/authoritative-combat.test.ts": "sha256:b896617700777f680c40d154c346e7e85209e3a4268c4323591d41767933330e",
+    "tests/unit/server/authoritative-combat.test.ts": "sha256:31734eab99ca825796b142d99400b62682251977fe2d77c673e9cd7656ed4c2f",
     "tests/unit/server/bounced-lasers-damage-crew-hulls.test.ts": "sha256:e05d1eb9f37bc28ce9d0aa0293fbc1f89c8ebe0575f979c8831669b84ca5e145",
     "tests/unit/server/brief-disconnects-return-to-the-ship.test.ts": "sha256:c96ecfbe16e8dbba584bd245ded3ac0a9157448ebecde18b574a835c6257698e",
     "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": "sha256:8f07ef1209504aed4cf1935567b61140eb1ce2eef940b52b16e22d7286d5a2dd",
@@ -563,11 +563,11 @@
     "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts": "sha256:8c5ddecb751ab61547c076df7f85847ba8de67aa231fe17eac90045f68812370",
     "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": "sha256:4df242d4dbd39b3214425d47074538771cc638af1adac6b70ccbeb851a50158e",
     "tests/unit/server/colossal-asteroids-need-a-crew.test.ts": "sha256:8efdd6ede29aa55d0ff66f4f65da576f50c45983213d7b44da66f2cd41db1c2b",
-    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": "sha256:5c5a8a628ca532532c1d1d8981d00b81c14c911f2eb3c7845e0f56ea73d85bdf",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": "sha256:706d8bc568dd39ceb68a6d87cbec5c4934ed7fdb767cb6d5fc202585b7e27fb5",
     "tests/unit/server/contour-riding-rocks-drop-navigation-crystals.test.ts": "sha256:f2d848dde1402bbdf3c58c575b6c7832b45ff0db8387a751f51e261e6786924a",
     "tests/unit/server/cooperative-frontier-and-hazards.test.ts": "sha256:ff3289bfcea406ee2e386ffead3f7e0cd286c8a71b399d0b583ab35d44926252",
     "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts": "sha256:d77e2d47745db1b423eb5597999d8b507dd254bf5c64ef942fe4c6bd33f9ccb9",
-    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": "sha256:46befc9d83d7e2bfb71329b71628940250cd85f20727c5f563f3ac0f82f4bf25",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": "sha256:62c4ef61c02de99907ce062c7f654106ebc1bf1c104803cfc123e10260e835aa",
     "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": "sha256:77beda1246f879e9bb40c467e656f01bcd7e6a4e9b3aa08afd58ab6a536df240",
     "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts": "sha256:36708ec051a1899396f11eac5d96c239229e4e27a6cc8e52daa8e42328e0ac4e",
     "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": "sha256:c4cde6d449b2b50ab7f4633828fb432a9c2ad7aed94cf531690249175cfc93cd",
@@ -577,7 +577,7 @@
     "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts": "sha256:4859177354cac61896818895beca0bf8c3b0e5987502d29bece3a3135ad7ee25",
     "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": "sha256:1d20849689156050396bd0fa487f17de10a303e839d3fb979e24c2f3cf935129",
     "tests/unit/server/harvested-ground-stays-flyable.test.ts": "sha256:46895db1a4d781d2cd0d55252479836c18d546306fd42a166b1404294bd2a3de",
-    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts": "sha256:87402650c8a0f59931054ee0b4cd9868ea494b6a76f1a3b5b4af7d72dd138f5b",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts": "sha256:15927673612e98f79c6fd1f4da9091c90e2cf3eaad577ae09d68d090a155ef65",
     "tests/unit/server/hauler-extracts-silk-and-tows-living-spiders.test.ts": "sha256:2c3b4c3b4b3fae16227e8b7c5767ce3599d1524af992178acf3ff8e0bb415bb9",
     "tests/unit/server/haulers-mine-metal-faster-and-leave-crew-unharmed.test.ts": "sha256:208166105686c2ee68292c28f040b01891154aee3a7c9c1d9d32b3f85b535375",
     "tests/unit/server/health-regeneration.test.ts": "sha256:ee85b8382e1f198d0d871008da56d670ba31b357ceb315043a40ca1ac5b76675",
@@ -10974,6 +10974,107 @@
         "server/world/savedWorld.ts": "field-manual",
         "server/world/worldDataValidation.ts": "field-manual"
       }
+    },
+    {
+      "note": "Move only: the single ship-death path moves from GameEngine.applyShipDeath to the public ShipDamage.terminalDeath, statements in the same order; bleed-out and Give Up reach it through CrewRescueManager's existing deferred port, and ShipDamage reaches ShipAbilityManager.cancelArmedBoost through a deferred closure. Two new scenarios pin rules the articles already state: an armed Boost Coupling is released the moment its Hauler dies, and navigation-crystal and crew-draft boosts end on death. Re-read combat-survival Lives and respawn (cargo lost, tow and satellites released, Town Square respawn), terrain Navigation crystals (ends on death), hauler tow and Boost Coupling, satellites and teamwork rescue; player rules and article text are unchanged. The cargo, hauler and scout demonstrations show no death, so nothing is regenerated.",
+      "sources": [
+        "server/core/GameEngine.ts",
+        "server/core/ShipDamage.ts",
+        "server/core/types.ts",
+        "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+        "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Reviewed the hauler, asteroids, combat-survival and teamwork articles after the death-record test began reading the respawn timer from the player_died record, so the record is written after ShipDamage.terminalDeath runs, as it was before the move. Only an assertion was added; no player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+      "sources": ["tests/unit/server/authoritative-combat.test.ts"],
+      "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
+      "media": [],
+      "owners": {}
+    },
+    {
+      "note": "Reviewed every article after ShipAbilityManager moved ahead of CrewRescueManager and ShipDamage in GameEngine's constructor, so both now release an armed Boost Coupling through a ShipAbilityManager object port instead of a deferred closure. Its constructor only stores inputs, and every object it takes already exists at that point, so nothing runs earlier. Death, bleed-out and Give Up still release the coupling in the same place in their sequences; the Hauler destroyed with its coupling armed still frees the rock at once, and removing the release fails that scenario. No player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+      "sources": [
+        "server/core/CrewRescueManager.ts",
+        "server/core/GameEngine.ts",
+        "server/core/ShipDamage.ts",
+        "server/core/types.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Merge of origin/main 20d4b685 (surge rocks, #1025) into engine owner 37. Both sides re-recorded these two sources. The merged GameEngine.ts is engine owner 37's version plus surge's lines only: the SurgeRings import, field, construction before AsteroidManager, the surges port on AsteroidLifecycle, the per-frame advance after contactCombat, and the clear on pause. types.ts adds only surge's SurgeRings import and the surges port on AsteroidLifecycleInputs. The two sides touch disjoint lines and no player rule or Wiki statement changes.",
+      "sources": ["server/core/GameEngine.ts", "server/core/types.ts"],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
+    },
+    {
+      "note": "Engine owner 37, review round 2 follow-up. Construction-order closures that nothing forced become object ports: FurnaceTravelManager takes abilities (Pick<ShipAbilityManager, 'cancelArmedBoost'>) and is now built just after ShipAbilityManager; CrewRescueManager takes charged (Pick<ChargedWeaponManager, 'cancel'>) and ledger (Pick<PilotLedger, 'capture'>); LootCollectionManager takes ledger. Every call keeps its position and arguments. A new crew-rescue scenario shows a Hauler downed with its coupling armed frees the rock at once, so a crewmate can couple it; removing the release from CrewRescueManager.down fails it. No player rule or Wiki statement changes.",
+      "sources": [
+        "server/core/CrewRescueManager.ts",
+        "server/core/FurnaceTravelManager.ts",
+        "server/core/GameEngine.ts",
+        "server/core/LootCollectionManager.ts",
+        "server/core/types.ts",
+        "tests/unit/server/crew-rescues-persist-and-cancel.test.ts"
+      ],
+      "topics": [
+        "asteroids",
+        "combat-survival",
+        "controls",
+        "field-manual",
+        "hauler",
+        "hud-network",
+        "loot-growth",
+        "satellites",
+        "scout",
+        "teamwork",
+        "terrain"
+      ],
+      "media": ["cargo", "hauler", "scout"],
+      "owners": {}
     }
   ]
 }

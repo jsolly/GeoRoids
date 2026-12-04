@@ -153,26 +153,20 @@ The IaC package is a development-only dependency and the CLI must be at least
 5.42.1. `build.railpackVersion` pins the Railpack release; CI's `railpack-build`
 lane builds every PR with that release, so a change that breaks Railway's
 `mise install` or build fails before merge
-([Railway IaC](../.railway/README.md)). The pin is live only after a reviewed configuration apply and actual readback.
-The approved version-pin policy has a guarded saved-plan runner. Its workflow
-permits manual plan-only runs from trusted `main` with a dedicated
-production-scoped token. Production application and automatic triggers remain
-disabled. A variable cannot enable application; that requires separate approval
-and a reviewed workflow change. All other configuration stays human-owned.
-Follow the exact scope and first-run prerequisites in
-[Railway production configuration](../.railway/README.md).
+([Railway IaC](../.railway/README.md)). John sets the Railpack version by hand
+in the service's Build settings; no workflow changes production Railway
+settings. All production configuration stays human-owned.
 
-Railway stops reading legacy `railway.json` files on **2026-12-01**. The
-[IaC migration](https://docs.railway.com/infrastructure-as-code) is now prepared
-in `.railway/railway.ts`: it preserves the two existing service variables and
-leaves generated Railway domains platform-managed. Before the first production
-apply, link the exact GeoRoids production project/environment/service, run
-`railway config plan --json`, and review the existing staged platform patch.
-Apply only the reviewed plan; do not include variable values in source or plan
-output. Authenticated pull/plan and service readback validate this definition;
-the start-command update takes effect on the next deployment. Railway's verified
-restart defaults are `ON_FAILURE` with 10 retries and are omitted from the IaC
-because the platform importer omits these default values.
+Railway stopped reading legacy `railway.json` files on **2026-12-01**.
+`.railway/railway.ts` records production's settings in Railway's
+[IaC format](https://docs.railway.com/infrastructure-as-code): it preserves the
+two existing service variables and leaves generated Railway domains
+platform-managed. Production settings are changed by hand in the dashboard, and
+nothing applies this definition. Do not run `railway config apply` against
+production: a first apply takes ownership of the service and its volume, as
+[Railway production configuration](../.railway/README.md) explains. Railway's
+verified restart defaults are `ON_FAILURE` with 10 retries and are omitted from
+the definition because the platform importer omits these default values.
 
 Smoke: `curl -i https://georoids-production-2403.up.railway.app/health`. The player count is `world.players`, alongside `world.loop` and `world.persistence`; `/status` reads that same count. The server exposes `RAILWAY_GIT_COMMIT_SHA` in health JSON `releaseId` for diagnostics; host deployment status and gameplay smoke establish production verification.
 

@@ -29,7 +29,7 @@ function travelWorld() {
   world.engine.clearSpiderField();
   actor.position = { ...street.position };
   actor.score = street.cost;
-  expect(world.engine.useAbility(actor.id)).toBe(true);
+  expect(world.engine.abilities.use(actor.id)).toBe(true);
   actor.position = { x: 0, y: 0 };
   return { pilot, actor, street };
 }

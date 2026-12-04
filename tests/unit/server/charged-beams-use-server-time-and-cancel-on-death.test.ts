@@ -58,7 +58,7 @@ test('a charge is cancelled before a furnace arrival clears its transit hold in 
   }
   pilot.position = { ...street.position };
   pilot.score = street.cost;
-  expect(engine.useAbility(pilot.id)).toBe(true);
+  expect(engine.abilities.use(pilot.id)).toBe(true);
   pilot.position = { x: 0, y: 0 };
   engine.chargedWeapons.request(pilot.id, 'start');
   advance(CHARGED_WEAPON.fullFrames);

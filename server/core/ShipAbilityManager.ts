@@ -1,26 +1,58 @@
 import { boostOwnerIds, removeBoostOwner } from '../../shared/asteroidBoost';
 import { asteroidCrewNeeded } from '../../shared/asteroidScale';
 import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
+import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
-import { clearHaulerLatch, pullHarpoonTarget, tickTapExtract } from '../../shared/shipAbilities';
+import { type FurnaceField, onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { activatePlayerShield } from '../../shared/playerShield';
+import {
+  activateAbilityOnHost,
+  clearHaulerLatch,
+  pullHarpoonTarget,
+  setHaulerUtilityOnHost,
+  setScoutUtilityOnHost,
+  tickTapExtract,
+} from '../../shared/shipAbilities';
 import { SHIP_ABILITY } from '../../shared/shipKits';
-import { haulerUtilityOf, isTowCableUtility } from '../../shared/shipUtilities';
+import {
+  haulerUtilityOf,
+  isResourceTapUtility,
+  isTowCableUtility,
+  scoutUtilityOf,
+} from '../../shared/shipUtilities';
 import type { AsteroidData, Position, TapEjected, Velocity } from '../../shared-types';
 import type { AsteroidManager } from './AsteroidManager';
-import type { EntityManager } from './EntityManager';
+import type { CivicTransactions } from './CivicTransactions';
+import type { EntityManager, GameEntity } from './EntityManager';
 import type { HiveEncounters } from './HiveEncounters';
 import type { LootManager } from './LootManager';
 import type { SatellitePickupManager } from './SatellitePickupManager';
+import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
+import type { ToolFlightManager } from './ToolFlightManager';
 
 interface ShipAbilityInputs {
   actors: Pick<EntityManager, 'tickAbilityState' | 'getAllEntities' | 'getEntity'>;
-  rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'boostedAsteroids'>;
+  rocks: Pick<
+    AsteroidManager,
+    'spatialIndex' | 'getAsteroid' | 'boostedAsteroids' | 'getAllAsteroids' | 'noteBoost'
+  >;
   pickups: Pick<SatellitePickupManager, 'countOrbitingFor'>;
-  spiders: Pick<TerrainSpiderManager, 'getBody' | 'extractSilk'>;
+  spiders: Pick<TerrainSpiderManager, 'getBody' | 'extractSilk' | 'getBodies' | 'provoke'>;
   hives: Pick<HiveEncounters, 'body'>;
   loot: Pick<LootManager, 'spawnSilk' | 'spawnTap'>;
+  /** Ignition steers toward the nearest lit intake; Scout E builds on a dark lot. */
+  furnaces: FurnaceField;
+  civic: Pick<CivicTransactions, 'build'>;
+  probes: Pick<SurveyProbeManager, 'prune' | 'launch'>;
+  /**
+   * Target admission stays with the tool-flight owner, which is constructed
+   * after this manager. Only `use` calls it, from a socket command, so the
+   * owner always exists by then.
+   */
+  canTarget: ToolFlightManager['canTarget'];
   frame: () => number;
+  now: () => number;
   revealArea: (position: Position, range: number) => void;
   maximumPendingEjections: number;
 }
@@ -65,7 +97,11 @@ function markSurveyedAsteroids(
   }
 }
 
-/** Advances ship utilities and owns their bounded, transient tap feedback. */
+/**
+ * Owns ship ability commands (E, shield, utility selection, armed-boost
+ * release), advances ship utilities and owns their bounded, transient tap
+ * feedback.
+ */
 export class ShipAbilityManager {
   private pendingTapEjections: TapEjected[] = [];
 
@@ -201,6 +237,149 @@ export class ShipAbilityManager {
         }
       }
     }
+  }
+
+  /** The owning socket requests protection; the server owns activation and cooldown. */
+  public activateShield(ownerId: string): boolean {
+    const pilot = this.inputs.actors.getEntity(ownerId);
+    return Boolean(
+      pilot &&
+        pilot.health > 0 &&
+        !pilot.exploding &&
+        !pilot.furnaceTransit &&
+        pilot.overlayHold !== true &&
+        (pilot.downedUntil ?? 0) <= 0 &&
+        activatePlayerShield(pilot)
+    );
+  }
+
+  public use(entityId: string): boolean {
+    const entity = this.inputs.actors.getEntity(entityId);
+    if (!entity || entity.health <= 0 || entity.exploding || entity.furnaceTransit) {
+      return false;
+    }
+    if (entity.kitId === 'scout') {
+      if (onDarkFurnaceFootprint(entity.position, (id) => this.inputs.furnaces.isLit(id))) {
+        return this.inputs.civic.build(entity);
+      }
+      if (scoutUtilityOf(entity) === 'survey_probe') {
+        return this.launchProbe(entity);
+      }
+      const activated = activateAbilityOnHost(entity, { asteroids: [] }).activated;
+      if (activated) {
+        this.survey(
+          entity.id,
+          entity.position,
+          this.inputs.rocks.getAllAsteroids(),
+          SHIP_ABILITY.SCAN_RANGE
+        );
+      }
+      return activated;
+    }
+    if (
+      isTowCableUtility(entity) &&
+      (entity.harpoonTargetId == null || entity.harpoonTargetId === '')
+    ) {
+      return activateAbilityOnHost(entity, { asteroids: [] }).activated;
+    }
+    const cargo = new Set(
+      this.inputs.actors.getAllEntities().map((actor) => actor.harpoonTargetId)
+    );
+    const world = {
+      furnaces: this.inputs.furnaces,
+      asteroids: [
+        ...this.inputs.rocks
+          .getAllAsteroids()
+          .filter((asteroid) => this.inputs.canTarget(entity, asteroid, cargo)),
+        ...this.inputs.spiders
+          .getBodies()
+          .filter((spider) => !cargo.has(spider.id) || spider.id === entity.harpoonTargetId),
+      ],
+    };
+    const priorTargetId = entity.harpoonTargetId;
+    const activation = activateAbilityOnHost(entity, world);
+    // Arming and ignition write `boost` straight onto the row, so the manager
+    // hears about both the rock just latched and the one left burning.
+    for (const id of [priorTargetId, entity.harpoonTargetId]) {
+      if (id != null && id !== '') {
+        this.inputs.rocks.noteBoost(id);
+      }
+    }
+    if (
+      activation.activated &&
+      entity.harpoonTargetId != null &&
+      entity.harpoonTargetId !== '' &&
+      isResourceTapUtility(entity)
+    ) {
+      this.inputs.spiders.provoke(entity.harpoonTargetId, entity.id);
+    }
+    if (activation.activated && priorTargetId != null && priorTargetId !== '') {
+      const ignited = this.inputs.rocks.getAsteroid(priorTargetId);
+      if (ignited?.boost?.phase === 'burning') {
+        for (const ownerId of boostOwnerIds(ignited.boost)) {
+          const owner = this.inputs.actors.getEntity(ownerId);
+          if (owner) {
+            clearHaulerLatch(owner);
+          }
+        }
+      }
+    }
+    return activation.activated;
+  }
+
+  private launchProbe(scout: GameEntity): boolean {
+    const now = this.inputs.now();
+    this.inputs.probes.prune(
+      now,
+      (hostId) => this.inputs.rocks.getAsteroid(hostId) ?? this.inputs.spiders.getBody(hostId)
+    );
+    return this.inputs.probes.launch(scout);
+  }
+
+  public setHaulerUtility(entityId: string, utilityId: unknown): boolean {
+    const entity = this.inputs.actors.getEntity(entityId);
+    if (
+      entity === undefined ||
+      (entity.downedUntil != null &&
+        entity.downedUntil !== 0 &&
+        !Number.isNaN(entity.downedUntil)) ||
+      entity.furnaceTransit
+    ) {
+      return false;
+    }
+    const targetId = entity.harpoonTargetId;
+    if (!canEquipUtility(entity, utilityId)) {
+      return false;
+    }
+    const changed = setHaulerUtilityOnHost(entity, utilityId);
+    if (changed && entity.harpoonTargetId !== targetId) {
+      this.cancelArmedBoost(entity.id, targetId);
+    }
+    return changed;
+  }
+
+  public setScoutUtility(entityId: string, utilityId: unknown): boolean {
+    const entity = this.inputs.actors.getEntity(entityId);
+    if (
+      entity?.kitId !== 'scout' ||
+      (entity.downedUntil != null &&
+        entity.downedUntil !== 0 &&
+        !Number.isNaN(entity.downedUntil)) ||
+      entity.furnaceTransit
+    ) {
+      return false;
+    }
+    return canEquipUtility(entity, utilityId) && setScoutUtilityOnHost(entity, utilityId);
+  }
+
+  public cancelArmedBoost(ownerId: string, targetId: string | null): boolean {
+    const target =
+      targetId != null && targetId !== '' ? this.inputs.rocks.getAsteroid(targetId) : undefined;
+    if (target?.boost?.phase !== 'armed' || !boostOwnerIds(target.boost).includes(ownerId)) {
+      return false;
+    }
+    target.boost = removeBoostOwner(target.boost, ownerId);
+    return true;
   }
 
   drainTapEjections(): TapEjected[] {

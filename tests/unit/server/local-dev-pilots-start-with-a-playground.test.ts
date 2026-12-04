@@ -67,7 +67,7 @@ test('a local restart preserves builder ownership and larger balances while live
     const scout = first.addPlayer('builder', 'Ada', scoutSocket, lot.position, 'scout');
     scout.position = { ...lot.position };
     scout.score = lot.cost + 200;
-    expect(first.useAbility(scout.id)).toBe(true);
+    expect(first.abilities.use(scout.id)).toBe(true);
     const low = first.pilotSessions.register({ actor: scout, socket: scoutSocket });
     assert(low.ok);
     const richSocket = new RecordingSocket();

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -471,9 +472,10 @@ class PublicMiseBootstrap(unittest.TestCase):
         self.bin.mkdir()
         (self.root / 'scripts').mkdir()
         shutil.copy2(SOURCE / 'scripts/repo-python.sh', self.root / 'scripts/repo-python.sh')
-        for name in ('bash', 'chmod', 'cp', 'dirname', 'install', 'mktemp', 'rm'):
+        for name in ('bash', 'chmod', 'cp', 'dirname', 'install', 'mkdir', 'mktemp', 'mv', 'rm'):
             link_real_executable(self.bin, name)
         (self.bin / 'python3').symlink_to(sys.executable)
+        self.toolchain = self.root / 'toolchain'
         self.executions = self.root / 'executed'
         self.downloads = self.root / 'downloads'
         self.payload = self.root / 'downloaded-payload'
@@ -498,10 +500,17 @@ cp "$BOOTSTRAP_PAYLOAD" "$2"
     def provision(self, *, checksum=None, extra=None):
         import hashlib
         text = (SOURCE / 'scripts/setup-agent-environment.sh').read_text()
+        # Setup's own lines from mise_destination through mise_install, with this fixture's bin as
+        # the destination and its toolchain directory holding the staged download.
+        self.assertEqual(text.count("\nmise_destination='/usr/local/bin/mise'\n"), 1)
+        start = text.index("\nmise_destination='/usr/local/bin/mise'\n")
+        variables = text[start:text.index('\n', text.index('\nmise_install=(', start) + 1)]
+        self.assertEqual(variables.count('\n'), 3, variables)
+        variables = variables.replace("'/usr/local/bin/mise'", "'" + str(self.bin / 'mise') + "'")
         start = text.index('install_public_mise() (')
         body = text[start:text.index('\n)\n', start) + 3]
-        self.assertEqual(body.count("destination='/usr/local/bin/mise'"), 1)
-        body = body.replace("destination='/usr/local/bin/mise'", "destination='" + str(self.bin / 'mise') + "'")
+        # The function installs with setup's command line and root prefix.
+        body = f'toolchain_dir={str(self.toolchain)!r}{variables}\nas_root=()\n{body}'
         digest = checksum or hashlib.sha256(self.payload.read_bytes()).hexdigest()
         for pinned in ('e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a',
                        'f344c6961190ed2f68e595ed7cb4f03c36c17812bd608886bec799a3082180ff'):
@@ -518,6 +527,8 @@ cp "$BOOTSTRAP_PAYLOAD" "$2"
         self.assertEqual((self.bin / 'mise').read_bytes(), self.payload.read_bytes())
         self.assertEqual(stat.S_IMODE((self.bin / 'mise').stat().st_mode), 0o755)
         self.assertTrue(self.executions.exists())
+        # Neither the staged download nor its scratch directory outlives the install.
+        self.assertEqual(list(self.toolchain.iterdir()), [])
         result = self.provision()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.downloads.read_text().splitlines()), 1)
@@ -529,12 +540,15 @@ cp "$BOOTSTRAP_PAYLOAD" "$2"
         self.assertIn('checksum', result.stderr)
         self.assertFalse(self.executions.exists())
         self.assertFalse((self.bin / 'mise').exists())
+        # The unverified download never reaches the staged path, and its scratch directory is gone.
+        self.assertEqual(list(self.toolchain.iterdir()), [])
 
     def test_failed_download_does_not_install(self):
         result = self.provision(extra={'FIXTURE_DOWNLOAD_FAIL': '1'})
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.executions.exists())
         self.assertFalse((self.bin / 'mise').exists())
+        self.assertEqual(list(self.toolchain.iterdir()), [])
 
     def test_unrunnable_verified_binary_is_not_installed(self):
         self.payload.write_text('#!/usr/bin/env bash\nexit 19\n')
@@ -578,13 +592,24 @@ class SessionBootstrap(unittest.TestCase):
         shutil.copy2(SOURCE / 'gate/gate-lib.sh', self.root / 'gate/gate-lib.sh')
         self.bin = self.root / 'bin'
         self.bin.mkdir()
+        # apt-get and sudo are stand-ins here, never the host's: a macOS or non-Debian host has neither.
+        host_executable = real_executable
+
+        def no_privileged_host_tools(name):
+            if name in ('apt-get', 'sudo'):
+                raise FileNotFoundError(f'{name}: setup fixtures stand in for it rather than use the host')
+            return host_executable(name)
+        self.enterContext(patch.dict(globals(), real_executable=no_privileged_host_tools))
         for name in ('bash', 'dirname', 'touch', 'rm', 'mkdir', 'mktemp', 'mv', 'cat', 'env'):
             link_real_executable(self.bin, name)
         (self.bin / 'python3').symlink_to(sys.executable)
         self.log = self.root / 'commands.jsonl'
+        # A caller's XDG_DATA_HOME would move the toolchain out of this fixture's HOME.
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith(('GIT_', 'PYTHON', 'MISE_', 'npm_', 'NPM_', 'CLAUDE_'))}
-        self.env.update(HOME=str(self.root), PATH=str(self.bin), SETUP_LOG=str(self.log))
+                    if not k.startswith(('GIT_', 'PYTHON', 'MISE_', 'npm_', 'NPM_', 'CLAUDE_', 'XDG_DATA_HOME'))}
+        # Setup's downloads and other temporary files stay inside this fixture's directory.
+        (self.root / 'tmp').mkdir()
+        self.env.update(HOME=str(self.root), PATH=str(self.bin), SETUP_LOG=str(self.log), TMPDIR=str(self.root / 'tmp'))
         for name, value in {'.mise.toml': '[tools]\nnode = "24"\n', '.nvmrc': '24\n',
                             '.npmrc': 'yes=false\n', 'package.json': '{"name":"fixture","version":"1.0.0"}\n',
                             'package-lock.json': '{"lockfileVersion":3}\n'}.items():
@@ -861,7 +886,12 @@ else:
                 start = text.index(key)
                 text = text[:start + len(key)] + digests[tool] + text[text.index('\n', start):]
         lib.write_text(text)
-        # Fake curl logs each URL and copies the served file with its basename to -o.
+        self.serve(served)
+        for tool in ('gitleaks', 'zizmor', 'osv-scanner'):
+            (self.bin / tool).unlink()
+
+    def serve(self, served):
+        """A curl that logs each URL and copies the file in served with its basename to -o."""
         self.write_script(self.bin / 'curl', '''#!/usr/bin/env python3
 import json, os, shutil, sys
 url = next(a for a in sys.argv[1:] if a.startswith('https://'))
@@ -873,8 +903,6 @@ if not os.path.exists(source):
 shutil.copy(source, sys.argv[sys.argv.index('-o') + 1])
 ''')
         self.env['FIXTURE_SERVED'] = str(served)
-        for tool in ('gitleaks', 'zizmor', 'osv-scanner'):
-            (self.bin / tool).unlink()
 
     def test_missing_scanners_come_from_releases_and_hooks_find_them_without_env_file(self):
         self.serve_releases()
@@ -909,6 +937,302 @@ shutil.copy(source, sys.argv[sys.argv.index('-o') + 1])
         self.assert_ready(self.setup())
         self.assertEqual(len([c for c in self.commands() if c[0] == 'curl']), 1)
 
+    NATIVE_PACKAGES = ['libcairo2-dev', 'libpango1.0-dev', 'libjpeg-dev', 'libgif-dev', 'librsvg2-dev',
+                       'libpixman-1-dev', 'build-essential', 'pkg-config', 'python3']
+
+    # The command lines setup runs as root, and asks sudo about first, when the libraries are missing.
+    APT = [['apt-get', 'update', '-qq'], ['apt-get', 'install', '-y', '--no-install-recommends', *NATIVE_PACKAGES]]
+    MISE_ASSET = 'mise-v2026.9.12-linux-x64'
+
+    def run_as(self, uid):
+        self.write_script(self.bin / 'id', f'#!/usr/bin/env bash\n[[ "$*" == -u ]] && echo {uid}\n')
+
+    def log_stand_in(self, name):
+        """A command that logs what it was asked and changes nothing."""
+        self.write_script(self.bin / name, '''#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ['SETUP_LOG'], 'a') as log:
+    log.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')
+''')
+
+    def lack_native_libraries(self, uid):
+        """A Linux host whose pkg-config finds no Cairo/Pango/librsvg/pixman, run by user uid.
+
+        apt-get logs what it was asked and changes nothing, so pkg-config keeps failing after it."""
+        self.write_script(self.bin / 'pkg-config', '#!/usr/bin/env bash\nexit 1\n')
+        self.run_as(uid)
+        self.log_stand_in('apt-get')
+
+    def lack_mise(self):
+        """PATH has no mise, and the user cannot write the directory setup would install it in.
+
+        The copied setup installs mise in local-bin, which does not exist yet, so the write check
+        fails even for a root test runner; local-bin is last on PATH. The fixture's mise moves to
+        a served pinned release, whose digest the copy pins in place of the real one."""
+        served = self.root / 'served'
+        served.mkdir(exist_ok=True)
+        self.served_mise = served / self.MISE_ASSET
+        (self.bin / 'mise').rename(self.served_mise)
+        script = self.root / 'scripts/setup-agent-environment.sh'
+        text = script.read_text()
+        self.mise_destination = self.root / 'local-bin/mise'
+        for pinned, replacement in (("'/usr/local/bin/mise'", f"'{self.mise_destination}'"),
+                                    ('e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a',
+                                     hashlib.sha256(self.served_mise.read_bytes()).hexdigest())):
+            self.assertEqual(text.count(pinned), 1, pinned)
+            text = text.replace(pinned, replacement)
+        script.write_text(text)
+        for name in ('chmod', 'install'):
+            if not (self.bin / name).exists():
+                link_real_executable(self.bin, name)
+        self.serve(served)
+        self.env['PATH'] += ':' + str(self.mise_destination.parent)
+
+    @staticmethod
+    def setup_mise_paths():
+        """The staged file's name and the install destination, read from setup's own assignments."""
+        text = (SOURCE / 'scripts/setup-agent-environment.sh').read_text()
+        staged = re.findall(r'^mise_staged="\$toolchain_dir/([^"/]+)"$', text, re.MULTILINE)
+        destination = re.findall(r"^mise_destination='([^']+)'$", text, re.MULTILINE)
+        assert len(staged) == 1 and len(destination) == 1, (staged, destination)
+        return staged[0], destination[0]
+
+    def mise_install(self):
+        """The command line that installs the verified mise, from its fixed path in the toolchain."""
+        staged = self.root / '.local/share/georoids-toolchain' / self.setup_mise_paths()[0]
+        return ['install', '-m', '0755', str(staged), str(self.mise_destination)]
+
+    def sudo(self, *, allow, failure=None, status=1):
+        """A noninteractive sudo whose sudoers permits this user only the command lines in allow.
+
+        As in sudoers, a rule of one word permits that command with any arguments, and a longer
+        rule permits exactly that command line. sudo -n -l answers from these rules and runs
+        nothing: as sudo's display_cmnd does, it exits 1 without a word for a command line no
+        rule permits, and a user with no rule at all is told they may not run sudo, as sudo's
+        log_denial does when listing needs no password. Under sudoers' default listpw=any, sudo
+        -n instead says a password is required, which failure covers. sudo -n runs a permitted
+        command line and refuses any other with its run-mode message. A command missing from
+        PATH is refused as sudo does. failure, when not None, is what sudo prints before it
+        consults any rule, as when it needs a password or a terminal or its sudoers is broken,
+        and status is the status it then exits with.
+        An allowed install stands in for root's write access by first creating its destination's
+        directory, which the fixture's user cannot write. An allowed command the fixture does not
+        already provide is a logging stand-in, never the host's binary."""
+        for rule in allow:
+            if not (self.bin / rule[0]).exists():
+                self.log_stand_in(rule[0])
+        self.write_script(self.bin / 'sudo', '''#!/usr/bin/env python3
+import json, os, shutil, sys
+RULES, FAILURE, STATUS = %r, %r, %r
+with open(os.environ['SETUP_LOG'], 'a') as log:
+    log.write(json.dumps(['sudo', *sys.argv[1:]]) + '\\n')
+assert sys.argv[1] == '-n', 'sudo would prompt'
+listing = sys.argv[2] == '-l'
+command = sys.argv[3:] if listing else sys.argv[2:]
+if FAILURE is not None:
+    sys.stderr.write(FAILURE and FAILURE + '\\n')
+    sys.exit(STATUS)
+if not RULES:
+    sys.exit('Sorry, user fixture may not run sudo on fixture.')
+path = shutil.which(command[0])
+if path is None:
+    sys.exit(f'sudo: {command[0]}: command not found')
+if not any(rule == command or rule == [command[0]] for rule in RULES):
+    if listing:
+        sys.exit(1)
+    sys.exit(f"Sorry, user fixture is not allowed to execute '{' '.join(command)}' as root on fixture.")
+if listing:
+    print(path, *command[1:])
+    sys.exit(0)
+if command[0] == 'install':
+    os.makedirs(os.path.dirname(command[-1]), exist_ok=True)
+os.execv(path, command)
+''' % ([list(rule) for rule in allow], failure, status))
+
+    # What setup prints under a command line sudo -n -l refused without a word, as sudo does when
+    # this user has rules but none permits that line, and what sudo says to a user with no rule
+    # when listing needs no password.
+    NO_RULE = 'no sudoers rule permits it (sudo exited 1 without a message)'
+    NO_SUDO_RIGHTS = 'Sorry, user fixture may not run sudo on fixture.'
+
+    def listing_refusal(self, allow):
+        """What setup reports under a command line no rule in allow permits."""
+        return self.NO_RULE if allow else self.NO_SUDO_RIGHTS
+
+    def assert_refused_before_any_package_or_tool_step(self, result, *, sudo_probes, apt, mise, reasons=None):
+        """Hooks were registered; nothing after them ran, and one message names all that needs root.
+
+        reasons maps each command line sudo refused, joined by spaces, to the message sudo gave."""
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual([c[:2] for c in self.commands() if c[0] == 'hooks'], [['hooks', 'install']])
+        # sudo -n -l runs nothing, so no command that needs root, and no download or tool, ran.
+        self.assertEqual([c for c in self.commands() if c[0] in ('apt-get', 'install', 'true', 'mise', 'npm', 'curl')], [])
+        self.assertEqual([c for c in self.commands() if c[0] == 'sudo'], sudo_probes)
+        self.assertFalse((self.root / 'node_modules').exists())
+        self.assertFalse(self.env_file().parent.exists())
+        self.assertFalse((self.root / 'local-bin').exists())
+        # Bash's own error for a missing command, as when setup ran sudo where there is none.
+        self.assertNotRegex(result.stderr, r'line \d+: [^:\n]+: command not found')
+        no_sudo = '✗ Setup needs root for each step below, but this user is not root and has no sudo.\n'
+        refused = ('✗ Setup needs root for each step below, but this user is not root, '
+                   'and sudo -n -l does not permit every command line named.\n')
+        header, other = (no_sudo, refused) if sudo_probes == [] else (refused, no_sudo)
+        self.assertIn(header, result.stderr)
+        self.assertNotIn(other, result.stderr)
+        named = [*(self.APT if apt else []), *([self.mise_install()] if mise else [])]
+        reasons = reasons or {}
+        for line in named:
+            joined = ' '.join(line)
+            self.assertIn(f'      {joined}\n', result.stderr)
+            # sudo's own reason goes under the command line it refused, and under no other.
+            if joined in reasons:
+                indented = reasons[joined].replace('\n', '\n          ')
+                self.assertIn(f'      {joined}\n        sudo -n -l refused it: {indented}\n', result.stderr)
+            else:
+                self.assertNotIn(f'      {joined}\n        sudo -n -l refused it:', result.stderr)
+        self.assertLessEqual(set(reasons), {' '.join(line) for line in named})
+        (self.assertIn if apt else self.assertNotIn)('pkg-config finds no Cairo', result.stderr)
+        (self.assertIn if mise else self.assertNotIn)('PATH has no mise', result.stderr)
+        # A sudoers rule is one of the remedies offered, and the rule for installing mise grants root.
+        (self.assertIn if mise else self.assertNotIn)(
+            '        Even the exact rule for this line is as good as root (docs/development.md says why):\n'
+            '        grant it only to a user you would trust with root, or preprovision mise.\n', result.stderr)
+        provide = ' and '.join([*(['those packages'] if apt else []), *(['mise on PATH'] if mise else [])])
+        self.assertIn('no package or tool was downloaded or installed', result.stderr)
+        self.assertIn('rerun this setup as root, give this user sudoers rules for exactly the command lines above,\n'
+                      f"  or preprovision the image or the cloud environment's setup script with {provide};\n"
+                      '  then rerun bash scripts/setup-agent-environment.sh.', result.stderr)
+
+    def test_unprivileged_user_without_usable_sudo_refuses_before_any_package_step(self):
+        self.lack_native_libraries(1000)
+        probes = [['sudo', '-n', '-l', *line] for line in self.APT]
+        # A sudo that runs only true would have passed a sudo -n true probe, then refused apt-get.
+        for allow in (None, (), (('true',),)):
+            if allow is not None:
+                self.sudo(allow=allow)
+            for args in ((), ('--session-hook',)):
+                with self.subTest(sudo=allow, args=args):
+                    self.log.write_text('')
+                    self.assert_refused_before_any_package_or_tool_step(
+                        self.setup(*args), apt=True, mise=False, sudo_probes=[] if allow is None else probes,
+                        reasons=None if allow is None else {' '.join(line): self.listing_refusal(allow) for line in self.APT})
+
+    def test_missing_mise_that_the_user_cannot_install_refuses_before_any_download(self):
+        # The image was preprovisioned with the APT packages, so only mise needs root.
+        self.lack_mise()
+        self.run_as(1000)
+        line = self.mise_install()
+        # Rules for true, for all of apt-get, and for installing mise from another path permit none of it.
+        elsewhere = ('install', '-m', '0755', str(self.root / 'tmp/mise'), str(self.mise_destination))
+        for allow in (None, (), (('true',), ('apt-get',), elsewhere)):
+            if allow is not None:
+                self.sudo(allow=allow)
+            for args in ((), ('--session-hook',)):
+                with self.subTest(sudo=allow, args=args):
+                    self.log.write_text('')
+                    self.assert_refused_before_any_package_or_tool_step(
+                        self.setup(*args), apt=False, mise=True,
+                        sudo_probes=[] if allow is None else [['sudo', '-n', '-l', *line]],
+                        reasons=None if allow is None else {' '.join(line): self.listing_refusal(allow)})
+
+    def test_one_refusal_names_the_native_libraries_and_mise_together(self):
+        self.lack_mise()
+        self.lack_native_libraries(1000)
+        lines = [*self.APT, self.mise_install()]
+        # Every command line is asked about, so the refusal gives sudo's reason for each one it refuses.
+        for allow, refused in ((None, []), ((('apt-get',),), lines[2:]), ((('install',),), lines[:2])):
+            if allow is not None:
+                self.sudo(allow=allow)
+            with self.subTest(sudo=allow):
+                self.log.write_text('')
+                self.assert_refused_before_any_package_or_tool_step(
+                    self.setup(), apt=True, mise=True,
+                    sudo_probes=[] if allow is None else [['sudo', '-n', '-l', *line] for line in lines],
+                    reasons={' '.join(line): self.NO_RULE for line in refused})
+
+    def test_sudoers_rules_for_other_apt_command_lines_are_refused_as_unpermitted(self):
+        self.lack_native_libraries(1000)
+        # Rules for an update without -qq and an install of one package are not the lines setup runs.
+        self.sudo(allow=(('apt-get', 'update'), ('apt-get', 'install', '-y', '--no-install-recommends', 'libcairo2-dev')))
+        self.assert_refused_before_any_package_or_tool_step(
+            self.setup(), apt=True, mise=False, sudo_probes=[['sudo', '-n', '-l', *line] for line in self.APT],
+            reasons={' '.join(line): self.NO_RULE for line in self.APT})
+
+    def test_the_development_guide_names_each_command_line_setup_asks_sudo_about(self):
+        # Its sudoers recipe qualifies only while it names the lines setup runs, which the tests
+        # above pin: APT's two lines, and the install of the staged download to its destination,
+        # both read from setup's own assignments.
+        guide = (SOURCE / 'docs/development.md').read_text().splitlines()
+        for line in self.APT:
+            self.assertIn(' '.join(line), guide)
+        # The fixture's own install line, which the refusal tests check against setup's probe, at
+        # setup's real destination and with the guide's placeholder for the toolchain directory.
+        staged, destination = self.setup_mise_paths()
+        self.mise_destination = Path(destination)
+        line = self.mise_install()
+        self.assertEqual(line[-2], str(self.root / '.local/share/georoids-toolchain' / staged))
+        line[-2] = f'<toolchain directory>/{staged}'
+        self.assertIn(' '.join(line), guide)
+        # The root recipe for preprovisioning installs the same packages.
+        self.assertIn('apt-get update && apt-get install -y --no-install-recommends ' + ' '.join(self.NATIVE_PACKAGES), guide)
+
+    def test_a_failed_sudo_probe_shows_sudos_own_error_under_each_command_line(self):
+        self.lack_native_libraries(1000)
+        probes = [['sudo', '-n', '-l', *line] for line in self.APT]
+        # Even sudoers that permit setup's exact command lines cannot help when sudo fails first.
+        for failure in ('sudo: a password is required', 'sudo: sorry, you must have a tty to run sudo',
+                        'sudo: parse error in /etc/sudoers near line 3\nsudo: no valid sudoers sources found, quitting'):
+            self.sudo(allow=self.APT, failure=failure)
+            with self.subTest(failure=failure):
+                self.log.write_text('')
+                self.assert_refused_before_any_package_or_tool_step(
+                    self.setup(), apt=True, mise=False, sudo_probes=probes,
+                    reasons={' '.join(line): failure for line in self.APT})
+        # A sudo that fails without a word, with a status other than sudo -l's denial, has it named.
+        self.sudo(allow=self.APT, failure='', status=2)
+        self.log.write_text('')
+        self.assert_refused_before_any_package_or_tool_step(
+            self.setup(), apt=True, mise=False, sudo_probes=probes,
+            reasons={' '.join(line): 'sudo exited 2 without a message' for line in self.APT})
+        # With no apt-get on the host, sudo cannot find the command it was asked about.
+        self.sudo(allow=self.APT)
+        (self.bin / 'apt-get').unlink()
+        self.log.write_text('')
+        self.assert_refused_before_any_package_or_tool_step(
+            self.setup(), apt=True, mise=False, sudo_probes=probes,
+            reasons={' '.join(line): 'sudo: apt-get: command not found' for line in self.APT})
+
+    def test_root_or_noninteractive_sudo_installs_the_native_libraries_and_setup_continues(self):
+        self.lack_native_libraries(0)
+        self.assert_ready(self.setup())
+        self.assertEqual([c for c in self.commands() if c[0] == 'apt-get'], self.APT)
+        self.assertIn(['mise', 'exec', '--', 'npm', 'ci'], self.commands())
+        # Sudoers that permit exactly setup's two APT command lines qualify: setup asks sudo about
+        # each without running it, then runs those same lines, and never asks about true.
+        self.sudo(allow=self.APT)
+        self.lack_native_libraries(1000)
+        self.log.write_text('')
+        self.assert_ready(self.setup())
+        self.assertEqual([c for c in self.commands() if c[0] == 'sudo'],
+                         [*(['sudo', '-n', '-l', *line] for line in self.APT), *(['sudo', '-n', *line] for line in self.APT)])
+        self.assertEqual([c for c in self.commands() if c[0] == 'apt-get'], self.APT)
+        self.assertIn(['mise', 'exec', '--', 'npm', 'ci'], self.commands())
+
+    def test_noninteractive_sudo_that_may_run_install_puts_the_verified_mise_on_path(self):
+        self.lack_mise()
+        self.run_as(1000)
+        line = self.mise_install()
+        # A sudoers rule for exactly this command line qualifies, and setup runs that same line.
+        self.sudo(allow=(line,))
+        self.assert_ready(self.setup())
+        self.assertEqual([c for c in self.commands() if c[0] == 'sudo'], [['sudo', '-n', '-l', *line], ['sudo', '-n', *line]])
+        self.assertEqual(self.downloads(), [['curl', f'https://github.com/jdx/mise/releases/download/v2026.9.12/{self.MISE_ASSET}']])
+        self.assertEqual(self.mise_destination.read_bytes(), self.served_mise.read_bytes())
+        self.assertIn(['mise', 'exec', '--', 'npm', 'ci'], self.commands())
+        # The staged download and its scratch directory are gone, and nothing used the fixture's TMPDIR.
+        self.assertEqual(sorted(p.name for p in self.env_file().parent.iterdir()), ['env.sh'])
+        self.assertEqual(list((self.root / 'tmp').iterdir()), [])
+
     def test_session_hook_adds_env_file_to_the_claude_session_once(self):
         link_real_executable(self.bin, 'grep')
         session_env = self.root / 'claude-session-env'
@@ -924,6 +1248,95 @@ shutil.copy(source, sys.argv[sys.argv.index('-o') + 1])
         self.assert_ready(result)
         self.assertIn('verified without reinstalling', result.stdout)
         self.assertEqual(warm_env.read_text(), f'. "{self.env_file()}"\n')
+
+    def test_warm_session_without_its_env_file_fails_instead_of_registering_nothing(self):
+        link_real_executable(self.bin, 'grep')
+        self.assert_ready(self.setup())
+        before = self.tree()
+        session_env = self.root / 'claude-session-env'
+        session_env.write_text('')
+        moved_file = self.root / 'moved-data/georoids-toolchain/env.sh'
+        moved = {'XDG_DATA_HOME': str(self.root / 'moved-data'), 'CLAUDE_ENV_FILE': str(session_env)}
+        # The env file moved with XDG_DATA_HOME, or was deleted where setup wrote it.
+        for name, extra in (('moved', moved), ('deleted', {'CLAUDE_ENV_FILE': str(session_env)})):
+            with self.subTest(env_file=name):
+                if name == 'deleted':
+                    self.env_file().unlink()
+                self.log.write_text('')
+                result = self.setup('--session-hook', extra=extra)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(str(moved_file if name == 'moved' else self.env_file()), result.stderr)
+                self.assertIn('npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly', result.stderr)
+                self.assertNotIn('Repository environment ready', result.stdout)
+                self.assertEqual(session_env.read_text(), '')
+                # The hooks were still verified, and a warm resume still runs no git and installs nothing.
+                self.assertEqual(self.commands()[0][:2], ['hooks', 'verify'])
+                self.assertNotIn('git', [c[0] for c in self.commands()])
+                self.assertNotIn(['npm', 'ci'], self.commands())
+                self.assertEqual(self.tree(), before)
+        # Outside a Claude session there is nothing to register, so the warm hook still passes.
+        self.assert_ready(self.setup('--session-hook', extra={'XDG_DATA_HOME': moved['XDG_DATA_HOME']}))
+        # Explicit setup writes the env file where XDG_DATA_HOME now puts it; the warm hook then adds it.
+        self.assert_ready(self.setup(extra={'XDG_DATA_HOME': moved['XDG_DATA_HOME']}))
+        self.assert_ready(self.setup('--session-hook', extra=moved))
+        self.assertEqual(session_env.read_text(), f'. "{moved_file}"\n')
+
+    def test_xdg_data_home_holds_the_toolchain_env_file_and_session_line_without_touching_home(self):
+        self.serve_releases()
+        for name in ('uv', 'uvx'):
+            (self.bin / name).unlink()
+        toolchain = self.root / 'xdg-data/georoids-toolchain'
+        env_file = toolchain / 'env.sh'
+        xdg = {'XDG_DATA_HOME': str(self.root / 'xdg-data')}
+        session_env = self.root / 'claude-session-env'
+        session_env.write_text('')
+        result = self.setup('--session-hook', extra={**xdg, 'CLAUDE_ENV_FILE': str(session_env)})
+        self.assert_ready(result)
+        # Setup installs every release copy and writes env.sh there, and tells later shells to source it.
+        self.assertEqual(sorted(p.name for p in (toolchain / 'bin').iterdir()), ['gitleaks', 'osv-scanner', 'zizmor'])
+        for name in ('uv', 'uvx'):
+            self.assertEqual((toolchain / 'uv-bin' / name).read_text(), self.served_uv[name])
+        self.assertTrue(env_file.read_text().startswith('export PATH="' + str(self.node / 'bin') + ':' + str(toolchain / 'uv-bin') + ':'))
+        self.assertIn(f'. "{env_file}"', result.stdout)
+        self.assertEqual(session_env.read_text(), f'. "{env_file}"\n')
+        # HOME is neither changed nor written.
+        self.assertFalse((self.root / '.local').exists())
+        # The hooks' lookups, from a shell with the same XDG_DATA_HOME, find those verified copies.
+        lookup = subprocess.run(
+            [str(self.bin / 'bash'), '-c', 'source gate/gate-lib.sh && gate_gitleaks_bin && echo && gate_zizmor_bin && echo && gate_osv_scanner_bin'],
+            cwd=self.root, env={**self.env, **xdg}, text=True, capture_output=True)
+        self.assertEqual(lookup.returncode, 0, lookup.stderr)
+        self.assertEqual(lookup.stdout.split(), [str(toolchain / 'bin' / t) for t in ('gitleaks', 'zizmor', 'osv-scanner')])
+        # A later warm session adds the same env file; a rerun from its PATH downloads nothing.
+        warm_env = self.root / 'claude-warm-session-env'
+        warm_env.write_text('')
+        result = self.setup('--session-hook', extra={**xdg, 'CLAUDE_ENV_FILE': str(warm_env)})
+        self.assert_ready(result)
+        self.assertIn('verified without reinstalling', result.stdout)
+        self.assertEqual(warm_env.read_text(), f'. "{env_file}"\n')
+        written = env_file.read_text()
+        env_path = written.strip()[len('export PATH="'):-len(':$PATH"')] + ':' + self.env['PATH']
+        self.log.write_text('')
+        self.assert_ready(self.setup(extra={**xdg, 'PATH': env_path}))
+        self.assertEqual(self.downloads(), [])
+        self.assertEqual(env_file.read_text(), written)
+        self.assertFalse((self.root / '.local').exists())
+
+    def test_unset_empty_or_relative_xdg_data_home_keeps_the_toolchain_under_home(self):
+        home_toolchain = self.root / '.local/share/georoids-toolchain'
+        for value in (None, '', 'relative-data'):
+            with self.subTest(xdg_data_home=value):
+                shutil.rmtree(self.root / '.local', ignore_errors=True)
+                extra = {} if value is None else {'XDG_DATA_HOME': value}
+                result = self.setup(extra=extra)
+                self.assert_ready(result)
+                self.assertTrue(self.env_file().is_file())
+                self.assertIn(f'. "{self.env_file()}"', result.stdout)
+                self.assertFalse((self.root / 'relative-data').exists())
+                lookup = subprocess.run([str(self.bin / 'bash'), '-c', 'source gate/gate-lib.sh && echo "$GATE_TOOLCHAIN_BIN $GATE_UV_BIN_DIR"'],
+                                        cwd=self.root, env={**self.env, **extra}, text=True, capture_output=True)
+                self.assertEqual(lookup.returncode, 0, lookup.stderr)
+                self.assertEqual(lookup.stdout.split(), [str(home_toolchain / 'bin'), str(home_toolchain / 'uv-bin')])
 
     def test_changed_inputs_refuse_then_explicit_setup_repairs(self):
         self.assert_ready(self.setup('--session-hook'))
@@ -1311,7 +1724,7 @@ class PinnedReleaseInstall(unittest.TestCase):
         # Fake curl logs each request, then copies $SERVE to -o, or fails like curl --fail when unset.
         write_executable(self.bin / 'curl', '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$DOWNLOADS"\n'
                          '[[ -n "${SERVE:-}" ]] || exit 22\nwhile [[ "$1" != -o ]]; do shift; done\ncp "$SERVE" "$2"\n')
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(('GIT_', 'PYTHON', 'MISE_'))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(('GIT_', 'PYTHON', 'MISE_', 'XDG_DATA_HOME'))}
         self.env.update(HOME=str(self.home), PATH=str(self.bin) + ':/usr/bin:/bin', DOWNLOADS=str(self.downloads))
 
     def release(self, name, member, text, others=None):

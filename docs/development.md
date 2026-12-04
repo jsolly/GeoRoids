@@ -14,28 +14,81 @@ bash scripts/setup-agent-environment.sh
 ```
 
 On Linux, setup also provisions the public native canvas build libraries with
-APT and noninteractive sudo when needed. Existing `.env` settings are preserved;
-a missing file is created empty for the local server.
+APT when `pkg-config` cannot find Cairo, Pango, librsvg and pixman. Existing `.env`
+settings are preserved; a missing file is created empty for the local server.
+
+APT, and installing mise when PATH has none and `/usr/local/bin` is not writable,
+need root. Setup decides once, before any package, download or tool step, how to run
+them: directly as root, otherwise through noninteractive sudo. Without running
+anything, it asks sudo's policy with `sudo -n -l` about each exact command line it
+would run as root:
+
+```text
+apt-get update -qq
+apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3
+install -m 0755 <toolchain directory>/verified-mise /usr/local/bin/mise
+```
+
+The toolchain directory is the one described below. Setup moves its verified mise
+download to that fixed path, so the last line is the same on every run. Sudoers
+rules limited to exactly these command lines qualify. A command-wide grant for
+`apt-get` or `install` passes too, but it is equivalent to root:
+`apt-get -o APT::Update::Pre-Invoke::=<command>` runs any command as root, and
+`install` can write any file as root. No rule for the last line is narrow: even
+the exact one lets this user choose what root installs as `/usr/local/bin/mise`,
+because the staged file is theirs, and, since `install` follows a symlinked source,
+makes root copy any file it can read to that world-readable path. Grant it only to
+a user you would trust with root; otherwise preprovision mise. `sudo -l` checks
+the policy, not each rule's password setting: under sudoers' default `listpw`, a
+command line permitted only with a password still passes when another of the
+user's rules is `NOPASSWD`, and setup then stops at that step with sudo's error.
+
+A non-root user without that sudo (none installed, a `sudo -n -l` that needs a
+password or a terminal or meets a broken sudoers file or a missing command, or a
+policy that does not permit every command line), as in a managed Codex cloud image,
+cannot run them. Setup then registers the hooks and stops with one error before any
+APT, download, tool or dependency step. It names the missing packages and mise,
+each command line, and, under each line sudo refused, sudo's own message, or, when
+`sudo -n -l` refuses a user who has other rules without one, that no sudoers rule
+permits it. Install the packages as root:
+
+```bash
+apt-get update && apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3
+```
+
+Supported paths: run setup as root, give this user sudoers rules for exactly the
+command lines above, or preprovision the image or the cloud environment's setup
+script with those packages and with mise on PATH; then rerun setup. Hooks stay
+registered, so a commit from a checkout whose setup stopped still runs the gate and
+fails closed.
 
 Setup installs repo-owned hooks outside the working tree, provisions the pinned
 tools and lockfile dependencies, and leaves browser binaries to explicitly requested manual tools.
+Its verified toolchain lives in `$XDG_DATA_HOME/georoids-toolchain` when `XDG_DATA_HOME`
+is an absolute path, and otherwise (unset, empty or relative) in
+`~/.local/share/georoids-toolchain`, the XDG default; setup never changes `HOME`.
+Setup, `env.sh` and the hooks' scanner lookups all resolve that one directory, so keep
+`XDG_DATA_HOME` the same for setup and later shells.
 Node comes from mise. uv is mise's when mise has it, else the host's when PATH has both uv
 and uvx. Otherwise, and when PATH's uv is setup's own release copy, setup uses the gate's
 pinned uv (the `.mise.toml` release), installing it from its GitHub release archive, never
 through `mise install uv`, unless a verified copy is already there. Semgrep comes from
 PyPI through mise. gitleaks, zizmor and osv-scanner are reused when a pinned copy is
 already on PATH or in mise; otherwise setup downloads each from its pinned GitHub release
-URL into `~/.local/share/georoids-toolchain/bin` and installs it only after the gate's
+URL into the toolchain's `bin` and installs it only after the gate's
 checksum matches. The gate's lookups check that directory's hashes too, so hooks find those
 scanners from any shell, and it is never put on PATH. uv and uvx are installed the same way,
-after both binaries match, into `~/.local/share/georoids-toolchain/uv-bin`. A copy there
+after both binaries match, into its `uv-bin`. A copy there
 that fails the check is deleted before the download, so a failed reinstall leaves no
 unverified uv on an earlier env.sh's PATH. None of these
 needs the GitHub API, which Claude Code cloud sessions cannot reach. Setup writes
-`~/.local/share/georoids-toolchain/env.sh`, which puts mise's Node, and the uv it chose
+the toolchain's `env.sh` and prints its path. It puts mise's Node, and the uv setup chose
 unless that is the host's, first on PATH, so a rerun from a shell that sourced it downloads
 and installs no tool. In a cloud session the setup hook adds that file
 to `CLAUDE_ENV_FILE`, so every later command of the session runs on the pinned Node.
+When that file is missing, as after a changed `XDG_DATA_HOME` moved the toolchain, a
+warm hook fails and asks for explicit setup instead of reporting a ready session that
+runs on another Node.
 Claude Code's `startup|resume` hook passes `--session-hook`. A fresh checkout
 without `node_modules` runs setup; an existing tree is checked without installing
 tools or dependencies. Setup records the manifest, lockfile, repository tool and
@@ -61,10 +114,11 @@ mise exec -- npm run gate
 
 Where setup downloaded release archives, as in a Claude Code cloud session, `mise exec`
 would try to install the missing `.mise.toml` tools through the GitHub API. Run the gate
-from the env file instead:
+from the env file instead, the path setup prints on its last line:
 
 ```bash
-. ~/.local/share/georoids-toolchain/env.sh && npm run gate
+case "${XDG_DATA_HOME:-}" in /*) d=$XDG_DATA_HOME ;; *) d=$HOME/.local/share ;; esac
+. "$d/georoids-toolchain/env.sh" && npm run gate
 ```
 
 Use the repository's README and AGENTS.md for its build, test and deployment

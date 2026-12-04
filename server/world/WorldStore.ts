@@ -1,13 +1,14 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
-import { validExploration } from '../../shared/exploration';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
 import { isShipKitId } from '../../shared/shipKits';
 import { parseSectorId } from '../../shared/world';
 import type {
   AsteroidData,
+  CivicModule,
   EquipmentId,
   ExplorationTile,
   Position,
@@ -17,8 +18,12 @@ import type {
   Velocity,
 } from '../../shared-types';
 import { readCooperativeWorld } from './cooperativeSchema';
-import { readSavedWorld, type SavedWorld as SavedWorldMetadata } from './savedWorld';
-import { readSavedEconomy, readSavedPilot, readSavedSector } from './worldDataValidation';
+import {
+  readSavedEconomy,
+  readSavedPilot,
+  readSavedSector,
+  readSavedWorld,
+} from './worldDataValidation';
 import type { LoadedWorld, WorldCheckpoint } from './worldPersistence';
 
 /** Browser credential plus the saved score and optional recent flight. */
@@ -75,8 +80,15 @@ export interface SavedEconomy {
   pointLoot: SavedPointLoot[];
 }
 
-/** World metadata plus the shared exploration atlas, which the world row stores and requires. */
-export interface SavedWorld extends SavedWorldMetadata {
+/** The world row: its metadata plus the shared exploration atlas, which every row requires. */
+export interface SavedWorld {
+  asteroidBelt?: BeltSlotState[];
+  /** Furnaces a Scout paid for. Absent on older rows. */
+  civicModules?: CivicModule[];
+  seed: number;
+  startedAt: number;
+  generation: number;
+  writtenReleaseId?: string;
   exploration: ExplorationTile[];
 }
 
@@ -227,17 +239,7 @@ export class WorldStore {
       return undefined;
     }
     this.worldJson = String(row['json']);
-    const value: unknown = JSON.parse(this.worldJson);
-    const metadata = readSavedWorld(value);
-    if (
-      value === null ||
-      typeof value !== 'object' ||
-      !('exploration' in value) ||
-      !validExploration(value.exploration)
-    ) {
-      throw new Error('Saved world is invalid; refusing to replace player progress');
-    }
-    return { ...metadata, exploration: value.exploration };
+    return readSavedWorld(JSON.parse(this.worldJson));
   }
 
   loadPilots(): PersistentPilot[] {

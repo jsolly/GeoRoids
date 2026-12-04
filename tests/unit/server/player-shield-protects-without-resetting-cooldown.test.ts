@@ -35,10 +35,10 @@ test('a shield command raises protection only for a live pilot who is flying fre
     const actor = world.entity(pilot);
     const raise = () => world.send(pilot, { type: 'activateShield', id: pilot.id, data: {} });
 
-    world.engine.setOverlayHold(pilot.id, true);
+    world.engine.pilotSessions.setOverlayHold(pilot.id, true);
     raise();
     expect(actor.shieldFrames ?? 0).toBe(0);
-    world.engine.setOverlayHold(pilot.id, false);
+    world.engine.pilotSessions.setOverlayHold(pilot.id, false);
 
     actor.downedUntil = world.engine.getServerTime() + 10_000;
     raise();

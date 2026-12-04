@@ -394,7 +394,7 @@ test('a dropped human transport stops both bots during reconnect grace and recov
   const pending = engine.addPlayer('pending', 'Pending', new RecordingSocket());
   expect(pending.playerMotion).toBeUndefined();
   bot('worker').cargo = 25;
-  expect(engine.transportClosed(socket)).toBe(true);
+  expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
   frame();
   expect(engine.getSnapshotState().entities.filter((entry) => entry.botRole)).toEqual([]);
   expect(engine.getLoot().some((drop) => drop.points === 25)).toBe(true);

@@ -19,6 +19,7 @@ import type { CooperativeSupplyRestoration } from './CooperativeSupplyRestoratio
 import type { CrewRescueManager } from './CrewRescueManager';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { FurnaceDeliveryManager } from './FurnaceDeliveryManager';
+import type { FurnaceTravelManager } from './FurnaceTravelManager';
 import type { GlowtoyManager } from './GlowtoyManager';
 import type { HiveEncounters } from './HiveEncounters';
 import type { ServerLaser } from './LaserCombat';
@@ -114,13 +115,22 @@ export type PilotSessionInputs = {
     EntityManager,
     'getEntity' | 'getEntityBySocket' | 'getAllEntities' | 'scheduleShipRespawn'
   >;
-  readonly motion: Pick<PlayerMotionService, 'register' | 'resume' | 'invalidateLife'>;
+  readonly motion: Pick<
+    PlayerMotionService,
+    'register' | 'resume' | 'invalidateLife' | 'transportClosed'
+  >;
   readonly ledger: Pick<
     PilotLedger,
     'findByTokenHash' | 'saved' | 'rememberClientRelease' | 'recordRegistration' | 'capture'
   >;
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
-  readonly rescue: Pick<CrewRescueManager, 'finishIfExpired' | 'restoreDowned'>;
+  readonly rescue: Pick<
+    CrewRescueManager,
+    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'
+  >;
+  readonly travel: Pick<FurnaceTravelManager, 'finish'>;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
   readonly addActor: (input: {
@@ -132,7 +142,6 @@ export type PilotSessionInputs = {
   }) => ReturnType<EntityManager['addPlayer']>;
   readonly removeActor: EntityManager['removeEntity'];
   readonly seedInteractions: () => void;
-  readonly cancelCharge: (actor: GameEntity) => void;
 };
 
 export type PilotSessionRegistration = {

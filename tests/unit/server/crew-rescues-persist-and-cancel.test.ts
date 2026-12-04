@@ -100,6 +100,24 @@ test('a different live pilot revives at 100 units after three seconds to 35% hul
   expect(rescuer.rescue).toBeNull();
 });
 
+test('a downed pilot who opens and closes the map stays a wreck without a respawn blink', () => {
+  const { engine, downed, rescuer, socket, tick } = scenario();
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const blink = () =>
+    engine.getSnapshotState().entities.find((row) => row.id === downed.id)?.spawnProtectionTimer ??
+    0;
+  expect(blink()).toBe(0);
+  for (const overlayHold of [true, false]) {
+    handler.handleMessage({ type: 'update', id: downed.id, data: { overlayHold } }, socket);
+  }
+  expect(downed.overlayHold).toBe(false);
+  expect(blink()).toBe(0);
+  expect(downed.health).toBe(0);
+  expect(engine.crewRescue.act(rescuer.id, { kind: 'revive', targetId: downed.id })).toBe(true);
+  tick(3000);
+  expect(downed.health).toBe(downed.maxHealth * 0.35);
+});
+
 test.each(['release', 'movement', 'overlay', 'damage', 'disconnect'] as const)(
   '%s cancels an active rescue',
   (cause) => {
@@ -113,13 +131,13 @@ test.each(['release', 'movement', 'overlay', 'damage', 'disconnect'] as const)(
         engine.crewRescue.cancelOnMovement(rescuer.id, { x: 2301, y: 2200 });
         break;
       case 'overlay':
-        engine.setOverlayHold(rescuer.id, true);
+        engine.pilotSessions.setOverlayHold(rescuer.id, true);
         break;
       case 'damage':
         engine.shipDamage.apply(rescuer.id, 'asteroid', 1);
         break;
       case 'disconnect':
-        engine.transportClosed(rescuerSocket);
+        engine.pilotSessions.transportClosed(rescuerSocket);
         break;
       default: {
         const unhandled: never = cause;
@@ -203,7 +221,7 @@ test('owned crew commands reject an impostor and rescue disconnects at either en
   expect(rescuer.rescue).toBeUndefined();
   handler.handleMessage(message, rescuerSocket);
   expect(rescuer.rescue?.targetId).toBe(downed.id);
-  engine.transportClosed(socket);
+  engine.pilotSessions.transportClosed(socket);
   tick(3000);
   expect(rescuer.rescue).toBeNull();
   expect(downed.health).toBe(0);

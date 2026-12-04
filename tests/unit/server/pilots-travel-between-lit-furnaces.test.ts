@@ -78,7 +78,7 @@ test('travelling releases an armed coupling and disconnecting completes the ride
   expect(actor.harpoonTargetId).toBeNull();
   expect(actor.harpoonLatchPos).toBeUndefined();
   expect(cargo.boost).toBeNull();
-  expect(world.engine.transportClosed(pilot.socket)).toBe(true);
+  expect(world.engine.pilotSessions.transportClosed(pilot.socket)).toBe(true);
   expect(actor.furnaceTransit).toBeNull();
   expect(actor.position).toEqual(street.position);
   expect(actor.overlayHold).toBe(false);

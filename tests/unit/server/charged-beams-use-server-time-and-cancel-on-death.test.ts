@@ -124,7 +124,7 @@ test('a charge abandoned during transport loss cannot block the resumed pilot fr
   }
   engine.chargedWeapons.request(pilot.id, 'start');
   advance(60);
-  expect(engine.transportClosed(socket)).toBe(true);
+  expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
   expect(
     engine.pilotSessions.resume({ token: registration.resumeToken, socket: new RecordingSocket() })
       .ok
@@ -158,7 +158,7 @@ test('a replacement socket cancels abandoned charge while repeated joins on the 
     socket: replacement,
   });
   expect(resumed.ok).toBe(true);
-  expect(engine.transportClosed(socket)).toBe(false);
+  expect(engine.pilotSessions.transportClosed(socket)).toBe(false);
   expect(
     engine.getSnapshotState().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
   ).toBe(0);

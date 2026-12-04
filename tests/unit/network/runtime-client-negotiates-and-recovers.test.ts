@@ -2374,7 +2374,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         const prior = original.resumeToken;
         expect(readStoredResumeToken() === prior).toBe(true);
         manager.disconnect();
-        engine.transportClosed(serverSocket);
+        engine.pilotSessions.transportClosed(serverSocket);
         monotonic = 3000;
         engine.advanceOneFrame();
         ws = await connect();

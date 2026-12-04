@@ -381,7 +381,7 @@ describe('Satellite pickups', () => {
     moveNearPickup(owner.id, pickup.id);
     gameEngine.satelliteField.advance();
     // Equip is chosen in Inventory, and opening Inventory holds the hull.
-    gameEngine.setOverlayHold(owner.id, true);
+    gameEngine.pilotSessions.setOverlayHold(owner.id, true);
     const equip = { type: 'equipSatellite', id: owner.id, data: { pickupId: pickup.id } };
 
     core.handleClientMessage(equip, otherSocket);

@@ -38,7 +38,7 @@ describe('server motion clock', () => {
     expect(registered.ok).toBe(true);
 
     engine.advanceOneFrame();
-    expect(engine.transportClosed(socket)).toBe(true);
+    expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
 
     const beforeElapsed = engine.getServerTime();
     advanceElapsed(PLAYER_MOTION.reconnectGraceMs + 20);

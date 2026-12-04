@@ -11,6 +11,8 @@ related:
 media:
   - heading: Reflection and charge
     demo: reflection
+  - heading: Surge rocks
+    demo: surge
 ---
 
 ## Field and materials
@@ -32,6 +34,10 @@ These rare, stationary landmarks resist rams and need many laser hits to fragmen
 ## Reflection and charge
 
 Reflective metal faces bounce lasers and increase their energy until a charge or bounce limit stops the chain. Charged rocks can break and release ordinary salvage. A bounced shot can hurt any pilot, including its shooter.
+
+## Surge rocks
+
+A rare rock wrapped in tight blue contour rings is a surge rock; gather your crew around it and break it. It releases one expanding ring of dense contours that shoves every pilot it passes outward once, a free burst of speed for the whole group. The push never damages hulls, stays below a speed cap, and skips pilots near the world edge.
 
 ## Powered rocks
 

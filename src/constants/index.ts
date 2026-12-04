@@ -40,6 +40,8 @@ export const PALETTE = {
   HEALTH: '#4ADE80',
   /** Locked cream — shard pickups. Same hex as Hauler tether. */
   LOOT: '#E8D5A3',
+  /** Surge rock halo and its released contour ring. */
+  SURGE: '#7DD3FC',
 } as const;
 
 export const TITLE = {

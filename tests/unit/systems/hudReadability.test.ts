@@ -416,6 +416,58 @@ describe('painted HUD composition', () => {
     ).toBe(false);
   });
 
+  test('the radar rings a surge rock in surge blue, not the ordinary rock beside it, until a snapshot clears the marker', async () => {
+    const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
+    const { Roid } = await import('../../../src/entities/roid/Roid');
+    const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
+    const { drawMiniMap } = await import('../../../src/rendering/hud/minimap');
+    const { ExplorationMap } = await import('../../../shared/exploration');
+    const { setWorldExploration } = await import('../../../src/network/worldExploration');
+    const player = PlayerManager.getInstance().createLocalPlayer('scout');
+    player.ship.position = { x: 0, y: 0 };
+    const surge = new Roid({ ...asteroidRow({ x: 600, y: 0 }, 20, 'radar-surge'), surge: true });
+    const ordinary = new Roid(asteroidRow({ x: -600, y: 0 }, 20, 'radar-ordinary'));
+    const exploration = new ExplorationMap();
+    exploration.reveal(surge.position, 100);
+    exploration.reveal(ordinary.position, 100);
+    setWorldExploration(exploration.snapshot());
+    const ctx = canvasContext();
+    const { strokes } = recordCanvas(ctx);
+    const circles: Array<{ x: number; y: number; radius: number; style: typeof ctx.strokeStyle }> =
+      [];
+    const arc = ctx.arc.bind(ctx);
+    vi.spyOn(ctx, 'arc').mockImplementation((x, y, radius, start, end) => {
+      circles.push({ x, y, radius, style: ctx.strokeStyle });
+      arc(x, y, radius, start, end);
+    });
+    const layout = computeHudLayout(ctx.canvas, { touchControls: false });
+    const half = layout.miniMap.size / 2;
+    const surgeInk = normalizedCanvasColor(ctx, PALETTE.SURGE);
+    const surgeCircles = () => circles.filter(({ style }) => style === surgeInk);
+
+    drawMiniMap(ctx, layout, player.ship, [surge, ordinary], [], [], []);
+    // One ring, radius 5, centred on the surge rock's 2.5-unit radar mark.
+    expect(surgeCircles()).toEqual([
+      {
+        x: expect.closeTo(layout.miniMap.x + half + (600 / WORLD.minimapRadius) * half, 6),
+        y: expect.closeTo(layout.miniMap.y + half, 6),
+        radius: 5,
+        style: surgeInk,
+      },
+    ]);
+    // The Ricochet Court's open corner shares this ink as a polyline; the ring is a bare arc path.
+    const ringStrokes = () =>
+      strokes.filter(({ style, points }) => style === surgeInk && points.length === 0);
+    expect(ringStrokes()).toHaveLength(1);
+
+    circles.length = 0;
+    strokes.length = 0;
+    surge.applySnapshotMetadata(asteroidRow({ x: 600, y: 0 }, 20, 'radar-surge'));
+    drawMiniMap(ctx, layout, player.ship, [surge, ordinary], [], [], []);
+    expect(surgeCircles()).toEqual([]);
+    expect(ringStrokes()).toEqual([]);
+  });
+
   test('radar paints moving world marks and keeps pilots above live objects', async () => {
     expect(VISUAL.MINIMAP_SIZE).toBe(96);
     expect(VISUAL.MINIMAP_VOID_ALPHA).toBeLessThanOrEqual(0.5);
@@ -773,6 +825,7 @@ test('locked palette hexes stay the playfield swatch', () => {
     CLEARED_NEST: '#444444',
     HEALTH: '#4ADE80',
     LOOT: '#E8D5A3',
+    SURGE: '#7DD3FC',
   });
   expect(WIRE_PALETTE).toEqual({ REMOTE: '#7DD3FC', SATELLITE: '#C4B5FD' });
   expect(TITLE.ACCENT).toBe('#A78BFA');

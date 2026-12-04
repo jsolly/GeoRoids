@@ -46,7 +46,12 @@ import {
   MINIMAP_FURNACE_MARK_SIZE,
 } from './furnaceMapMark';
 import type { HudLayout } from './hudLayout';
-import { addResourceMapPath, asteroidMapInk, drawResourceMapMark } from './resourceMapMark';
+import {
+  addResourceMapPath,
+  asteroidMapInk,
+  drawResourceMapMark,
+  drawSurgeMapRing,
+} from './resourceMapMark';
 
 const LOOT_MARK_KINDS = [
   'shard',
@@ -269,6 +274,7 @@ function drawAsteroidMarks(
     }
   }
   ctx.stroke();
+  drawSurgeMarks(ctx, roids, geometry);
   const hasSurveyedDeposits = roids.some(
     (roid) => (Array.isArray(roid.surveyedBy) && roid.surveyedBy.length > 0) || Boolean(roid.probe)
   );
@@ -300,6 +306,26 @@ function drawAsteroidMarks(
     }
   }
   ctx.restore();
+}
+
+/** A surge rock wears a contour ring on the radar so a crew can gather around it. */
+function drawSurgeMarks(
+  ctx: CanvasRenderingContext2D,
+  roids: readonly Roid[],
+  geometry: MiniMapGeometry
+): void {
+  const { projection } = geometry;
+  for (const roid of roids) {
+    if (
+      roid.surge !== true ||
+      !canDrawAsteroidOnMiniMap(roid) ||
+      !isExploredPosition(geometry, roid.position) ||
+      !projectPosition(geometry, roid.position)
+    ) {
+      continue;
+    }
+    drawSurgeMapRing(ctx, projection.x, projection.y, MINIMAP_ROID_SIZE);
+  }
 }
 
 function drawProbePulse(

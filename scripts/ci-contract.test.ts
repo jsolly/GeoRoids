@@ -1141,10 +1141,16 @@ test('required PR CI rejects every unsuccessful security result without caching 
 
 test('no workflow reaches a production Railway credential', () => {
   const workflows = new URL('../.github/workflows/', import.meta.url);
-  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/u.test(name));
+  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
   for (const name of names) {
     const source = readFileSync(new URL(name, workflows), 'utf8');
+    // An index or a whole-context dump reaches any secret without naming it.
+    assert.doesNotMatch(
+      source,
+      /secrets\s*\[|toJSON\(\s*secrets\s*\)/iu,
+      `${name} must name each secret it uses`
+    );
     // Secret and variable names are case-insensitive in GitHub expressions.
     assert.doesNotMatch(
       source,

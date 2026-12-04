@@ -37,7 +37,11 @@ import {
   universeMapFurnaceMarkAppearance,
   universeMapMarkScreenSize,
 } from '../rendering/hud/furnaceMapMark';
-import { asteroidMapInk, drawResourceMapMark } from '../rendering/hud/resourceMapMark';
+import {
+  asteroidMapInk,
+  drawResourceMapMark,
+  drawSurgeMapRing,
+} from '../rendering/hud/resourceMapMark';
 import { drawRemainsMark } from '../rendering/remainsRenderer';
 import { resolveGlow } from '../rendering/renderQuality';
 import { drawCourtMapMark } from '../rendering/ricochetCourtRenderer';
@@ -465,15 +469,13 @@ function drawNearbyResources(
         : scanners
             .map((scanner) => scannedMaterial(scanner, roid))
             .find((value) => value !== undefined);
-    drawResourceMapMark(
-      context,
-      'asteroid',
-      roid.position.x * frame.scale,
-      roid.position.y * frame.scale,
-      universeMapMarkScreenSize(material ? 5 : 3, frame.zoom),
-      asteroidMapInk(material),
-      material
-    );
+    const x = roid.position.x * frame.scale;
+    const y = roid.position.y * frame.scale;
+    const size = universeMapMarkScreenSize(material ? 5 : 3, frame.zoom);
+    drawResourceMapMark(context, 'asteroid', x, y, size, asteroidMapInk(material), material);
+    if (roid.surge === true) {
+      drawSurgeMapRing(context, x, y, size);
+    }
   }
   for (const drop of LootField.getInstance().getAll()) {
     // Mined cargo already has persistent landmark entries.

@@ -124,6 +124,20 @@ export const media: Record<string, WikiMediaEntry> = {
       'src/entities/roid/materialArt.ts',
     ],
   },
+  surge: {
+    title: 'Surge rock ring',
+    alt: 'A Scout shoots a rock wrapped in blue contour rings. It breaks into an expanding band of dense blue contours that pushes three nearby ships outward, while a fourth ship beyond the ring stays still.',
+    caption:
+      'Controlled demonstration: one laser hit breaks a surge rock. Its ring pushes each crew ship it crosses outward once, below the speed cap, and the push fades back to cruise.',
+    sources: [
+      'shared/surgeRock.ts',
+      'server/core/SurgeRings.ts',
+      'server/core/AsteroidManager.ts',
+      'src/rendering/surgeRingRenderer.ts',
+      'src/entities/roid/roidRenderer.ts',
+      'src/entities/ship/Ship.ts',
+    ],
+  },
   satellites: {
     title: 'EO satellite pickups',
     alt: 'Six separate satellite views show the Earth-observation hulls glowing as stationary collectible pickups.',

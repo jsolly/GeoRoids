@@ -661,12 +661,20 @@ export class PlayerMotionService {
     return { ok: true, blockedMs };
   }
 
-  /** Publish a server impulse as a new epoch so in-flight client poses cannot erase it. */
-  public applyExternalImpulse(actorId: string, now: number): void {
+  /**
+   * Publish a server impulse as a new epoch so in-flight client poses cannot erase it.
+   * `velocity`, when given, becomes the actor's velocity only if this service
+   * accepts the impulse: a dead, exploding or respawning ship, or an actor with
+   * no pilot session, keeps its own.
+   */
+  public applyExternalImpulse(actorId: string, now: number, velocity?: Position): void {
     this.assertTime(now);
     const session = this.sessions.get(actorId);
     if (!session || !this.alive(session.actor)) {
       return;
+    }
+    if (velocity) {
+      session.actor.velocity = { x: velocity.x, y: velocity.y };
     }
     delete session.actor.contourTransit;
     session.actor.contourLock = null;

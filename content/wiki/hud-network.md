@@ -32,6 +32,10 @@ Red nest marks identify discovered guarded resources, even while their guards sl
 
 The cyan open-corner marker northeast of Town Square is always visible on both maps. See [bank-shot duels](/wiki/#combat-survival) before entering.
 
+## Surge rock marks
+
+A blue ring around a rock on the radar or the full map marks a [surge rock](/wiki/#asteroids), and the simplified Mineral Scan view on lighter devices rings it twice. Like other rock marks, it appears only for rocks near your ship.
+
 ## Probe beacons
 
 A pulsing cyan radar marker identifies a live Survey Probe. Follow its moving host to find scanned minerals; a low battery makes the beacon itself flicker pale yellow in the world while the radar marker stays steady.

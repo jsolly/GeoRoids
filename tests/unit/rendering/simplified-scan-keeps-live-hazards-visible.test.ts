@@ -9,6 +9,7 @@ import type {
   LootKind,
   TerrainSpider,
 } from '../../../shared-types';
+import { PALETTE } from '../../../src/constants';
 import { Laser } from '../../../src/entities/laser/Laser';
 import { createPlayer } from '../../../src/entities/player/createPlayer';
 import { Roid } from '../../../src/entities/roid/Roid';
@@ -318,6 +319,33 @@ test('all resource kinds remain distinct, hidden glow rocks stay hidden, and sto
   for (const label of ['TAP', 'RESOURCE TAP', 'BOOST COUPLING', 'SURVEY PROBE']) {
     expect(labels.mock.calls.some(([text]) => text === label)).toBe(true);
   }
+});
+
+test('a surge rock wears a double surge-blue ring on the simplified Scan and the ordinary rock beside it wears none', () => {
+  const renderer = new SimpleScanRenderer(),
+    ctx = canvas(),
+    state = scene();
+  const surgeRock = rock('surge', 500, -500);
+  surgeRock.surge = true;
+  state.roids = [surgeRock, rock('ordinary', -500, 500)];
+  ctx.save();
+  ctx.strokeStyle = PALETTE.SURGE;
+  const surgeInk = ctx.strokeStyle;
+  ctx.restore();
+  const rings: { x: number; y: number; radius: number }[] = [];
+  const originalArc = ctx.arc.bind(ctx);
+  vi.spyOn(ctx, 'arc').mockImplementation((x, y, radius, start, end, counterclockwise) => {
+    if (ctx.strokeStyle === surgeInk) {
+      rings.push({ x, y, radius });
+    }
+    originalArc(x, y, radius, start, end, counterclockwise);
+  });
+  expect(renderer.draw(ctx, view, state).visibleAsteroids).toBe(2);
+  // A 30-unit rock at 0.2 scale is a 6 px mark at (500, 200); its rings sit 3 and 6 px outside it.
+  expect(rings).toEqual([
+    { x: 500, y: 200, radius: 9 },
+    { x: 500, y: 200, radius: 12 },
+  ]);
 });
 
 test('a single bounded terrain patch survives zoom and live changes, then replaces on field, movement, and reset', () => {

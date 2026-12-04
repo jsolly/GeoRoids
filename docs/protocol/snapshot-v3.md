@@ -112,6 +112,19 @@ This grants no gameplay readiness, applies no world state and sends no applied
 ACK. An unsupported response cannot establish a previously unknown resume-owner
 identity. Refreshing a client does not authorize a different server identity.
 
+Surge rocks need no coordinated release, capability or snapshot version. The
+asteroid row carries an additive `surge: true` key, validated as exactly `true`;
+row and saved-sector validators check only the keys they list, so a reader that
+predates it ignores the key, and either deploy order is safe. An old client draws
+the rock as an ordinary one. An old server loading a newer save keeps the key
+but releases no ring when the rock breaks. Nearby pilots on a new server also
+receive a `surgeRing` event; an old client's envelope check accepts it and its
+message switch logs and drops the unknown type, so that pilot sees no ring but
+still takes the push through the motion epoch, like a ram knockback. A new
+client on an old server never receives the marker or the event. Keep the marker
+out of `phenomenon`: that validator rejects an unknown `kind`, so an old reader
+would refuse the whole frame and the saved sector.
+
 Every complete world includes finite `serverTime`, `civicModules`, `spiderField`,
 and `beltRecovery`. Empty collections are explicit; deleting one of these fields
 with a delta `clear` rejects that frame and requests a complete keyframe. Current

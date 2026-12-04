@@ -9,8 +9,8 @@
 #
 # RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts, and
 # START_COMMAND its deploy.startCommand; scripts/railpack-build.test.ts fails
-# otherwise. Railway builds with that pin only once the reviewed
-# `railway config apply` has applied it (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
+# otherwise. Railway builds with that pin only once it is set by hand in the
+# service's Build settings (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
 # frontend and BuildKit images are pinned by digest. Railpack's plan names its own
 # builder and runtime images by tag, exactly as on Railway. Not reproduced:
 # Railway's BuildKit daemon, its service variables and build secrets. No Railway

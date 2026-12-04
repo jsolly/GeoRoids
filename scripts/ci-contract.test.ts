@@ -1139,15 +1139,35 @@ test('required PR CI rejects every unsuccessful security result without caching 
   }
 });
 
-test('no workflow reuses the retired production Railway configuration token', () => {
+test('no workflow reaches a production Railway credential', () => {
   const workflows = new URL('../.github/workflows/', import.meta.url);
   const names = readdirSync(workflows).filter((name) => /\.ya?ml$/u.test(name));
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
   for (const name of names) {
+    const source = readFileSync(new URL(name, workflows), 'utf8');
+    // Secret and variable names are case-insensitive in GitHub expressions.
     assert.doesNotMatch(
-      readFileSync(new URL(name, workflows), 'utf8'),
-      /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/u,
+      source,
+      /railway-production-config|RAILWAY_CONFIG_(?:TOKEN|APPLY_ENABLED)/iu,
       `${name} must not use the retired production Railway token; revoke it instead`
     );
+    // A name check misses an Environment chosen by expression or a job handed to
+    // another repository's workflow, so every job must name a literal Environment
+    // from this list and may only call this repository's own reusable workflows.
+    for (const [job, entry] of Object.entries(record(record(parse(source))['jobs']))) {
+      const fields = record(entry);
+      const environment = fields['environment'];
+      const environmentName = isRecord(environment) ? environment['name'] : environment;
+      assert.ok(
+        environmentName === undefined || environmentName === 'railway-preview',
+        `${name} job ${job} may only use the railway-preview Environment`
+      );
+      const reusable = fields['uses'];
+      assert.ok(
+        reusable === undefined ||
+          (typeof reusable === 'string' && reusable.startsWith('./.github/workflows/')),
+        `${name} job ${job} may only call a reusable workflow from this repository`
+      );
+    }
   }
 });

@@ -33,8 +33,10 @@ All production configuration is human-owned and changed by hand in the
 Railway dashboard. Do not run `railway config apply` against production. A
 first apply records `*` ownership of the declared `Georoids` service and
 `world-data` volume even when it changes no setting. Reverting the source does
-not release that ownership, and later whole-project plans can propose deleting
-resources the definition omits. Applying the definition is a separate decision
+not release that ownership, and no Railway CLI command does either: CLI
+5.74.0's `config partials release` and `transfer` reject `*`. Later
+whole-project plans can propose deleting resources the definition omits, so
+decide the owner model and prove a release procedure before any apply. Applying the definition is a separate decision
 for John, made only after reviewing an ownership-only plan and the complete
 live graph, and preserving unrelated staged work. The definition preserves the intentionally configured `TODOIST_API_TOKEN` without
 copying its value; Railway's planner treats an omitted service variable as a

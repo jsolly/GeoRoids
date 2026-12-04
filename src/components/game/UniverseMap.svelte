@@ -168,7 +168,8 @@
           id={UNIVERSE_MAP_IDS.close}
           bind:ref={closeButton}
           aria-keyshortcuts={touch ? undefined : 'Escape'}
-          onclick={onclose}>Close</Button
+          onclick={onclose}
+          >Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}</Button
         >
       </div>
     </header>

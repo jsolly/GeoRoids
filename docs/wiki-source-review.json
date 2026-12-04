@@ -256,7 +256,7 @@
     "src/components/game/ShipPicker.svelte": "sha256:29c2db62ea90f64c5dfd97ab45ce6992570973d4c4b2c2b17800cfbd4165199a",
     "src/components/game/StartScreen.svelte": "sha256:ef9db1046a05c73c544c681ebf663e5c3742dce971718f13d7a15a3e4d35854c",
     "src/components/game/TownPanel.svelte": "sha256:533b3410a4a81a0260d41d36095a30d5106118abe9a30fe6b91b60566513b258",
-    "src/components/game/UniverseMap.svelte": "sha256:5863adaaaccee9a6bef182682350cca372c95b374a8f46feee7e983445d7c6f6",
+    "src/components/game/UniverseMap.svelte": "sha256:2d2a68d98b43af0da044ee20132dc2e5852405a7fa5dcef4152160bb99f80c0d",
     "src/components/ui/button/button.svelte": "sha256:9225943b80347ddad9a06c5b00138d271294f5dac05e5d2f01ed436474d63f28",
     "src/components/ui/checkbox/checkbox.svelte": "sha256:9848aacf63ece5f501165a3906b1ca33c4fe29283d242d14bebd060d2a52cc99",
     "src/components/ui/dialog/dialog-close.svelte": "sha256:872e8c20bb05f41e85c0eebe43dad63637cc35d46a629f3a66210de0972a2c26",
@@ -474,7 +474,7 @@
     "tests/unit/audio/title-and-play-loop-music-beds.test.ts": "sha256:5b117d30340357b3d24641a8690be93e5b79b6875dd04d4f965301a3098e6e6d",
     "tests/unit/audio/travel-route-music-requires-moving-through-a-real-passage.test.ts": "sha256:ad5c0bc7221f2ea0d0b8ea5443c15a96bed0b910360e6e28d02d4f8085385c4a",
     "tests/unit/components/debug-controls.test.ts": "sha256:5124d9e02fc9d6a4a1da5da2dfe2a9c259e0c43b872fe2cd514fc854c5446465",
-    "tests/unit/components/universe-map-controls.test.ts": "sha256:ca8295f97d4249bd03be8a0ed4a63f883912f1f3b705c69ebeb533d5e4c720c6",
+    "tests/unit/components/universe-map-controls.test.ts": "sha256:542d885e28324bad9d6c5d156c7bbee8e7e0fdfda2b59c2ba16233b23053bf27",
     "tests/unit/diagnostics/debugHudMetrics.test.ts": "sha256:932a9430957b8d172cb80179e347912fbc7fb9078576825005c9b98574d40760",
     "tests/unit/entities/asteroids.test.ts": "sha256:4fd8d10f2e83cc2dcd0036c9dbd9834afbede779defb1b82fb21f62c5a65b79c",
     "tests/unit/entities/combatDamage.test.ts": "sha256:3810aabbbb13fd544e155170f8bd52602029c3d08b8731b62974fa4194a531ad",
@@ -10532,6 +10532,16 @@
       "owners": {
         "src/components/game/ActionControls.svelte": "controls"
       }
+    },
+    {
+      "note": "Restored the desktop Esc badge on the universe map Close button, hidden from its accessible name so Close is still named exactly Close; the Escape shortcut and the description's Esc sentence stay desktop-only. The map tests now pin the Close name, shortcut, badge and description on desktop and their absence on touch. The HUD and controls articles still say M, Escape, or Close returns to flight.",
+      "sources": [
+        "src/components/game/UniverseMap.svelte",
+        "tests/unit/components/universe-map-controls.test.ts"
+      ],
+      "topics": ["controls", "hud-network"],
+      "media": [],
+      "owners": {}
     }
   ]
 }

@@ -7,6 +7,7 @@ import { GameStateManager } from '../../../src/core/services/GameStateManager';
 import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
+import { beginNavigation } from '../../../src/entities/ship/navigation';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
 
 import {
@@ -171,7 +172,12 @@ test.each([true, false])(
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
     expect(ability().textContent).toContain('SCAN');
-    expect(ability().getAttribute('aria-label')).toBeNull();
+    axe.setup(target);
+    try {
+      expect(axe.commons.text.accessibleText(ability())).toMatch(/^SCAN/u);
+    } finally {
+      axe.teardown();
+    }
     expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
@@ -190,6 +196,25 @@ test.each([true, false])(
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(true);
   }
 );
+
+test('a travelling, shielded desktop pilot finds each dock control named by its visible label', async () => {
+  const { player, refresh } = start(false);
+  player.ship.equipment = ['survey_probe'];
+  vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
+  beginNavigation(player.ship, { x: 2_500, y: 0 });
+  expect(player.ship.activateShield()).toBe(true);
+  refresh();
+  expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
+  expect(target.querySelector<HTMLButtonElement>('.touch-stop')?.hidden).toBe(false);
+  expect(target.querySelector('.touch-shield')?.textContent).toContain('SHIELDED');
+  expect(contour().disabled).toBe(true);
+  const { violations, incomplete } = await axe.run(target, {
+    runOnly: { type: 'rule', values: ['label-content-name-mismatch'] },
+  });
+  expect(
+    [...violations, ...incomplete].flatMap((result) => result.nodes.map((node) => node.html))
+  ).toEqual([]);
+});
 
 test('Contour Lock explains unavailable, ready and releasable states through the mounted Button', () => {
   const { player, refresh } = start();
@@ -284,7 +309,7 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, and desktop help dismissal persists', () => {
+test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, an activated shield names its countdown, and desktop help dismissal persists', () => {
   const onselecttool = vi.fn();
   localStorage.removeItem('desktopFlightHelpDismissed');
   const { player, refresh } = start(false, onselecttool);

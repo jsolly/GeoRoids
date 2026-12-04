@@ -53,3 +53,45 @@ test('a cyclic or endlessly nested error still produces a bounded diagnostic', (
   }
   expect(nested).toBeLessThanOrEqual(4);
 });
+
+test('unreadable or empty error objects produce a safe bounded fallback without throwing', () => {
+  const unreadable = new Error('never read');
+  for (const key of ['message', 'name', 'stack', 'cause', 'code']) {
+    Object.defineProperty(unreadable, key, {
+      get() {
+        throw new Error(`blocked ${key}`);
+      },
+    });
+  }
+  const hostileProxy = new Proxy(
+    {},
+    {
+      getPrototypeOf() {
+        throw new Error('blocked prototype');
+      },
+    }
+  );
+
+  const hostileAggregate = new AggregateError([new Error('readable member')], 'Hostile aggregate');
+  Object.defineProperty(hostileAggregate.errors, '1', {
+    enumerable: true,
+    get() {
+      throw new Error('blocked aggregate element');
+    },
+  });
+
+  expect(boundedDiagnosticError(unreadable, 'Safe fallback').message).toBe('Safe fallback');
+  expect(boundedDiagnosticError(hostileProxy, 'Safe fallback').message).toBe('Safe fallback');
+  expect(boundedDiagnosticError(new Error('   '), 'Safe fallback').message).toBe('Safe fallback');
+  expect(boundedDiagnosticError('   ', 'Safe fallback').message).toBe('Safe fallback');
+  const boundedAggregate = boundedDiagnosticError(
+    hostileAggregate,
+    'Safe fallback'
+  ) as AggregateError;
+  expect(boundedAggregate).toBeInstanceOf(AggregateError);
+  expect(boundedAggregate.message).toBe('Hostile aggregate');
+  expect(boundedAggregate.errors.map((member: Error) => member.message)).toEqual([
+    'readable member',
+    'Unknown error',
+  ]);
+});

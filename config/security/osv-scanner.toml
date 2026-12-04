@@ -3,16 +3,8 @@
 # would require a dependency upgrade this change does not take.
 
 [[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-reason = "deepmerge 4.3.1 is a direct dependency and the advisory has no fixed release."
-
-[[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
 reason = "katex 0.16.47 is dev-only; the fixed release is 0.18.2."
-
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-reason = "minimatch 10.2.5 is dev-only; the fixed release is major 11."
 
 [[IgnoredVulns]]
 id = "GHSA-9wv6-86v2-598j"

@@ -6,7 +6,12 @@ import { PlayerManager } from '../entities/player/PlayerManager';
 import { beginNavigation, stopNavigation } from '../entities/ship/navigation';
 import { playLocalHaptic } from '../fx/haptics';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
-import { controlSources, resetControlSources } from './controlSources';
+import {
+  controlSources,
+  notifyActionState,
+  resetControlSources,
+  setActionStateListener,
+} from './controlSources';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import {
   actionsForTarget,
@@ -19,6 +24,7 @@ import {
   worldPoint,
 } from './objectActions';
 import { steeringTurn } from './pointerSteering';
+import { type OwnedToolSlot, readOwnedToolSlots } from './toolSwitching';
 import { readAbilityChrome } from './touchAbility';
 
 export type TouchInputHost = {
@@ -38,6 +44,7 @@ export type ActionControlsView = {
   inPlay: boolean;
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
+  tools?: readonly OwnedToolSlot[];
   contourLock: {
     label: string;
     name: string;
@@ -83,16 +90,18 @@ let firing: {
   dragging: boolean;
 } | null = null;
 let menu: ObjectMenu | null = null;
-let status = '';
 let rotationHeading: number | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
 let contourPressed = false;
 const live = new Set<number>();
-const notify = () => host?.onActionState();
+const notify = () => notifyActionState();
 const player = () => PlayerManager.getInstance().getLocalPlayer();
+function flightActionActive(): boolean {
+  return Boolean(host?.readInPlay() && getOpenGameOverlay() === null);
+}
 function touchInputActive(): boolean {
-  return Boolean(host?.readInPlay() && host.readTouchMode() && getOpenGameOverlay() === null);
+  return Boolean(flightActionActive() && host?.readTouchMode());
 }
 function clearHold(): void {
   if (holdTimer !== null) {
@@ -168,8 +177,10 @@ export function tickTouchControls(p: Player): void {
     reset();
     return;
   }
-  if (host && (!host.readInPlay() || (!host.readTouchMode() && (gesture || firing)))) {
+  if (host && !host.readInPlay()) {
     reset();
+  } else if (host && !host.readTouchMode() && (gesture || firing)) {
+    reset(true);
   }
   reconcilePlayerInput(p);
   if (rotationHeading !== null) {
@@ -207,14 +218,16 @@ export function readActionControls(p: Player | null): ActionControlsView {
         cooldownRatio: 0,
       };
   const locked = Boolean(p?.ship.contourLocked);
+  const actionsLive = flightActionActive();
   return {
     inPlay: host?.readInPlay() ?? false,
     touchMode: host?.readTouchMode() ?? false,
     ability: {
       ...ability,
       pressed: abilityPressed,
-      disabled: !touchInputActive() || !ability.ready,
+      disabled: !actionsLive || !ability.ready,
     },
+    tools: readOwnedToolSlots(p?.ship),
     contourLock: {
       label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
       name: locked
@@ -233,7 +246,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       status:
         p?.ship.navigationStatus !== undefined && p.ship.navigationStatus.length > 0
           ? p.ship.navigationStatus
-          : status,
+          : controlSources.actionStatus,
       travelling: Boolean(p?.ship.navigation),
     },
     shield: {
@@ -244,7 +257,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
           : (p?.ship.shieldCooldownFrames ?? 0)) / GAME.FPS
       ),
       ratio: (p?.ship.shieldCooldownFrames ?? 0) / PLAYER_SHIELD.cooldownFrames,
-      disabled: !touchInputActive() || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
+      disabled: !actionsLive || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
     },
     menu,
     holding: gesture?.kind === 'pending',
@@ -258,19 +271,34 @@ export function activateObjectMenuAction(action: ObjectAction): void {
   }
   const message = chooseObjectAction(p, selected.target, action);
   if (action === 'inspect' || action === 'signal') {
-    status = message;
+    controlSources.actionStatus = message;
   } else {
-    status = '';
+    controlSources.actionStatus = '';
     p.ship.navigationStatus = message;
   }
   menu = null;
   notify();
 }
+export function openObjectMenuAt(p: Player, clientX: number, clientY: number): boolean {
+  if (getOpenGameOverlay() !== null || p.ship.health <= 0 || p.ship.exploding) {
+    return false;
+  }
+  controlSources.actionStatus = '';
+  menu = objectMenuAt(p, clientX, clientY);
+  notify();
+  return true;
+}
+export function hasOpenObjectMenu(): boolean {
+  return menu !== null;
+}
 export function dismissObjectMenu(): void {
+  if (menu === null) {
+    return;
+  }
   menu = null;
   notify();
 }
-/** Keyboard pilots can inspect and cycle the same visible targets as a long press. */
+/** Keyboard pilots can inspect and cycle the same visible targets as a long press or right-click. */
 export function cycleObjectMenuTarget(): void {
   const p = player();
   if (
@@ -286,7 +314,7 @@ export function cycleObjectMenuTarget(): void {
   const index = targets.findIndex((candidate) => candidate.id === menu?.target.id);
   const target = targets[index + 1] ?? targets[0];
   if (!target) {
-    status = 'No visible objects';
+    controlSources.actionStatus = 'No visible objects';
     menu = null;
   } else {
     const rect = host.canvas.getBoundingClientRect();
@@ -324,7 +352,7 @@ function down(ev: PointerEvent): void {
     return;
   }
   menu = null;
-  status = '';
+  controlSources.actionStatus = '';
   const pos = worldPoint(p, ev.clientX, ev.clientY);
   gesture = {
     kind: 'pending',
@@ -474,6 +502,7 @@ function up(ev: PointerEvent): void {
 export function initializeTouchControls(input: TouchInputHost): void {
   disposeTouchControls();
   host = input;
+  setActionStateListener(input.onActionState);
   scope = new AbortController();
   const signal = scope.signal;
   document.addEventListener(
@@ -563,6 +592,7 @@ export function disposeTouchControls(): void {
   if (host) {
     reset();
   }
+  setActionStateListener(null);
   host = null;
   scope = null;
   actionsScope = null;
@@ -581,7 +611,10 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
     element?.addEventListener(
       'pointerdown',
       (ev) => {
-        if (!touchInputActive() && element !== elements.contourLock) {
+        if (ev.pointerType !== 'touch' && ev.button !== 0) {
+          return;
+        }
+        if (!flightActionActive() && element !== elements.contourLock) {
           return;
         }
         if (element.disabled || element.getAttribute('aria-disabled') === 'true') {
@@ -613,7 +646,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       'click',
       (ev) => {
         ev.stopPropagation();
-        if (ev.detail === 0 && (touchInputActive() || element === elements.contourLock)) {
+        if (ev.detail === 0 && (flightActionActive() || element === elements.contourLock)) {
           run();
           notify();
         }
@@ -652,7 +685,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       if (p) {
         stopNavigation(p.ship);
         p.ship.navigationStatus = '';
-        status = '';
+        controlSources.actionStatus = '';
       }
     },
     () => {}

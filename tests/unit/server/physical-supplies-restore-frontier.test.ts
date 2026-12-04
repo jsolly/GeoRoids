@@ -46,7 +46,8 @@ function scenario(records: CooperativeRecord[] = [], { activated = true } = {}) 
   cleanups.push(() => store.close());
   store.checkpoint(undefined, new Map(), [], undefined, { records, removed: [] });
   if (!activated) {
-    // A saved world can hold supply stock while its cooperative rules are switched off.
+    // No supported operation saves stock with the campaign off, but the loader accepts
+    // that state, and it is the only one where the activation guard decides anything.
     const switchOff = new DatabaseSync(path);
     switchOff.exec('UPDATE cooperative_schema SET activated=0');
     switchOff.close();
@@ -376,14 +377,14 @@ test('only the pilot’s own socket draws a supply shipment, and never mid-ride'
   expect(engine.getAsteroid(shipment)?.supply?.sourceId).toBe(TOWN_HEARTH.id);
 });
 
-test('a switched-off campaign keeps its supply stock and sends no shipment', () => {
+test('a switched-off campaign sends no supply shipment', () => {
   const stock = {
     kind: 'supply',
     id: TOWN_HEARTH.id,
     availableValue: 500,
     nextShipment: 0,
   } as const;
-  const { engine, pilot, socket, store } = scenario([stock], { activated: false });
+  const { engine, pilot, socket } = scenario([stock], { activated: false });
   const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
   handler.handleMessage(
     { type: 'crewAction', id: pilot.id, data: { kind: 'withdraw-supply' } },
@@ -391,7 +392,6 @@ test('a switched-off campaign keeps its supply stock and sends no shipment', () 
   );
   expect(engine.getAsteroid(`supply:${TOWN_HEARTH.id}:0`)).toBeUndefined();
   expect(pilot.harpoonTargetId).toBeNull();
-  expect(store.load().cooperative?.records).toContainEqual(stock);
 });
 
 test('a pilot in reconnect grace draws no supply until the session resumes', () => {

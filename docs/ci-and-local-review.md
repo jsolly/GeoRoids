@@ -4,6 +4,7 @@ The automated validation battery uses code tests. Browser test suites, native
 browser comparison assertions and automatic frame-work/constrained-client gates
 are removed. Unit tests and complete server integration run locally before
 publication; PR CI independently validates the integration inventory.
+Dependabot cannot run the local gate, so its PRs also run the unit suite in CI.
 
 ## Required PR checks
 
@@ -34,15 +35,22 @@ registry failure there is handled by re-running the failed jobs. A failure cause
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
 an owner decision rather than a re-run. The other lanes run on arm64.
 
+`unit-tests` starts beside them only on Dependabot PRs, the ones whose author is
+`dependabot[bot]`. It runs `npm run test`, the gate's complete unit and
+component suite, on arm64. Every other run skips it.
+
 The required `ci` aggregate succeeds only when all six lanes succeed and, on
-pull requests, the security aggregate succeeds too. Failed, cancelled, skipped
-or absent required evidence cannot pass. Each validation lane performs
+pull requests, the security aggregate succeeds too. On a Dependabot PR it also
+needs `unit-tests` to succeed; on every other run it needs that lane skipped.
+Failed, cancelled, skipped or absent required evidence cannot pass. Each validation lane performs
 the range secrets scan before considering reusable exact-tree proof. The lanes'
 copy selects the pinned gitleaks archive for its runner architecture, because the
 media and Railpack lanes run on x64; the `ci` job keeps the canonical arm64 step.
 Post-merge CI reuses successful PR evidence only for the identical Git tree and
 matching lane. Missing proof reruns that lane; manual dispatch validates normally.
-Dependabot PRs run the same lanes and `ci`; labels start no runs.
+`unit-tests` skips both: the other lanes and `ci` scan the same range, and a
+push, the only run that reuses proof, never starts it.
+Dependabot PRs run the same lanes and `ci`, plus `unit-tests`; labels start no runs.
 
 The PR security jobs live in `.github/workflows/ci.yml` alongside the six
 validation lanes. The security group scans full history with the same pinned gitleaks

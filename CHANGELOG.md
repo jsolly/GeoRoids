@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04
+
+- Added a `unit-tests` CI lane that runs only on Dependabot pull requests, which cannot run the local gate. Required `ci` needs it to succeed there and to be skipped on every other run, so a dependency bump that breaks unit tests can no longer show green `ci`.
+
 ## 2026-11-30
 
 - Added [changing gameplay](docs/gameplay-changes.md), the repository-owned guide for gameplay, controls, multiplayer, saved-world and performance changes. It replaces the personal `game-engine` skill, which dotagents retires; stale parts (browser test lanes, `MockPlayerInput`) were dropped and rules other docs already own are linked rather than copied.

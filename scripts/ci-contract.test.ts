@@ -200,6 +200,13 @@ const validationLanes = [
   'wiki-media',
   'railpack-build',
 ] as const;
+// ci.yml pins the checkout and artifact actions every lane shares to full commits, each with its
+// release as a comment, so no lane runs a tag that can be moved under it.
+const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
+const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
+// The one condition that selects the unit lane and that the ci aggregate repeats.
+const dependabotPullRequest =
+  "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
 
 test('CI preserves six mandatory validation lanes and failure propagation', () => {
   const root = new URL('../', import.meta.url);
@@ -208,10 +215,6 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   const coverage = workflow(parse(read('.github/workflows/coverage.yml')));
   const required = requiredJob(ci, 'ci');
   assert.ok(Array.isArray(required.needs));
-  // ci.yml pins the checkout and artifact actions every lane shares to full commits, each with its
-  // release as a comment, so no lane runs a tag that can be moved under it.
-  const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-  const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
   const usesLines = read('.github/workflows/ci.yml')
     .split('\n')
     .map((line) => line.trim())
@@ -225,7 +228,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       `ci.yml must use the pinned checkout or upload-artifact commit: ${line}`
     );
   }
-  assert.deepEqual(required.needs, [...validationLanes, 'security']);
+  assert.deepEqual(required.needs, [...validationLanes, 'unit-tests', 'security']);
   // The required check runs whenever its lanes run, Dependabot PRs included, and fails when any
   // of its steps fails. Labels start no runs.
   assert.equal(ci.on['pull_request']?.types.includes('labeled'), false);
@@ -384,6 +387,12 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       );
     }
   }
+  // The Dependabot unit lane's one command is no other lane's either.
+  commands.push(
+    ...requiredJob(ci, 'unit-tests')
+      .steps.map((step) => step.run ?? '')
+      .filter((run) => /^npm run /u.test(run))
+  );
   assert.equal(new Set(commands).size, commands.length, 'No command may run in two lanes');
 
   // The replacement lane executes the complete default code inventory and binds
@@ -1031,6 +1040,76 @@ printf 'E\\t${index}\\t%s\\n' "$task_ci_aggregate_status" >&3
   process.stdout.write(
     'CI contracts passed: six parallel lanes, exact command coverage, fail-closed aggregation, mandatory local tests, and failure propagation.\n'
   );
+});
+
+test('Dependabot pull requests run the complete unit suite, and ci requires it only there', () => {
+  const root = new URL('../', import.meta.url);
+  const ci = workflow(parse(readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8')));
+  // People and agents run the unit suite in the local gate; Dependabot cannot, so only its pull
+  // requests start this lane. It starts beside the others and fails when its suite fails.
+  const unit = requiredJob(ci, 'unit-tests');
+  assert.equal(unit.name, 'unit-tests');
+  assert.equal(unit.if, dependabotPullRequest);
+  assert.equal(unit.needs, undefined);
+  assert.equal(unit['continue-on-error'], undefined);
+  assert.deepEqual(unit.permissions, { contents: 'read' });
+  assert.equal(unit['runs-on'], 'ubuntu-24.04-arm');
+  assert.equal(unit['timeout-minutes'], 15);
+  // It runs the gate's own unit stage, `npm run test`, with its validation admission. It keeps no
+  // exact-tree proof: only a push reuses one, and a push never runs this lane.
+  assert.deepEqual(
+    unit.steps.map((step) => step.run ?? step.uses),
+    [checkoutAction, 'actions/setup-node@v6', 'npm ci', 'npm run test']
+  );
+  assert.deepEqual(requiredStep(unit.steps, 0).with, { 'persist-credentials': false });
+  assert.deepEqual(requiredStep(unit.steps, 1).with, {
+    'node-version-file': '.nvmrc',
+    cache: 'npm',
+  });
+  for (const step of unit.steps) {
+    assert.equal(step.if, undefined, 'every unit lane step must run');
+    assert.equal(step['continue-on-error'], undefined, 'unit lane failures must propagate');
+  }
+  // The gate's unit stage runs this same script: the unit and component projects, admitted.
+  assert.equal(
+    manifestValue(readFileSync(new URL('package.json', root), 'utf8')).scripts['test'],
+    'node scripts/validation-admission.mjs unit -- vitest run --config config/testing/vitest.ts --project unit --project components'
+  );
+
+  // The aggregate repeats the lane's condition: a Dependabot PR needs success, and every other
+  // run needs the skip that condition produces. Execute the actual step for every outcome.
+  const required = requiredJob(ci, 'ci');
+  assert.ok(required.needs?.includes('unit-tests'));
+  const guard = required.steps.find(
+    (step) => step.name === 'Require the unit lane on Dependabot pull requests'
+  );
+  assert.ok(guard);
+  assert.equal(guard.if, undefined);
+  assert.equal(guard['continue-on-error'], undefined);
+  assert.deepEqual(guard.env, {
+    DEPENDABOT_PR: `\${{ ${dependabotPullRequest} }}`,
+    UNIT_RESULT: `\${{ needs.unit-tests.result }}`,
+  });
+  for (const dependabotPr of ['true', 'false', '', 'True', '1']) {
+    for (const outcome of ['success', 'failure', 'cancelled', 'skipped', '', 'unknown']) {
+      const result: SpawnSyncReturns<string> = spawnSync(
+        'bash',
+        ['-c', requiredString(guard.run)],
+        {
+          env: { ...process.env, DEPENDABOT_PR: dependabotPr, UNIT_RESULT: outcome },
+          encoding: 'utf8',
+        }
+      );
+      assert.equal(result.error, undefined);
+      const accepted =
+        (dependabotPr === 'true' && outcome === 'success') ||
+        (dependabotPr === 'false' && outcome === 'skipped');
+      assert.equal(result.status, accepted ? 0 : 1, `${dependabotPr}:${outcome}`);
+      if (!accepted) {
+        assert.match(result.stderr, /^Unit lane failed: dependabot-pr=/mu);
+      }
+    }
+  }
 });
 
 test('the preview poll clock delegates every sleep, advances only ten-second polls and preserves failures', () => {

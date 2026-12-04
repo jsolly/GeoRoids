@@ -2,23 +2,14 @@ import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { GAME, ROID, SHIP } from '../../shared/constants/gameplay';
-import { cargoCapacity } from '../../shared/economy';
-import { EQUIPMENT_IDS, isEquipmentId } from '../../shared/equipment';
+import { EQUIPMENT_IDS } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
 import { FurnaceField } from '../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
-import {
-  blastPush,
-  inBlastRadius,
-  inLootArmRange,
-  isSmallRoid,
-  LOOT_BLAST,
-} from '../../shared/lootBlast';
 import { chooseCrewSpawn } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { GROWTH } from '../../shared/shipGrowth';
-import { hullRadiusForKit } from '../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import { boundedDiagnosticError, captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
@@ -28,7 +19,6 @@ import { hazardPhase } from '../../shared/worldHazards';
 import type {
   AsteroidData,
   CivicModule,
-  CrewAction,
   ExplorationTile,
   LootData,
   Position,
@@ -44,7 +34,6 @@ import type { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import { CooperativeCampaign } from '../world/CooperativeCampaign';
 import { MapAssets } from '../world/MapAssets';
 import { RegionalAsteroidField } from '../world/RegionalAsteroidField';
-import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import { WorldRemains } from '../world/WorldRemains';
 import type { SavedWorld } from '../world/WorldStore';
 import type { WorldPersistence, WorldPersistenceDiagnostics } from '../world/worldPersistence';
@@ -170,7 +159,7 @@ export class GameEngine {
   private readonly cooperative: CooperativeCampaign;
   private readonly hives: HiveEncounters;
   private readonly hazards: WorldHazards;
-  private readonly supplyRestoration: CooperativeSupplyRestoration;
+  public readonly supplyRestoration: CooperativeSupplyRestoration;
   public readonly crewRescue: CrewRescueManager;
   public readonly shipDamage: ShipDamage;
   private clockPrimed: boolean = false;
@@ -226,12 +215,15 @@ export class GameEngine {
       getAllPickups: () => this.satellitePickupManager.getAllPickups(),
       damage: (id, damage) => this.satellitePickupManager.damage(id, damage),
     },
-    loot: { queryCircle: (position, radius) => this.lootManager.queryCircle(position, radius) },
+    loot: {
+      queryCircle: (position, radius) => this.lootManager.queryCircle(position, radius),
+      get: (id) => this.lootManager.get(id),
+      remove: (id) => this.lootManager.remove(id),
+    },
     combat: {
       directedHit: (id, cause, damage) => this.contactCombat.directedHit(id, cause, damage),
       emit: (result) => this.contactCombat.emit(result),
     },
-    explodeLoot: (owner, id) => this.handleLootExplode(owner, id),
     now: () => this.getServerTime(),
     frame: () => this.gameTime,
   });
@@ -376,7 +368,8 @@ export class GameEngine {
     this.satelliteField = new SatellitePickupField({
       actors: this.entityManager,
       pickups: this.satellitePickupManager,
-      addCargo: (actor, points) => this.addCargo(actor, points),
+      loot: this.lootManager,
+      ledger: this.pilotLedger,
       paused: () => this.isPaused,
       now: () => this.getServerTime(),
     });
@@ -461,6 +454,7 @@ export class GameEngine {
       now: () => this.getServerTime(),
     });
     this.supplyRestoration = new CooperativeSupplyRestoration({
+      actors: this.entityManager,
       campaign: this.cooperative,
       furnaces: this.furnaces,
       clock: this.serverClock,
@@ -1346,22 +1340,6 @@ export class GameEngine {
     return this.satellitePickupManager.createPickups();
   }
 
-  public equipSatellite(entityId: string, pickupId: string): boolean {
-    const owner = this.entityManager.getEntity(entityId);
-    if (!owner || owner.furnaceTransit || owner.respawnTimer !== undefined || this.isPaused) {
-      return false;
-    }
-    return (
-      this.satellitePickupManager.equip(pickupId, {
-        id: owner.id,
-        position: owner.position,
-        radius: hullRadiusForKit(owner.kitId),
-        health: owner.health,
-        exploding: owner.exploding,
-      }) !== null
-    );
-  }
-
   private logRespawns(ids: readonly string[]): void {
     for (const playerId of ids) {
       const entity = this.entityManager.getEntity(playerId);
@@ -1380,18 +1358,6 @@ export class GameEngine {
 
   public cooperativeEnabled(): boolean {
     return this.cooperative.activated;
-  }
-
-  public crewAction(id: string, action: CrewAction): boolean {
-    if (action.kind !== 'withdraw-supply') {
-      return this.crewRescue.act(id, action);
-    }
-    const actor = this.getPlayer(id);
-    if (!this.cooperative.activated || !actor?.ws || actor.furnaceTransit) {
-      return false;
-    }
-    this.getServerTime();
-    return this.supplyRestoration.withdraw(actor);
   }
 
   /** One death path: discard carried points and respawn; banked points survive. */
@@ -1562,71 +1528,6 @@ export class GameEngine {
 
   public getLoot(): LootData[] {
     return this.lootManager.getAll();
-  }
-
-  /**
-   * Shooting a drop consumes it and pushes nearby small asteroids. Crew hulls are safe.
-   */
-  public handleLootExplode(
-    playerId: string,
-    lootId: string
-  ): {
-    success: boolean;
-    loot?: LootData;
-    origin?: Position;
-    pushedAsteroidIds: string[];
-  } {
-    const empty = { success: false, pushedAsteroidIds: [] as string[] };
-    const shooter = this.entityManager.getEntity(playerId);
-    if (
-      !shooter ||
-      shooter.exploding ||
-      shooter.health <= 0 ||
-      shooter.respawnTimer !== undefined
-    ) {
-      return empty;
-    }
-
-    const loot = this.lootManager.get(lootId);
-    if (
-      !loot ||
-      loot.kind === 'points' ||
-      isEquipmentId(loot.kind) ||
-      !inLootArmRange(shooter.position, loot.position)
-    ) {
-      return empty;
-    }
-
-    this.lootManager.remove(lootId);
-    const origin = loot.position;
-    const pushedAsteroidIds: string[] = [];
-
-    // Blast reach is bounded: a rock qualifies only when `size <= SMALL_ROID_MAX`
-    // and within `RADIUS + size`, so nothing beyond their sum can be pushed.
-    for (const asteroid of this.asteroidManager
-      .spatialIndex()
-      .query(spatialQueryBounds(origin, LOOT_BLAST.RADIUS + LOOT_BLAST.SMALL_ROID_MAX))) {
-      if (
-        asteroid.boost?.phase === 'burning' ||
-        !isSmallRoid(asteroid.size) ||
-        !inBlastRadius(origin, asteroid.position, asteroid.size)
-      ) {
-        continue;
-      }
-      const impulse = blastPush(origin, asteroid.position);
-      asteroid.velocity.x += impulse.x;
-      asteroid.velocity.y += impulse.y;
-      pushedAsteroidIds.push(asteroid.id);
-    }
-
-    return { success: true, loot, origin, pushedAsteroidIds };
-  }
-
-  private addCargo(entity: GameEntity, points: number): void {
-    const accepted = Math.min(points, Math.max(0, cargoCapacity(entity.kitId) - entity.cargo));
-    entity.cargo += accepted;
-    this.lootManager.spawnPoints(entity.position, points - accepted);
-    this.pilotLedger.capture(entity.id);
   }
 
   public getTerrainSeed(): number {

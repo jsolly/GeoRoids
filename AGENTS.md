@@ -10,14 +10,7 @@ Local gate: `npm run gate`; static checks, hook trust/bootstrap fixtures, runner
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production smoke on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical smoke receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production smoke uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing smoke is unverified.
 
-Before deployment operations, read [agent operations](docs/agent-operations.md). Never apply unrelated staged Railway patches; fallback deploys must name the exact merged SHA. World persistence requires the reviewed production volume and `GEOROIDS_WORLD_PATH=/data/world.sqlite`; apply that configuration before server deployment. The game loop never waits for disk writes. Production configuration and destructive data changes remain human-owned. The sole approved automation policy is `build.railpackVersion` on the exact existing production service, using the guarded saved-plan runner in [.railway/README.md](.railway/README.md). The workflow permits only manual plan-only runs from trusted `main` with a dedicated production-scoped token. Production application and automatic triggers remain disabled and require separate authorization and a reviewed workflow change. That policy never authorizes unrelated staged work, variables, secrets, volumes or resource changes.
-
-John separately authorized the manual **Railway ownership plan** diagnostic on
-2026-11-15. It reads exact resource owners and inventories a native saved plan
-without application capability. It preserves the version-pin policy and shares
-its restricted production Environment and concurrency group. No ownership
-adoption, transfer/release, credential change or automatic trigger is authorized.
-See [.railway/README.md](.railway/README.md#inspect-first-ownership-without-applying).
+Before deployment operations, read [agent operations](docs/agent-operations.md). Never apply unrelated staged Railway patches; fallback deploys must name the exact merged SHA. World persistence requires the production `world-data` volume mounted at `/data` and `GEOROIDS_WORLD_PATH=/data/world.sqlite`, both set by hand in Railway; confirm both before server deployment. The game loop never waits for disk writes. Production configuration and destructive data changes remain human-owned. Railway's Railpack version is set by hand in the service's Build settings and recorded in `.railway/railway.ts`; no workflow changes production Railway settings.
 
 ## Project
 

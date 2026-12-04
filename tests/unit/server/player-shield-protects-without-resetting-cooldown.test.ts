@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { EntityManager } from '../../../server/core/EntityManager';
 import { RNGService } from '../../../server/core/RNGService';
+import { TOWN_HEARTH } from '../../../shared/furnaces';
 import { activatePlayerShield, PLAYER_SHIELD } from '../../../shared/playerShield';
 import { GameServerWorld, useQuietServerConsole } from '../scenarios/support/gameServerWorld';
 
@@ -44,6 +45,19 @@ test('a shield command raises protection only for a live pilot who is flying fre
     expect(actor.shieldFrames ?? 0).toBe(0);
     expect(actor.shieldCooldownFrames ?? 0).toBe(0);
     actor.downedUntil = null;
+
+    // A real pipe ride also holds the hull, which refuses first; this ride
+    // carries no hold, so the transit check alone must refuse.
+    actor.furnaceTransit = {
+      sourceId: TOWN_HEARTH.id,
+      destinationId: 'street-1-0',
+      startedAt: world.engine.getServerTime(),
+      durationMs: 3_000,
+    };
+    raise();
+    expect(actor.shieldFrames ?? 0).toBe(0);
+    expect(actor.shieldCooldownFrames ?? 0).toBe(0);
+    actor.furnaceTransit = null;
 
     raise();
     expect(actor.shieldFrames).toBe(PLAYER_SHIELD.durationFrames);

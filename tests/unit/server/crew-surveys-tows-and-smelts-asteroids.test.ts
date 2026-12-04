@@ -86,7 +86,7 @@ test('a satellite widens Hauler exploration with one reveal and base Scout disco
   assert(pickup);
   hauler.position = { ...pickup.position };
   engine.satelliteField.advance();
-  expect(engine.equipSatellite(hauler.id, pickup.id)).toBe(true);
+  expect(engine.satelliteField.equip(hauler.id, pickup.id)).toBe(true);
   scout.position = { x: 10_000, y: 10_000 };
   hauler.position = { x: 16_000, y: 10_000 };
   const near = deposit('satellite-survey', { x: 16_450, y: 10_000 });

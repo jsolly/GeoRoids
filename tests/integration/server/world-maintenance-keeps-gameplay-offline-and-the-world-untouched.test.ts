@@ -60,7 +60,6 @@ async function start(worldPath: string, preload?: string) {
         PORT: '0',
         NODE_ENV: 'production',
         GEOROIDS_WORLD_PATH: worldPath,
-        GEOROIDS_BACKUP_ENABLED: '1',
         RAILWAY_GIT_COMMIT_SHA: 'a'.repeat(40),
       },
       stdio: ['ignore', 'pipe', 'pipe'],

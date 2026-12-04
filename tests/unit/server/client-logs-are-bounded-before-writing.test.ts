@@ -1,6 +1,9 @@
 /* @vitest-environment node */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+  CLIENT_LOG_LOSS_REPORT_MESSAGE,
+  type ClientLogLossReportContext,
+  clientLogLossReportContext,
   createLogRecord,
   LOG_LINE_MAX_BYTES,
   stringifyLogRecord,
@@ -169,7 +172,8 @@ test('a rejected client-log append makes the completed flush fail', async () => 
   );
   expect(ClientLogger.getDiagnostics()).toMatchObject({
     writeErrors: 1,
-    droppedRecords: 1,
+    writeFailedRecords: 1,
+    queueFullRecords: 0,
     lastWriteErrorAt: expect.any(String),
   });
 });
@@ -189,7 +193,7 @@ test('a flush deadline records an actionable failure before returning false', as
   await expect(flushing).resolves.toBe(false);
   expect(ClientLogger.getDiagnostics()).toMatchObject({
     writeErrors: 1,
-    droppedRecords: 0,
+    writeFailedRecords: 0,
     lastWriteErrorAt: expect.any(String),
   });
   expect(serverLogging.error).toHaveBeenCalledWith(
@@ -219,32 +223,106 @@ test('the client log rotates before a write would exceed its disk bound', async 
   expect(state.writes).toHaveLength(1);
 });
 
-test('accepted client loss telemetry contributes only its bounded delta to diagnostics', async () => {
+test('a browser loss report adds only its bounded deltas to the browser-reported counters', async () => {
   const { ClientLogger } = await import('../../../server/services/ClientLogger');
-  const line = JSON.stringify({
-    version: 1,
-    timestamp: new Date().toISOString(),
-    source: 'client',
-    level: 'warn',
-    releaseId: 'client-release',
-    category: 'STATE',
-    message: 'Client log records dropped before delivery',
-    context: { droppedRecords: 9, droppedSinceLastReport: 4 },
-  });
+  const report = (context: Record<string, unknown>) =>
+    clientFrame({
+      level: 'error',
+      sessionId: 'page-session',
+      line: JSON.stringify({
+        version: 1,
+        timestamp: new Date().toISOString(),
+        source: 'client',
+        level: 'error',
+        releaseId: 'client-release',
+        category: 'STATE',
+        message: CLIENT_LOG_LOSS_REPORT_MESSAGE,
+        context,
+      }),
+    });
 
-  expect(
-    ClientLogger.logClientFrame(clientFrame({ level: 'warn', line, sessionId: 'page-session' }), {})
-  ).toBe('accepted');
-  expect(ClientLogger.getDiagnostics().clientReportedDroppedRecords).toBe(4);
-
-  const forged = line.replace('"droppedSinceLastReport":4', '"droppedSinceLastReport":1000001');
   expect(
     ClientLogger.logClientFrame(
-      clientFrame({ level: 'warn', line: forged, sessionId: 'page-session' }),
+      report(
+        clientLogLossReportContext(
+          { lostLocally: 9, unsentAtClose: 3, handedToSocket: 40 },
+          { lostLocally: 4, unsentAtClose: 3 }
+        )
+      ),
       {}
     )
   ).toBe('accepted');
-  expect(ClientLogger.getDiagnostics().clientReportedDroppedRecords).toBe(4);
+  expect(ClientLogger.getDiagnostics()).toMatchObject({
+    clientReportedLostLocally: 4,
+    clientReportedUnsentAtClose: 3,
+  });
+
+  // A delta above the one-report cap of 1,000,000, below one or missing adds nothing.
+  expect(
+    ClientLogger.logClientFrame(
+      report(
+        clientLogLossReportContext(
+          { lostLocally: 2_000_000, unsentAtClose: 0, handedToSocket: 0 },
+          { lostLocally: 1_000_001, unsentAtClose: -2 }
+        )
+      ),
+      {}
+    )
+  ).toBe('accepted');
+  expect(
+    ClientLogger.logClientFrame(
+      report({ unsentAtCloseSinceLastReport: 2 } satisfies Partial<ClientLogLossReportContext>),
+      {}
+    )
+  ).toBe('accepted');
+  expect(ClientLogger.getDiagnostics()).toMatchObject({
+    clientReportedLostLocally: 4,
+    clientReportedUnsentAtClose: 5,
+  });
+  expect(await ClientLogger.flushPending()).toBe(true);
+});
+
+function receiverLossErrors(reason: string): unknown[][] {
+  return serverLogging.error.mock.calls.filter(
+    ([category, message, context]) =>
+      category === 'LOGGING' &&
+      message === 'Forwarded client log records lost at the receiver' &&
+      (context as { reason?: unknown } | undefined)?.reason === reason
+  );
+}
+
+test('records arriving while client.log writes stall are dropped as queue-full and reported once per window', async () => {
+  state.stalled = true;
+  const { createClientLogger } = await import('../../../server/services/ClientLogger');
+  let now = 7_000_000;
+  const ingress = createClientLogger({ now: () => now });
+  const largeFrame = clientFrame(payload(`slow disk evidence ${'x'.repeat(2000)}`, 'info'));
+
+  // The first append never settles, so every later record waits in the 256 KiB file queue.
+  const outcomes: string[] = [];
+  for (let index = 0; index < 150; index += 1) {
+    outcomes.push(ingress.logClientFrame(largeFrame, {}));
+  }
+  const accepted = outcomes.filter((outcome) => outcome === 'accepted').length;
+  expect(accepted).toBeGreaterThan(100);
+  expect(accepted).toBeLessThan(150);
+  expect(outcomes.slice(accepted)).toEqual(Array(150 - accepted).fill('queue-full'));
+  expect(ingress.getDiagnostics()).toMatchObject({
+    accepted,
+    queueFullRecords: 150 - accepted,
+    writeFailedRecords: 0,
+    rateLimited: 0,
+  });
+  expect(ingress.getDiagnostics().queuedBytes).toBeLessThanOrEqual(256 * 1024);
+  expect(receiverLossErrors('queue-full')).toHaveLength(1);
+  expect(receiverLossErrors('queue-full')[0]?.[2]).toMatchObject({
+    queueFullRecords: 1,
+  });
+
+  now += 60_000;
+  expect(ingress.logClientFrame(largeFrame, {})).toBe('queue-full');
+  expect(ingress.getDiagnostics().queueFullRecords).toBe(151 - accepted);
+  expect(receiverLossErrors('queue-full')).toHaveLength(2);
 });
 
 test('valid records retain per-source message and byte quotas with a fresh minute window', async () => {
@@ -275,6 +353,9 @@ test('valid records retain per-source message and byte quotas with a fresh minut
   expect(ClientLogger.logClientFrame(largeFrame, byteSource)).toBe('rate-limited');
   expect(ClientLogger.getDiagnostics().rateLimited).toBe(2);
   expect(ClientLogger.getDiagnostics().aggregateRateLimited).toBe(0);
+  // The two closures fall a full window apart, so each reports its loss as an error.
+  expect(receiverLossErrors('socket-rate-limit')).toHaveLength(2);
+  expect(receiverLossErrors('aggregate-rate-limit')).toHaveLength(0);
   expect(serverLogging.warn).not.toHaveBeenCalled();
   expect(await ClientLogger.flushPending()).toBe(true);
 });
@@ -331,7 +412,7 @@ test('opening fresh sockets cannot reset the aggregate message budget or trigger
     }
   }
   expect(ingress.getDiagnostics().accepted).toBe(CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW);
-  expect(serverLogging.warn).not.toHaveBeenCalled();
+  expect(serverLogging.error).not.toHaveBeenCalled();
 
   // Opening brand-new sockets cannot bypass the aggregate budget, and warnings are bounded once per window.
   expect(ingress.logClientFrame(smallFrame, {})).toBe('rate-limited');
@@ -341,11 +422,11 @@ test('opening fresh sockets cannot reset the aggregate message budget or trigger
     rateLimited: 2,
     aggregateRateLimited: 2,
   });
-  expect(serverLogging.warn).toHaveBeenCalledTimes(1);
-  expect(serverLogging.warn).toHaveBeenCalledWith(
+  expect(serverLogging.error).toHaveBeenCalledExactlyOnceWith(
     'LOGGING',
-    'Aggregate client log ingress budget exceeded',
+    'Forwarded client log records lost at the receiver',
     expect.objectContaining({
+      reason: 'aggregate-rate-limit',
       rateLimited: 1,
       aggregateRateLimited: 1,
       aggregateMessagesLimit: CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW,
@@ -509,7 +590,8 @@ test('a per-socket rejection leaves the aggregate budget intact and a backward c
     rateLimited: 1,
     aggregateRateLimited: 0,
   });
-  expect(serverLogging.warn).not.toHaveBeenCalled();
+  expect(receiverLossErrors('socket-rate-limit')).toHaveLength(1);
+  expect(receiverLossErrors('aggregate-rate-limit')).toHaveLength(0);
 
   // A fresh socket can still use the remaining 1 aggregate slot.
   expect(ingress.logClientFrame(smallFrame, {})).toBe('accepted');

@@ -330,7 +330,7 @@ test('diagnostic rearrangement and last departure preserve saved identity while 
   original.actor.score = 450;
   engine.checkpointWorld();
   const provenance = engine.pilotLedger.provenance(original.actor.id);
-  expect(engine.transportClosed(original.socket)).toBe(true);
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
   expect(engine.pilotLedger.has(original.actor.id)).toBe(true);
   engine.prepareDiagnosticWorld('traversal');
   expect(engine.pilotLedger.has(original.actor.id)).toBe(true);
@@ -364,7 +364,7 @@ test('expired transport grace removes and recaptures the latest actor before sav
   const engine = new GameEngine(82, clock);
   onTestFinished(() => engine.stopGameLoop());
   const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
-  expect(engine.transportClosed(original.socket)).toBe(true);
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
   original.actor.score = 450;
   original.actor.cargo = 40;
   original.actor.position = { x: 2_400, y: 1_800 };

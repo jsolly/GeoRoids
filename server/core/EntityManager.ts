@@ -407,8 +407,9 @@ export class EntityManager {
 
   /**
    * Return stale player IDs for the engine to remove through its lifecycle.
-   * EntityManager cannot perform that removal itself because the engine owns
-   * motion sessions, persistence capture, and pause transitions.
+   * EntityManager cannot perform that removal itself: the pilot's departure
+   * cleanup (`PilotSessionLifecycle.depart`) and the pause transition both run
+   * through `GameEngine.removePlayer`.
    */
   public getStalePlayerIds(): string[] {
     const now = this.now();

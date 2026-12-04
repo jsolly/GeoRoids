@@ -187,13 +187,6 @@ resolutions. The setting does not retroactively reject versions in a lockfile.
 Current OSV scans accept the mature graph with only the existing dispositions.
 No package override, advisory exception or expiry extension is added.
 
-## Restore rehearsal transport
-
-The local restore rehearsal keeps its snapshot decoder attached across join,
-movement and firing observations. This retains baselines for frames arriving
-between those phases. Invalid frames and transport failures still fail the drill
-with fixed redacted errors; the existing five-second observation deadline remains.
-
 ## Review and integration
 
 Work from fresh main on an isolated branch. Review the actual final diff for bugs,
@@ -236,7 +229,7 @@ infrastructure/database operations. Review Railway's complete
 redacted live configuration and plan before any production configuration apply;
 preserve unrelated staged dashboard changes. Follow the repository's
 [deployment operations](agent-operations.md#deploy) and
-[Railway plan procedure](../.railway/README.md). Production configuration, data
+[Railway production configuration](../.railway/README.md). Production configuration, data
 changes and protection changes remain a concrete handoff to the human owner with
 the exact reviewed repository commands. A successful code deploy does not prove
 infrastructure adoption.

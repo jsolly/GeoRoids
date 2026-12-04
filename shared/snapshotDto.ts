@@ -260,6 +260,9 @@ const asteroidShape = shape<AsteroidData>({
   surveyedBy: optional(array(string)),
   miningContributors: optional(array(string)),
   phenomenon: optional(reflective),
+  // Additive marker, exactly `true`: readers that predate it ignore the key,
+  // so a surge row never fails an older validator in either deploy order.
+  surge: optional((value) => value === true),
   contourRider: optional((value) => value === null || isContourLockState(value)),
   glowtoy: optional(
     shape({

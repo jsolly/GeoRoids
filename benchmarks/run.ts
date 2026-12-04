@@ -97,6 +97,13 @@ function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
   }
 }
 
+// ps(1) STAT is one run-state letter followed by modifier flags, and only a
+// leading Z marks a zombie. Anything else in a measured group's row is not a
+// state this harness can trust, so it fails inspection rather than reading as
+// an exit (which would skip the forced cleanup) or as a live process.
+const PROCESS_STATE =
+  process.platform === 'darwin' ? /^[IRSTUZ][+<>AELNSVWXs]*$/u : /^[DIPRSTtWXZ][<NLsl+]*$/u;
+
 function groupRunning(group: number): boolean {
   // kill(..., 0) also succeeds for zombies retained by a container's init.
   // Those processes have exited; only a live group member blocks cleanup.
@@ -127,9 +134,13 @@ function groupRunning(group: number): boolean {
         'Malformed measurement process group inspection'
       );
       assert(!scoped || Number(groupText) === group, 'Unexpected measurement process group');
+      assert(
+        Number(groupText) !== group || PROCESS_STATE.test(state),
+        `Malformed measurement process state ${JSON.stringify(state.slice(0, 20))}`
+      );
       return { group: Number(groupText), state };
     })
-    .some((entry) => entry.group === group && !entry.state.includes('Z'));
+    .some((entry) => entry.group === group && !entry.state.startsWith('Z'));
 }
 
 /** Logs go straight to exclusive files; an aborted command cannot leave its process group running. */
@@ -191,15 +202,22 @@ export function commands(directory: string, signal: AbortSignal) {
             failures.push(error);
           }
           if (needsForce) {
-            const exited =
-              child.exitCode === null && child.signalCode === null
-                ? once(child, 'exit', { signal: AbortSignal.timeout(10_000) })
-                : Promise.resolve();
-            signalGroup(child.pid, 'SIGKILL');
-            await exited;
+            // Poll the direct child's recorded exit rather than wait on an
+            // event with its own timer: a refused SIGKILL then leaves nothing
+            // pending to reject later, and one deadline covers both the exit
+            // status the record needs and every other member of the group.
+            const owned = child;
+            const pid = child.pid;
+            const exited = () => owned.exitCode !== null || owned.signalCode !== null;
+            signalGroup(pid, 'SIGKILL');
             const forcedDeadline = Date.now() + 10_000;
-            while (groupRunning(child.pid)) {
-              assert(Date.now() < forcedDeadline, `Process group ${child.pid} survived SIGKILL`);
+            while (!exited() || groupRunning(pid)) {
+              assert(
+                Date.now() < forcedDeadline,
+                exited()
+                  ? `Process group ${pid} survived SIGKILL`
+                  : `${program} (pid ${pid}) did not exit after SIGKILL`
+              );
               await delay(20);
             }
           }

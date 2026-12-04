@@ -99,7 +99,7 @@ export class CrewRescueManager {
   }
 
   down(actor: GameEntity, cause: string): void {
-    this.inputs.cancelCharge(actor);
+    this.inputs.charged.cancel(actor);
     const deadline = Math.floor(this.inputs.now() + COOPERATIVE.downedMs);
     actor.downedUntil = deadline;
     actor.deathCause = cause;
@@ -108,7 +108,7 @@ export class CrewRescueManager {
     actor.velocity = { x: 0, y: 0 };
     actor.thrusting = false;
     actor.contourLock = null;
-    this.inputs.cancelBoost(actor.id, actor.harpoonTargetId);
+    this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId);
     actor.harpoonTargetId = null;
     actor.utilityFlight = null;
     actor.abilityActiveFrames = 0;
@@ -120,7 +120,7 @@ export class CrewRescueManager {
       cause,
     });
     this.inputs.motion.invalidateLife(actor.id, this.inputs.now());
-    this.inputs.capturePilot(actor.id);
+    this.inputs.ledger.capture(actor.id);
   }
 
   private finish(actor: GameEntity): void {
@@ -193,7 +193,7 @@ export class CrewRescueManager {
       delete target.deathCause;
       this.inputs.campaign.removeDowned(target.id);
       this.inputs.motion.invalidateLife(target.id, now);
-      this.inputs.capturePilot(target.id);
+      this.inputs.ledger.capture(target.id);
       this.cancel(actor.id);
     }
   }

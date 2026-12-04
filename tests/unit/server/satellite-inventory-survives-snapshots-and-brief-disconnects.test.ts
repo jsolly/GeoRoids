@@ -74,7 +74,7 @@ test('inventory follows its owner across snapshot interest and reconnect grace, 
     });
     expect(moved.observer.satellitePickups.some((row) => row.id === pickup.id)).toBe(false);
     engine.updatePlayer(observer.id, { position: { ...owner.position } });
-    expect(engine.equipSatellite(owner.id, pickup.id)).toBe(true);
+    expect(engine.satelliteField.equip(owner.id, pickup.id)).toBe(true);
     engine.satellitePickupManager.damage(pickup.id, 25);
     engine.satelliteField.advance();
     const equipped = engine.getSatellitePickup(pickup.id);
@@ -84,7 +84,7 @@ test('inventory follows its owner across snapshot interest and reconnect grace, 
       health: equipped.health,
     });
 
-    expect(engine.transportClosed(socket)).toBe(true);
+    expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
     now += PLAYER_MOTION.reconnectGraceMs - 1;
     const resumedSocket = new RecordingSocket();
     const resumed = engine.pilotSessions.resume({
@@ -113,7 +113,7 @@ test('inventory follows its owner across snapshot interest and reconnect grace, 
     engine.updatePlayer(owner.id, { position: { ...dropped.position } });
     engine.satelliteField.advance();
     expect(engine.getSatellitePickup(pickup.id)?.state).toBe('stored');
-    expect(engine.transportClosed(resumedSocket)).toBe(true);
+    expect(engine.pilotSessions.transportClosed(resumedSocket)).toBe(true);
     now += PLAYER_MOTION.reconnectGraceMs + 1;
     engine.advanceOneFrame();
     expect(engine.getPlayer(owner.id)).toBeUndefined();

@@ -10,6 +10,7 @@ import {
 } from '../../../shared/contourLock';
 import { cargoCapacity } from '../../../shared/economy';
 import { sampleGradient, sampleHeight } from '../../../shared/heightfield';
+import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { validateSnapshotDto } from '../../../shared/snapshotDto';
 import { SnapshotEncoder } from '../../../shared/snapshotProtocol';
 import { TERRAIN } from '../../../shared/terrainConfig';
@@ -1016,7 +1017,7 @@ test.each([
     actor.velocity = { x: 2, y: 0 };
     world.engine.playerMotion.applyExternalImpulse(actor.id, world.engine.getServerTime());
   } else if (cause === 'disconnect') {
-    expect(world.engine.transportClosed(follower.socket)).toBe(true);
+    expect(world.engine.pilotSessions.transportClosed(follower.socket)).toBe(true);
     const resumed = world.resume(follower);
     expect(resumed.id).toBe(actor.id);
     expect(actor.playerMotion?.anchor).toEqual(actor.position);
@@ -1037,35 +1038,155 @@ test.each([
   ).toBeLessThan(50);
 });
 
+test('opening the map mid bridge glide parks the hull where it is', () => {
+  const { charged } = crewBridge();
+  const follower = world.join('Map follower', { x: 0, y: 0 });
+  const actor = world.entity(follower);
+  world.engine.playerMotion.placeActorForTesting(
+    actor.id,
+    charged.from,
+    world.engine.getServerTime()
+  );
+  actor.contourLock = charged.source;
+  // A follower reaches the bridge still moving along its rail.
+  actor.velocity = { x: 2, y: 0 };
+  world.engine.advanceOneFrame();
+  expect(actor.contourTransit).toBeDefined();
+  const motion = actor.playerMotion;
+  if (!motion) {
+    throw new Error('Follower lost its motion session at the bridge');
+  }
+
+  // The server owns the glide, so it refuses the pose but still applies the hold.
+  world.send(follower, {
+    type: 'update',
+    id: follower.id,
+    data: {
+      position: { ...actor.position },
+      velocity: { x: 2, y: 0 },
+      angle: actor.angle,
+      thrusting: false,
+      contourLock: charged.source,
+      overlayHold: true,
+      motionEpoch: motion.epoch,
+      motionSequence: motion.ack + 1,
+    },
+  });
+  const row = () => world.engine.getSnapshotState().entities.find(({ id }) => id === actor.id);
+  expect(actor.overlayHold).toBe(true);
+  expect(row()?.velocity).toEqual({ x: 0, y: 0 });
+
+  const parked = { ...actor.position };
+  for (let frame = 0; frame < CONTOUR_BRIDGE.transitFrames; frame++) {
+    world.engine.advanceOneFrame();
+  }
+  expect(actor.contourTransit).toBeUndefined();
+  expect(row()?.contourLock).toBeUndefined();
+  expect(row()?.velocity).toEqual({ x: 0, y: 0 });
+  expect(actor.position).toEqual(parked);
+});
+
+test('opening the map as a bridge glide lands drops the rail and the thrust flame', () => {
+  const { charged } = crewBridge();
+  const follower = world.join('Landing follower', { x: 0, y: 0 });
+  const actor = world.entity(follower);
+  world.engine.playerMotion.placeActorForTesting(
+    actor.id,
+    charged.from,
+    world.engine.getServerTime()
+  );
+  actor.contourLock = charged.source;
+  actor.velocity = { x: 2, y: 0 };
+  world.engine.advanceOneFrame();
+  expect(actor.contourTransit).toBeDefined();
+  const glideEpoch = actor.playerMotion?.epoch ?? -1;
+  for (let frame = 0; frame < CONTOUR_BRIDGE.transitFrames && actor.contourTransit; frame++) {
+    world.engine.advanceOneFrame();
+  }
+  // The glide landed: the server put the hull on the target rail with thrust, in a new epoch.
+  expect(actor.contourTransit).toBeUndefined();
+  expect(actor.contourLock).not.toBeNull();
+  expect(actor.thrusting).toBe(true);
+  expect(actor.playerMotion?.epoch).toBeGreaterThan(glideEpoch);
+
+  // The pilot opens the map before the client has seen the landing epoch.
+  world.send(follower, {
+    type: 'update',
+    id: follower.id,
+    data: {
+      position: { ...actor.position },
+      velocity: { x: 0, y: 0 },
+      angle: actor.angle,
+      thrusting: true,
+      contourLock: charged.source,
+      overlayHold: true,
+      motionEpoch: glideEpoch,
+      motionSequence: 1,
+    },
+  });
+  const row = world.engine.getSnapshotState().entities.find(({ id }) => id === actor.id);
+  expect(actor.overlayHold).toBe(true);
+  expect(row?.contourLock ?? null).toBeNull();
+  expect(row?.thrusting).toBe(false);
+});
+
+/** A rail-side pose just beyond ordinary capture that only a navigation crystal reaches. */
+function beyondOrdinaryCapture(origin: Position, state: ContourLockState): Position {
+  const gradient = sampleGradient(getTerrainField(), origin.x, origin.y, 0.25);
+  const magnitude = Math.hypot(gradient.x, gradient.y);
+  let position = origin;
+  let low = 0;
+  let high = 54;
+  for (let step = 0; step < 30; step++) {
+    const distance = (low + high) / 2;
+    position = {
+      x: origin.x + (gradient.x / magnitude) * distance,
+      y: origin.y + (gradient.y / magnitude) * distance,
+    };
+    if (contourLockDistance(position, state) > 54) {
+      high = distance;
+    } else {
+      low = distance;
+    }
+  }
+  expect(contourLockDistance(position, state)).toBeGreaterThan(CONTOUR_LOCK.captureRadius);
+  expect(contourLockDistance(position, state)).toBeLessThan(60);
+  return position;
+}
+
 test.each([0, 1200])(
   'navigation salvage widens authoritative acquisition only while its %s-frame timer is active',
   (frames) => {
     const { actor, state, pose, now } = railPilot();
-    const field = getTerrainField();
-    const gradient = sampleGradient(field, actor.position.x, actor.position.y, 0.25);
-    const magnitude = Math.hypot(gradient.x, gradient.y);
-    const origin = { ...actor.position };
-    let low = 0;
-    let high = 54;
-    for (let step = 0; step < 30; step++) {
-      const distance = (low + high) / 2;
-      actor.position = {
-        x: origin.x + (gradient.x / magnitude) * distance,
-        y: origin.y + (gradient.y / magnitude) * distance,
-      };
-      if (contourLockDistance(actor.position, state) > 54) {
-        high = distance;
-      } else {
-        low = distance;
-      }
-    }
-    expect(contourLockDistance(actor.position, state)).toBeGreaterThan(CONTOUR_LOCK.captureRadius);
-    expect(contourLockDistance(actor.position, state)).toBeLessThan(60);
+    actor.position = beyondOrdinaryCapture({ ...actor.position }, state);
     world.engine.playerMotion.placeActorForTesting(actor.id, actor.position, now);
     actor.navigationAssistFrames = frames;
     expect(pose(0, state).ok).toBe(frames > 0);
   }
 );
+
+test("contour boosts end with the pilot's death", () => {
+  const { pilot, actor, state, pose, now } = railPilot();
+  const widenedOnly = beyondOrdinaryCapture({ ...actor.position }, state);
+  actor.spawnProtectionTimer = 0;
+  actor.navigationAssistFrames = NAVIGATION_SALVAGE.frames;
+  actor.contourDraftFrames = CONTOUR_BRIDGE.draftFrames;
+  world.hitBoundary(pilot);
+  expect(world.entity(pilot).health).toBe(0);
+  // Respawn is far shorter than either boost, so only the death itself can end them.
+  expect(SHIP.RESPAWN_DELAY_FRAMES).toBeLessThan(CONTOUR_BRIDGE.draftFrames);
+  world.tickThroughRespawn();
+  const respawned = world.entity(pilot);
+  expect(respawned.health).toBe(respawned.maxHealth);
+  world.broadcastGameState();
+  expect(world.snapshot(pilot).entities.find((row) => row.id === pilot.id)).toMatchObject({
+    navigationAssistFrames: 0,
+    contourDraftFrames: 0,
+  });
+  // The new life acquires a rail at ordinary reach only.
+  world.engine.playerMotion.placeActorForTesting(pilot.id, widenedOnly, now);
+  expect(pose(0, state).ok).toBe(false);
+});
 
 test('crew bridges cap population, refuse their owner, refresh for different followers and expire at a fixed maximum', () => {
   const { actor, state } = railPilot();

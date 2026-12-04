@@ -3,6 +3,7 @@ import type { StoredDebugReport } from '../../../src/diagnostics/debugReportStor
 import type { GameRuntime, GameRuntimeHosts } from '../../../src/runtime/gameRuntime';
 import type { TownStoreView } from '../../../src/runtime/townStore';
 import type { GamePresentation, InventoryView } from '../../../src/runtime/uiTypes';
+import { accessibleName } from '../../support/accessibleName';
 import {
   FakeLogSocket,
   installFakeLogSocket,
@@ -377,7 +378,7 @@ test('play and geometry update body classes synchronously and preserve shell can
   expect(document.body.className).toBe('existing touch-play game-overlay-open');
 });
 
-test('inventory Return focuses the playfield while a later Escape restores the inventory opener', async () => {
+test('desktop inventory and map toggles carry their visible labels, inventory Return focuses the playfield and a later Escape restores the inventory opener', async () => {
   await start();
   await vi.dynamicImportSettled();
   await settle();
@@ -403,6 +404,10 @@ test('inventory Return focuses the playfield while a later Escape restores the i
   const opener = element('#ship-schematic-toggle', HTMLButtonElement);
   expect(opener.getAttribute('aria-keyshortcuts')).toBe('V');
   expect(opener.querySelector('kbd')?.textContent).toBe('V');
+  expect(accessibleName(opener)).toBe('Inventory V');
+  expect(accessibleName(element('#universe-map-toggle', HTMLButtonElement))).toBe(
+    'Open universe map, M'
+  );
   opener.focus();
   opener.click();
   await settle();

@@ -122,6 +122,19 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     expect(rock.boost).toBeNull();
   });
 
+  test('a Hauler destroyed with its coupling armed frees the rock at once', () => {
+    activate(alice);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: alice.id });
+    world.entity(alice).spawnProtectionTimer = 0;
+    expect(world.engine.shipDamage.apply(alice.id, 'ricochet', 1000).isDestroyed).toBe(true);
+    // Released by the death itself, before any frame could prune the dead owner.
+    expect(rock.boost).toBeNull();
+    expect(world.entity(alice).harpoonTargetId).toBeNull();
+    activate(bob);
+    expect(world.entity(bob).harpoonTargetId).toBe(rock.id);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: bob.id });
+  });
+
   test('a lethal hit after ignition leaves the independent burn running', () => {
     activate(alice);
     activate(alice);
@@ -139,6 +152,37 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     step(1);
     expect(rock.boost).toBeNull();
     expect(rock.velocity).toEqual({ x: 0, y: 0 });
+  });
+
+  test('a dropped connection hands an armed rock back so a crewmate can couple it', () => {
+    activate(alice);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: alice.id });
+    activate(bob);
+    expect(world.entity(bob).harpoonTargetId).toBeNull();
+
+    world.dropTransport(alice);
+    // Reconnect grace keeps Alice's ship in the world, but not her coupling.
+    expect(world.isOnServer(alice)).toBe(true);
+    expect(rock.boost).toBeNull();
+    expect(world.entity(alice).harpoonTargetId).toBeNull();
+    expect(world.entity(alice).harpoonLatchPos).toBeUndefined();
+
+    activate(bob);
+    expect(world.entity(bob).harpoonTargetId).toBe(rock.id);
+    expect(rock.boost).toMatchObject({ phase: 'armed', ownerId: bob.id });
+  });
+
+  test('a brief drop keeps an ordinary tow on the cable for the returning pilot', () => {
+    equip(alice, 'tow_cable');
+    activate(alice);
+    expect(world.entity(alice).harpoonTargetId).toBe(rock.id);
+
+    world.dropTransport(alice);
+    alice = world.resume(alice);
+    expect(world.entity(alice).harpoonTargetId).toBe(rock.id);
+    equip(bob, 'tow_cable');
+    activate(bob);
+    expect(world.entity(bob).harpoonTargetId).toBeNull();
   });
 
   test('the last pilot leaving cancels an armed coupling even while the world is paused', () => {

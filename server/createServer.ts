@@ -41,8 +41,6 @@ import { openWorldPersistence } from './world/openWorldPersistence';
 
 type CreateServerOptions = {
   port?: number;
-  /** Explicit loopback binding for owned local restore rehearsals. */
-  host?: string;
   nodeEnv?: string;
   seed?: number;
   worldPath?: string;
@@ -419,8 +417,12 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         }
         ws.terminate();
       };
+      // Best-effort ingress with no acknowledgement: ClientLogger counts every
+      // record frame it drops, and counts as frames, unparsed, whatever still
+      // arrives after this socket was ended. See its delivery contract.
       ws.on('message', (data) => {
         if (logQuotaClosed.has(ws)) {
+          clientLogger.discardFrameAfterClose();
           return;
         }
         const result = clientLogger.logClientFrame(data, ws);
@@ -478,7 +480,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       });
       ws.on('close', () => {
         const player = gameEngine.getPlayerBySocket(ws);
-        const resumable = gameEngine.transportClosed(ws);
+        const resumable = gameEngine.pilotSessions.transportClosed(ws);
         logger.info('STATE', 'Gameplay transport closed', {
           ...(player ? { playerId: player.id } : {}),
           resumable,
@@ -515,7 +517,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
   const listening = new Promise<number>((resolve, reject) => {
     httpServer.once('error', reject);
-    httpServer.listen(PORT, options.host, () => {
+    httpServer.listen(PORT, () => {
       httpServer.off('error', reject);
       const actualPort = getPort();
       logger.info(`✅ Server listening on port ${actualPort}`);

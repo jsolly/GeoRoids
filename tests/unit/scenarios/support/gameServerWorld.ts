@@ -243,7 +243,7 @@ export class GameServerWorld {
   /** Model a transport close while retaining the private resume session. */
   dropTransport(pilot: Pilot): void {
     pilot.socket.close();
-    this.engine.transportClosed(pilot.socket);
+    this.engine.pilotSessions.transportClosed(pilot.socket);
   }
 
   private sendJoin(

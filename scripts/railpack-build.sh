@@ -9,8 +9,8 @@
 #
 # RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts, and
 # START_COMMAND its deploy.startCommand; scripts/railpack-build.test.ts fails
-# otherwise. Railway builds with that pin only once the reviewed
-# `railway config apply` has applied it (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
+# otherwise. Railway builds with that pin only once it is set by hand in the
+# service's Build settings (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
 # frontend and BuildKit images are pinned by digest. Railpack's plan names its own
 # builder and runtime images by tag, exactly as on Railway. Not reproduced:
 # Railway's BuildKit daemon, its service variables and build secrets. No Railway
@@ -24,6 +24,7 @@ RAILPACK_SHA256=248a8f60f36854aabed6124113631078a802de3461660855fc4de9c26065c1fb
 RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.43.0@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc
 BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
 START_COMMAND='node --import tsx server.ts'
+BOOTSTRAP_SECONDS=180
 
 fail() {
   echo "✗ $1" >&2
@@ -40,16 +41,54 @@ fi
 app=$(cd "${1:-.}" && pwd)
 work=$(mktemp -d)
 builder="railpack-build-$$"
+builder_owned=
+# Cleanup keeps the first failure's exit status and message. A cleanup failure is
+# reported after it, and fails a build that otherwise passed.
 cleanup() {
-  docker buildx rm --force "$builder" >/dev/null 2>&1 || true
-  rm -rf "$work"
+  local status=$? removal problem
+  local -a problems=()
+  # Bash runs a pending trap even inside this EXIT trap, as soon as the interrupted
+  # command returns, so the plain `exit` traps would stop cleanup halfway and leave the
+  # scratch directory behind with the builder unreported. INT and TERM now let it finish.
+  trap : INT TERM
+  if [[ -n "$builder_owned" ]] && ! removal=$(docker buildx rm --force "$builder" 2>&1); then
+    problems+=("could not remove BuildKit builder $builder: ${removal:-no output}")
+  fi
+  if ! rm -rf "$work"; then
+    problems+=("could not remove the scratch directory $work")
+  fi
+  for problem in "${problems[@]}"; do
+    echo "✗ cleanup: $problem" >&2
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+      echo "::error title=Railway server build cleanup::$problem"
+    fi
+  done
+  if ((status == 0 && ${#problems[@]} > 0)); then
+    status=1
+  fi
+  exit "$status"
 }
 trap cleanup EXIT
+# INT and TERM end the run through cleanup with 130 and 143. Only registration, the
+# bootstrap and cleanup replace these traps; registration and the bootstrap put them
+# back with plain_traps. None resets one with `trap -`: for INT, that makes this
+# non-interactive Bash re-enable a signal ignored on entry, as in a background run.
+# Setting a trap leaves such a signal ignored, so a caller that ignores one keeps
+# ignoring it.
+plain_traps() {
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+plain_traps
 
 archive="railpack-v$RAILPACK_VERSION-x86_64-unknown-linux-musl.tar.gz"
 url="https://github.com/railwayapp/railpack/releases/download/v$RAILPACK_VERSION/$archive"
+# --retry-max-time stops curl from starting a retry after 200 s, so a Retry-After header
+# cannot stretch the download: it ends within 200 + 4 + 120 s, about 5.5 minutes, so a
+# failing download still reports its URL inside the CI lane's 10-minute limit. When every
+# attempt stalls for the full --max-time, only two of the four attempts fit.
 curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
-  --connect-timeout 10 --max-time 120 \
+  --retry-max-time 200 --connect-timeout 10 --max-time 120 \
   "$url" --output "$work/railpack.tar.gz" ||
   fail "could not download Railpack $RAILPACK_VERSION from $url"
 sha256sum --check --status <<<"$RAILPACK_SHA256  $work/railpack.tar.gz" ||
@@ -65,9 +104,50 @@ version=$("$work/railpack" --version)
   --start-cmd "$START_COMMAND" ||
   fail "Railpack $RAILPACK_VERSION could not plan this checkout (see its output above)"
 
+# Registering the builder starts nothing and succeeds only when the name is free,
+# so from then on it is this run's to remove. Bash runs a signal's trap only once
+# Docker returns, so an INT or TERM that lands during registration waits until this
+# run has recorded the builder as its own: exiting first would leave a registered
+# builder that cleanup does not know to remove. Bootstrap pulls the BuildKit image
+# and starts its container; a failed or timed-out bootstrap leaves the builder
+# registered, and cleanup removes it.
+pending_signal=
+registration_status=0
+trap 'pending_signal=130' INT
+trap 'pending_signal=143' TERM
 docker buildx create --name "$builder" --driver docker-container \
-  --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap >/dev/null ||
-  fail "could not start BuildKit from $BUILDKIT_IMAGE"
+  --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||
+  registration_status=$?
+if ((registration_status == 0)); then
+  builder_owned=1
+fi
+plain_traps
+[[ -z "$pending_signal" ]] || exit "$pending_signal"
+((registration_status == 0)) || fail "could not register the BuildKit builder $builder"
+# timeout runs the bootstrap in a process group of its own, so that it can stop Docker and
+# everything Docker started, which also keeps a terminal's Ctrl-C from reaching it. So wait
+# for it here: an INT or TERM to this script stops the bootstrap through timeout (TERM, then
+# KILL after 10 seconds), fails the build, and cleanup still removes the builder.
+# The bootstrap's traps go in before the fork and give way to the plain ones before the
+# result is judged, so they cover the bootstrap's whole life and never a failure's
+# cleanup. A signal that lands before the fork finds no $! and only fails the build.
+stop_bootstrap() { # <signal> <exit status>
+  plain_traps
+  if [[ -n "${!:-}" ]]; then
+    kill -TERM "$!" 2>/dev/null || true
+    wait "$!" || true
+  fi
+  echo "✗ $1 stopped the BuildKit bootstrap" >&2
+  exit "$2"
+}
+trap 'stop_bootstrap INT 130' INT
+trap 'stop_bootstrap TERM 143' TERM
+timeout --kill-after=10 "$BOOTSTRAP_SECONDS" docker buildx inspect --bootstrap "$builder" >/dev/null &
+bootstrap_status=0
+wait "$!" || bootstrap_status=$?
+plain_traps
+((bootstrap_status == 0)) ||
+  fail "could not start BuildKit from $BUILDKIT_IMAGE within $BOOTSTRAP_SECONDS seconds"
 docker buildx build --builder "$builder" \
   --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \
   --file "$work/railpack-plan.json" \

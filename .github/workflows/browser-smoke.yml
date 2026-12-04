@@ -81,7 +81,7 @@ jobs:
           export BROWSER_SMOKE_CANDIDATE_ROOT="$candidate_root"
           mkdir -p "$BROWSER_SMOKE_ARTIFACTS" "$RUNNER_TEMP/browser-world"
           export GEOROIDS_WORLD_PATH="$RUNNER_TEMP/browser-world/world.sqlite"
-          export GEOROIDS_DEBUG_REPORTS_ENABLED=0 GEOROIDS_BACKUP_ENABLED=0 VITE_WEBSOCKET_URL=
+          export GEOROIDS_DEBUG_REPORTS_ENABLED=0 VITE_WEBSOCKET_URL=
           cleanup() {
             local result=$?
             trap - EXIT

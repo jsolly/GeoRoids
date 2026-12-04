@@ -5,6 +5,7 @@ import type { AsteroidData, CrewAction, Position, ShipKitId } from '../../shared
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { MapAssets } from '../world/MapAssets';
 import type { RegionalAsteroidField } from '../world/RegionalAsteroidField';
+import type { WorldRemains } from '../world/WorldRemains';
 import type { PersistentPilot } from '../world/WorldStore';
 import type { LoadedWorld } from '../world/worldPersistence';
 import type { AsteroidHitFeedback } from './AsteroidHitFeedback';
@@ -19,6 +20,7 @@ import type { CooperativeSupplyRestoration } from './CooperativeSupplyRestoratio
 import type { CrewRescueManager } from './CrewRescueManager';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { FurnaceDeliveryManager } from './FurnaceDeliveryManager';
+import type { FurnaceTravelManager } from './FurnaceTravelManager';
 import type { GlowtoyManager } from './GlowtoyManager';
 import type { HiveEncounters } from './HiveEncounters';
 import type { ServerLaser } from './LaserCombat';
@@ -32,6 +34,7 @@ import type { ShipAbilityManager } from './ShipAbilityManager';
 import type { ShipDamage } from './ShipDamage';
 import type { SpiderField } from './SpiderField';
 import type { SpiderPopulationBudget } from './SpiderPopulationBudget';
+import type { SurgeRings } from './SurgeRings';
 import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
 
@@ -74,15 +77,18 @@ export type ShipDamageOutcome =
   | { applied: true; isDestroyed: boolean; entity: GameEntity };
 
 export type ShipDamageInputs = {
-  readonly actors: Pick<EntityManager, 'getEntity' | 'damageEntity'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock'>;
+  readonly actors: Pick<EntityManager, 'getEntity' | 'damageEntity' | 'scheduleShipRespawn'>;
+  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'invalidateLife'>;
   readonly rescue: Pick<CrewRescueManager, 'cancel' | 'down'>;
   readonly campaign: Pick<CooperativeCampaign, 'activated'>;
   readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly loot: Pick<LootManager, 'spawnPoints'>;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
+  readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
+  readonly remains: Pick<WorldRemains, 'add'>;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly serverNow: () => number;
   readonly currentFrame: () => number;
-  readonly terminalDeath: (actor: GameEntity, cause: string) => void;
 };
 
 export type CrewRescueInputs = {
@@ -90,9 +96,9 @@ export type CrewRescueInputs = {
   readonly campaign: Pick<CooperativeCampaign, 'activated' | 'get' | 'set' | 'removeDowned'>;
   readonly motion: Pick<PlayerMotionService, 'invalidateLife'>;
   readonly now: () => number;
-  readonly cancelCharge: (actor: GameEntity) => void;
-  readonly cancelBoost: (id: string, targetId: GameEntity['harpoonTargetId']) => boolean;
-  readonly capturePilot: (id: string) => void;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
+  readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
 };
 
@@ -114,13 +120,23 @@ export type PilotSessionInputs = {
     EntityManager,
     'getEntity' | 'getEntityBySocket' | 'getAllEntities' | 'scheduleShipRespawn'
   >;
-  readonly motion: Pick<PlayerMotionService, 'register' | 'resume' | 'invalidateLife'>;
+  readonly motion: Pick<
+    PlayerMotionService,
+    'register' | 'resume' | 'invalidateLife' | 'transportClosed' | 'forgetActor'
+  >;
   readonly ledger: Pick<
     PilotLedger,
     'findByTokenHash' | 'saved' | 'rememberClientRelease' | 'recordRegistration' | 'capture'
   >;
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
-  readonly rescue: Pick<CrewRescueManager, 'finishIfExpired' | 'restoreDowned'>;
+  readonly rescue: Pick<
+    CrewRescueManager,
+    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel' | 'forget'
+  >;
+  readonly travel: Pick<FurnaceTravelManager, 'finish'>;
+  readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
+  readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
   readonly addActor: (input: {
@@ -130,9 +146,9 @@ export type PilotSessionInputs = {
     readonly position: Position | undefined;
     readonly kitId: ShipKitId | undefined;
   }) => ReturnType<EntityManager['addPlayer']>;
+  /** The engine's full removal: departure cleanup, registry entry, then the pause re-evaluation. */
   readonly removeActor: EntityManager['removeEntity'];
   readonly seedInteractions: () => void;
-  readonly cancelCharge: (actor: GameEntity) => void;
 };
 
 export type PilotSessionRegistration = {
@@ -187,6 +203,7 @@ export type AsteroidLifecycleInputs = {
   >;
   readonly probes: Pick<SurveyProbeManager, 'registerAsteroid' | 'unregister'>;
   readonly crawlers: Pick<BeltCrawlerManager, 'escapeDestroyedHost'>;
+  readonly surges: Pick<SurgeRings, 'ignite'>;
   readonly currentFrame: () => number;
 };
 
@@ -277,9 +294,8 @@ export type LaserCombatInputs = {
   readonly crawlers: Pick<BeltCrawlerManager, 'findLaserHit' | 'getBody' | 'resolveLaserHit'>;
   readonly hives: Pick<HiveEncounters, 'targetsNear' | 'hit'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
-  readonly loot: Pick<LootManager, 'queryCircle'>;
+  readonly loot: Pick<LootManager, 'queryCircle' | 'get' | 'remove'>;
   readonly combat: Pick<ContactCombat, 'directedHit' | 'emit'>;
-  readonly explodeLoot: (owner: string, id: string) => { success: boolean; origin?: Position };
   readonly now: () => number;
   readonly frame: () => number;
 };

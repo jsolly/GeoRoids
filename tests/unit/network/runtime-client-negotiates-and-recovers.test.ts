@@ -43,6 +43,8 @@ import {
 import { getContourBridges } from '../../../src/physics/terrain/contourBridgeSession';
 import { getRolyPolys } from '../../../src/physics/terrain/rolyPolySession';
 import { scanCameraZoom } from '../../../src/rendering/canvas';
+import { canvasManager } from '../../../src/rendering/canvasSurface';
+import { clearSurgeRings, drawSurgeRings } from '../../../src/rendering/surgeRingRenderer';
 import { sendCrewAction } from '../../../src/runtime/crewRescue';
 import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 import { logger } from '../../../src/utils/Logger';
@@ -55,6 +57,7 @@ const LOOT_PICKUP_SOUND_PATH_PATTERN = /sounds\/loot-pickup\.m4a$/u;
 const SURVEY_SCAN_SOUND_PATH_PATTERN = /survey-scan\.m4a$/u;
 const ORBITAL_PICKUP_SOUND_PATH_PATTERN = /orbital-pickup\.m4a$/u;
 const HIT_SOUND_PATH_PATTERN = /sounds\/hit\.m4a$/u;
+const BOOST_IGNITE_SOUND_PATH_PATTERN = /sounds\/boost-ignite\.m4a$/u;
 const CLIENT_RELEASE_ID_PATTERN = /^(dev|[a-f0-9]{40})$/u;
 const RESUME_TOKEN_PATTERN = /^[a-z0-9]{64}$/u;
 const JOIN_ACK_ORDER_ERROR_PATTERN = /before.*join ack/u;
@@ -1208,6 +1211,57 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(paths).toHaveLength(1);
       expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
     } finally {
+      resetGameAudio();
+      setSound(false);
+    }
+  });
+
+  test('a nearby surge ring is drawn and sounds once; malformed or repeated rings do nothing', async () => {
+    const player = createPlayer({
+      name: 'Surging pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      ...(manager.combatNetwork !== undefined ? { combatNetwork: manager.combatNetwork } : {}),
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+    const canvas = document.createElement('canvas');
+    canvas.id = 'gameCanvas';
+    document.body.append(canvas);
+    canvasManager.initialize(canvas);
+    const ws = await connect();
+    acknowledge(ws);
+    ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
+    setSound(true);
+    bindGameAudio({
+      getListenerPosition: () => ({ x: 0, y: 0 }),
+      getViewport: () => ({ width: 800, height: 600 }),
+    });
+    const paths: string[] = [];
+    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
+      paths.push(this.src);
+      return Promise.resolve();
+    });
+    const strokes = vi.spyOn(canvasManager.requireContext(), 'stroke');
+    try {
+      const ring = { ringId: 'surge:1', asteroidId: 'surge', origin: { x: 40, y: 0 } };
+      ws.receive('surgeRing', { ...ring, ringId: '' });
+      ws.receive('surgeRing', { ...ring, ringId: 'bad', origin: { x: Number.NaN, y: 0 } });
+      drawSurgeRings({ x: 0, y: 0 }, performance.now() + 500);
+      expect(paths).toEqual([]);
+      expect(strokes).not.toHaveBeenCalled();
+
+      ws.receive('surgeRing', ring);
+      ws.receive('surgeRing', ring);
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toMatch(BOOST_IGNITE_SOUND_PATH_PATTERN);
+      drawSurgeRings({ x: 0, y: 0 }, performance.now() + 500);
+      // One ring of five contour lines, not two.
+      expect(strokes).toHaveBeenCalledTimes(5);
+    } finally {
+      clearSurgeRings();
+      canvasManager.destroy();
+      canvas.remove();
       resetGameAudio();
       setSound(false);
     }
@@ -2374,7 +2428,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         const prior = original.resumeToken;
         expect(readStoredResumeToken() === prior).toBe(true);
         manager.disconnect();
-        engine.transportClosed(serverSocket);
+        engine.pilotSessions.transportClosed(serverSocket);
         monotonic = 3000;
         engine.advanceOneFrame();
         ws = await connect();

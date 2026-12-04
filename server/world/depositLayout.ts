@@ -5,9 +5,14 @@ import {
   layoutReflectiveCluster,
   seedAsteroidPhenomena,
 } from '../../shared/asteroidPhenomena';
-import { applyColossalDeposit, sectorHostsColossal } from '../../shared/asteroidScale';
+import {
+  applyColossalDeposit,
+  isColossalAsteroid,
+  sectorHostsColossal,
+} from '../../shared/asteroidScale';
 import { DAMAGE, DEPOSIT_FIELD, ROID } from '../../shared/constants/gameplay';
 import { createHeightfield, sampleGradient, sampleHeight } from '../../shared/heightfield';
+import { SURGE_RIM_CLEARANCE, sectorHostsSurge } from '../../shared/surgeRock';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { WORLD } from '../../shared/world';
 import type { AsteroidData, AsteroidMaterial, Position } from '../../shared-types';
@@ -145,6 +150,27 @@ function placeColossalDeposit(rocks: AsteroidData[], x: number, y: number, seed:
     rocks.find((rock) => !rock.phenomenon);
   if (slot) {
     applyColossalDeposit(slot);
+  }
+}
+
+/**
+ * Mark one undecorated slot as the sector's surge rock. Runs last and draws no
+ * random values, so every other slot keeps its seed-stable properties.
+ */
+function placeSurgeRock(rocks: AsteroidData[], x: number, y: number, seed: number): void {
+  if (!sectorHostsSurge(x, y, seed)) {
+    return;
+  }
+  const slot = rocks.find(
+    (rock) =>
+      !rock.phenomenon &&
+      !rock.glowtoy &&
+      !rock.contourRider &&
+      !isColossalAsteroid(rock.size) &&
+      Math.hypot(rock.position.x, rock.position.y) <= WORLD.radius - SURGE_RIM_CLEARANCE
+  );
+  if (slot) {
+    slot.surge = true;
   }
 }
 
@@ -295,6 +321,7 @@ export function sectorDeposits(seed: number, x: number, y: number): AsteroidData
       y: Math.min(maxY, Math.max(minY, rock.position.y)),
     };
   }
+  placeSurgeRock(rocks, x, y, seed);
   // Clusters can extend beyond the circular world even when their anchor is inside.
   return rocks.filter((rock) => Math.hypot(rock.position.x, rock.position.y) <= WORLD.radius);
 }

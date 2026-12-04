@@ -8,8 +8,6 @@ The server generates deterministic ore deposits in 2,000-unit sectors. It activa
 
 The local radar spans 3,600 units. Its 125-unit survey cells are permanent shared discoveries. Town Square is the only hearth that starts lit. Dark furnace foundations stay on the universe map, and on the local radar while they are inside it. Lit hearths appear on the local radar after the crew reveals them. Built furnaces keep the Scout's name and the public id of the pilot who paid. They survive death, reconnects, and server restarts; changing `WORLD.generation` clears them on the next start. Scouts pay for a furnace with their own score. Every delivery contributor receives the same size-scaled material reward. The Town Square store sells placeholder receipts for banked points, gated by shared settlement level. Scouts passively explore farther and can scan a larger area. Scanned cargo records its Scout contributors until consumption.
 
-## Database and credentials
-
 ## Deposit fields and regrowth
 
 `server/world/depositLayout.ts` owns the deterministic layout. A continuous
@@ -72,9 +70,9 @@ Local development writes `.data/world.sqlite` by default. This directory and its
 
 ## Railway deployment and recovery
 
-Production requires `GEOROIDS_WORLD_PATH=/data/world.sqlite` and the `world-data` volume mounted at `/data`. The tracked Railway definition prepares a 1 GB volume in `iad` and one server replica. Before opening the database, `server.ts` requires Railway's `RAILWAY_VOLUME_MOUNT_PATH` and checks that the absolute database path belongs directly in that directory. It rejects a missing mount, a different directory, or an in-memory database. Review and apply the volume/path plan before the first server deployment. This change does not apply infrastructure or deploy either service by itself.
+Production requires `GEOROIDS_WORLD_PATH=/data/world.sqlite` and the `world-data` volume mounted at `/data`. The tracked Railway definition records the 1 GB `iad` volume and one server replica; production settings are changed by hand, not by applying it. Before opening the database, `server.ts` requires Railway's `RAILWAY_VOLUME_MOUNT_PATH` and checks that the absolute database path belongs directly in that directory. It rejects a missing mount, a different directory, or an in-memory database.
 
-Keep the database and its `-wal` and `-shm` files on that mounted volume. Enable daily and weekly volume backups in Railway and verify their live schedule after attaching the volume. For a manual copy, stop the service cleanly first or use SQLite's backup API; copying only the live database file can omit committed WAL transactions. Restore to the same path before starting the server. Invalid saved data stops startup instead of regenerating progress silently. A failed commit, reported back from the worker, blocks new gameplay, makes `/health` return 503, and reaches the fatal shutdown path on the next simulation tick, even when the world is paused. Shutdown closes resources without retrying the unacknowledged world mutation; the restart loads the last committed state. `/health` also reports `world.loop` (discarded simulation debt, longest stall, stall count) and `world.persistence` (pending and committed batches, last commit time); a clock step blocked for 250 ms or more logs `game_loop_stalled`.
+Keep the database and its `-wal` and `-shm` files on that mounted volume. For a manual copy, stop the service cleanly first or use SQLite's backup API; copying only the live database file can omit committed WAL transactions. Restore to the same path before starting the server. Invalid saved data stops startup instead of regenerating progress silently. A failed commit, reported back from the worker, blocks new gameplay, makes `/health` return 503, and reaches the fatal shutdown path on the next simulation tick, even when the world is paused. Shutdown closes resources without retrying the unacknowledged world mutation; the restart loads the last committed state. `/health` also reports `world.loop` (discarded simulation debt, longest stall, stall count) and `world.persistence` (pending and committed batches, last commit time); a clock step blocked for 250 ms or more logs `game_loop_stalled`.
 
 Do not run multiple server replicas against the same world. The game loop has one authoritative writer; changing replica count requires a different world ownership design.
 
@@ -94,7 +92,11 @@ the fatal behavior above. World connections auto-checkpoint the WAL at 256 pages
 and retain at most 16 MiB after a checkpoint can reset it. Those settings do not
 cap an active transaction or guarantee space while another reader holds the WAL.
 
-Private off-volume S3 backups are disabled until configured. Review the [backup setup and restore rehearsal](world-backups.md) before provisioning resources, granting access or changing the active volume. Keep Railway volume backups as well.
+## Volume backups
+
+Railway's volume backups protect the `world-data` volume only while its schedules are on. Railway schedules are opt-in: keep Daily (kept about 6 days) and Weekly (kept about 27 days) selected in the Georoids service's Backups tab, and confirm them again after attaching or restoring a volume. Before any risky operation, such as a migration or a volume change, create a manual backup from the same tab and confirm it is listed there before you begin. Railway limits manual backups to 50% of the volume's total size; if it will not create one, delete an older manual backup or expand the volume first, since the `world_volume_low` alert does not warn of that limit. Wiping the volume deletes all of its backups, so they are not copies kept apart from the volume: before any wipe, keep a [manual copy](#railway-deployment-and-recovery) somewhere else, taken with the service stopped or through SQLite's backup API.
+
+A restore mounts a new volume built from the backup and redeploys this service in the same project and environment, so restore only inside a maintenance window and verify the world afterwards. No Railway volume restore has been rehearsed yet.
 
 ## Asteroid belt recovery
 

@@ -5,6 +5,7 @@ import UniverseMap from '../../../src/components/game/UniverseMap.svelte';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import type { UniverseMapChrome, UniverseMapController } from '../../../src/ui/universeMap';
+import { accessibleName } from '../../support/accessibleName';
 
 let component: ReturnType<typeof mount> | undefined;
 const initial: UniverseMapChrome = {
@@ -42,12 +43,17 @@ function element<T extends Element>(selector: string, type: { new (...args: neve
 }
 function button(label: string) {
   const result = [...document.querySelectorAll('button')].find(
-    (node) => node.textContent?.trim() === label || node.getAttribute('aria-label') === label
+    (node) => accessibleName(node) === label
   );
   if (!result) {
     throw new Error(`Missing ${label}`);
   }
   return result;
+}
+function dialogDescription() {
+  const id = element('[role="dialog"]', HTMLDivElement).getAttribute('aria-describedby');
+  const description = id ? document.querySelector(`[id="${id}"]`)?.textContent : null;
+  return description?.replace(/\s+/gu, ' ') ?? '';
 }
 beforeEach(() => {
   vi.useFakeTimers();
@@ -107,7 +113,7 @@ async function start(touch = false, restoreFocus = true) {
   return { open, onclose, mountMap };
 }
 
-test('pilots open an accessible Svelte map with canvas, North compass, full legend and inset Locate', async () => {
+test('pilots open an accessible Svelte map with canvas, North compass, full legend, inset Locate and a Close named for its label with a silent Esc badge', async () => {
   const { mountMap } = await start();
   const dialog = element('[role="dialog"]', HTMLDivElement);
   expect(dialog.id).toBe('universe-map-dialog');
@@ -124,7 +130,14 @@ test('pilots open an accessible Svelte map with canvas, North compass, full lege
   expect(canvas.getAttribute('aria-details')).toBe('universe-map-locations');
   expect(mountMap).toHaveBeenCalledTimes(1);
   expect(mountMap.mock.calls[0]?.[0]).toBe(canvas);
-  expect(document.activeElement).toBe(button('Close'));
+  const close = element('#universe-map-close', HTMLButtonElement);
+  expect(document.activeElement).toBe(close);
+  expect(accessibleName(close)).toBe('Close');
+  expect(close.getAttribute('aria-keyshortcuts')).toBe('Escape');
+  const escBadge = close.querySelector('kbd');
+  expect(escBadge?.textContent).toBe('Esc');
+  expect(escBadge?.getAttribute('aria-hidden')).toBe('true');
+  expect(dialogDescription()).toContain('Press Esc to close.');
   const compass = element('.universe-map-compass', HTMLDivElement);
   expect(compass.textContent?.trim()).toBe('N');
   expect(compass.querySelectorAll('span')).toHaveLength(1);
@@ -197,13 +210,17 @@ test('Close and Escape request controlled dismissal, retire the canvas and resto
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test('touch map chrome omits keyboard badges and every coordinate page is reachable with Svelte buttons', async () => {
+test('touch map chrome omits keyboard badges, shortcuts and the Esc hint, and every coordinate page is reachable with Svelte buttons', async () => {
   await start(true);
   expect(element('[role="dialog"]', HTMLDivElement).classList.contains('universe-map-touch')).toBe(
     true
   );
   expect(document.querySelector('kbd')).toBeNull();
-  expect(button('Close').tagName).toBe('BUTTON');
+  const close = element('#universe-map-close', HTMLButtonElement);
+  expect(accessibleName(close)).toBe('Close');
+  expect(close.getAttribute('aria-keyshortcuts')).toBeNull();
+  expect(dialogDescription()).toContain('Signal help at center marks it for crew.');
+  expect(dialogDescription()).not.toContain('Esc');
   expect(button('Center on you').getAttribute('aria-keyshortcuts')).toBeNull();
   button('Locations').click();
   await settle();

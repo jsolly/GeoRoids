@@ -69,7 +69,7 @@ test('dependency version bumps skip the Wiki review while other manifest changes
               path,
               {
                 reviewed: wikiSourceDigest(path, readFileSync(join(fixture, path))),
-                replaced: null,
+                replaces: [],
               },
             ])
         ),

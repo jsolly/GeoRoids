@@ -89,9 +89,9 @@ When a check fails:
 
 CI and builds never write or accept the committed baseline; the `wiki-media` lane only offers a candidate after its check fails. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks.
 
-Each `npm run wiki:review` writes one new file, `docs/wiki-source-review/<UTC time>-<content id>.json`, formatted with the pinned Biome installation, and never edits another. It records the note, topics, media, owners and, for each selected source, the digest it reviewed (`null` for a deletion) and the digest it replaced. A formatter failure writes nothing. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
+Each `npm run wiki:review` writes one new file, `docs/wiki-source-review/<UTC time>-<content id>.json`, formatted with the pinned Biome installation, and never edits another. It records the note, topics, media, owners and, for each selected source, the digest it reviewed (`null` for a deletion) and `replaces`: the earlier batch files of that source's reviews that no later review had replaced. Like a commit's parents, that list says which reviews this one saw. Every batch it names sorts first, because a new batch's time is bumped past the newest batch it found. A formatter failure writes nothing. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
 
-`npm run check:wiki` reads every batch in file-name order, which is time order, and a source's newest record is its accepted digest. A malformed name, invalid JSON, a missing or unknown field or an invalid digest fails the check. Never edit or delete a batch file; record a new review instead. The `legacy` files carry the single-file ledger forward: numbered files keep its review batches in order, and `legacy-digests` holds its note and every digest it had accepted.
+`npm run check:wiki` reads every batch in file-name order, which is time order. A source's open reviews are those no later review replaced; when they all recorded one digest, that is its accepted digest. A malformed name, invalid JSON, a missing or unknown field, an invalid digest, or a `replaces` entry that is not an earlier review of the same source fails the check. Never edit or delete a batch file; record a new review instead. The `legacy` files carry the single-file ledger forward: numbered files keep its review batches in order, and `legacy-digests` holds its note and every digest it had accepted.
 
 For a change confined to the Wiki checker, a review command from `/Users/johnsolly/code/GeoRoids` or its absolute worktree root is:
 
@@ -101,7 +101,7 @@ npm run wiki:review -- --source scripts/wiki-check.ts --topic field-manual --own
 
 ## Concurrent reviews
 
-Two branches that record reviews add different files, so they merge without a ledger conflict and need no merge tool. When both reviewed the same source, its newest record did not replace the record before it. The check then reports that source as `recorded by concurrent reviews` until a new review records the merged bytes, even if they match one side; two reviews that recorded the same digest need nothing more.
+Two branches that record reviews add different files, so they merge without a ledger conflict and need no merge tool. When both reviewed the same source, neither review replaced the other, so the source has two open reviews. That holds however many times either branch re-reviewed it, because each later review replaces only the reviews its own branch saw. The check reports the source as `recorded by concurrent reviews` until one new review of the merged bytes replaces them all, even if those bytes match one side. Open reviews that recorded the same digest need nothing more.
 
 ## Live CMS acceptance
 

@@ -27,19 +27,24 @@ const BATCH_FIELDS = ['media', 'note', 'owners', 'sources', 'topics'];
 
 type Digest = string | null;
 
-/** What one review saw for a source: the digest it accepted and the one it replaced. */
+/**
+ * What one review saw for a source: the digest it accepted, and the earlier reviews of
+ * that source it replaced, named by batch file. Like a commit's parents, the names
+ * record which reviews this one had seen, so the fold can tell side-by-side reviews
+ * apart from a review that saw them all.
+ */
 interface SourceRecord {
   readonly reviewed: Digest;
-  readonly replaced: Digest;
+  readonly replaces: readonly string[];
 }
 
 interface WikiReviewLedger {
   readonly exists: boolean;
-  /** Accepted digest per source; a reviewed deletion leaves no entry. */
+  /** Accepted digest per source; a reviewed deletion or a concurrent source leaves no entry. */
   readonly accepted: Readonly<Record<string, string>>;
-  /** Digest the newest record accepted, which the next review of that source replaces. */
-  readonly latest: ReadonlyMap<string, Digest>;
-  /** Sources whose newest record did not replace the record before it. */
+  /** Per source, the reviews no later review replaced; the next review replaces them all. */
+  readonly heads: ReadonlyMap<string, readonly string[]>;
+  /** Sources whose unreplaced reviews recorded different digests. */
   readonly concurrent: ReadonlySet<string>;
   readonly newestStamp: string | undefined;
   readonly failures: readonly string[];
@@ -85,48 +90,56 @@ function isDigest(value: unknown): value is Digest {
 }
 
 /**
- * Validate one batch. A batch's sources map records the digest each source had when
- * reviewed and the digest it replaced. Batches carried over from the single-file
- * ledger list their sources without digests; the cutover batch holds those digests.
+ * Parse one batch into its source records, or say what is wrong with it. A batch's
+ * sources map records each source's reviewed digest and the reviews it replaced.
+ * Batches carried over from the single-file ledger list their sources without
+ * digests, so they hold no records; the cutover batch holds those digests.
  */
-function batchProblem(value: unknown): string | undefined {
+function parseBatch(
+  value: unknown
+): { readonly records: ReadonlyMap<string, SourceRecord> } | { readonly problem: string } {
   if (!isRecord(value)) {
-    return 'is not an object';
+    return { problem: 'is not an object' };
   }
   const fields = Object.keys(value).sort(byName);
   if (fields.join() !== BATCH_FIELDS.join()) {
-    return `must have exactly the fields ${BATCH_FIELDS.join(', ')}`;
+    return { problem: `must have exactly the fields ${BATCH_FIELDS.join(', ')}` };
   }
   const { note, sources, topics, media, owners } = value;
   if (typeof note !== 'string' || !note || note !== note.trim()) {
-    return 'has an empty or untrimmed note';
+    return { problem: 'has an empty or untrimmed note' };
   }
   if (!sortedNames(topics) || !sortedNames(media)) {
-    return 'topics and media must be sorted, unique, nonempty strings';
+    return { problem: 'topics and media must be sorted, unique, nonempty strings' };
   }
+  const records = new Map<string, SourceRecord>();
   let paths: string[];
   if (Array.isArray(sources)) {
     if (!sources.length || !sortedNames(sources)) {
-      return 'sources must be sorted, unique, nonempty strings';
+      return { problem: 'sources must be sorted, unique, nonempty strings' };
     }
     paths = sources;
   } else if (isRecord(sources)) {
     paths = Object.keys(sources);
     if (!paths.length || paths.some((path) => !path)) {
-      return 'records no sources or an empty source path';
+      return { problem: 'records no sources or an empty source path' };
     }
     for (const [path, record] of Object.entries(sources)) {
       if (
         !isRecord(record) ||
-        Object.keys(record).sort(byName).join() !== 'replaced,reviewed' ||
+        Object.keys(record).sort(byName).join() !== 'replaces,reviewed' ||
         !isDigest(record['reviewed']) ||
-        !isDigest(record['replaced'])
+        !sortedNames(record['replaces']) ||
+        !record['replaces'].every((name) => BATCH_NAME.test(name))
       ) {
-        return `has an invalid record for ${path}; use { "reviewed": digest | null, "replaced": digest | null }`;
+        return {
+          problem: `has an invalid record for ${path}; use { "reviewed": digest | null, "replaces": [sorted batch file names] }`,
+        };
       }
+      records.set(path, { reviewed: record['reviewed'], replaces: record['replaces'] });
     }
   } else {
-    return 'sources must be a list or a digest map';
+    return { problem: 'sources must be a list or a digest map' };
   }
   if (
     !isRecord(owners) ||
@@ -135,9 +148,9 @@ function batchProblem(value: unknown): string | undefined {
         !paths.includes(path) || typeof topic !== 'string' || !topics.includes(topic)
     )
   ) {
-    return 'owners must map recorded sources to recorded topics';
+    return { problem: 'owners must map recorded sources to recorded topics' };
   }
-  return undefined;
+  return { records };
 }
 
 /**
@@ -148,8 +161,9 @@ function batchProblem(value: unknown): string | undefined {
 export function readWikiReviewLedger(root: string): WikiReviewLedger {
   const directory = resolve(root, WIKI_REVIEW_DIRECTORY);
   const failures: string[] = [];
-  const latest = new Map<string, SourceRecord>();
-  const prior = new Map<string, SourceRecord>();
+  // Per source, every batch that recorded it so far, and the ones nothing replaced yet.
+  const recordedIn = new Map<string, Set<string>>();
+  const open = new Map<string, Map<string, Digest>>();
   const exists = existsSync(directory);
   let newestStamp: string | undefined;
   const entries = exists
@@ -175,52 +189,50 @@ export function readWikiReviewLedger(root: string): WikiReviewLedger {
       failures.push(`Invalid Wiki review batch JSON: ${label}`);
       continue;
     }
-    const problem = batchProblem(batch);
-    if (problem !== undefined || !isRecord(batch)) {
-      failures.push(`Invalid Wiki review batch: ${label} ${problem}`);
+    const parsed = parseBatch(batch);
+    if ('problem' in parsed) {
+      failures.push(`Invalid Wiki review batch: ${label} ${parsed.problem}`);
       continue;
     }
-    const { sources } = batch;
-    if (!isRecord(sources)) {
-      continue;
-    }
-    for (const [path, record] of Object.entries(sources)) {
-      if (!isRecord(record) || !isDigest(record['reviewed']) || !isDigest(record['replaced'])) {
+    for (const [path, record] of parsed.records) {
+      const earlier = recordedIn.get(path) ?? new Set<string>();
+      // A review only ever replaces reviews it saw, and every batch it saw sorts
+      // before it, so a name that is not an earlier record of this source is invalid.
+      const unknown = record.replaces.filter((name) => !earlier.has(name));
+      if (unknown.length) {
+        failures.push(
+          `Invalid Wiki review batch: ${label} replaces ${unknown.join(', ')}, which is not an earlier review of ${path}`
+        );
         continue;
       }
-      const previous = latest.get(path);
-      if (previous !== undefined) {
-        prior.set(path, previous);
+      const heads = open.get(path) ?? new Map<string, Digest>();
+      for (const name of record.replaces) {
+        heads.delete(name);
       }
-      latest.set(path, { reviewed: record['reviewed'], replaced: record['replaced'] });
+      heads.set(entry.name, record.reviewed);
+      open.set(path, heads);
+      earlier.add(entry.name);
+      recordedIn.set(path, earlier);
     }
   }
   const accepted: Record<string, string> = {};
   const concurrent = new Set<string>();
-  for (const [path, record] of [...latest].sort(([a], [b]) => byName(a, b))) {
-    if (record.reviewed !== null) {
-      accepted[path] = record.reviewed;
-    }
-    // A review that did not see the record before it ran beside it on another
-    // branch. Both reviewed different bytes, so neither covers the merge; agreeing
-    // digests are the one exception, because then both reviewed the same bytes.
-    const before = prior.get(path);
-    if (
-      before === undefined
-        ? record.replaced !== null
-        : record.replaced !== before.reviewed && record.reviewed !== before.reviewed
-    ) {
+  const heads = new Map<string, readonly string[]>();
+  for (const [path, reviews] of [...open].sort(([a], [b]) => byName(a, b))) {
+    heads.set(path, [...reviews.keys()].sort(byName));
+    // Reviews that nothing replaced never saw each other: they ran side by side on
+    // different branches, so none of them covers the merge, even if the merged bytes
+    // match one side. Agreeing digests are the one exception, because then every
+    // side reviewed the same bytes.
+    const digests = new Set(reviews.values());
+    const [digest] = digests;
+    if (digests.size > 1) {
       concurrent.add(path);
+    } else if (typeof digest === 'string') {
+      accepted[path] = digest;
     }
   }
-  return {
-    exists,
-    accepted,
-    latest: new Map([...latest].map(([path, record]) => [path, record.reviewed])),
-    concurrent,
-    newestStamp,
-    failures,
-  };
+  return { exists, accepted, heads, concurrent, newestStamp, failures };
 }
 
 /**
@@ -249,14 +261,15 @@ export async function recordWikiReview({
     sources: Object.fromEntries(
       [...sources]
         .sort(([a], [b]) => byName(a, b))
-        .map(([path, reviewed]) => [path, { reviewed, replaced: ledger.latest.get(path) ?? null }])
+        .map(([path, reviewed]) => [path, { reviewed, replaces: ledger.heads.get(path) ?? [] }])
     ),
     topics: [...topics].sort(byName),
     media: [...media].sort(byName),
     owners: Object.fromEntries(owners),
   };
   const text = `${JSON.stringify(batch, null, 2)}\n`;
-  // Order by time, bumped past the newest batch on this branch if the clock lags.
+  // Order by time, bumped past the newest batch on this branch if the clock lags, so
+  // every review this batch replaces sorts before it.
   const newest = ledger.newestStamp === undefined ? undefined : stampTime(ledger.newestStamp);
   const time = Math.max(Date.now(), newest === undefined ? 0 : newest + 1);
   const id = createHash('sha256').update(text).digest('hex').slice(0, 10);

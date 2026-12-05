@@ -61,10 +61,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       JSON.stringify({
         note: 'Existing review',
         sources: Object.fromEntries(
-          Object.entries(hashes).map(([path, digest]) => [
-            path,
-            { reviewed: digest, replaced: null },
-          ])
+          Object.entries(hashes).map(([path, digest]) => [path, { reviewed: digest, replaces: [] }])
         ),
         topics: [],
         media: [],
@@ -94,7 +91,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
     const newestBatch = () => {
       const name = readdirSync(reviewDirectory).sort().at(-1) ?? '';
       const path = join(reviewDirectory, name);
-      return { path, batch: JSON.parse(readFileSync(path, 'utf8')) };
+      return { name, path, batch: JSON.parse(readFileSync(path, 'utf8')) };
     };
     const cliCheck = (...args: string[]): string =>
       execFileSync(
@@ -250,12 +247,13 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
     expect(
       await accept('--source', added, '--topic', 'controls', '--owner', `${added}=controls`)
     ).toContain('1 pending sources');
-    expect(newestBatch().batch).toEqual({
+    const addedReview = newestBatch();
+    expect(addedReview.batch).toEqual({
       note: 'Reviewed rules',
       sources: {
         [added]: {
           reviewed: wikiSourceDigest(added, readFileSync(join(fixture, added))),
-          replaced: null,
+          replaces: [],
         },
       },
       topics: ['controls'],
@@ -279,7 +277,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
     await accept('--source', added, '--topic', 'controls', '--owner', `${added}=controls`);
     expect(newestBatch().batch.sources[added]).toEqual({
       reviewed: null,
-      replaced: wikiSourceDigest(added, Buffer.from('export const changedRule = true;\n')),
+      replaces: [addedReview.name],
     });
     expect(readWikiReviewLedger(fixture).accepted[added]).toBeUndefined();
     expect(await check()).toContain('source review passed');
@@ -353,7 +351,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
           sources: {
             [path]: {
               reviewed: inventoried,
-              replaced: readWikiReviewLedger(fixture).latest.get(path) ?? null,
+              replaces: readWikiReviewLedger(fixture).heads.get(path) ?? [],
             },
           },
           topics: [],

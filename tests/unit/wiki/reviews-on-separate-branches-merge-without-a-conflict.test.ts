@@ -19,9 +19,10 @@ import { wikiSourceDigest } from '../../../scripts/wiki-source-digest';
 
 const WIKI_PAGE = 'src/pages/wiki.astro';
 const GAME_PAGE = 'src/pages/index.astro';
+const EXISTING = '20260101T000000000Z-existing.json';
 const CONCURRENT_WIKI_PAGE = /src\/pages\/wiki\.astro \(recorded by concurrent reviews\)/u;
 
-/** A disposable checkout holding every reviewed source and one accepted batch. */
+/** A disposable checkout holding every reviewed source and one accepted batch, with real Git. */
 function createFixture(prefix: string) {
   const root = process.cwd();
   const reviewed = Object.keys(readWikiReviewLedger(root).accepted);
@@ -47,7 +48,7 @@ function createFixture(prefix: string) {
   const directory = join(fixture, WIKI_REVIEW_DIRECTORY);
   mkdirSync(directory);
   writeFileSync(
-    join(directory, '20260101T000000000Z-existing.json'),
+    join(directory, EXISTING),
     `${JSON.stringify(
       {
         note: 'Existing review',
@@ -58,7 +59,7 @@ function createFixture(prefix: string) {
               path,
               {
                 reviewed: wikiSourceDigest(path, readFileSync(join(fixture, path))),
-                replaced: null,
+                replaces: [],
               },
             ])
         ),
@@ -90,14 +91,14 @@ function createFixture(prefix: string) {
       `${path}=field-manual`
     );
   const batches = (): string[] => readdirSync(directory).sort();
-  return { fixture, directory, wiki, review, batches };
-}
-
-test('reviews recorded on two branches merge without a ledger conflict', () => {
-  const { fixture, directory, wiki, review, batches } = createFixture('georoids-wiki-branches-');
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
-  );
+  const newestBatch = (): string => batches().at(-1) ?? '';
+  // Git reads none of this machine's global or system settings, so a developer's
+  // merge.ff=only or signing setup cannot change what the merges below do.
+  const environment = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
   const git = (...args: string[]): string =>
     execFileSync(
       'git',
@@ -118,17 +119,37 @@ test('reviews recorded on two branches merge without a ledger conflict', () => {
     git('add', '-A');
     git('commit', '-qm', message);
   };
-  const edit = (path: string, marker: string): void => {
-    writeFileSync(join(fixture, path), `${original[path]}\n<!-- ${marker} -->\n`);
-  };
   const original: Record<string, string> = {
     [WIKI_PAGE]: readFileSync(join(fixture, WIKI_PAGE), 'utf8'),
     [GAME_PAGE]: readFileSync(join(fixture, GAME_PAGE), 'utf8'),
   };
-  try {
+  const edit = (path: string, marker: string): void => {
+    writeFileSync(join(fixture, path), `${original[path]}\n<!-- ${marker} -->\n`);
+  };
+  const initialize = (): void => {
     writeFileSync(join(fixture, '.gitignore'), 'node_modules\n');
     git('init', '-q', '-b', 'main');
     commit('fixture');
+  };
+  return {
+    fixture,
+    directory,
+    wiki,
+    review,
+    batches,
+    newestBatch,
+    git,
+    commit,
+    edit,
+    initialize,
+  };
+}
+
+test('reviews recorded on two branches merge without a ledger conflict', () => {
+  const { fixture, directory, wiki, review, batches, newestBatch, git, commit, edit, initialize } =
+    createFixture('georoids-wiki-branches-');
+  try {
+    initialize();
     expect(wiki()).toContain('source review passed');
 
     // Each branch changes a different source and records its own review.
@@ -157,25 +178,29 @@ test('reviews recorded on two branches merge without a ledger conflict', () => {
     edit(WIKI_PAGE, 'first review');
     review(WIKI_PAGE, 'Reviewed the first wiki page change');
     commit('first review');
+    const firstReview = newestBatch();
     git('checkout', '-q', 'wiki-page');
     git('checkout', '-q', '-b', 'second-review');
     edit(WIKI_PAGE, 'second review');
     review(WIKI_PAGE, 'Reviewed the second wiki page change');
     commit('second review');
+    const secondReview = newestBatch();
     const second = readFileSync(join(fixture, WIKI_PAGE));
     git('merge', '-q', '--no-edit', '-X', 'ours', 'first-review');
     expect(git('status', '--porcelain')).toBe('');
-    // The merged bytes are exactly what the newest review saw, so only the
-    // concurrent-review rule stops the first review's change going unreviewed.
+    // The merged bytes are exactly what the second review saw, but neither review
+    // saw the other, so neither covers the first review's change.
     expect(readFileSync(join(fixture, WIKI_PAGE))).toEqual(second);
     const merged = readWikiReviewLedger(fixture);
-    expect(merged.accepted[WIKI_PAGE]).toBe(wikiSourceDigest(WIKI_PAGE, second));
+    const bothReviews = [firstReview, secondReview].sort();
+    expect(merged.heads.get(WIKI_PAGE)).toEqual(bothReviews);
+    expect(merged.accepted[WIKI_PAGE]).toBeUndefined();
     expect(() => wiki()).toThrow(CONCURRENT_WIKI_PAGE);
     expect(review(WIKI_PAGE, 'Reviewed the merged wiki page')).toContain('0 pending sources');
-    const resolution = JSON.parse(readFileSync(join(directory, batches().at(-1) ?? ''), 'utf8'));
+    const resolution = JSON.parse(readFileSync(join(directory, newestBatch()), 'utf8'));
     expect(resolution.sources[WIKI_PAGE]).toEqual({
       reviewed: wikiSourceDigest(WIKI_PAGE, second),
-      replaced: wikiSourceDigest(WIKI_PAGE, second),
+      replaces: bothReviews,
     });
     expect(wiki()).toContain('source review passed');
     commit('merged review');
@@ -196,12 +221,145 @@ test('reviews recorded on two branches merge without a ledger conflict', () => {
   }
 });
 
+test('a source reviewed on main and twice on a branch needs a new review after the merge', () => {
+  const { fixture, wiki, review, newestBatch, git, commit, edit, initialize } = createFixture(
+    'georoids-wiki-rereviewed-'
+  );
+  try {
+    initialize();
+    git('branch', 'feature');
+    edit(WIKI_PAGE, 'main change');
+    review(WIKI_PAGE, 'Reviewed the main change');
+    commit('main change');
+    const mainReview = newestBatch();
+    // Review feedback changes the page again, so the branch records a second review
+    // that replaces only its own first one.
+    git('checkout', '-q', 'feature');
+    edit(WIKI_PAGE, 'feature draft');
+    review(WIKI_PAGE, 'Reviewed the feature draft');
+    commit('feature draft');
+    edit(WIKI_PAGE, 'feature final');
+    review(WIKI_PAGE, 'Reviewed the feature after feedback');
+    commit('feature final');
+    const featureReview = newestBatch();
+    const featureBytes = readFileSync(join(fixture, WIKI_PAGE));
+    // Resolving the conflict with the feature's bytes drops main's reviewed change.
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-edit', '-X', 'theirs', 'feature');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(readFileSync(join(fixture, WIKI_PAGE))).toEqual(featureBytes);
+    expect(readWikiReviewLedger(fixture).heads.get(WIKI_PAGE)).toEqual(
+      [mainReview, featureReview].sort()
+    );
+    expect(() => wiki()).toThrow(CONCURRENT_WIKI_PAGE);
+    review(WIKI_PAGE, 'Reviewed the merged wiki page');
+    expect(wiki()).toContain('source review passed');
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test('a review after a batch stamped ahead of this clock sorts after it and replaces it', () => {
+  const { fixture, directory, wiki, review, newestBatch, edit } =
+    createFixture('georoids-wiki-clock-');
+  const current = (): string => wikiSourceDigest(WIKI_PAGE, readFileSync(join(fixture, WIKI_PAGE)));
+  try {
+    // Another machine recorded this review while its clock ran decades ahead.
+    const ahead = '20990101T000000000Z-ahead.json';
+    edit(WIKI_PAGE, 'reviewed ahead');
+    writeFileSync(
+      join(directory, ahead),
+      JSON.stringify({
+        note: 'Reviewed on a machine whose clock ran ahead',
+        sources: { [WIKI_PAGE]: { reviewed: current(), replaces: [EXISTING] } },
+        topics: ['field-manual'],
+        media: [],
+        owners: { [WIKI_PAGE]: 'field-manual' },
+      })
+    );
+    expect(wiki()).toContain('source review passed');
+    edit(WIKI_PAGE, 'reviewed now');
+    review(WIKI_PAGE, 'Reviewed after the clock skew');
+    expect(newestBatch()).toMatch(/^20990101T000000001Z-[a-f0-9]{10}\.json$/u);
+    expect(
+      JSON.parse(readFileSync(join(directory, newestBatch()), 'utf8')).sources[WIKI_PAGE]
+    ).toEqual({ reviewed: current(), replaces: [ahead] });
+    expect(readWikiReviewLedger(fixture).accepted[WIKI_PAGE]).toBe(current());
+    expect(wiki()).toContain('source review passed');
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test('branches that add or delete the same source disagree until one review replaces both', () => {
+  const root = mkdtempSync(join(tmpdir(), 'georoids-wiki-heads-'));
+  const directory = join(root, WIKI_REVIEW_DIRECTORY);
+  const added = 'src/game/added-rule.ts';
+  const agreed = 'src/game/agreed-rule.ts';
+  const digest = (path: string, bytes: string): string =>
+    wikiSourceDigest(path, Buffer.from(bytes));
+  // The batch files two branches' wiki:review runs would write.
+  const write = (
+    name: string,
+    sources: Record<string, { reviewed: string | null; replaces: string[] }>
+  ): string => {
+    writeFileSync(
+      join(directory, name),
+      JSON.stringify({ note: `Review ${name}`, sources, topics: [], media: [], owners: {} })
+    );
+    return name;
+  };
+  try {
+    mkdirSync(directory, { recursive: true });
+    const left = write('20260102T000000000Z-left.json', {
+      [added]: { reviewed: digest(added, 'left'), replaces: [] },
+      [agreed]: { reviewed: digest(agreed, 'same'), replaces: [] },
+    });
+    const right = write('20260102T000000000Z-right.json', {
+      [added]: { reviewed: digest(added, 'right'), replaces: [] },
+      [agreed]: { reviewed: digest(agreed, 'same'), replaces: [] },
+    });
+    let ledger = readWikiReviewLedger(root);
+    expect(ledger.failures).toEqual([]);
+    expect([...ledger.concurrent]).toEqual([added]);
+    expect(ledger.accepted[added]).toBeUndefined();
+    // Two reviews of the same bytes agree, so the added source needs nothing more.
+    expect(ledger.accepted[agreed]).toBe(digest(agreed, 'same'));
+    expect(ledger.heads.get(agreed)).toEqual([left, right]);
+    const merged = write('20260103T000000000Z-merged.json', {
+      [added]: { reviewed: digest(added, 'merged'), replaces: [left, right] },
+    });
+    ledger = readWikiReviewLedger(root);
+    expect(ledger.concurrent.size).toBe(0);
+    expect(ledger.accepted[added]).toBe(digest(added, 'merged'));
+    // One branch deletes the source while the other edits it.
+    const deleted = write('20260104T000000000Z-deleted.json', {
+      [added]: { reviewed: null, replaces: [merged] },
+    });
+    const edited = write('20260104T000000000Z-edited.json', {
+      [added]: { reviewed: digest(added, 'edited'), replaces: [merged] },
+    });
+    ledger = readWikiReviewLedger(root);
+    expect([...ledger.concurrent]).toEqual([added]);
+    expect(ledger.heads.get(added)).toEqual([deleted, edited]);
+    write('20260105T000000000Z-removed.json', {
+      [added]: { reviewed: null, replaces: [deleted, edited] },
+    });
+    ledger = readWikiReviewLedger(root);
+    expect(ledger.concurrent.size).toBe(0);
+    expect(ledger.accepted[added]).toBeUndefined();
+    expect(ledger.failures).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a malformed review batch fails the check and blocks new reviews', () => {
   const { fixture, directory, wiki, review, batches } = createFixture('georoids-wiki-malformed-');
   const digest = wikiSourceDigest(WIKI_PAGE, readFileSync(join(fixture, WIKI_PAGE)));
   const valid = {
     note: 'Reviewed the wiki page entrypoint',
-    sources: { [WIKI_PAGE]: { reviewed: digest, replaced: digest } },
+    sources: { [WIKI_PAGE]: { reviewed: digest, replaces: [EXISTING] } },
     topics: ['field-manual'],
     media: [],
     owners: { [WIKI_PAGE]: 'field-manual' },
@@ -227,9 +385,35 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
         '20261204T120000000Z-digest.json',
         JSON.stringify({
           ...valid,
-          sources: { [WIKI_PAGE]: { reviewed: 'sha256:abc', replaced: null } },
+          sources: { [WIKI_PAGE]: { reviewed: 'sha256:abc', replaces: [] } },
         }),
         /invalid record for src\/pages\/wiki\.astro/u,
+      ],
+      [
+        '20261204T120000000Z-digest-link.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaced: digest } },
+        }),
+        /invalid record for src\/pages\/wiki\.astro/u,
+      ],
+      [
+        '20261204T120000000Z-link.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaces: ['existing.json'] } },
+        }),
+        /invalid record for src\/pages\/wiki\.astro/u,
+      ],
+      [
+        '20261204T120000000Z-dangling.json',
+        JSON.stringify({
+          ...valid,
+          sources: {
+            [WIKI_PAGE]: { reviewed: digest, replaces: ['20250101T000000000Z-missing.json'] },
+          },
+        }),
+        /replaces 20250101T000000000Z-missing\.json, which is not an earlier review of src\/pages\/wiki\.astro/u,
       ],
       [
         '20261204T120000000Z-record.json',

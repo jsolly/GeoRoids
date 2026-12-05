@@ -104,15 +104,23 @@ GATE_UV_BIN_SHA256_LINUX_ARM64=4ad35befaffc486339a3ec0514e4e69050fe274126d997374
 GATE_UVX_BIN_SHA256_DARWIN_ARM64=73f37488bffca116cc23ec676766a636c4b0dafc6ec00f60edb2278403b5af7e
 GATE_UVX_BIN_SHA256_LINUX_X64=b2376fb87ddf103c44d4012218d509c0793521851b5af1d0c38f2441edb8b7a1
 GATE_UVX_BIN_SHA256_LINUX_ARM64=c16bc61cb7c7becc15f1e3ed5701851bfbedf0d1f87c9f939dd75c6edfaf010f
+# The verified toolchain's directory: $XDG_DATA_HOME/georoids-toolchain, else, when XDG_DATA_HOME
+# is unset, empty or relative (the XDG base directory spec ignores a relative value),
+# ~/.local/share/georoids-toolchain. scripts/setup-agent-environment.sh resolves this directory
+# the same way before it sources this file, and refuses to continue if the two differ.
+case "${XDG_DATA_HOME:-}" in
+  /*) GATE_TOOLCHAIN_DIR="$XDG_DATA_HOME/georoids-toolchain" ;;
+  *) GATE_TOOLCHAIN_DIR="${HOME:-}/.local/share/georoids-toolchain" ;;
+esac
 # Where repository setup installs gitleaks, zizmor and osv-scanner from their release archives
 # when mise cannot (it resolves them through the GitHub API). Lookups accept a copy here only
 # after its hash matches, so hooks and the gate find it from any shell without a PATH change.
 # This directory is never put on PATH, so a copy here is always found through that check.
-GATE_TOOLCHAIN_BIN="${HOME:-}/.local/share/georoids-toolchain/bin"
+GATE_TOOLCHAIN_BIN="$GATE_TOOLCHAIN_DIR/bin"
 # Where setup installs uv and uvx from their release archive. uv is found on PATH, so env.sh
 # names this directory, kept apart from the scanners' so their lookups stay hash-checked.
 # shellcheck disable=SC2034 # read by scripts/setup-agent-environment.sh, which sources this file
-GATE_UV_BIN_DIR="${HOME:-}/.local/share/georoids-toolchain/uv-bin"
+GATE_UV_BIN_DIR="$GATE_TOOLCHAIN_DIR/uv-bin"
 
 # Verify a pinned tool's bytes, from mise or from setup's release-archive install, before a scanner
 # or installer executes them. These are hashes of the binaries extracted from the

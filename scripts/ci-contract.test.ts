@@ -1273,6 +1273,15 @@ test('required PR CI rejects every unsuccessful security result without caching 
       false
     );
   }
+  // zizmor's checks that a pinned commit belongs to its action and matches its release comment
+  // call the GitHub API, so the audit runs online with the job's read-only token.
+  const zizmor = requiredJob(ci, 'zizmor').steps;
+  assert.deepEqual(zizmor.map((step) => step.run).filter(Boolean), [
+    'bash scripts/security-scan.sh zizmor-online',
+  ]);
+  assert.deepEqual(requiredStep(zizmor, zizmor.length - 1).env, {
+    GH_TOKEN: `\${{ github.token }}`,
+  });
 
   const guard = requiredStep(required.steps, 0);
   assert.equal(guard.name, 'Require pull request security scans');

@@ -570,8 +570,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Audit workflows offline
-        run: bash scripts/security-scan.sh zizmor
+      - name: Audit workflows online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/security-scan.sh zizmor-online
 
   # Preserve the exact security check name that branch protection requires. Required ci also waits for
   # this aggregate, which rejects failed, cancelled or skipped PR scanners.

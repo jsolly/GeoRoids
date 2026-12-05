@@ -3,7 +3,9 @@
 # listed, so a finding in a new workflow still fails. unpinned-uses has no
 # exceptions: every workflow pins each action to a release commit, which
 # Dependabot bumps, and scripts/ci-contract.test.ts requires each to be a
-# listed action at a full commit with its release on the same line.
+# listed action at a full commit with its release on the same line. CI runs
+# these rules online, where impostor-commit and ref-version-mismatch check
+# each commit and its release comment against GitHub; pre-commit runs offline.
 rules:
   dangerous-triggers:
     ignore:

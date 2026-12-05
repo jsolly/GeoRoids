@@ -55,7 +55,13 @@ Dependabot PRs run the same lanes and `ci`, plus `unit-tests`; labels start no r
 The PR security jobs live in `.github/workflows/ci.yml` alongside the six
 validation lanes. The security group scans full history with the same pinned gitleaks
 release, runs Semgrep `p/default --error` against the pull-request base, scans
-`package-lock.json` with osv-scanner, and audits workflows with offline zizmor.
+`package-lock.json` with osv-scanner, and audits workflows with zizmor online.
+The zizmor job hands the scanner its read-only job token, so it also checks each
+pinned action commit against GitHub: that the commit is in the action's own
+repository rather than a fork, that its release comment names it, and that no
+known advisory covers it. Without a token, or with zizmor's offline switches set,
+`scripts/security-scan.sh zizmor-online` fails instead of auditing offline.
+Pre-commit keeps the offline audit, which needs no network.
 The `security` job needs those four scanners and runs even after a scanner
 fails. It fails unless every one succeeded. Required `ci` waits for it and
 rejects any other result before the aggregate job's checkout. Both `ci` and

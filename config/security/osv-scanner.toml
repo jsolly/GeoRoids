@@ -1,18 +1,21 @@
-# Pre-existing advisories. A newly published id still fails the scan.
-# None of these is a lockfile-only bump: the parent pin or the lack of a fix
-# would require a dependency upgrade this change does not take.
+# Known advisories the scan skips. A newly published id still fails the scan.
+# Each entry says why its fix cannot land now: a parent pins the vulnerable
+# version, the fix needs an upgrade this repository has not taken, or the fixed
+# release is still inside the seven-day release age .npmrc applies. An entry
+# with effectiveUntil stops applying on that date, and the scan fails again.
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
 reason = "katex 0.16.47 is dev-only; the fixed release is 0.18.2."
 
 [[IgnoredVulns]]
-id = "GHSA-9wv6-86v2-598j"
-reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
+id = "GHSA-3924-r96c-gp9w"
+effectiveUntil = 2026-12-08
+reason = "minimatch 11.0.9 is dev-only (ts-prune via @ts-morph/common); the fixed 11.0.10 clears the seven-day release age on 2026-12-07."
 
 [[IgnoredVulns]]
-id = "GHSA-gg6h-894w-4m9c"
-reason = "markdownlint pins re2js exactly at 2.8.6."
+id = "GHSA-9wv6-86v2-598j"
+reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
 
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"

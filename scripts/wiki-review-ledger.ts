@@ -172,6 +172,7 @@ export function readWikiReviewLedger(root: string): WikiReviewLedger {
         .filter((entry) => !entry.name.startsWith('.'))
         .sort((a, b) => byName(a.name, b.name))
     : [];
+  const names = new Set(entries.map((entry) => entry.name));
   for (const entry of entries) {
     const label = `${WIKI_REVIEW_DIRECTORY}/${entry.name}`;
     const time = BATCH_NAME.exec(entry.name)?.[1];
@@ -198,11 +199,20 @@ export function readWikiReviewLedger(root: string): WikiReviewLedger {
       const earlier = recordedIn.get(path) ?? new Set<string>();
       // A review only ever replaces reviews it saw, and every batch it saw sorts
       // before it, so a name that is not an earlier record of this source is invalid.
-      const unknown = record.replaces.filter((name) => !earlier.has(name));
+      // A missing one is usually a revert or cherry-pick that dropped a batch file.
+      const missing = record.replaces.filter((name) => !names.has(name));
+      const unknown = record.replaces.filter((name) => names.has(name) && !earlier.has(name));
+      if (missing.length) {
+        failures.push(
+          `Invalid Wiki review batch: ${label} replaces ${missing.join(', ')}, which is missing from ${WIKI_REVIEW_DIRECTORY}; a revert or cherry-pick must keep every batch file, so restore it from Git history`
+        );
+      }
       if (unknown.length) {
         failures.push(
           `Invalid Wiki review batch: ${label} replaces ${unknown.join(', ')}, which is not an earlier review of ${path}`
         );
+      }
+      if (missing.length || unknown.length) {
         continue;
       }
       const heads = open.get(path) ?? new Map<string, Digest>();

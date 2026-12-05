@@ -369,7 +369,23 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
     // Finder and editor litter is not a batch.
     writeFileSync(join(directory, '.DS_Store'), 'not json');
     expect(wiki()).toContain('source review passed');
-    const cases: [string, string, RegExp][] = [
+    // Valid companion batches a case names: one recording only another source, and
+    // one of the same source that sorts after the case.
+    const GAME_BATCH = '20260601T000000000Z-game.json';
+    const gameBatch = JSON.stringify({
+      note: 'Reviewed the game page entrypoint',
+      sources: {
+        [GAME_PAGE]: {
+          reviewed: wikiSourceDigest(GAME_PAGE, readFileSync(join(fixture, GAME_PAGE))),
+          replaces: [EXISTING],
+        },
+      },
+      topics: ['field-manual'],
+      media: [],
+      owners: { [GAME_PAGE]: 'field-manual' },
+    });
+    const LATER_BATCH = '20261205T120000000Z-later.json';
+    const cases: [string, string, RegExp, Record<string, string>?][] = [
       ['20261204T120000000Z-broken.json', '{', /Invalid Wiki review batch JSON/u],
       [
         '20261204T120000000Z-extra.json',
@@ -413,7 +429,54 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
             [WIKI_PAGE]: { reviewed: digest, replaces: ['20250101T000000000Z-missing.json'] },
           },
         }),
-        /replaces 20250101T000000000Z-missing\.json, which is not an earlier review of src\/pages\/wiki\.astro/u,
+        /replaces 20250101T000000000Z-missing\.json, which is missing from docs\/wiki-source-review; a revert or cherry-pick must keep every batch file/u,
+      ],
+      [
+        '20261204T120000000Z-unsorted-replaces.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaces: [GAME_BATCH, EXISTING] } },
+        }),
+        /invalid record for src\/pages\/wiki\.astro/u,
+        { [GAME_BATCH]: gameBatch },
+      ],
+      [
+        '20261204T120000000Z-duplicate.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaces: [EXISTING, EXISTING] } },
+        }),
+        /invalid record for src\/pages\/wiki\.astro/u,
+      ],
+      [
+        // An earlier batch that recorded only another source.
+        '20261204T120000000Z-other-source.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaces: [GAME_BATCH] } },
+        }),
+        /replaces 20260601T000000000Z-game\.json, which is not an earlier review of src\/pages\/wiki\.astro/u,
+        { [GAME_BATCH]: gameBatch },
+      ],
+      [
+        '20261204T120000000Z-self.json',
+        JSON.stringify({
+          ...valid,
+          sources: {
+            [WIKI_PAGE]: { reviewed: digest, replaces: ['20261204T120000000Z-self.json'] },
+          },
+        }),
+        /replaces 20261204T120000000Z-self\.json, which is not an earlier review of src\/pages\/wiki\.astro/u,
+      ],
+      [
+        // A batch of the same source that sorts after the one naming it.
+        '20261204T120000000Z-later.json',
+        JSON.stringify({
+          ...valid,
+          sources: { [WIKI_PAGE]: { reviewed: digest, replaces: [LATER_BATCH] } },
+        }),
+        /replaces 20261205T120000000Z-later\.json, which is not an earlier review of src\/pages\/wiki\.astro/u,
+        { [LATER_BATCH]: JSON.stringify(valid) },
       ],
       [
         '20261204T120000000Z-record.json',
@@ -435,14 +498,19 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
     ];
     // A changed source gives each refused review something it could have recorded.
     writeFileSync(join(fixture, WIKI_PAGE), `${readFileSync(join(fixture, WIKI_PAGE), 'utf8')} `);
-    for (const [name, content, message] of cases) {
+    for (const [name, content, message, companions = {}] of cases) {
       const before = batches();
+      for (const [companion, companionContent] of Object.entries(companions)) {
+        writeFileSync(join(directory, companion), companionContent);
+      }
       writeFileSync(join(directory, name), content);
       expect(() => wiki(), name).toThrow(message);
       expect(() => wiki(), name).toThrow(name);
       expect(() => review(WIKI_PAGE, 'Reviewed beside a malformed batch'), name).toThrow(message);
-      expect(batches()).toEqual([...before, name].sort());
-      rmSync(join(directory, name));
+      expect(batches()).toEqual([...before, name, ...Object.keys(companions)].sort());
+      for (const written of [name, ...Object.keys(companions)]) {
+        rmSync(join(directory, written));
+      }
     }
     mkdirSync(join(directory, '20261204T120000000Z-folder.json'));
     expect(() => wiki()).toThrow(/Invalid Wiki review batch name/u);

@@ -1,0 +1,14 @@
+{
+  "note": "A replaces entry naming a batch file that no longer exists now reports the file as missing and says a revert or cherry-pick must keep every batch file. No player rule, article or demonstration changed.",
+  "sources": {
+    "scripts/wiki-review-ledger.ts": {
+      "reviewed": "sha256:496b32484e812c9a90d60bbeb3c93295238fdb5938f8c09be235bae2805937e3",
+      "replaces": ["20261205T005036053Z-b9aafe748f.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-review-ledger.ts": "field-manual"
+  }
+}

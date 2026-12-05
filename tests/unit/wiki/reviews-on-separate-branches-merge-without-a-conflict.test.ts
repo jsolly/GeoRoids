@@ -501,13 +501,13 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
     ];
     // A changed source gives each refused review something it could have recorded.
     writeFileSync(join(fixture, WIKI_PAGE), `${readFileSync(join(fixture, WIKI_PAGE), 'utf8')} `);
-    const failureOf = (command: () => string): string => {
+    const failureOf = (label: string, command: () => string): string => {
       try {
         command();
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
       }
-      throw new Error('Expected the command to fail');
+      throw new Error(`${label}: expected the command to fail`);
     };
     for (const [name, content, message, companions = {}, unexpected] of cases) {
       const before = batches();
@@ -515,8 +515,10 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
         writeFileSync(join(directory, companion), companionContent);
       }
       writeFileSync(join(directory, name), content);
-      const checked = failureOf(() => wiki());
-      const reviewed = failureOf(() => review(WIKI_PAGE, 'Reviewed beside a malformed batch'));
+      const checked = failureOf(`${name} check:wiki`, () => wiki());
+      const reviewed = failureOf(`${name} wiki:review`, () =>
+        review(WIKI_PAGE, 'Reviewed beside a malformed batch')
+      );
       expect(checked, name).toMatch(message);
       expect(checked, name).toContain(name);
       expect(reviewed, name).toMatch(message);

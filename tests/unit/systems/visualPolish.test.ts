@@ -283,12 +283,14 @@ test('local and remote shots retain their glowing artwork and direction, then hi
     ).data;
     expect(pastBolt[3]).toBe(0);
     const radius = VISUAL.LASER_LENGTH / 2;
-    // A ball: lit just inside its radius along and across the flight axis...
+    // A ball: lit just inside its radius along and across the flight axis, nearly clear just
+    // past it, and nearly clear at the corners a square bolt would fill solid. "Nearly" is
+    // under an eighth of full alpha: the glow's blur may tint those pixels faintly.
+    const faint = 32;
     expect(sprite.getImageData(x + radius - 2, y, 1, 1).data[3]).toBeGreaterThan(200);
     expect(sprite.getImageData(x, y + radius - 2, 1, 1).data[3]).toBeGreaterThan(200);
-    expect(sprite.getImageData(x, y + radius + 1, 1, 1).data[3]).toBe(0);
-    // ...but empty at the corners a square bolt would fill.
-    expect(sprite.getImageData(x + radius - 1, y + radius - 1, 1, 1).data[3]).toBe(0);
+    expect(sprite.getImageData(x, y + radius + 1, 1, 1).data[3]).toBeLessThan(faint);
+    expect(sprite.getImageData(x + radius - 1, y + radius - 1, 1, 1).data[3]).toBeLessThan(faint);
   }
   expect(fill).not.toHaveBeenCalled();
 

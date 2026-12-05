@@ -1,5 +1,5 @@
 /* @vitest-environment node */
-import { createCanvas } from 'canvas';
+import { createCanvas } from '@napi-rs/canvas';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AsteroidProbe } from '../../../shared-types';
 import { PALETTE } from '../../../src/constants';

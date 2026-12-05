@@ -49,6 +49,9 @@ preconditions by value. Await asynchronous operations, assertions and cleanup.
   explicitly and disable unrelated motion, contours or hazards when appropriate.
 - Keep helpers small and reuse production geometry rather than implementing a
   second physics engine.
+- jsdom draws `<canvas>` with `@napi-rs/canvas` (Skia). It stores transforms,
+  line widths and blur in single precision and strokes only its own `Path2D`;
+  jsdom exposes no `Path2D` global, so tests use `tests/support/TestPath2D.ts`.
 - Delete any case without a solid deterministic result. Do not hide failures
   with retries, skips, broad tolerances, weaker assertions or longer timeouts.
 

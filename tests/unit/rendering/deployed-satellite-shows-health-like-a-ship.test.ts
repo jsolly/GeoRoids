@@ -1,5 +1,5 @@
 /* @vitest-environment node */
-import { createCanvas } from 'canvas';
+import { createCanvas } from '@napi-rs/canvas';
 import { afterEach, expect, test, vi } from 'vitest';
 import { PALETTE, VISUAL } from '../../../src/constants';
 import { drawSatelliteHealth } from '../../../src/entities/satellitePickup/satelliteHealthRenderer';

@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed the move of the jsdom test environment to jsdom 31 and its @napi-rs/canvas backend. package.json adds the @napi-rs/canvas devDependency, raises jsdom to ^31.0.1 and moves axe-core into alphabetical order; no script, engine or runtime dependency changed. hudReadability now expects radar stroke widths as the single-precision values the new canvas backend reads back; the radar drawing calls it observes are unchanged. No player rule, control, Wiki text or demonstration changed; the Wiki media generator stays on the canvas package and npm run wiki:media:check verified all 11 GIFs and posters byte for byte on linux-x64.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:cb1fa4cda8fc36511dfe563eb348b970c9d16388fb2fc10b2b8bfef8ecf02bb7",
+      "replaces": ["20261205T005036053Z-b9aafe748f.json"]
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:c1be7a778aad802accede766807959cb8186adad202bc3e0d674af9de116f7cb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

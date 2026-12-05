@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-05
+
+- Unit tests now run on jsdom 31, which draws `<canvas>` with `@napi-rs/canvas` (prebuilt, no system libraries) instead of Cairo. Only the Wiki media generator still draws with the native `canvas` package, which is still installed, so Cairo and Pango are needed only when npm finds no prebuilt `canvas` binary and builds it from source.
+
 ## 2026-12-04
 
 - Added a `unit-tests` CI lane that runs only on Dependabot pull requests, which cannot run the local gate. Required `ci` needs it to succeed there and to be skipped on every other run, so a dependency bump that breaks unit tests can no longer show green `ci`.

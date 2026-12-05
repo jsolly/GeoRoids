@@ -62,7 +62,7 @@ Article demonstrations autoplay their GIF when an article opens; there are no pl
 
 ## Generate or verify GIFs
 
-The committed demonstration baseline belongs to linux-x64: Ubuntu 24.04 on x86-64, as on the GitHub `ubuntu-24.04` runner and the Claude Code cloud container, which reproduce it byte for byte. Other platforms rasterize differently; arm64 Linux changes a few pixels and macOS differs more. The generator uses the repository's Node `canvas` package, Python with Pillow pinned in `scripts/wiki-media-requirements.txt`, and the Liberation Sans faces in `scripts/wiki-media-fonts/`. Liberation Sans is metric-compatible with Arial and answers every `Arial` request, and on Linux an empty fontconfig file hides the host's fonts. Set `WIKI_MEDIA_PYTHON` to the Pillow Python when it is not `python3`. On linux-x64, run from the checkout root:
+The committed demonstration baseline belongs to linux-x64: Ubuntu 24.04 on x86-64, as on the GitHub `ubuntu-24.04` runner and the Claude Code cloud container, which reproduce it byte for byte. Other platforms rasterize differently; arm64 Linux changes a few pixels and macOS differs more. The generator uses the repository's Node `canvas` package (Cairo), not the `@napi-rs/canvas` backend jsdom gives unit tests, because Skia rasterizes every demonstration differently; it also uses Python with Pillow pinned in `scripts/wiki-media-requirements.txt`, and the Liberation Sans faces in `scripts/wiki-media-fonts/`. Liberation Sans is metric-compatible with Arial and answers every `Arial` request, and on Linux an empty fontconfig file hides the host's fonts. Set `WIKI_MEDIA_PYTHON` to the Pillow Python when it is not `python3`. On linux-x64, run from the checkout root:
 
 ```sh
 npm run wiki:media

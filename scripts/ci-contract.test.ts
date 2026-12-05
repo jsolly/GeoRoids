@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { parse } from 'yaml';
 
@@ -220,12 +221,13 @@ const dependabotPullRequest =
   "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
 
 // Every workflow file GitHub runs, by name, with its source. ci.yml must be among them, so a
-// misread directory fails instead of checking nothing.
+// misread directory fails instead of checking nothing. Each file is read by its path: resolving a
+// name as a URL would decode `%69` and drop a `?` or `#` suffix, and so read a different file.
 function workflowSources(): [string, string][] {
-  const workflows = new URL('../.github/workflows/', import.meta.url);
+  const workflows = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
   const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
-  return names.map((name) => [name, readFileSync(new URL(name, workflows), 'utf8')]);
+  return names.map((name) => [name, readFileSync(join(workflows, name), 'utf8')]);
 }
 
 // The uses: of every step in one workflow, as GitHub parses it. YAML has already decoded any quoting,
@@ -1333,12 +1335,19 @@ test('required PR CI rejects every unsuccessful security result without caching 
   // `# zizmor: ignore[...]` comment on any line of its step names, and skips the release-comment
   // check for every step an actions.lock file covers. No workflow needs an inline ignore, so
   // none is allowed anywhere zizmor reads under .github.
-  const githubDirectory = new URL('.github/', root);
+  const githubDirectory = fileURLToPath(new URL('.github/', root));
   const githubYaml = readdirSync(githubDirectory, { encoding: 'utf8', recursive: true }).filter(
     (name) => /\.ya?ml$/iu.test(name)
   );
   assert.ok(githubYaml.includes('workflows/ci.yml'), 'the .github tree must be read');
   for (const name of githubYaml) {
+    // Plain names keep the file this test reads and the file zizmor audits the same one: no
+    // escape, control, space or look-alike character can make the two disagree.
+    assert.match(
+      name,
+      /^[\w.-]+(?:\/[\w.-]+)*$/u,
+      `${JSON.stringify(`.github/${name}`)} must be named with ASCII letters, digits, '.', '_' and '-' only`
+    );
     // zizmor collects a file only when its name ends in a lowercase .yml or .yaml extension after
     // a non-empty stem, so `x.YML` or a bare `.yml` would escape the audit while the checks in this
     // file still read it.
@@ -1347,7 +1356,7 @@ test('required PR CI rejects every unsuccessful security result without caching 
       `.github/${name} must be named with a lowercase .yml or .yaml extension after its stem`
     );
     assert.doesNotMatch(
-      readFileSync(new URL(name, githubDirectory), 'utf8'),
+      readFileSync(join(githubDirectory, name), 'utf8'),
       /zizmor:\s*ignore/iu,
       `.github/${name} must not carry an inline zizmor ignore; record a reviewed exception in config/security/zizmor.yml`
     );

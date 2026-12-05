@@ -184,8 +184,22 @@ inside their parents' declared ranges. These releases satisfy the seven-day
 minimum; at the November 13 review, the newer Satteri 0.11.7 family and mdast
 13.2.2 did not qualify. Root `.npmrc` sets `min-release-age=7` for future
 resolutions. The setting does not retroactively reject versions in a lockfile.
-Current OSV scans accept the mature graph with only the existing dispositions.
-No package override, advisory exception or expiry extension is added.
+When an advisory's fixed release is still inside the seven-day age,
+`config/security/osv-scanner.toml` may skip that advisory with an
+`effectiveUntil` date just after the release qualifies, but only when nothing
+the server or client runs can reach the package. The lockfile's `dev` flag is
+not that test: the client's UI libraries, such as `bits-ui` and
+`@lucide/svelte`, are devDependencies that Vite bundles for players, and the
+Railway build installs devDependencies beside the server. Instead, every path
+`npm ls <package>` prints must run through a lint, check or test tool, such as
+ts-prune or Vitest, that no runtime code imports, and the entry's reason names
+that path. Runtime code is everything under `src/`, `server/`, `shared/` and
+`setup/`, plus `server.ts` and `shared-types.ts`, and every module those import
+or start as a Worker. Build tools do not qualify, because Astro and Vite put
+some of their own code in the bundle. On the `effectiveUntil` date the scan
+fails again unless the lockfile has moved. An advisory in any runtime code goes
+to John, who decides whether to wait, pin or lower the release age; agents do
+not lower it on their own.
 
 ## Review and integration
 

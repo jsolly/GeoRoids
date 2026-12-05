@@ -1313,6 +1313,11 @@ test('required PR CI rejects every unsuccessful security result without caching 
     ['permissions', 'if', 'name', 'runs-on', 'timeout-minutes', 'steps'],
     'the zizmor job holds only its trigger, permissions, runner and two steps'
   );
+  assert.equal(
+    rawZizmor['runs-on'],
+    'ubuntu-24.04',
+    'the zizmor job runs on a GitHub-hosted runner'
+  );
   const rawZizmorSteps: unknown = rawZizmor['steps'];
   assert.ok(Array.isArray(rawZizmorSteps));
   assert.deepEqual(
@@ -1334,6 +1339,9 @@ test('required PR CI rejects every unsuccessful security result without caching 
   );
   assert.ok(githubYaml.includes('workflows/ci.yml'), 'the .github tree must be read');
   for (const name of githubYaml) {
+    // zizmor collects only a lowercase .yml or .yaml file, so a workflow spelled `x.YML` would
+    // escape the audit while the checks in this file still read it.
+    assert.match(name, /\.ya?ml$/u, `.github/${name} must use a lowercase .yml or .yaml extension`);
     assert.doesNotMatch(
       readFileSync(new URL(name, githubDirectory), 'utf8'),
       /zizmor:\s*ignore/iu,

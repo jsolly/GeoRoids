@@ -63,7 +63,8 @@ known advisory covers it. The job runs no action: it fetches the pull request's
 merge commit with git, so an action pinned to an impostor commit cannot run in
 the job that audits it or change its verdict. The audit collects every workflow,
 even one a `.gitignore` entry names, and asks only github.com, whatever
-`GH_HOST` says. Without a token, or with zizmor's offline switches set,
+`GH_HOST` says. zizmor reads only lowercase `.yml` and `.yaml` files, so the
+contract test rejects any other spelling under `.github`. Without a token, or with zizmor's offline switches set,
 `scripts/security-scan.sh zizmor-online` fails instead of auditing offline. The
 CI contract test keeps zizmor's config, inline `zizmor: ignore` comments, ignore
 rules on files under `.github`, an `actions.lock` file and extra job or workflow

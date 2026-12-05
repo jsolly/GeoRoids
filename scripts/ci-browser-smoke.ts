@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type Browser, chromium, type Page } from 'playwright';
 import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-smoke-focus';
-import { type CandidateProtocol, loadCandidateProtocol } from './ci-browser-smoke-protocol';
+import {
+  type CandidateProtocol,
+  frameForStepLog,
+  loadCandidateProtocol,
+} from './ci-browser-smoke-protocol';
 
 // The verification entry point accepts no target URL and uses the owned local origin.
 const origin = 'http://127.0.0.1:5173';
@@ -199,9 +202,8 @@ try {
     2
   )}\n`;
   // The same bytes go to this step's log, so an agent without artifact download can read the
-  // verdict. Errors and warnings carry candidate console text, so the runner stops parsing
-  // workflow commands around them: a "##[" in a message cannot mask or fold the receipt.
-  const resume = randomUUID();
-  process.stdout.write(`::stop-commands::${resume}\n${receipt}::${resume}::\n`);
+  // verdict. Errors and warnings carry candidate console text, so the frame stops workflow
+  // commands around them: a "##[" in a message cannot mask or fold the receipt.
+  process.stdout.write(frameForStepLog(receipt));
   await writeFile(join(artifacts, 'receipt.json'), receipt);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,6 +25,20 @@ export interface CandidateProtocol {
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Frames text for a GitHub Actions step log so the runner prints it verbatim. Candidate console
+ * text inside it could otherwise run a workflow command ("##[add-mask]" acts anywhere in a line),
+ * so the runner stops parsing commands until a token the candidate never saw.
+ */
+export function frameForStepLog(text: string): string {
+  assert(
+    text.endsWith('\n'),
+    'Step-log text must end with a newline so the resume token starts a line'
+  );
+  const resume = randomUUID();
+  return `::stop-commands::${resume}\n${text}::${resume}::\n`;
 }
 
 /** Candidate code is the codec under test, never the source of smoke assertions. */

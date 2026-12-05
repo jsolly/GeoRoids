@@ -26,6 +26,7 @@ import { RecordingSocket } from '../tests/support/recordingSocket';
 import {
   CandidatePoseObserver,
   candidateDecoderFactory,
+  frameForStepLog,
   loadCandidateProtocol,
 } from './ci-browser-smoke-protocol';
 import { SnapshotDecoder as LiveDecoder } from './fixtures/browser-smoke-decoder';
@@ -472,6 +473,23 @@ test('the actual production codec supplies independent keyframe, delta, rejectio
   } finally {
     engine.stopGameLoop();
   }
+});
+
+test('candidate console text in the printed receipt cannot run a workflow command', () => {
+  const receipt = `${JSON.stringify(
+    { errors: ['##[add-mask]false', '::stop-commands::guess'], warnings: ['::warning::forged'] },
+    null,
+    2
+  )}\n`;
+  const framed = frameForStepLog(receipt);
+  const token = /^::stop-commands::([0-9a-f-]{36})\n/u.exec(framed)?.[1];
+  assert(token, 'the frame opens by stopping workflow commands');
+  // The receipt bytes sit unchanged between the stop line and a resume line of their own.
+  assert.equal(framed, `::stop-commands::${token}\n${receipt}::${token}::\n`);
+  assert.equal(framed.split(token).length, 3, 'only the frame itself names the resume token');
+  // A fixed token would be public in this repository, so candidate text could resume early.
+  assert.notEqual(frameForStepLog(receipt), framed);
+  assert.throws(() => frameForStepLog('{}'), /must end with a newline/u);
 });
 
 test('the workflow passes its fixed candidate root while keeping the verification entry trusted', () => {

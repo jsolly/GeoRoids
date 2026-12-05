@@ -1396,6 +1396,20 @@ test('required PR CI rejects every unsuccessful security result without caching 
     '',
     'no tracked file under .github may match an ignore rule, or zizmor would skip it'
   );
+  // Node follows a symlinked directory and zizmor does not, so a linked .github/workflows would
+  // pass every check above while zizmor audited none of its workflows. No tracked entry under
+  // .github may be a symlink (git mode 120000).
+  const githubEntries = spawnSync('git', ['ls-files', '--stage', '--', '.github'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(githubEntries.status, 0, githubEntries.stderr);
+  assert.match(githubEntries.stdout, /\t\.github\/workflows\/ci\.yml$/mu, 'the index must be read');
+  assert.deepEqual(
+    githubEntries.stdout.split('\n').filter((entry) => entry.startsWith('120000 ')),
+    [],
+    'no tracked entry under .github may be a symlink, which zizmor would not follow'
+  );
 
   const guard = requiredStep(required.steps, 0);
   assert.equal(guard.name, 'Require pull request security scans');

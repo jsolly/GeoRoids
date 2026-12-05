@@ -66,8 +66,8 @@ even one a `.gitignore` entry names, and asks only github.com, whatever
 `GH_HOST` says. zizmor reads a file only when its name ends in a lowercase
 `.yml` or `.yaml` extension after a stem, so the contract test rejects any other
 spelling under `.github`, such as `x.YML` or a bare `.yml`. It reads each file by
-its path and accepts only ASCII letters, digits, `.`, `_` and `-` in its name, so
-it always checks the same file zizmor audits. Without a token, or with zizmor's offline switches set,
+its path, accepts only ASCII letters, digits, `.`, `_` and `-` in its name and
+rejects a tracked symlink, so it always checks the same file zizmor audits. Without a token, or with zizmor's offline switches set,
 `scripts/security-scan.sh zizmor-online` fails instead of auditing offline. The
 CI contract test keeps zizmor's config, inline `zizmor: ignore` comments, ignore
 rules on files under `.github`, an `actions.lock` file and extra job or workflow

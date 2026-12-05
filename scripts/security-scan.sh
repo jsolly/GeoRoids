@@ -118,8 +118,9 @@ run_zizmor() {
 
 # CI's audit adds the checks that need the GitHub API: that each pinned commit is in the action's
 # own repository rather than a fork, that its release comment names it, and that no known
-# advisory covers it. zizmor reads GH_TOKEN and runs online whenever it has one, so the guards
-# below refuse to fall back to offline instead of passing without those checks.
+# advisory covers it. zizmor runs online when it finds GH_TOKEN, GITHUB_TOKEN or
+# ZIZMOR_GITHUB_TOKEN and no offline switch, and without one it skips those audits and still
+# passes. So this entry requires GH_TOKEN, as CI sets it, and refuses the offline switches.
 run_zizmor_online() {
   local bin
   if [[ -z "${GH_TOKEN:-}" ]]; then

@@ -1282,6 +1282,31 @@ test('required PR CI rejects every unsuccessful security result without caching 
   assert.deepEqual(requiredStep(zizmor, zizmor.length - 1).env, {
     GH_TOKEN: `\${{ github.token }}`,
   });
+  // The same pull request that edits a pin must not be able to switch those checks off. zizmor
+  // skips an audit the config disables or ignores for a workflow, and skips the pin checks for
+  // every step an actions.lock file covers.
+  const zizmorConfig = record(
+    parse(readFileSync(new URL('config/security/zizmor.yml', root), 'utf8'))
+  );
+  assert.deepEqual(Object.keys(zizmorConfig), ['rules'], 'zizmor.yml holds only rule exceptions');
+  const zizmorRules = record(zizmorConfig['rules']);
+  for (const audit of [
+    'impostor-commit',
+    'ref-version-mismatch',
+    'ref-confusion',
+    'known-vulnerable-actions',
+  ]) {
+    assert.equal(
+      Object.hasOwn(zizmorRules, audit),
+      false,
+      `zizmor.yml must not configure ${audit}, which checks each pinned commit online`
+    );
+  }
+  assert.equal(
+    existsSync(new URL('.github/workflows/actions.lock', root)),
+    false,
+    'an actions.lock file would make zizmor skip the online pin checks for the steps it lists'
+  );
 
   const guard = requiredStep(required.steps, 0);
   assert.equal(guard.name, 'Require pull request security scans');

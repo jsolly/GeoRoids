@@ -200,23 +200,21 @@ const validationLanes = [
   'wiki-media',
   'railpack-build',
 ] as const;
-// Every workflow pins each action to a full commit, with its release as a comment, so no step runs
-// through a tag that can be moved under it. Every step's parsed uses: must be exactly one of these
-// pins. GitHub resolves an action by its own normalization (case, empty or "." path segments,
-// backslashes), so matching names instead of exact values would let some spelling of a pinned
-// action reach a movable tag. To add or bump an action, look up its release commit and list it here.
-const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
-const setupNodeAction = 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38';
-const setupUvAction = 'astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4';
-const setupPythonAction = 'actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1';
-const pinnedActionLines = new Map([
-  [checkoutAction, `uses: ${checkoutAction}  # v7.0.1`],
-  [uploadArtifactAction, `uses: ${uploadArtifactAction}  # v7.0.2`],
-  [setupNodeAction, `uses: ${setupNodeAction}  # v6.5.0`],
-  [setupUvAction, `uses: ${setupUvAction}  # v10.1.0`],
-  [setupPythonAction, `uses: ${setupPythonAction}  # v6.3.0`],
-]);
+// Every workflow pins each action to a full release commit, with that release as a comment on the
+// same line, so no step runs through a tag that can be moved under it. Dependabot bumps the commit
+// and its comment together in a reviewed pull request, so the commits are not listed here. A step's
+// parsed uses: must name one of these actions exactly. GitHub resolves an action by its own
+// normalization (case, empty or "." path segments, backslashes), so matching anything looser than
+// the exact name would let some spelling reach an action nobody listed. To add an action, list it.
+const pinnedActionNames = [
+  'actions/checkout',
+  'actions/setup-node',
+  'actions/setup-python',
+  'actions/upload-artifact',
+  'astral-sh/setup-uv',
+];
+const commitPin = /^(?<action>[^@]+)@(?<commit>[0-9a-f]{40})$/u;
+const pinnedLine = /^(?:- )?uses: (?<uses>\S+) {2}# (?<release>v\d+(?:\.\d+){0,2})$/u;
 // The one condition that selects the unit lane and that the ci aggregate repeats.
 const dependabotPullRequest =
   "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
@@ -230,47 +228,76 @@ function workflowSources(): [string, string][] {
   return names.map((name) => [name, readFileSync(new URL(name, workflows), 'utf8')]);
 }
 
-test('every workflow step runs an action pinned to its release commit', () => {
-  const used = new Set<string>();
+// The uses: of every step in one workflow, as GitHub parses it. YAML has already decoded any quoting,
+// escape or line continuation, so an exact match leaves no spelling to game. A job that calls a
+// reusable workflow has no steps; the Railway credential test keeps those inside this repository.
+function stepUses(source: string): string[] {
+  return Object.values(record(record(parse(source))['jobs']))
+    .flatMap((job) => {
+      const steps = record(job)['steps'];
+      return Array.isArray(steps) ? steps.map(record) : [];
+    })
+    .flatMap((step) => {
+      const uses = optionalString(step['uses']);
+      return uses === undefined ? [] : [uses];
+    });
+}
+
+// The one pinned reference, such as `actions/checkout@<commit>`, that every workflow runs for an action.
+function pinnedAction(action: string): string {
+  const pins = new Set(
+    workflowSources().flatMap(([, source]) =>
+      stepUses(source).filter((uses) => uses.startsWith(`${action}@`))
+    )
+  );
+  const [pin, ...others] = pins;
+  assert.ok(pin !== undefined, `no workflow runs ${action}, so remove it from pinnedActionNames`);
+  assert.equal(others.length, 0, `every workflow must run ${action} at one commit: ${[...pins]}`);
+  return pin;
+}
+
+test('every workflow step runs a listed action pinned to one release commit', () => {
+  const releases = new Map<string, Set<string>>();
   for (const [name, source] of workflowSources()) {
-    // The parsed value is what GitHub runs: YAML has already decoded any quoting, escape or line
-    // continuation, so an exact match leaves no spelling to game. A job that calls a reusable
-    // workflow has no steps; the Railway credential test keeps those inside this repository.
-    const stepActions = Object.values(record(record(parse(source))['jobs']))
-      .flatMap((job) => {
-        const steps = record(job)['steps'];
-        return Array.isArray(steps) ? steps.map(record) : [];
-      })
-      .flatMap((step) => {
-        const uses = optionalString(step['uses']);
-        return uses === undefined ? [] : [uses];
-      });
-    for (const uses of stepActions) {
+    const steps = stepUses(source);
+    for (const uses of steps) {
+      const pin = commitPin.exec(uses)?.groups;
       assert.ok(
-        pinnedActionLines.has(uses),
-        `${name} must pin each action to a commit listed in pinnedActionLines: ${uses}`
+        pin?.['action'] !== undefined && pinnedActionNames.includes(pin['action']),
+        `${name} must pin each step to a listed action at a full commit: ${uses}`
       );
-      used.add(uses);
     }
-    // Each pinned step is one plain line that names its release.
-    const pinnedLines = source
+    // Each step is one plain line that names its release, so Dependabot can bump both together.
+    const lines = source
       .split('\n')
       .map((line) => line.trim())
-      .filter((line) => [...pinnedActionLines.keys()].some((action) => line.includes(action)));
-    for (const line of pinnedLines) {
+      .filter((line) => pinnedActionNames.some((action) => line.includes(`${action}@`)));
+    const lineUses = lines.map((line) => {
+      const match = pinnedLine.exec(line)?.groups;
       assert.ok(
-        [...pinnedActionLines.values()].includes(line.replace(/^- /u, '')),
-        `${name} must name each pinned commit with its release: ${line}`
+        match?.['uses'] !== undefined && match['release'] !== undefined,
+        `${name} must write each pinned step as one plain uses: line naming its release: ${line}`
       );
-    }
-    assert.equal(
-      pinnedLines.length,
-      stepActions.length,
-      `each of the ${stepActions.length} steps that run an action must be one plain ${name} line; found ${pinnedLines.length}`
+      releases.set(
+        match['uses'],
+        new Set([...(releases.get(match['uses']) ?? []), match['release']])
+      );
+      return match['uses'];
+    });
+    assert.deepEqual(
+      lineUses.sort(),
+      [...steps].sort(),
+      `each step that runs an action must be one plain ${name} line`
     );
   }
-  // A pin no workflow runs is a stale release left behind by a bump.
-  assert.deepEqual([...used].sort(), [...pinnedActionLines.keys()].sort());
+  for (const [uses, names] of releases) {
+    assert.equal(names.size, 1, `${uses} must name one release: ${[...names]}`);
+  }
+  // Dependabot bumps an action in every workflow at once, so each listed action runs at one
+  // commit, and a listed action no workflow runs is a removed step's leftover.
+  for (const action of pinnedActionNames) {
+    pinnedAction(action);
+  }
 });
 
 test('CI preserves six mandatory validation lanes and failure propagation', () => {
@@ -330,7 +357,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   // Secrets scan precedes reusable-tree decisions in each independently validated lane.
   for (const name of validationLanes) {
     const steps = requiredJob(ci, name).steps;
-    assert.equal(requiredStep(steps, 0).uses, checkoutAction);
+    assert.equal(requiredStep(steps, 0).uses, pinnedAction('actions/checkout'));
     assert.equal(requiredStep(steps, 0).with['fetch-depth'], 0);
     assert.equal(requiredStep(steps, 0).with['persist-credentials'], false);
     assert.equal(requiredStep(steps, 1).name, 'Secrets scan (range)');
@@ -346,7 +373,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     assert.equal(requiredStep(steps, 2).run, 'bash scripts/ci-verified-tree.sh');
     const proof = steps.find((step) => step.name === 'Record validated PR tree');
     assert.ok(proof);
-    assert.equal(proof.uses, uploadArtifactAction);
+    assert.equal(proof.uses, pinnedAction('actions/upload-artifact'));
     assert.equal(
       proof.with['name'],
       `ci-tree-v1-\${{ github.job }}-\${{ steps.verified-tree.outputs.tree }}-\${{ github.run_attempt }}`
@@ -628,7 +655,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   assert.doesNotMatch(JSON.stringify(previewResolve), /secrets\./u);
   assert.deepEqual(
     previewResolve.steps.filter((step) => step.uses).map((step) => [step.uses, step.with]),
-    [[checkoutAction, { 'persist-credentials': false }]]
+    [[pinnedAction('actions/checkout'), { 'persist-credentials': false }]]
   );
   assert.match(
     requiredString(requiredStep(previewResolve.steps, 1).run),
@@ -659,8 +686,8 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   assert.deepEqual(
     previewJob.steps.map((step) => step.uses ?? step.name),
     [
-      setupNodeAction,
-      checkoutAction,
+      pinnedAction('actions/setup-node'),
+      pinnedAction('actions/checkout'),
       'Deploy the PR head to the Railway preview environment',
       'Report a failed preview deploy',
     ]
@@ -1013,7 +1040,10 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   );
   assert.deepEqual(
     mediaCandidate.map((step) => step.run ?? step.uses),
-    ['npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"', uploadArtifactAction]
+    [
+      'npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"',
+      pinnedAction('actions/upload-artifact'),
+    ]
   );
   assert.equal(at(mediaCandidate, 1).with['path'], `\${{ runner.temp }}/wiki-media-baseline`);
 
@@ -1111,7 +1141,7 @@ test('Dependabot pull requests run the complete unit suite, and ci requires it o
   // exact-tree proof: only a push reuses one, and a push never runs this lane.
   assert.deepEqual(
     unit.steps.map((step) => step.run ?? step.uses),
-    [checkoutAction, setupNodeAction, 'npm ci', 'npm run test']
+    [pinnedAction('actions/checkout'), pinnedAction('actions/setup-node'), 'npm ci', 'npm run test']
   );
   assert.deepEqual(requiredStep(unit.steps, 0).with, { 'persist-credentials': false });
   assert.deepEqual(requiredStep(unit.steps, 1).with, {

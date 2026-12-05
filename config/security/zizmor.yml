@@ -1,8 +1,9 @@
 ---
 # Recorded findings that predate this workflow audit. New workflow files are not
 # listed, so a finding in a new workflow still fails. unpinned-uses has no
-# exceptions: every workflow pins each action to a release commit, and
-# scripts/ci-contract.test.ts locks those exact pins.
+# exceptions: every workflow pins each action to a release commit, which
+# Dependabot bumps, and scripts/ci-contract.test.ts requires each to be a
+# listed action at a full commit with its release on the same line.
 rules:
   dangerous-triggers:
     ignore:
@@ -10,6 +11,8 @@ rules:
   excessive-permissions:
     ignore:
       - railway-preview.yml
+  # Only the npm entry, which .npmrc's seven-day release age covers instead. The
+  # github-actions entry keeps its cooldown checked.
   dependabot-cooldown:
     ignore:
-      - dependabot.yml
+      - dependabot.yml:10

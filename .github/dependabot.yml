@@ -11,3 +11,18 @@ updates:
     directory: '/'
     schedule:
       interval: 'daily'
+
+  # Maintain the release commits every workflow pins. One weekly pull request
+  # moves each action's commit and its same-line release comment in every
+  # workflow at once, as scripts/ci-contract.test.ts requires. Seven days
+  # matches the release age .npmrc applies to npm.
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - '*'

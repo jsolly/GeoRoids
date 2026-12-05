@@ -76,7 +76,14 @@ test('the destination map preserves bearings, shows pipes, and sends only chosen
   const points = [...container.querySelectorAll('polyline')].flatMap((line) =>
     (line.getAttribute('points') ?? '').split(' ')
   );
-  expect(points).toContain(
+  // CSSOM serializes a length to six significant digits, as browsers do, so a route
+  // vertex is compared with the marker after the same serialization.
+  const cssLength = (value: string) => {
+    const probe = document.createElement('div');
+    probe.style.left = `${value}px`;
+    return Number.parseFloat(probe.style.left);
+  };
+  expect(points.map((point) => point.split(',').map(cssLength).join(','))).toContain(
     `${Number.parseFloat(destination.style.left)},${Number.parseFloat(destination.style.top)}`
   );
   current?.click();

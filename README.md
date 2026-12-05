@@ -6,7 +6,7 @@ Astro produces the static pages, and Svelte 5 with shadcn-svelte owns the interf
 
 ## Local development
 
-Use Node 26 (`nvm use`). `package.json` requires `^26.0.0`; jsdom accepts that major from 26.0.0. On macOS, the native `canvas` dependency requires Cairo, Pango, libjpeg, giflib and librsvg.
+Use Node 26 (`nvm use`). `package.json` requires `^26.0.0`; jsdom accepts that major from 26.0.0. Unit tests draw on jsdom's `@napi-rs/canvas` backend, whose prebuilt binaries need no system libraries. Only the Wiki media generator uses the native `canvas` package; it needs Cairo, Pango, libjpeg, giflib and librsvg only when npm finds no prebuilt binary for the platform and builds it from source.
 
 ```sh
 git clone git@github.com:jsolly/GeoRoids.git

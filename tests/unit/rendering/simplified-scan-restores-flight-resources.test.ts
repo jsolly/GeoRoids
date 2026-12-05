@@ -91,9 +91,18 @@ function backing() {
   return { width: canvas.width, height: canvas.height };
 }
 
+// The canvas backend (@napi-rs/canvas, Skia) stores its matrix in single precision,
+// so an axis reads back as the float32 nearest its exact ratio.
 function presentationTransform(width = 800, height = 1094) {
   const canvas = canvasManager.requireCanvas();
-  return { a: canvas.width / width, b: 0, c: 0, d: canvas.height / height, e: 0, f: 0 };
+  return {
+    a: Math.fround(canvas.width / width),
+    b: 0,
+    c: 0,
+    d: Math.fround(canvas.height / height),
+    e: 0,
+    f: 0,
+  };
 }
 
 test('Scan paints directly at bounded visible resolution and restores native flight before its next paint', () => {
@@ -446,7 +455,7 @@ test('the game route paints the simple world, exact nearby lines and canvas HUD,
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const marches = vi.spyOn(contours, 'extractIsoContours');
   const composites = vi.spyOn(ctx, 'drawImage');
-  const baseTransform = { a: 0.75, b: 0, c: 0, d: 820 / 1094, e: 0, f: 0 };
+  const baseTransform = { a: 0.75, b: 0, c: 0, d: Math.fround(820 / 1094), e: 0, f: 0 };
   const nativeStroke = ctx.stroke.bind(ctx);
   const overlayTransforms: DOMMatrix[] = [];
   const failure = new Error('Nearby contour paint failed');
@@ -490,7 +499,9 @@ test('the game route paints the simple world, exact nearby lines and canvas HUD,
   expect(overlayTransforms.some((transform) => transform.a < 1.5)).toBe(true);
   expect(hudTransforms).toHaveLength(2);
   expect(
-    hudTransforms.every((transform) => transform.a === 0.75 && transform.d === 820 / 1094)
+    hudTransforms.every(
+      (transform) => transform.a === 0.75 && transform.d === Math.fround(820 / 1094)
+    )
   ).toBe(true);
   expect(marches.mock.calls.some(([, grid]) => grid === 32)).toBe(true);
   for (const [, grid, , bounds] of marches.mock.calls) {

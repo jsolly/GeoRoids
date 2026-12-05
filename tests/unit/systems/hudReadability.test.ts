@@ -72,6 +72,7 @@ function recordCanvas(ctx: CanvasRenderingContext2D) {
     closed = true;
     closePath();
   });
+  // The native context (@napi-rs/canvas) stores lineWidth in single precision.
   vi.spyOn(ctx, 'stroke').mockImplementation(() => {
     outlinedRectangles.push({ rectangles: [...pathRectangles], style: ctx.strokeStyle });
     strokes.push({ points: [...points], closed, style: ctx.strokeStyle, width: ctx.lineWidth });
@@ -633,7 +634,7 @@ describe('painted HUD composition', () => {
       points: asteroidSilhouette(760, 536, 2.5),
       closed: true,
       style: normalizedCanvasColor(ctx, 'rgba(148,163,184,0.65)'),
-      width: 0.8,
+      width: Math.fround(0.8),
     });
     expect(strokes[2]).toEqual({
       points: [
@@ -688,7 +689,7 @@ describe('painted HUD composition', () => {
     expect(court).toMatchObject({
       closed: false,
       style: normalizedCanvasColor(ctx, WIRE_PALETTE.REMOTE),
-      width: 1.4,
+      width: Math.fround(1.4),
     });
     expect(court?.points).toHaveLength(8);
     // Four open corner panels, painted before the pilot hulls, at the fixed public landmark.

@@ -29,8 +29,101 @@ let cache: ScanSceneryCache;
 let context: CanvasRenderingContext2D;
 let restoreViewport = () => {};
 let originalUrl = '';
-const strokes: Array<{ context: CanvasRenderingContext2D; transform: DOMMatrix }> = [];
+type Affine = { a: number; b: number; c: number; d: number; e: number; f: number };
+const strokes: Array<{ context: CanvasRenderingContext2D; transform: Affine }> = [];
 const contexts = new WeakSet<CanvasRenderingContext2D>();
+const exactTransforms = new WeakMap<CanvasRenderingContext2D, () => Affine>();
+
+function multiply(m: Affine, n: Affine): Affine {
+  return {
+    a: m.a * n.a + m.c * n.b,
+    b: m.b * n.a + m.d * n.b,
+    c: m.a * n.c + m.c * n.d,
+    d: m.b * n.c + m.d * n.d,
+    e: m.a * n.e + m.c * n.f + m.e,
+    f: m.b * n.e + m.d * n.f + m.f,
+  };
+}
+
+/**
+ * The canvas backend (@napi-rs/canvas, Skia) stores its matrix in single precision,
+ * so getTransform() rounds what production composed; a browser canvas keeps it in
+ * double precision. Mirror each new context's save/restore, setTransform, translate
+ * and scale calls in double precision so the endpoint claims measure production
+ * geometry. Scenery surfaces are sized before their context exists, so each mirror
+ * starts at the identity. Any other transform call makes the mirror unreadable.
+ */
+function mirrorTransforms(ctx: CanvasRenderingContext2D): void {
+  let current: Affine = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  let unmirrored: string | null = null;
+  const saved: Affine[] = [];
+  const save = ctx.save.bind(ctx);
+  const restore = ctx.restore.bind(ctx);
+  const setTransform = ctx.setTransform.bind(ctx);
+  const translate = ctx.translate.bind(ctx);
+  const scale = ctx.scale.bind(ctx);
+  vi.spyOn(ctx, 'save').mockImplementation(() => {
+    saved.push(current);
+    save();
+  });
+  vi.spyOn(ctx, 'restore').mockImplementation(() => {
+    current = saved.pop() ?? current;
+    restore();
+  });
+  vi.spyOn(ctx, 'setTransform').mockImplementation(((...args: unknown[]) => {
+    const [a, b, c, d, e, f] = args;
+    if (
+      typeof a === 'number' &&
+      typeof b === 'number' &&
+      typeof c === 'number' &&
+      typeof d === 'number' &&
+      typeof e === 'number' &&
+      typeof f === 'number'
+    ) {
+      current = { a, b, c, d, e, f };
+    } else {
+      unmirrored ??= 'setTransform(matrix)';
+    }
+    Reflect.apply(setTransform, ctx, args);
+  }) as CanvasRenderingContext2D['setTransform']);
+  vi.spyOn(ctx, 'translate').mockImplementation((x, y) => {
+    current = multiply(current, { a: 1, b: 0, c: 0, d: 1, e: x, f: y });
+    translate(x, y);
+  });
+  vi.spyOn(ctx, 'scale').mockImplementation((x, y) => {
+    current = multiply(current, { a: x, b: 0, c: 0, d: y, e: 0, f: 0 });
+    scale(x, y);
+  });
+  const resetTransform = ctx.resetTransform.bind(ctx);
+  const rotate = ctx.rotate.bind(ctx);
+  const transform = ctx.transform.bind(ctx);
+  vi.spyOn(ctx, 'resetTransform').mockImplementation(() => {
+    unmirrored ??= 'resetTransform';
+    resetTransform();
+  });
+  vi.spyOn(ctx, 'rotate').mockImplementation((angle) => {
+    unmirrored ??= 'rotate';
+    rotate(angle);
+  });
+  vi.spyOn(ctx, 'transform').mockImplementation((...args) => {
+    unmirrored ??= 'transform';
+    transform(...args);
+  });
+  exactTransforms.set(ctx, () => {
+    if (unmirrored !== null) {
+      throw new Error(`The transform mirror does not model ${unmirrored}`);
+    }
+    return current;
+  });
+}
+
+function exactTransform(ctx: CanvasRenderingContext2D): Affine {
+  const read = exactTransforms.get(ctx);
+  if (!read) {
+    throw new Error('Scenery context was created before its transform mirror');
+  }
+  return read();
+}
 
 function recordNativePaths(ctx: CanvasRenderingContext2D): void {
   if (contexts.has(ctx)) {
@@ -41,7 +134,7 @@ function recordNativePaths(ctx: CanvasRenderingContext2D): void {
   vi.spyOn(ctx, 'stroke').mockImplementation((...paths: [] | [Path2D]) => {
     const path = paths[0];
     if (path instanceof TestPath2D) {
-      strokes.push({ context: ctx, transform: ctx.getTransform() });
+      strokes.push({ context: ctx, transform: exactTransform(ctx) });
       ctx.beginPath();
       for (const command of path.commands) {
         ctx[command.kind](command.x, command.y);
@@ -57,11 +150,25 @@ beforeEach(() => {
   originalUrl = window.location.href;
   restoreViewport = setWindowViewport(800, 1094, 1.5);
   vi.stubGlobal('Path2D', TestPath2D);
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+    ...args: Parameters<typeof getContext>
+  ) {
+    const created = Reflect.apply(getContext, this, args) as ReturnType<typeof getContext>;
+    if (args[0] === '2d' && created !== null) {
+      const surface = created as CanvasRenderingContext2D;
+      if (!exactTransforms.has(surface)) {
+        mirrorTransforms(surface);
+      }
+    }
+    return created;
+  } as typeof getContext);
   vi.spyOn(terrain, 'peekBuiltContourRegion').mockReturnValue({
     levels,
     bounds: { cx: 0, cy: 0, radius: 100_000, gridSize: 96 },
   });
-  // Execute the production painter; the test Path2D publishes its commands to node-canvas.
+  // Execute the production painter; the test Path2D publishes its commands to the canvas backend.
   const paint = contourPainter.drawContourLayers;
   vi.spyOn(contourPainter, 'drawContourLayers').mockImplementation((ctx, ...args) => {
     recordNativePaths(ctx);
@@ -456,7 +563,7 @@ test('a lost retained raster falls back without reusing its storage', () => {
   if (!retained) {
     throw new Error('Missing retained raster context');
   }
-  // node-canvas lacks this browser API; inject the external context-loss signal.
+  // A test cannot lose a real context; inject the external context-loss signal.
   Object.defineProperty(retained, 'isContextLost', { configurable: true, value: () => true });
   expect(draw()).toEqual({ kind: 'fallback', reason: 'allocation' });
   expect(images).toHaveBeenCalledTimes(1);

@@ -2,7 +2,7 @@
 
 ## 2026-12-05
 
-- Unit tests now run on jsdom 31, which draws `<canvas>` with `@napi-rs/canvas`. Its prebuilt binaries need no system libraries, so running the unit suite no longer needs Cairo or Pango; only the Wiki media generator still uses the native `canvas` package.
+- Unit tests now run on jsdom 31, which draws `<canvas>` with `@napi-rs/canvas` (prebuilt, no system libraries) instead of Cairo. Only the Wiki media generator still draws with the native `canvas` package, which is still installed, so Cairo and Pango are needed only when npm finds no prebuilt `canvas` binary and builds it from source.
 
 ## 2026-12-04
 

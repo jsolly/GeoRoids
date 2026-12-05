@@ -33,6 +33,9 @@ type Affine = { a: number; b: number; c: number; d: number; e: number; f: number
 const strokes: Array<{ context: CanvasRenderingContext2D; transform: Affine }> = [];
 const contexts = new WeakSet<CanvasRenderingContext2D>();
 const exactTransforms = new WeakMap<CanvasRenderingContext2D, () => Affine>();
+// The scenery cache turns a paint error into a fallback frame, so a mirror failure inside
+// stroke() is kept here and reported by afterEach under its own message.
+const mirrorFailures: string[] = [];
 
 function multiply(m: Affine, n: Affine): Affine {
   return {
@@ -122,7 +125,18 @@ function exactTransform(ctx: CanvasRenderingContext2D): Affine {
   if (!read) {
     throw new Error('Scenery context was created before its transform mirror');
   }
-  return read();
+  const exact = read();
+  // The mirror must still describe the canvas it shadows: a resize or reset() moves the
+  // native matrix without a mirrored call. Allow only single-precision rounding.
+  const native = ctx.getTransform();
+  for (const key of ['a', 'b', 'c', 'd', 'e', 'f'] as const) {
+    if (Math.abs(native[key] - exact[key]) > 1e-6 * Math.max(1, Math.abs(exact[key]))) {
+      throw new Error(
+        `The transform mirror lost its canvas: ${key} is ${native[key]}, the mirror holds ${exact[key]}`
+      );
+    }
+  }
+  return exact;
 }
 
 function recordNativePaths(ctx: CanvasRenderingContext2D): void {
@@ -134,7 +148,14 @@ function recordNativePaths(ctx: CanvasRenderingContext2D): void {
   vi.spyOn(ctx, 'stroke').mockImplementation((...paths: [] | [Path2D]) => {
     const path = paths[0];
     if (path instanceof TestPath2D) {
-      strokes.push({ context: ctx, transform: exactTransform(ctx) });
+      let transform: Affine;
+      try {
+        transform = exactTransform(ctx);
+      } catch (error) {
+        mirrorFailures.push(error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+      strokes.push({ context: ctx, transform });
       ctx.beginPath();
       for (const command of path.commands) {
         ctx[command.kind](command.x, command.y);
@@ -182,15 +203,18 @@ beforeEach(() => {
   context = mainContext;
   cache = new ScanSceneryCache();
   strokes.length = 0;
+  mirrorFailures.length = 0;
 });
 
 afterEach(() => {
+  const failures = [...mirrorFailures];
   cache.dispose();
   canvasManager.destroy();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   restoreViewport();
   window.history.replaceState({}, '', originalUrl);
+  expect(failures).toEqual([]);
 });
 
 function camera(zoom = 800 / 2760, dpr = 1.5): ScanSceneryCamera {

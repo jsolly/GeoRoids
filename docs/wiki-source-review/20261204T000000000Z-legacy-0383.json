@@ -1,0 +1,26 @@
+{
+  "note": "GameEngine and AsteroidField now share EntityManager.getHumanPlayers; the field reads it separately for admission and observer positions. Engine pause, counts and snapshots and AsteroidField admission and observers use that same definition; the field keeps its two fresh reads and live pause short-circuit. Independent review identified the duplicate query, missing per-case spy cleanup, unnecessary file-backed checkpoint fixture and stale periodic-entry references. Those are corrected: the new Scout scenario is inside the existing cleanup suite, the checkpoint story uses a real in-memory SQLite transaction, and the performance guide, repository instructions and traversal-test comment name AsteroidField.advanceRegions while preserving every pass count. Both complete type programs and 15 focused files with 132 cases pass. Whole-source AST proof covers the original extraction plus the query shared by GameEngine and AsteroidField, retains all 203 original direct Vitest matcher calls, and proves the belt test runtime unchanged. All 22 controlled defects fail their intended assertions in a fresh isolated clone against these corrected fixtures, with all real source and Git/configuration hashes unchanged after each probe. The observer-leak fault also violates the narrowed query capability and would be rejected by types; its runtime failure is additional scenario evidence. No broader world-shape or durability claim is made. All 59 article, render, reference and media files and all five earlier native browser evidence files remain byte-identical. The earlier desktop/mobile Asteroids and mobile Scout checks retain their exact recorded scope, including the existing lazy-image issue; no new browser run or gameplay acceptance is claimed. All 382 prior ledger batches, the original note and unrelated source hashes are preserved. The complete gate, fresh affected reviews, required Linux media CI and production verification remain pending. The whole ordered pipeline and final whole-Wiki audit stay open.",
+  "sources": [
+    "server/core/AsteroidField.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "tests/unit/server/regional-asteroid-density.test.ts",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Verified root-relative menu stylesheet on /debug/ with log-level=debug in the running browser; title styling and diagnostics render correctly with no console warnings or errors. Gameplay and demonstrations unchanged.",
+  "sources": ["index.html"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "index.html": "hud-network"
+  }
+}

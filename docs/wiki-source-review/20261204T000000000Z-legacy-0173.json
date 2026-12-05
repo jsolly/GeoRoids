@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed the two selected source diffs against terrain locality/cache rules and charged-beam elapsed-time scaling. Terrain removes only a never-read region reference in a closed private patch object; keys, current region, geometry, LRU and cooperative prefetch are unchanged. The existing charge story now observes a literal half-charge energy and damage through the actual combat clock, retaining every original assertion. Focused baseline/final terrain55 and charge6 cases, same-fault charge evidence, types/scoped lint and independent reviews were inspected. No gameplay, API/save/wire, article or demonstration source changes; no mapped media affected. Combined-tree checks remain pending. Browser/native audio/visual/device acceptance is unverified by this code-only task; campaign remains inactive and human-owned.",
+  "sources": [
+    "src/physics/terrain/terrainSession.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts"
+  ],
+  "topics": ["combat-survival", "terrain"],
+  "media": [],
+  "owners": {}
+}

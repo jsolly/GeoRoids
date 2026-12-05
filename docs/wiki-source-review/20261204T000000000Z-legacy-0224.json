@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed four meteor regression scenarios with explicit inactive states, shared factory bot, fixed clock and observed victim/expiry. Player instructions and demonstration assets are unchanged; existing topics remain accurate.",
+  "sources": ["tests/unit/server/cooperative-frontier-and-hazards.test.ts"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

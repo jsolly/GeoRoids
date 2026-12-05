@@ -1,0 +1,11 @@
+{
+  "note": "Third review round after independent review found the belt-pass guard's coverage claims overstated. These three sources change without any behaviour change: nativeCrawlerSlot is renamed isNativeCrawlerSlot so it no longer reads like a slot accessor beside beltSlotForAsteroid, BeltCrawlerManager follows the rename, and AsteroidSpatialIndex.values() is deleted because this change left it with no caller anywhere in server, src, shared, tests, benchmarks or scripts once BeltCrawlerManager.advance stopped walking the index (knip does not check class members, so the gate could not see the dead code). No gameplay predicate moved and no rule changed. Re-read Asteroids 'Belt spiders', Terrain 'Belt crawlers' and 'Guard patrols', Scout probe limits on powered rocks, Teamwork 'Scan, tow, deliver' and Hauler 'Boost Coupling E': crawlers rounding cover and hopping between rocks, one shot killing an exposed body, solid rock blocking attacks and shots, leaping to a reachable rock when a host breaks, a killed crawler returning only when its host deposit is replaced, immunity to tap probe tow and Mineral Scan, powered rocks refusing a probe, and equal delivery credit for launchers and recorded scanning pilots all still hold; the eighteen-lone-guards belt count is unchanged. Ran the belt-pass guard (13 cases), the 18 belt-crawler cases, reserved population, local-query, world-write cadence and persistent-world suites (56 passing), plus lint, types, knip and ts-prune; npm run wiki:media:check reproduced all 10 GIFs and 10 posters byte for byte on linux-x64, so the Hauler, Scout and cargo demonstrations are unaffected.",
+  "sources": [
+    "server/core/BeltCrawlerManager.ts",
+    "server/world/AsteroidSpatialIndex.ts",
+    "shared/beltCrawler.ts"
+  ],
+  "topics": ["asteroids", "hauler", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

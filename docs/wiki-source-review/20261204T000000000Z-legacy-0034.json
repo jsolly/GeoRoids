@@ -1,0 +1,13 @@
+{
+  "note": "Reviewed the two test-only repairs against the published Scout, Hauler and spider-tool rules: desktop and touch probe attachment plus contact/disintegration wording checks passed, and all 19 ship-ability unit cases including the restored Boost Coupling bound-source guard passed. Types and Biome passed. Player behavior, articles, source references and demonstration generation are unchanged; no GIF regeneration is affected.",
+  "sources": [
+    "tests/integration/browser/e2e/scout-tags-a-spider-with-a-moving-beacon.test.ts",
+    "tests/unit/entities/shipAbilities.test.ts"
+  ],
+  "topics": ["hauler", "scout", "terrain"],
+  "media": [],
+  "owners": {
+    "tests/integration/browser/e2e/scout-tags-a-spider-with-a-moving-beacon.test.ts": "scout",
+    "tests/unit/entities/shipAbilities.test.ts": "hauler"
+  }
+}

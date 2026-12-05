@@ -1,0 +1,7 @@
+{
+  "note": "Digest refresh only for tests/unit/server/authoritative-combat.test.ts. The preceding batch recorded this file, then Biome sorted an import and adjusted formatting under the repository configuration, which changed its bytes and not one assertion. Its wall cases still drive the same mechanism: the lethal contact and its suppressed warning, the full-health Hauler and damaged scout, the cargo-absorbed survivor with its own rejection record, the damaged hull with a full hold, the menu-held pilot, and the pilot in town who cannot claim a wall pose. No article or demonstration text is affected; asteroids, combat-survival, hauler and teamwork are re-read and unchanged.",
+  "sources": ["tests/unit/server/authoritative-combat.test.ts"],
+  "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

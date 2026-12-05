@@ -1,0 +1,18 @@
+{
+  "note": "Review fix after owners 35-36: LaserCombat.explodeLoot no longer returns the shot loot record, which nothing read (no production, test, benchmark or script reader), and the LootData import that typed it is gone. The blast guards, the bounded spatial query, the burning-rock exemption, the velocity writes and the success, origin and pushedAsteroidIds results are unchanged, so no player rule, control, copy, rendering or GIF changes.",
+  "sources": ["server/core/LaserCombat.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

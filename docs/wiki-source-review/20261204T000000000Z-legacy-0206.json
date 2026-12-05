@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed same-origin preview report admission and bounded editor-event metadata against the diagnostics article and HUD Wiki. Focused report persistence/origin integration and editor privacy/disposal/component submission tests passed; frontend diagnostics passed. No gameplay demonstration changes.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/createServer.ts",
+    "src/components/game/DebugReportForm.svelte",
+    "src/diagnostics/reportInputDiagnostics.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/diagnostics/reportInputDiagnostics.ts": "hud-network"
+  }
+}

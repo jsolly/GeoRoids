@@ -85,11 +85,13 @@ When a check fails:
 2. Update relevant articles and source references; regenerate affected demonstrations on linux-x64, or take the `wiki-media` lane's candidate artifact ([Generate or verify GIFs](#generate-or-verify-gifs)).
 3. Inspect the resulting images and verify their behavior against the implementation. Run the media reproducibility check on linux-x64 when the generator changes; elsewhere CI's `wiki-media` lane runs it.
 4. Run lint, types, relevant gameplay tests, and desktop/mobile wiki checks.
-5. Record only the completed scope with `npm run wiki:review`: repeat `--source` for each reviewed changed path, `--topic` for every affected article, and `--media` for every affected demonstration, with a nonempty `--note`. Unmapped or deleted sources also need an explicit `--owner source/path=topic-id` using a selected real topic. Then run `npm run test` and `npm run build`, including the review-invalidation contract test. Commit the resulting `docs/wiki-source-review.json` with the change.
+5. Record only the completed scope with `npm run wiki:review`: repeat `--source` for each reviewed changed path, `--topic` for every affected article, and `--media` for every affected demonstration, with a nonempty `--note`. Unmapped or deleted sources also need an explicit `--owner source/path=topic-id` using a selected real topic. Then run `npm run test` and `npm run build`, including the review-invalidation contract test. Commit the new batch file it writes under `docs/wiki-source-review/` with the change.
 
-CI and builds never write or accept the committed baseline; the `wiki-media` lane only offers a candidate after its check fails. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks. Explicit acceptance formats the ledger with the pinned Biome installation before replacing it atomically; a formatter failure leaves the previous review intact.
+CI and builds never write or accept the committed baseline; the `wiki-media` lane only offers a candidate after its check fails. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks.
 
-Acceptance updates only the selected source hashes, adding or removing those keys as needed. It preserves unrelated pending hashes, the legacy review note and earlier review batches. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
+Each `npm run wiki:review` writes one new file, `docs/wiki-source-review/<UTC time>-<content id>.json`, formatted with the pinned Biome installation, and never edits another. It records the note, topics, media, owners and, for each selected source, the digest it reviewed (`null` for a deletion) and the digest it replaced. A formatter failure writes nothing. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
+
+`npm run check:wiki` reads every batch in file-name order, which is time order, and a source's newest record is its accepted digest. A malformed name, invalid JSON, a missing or unknown field or an invalid digest fails the check. Never edit or delete a batch file; record a new review instead. The `legacy` files carry the single-file ledger forward: numbered files keep its review batches in order, and `legacy-digests` holds its note and every digest it had accepted.
 
 For a change confined to the Wiki checker, a review command from `/Users/johnsolly/code/GeoRoids` or its absolute worktree root is:
 
@@ -97,60 +99,9 @@ For a change confined to the Wiki checker, a review command from `/Users/johnsol
 npm run wiki:review -- --source scripts/wiki-check.ts --topic field-manual --owner scripts/wiki-check.ts=field-manual --note "Reviewed scoped maintenance checks; player rules and demonstrations are unchanged."
 ```
 
-## Merging the ledger
+## Concurrent reviews
 
-Every branch appends to `docs/wiki-source-review.json`, so concurrent branches
-collide in it routinely. Resolve it with `npm run wiki:merge` during the
-conflicted merge; it reads the three conflict stages Git already holds, writes
-the resolution, and leaves staging to you.
-
-For separate files, run `node scripts/merge-wiki-ledger.mjs --base base.json --ours ours.json --theirs theirs.json --out merged.json`
-from the repository root. Each file flag also accepts `--name=value`, and the two
-forms can be mixed. An explicit `--out` writes only that file; omitting it writes
-back to `ours`. Named file flags cannot be combined with positional files or
-`--merge`. The positional merge-driver form below also writes back to `ours`.
-
-Do not resolve it by hand, and do not resolve it with `--accept`. The obvious
-resolution is the union of both sides, and that is correct only while the two
-sides re-recorded disjoint sources. When both sides re-recorded the same source,
-the merged bytes match neither recorded digest, so a union writes a digest for
-content that does not exist — and `npm run check:wiki` still passes, because it
-compares digests against files and a union is self-consistent. The gate cannot
-catch that resolution; only the disjointness check can.
-
-The resolver never emits a digest it cannot prove:
-
-| Case | Result |
-| --- | --- |
-| Untouched by both sides | the shared value, proven by all three agreeing |
-| Re-recorded by one side | that side's value, proven because only it moved |
-| Re-recorded by both | reset to the merge-base value, so the source reports pending |
-| Added by both, digests differ | omitted, so the source reports pending |
-| Removed by either side | omitted, correct whether or not the merged tree keeps the file |
-
-Review batches union by content rather than by index, because merging main
-interleaves other branches' batches and the arrays then agree on no index beyond
-the base. Dropping a batch the merge base holds is refused outright, as is a
-two-sided edit of the top-level note. Anything the resolver leaves pending is
-ordinary review work: inspect those sources and record them with
-`npm run wiki:review` before committing the merge.
-
-To resolve it automatically instead, register the same script as a Git merge
-driver in your own checkout. The repository deliberately does not register it:
-`scripts/repo-hooks.py` installs executable hooks outside the worktree from
-reviewed `origin/main` only, so a branch can never change what Git runs, and a
-driver pointing into the worktree would reopen exactly that. Opt in locally if
-you accept that:
-
-```sh
-git config merge.wiki-ledger.name 'GeoRoids wiki review ledger'
-git config merge.wiki-ledger.driver 'node scripts/merge-wiki-ledger.mjs %O %A %B'
-printf 'docs/wiki-source-review.json merge=wiki-ledger\n' >> .git/info/exclude.gitattributes
-git config core.attributesFile "$(git rev-parse --git-dir)/info/exclude.gitattributes"
-```
-
-`scripts/merge-wiki-ledger.test.ts` pins each rule above, including that a
-union of two-sided digests fails and that a real conflicted merge resolves.
+Two branches that record reviews add different files, so they merge without a ledger conflict and need no merge tool. When both reviewed the same source, its newest record did not replace the record before it. The check then reports that source as `recorded by concurrent reviews` until a new review records the merged bytes, even if they match one side; two reviews that recorded the same digest need nothing more.
 
 ## Live CMS acceptance
 

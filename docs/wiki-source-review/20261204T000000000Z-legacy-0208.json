@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed report receipt transitions against the diagnostics article. Delivered report launchers start a fresh editor; pending and blocked receipts retain recovery, and New report opens a focused editor in place. Focused component coverage passed for these transitions, failed storage resets and shell disposal; gameplay rules and demonstrations are unchanged.",
+  "sources": ["src/components/game/DebugReportForm.svelte", "src/components/game/GameShell.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

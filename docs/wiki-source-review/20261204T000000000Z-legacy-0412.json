@@ -1,0 +1,13 @@
+{
+  "note": "Checked flight control names against their visible labels, ship and shield states, key hints, and the map close instruction. The controls and HUD articles still describe the same actions and shortcuts.",
+  "sources": [
+    "src/components/game/ActionControls.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/components/game/UniverseMap.svelte"
+  ],
+  "topics": ["controls", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls"
+  }
+}

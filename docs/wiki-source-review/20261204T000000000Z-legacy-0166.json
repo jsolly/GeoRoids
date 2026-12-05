@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed markdownlint-cli2 0.23.2 to 0.23.3 and its exact lock changes against the field manual. Only development tooling changes; product rules, Wiki content and demonstration assets are unchanged. Clean install and peer resolution, unchanged Markdown and lint policy, TypeScript, benchmark types, Astro/Svelte diagnostics and all downstream static build contracts passed. Existing package overrides keep the product Markdown parser unchanged. Root refreshed the unchanged feature814 Wiki at desktop1280x900 and mobile390x844: native navigation and campaign prerequisite text were readable, with no horizontal overflow or browser warnings/errors. This batch accepts only package.json, preserves all prior records, and does not claim the pending full gate or CI.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

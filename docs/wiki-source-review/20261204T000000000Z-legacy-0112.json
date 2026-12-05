@@ -1,0 +1,46 @@
+{
+  "note": "Reviewed obsolete command removal, authoritative ability requests, supported touch-list indexing, bounded optional-browser diagnostics, and input-test consolidation. Existing controls, ship tools, terrain travel, survival, haptics and experimental graphics instructions remain accurate; no gameplay or demonstration behavior changed. Inspected terrain and survival posters against the unchanged simulation paths. Focused client/component/server/request/input tests, Biome, TypeScript with Astro sync, and brief desktop/mobile-width game and Wiki checks passed; Wiki Back restored the exact visit scroll position with no browser warnings/errors. Native touch injection is unavailable in the in-app browser; touch unit coverage remains mandatory. Full test/build/integration validation follows in the ship gate.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/communication/clientCommandDecoder.ts",
+    "src/components/wiki/WikiShell.svelte",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/shipCombatNetwork.ts",
+    "src/fx/haptics.ts",
+    "src/input/touchControls.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/gpuRearRenderer.ts",
+    "tests/integration/entities/input/keybindings.test.ts",
+    "tests/integration/entities/input/mouse.test.ts",
+    "tests/unit/entities/input/keyboardControls.test.ts",
+    "tests/unit/fx/haptics.test.ts",
+    "tests/unit/input/mouseDesktop.test.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts",
+    "tests/unit/scenarios/combat/hauler-harpoons-a-nearby-asteroid.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/hauler-extracts-silk-and-tows-living-spiders.test.ts",
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["survival", "terrain"],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/entities/ship/shipCombatNetwork.ts": "controls",
+    "src/rendering/gpuRearRenderer.ts": "hud-network"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Correction to the preceding cargo-protection review: its compass label \"northbound\" is superseded by \"positive Y\". The Scout starts at Y=1200, releases the drop at Y=1237, and observes it at Y=1246 after one frame; positive Y points south in the game. The recorded coordinates, assertions, and test results are correct. This entry corrects review metadata only, preserves all prior batches and source hashes, and accepts no additional source or advisory change.",
+  "sources": ["tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts"],
+  "topics": ["loot-growth"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the moving-spider browser fixture travel window. Full-suite retained server evidence proves the original far shot attached at the assertion boundary before the next client snapshot. A closer live placement preserves real aimed flight/contact, host motion, exact owner and desktop/touch Wiki assertions with all deadlines unchanged. Both focused browser cases and Biome passed. Gameplay and demonstration inputs are unchanged; no GIF regeneration is affected.",
+  "sources": ["tests/integration/browser/e2e/scout-tags-a-spider-with-a-moving-beacon.test.ts"],
+  "topics": ["scout", "terrain"],
+  "media": [],
+  "owners": {
+    "tests/integration/browser/e2e/scout-tags-a-spider-with-a-moving-beacon.test.ts": "scout"
+  }
+}

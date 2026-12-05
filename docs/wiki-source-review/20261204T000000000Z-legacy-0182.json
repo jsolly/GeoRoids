@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed watcher restart reconciliation: one validated current response clears a retained notice after rollback or BFCache/application restart without repeating the callback on every poll. All 26 focused tests pass, including the new restart-to-current regression. The earlier native two-build evidence and documented retention limit remain applicable; no visible controls or gameplay media changed.",
+  "sources": ["src/release/clientReleaseWatcher.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

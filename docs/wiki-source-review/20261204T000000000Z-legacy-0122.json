@@ -1,0 +1,45 @@
+{
+  "note": "Subsequent scoped review for PR2 (terrain field split): 21 sources whose hashes change only by moving ensureTerrain/getTerrainField/getTerrainSeed/applyTerrainSeed into shared/terrainField.ts and rewriting imports; contour patches and prefetch stay client-side and rebuild lazily when the field identity changes. applyTerrainSeed keeps #790's required-seed signature. All 11 topics and the cargo, hauler, scout and terrain demonstrations were reviewed; controls, rules, values and illustrations are unchanged. All other accepted hashes are retained.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/GameEngine.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "shared/contourLock.ts",
+    "shared/terrainField.ts",
+    "shared/terrainTravel.ts",
+    "src/core/gameController.ts",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/physics/terrain/contourCapture.ts",
+    "src/physics/terrain/terrainSession.ts",
+    "src/rendering/contourLaserRenderer.ts",
+    "src/rendering/contourTrackRenderer.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/entities/terrain-makes-pilots-choose-their-route.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/systems/contour-cuts-preserve-the-shared-world-shape.test.ts",
+    "tests/unit/systems/contourLaser.test.ts",
+    "tests/unit/systems/isoContourTerrain.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "terrain"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual",
+    "src/rendering/contourLaserRenderer.ts": "terrain",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

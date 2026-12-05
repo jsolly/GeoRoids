@@ -1,0 +1,53 @@
+{
+  "note": "Reviewed worker salvage/deposits, transient lifecycle, faction combat, sanctuary, local snapshots and ordered damage events. Nine focused bot tests and actual WebSocket test pass. Played two isolated clients, firing/steering; inspected bot role/color/health, desktop/mobile gameplay and Wiki worker/raider sections and links. Corrected missing-hull warnings and repeated two-client smoke with clean consoles. Inspected scout/hauler/cargo/loot/survival posters and human-only generator fixtures; these demonstrations are unchanged. Isolated checkpoint restart recovers held worker cargo as loose points with no bot pilot records.",
+  "sources": [
+    "server/core/BotFleet.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/LootManager.ts",
+    "server/core/WorldHazards.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "shared-types.ts",
+    "shared/aiShips.ts",
+    "shared/combat.ts",
+    "shared/snapshotDto.ts",
+    "src/entities/player/Player.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/rendering/hud/leaderboard.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout", "survival"],
+  "owners": {
+    "server/core/EntityManager.ts": "teamwork",
+    "server/core/GameEngine.ts": "teamwork",
+    "server/core/LootManager.ts": "teamwork",
+    "server/services/GameStateBroadcaster.ts": "teamwork",
+    "shared-types.ts": "teamwork",
+    "shared/combat.ts": "teamwork",
+    "shared/snapshotDto.ts": "teamwork",
+    "src/entities/player/Player.ts": "teamwork",
+    "src/network/services/ConnectionManager.ts": "teamwork",
+    "src/rendering/hud/leaderboard.ts": "teamwork",
+    "src/wiki/articleSources.json": "teamwork",
+    "src/runtime/gameRuntime.ts": "teamwork",
+    "server/core/WorldHazards.ts": "teamwork",
+    "server/core/BotFleet.ts": "teamwork",
+    "shared/aiShips.ts": "teamwork",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": "teamwork"
+  }
+}

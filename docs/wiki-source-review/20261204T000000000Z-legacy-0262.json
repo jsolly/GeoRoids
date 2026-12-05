@@ -1,0 +1,9 @@
+{
+  "note": "Added the deterministic resolver for this ledger (`npm run wiki:merge`, `scripts/merge-wiki-ledger.mjs`) and registered its contract test in the runner project; package.json changed only by gaining that script, which the digest counts even though no dependency moved.\n\nEvery branch appends to this ledger, so concurrent branches collide in it routinely, and the resolution that looks obvious is unsafe. Taking the union of both sides is correct only while the two sides re-recorded disjoint sources. When both sides re-recorded the same source the merged bytes match neither recorded digest, so a union writes a digest for content that does not exist, and this check still passes, because it compares digests against files and a union is self-consistent. That is not a hypothetical: the merge recorded two batches above hit it with six such sources, and it was caught only by asserting the disjointness rather than assuming it. The resolver now asserts it, and reproduces that same six-source pending set from the three real inputs.\n\nNo player rule, article, demonstration or generated asset changes. The resolver touches no gameplay source, no runtime code and no build output; it reads three ledger inputs and writes one. Verified with its ten contract cases in the runner project, mutation checks on each of its four rules (taking theirs for a two-sided digest, resolving reviews by prefix instead of content union, tolerating a dropped base batch, and ignoring a one-sided deletion all fail a named case, each file restored byte-identically afterwards), a real conflicted merge in a temporary repository, lint, types, markdown lint and the full gate.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

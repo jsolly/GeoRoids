@@ -1,0 +1,15 @@
+{
+  "note": "Updated WikiShell, ShipScorecard, and articleHeadings so static /wiki/ renders one H1 with logical H2/H3+ article subheadings while hydrated active articles promote to one H1 without replacing open disclosures or focus; Context7Note replaces its hidden H2 with a paragraph. Gameplay rules, article content, fragment IDs, and demonstrations are unchanged.",
+  "sources": [
+    "src/components/wiki/ShipScorecard.svelte",
+    "src/components/wiki/WikiShell.svelte",
+    "src/wiki/articleHeadings.ts"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/ShipScorecard.svelte": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/wiki/articleHeadings.ts": "field-manual"
+  }
+}

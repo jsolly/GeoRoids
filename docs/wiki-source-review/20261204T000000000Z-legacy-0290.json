@@ -1,0 +1,7 @@
+{
+  "note": "Inspect on an asteroid now reports hull, the crew-surveyed deposit and visible anomalies, including empty readings; unlit glowtoys are not targets, and a rock that dims, is destroyed or leaves the screen while its menu is open reads as out of sight, matching the playfield and maps. Controls article updated to describe the readout. Checked: biome, tsc, markdownlint and wiki-check, the input and rendering unit suites, and the full pre-commit gate (unit tests and build). No Wiki demonstration uses this source, so media is unchanged. A desktop and mobile browser check of the Controls article was not possible in this environment.",
+  "sources": ["src/input/objectActions.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

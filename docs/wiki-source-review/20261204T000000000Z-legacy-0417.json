@@ -1,0 +1,28 @@
+{
+  "note": "Owner 32 refactor: moved the satellite equip command from GameEngine.equipSatellite into SatellitePickupField.equip, which already advances human-owned hardware and resolves automatic collection with the same owner pose; MessageHandler and test callers call engine.satelliteField.equip directly (the wiki-media generator and benchmarks never called the engine wrapper). Moved body compared token-for-token against base under declared owner substitutions (identical apart from Biome line wrapping); the missing-owner, furnace-transit, respawn and world-pause guards and the owner pose are unchanged, no clock read or persistence write is involved, and construction order is unchanged. No player rule, control, copy or rendering change: all 11 article Markdown files, gameReference.ts and media.ts are byte-identical to base; articleSources.json only adds SatellitePickupField.ts to controls (developer reference, not rendered by WikiShell). npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. New command-boundary scenarios (only the owning socket deploys a stored satellite from held Inventory; stored hardware stays stored during a furnace ride) and the shield furnace-transit refusal each failed under a controlled defect and passed restored. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/SatellitePickupField.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

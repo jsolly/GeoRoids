@@ -1,0 +1,7 @@
+{
+  "note": "Removed an unused Scan stage type export caught by the mandatory gate; internal stage values and recording behavior are unchanged. Reviewed the single-line API cleanup and unchanged diagnostics instructions.",
+  "sources": ["src/diagnostics/performanceMetrics.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

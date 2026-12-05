@@ -1,0 +1,31 @@
+{
+  "note": "Reviewed report capture, privacy, recovery, HTTP delivery and overlay controls. Focused diagnostics/component/backend tests: 60 passed; TypeScript and Biome passed. Manually submitted prejoin desktop and in-flight mobile reports, verified saved blocked receipts, outage preservation and same-ID reload recovery. Wiki Diagnostics text checked at 1280x900 and 390x844. Gameplay rules and generated demonstrations unchanged.",
+  "sources": [
+    "docs/diagnostics.md",
+    "scripts/client-build.ts",
+    "shared-types.ts",
+    "shared/debugReports.ts",
+    "src/components/GameDocument.astro",
+    "src/components/game/DebugPanel.svelte",
+    "src/components/game/DebugReportForm.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/debugReportClient.ts",
+    "src/diagnostics/debugReportStorage.ts",
+    "src/pages/debug/index.astro",
+    "src/runtime/debugPresentation.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/runtime/overlayState.ts",
+    "src/runtime/uiTypes.ts",
+    "src/wiki/articleSources.json"
+  ],
+  "topics": ["controls", "field-manual", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "scripts/client-build.ts": "hud-network",
+    "src/pages/debug/index.astro": "hud-network",
+    "src/wiki/articleSources.json": "hud-network",
+    "src/components/GameDocument.astro": "hud-network",
+    "src/runtime/uiTypes.ts": "hud-network"
+  }
+}

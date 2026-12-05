@@ -1,0 +1,36 @@
+{
+  "note": "Owners 38-39 refactor: GameEngine.transportClosed and GameEngine.setOverlayHold moved unchanged in behaviour into PilotSessionLifecycle (socket close keeps its order of furnace finish, rescue close, motion close, charge cancel, then armed-boost cancel with latch clear, and its resume-grace return value), every caller including createServer, GameStateBroadcaster, MessageHandler and the tests now calls engine.pilotSessions, four new scenarios pin the dropped-connection coupling hand-back, a tow kept across a brief drop, a downed wreck that does not blink after the map, and the map parking a hull mid bridge glide, and no player rule, control, copy, rendering or Wiki article changed.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PilotSessionLifecycle.ts",
+    "server/core/types.ts",
+    "server/createServer.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "tests/unit/entities/combatDamage.test.ts",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

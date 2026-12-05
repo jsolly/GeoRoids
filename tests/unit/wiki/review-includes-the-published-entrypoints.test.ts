@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -14,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { expect, test } from 'vitest';
 import { checkWiki } from '../../../scripts/wiki-check';
+import { readWikiReviewLedger, WIKI_REVIEW_DIRECTORY } from '../../../scripts/wiki-review-ledger';
 import { wikiSourceDigest } from '../../../scripts/wiki-source-digest';
 
 const WIKI_INDEX_ENTRYPOINT_PATTERN = /src\/pages\/wiki\.astro/u;
@@ -22,14 +24,8 @@ const NEW_GAME_RULE_PATH_PATTERN = /src\/entities\/new-game-rule\.ts/u;
 test('a changed wiki entrypoint or newly added game rule requires a new documentation review', async () => {
   const root = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), 'georoids-wiki-review-'));
-  const baseline: unknown = JSON.parse(readFileSync('docs/wiki-source-review.json', 'utf8'));
-  if (
-    baseline === null ||
-    typeof baseline !== 'object' ||
-    !('hashes' in baseline) ||
-    !baseline.hashes ||
-    typeof baseline.hashes !== 'object'
-  ) {
+  const reviewed = Object.keys(readWikiReviewLedger(root).accepted);
+  if (!reviewed.length) {
     throw new Error('Wiki source review must exist before testing its invalidation');
   }
   try {
@@ -45,7 +41,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       join(fixture, 'config/quality/biome.settings.jsonc')
     );
     symlinkSync(resolve(root, 'node_modules'), join(fixture, 'node_modules'));
-    for (const path of [...Object.keys(baseline.hashes), 'docs/wiki-source-review.json']) {
+    for (const path of reviewed) {
       const target = join(fixture, path);
       mkdirSync(dirname(target), { recursive: true });
       if (existsSync(path)) {
@@ -53,19 +49,53 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       }
     }
     const hashes = Object.fromEntries(
-      Object.keys(baseline.hashes)
+      reviewed
         .filter((path) => existsSync(join(fixture, path)))
         .map((path) => [path, wikiSourceDigest(path, readFileSync(join(fixture, path)))])
     );
-    const reviewPath = join(fixture, 'docs/wiki-source-review.json');
+    const reviewDirectory = join(fixture, WIKI_REVIEW_DIRECTORY);
+    mkdirSync(reviewDirectory);
+    const existingPath = join(reviewDirectory, '20260101T000000000Z-existing.json');
     writeFileSync(
-      reviewPath,
+      existingPath,
       JSON.stringify({
         note: 'Existing review',
-        hashes,
-        reviews: [{ note: 'Previous batch' }],
+        sources: Object.fromEntries(
+          Object.entries(hashes).map(([path, digest]) => [
+            path,
+            { reviewed: digest, replaced: null },
+          ])
+        ),
+        topics: [],
+        media: [],
+        owners: {},
       })
     );
+    // A batch carried over from the single-file ledger lists sources without digests.
+    const previousPath = join(reviewDirectory, '20260101T000000000Z-legacy-0001.json');
+    writeFileSync(
+      previousPath,
+      JSON.stringify({
+        note: 'Previous batch',
+        sources: ['src/pages/wiki.astro'],
+        topics: ['field-manual'],
+        media: [],
+        owners: {},
+      })
+    );
+    const existing = readFileSync(existingPath, 'utf8');
+    const previous = readFileSync(previousPath, 'utf8');
+    // Every batch file, so a refused acceptance can be shown to write nothing.
+    const batches = (): string =>
+      readdirSync(reviewDirectory)
+        .sort()
+        .map((name) => `${name}\n${readFileSync(join(reviewDirectory, name), 'utf8')}`)
+        .join('\n');
+    const newestBatch = () => {
+      const name = readdirSync(reviewDirectory).sort().at(-1) ?? '';
+      const path = join(reviewDirectory, name);
+      return { path, batch: JSON.parse(readFileSync(path, 'utf8')) };
+    };
     const cliCheck = (...args: string[]): string =>
       execFileSync(
         process.execPath,
@@ -119,7 +149,10 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       '--owner',
       'src/pages/wiki.astro=field-manual'
     );
-    expect(JSON.parse(readFileSync(reviewPath, 'utf8')).hashes[otherEntry]).toBe(oldEntryHash);
+    const first = newestBatch();
+    expect(Object.keys(first.batch.sources)).toEqual(['src/pages/wiki.astro']);
+    expect(readWikiReviewLedger(fixture).accepted[otherEntry]).toBe(oldEntryHash);
+    expect(readFileSync(existingPath, 'utf8')).toBe(existing);
     execFileSync(
       process.execPath,
       [
@@ -128,11 +161,11 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
         `--config-path=${join(fixture, 'config/quality/biome.settings.jsonc')}`,
         '--vcs-enabled=false',
         '--error-on-warnings',
-        reviewPath,
+        first.path,
       ],
       { cwd: fixture, stdio: 'pipe' }
     );
-    const beforeFormatterFailure = readFileSync(reviewPath, 'utf8');
+    const beforeFormatterFailure = batches();
     const formatterConfig = join(fixture, 'config/quality/biome.settings.jsonc');
     const originalConfig = readFileSync(formatterConfig);
     try {
@@ -150,7 +183,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
           'Reviewed formatter failure'
         )
       ).toThrow(/biome/u);
-      expect(readFileSync(reviewPath, 'utf8')).toBe(beforeFormatterFailure);
+      expect(batches()).toBe(beforeFormatterFailure);
     } finally {
       writeFileSync(formatterConfig, originalConfig);
     }
@@ -177,7 +210,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
     writeFileSync(join(fixture, second), 'export const secondRule = true;\n');
     const accept = (...selectors: string[]): Promise<string> =>
       check('--accept', '--note', 'Reviewed rules', ...selectors);
-    const before = readFileSync(reviewPath, 'utf8');
+    const before = batches();
     for (const selectors of [
       [],
       ['--source', added, '--topic', 'controls'],
@@ -197,7 +230,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       ['--source', added, '--topic', 'controls', '--owner', 'malformed'],
     ]) {
       await expect(accept(...selectors)).rejects.toThrow();
-      expect(readFileSync(reviewPath, 'utf8')).toBe(before);
+      expect(batches()).toBe(before);
     }
     for (const inheritedId of ['constructor', '__proto__']) {
       await expect(
@@ -212,28 +245,43 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
           inheritedId
         )
       ).rejects.toThrow(`Unknown media: ${inheritedId}`);
-      expect(readFileSync(reviewPath, 'utf8')).toBe(before);
+      expect(batches()).toBe(before);
     }
     expect(
       await accept('--source', added, '--topic', 'controls', '--owner', `${added}=controls`)
     ).toContain('1 pending sources');
-    const acceptedOne = JSON.parse(readFileSync(reviewPath, 'utf8'));
-    expect(acceptedOne.note).toBe('Existing review');
-    expect(acceptedOne.reviews[0]).toEqual({ note: 'Previous batch' });
-    expect(acceptedOne.hashes[second]).toBeUndefined();
-    const afterOne = readFileSync(reviewPath, 'utf8');
+    expect(newestBatch().batch).toEqual({
+      note: 'Reviewed rules',
+      sources: {
+        [added]: {
+          reviewed: wikiSourceDigest(added, readFileSync(join(fixture, added))),
+          replaced: null,
+        },
+      },
+      topics: ['controls'],
+      media: [],
+      owners: { [added]: 'controls' },
+    });
+    expect(readFileSync(existingPath, 'utf8')).toBe(existing);
+    expect(readFileSync(previousPath, 'utf8')).toBe(previous);
+    expect(readWikiReviewLedger(fixture).accepted[second]).toBeUndefined();
+    const afterOne = batches();
     await expect(check()).rejects.toThrow(/second-game-rule/u);
-    expect(readFileSync(reviewPath, 'utf8')).toBe(afterOne);
+    expect(batches()).toBe(afterOne);
     await accept('--source', second, '--topic', 'controls', '--owner', `${second}=controls`);
     expect(await check()).toContain('source review passed');
     rmSync(join(fixture, added));
-    const beforeDeletion = readFileSync(reviewPath, 'utf8');
+    const beforeDeletion = batches();
     await expect(accept('--source', added, '--topic', 'controls')).rejects.toThrow(
       /requires --owner/u
     );
-    expect(readFileSync(reviewPath, 'utf8')).toBe(beforeDeletion);
+    expect(batches()).toBe(beforeDeletion);
     await accept('--source', added, '--topic', 'controls', '--owner', `${added}=controls`);
-    expect(JSON.parse(readFileSync(reviewPath, 'utf8')).hashes[added]).toBeUndefined();
+    expect(newestBatch().batch.sources[added]).toEqual({
+      reviewed: null,
+      replaced: wikiSourceDigest(added, Buffer.from('export const changedRule = true;\n')),
+    });
+    expect(readWikiReviewLedger(fixture).accepted[added]).toBeUndefined();
     expect(await check()).toContain('source review passed');
     // Gameplay and published interfaces invalidate on addition, edit and deletion.
     for (const path of [
@@ -288,22 +336,38 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       const target = join(fixture, path);
       mkdirSync(dirname(target), { recursive: true });
       const originalSource = existsSync(target) ? readFileSync(target) : undefined;
-      const beforeAdvisory = readFileSync(reviewPath, 'utf8');
+      const beforeAdvisory = batches();
       writeFileSync(target, '/* first maintenance edit */\n');
       expect(await check()).toContain('source review passed');
       expect(await check()).toContain(path);
       writeFileSync(target, '/* second maintenance edit */\n');
       expect(await check()).toContain(path);
-      expect(readFileSync(reviewPath, 'utf8')).toBe(beforeAdvisory);
+      expect(batches()).toBe(beforeAdvisory);
       // A previously inventoried maintenance file can be removed without a note.
-      const ledger = JSON.parse(beforeAdvisory);
-      ledger.hashes[path] = wikiSourceDigest(path, readFileSync(target));
-      writeFileSync(reviewPath, JSON.stringify(ledger));
+      const inventoried = wikiSourceDigest(path, readFileSync(target));
+      const inventory = join(reviewDirectory, '20260101T000000001Z-inventory.json');
+      writeFileSync(
+        inventory,
+        JSON.stringify({
+          note: 'Inventoried maintenance file',
+          sources: {
+            [path]: {
+              reviewed: inventoried,
+              replaced: readWikiReviewLedger(fixture).latest.get(path) ?? null,
+            },
+          },
+          topics: [],
+          media: [],
+          owners: {},
+        })
+      );
+      const withInventory = batches();
       rmSync(target);
       expect(await check()).toContain('source review passed');
       expect(await check()).toContain(path);
-      expect(JSON.parse(readFileSync(reviewPath, 'utf8')).hashes[path]).toBe(ledger.hashes[path]);
-      writeFileSync(reviewPath, beforeAdvisory);
+      expect(batches()).toBe(withInventory);
+      expect(readWikiReviewLedger(fixture).accepted[path]).toBe(inventoried);
+      rmSync(inventory);
       if (originalSource !== undefined) {
         writeFileSync(target, originalSource);
       }
@@ -322,24 +386,26 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       join(fixture, mapped),
       `${readFileSync(join(fixture, mapped), 'utf8')}\n// reviewed change\n`
     );
-    const beforeMapped = readFileSync(reviewPath, 'utf8');
+    const beforeMapped = batches();
     await expect(accept('--source', mapped, '--topic', 'field-manual')).rejects.toThrow(
       /missing affected --topic controls/u
     );
-    expect(readFileSync(reviewPath, 'utf8')).toBe(beforeMapped);
+    expect(batches()).toBe(beforeMapped);
     await accept('--source', mapped, '--topic', 'controls');
     const image = 'public/wiki/media/movement.gif';
     writeFileSync(
       join(fixture, image),
       Buffer.concat([readFileSync(join(fixture, image)), Buffer.from('review')])
     );
-    const beforeMedia = readFileSync(reviewPath, 'utf8');
+    const beforeMedia = batches();
     await expect(accept('--source', image, '--topic', 'controls')).rejects.toThrow(
       /missing affected --media movement/u
     );
-    expect(readFileSync(reviewPath, 'utf8')).toBe(beforeMedia);
+    expect(batches()).toBe(beforeMedia);
     await accept('--source', image, '--topic', 'controls', '--media', 'movement');
     expect(cliCheck()).toContain('source review passed');
+    expect(readFileSync(existingPath, 'utf8')).toBe(existing);
+    expect(readFileSync(previousPath, 'utf8')).toBe(previous);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

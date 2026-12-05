@@ -1,0 +1,23 @@
+{
+  "note": "Moved glowtoy cadence, local light queries, cache dirty signaling and transient reset into their owner. Charging, rewards, spider attraction, player controls and demonstrations are unchanged. Canonical cache/SQLite and frame-work invariants pass; cadence, dirty-signal and stale-light mutants fail the intended assertions. Strict TypeScript, unused-code checks and scoped lint pass.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/GlowtoyManager.ts",
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

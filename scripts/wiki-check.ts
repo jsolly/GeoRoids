@@ -1,25 +1,16 @@
-import { execFile } from 'node:child_process';
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import process from 'node:process';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { listShipKits } from '../shared/shipKits';
 import { media } from '../src/wiki/media';
 import { readWikiArticles } from './wiki-content';
+import {
+  readWikiReviewLedger,
+  recordWikiReview,
+  WIKI_REVIEW_DIRECTORY,
+} from './wiki-review-ledger';
 import { wikiSourceDigest } from './wiki-source-digest';
-
-const execFileAsync = promisify(execFile);
 
 export async function checkWiki({
   root,
@@ -33,7 +24,6 @@ export async function checkWiki({
 }> {
   let output = '';
   const articles = readWikiArticles(root);
-  const baselinePath = resolve(root, 'docs/wiki-source-review.json');
   const failures: string[] = [];
   const ids = new Set(articles.map((article) => article.id));
   if (ids.size !== articles.length) {
@@ -153,6 +143,7 @@ export async function checkWiki({
     'scripts/client-release-sha.ts',
     'scripts/wiki-content.ts',
     'scripts/wiki-source-digest.ts',
+    'scripts/wiki-review-ledger.ts',
     'scripts/wiki-satellite-demo.ts',
     'shared-types.ts',
     'server/configuration.ts',
@@ -199,8 +190,8 @@ export async function checkWiki({
       hashes[path] = wikiSourceDigest(path, readFileSync(resolve(root, path)));
     }
   }
-  // Parse every selector before touching the accepted review. Old note/hash baselines
-  // remain readable; acceptance always records an explicit, independently reviewable batch.
+  // Parse every selector before recording anything; acceptance always writes one
+  // explicit, independently reviewable batch.
   const selected = new Set<string>();
   const topics = new Set<string>();
   const demonstrations = new Set<string>();
@@ -252,38 +243,14 @@ export async function checkWiki({
   if (!accepting && args.length) {
     failures.push('Review selectors require --accept');
   }
-  let baseline: Record<string, unknown> = {};
-  let previous: Record<string, string> = {};
-  try {
-    const parsed: unknown = existsSync(baselinePath)
-      ? JSON.parse(readFileSync(baselinePath, 'utf8'))
-      : { hashes: {} };
-    if (
-      parsed === null ||
-      typeof parsed !== 'object' ||
-      Array.isArray(parsed) ||
-      !('hashes' in parsed) ||
-      !parsed.hashes ||
-      typeof parsed.hashes !== 'object' ||
-      Array.isArray(parsed.hashes) ||
-      Object.entries(parsed.hashes).some(
-        ([path, hash]) => !path || typeof hash !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(hash)
-      )
-    ) {
-      failures.push('Invalid wiki review baseline');
-    } else {
-      baseline = Object.fromEntries(Object.entries(parsed));
-      previous = Object.fromEntries(Object.entries(parsed.hashes));
-      if ('reviews' in parsed && !Array.isArray(parsed.reviews)) {
-        failures.push('Invalid wiki review batches');
-      }
-    }
-  } catch {
-    failures.push('Invalid wiki review baseline JSON');
-  }
-  const changedSources = [...new Set([...Object.keys(previous), ...Object.keys(hashes)])].filter(
-    (path) => previous[path] !== hashes[path]
-  );
+  const ledger = readWikiReviewLedger(root);
+  failures.push(...ledger.failures);
+  const previous = ledger.accepted;
+  // A source recorded by two concurrent reviews needs a new review even when its
+  // bytes match one of them.
+  const changedSources = [
+    ...new Set([...Object.keys(previous), ...Object.keys(hashes), ...ledger.concurrent]),
+  ].filter((path) => previous[path] !== hashes[path] || ledger.concurrent.has(path));
   const changed = new Set(changedSources.filter(requiresReview));
   const advisory = changedSources.filter((path) => !requiresReview(path));
   const advisoryOutput = advisory.length
@@ -340,81 +307,25 @@ export async function checkWiki({
       }
     }
     if (!failures.length) {
-      const accepted = { ...previous };
-      for (const path of selected) {
-        const hash = hashes[path];
-        if (hash !== undefined) {
-          accepted[path] = hash;
-        } else {
-          delete accepted[path];
-        }
-      }
-      const reviews = Array.isArray(baseline['reviews']) ? baseline['reviews'] : [];
-      const updated = {
-        ...baseline,
-        hashes: accepted,
-        reviews: [
-          ...reviews,
-          {
-            note,
-            sources: [...selected].sort(),
-            topics: [...topics].sort(),
-            media: [...demonstrations].sort(),
-            owners: Object.fromEntries(owners),
-          },
-        ],
-      };
-      const formatting = execFileAsync(
-        process.execPath,
-        [
-          resolve(root, 'node_modules/@biomejs/biome/bin/biome'),
-          'format',
-          `--config-path=${resolve(root, 'config/quality/biome.settings.jsonc')}`,
-          '--vcs-enabled=false',
-          '--stdin-file-path=docs/wiki-source-review.json',
-        ],
-        {
-          cwd: root,
-          encoding: 'utf8',
-          timeout: 10000,
-          maxBuffer: 16 * 1024 * 1024,
-        }
-      );
-      const stdin = formatting.child.stdin;
-      if (stdin === null) {
-        await formatting;
-        throw new Error('Biome formatter stdin is unavailable');
-      }
-      const [result, input] = await Promise.allSettled([
-        formatting,
-        pipeline(Readable.from([`${JSON.stringify(updated, null, 2)}\n`]), stdin),
-      ]);
-      // Report the formatter's diagnostics when it closes stdin early. A failed
-      // input stream also rejects acceptance even if the process exits cleanly.
-      if (result.status === 'rejected') {
-        throw result.reason;
-      }
-      if (input.status === 'rejected') {
-        throw input.reason;
-      }
-      const formatted = result.value.stdout;
-      const temporary = `${baselinePath}.${process.pid}.tmp`;
-      try {
-        writeFileSync(temporary, formatted, { flag: 'wx' });
-        renameSync(temporary, baselinePath);
-      } finally {
-        rmSync(temporary, { force: true });
-      }
+      const batch = await recordWikiReview({
+        root,
+        ledger,
+        note,
+        sources: new Map([...selected].map((path) => [path, hashes[path] ?? null])),
+        topics,
+        media: demonstrations,
+        owners,
+      });
       const pending = [...changed].filter((path) => !selected.has(path));
-      output = `Wiki review recorded for ${selected.size} sources; ${pending.length} pending sources.\n`;
+      output = `Wiki review recorded for ${selected.size} sources in ${batch}; ${pending.length} pending sources.\n`;
     }
-  } else if (!existsSync(baselinePath)) {
+  } else if (!ledger.exists) {
     failures.push(
-      'Wiki has no accepted source review. Use explicit wiki:review source/topic selectors and --note.'
+      `Wiki has no accepted source review in ${WIKI_REVIEW_DIRECTORY}/. Use explicit wiki:review source/topic selectors and --note.`
     );
   } else if (changed.size) {
     failures.push(
-      `Wiki review needed for ${changed.size} changed sources/assets:\n${[...changed].map((path) => `  ${relative(root, resolve(root, path))}`).join('\n')}\nReview rules and affected GIFs before accepting selected sources. See docs/wiki-maintenance.md.`
+      `Wiki review needed for ${changed.size} changed sources/assets:\n${[...changed].map((path) => `  ${relative(root, resolve(root, path))}${ledger.concurrent.has(path) ? ' (recorded by concurrent reviews)' : ''}`).join('\n')}\nReview rules and affected GIFs before accepting selected sources. See docs/wiki-maintenance.md.`
     );
   }
   if (failures.length) {

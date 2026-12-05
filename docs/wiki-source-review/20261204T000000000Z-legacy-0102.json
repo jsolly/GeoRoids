@@ -1,0 +1,11 @@
+{
+  "note": "User-directed removal of release identity gates keeps version metadata and client refresh. Builds without valid host/Git metadata share one opaque build token with release.json; game controls and manual copy are unchanged. Asset reachability and protocol, movement, accepted firing, persistence and cleanup checks remain. No editorial or media changes are required.",
+  "sources": ["scripts/client-build.ts", "scripts/client-release-sha.ts", "src/utils/buildInfo.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/client-build.ts": "field-manual",
+    "scripts/client-release-sha.ts": "field-manual",
+    "src/utils/buildInfo.ts": "field-manual"
+  }
+}

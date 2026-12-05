@@ -1,0 +1,7 @@
+{
+  "note": "Dropped an assertion that could not fail; the scenario still checks that a switched-off campaign sends no supply rock. No article describes this test, and the controls, hauler, teamwork, terrain, combat and HUD articles still match supply withdrawal.",
+  "sources": ["tests/unit/server/physical-supplies-restore-frontier.test.ts"],
+  "topics": ["combat-survival", "controls", "hauler", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

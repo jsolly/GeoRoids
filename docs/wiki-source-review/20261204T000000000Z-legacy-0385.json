@@ -1,0 +1,7 @@
+{
+  "note": "The private regional fixture no longer returns the unused regional manager; it still constructs the same manager and passes it to AsteroidField. No production module, scenario assertion or other test statement changes. The canonical density file passes all 16 cases and application TypeScript passes. The strict source comparison verifies the entire scenario differs from the preceding reviewed version only by that unused return key; all 231 original assertion sites remain. Earlier controlled-fault, full-gate and native browser evidence retain their exact recorded scope, with no new fault or browser run claimed. All 384 previous review batches and the legacy note are preserved; acceptance updates only this scenario digest. The full gate and affected fixture and note reviews remain pending. The whole ordered pipeline and final whole-Wiki audit remain open.",
+  "sources": ["tests/unit/server/regional-asteroid-density.test.ts"],
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {}
+}

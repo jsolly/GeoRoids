@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed hud-network after replacing the /logs busy-period admission bucket with a process-wide sliding 60-second window (300 upgrades across all peers) and a global 100-socket concurrent /logs cap; /ws gameplay admission and all player-facing controls, messages, HUD rules, and demonstrations are unchanged.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/connectionAdmission.ts",
+    "server/createServer.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/createServer.ts": "hud-network"
+  }
+}

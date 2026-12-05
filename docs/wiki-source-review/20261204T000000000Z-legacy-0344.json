@@ -1,0 +1,28 @@
+{
+  "note": "Reviewed actual-main charged-weapon ownership, all eleven mapped articles, three media declarations and generator functions, and Scout/Hauler/Cargo posters. Charge timing, ordinary shot admission, cancellation, cooldown and media rules remain unchanged. Actual 75 focused cases, 9 real socket integration cases, strict types, scoped lint and unused checks passed; all five causal defects failed intended runtime assertions and were restored. Defining charge source is now cited by Controls and Combat. Full gate, independent review and production release remain pending; no fresh physical-device or browser-rendering claim.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/ChargedWeaponManager.ts",
+    "server/core/GameEngine.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

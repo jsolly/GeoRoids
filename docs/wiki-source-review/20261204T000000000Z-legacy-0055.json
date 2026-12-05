@@ -1,0 +1,30 @@
+{
+  "note": "Reviewed five-second cooldown, proportional recovery and exact Wiki values. Inspected affected demonstrations and generators; movement, terrain, split, pickups and impact behavior remain unchanged. Two-client desktop and mobile recovery tests passed; snapshot-owned hull health follows authoritative server echoes.",
+  "sources": [
+    "server/core/EntityManager.ts",
+    "shared/constants/health.ts",
+    "src/constants/index.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/shipUtils.ts",
+    "src/wiki/gameReference.ts",
+    "tests/integration/server/pilots-see-health-recover-after-an-asteroid-impact.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "pickups", "split", "survival", "terrain"],
+  "owners": {
+    "shared/constants/health.ts": "combat-survival",
+    "src/wiki/gameReference.ts": "combat-survival"
+  }
+}

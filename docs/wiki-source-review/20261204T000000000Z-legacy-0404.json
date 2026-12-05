@@ -1,0 +1,17 @@
+{
+  "note": "Re-reviewed hud-network after Round 1 review fixes (CR-1..CR-5): removed legacy Logger.attachRuntime/detachRuntime shim in favor of single lease-based attachForwarding(), made global error listener installation atomic on partial addEventListener failure, reset forwardingFailureReported on 0->1 lease start, and guarded AggregateError element extraction and runtimeMount cause building. Player-facing rules, controls, and Wiki pages/demonstrations remain unchanged.",
+  "sources": [
+    "shared/stateDiagnostics.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/runtime/runtimeMount.ts",
+    "src/utils/Logger.ts",
+    "src/utils/globalErrorLogging.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "shared/stateDiagnostics.ts": "hud-network",
+    "src/runtime/runtimeMount.ts": "hud-network",
+    "src/utils/globalErrorLogging.ts": "hud-network"
+  }
+}

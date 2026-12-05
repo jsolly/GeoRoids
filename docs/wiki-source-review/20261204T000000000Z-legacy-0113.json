@@ -1,0 +1,47 @@
+{
+  "note": "Reviewed shared utility ownership, defaults and saved preference/snapshot migration; join snapshots replace redundant asteroid initialization; structured client logs replace plaintext ingress. Gameplay rules and demonstrations are unchanged: reviewed the five affected media source contracts and posters. Biome and TypeScript passed; focused utility/log/runtime tests and real-socket asteroid join passed. Desktop/mobile game, inventory and Wiki rendering checked; status buttons emitted structured records; browser consoles had no warnings/errors.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/MessageHandler.ts",
+    "server/communication/clientCommandDecoder.ts",
+    "server/core/GameEngine.ts",
+    "server/services/ClientLogger.ts",
+    "shared/shipUtilities.ts",
+    "shared/snapshotDto.ts",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/haulerUtility.ts",
+    "src/entities/ship/scoutUtility.ts",
+    "src/entities/ship/shipAbilities.ts",
+    "src/entities/ship/shipRenderer.ts",
+    "src/input/touchAbility.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/network/types.ts",
+    "src/rendering/shipSchematicCanvas.ts",
+    "src/runtime/inventory.ts",
+    "src/utils/logForwarder.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/haulerUtility.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival", "terrain"],
+  "owners": {
+    "server/services/ClientLogger.ts": "hud-network",
+    "shared/snapshotDto.ts": "hud-network",
+    "src/network/types.ts": "hud-network",
+    "src/utils/logForwarder.ts": "hud-network",
+    "src/wiki/articleSources.json": "field-manual",
+    "src/rendering/shipSchematicCanvas.ts": "controls"
+  }
+}

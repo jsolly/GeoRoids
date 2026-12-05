@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed immediate safe-area style/class and probe replacement invalidation; nine focused HUD checks and independent source review passed. This restores documented anchors without changing controls, gameplay advice or illustrations; real HUD browser verification remains pending.",
+  "sources": ["src/rendering/hud/hudLayout.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

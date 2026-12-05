@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the controls article after adding a contour-lock scenario: opening the map just as a bridge glide lands drops the rail and the thrust flame, because the landing starts a new motion epoch and the held update's stale pose is refused, so only PilotSessionLifecycle.setOverlayHold clears them. Test-only change; no player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+  "sources": ["tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

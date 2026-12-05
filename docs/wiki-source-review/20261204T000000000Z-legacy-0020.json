@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed unchanged damage and delayed health regeneration rules; the isolated real-socket health scenario passed after settling applied ACKs through the production server. Independent source review confirms health assertions, combat clock and broadcast count are unchanged. The survival illustration still uses the same ship, asteroid impact, health values and post-impact flight generator; no gameplay advice or media regeneration change.",
+  "sources": [
+    "tests/integration/server/pilots-see-health-recover-after-an-asteroid-impact.test.ts"
+  ],
+  "topics": ["combat-survival"],
+  "media": ["survival"],
+  "owners": {
+    "tests/integration/server/pilots-see-health-recover-after-an-asteroid-impact.test.ts": "combat-survival"
+  }
+}

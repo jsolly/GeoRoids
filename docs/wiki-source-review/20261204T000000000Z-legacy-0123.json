@@ -1,0 +1,7 @@
+{
+  "note": "Subsequent scoped review: the PR2 reseed test now also asserts the pending neighbor prefetch marches nothing from the replaced field (test-only; rules and illustrations unchanged).",
+  "sources": ["tests/unit/systems/isoContourTerrain.test.ts"],
+  "topics": ["terrain"],
+  "media": [],
+  "owners": {}
+}

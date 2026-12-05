@@ -1,0 +1,17 @@
+{
+  "note": "Reviewed extracted Astro build configuration, generated-fact invalidation, release attribution and ECharts separation; added its documentation-review inventory. Restored persistent article-link affordances and retired unsupported static-watch command in favor of documented live development. Gameplay rules, controls, editorial text and demonstrations are unchanged; live CMS save and complete validation remain outstanding.",
+  "sources": [
+    "package.json",
+    "scripts/client-build.ts",
+    "scripts/wiki-check.ts",
+    "src/components/wiki/WikiShell.svelte"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "scripts/client-build.ts": "field-manual"
+  }
+}

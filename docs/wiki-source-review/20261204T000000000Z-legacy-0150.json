@@ -1,0 +1,13 @@
+{
+  "note": "Accepted exact Linux-x64 Wiki artifact 11876515368 from CI 38525854919 at commit d72ba405. Archive SHA256 a805bae625a6c10b86dd15cd4ddf6a0ac631bcfac5aadf3e555ae6c41c31f385 verified; only Hauler GIF/poster/manifest asset changed after travel-tool speed update. Inspected poster and frames 0,24,47 against real tow simulation: outbound line, attached rotating rock, furnace delivery and shared reward; all other media remain byte-identical. No gameplay or generator source changed.",
+  "sources": [
+    "public/wiki/media/hauler.gif",
+    "public/wiki/media/hauler.png",
+    "public/wiki/media/manifest.json"
+  ],
+  "topics": ["hauler"],
+  "media": ["hauler"],
+  "owners": {
+    "public/wiki/media/manifest.json": "hauler"
+  }
+}

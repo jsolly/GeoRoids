@@ -1,0 +1,25 @@
+{
+  "note": "W1 review fixes. The joined reply is typed against PlayerJoin, which documents the retired shotAcknowledgements field its two remaining readers still need; an unreachable fixture seeding call is removed; the protocol doc stops listing the retired consumed patch target; tests cover the joined terrainSeed, the healthy /status reply, and a pre-rename surveyor backup row. No rule, value, control or demonstration changed; every listed article and media contract was reviewed and none needs an edit.",
+  "sources": [
+    "docs/protocol/snapshot-v3.md",
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "shared-types.ts",
+    "tests/unit/server/persistent-world-boundaries.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival", "terrain"],
+  "owners": {}
+}

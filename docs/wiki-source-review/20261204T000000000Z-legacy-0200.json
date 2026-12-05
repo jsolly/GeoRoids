@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed native compiler-policy discovery and preserved all six TypeScript 6/API and TypeScript 7/CLI input sets and options. Verified cold native selection/emission, four meaningful mutation controls, physical Astro policy/app edits and restoration, unchanged actual Node --import tsx import side effects, focused Wiki/benchmark contracts, and server release classification. The only unchanged-source OXC output difference is equivalent enum constant folding. Root frontend adapter retains Svelte selected-directory scope; ineffective root Railway include removed without expanding inputs. No gameplay source, Wiki article or media changes were needed. Full release gates and CI remain separate validation.",
+  "sources": [
+    "config/typescript/frontend.json",
+    "config/typescript/project.json",
+    "config/typescript/strict-tsc.json",
+    "config/typescript/tsconfig.json",
+    "scripts/wiki-check.ts",
+    "tsconfig.json"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual",
+    "config/typescript/frontend.json": "field-manual",
+    "config/typescript/project.json": "field-manual",
+    "config/typescript/strict-tsc.json": "field-manual",
+    "config/typescript/tsconfig.json": "field-manual",
+    "tsconfig.json": "field-manual"
+  }
+}

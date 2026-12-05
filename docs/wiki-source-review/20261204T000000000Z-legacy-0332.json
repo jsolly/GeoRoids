@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed report clipping, bounded URL conversion and failed-attempt accounting against diagnostics and real worker/store tests; documented failed sends using the submission limit. Gameplay controls and demonstrations are unchanged.",
+  "sources": ["shared/debugReports.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

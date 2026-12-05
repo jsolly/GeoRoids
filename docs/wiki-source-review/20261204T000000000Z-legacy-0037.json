@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the held-touch tool scenario after changing observation to capture the live flight phase, button label, disabled state, thrust and launch cooldown together. TypeScript and Biome pass; all nine real touch scenarios and the desktop/mobile field-manual browser scenario pass. Existing Controls, Hauler and Scout explanations and demonstrations remain accurate; no gameplay rules or media changed.",
+  "sources": ["tests/integration/browser/sanity/wave2-touch-controls.test.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

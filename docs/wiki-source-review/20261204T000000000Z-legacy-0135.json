@@ -1,0 +1,34 @@
+{
+  "note": "Reviewed exact-position furnace marks, named travel crew with accessible off-chart bearings, living crew health, Town Square death respawn, cleared nest markers and their resource-movement limit, pickup receipt identity, and accepted cargo-completion sound. Updated Combat, HUD, Loot, Scout, Teamwork and Terrain articles and visually inspected all six in Chrome at 1280x900 and 390x844 with clean warning/error logs. Existing demonstrations remain accurate; cargo media was inspected after lazy loading. Actual travel-component selection and keyboard zoom passed in the earlier desktop/mobile smoke. Biome, strict types, frontend diagnostics, and 49 focused component/network scenarios passed; removing the deposit bank-growth guard made the living cargo-loss regression fail. Full publication gate follows. Physical-device audio and haptics remain separately unverified.",
+  "sources": [
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "shared-types.ts",
+    "src/components/game/FurnaceTravelMap.svelte",
+    "src/entities/ship/shipRenderer.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/rendering/hud/minimap.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/ui/furnaceTravelMap.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "pickups", "scout", "survival"],
+  "owners": {
+    "src/components/game/FurnaceTravelMap.svelte": "controls"
+  }
+}

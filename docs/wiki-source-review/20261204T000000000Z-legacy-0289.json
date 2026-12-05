@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed a viewport-bounded scroll container for object actions. It preserves the existing menu anchor and focus lifecycle while keeping all actions reachable on short landscape displays. No controls rule or demonstration changes.",
+  "sources": ["src/components/game/ActionControls.svelte"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed the low-end flight glow default against the HUD/network Graphics option, Scout simplified-Scan copy and Controls. Low-end devices (measured Fire KFTUWI or coarse pointer with at most 4 GB and four cores, via the shared classifier now in deviceCategory.ts) fly with shadow blur off; desktop and other touch devices keep full glow; ?performance=collect&renderGlow=full restores glow. Updated the HUD Graphics option copy; Scout and Controls copy remain accurate because input, geometry and simplified Scan are unchanged. 40 focused tests pass and the two new Fire cases fail with the preset reverted. Chrome smoke at desktop 1280x900, phone 390x844 and Fire-emulated 800x1094@1.5 joined, steered and fired; the Fire profile counted zero nonzero shadowBlur draws in flight after the spawn fly-in, desktop and phone kept glow, consoles clean; Wiki #hud-network checked at both widths. No demonstration media or gameplay rule changed; no physical-device measurement is claimed.",
+  "sources": [
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/deviceCategory.ts",
+    "src/rendering/renderQuality.ts",
+    "src/rendering/scanDetailPolicy.ts"
+  ],
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "src/rendering/deviceCategory.ts": "hud-network",
+    "src/rendering/renderQuality.ts": "hud-network",
+    "src/rendering/scanDetailPolicy.ts": "scout"
+  }
+}

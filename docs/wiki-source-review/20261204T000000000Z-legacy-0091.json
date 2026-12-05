@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed ship scorecard ability label spacing at desktop and mobile widths; rules, values and demonstration media remain unchanged.",
+  "sources": ["src/components/wiki/WikiShell.svelte"],
+  "topics": ["field-manual", "hauler", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual"
+  }
+}

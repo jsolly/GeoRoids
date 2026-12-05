@@ -1,0 +1,35 @@
+{
+  "note": "Reviewed repository-owned config relocation and minimal native adapters. Resolved Astro, Vitest and Prettier settings match; five TypeScript compiler options and selected file sets match, with include paths explicitly rebased. Lint, types, frontend formatting, 33 tooling contracts and 36 Wiki/fingerprint tests passed, including moved-entry invalidation. Independent actual Biome scope/ignore and Knip framework-import controls passed. Brief native Wiki checks at 1280x900 and 390x844 observed readable static content/styles and controls hash navigation. Both unchanged baseline build and candidate dev page remained unhydrated in this browser context with no module requests; interactive search is unverified, not claimed as passing. No player rules, articles, demonstrations, media or gameplay behavior changed. CI linux-x64 media verification remains required.",
+  "sources": [
+    ".prettierrc.json",
+    "astro.config.ts",
+    "config/app/astro.ts",
+    "config/app/svelte.js",
+    "config/quality/prettier.json",
+    "config/typescript/frontend.json",
+    "config/typescript/project.json",
+    "config/typescript/strict-tsc.json",
+    "package.json",
+    "prettier.config.js",
+    "scripts/wiki-check.ts",
+    "svelte.config.js",
+    "tsconfig.frontend.json"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    ".prettierrc.json": "field-manual",
+    "astro.config.ts": "field-manual",
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "svelte.config.js": "field-manual",
+    "tsconfig.frontend.json": "field-manual",
+    "config/app/astro.ts": "field-manual",
+    "config/app/svelte.js": "field-manual",
+    "config/quality/prettier.json": "field-manual",
+    "config/typescript/frontend.json": "field-manual",
+    "config/typescript/project.json": "field-manual",
+    "config/typescript/strict-tsc.json": "field-manual",
+    "prettier.config.js": "field-manual"
+  }
+}

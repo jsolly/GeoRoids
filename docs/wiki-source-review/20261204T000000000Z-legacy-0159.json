@@ -1,0 +1,10 @@
+{
+  "note": "Restored the existing changed-ship interface cue. Moved server-release clearing proof to an accepted transport in the mounted runtime; Wiki behavior and media remain unchanged.",
+  "sources": [
+    "src/runtime/gameRuntime.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

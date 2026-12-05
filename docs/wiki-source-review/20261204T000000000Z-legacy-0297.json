@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed hud-network Diagnostics and Report a problem against this change; no Wiki page needed an edit. Query and fragment stripping in report redaction (shared/debugReports.ts) and log-record cleaning (shared/logRecords.ts) moved from two backtracking regexes to linear scans in the new shared/queryRedaction.ts with identical output, pinned by a characterization table and a seeded comparison against the former patterns. Report parsing now clips a diagnostic state string over 8,192 characters to that length ending in an ellipsis-truncated marker; real state strings (user agent, short reasons, a 32 KiB-bounded performance summary) never approach it, and client log records keep their 8 KiB per-line rejection. The server also refuses a rate-limited address before the report sanitizer runs (parsing, which cleans each log record, still runs first). The page says only to describe the issue, keep secrets out and keep a copy until storage is confirmed, all still accurate; no player-facing control, string, receipt state or demonstration changes. docs/diagnostics.md now states the clip for report reviewers.",
+  "sources": [
+    "docs/diagnostics.md",
+    "shared/debugReports.ts",
+    "shared/logRecords.ts",
+    "shared/queryRedaction.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "shared/queryRedaction.ts": "hud-network",
+    "shared/logRecords.ts": "hud-network"
+  }
+}

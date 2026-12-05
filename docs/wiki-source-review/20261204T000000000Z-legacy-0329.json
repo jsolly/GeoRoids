@@ -1,0 +1,45 @@
+{
+  "note": "Reviewed shared canvas RGBA dimension accounting, optional cache denial with native painters, explicit bitmap retirement on resize/failure/runtime detach, and bounded recording worker evidence. Updated HUD diagnostics and mobile incident runbook; no gameplay values, controls or demonstration rules change. Source review, changed-TypeScript Biome, Markdown, Knip and TypeScript checks passed. Focused suites cover native cache fallback, preserved artwork/reuse, independent sender versus main receipt clocks, failures, export and runtime teardown; all three deliberate causal mutants were rejected and restored. Inspected existing Scout, Hauler and Loot posters and confirmed the media generator uses unchanged hull/scan, furnace artwork and loot-radius helpers, so no demonstration regeneration is needed. This records focused source checks only. Full repository gate, exact-head hosted browser feature smoke and physical iPhone freeze acceptance remain pending; canvas estimates and worker gaps do not prove OS memory pressure or suspension.",
+  "sources": [
+    "docs/diagnostics.md",
+    "src/core/gameController.ts",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/performanceMetrics.ts",
+    "src/entities/loot/lootRenderer.ts",
+    "src/entities/roid/roidRenderer.ts",
+    "src/entities/ship/shipRenderer.ts",
+    "src/rendering/bitmapBudget.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/furnaceRenderer.ts",
+    "src/rendering/gpuRearRenderer.ts",
+    "src/rendering/rasterSurface.ts",
+    "src/rendering/ricochetCourtRenderer.ts",
+    "src/rendering/scanSceneryCache.ts",
+    "src/rendering/shipSchematicCanvas.ts",
+    "src/rendering/titleTerrain.ts",
+    "src/ui/spawnFlyIn.ts",
+    "src/ui/universeMap.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "loot", "scout"],
+  "owners": {
+    "src/rendering/gpuRearRenderer.ts": "hud-network",
+    "src/rendering/rasterSurface.ts": "hud-network",
+    "src/rendering/scanSceneryCache.ts": "scout",
+    "src/rendering/shipSchematicCanvas.ts": "controls",
+    "src/rendering/titleTerrain.ts": "field-manual",
+    "src/rendering/bitmapBudget.ts": "hud-network"
+  }
+}

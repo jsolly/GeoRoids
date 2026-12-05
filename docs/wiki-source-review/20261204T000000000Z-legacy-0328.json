@@ -1,0 +1,17 @@
+{
+  "note": "Reviewed remote snapshot projection and lifecycle resets against the field manual, Hauler, teamwork and network articles. Added the brief-motion and stale-update limitation to the network article. Existing controls, gameplay rules and demonstrations are unchanged. Focused production-path tests pass; exact-head hosted browser exercise remains pending.",
+  "sources": [
+    "src/core/gameController.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/player/remoteLasers.ts",
+    "src/entities/player/remoteMotion.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/wiki/articleSources.json"
+  ],
+  "topics": ["field-manual", "hauler", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/entities/player/remoteMotion.ts": "hud-network",
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

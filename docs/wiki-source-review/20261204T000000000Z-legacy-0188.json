@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed Cancel and reopen capture, immutable pending retries and restored receipt-only controls with executed component tests and desktop/mobile browser checks. Wiki reporting guidance remains accurate.",
+  "sources": ["src/components/game/DebugReportForm.svelte", "src/components/game/GameShell.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

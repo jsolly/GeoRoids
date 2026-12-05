@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed conservative encoder-only JSON byte bounds, exact ambiguous UTF-8 choices, unchanged collection ordering/unknown fields and native serialization avoidance. Independent semantic critic passed after preserving sparse future arrays. Application types and focused Biome passed; 39 codec/credit/privacy checks and the subsequent 26 codec checks passed. No gameplay/control/Wiki prose or media behavior changed. Real-time qualification, profiling and full gate remain pending.",
+  "sources": [
+    "shared/snapshotProtocol.ts",
+    "tests/unit/network/pilots-recover-complete-snapshots.test.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

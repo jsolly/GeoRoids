@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed shared first-contact and boundary precedence for tow/probe flights, blocked-tip impact placement, recipient-local tool snapshots with explicit null on exit and owner retention, protected browser placements, and the updated Hauler maintenance inventory. All 22 focused gameplay, snapshot and actual renderer pixel cases passed, along with TypeScript, Biome and Markdown checks. Wiki generation reproduced all ten demonstrations with unchanged output; the previously inspected desktop/mobile articles and GIFs retain the same player rules and visuals. New flight rendering assertions prove outgoing cable/probe, moving return tip, expanding fading dust and cleanup.",
+  "sources": [
+    "server/core/SurveyProbeManager.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "shared/toolFlightContact.ts",
+    "shared/world.ts",
+    "src/entities/ship/shipAbilities.ts",
+    "tests/integration/browser/e2e/hauler-swaps-hardware-and-taps-loot-in-bursts.test.ts",
+    "tests/integration/browser/sanity/scout-launches-a-shared-moving-probe.test.ts",
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts"
+  ],
+  "topics": ["asteroids", "field-manual", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["hauler", "scout"],
+  "owners": {}
+}

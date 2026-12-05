@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed the field-manual, loot-growth, teamwork and terrain articles after folding the world-row parser into worldDataValidation.ts beside the pilot, sector and economy parsers and deleting savedWorld.ts, whose separate metadata-only parser and duplicate SavedWorld type existed for the retired offline exploration tool. readSavedWorld now returns the complete row including the shared atlas and refuses a missing or malformed atlas with the same message and check order as before; WorldStore declares SavedWorld once. The shared chart still survives restarts as the articles say. Removing either atlas guard fails the persistent-world-boundaries restart case. No player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+  "sources": [
+    "server/world/WorldStore.ts",
+    "server/world/savedWorld.ts",
+    "server/world/worldDataValidation.ts"
+  ],
+  "topics": ["field-manual", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "server/world/savedWorld.ts": "field-manual",
+    "server/world/worldDataValidation.ts": "field-manual"
+  }
+}

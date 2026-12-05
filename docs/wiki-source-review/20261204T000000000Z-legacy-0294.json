@@ -1,0 +1,15 @@
+{
+  "note": "Review fixes for the low-end flight glow default: audience precedence (low-end over touch) now lives in renderQuality.qualityAudience, and spider eye blur in beltRenderer goes through resolveGlow so low-end flight drops it too. HUD Graphics option, Scout, Controls, Asteroids and Terrain copy remain accurate: no article describes spider eye glow, and spider shapes, colors and behavior are unchanged. 42 focused tests pass; touch-tablet cases fail under touch-first precedence, UA-only wiring and a reverted preset. Chrome smoke repeated at desktop, phone and Fire-emulated tablet with clean consoles and zero flight shadow blur on the Fire profile after the spawn fly-in; Wiki copy checked at both widths. No media or gameplay rule changed.",
+  "sources": [
+    "src/rendering/beltRenderer.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/deviceCategory.ts",
+    "src/rendering/renderQuality.ts"
+  ],
+  "topics": ["asteroids", "controls", "hud-network", "scout", "terrain"],
+  "media": [],
+  "owners": {
+    "src/rendering/renderQuality.ts": "hud-network",
+    "src/rendering/deviceCategory.ts": "hud-network"
+  }
+}

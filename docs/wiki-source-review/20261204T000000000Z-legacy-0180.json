@@ -1,0 +1,9 @@
+{
+  "note": "Mapped shared update notice and release watcher/browser boundary to the owning HUD/network topic. Updated instructions describe explicit per-tab confirmation, active flight disconnection, and preserved other tabs; no media changed.",
+  "sources": ["src/wiki/articleSources.json"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

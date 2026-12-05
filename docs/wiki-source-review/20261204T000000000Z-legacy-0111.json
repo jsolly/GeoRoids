@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed collapsed static navigation and responsive enhancement. Mobile expansion and Controls selection work; desktop navigation expands. Seven focused component tests pass. Desktop/mobile browser checks have no console warnings or errors. Gameplay prose and demonstrations need no changes.",
+  "sources": ["src/components/wiki/WikiShell.svelte"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual"
+  }
+}

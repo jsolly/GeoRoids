@@ -1,0 +1,19 @@
+{
+  "note": "Comment only. The removePlayer docblock now states the real constraint: the session departs and an AI ship's hold spills while the actor is still registered, and the AI ships' holds reach the final checkpoint through the nested removals the pause triggers. No code, rule or article changed.",
+  "sources": ["server/core/GameEngine.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

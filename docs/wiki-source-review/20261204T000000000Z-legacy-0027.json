@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed native resource audio observations against the retained setup pickup and actual canister collection events. The scenario starts a fresh phrase after equipment setup and excludes prior samples; desktop and mobile focused scenarios pass with the original notes, authoritative collection and deadlines. Player rules and demonstrations are unchanged.",
+  "sources": [
+    "tests/integration/browser/sanity/resource-tap-and-pickups-play-crystal-phrases.test.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

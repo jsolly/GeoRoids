@@ -1,0 +1,9 @@
+{
+  "note": "Subsequent scoped review: whitespace-only Prettier reformat of ShipScorecard.svelte's script imports; rendering unchanged.",
+  "sources": ["src/components/wiki/ShipScorecard.svelte"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/ShipScorecard.svelte": "field-manual"
+  }
+}

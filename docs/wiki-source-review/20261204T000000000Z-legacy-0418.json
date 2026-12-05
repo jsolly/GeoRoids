@@ -1,0 +1,25 @@
+{
+  "note": "Supply and rescue command owners (same batch as owner 32): GameEngine.crewAction is gone. Its withdraw-supply body moved into CooperativeSupplyRestoration.withdraw(id), which already issued shipments (that actor-level step is now private issueShipment). It reads the pilot through a new actors port and keeps the campaign-activation, live-socket and furnace-transit guards, the discarded clock read via ports.clock.now() and the guard order, token-for-token under declared substitutions. Rescue actions already lived in CrewRescueManager.act behind the same guards, so the GameEngine forwarder was removed. MessageHandler sends an owned crewAction straight to supplyRestoration.withdraw for withdraw-supply, otherwise to crewRescue.act; 24 test call sites migrated. No owner shares mutable state with another, construction order is unchanged and no persistence write moved. No player rule, control, copy or rendering change: all article Markdown, gameReference.ts and media.ts are byte-identical to base, and articleSources.json already cites both owners. npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. New supply command-boundary scenarios cover the impostor socket, a furnace ride arranged without the hull hold, and reconnect grace. Each failed under a controlled defect (routing, ownership, socket and transit guards) and passed once restored; the existing impostor/rescue socket test failed when every crewAction was routed to supply. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/CooperativeSupplyRestoration.ts",
+    "server/core/GameEngine.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

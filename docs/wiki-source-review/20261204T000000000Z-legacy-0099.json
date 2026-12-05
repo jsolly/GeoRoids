@@ -1,0 +1,40 @@
+{
+  "note": "Reviewed shared curved guidance and all release paths against controls, terrain, diagnostics and linked topics. Existing controlled demonstrations remain accurate; no media generator or visual rule changed. Passed 149 focused gameplay, authority, lifecycle, input and audio scenarios and types; inspected desktop/mobile manual and exercised native contour acquisition and logged collision release.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PlayerMotionService.ts",
+    "server/core/contourLockDiagnostics.ts",
+    "shared/contourLock.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/shipUtils.ts",
+    "src/input/keybindings.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/network/services/PlayerMotionReconciliation.ts",
+    "src/physics/collision/CollisionManager.ts",
+    "src/physics/terrain/heightfield.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/network/pilots-reconcile-respawns-and-reconnects.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "scout", "survival", "terrain"],
+  "owners": {
+    "server/core/contourLockDiagnostics.ts": "hud-network",
+    "src/physics/collision/CollisionManager.ts": "controls"
+  }
+}

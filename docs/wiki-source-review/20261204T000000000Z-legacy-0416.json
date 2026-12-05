@@ -1,0 +1,9 @@
+{
+  "note": "Removed the retired socket's duplicate close handler; every close runs one path. The HUD and network article's logging description is unchanged.",
+  "sources": ["src/utils/logForwarder.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/utils/logForwarder.ts": "hud-network"
+  }
+}

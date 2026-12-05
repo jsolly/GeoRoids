@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed elapsed-frame FPS accounting and diagnostic DPR caps against 14 passing focused unit tests. Embedded-browser game and HUD checks passed at desktop and tablet-sized viewports; flight backing size was 600x821 at cap 0.75. Updated HUD Wiki copy and its Mineral Scan link were verified. No gameplay geometry or demonstration media changed; no new physical-device measurement is claimed.",
+  "sources": ["src/diagnostics/debugHudMetrics.ts", "src/rendering/renderQuality.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/rendering/renderQuality.ts": "hud-network"
+  }
+}

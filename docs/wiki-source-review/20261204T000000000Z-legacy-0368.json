@@ -1,0 +1,12 @@
+{
+  "note": "Corrected the confirmed Terrain ownership omission: Terrain now cites SurveyProbeManager and the existing guarded-resource spider scenario. Reviewed the entire eleven-article manual footprint; the six actual affected topics are Scout, Hauler, Asteroids, Teamwork, HUD and Terrain. Native Chrome inspected Terrain at1280desktop and390mobile/touch with two raw screenshots, loaded640x360terrain.gif, actual content Scout navigation at both sizes and zero console errors/warnings; the existing lazy-image issue counts10desktop/11mobile are recorded. The earlier ten screenshots and dedicated console observations for the other five topics remain valid: exact archived-source parity proves1340of1342 sources unchanged before this acceptance, including all runtime, rendering, player prose and media. Earlier private count wording is corrected separately: actual dedicated earlier counts11through13. Strengthened the existing real-frame due-boundary scenario so the admitted frame timestamp differs from the later clock; all nine controlled defects fail intended assertions, including fresh clock resampling, and all1346 protected hashes restore after each. Both type checks and eight focused files79cases pass. Public selector refusal checks now require Terrain for both owner and canonical spider scenario without modifying the ledger. No gameplay prose, media or production code changed after the valid closed R1 review. R2 full gate, independent affected-lens review and release verification remain pending.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts"
+  ],
+  "topics": ["scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

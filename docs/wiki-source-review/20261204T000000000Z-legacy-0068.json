@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed only the Scout browser fixture: await both living pilots exact arrangement epochs and move the Scout into a safe observation lane after proving real probe attachment and 40 health. Ordinary keyboard/touch launch, outbound miss and disintegration, shared survey, moving host, pulse capture and desktop/mobile Wiki checks retain their original assertions and 30-second budget. The controlled delayed-launch negative demonstrated a host destroyed before the pulse window; the repaired same-delay control and final uninstrumented desktop/mobile case passed, with every attempt retained. Focused Biome and TypeScript passed. Player rules, Wiki prose and demonstration assets are unchanged.",
+  "sources": ["tests/integration/browser/sanity/scout-launches-a-shared-moving-probe.test.ts"],
+  "topics": ["scout"],
+  "media": [],
+  "owners": {
+    "tests/integration/browser/sanity/scout-launches-a-shared-moving-probe.test.ts": "scout"
+  }
+}

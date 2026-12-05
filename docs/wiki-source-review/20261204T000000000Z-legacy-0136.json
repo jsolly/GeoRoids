@@ -1,0 +1,45 @@
+{
+  "note": "Refreshed PR810 onto current main a2e7f36, retaining required complete snapshot fields and its unconditional server clock offset while preserving pickup UUID deduplication, cargo-delivery cues, spatial furnace crew markers, healthy crew hull rendering, local furnace minimap positions, and nest/drop fixes. Reviewed the six affected article updates and all eleven source-linked topics against the integrated implementation; source ownership remains canonical. Preserved all129 main review batches and the distinct original PR810 batch unchanged, then accepted only the twelve actual pending source paths. Types, pinned Astro/Svelte frontend checks with zero warnings, Biome and91 focused feature cases passed. Mac media rendered twice reproducibly; all21 output files match the main Mac preview byte for byte, with Linux baseline verification still required CI. Brief local desktop and390x844 mobile checks observed genuine join, pointer steering, firing, map open/close, equipment acquisition feedback and control layout with no console warnings/errors; the furnace destination interaction, a second crew pilot, physical touch/audio/haptics and Fire tablet FPS remain human testing. No production configuration or data action.",
+  "sources": [
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "shared-types.ts",
+    "src/components/game/FurnaceTravelMap.svelte",
+    "src/entities/ship/shipRenderer.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/rendering/hud/minimap.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/ui/furnaceTravelMap.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/components/game/FurnaceTravelMap.svelte": "field-manual"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "note": "Wired the hit SFX that was present but unreachable. A laser chip a durable deposit survives now broadcasts asteroidHit with the rock position, and the client plays the viewport-culled, distance-attenuated hit sound; the server previously dropped every non-destroyed outcome. Ordinary rocks still report asteroidDestroy alone, so a chip and a shatter never sound together, and 'missing' and 'ignored' outcomes stay silent. Documented the player-visible cue as asteroids / Mining sound and recorded it in the audio coverage row; mapped src/audio/gameSounds.ts to hud-network with its audio siblings. No demonstration derives from these files, so the GIFs are untouched. Verified: lint, types, knip, ts-prune, the new broadcast contract (mutation-checked by removing the broadcast), and 1221 unit tests across server, network, audio and entities.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "shared-types.ts",
+    "src/audio/gameSounds.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts"
+  ],
+  "topics": ["asteroids", "controls", "field-manual", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": "asteroids"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "note": "Boundary death moved off a trusted client collisionDamage report onto the server's own reading of the reported pose (PlayerMotionService envelope boundary check plus MessageHandler.applyBoundaryContact); the collisionDamage command and isClientOwnedCollisionAttacker are retired and CollisionManager now only predicts locally. Re-read every citing article against the implementation. terrain / Outer boundary and combat-survival / Damage and protection still hold: contact destroys a vulnerable ship regardless of hull health, and handleShipDamage still spills cargo before hull damage. The wall entry in the Contour Lock release lists (terrain, controls) still holds because handleShipDamage releases the lock before its immunity check and the client releases it before its own immunity check. combat-survival wall ricochets, teamwork worker loiter bounds, hauler cargo collisions, asteroids, satellites, scout, field-manual and hud-network diagnostics describe rules this change does not touch. The survival demonstration shows a 25 HP asteroid impact and uses only the untouched shared/combat.ts helpers, so no media was regenerated. Verified with the rewritten boundaryCollisionImmunity and authoritative-combat cases, the boundary, wall-or-roid, menu-hold and death-disconnect scenarios, mutation checks on both the client geometry guard and the server boundary guard, and the complete unit suite.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/communication/clientCommandDecoder.ts",
+    "shared-types.ts",
+    "shared/combat.ts",
+    "src/core/gameController.ts",
+    "src/physics/CollisionManager.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["survival"],
+  "owners": {
+    "src/physics/CollisionManager.ts": "terrain"
+  }
+}

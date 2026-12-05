@@ -1,0 +1,14 @@
+{
+  "note": "Restored ShipAbilityManager survey ownership for Asteroids and the Hauler demonstration. The public review workflow now refuses omitted asteroids-topic and hauler-media selectors for a survey-owner change, with the ledger unchanged during the deliberate refusal probe. Added a real-frame, spider-free drifting-asteroid tow scenario; nine focused files pass 85 cases, types and benchmark types pass. Seven controlled defects fail intended assertions, including motion capture wrongly gated by spider poses; all 1342 source and four Git/configuration hashes restore after each. All gameplay, renderer, component, content and media asset bytes match the earlier desktop/mobile candidate: only two non-rendered ownership lists and this scenario differ among 1342 sources. Reused the eight actual canonical four-topic desktop/mobile captures, loaded illustrations and navigation verified before acceptance; their nine-file screenshot manifest including the supplementary pre-load capture still matches. No new browser session, player copy/media change, physical-device or performance acceptance is claimed. Complete-body source comparison remains 130 matches. The previous full gate passed before these review fixes; the new full gate and affected-scope independent re-review remain pending.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts"
+  ],
+  "topics": ["asteroids", "hauler", "scout", "teamwork"],
+  "media": ["hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/media.ts": "teamwork"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the protocol guide test command update to the repository-owned runner and explicit canonical test configuration. Ran that exact command: all three files and 84 networking tests passed. Protocol rules, player-facing behavior and demonstration inputs/assets are unchanged.",
+  "sources": ["docs/protocol/snapshot-v3.md"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

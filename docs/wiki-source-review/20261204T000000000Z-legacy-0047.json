@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the controlled touch fixture, free-motion readiness and non-null active-heading wait against the Controls article and live touch input implementation. Existing steering, firing, release and movement assertions are unchanged. All ten focused touch and asteroid-respawn scenarios, types and Biome checks passed. This fixture-only change does not change player rules or the movement demonstration; no Wiki prose or GIF changes are needed.",
+  "sources": ["tests/integration/browser/sanity/wave2-touch-controls.test.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

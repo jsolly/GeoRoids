@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed meteor eligibility correction: live bot hulls join existing live connected human targets; downed, exploding, disconnected and transiting hulls cannot consume meteors. Existing controls, terrain, teamwork, HUD/network and survival guidance plus survival illustration remain accurate; no Wiki text or media change needed.",
+  "sources": ["server/core/WorldHazards.ts"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

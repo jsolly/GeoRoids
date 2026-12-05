@@ -1,0 +1,27 @@
+{
+  "note": "Combined the final reviewed co-op corrections with W2 without losing the cleanup or new gameplay. Cruise-speed callers explicitly supply cargo and capacity; bridge arrival uses the loaded cargo speed. Existing demonstration scenes supply the same empty-cargo values as before. Inspected the actual mobile active rescue and revised Wiki screenshots from the owned native smoke; keyboard activation completed an actual rescue. TypeScript and84combined focused tests passed. Earlier W2 complete2037unit tests and production build passed before this final co-op delta; final whole-candidate gate and fresh full roster follow. All prior139review batches are preserved. Ten earlier combined demonstration previews and desktop/mobile game/Wiki smoke remain accurately scoped; Linux media CI still owns committed baseline and physical assistive/multitouch/audio remain unverified.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/GameEngine.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual"
+  }
+}

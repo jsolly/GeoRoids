@@ -1,0 +1,9 @@
+{
+  "note": "Executed the actual Universe map pointer handlers and canvas renderer with fixed landmarks: pinch doubles separation, one remaining contact pans by exact pixels, cancellation and close remove contacts, Locate restores the original projection. All three DOM/canvas cases pass. Coverage ledger now documents implemented pinch/drag and exact Scout shortfall behavior.",
+  "sources": ["tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"],
+  "topics": ["controls", "hauler", "hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts": "controls"
+  }
+}

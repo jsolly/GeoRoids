@@ -1,0 +1,21 @@
+{
+  "note": "Merge of main through #1021 (loot blast and satellite cargo owners) into the surge rocks slice. GameEngine.ts, types.ts and articleSources.json were re-recorded by both sides and merged with no conflict or hand edit: each is main's version plus only this slice's surge additions (the SurgeRings import, field, construction after the charged-weapon manager and before the asteroid manager, the asteroid-lifecycle surges port, the frame step after contact combat, the pause-time clear, and the surge sources in the asteroids and hud-network article lists). #1021's LaserCombat.explodeLoot and SatellitePickupField cargo credit do not interact with surge rings, which only push pilots when a surge rock is destroyed. No player rule, control, copy, rendering or GIF change beyond the surge slice's own.",
+  "sources": ["server/core/GameEngine.ts", "server/core/types.ts", "src/wiki/articleSources.json"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "asteroids"
+  }
+}

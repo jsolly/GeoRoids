@@ -1,0 +1,12 @@
+{
+  "note": "Review fixes: the chip broadcast hoists out of the destroyed guard (identical behavior), reaches only pilots within world interest, and playHitSound requires a position. Reviewed controls, hud-network, teamwork and asteroids: only asteroids documents this cue, and its Mining sound section now scopes audibility to rocks on screen; the coverage row records one event per terminal laser impact. The interest radius is far outside the viewport that already culled the cue, so nothing player-visible changed. No demonstration derives from these files.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/audio/gameSounds.ts",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts"
+  ],
+  "topics": ["asteroids", "controls", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

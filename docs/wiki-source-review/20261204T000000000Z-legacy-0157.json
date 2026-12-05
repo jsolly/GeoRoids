@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed asteroid construction and snapshot metadata together: both copy complete server metadata through Roid, clear omitted optional fields, and preserve in-place kinematics. Migrated route music tests to the current play-state setter without weakening crossfade, playhead, threat or decode-failure assertions. TypeScript and 41 focused tests passed. Asteroids, terrain route music and HUD/audio articles remain accurate; no demonstration source or player-visible behavior changed. Existing desktop/mobile combined smoke and inspected demonstration previews remain applicable. All historical source review batches preserved.",
+  "sources": [
+    "src/entities/roid/Roid.ts",
+    "src/network/services/asteroidFieldSync.ts",
+    "tests/unit/audio/title-and-play-loop-music-beds.test.ts"
+  ],
+  "topics": ["asteroids", "hud-network", "terrain"],
+  "media": [],
+  "owners": {}
+}

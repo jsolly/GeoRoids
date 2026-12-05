@@ -1,0 +1,23 @@
+{
+  "note": "Reviewed recovery timer capture, optional saved-flight validation and restoration against elapsed time. SQLite reopen and pilot resume preserves the remaining wait without offline healing. Scout and Hauler demonstrations and generators remain accurate; scan, tow, movement, deliveries, death and reconnect identity behavior are unchanged.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/world/WorldStore.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "scout"],
+  "owners": {}
+}

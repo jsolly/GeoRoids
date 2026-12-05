@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the combined current-main ping/pong probe bookkeeping and local Scan timer reconciliation, including death and respawn authority. The changes occupy separate paths and preserve existing Scout, HUD and teamwork rules; no prose or demonstration change is required. Both upstream and local review histories are retained. Full integrated gate validation follows this source review.",
+  "sources": ["src/network/services/ConnectionManager.ts"],
+  "topics": ["hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

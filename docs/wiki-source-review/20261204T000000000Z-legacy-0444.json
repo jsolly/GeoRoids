@@ -1,0 +1,7 @@
+{
+  "note": "Merging engine owners 38-39 with main: the surge-rock scenario that holds a pilot's map open now calls PilotSessionLifecycle.setOverlayHold, which owns the overlay hold after this branch, instead of the removed GameEngine.setOverlayHold. Same hold, same assertions; the asteroids article's surge rules are unchanged, so no article edit or GIF regeneration.",
+  "sources": ["tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts"],
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {}
+}

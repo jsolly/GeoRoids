@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed field-manual: the ship cards now carry implication-style flavor lines chosen by John; field-manual still names each kit's function (Scout explores with Mineral Scan, Hauler delivers ore with Tow Cable), so no article or demonstration change is needed.",
+  "sources": ["src/components/game/ShipPicker.svelte"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/game/ShipPicker.svelte": "field-manual"
+  }
+}

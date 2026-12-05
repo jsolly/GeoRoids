@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the vitest 5.0.3 to 5.0.4 patch with its coupled exact @vitest/coverage-v8 5.0.4 pin (peer requires matching versions; folded from Dependabot #831) and the resulting lock changes. Test tooling only; no runtime, gameplay, Wiki content or demonstration asset is affected. Clean install with matched peers, TypeScript and Astro/Svelte diagnostics passed on the combined five-bump tree. This batch accepts only package.json.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

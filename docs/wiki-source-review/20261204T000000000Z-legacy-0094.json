@@ -1,0 +1,11 @@
+{
+  "note": "Shared release identity resolution now covers build emission and output validation in hosted archives without Git metadata. Existing refresh behavior and Wiki guidance are unchanged; hosted success and mismatched-release rejection are exercised with real archive fixtures.",
+  "sources": ["scripts/client-build.ts", "scripts/client-release-sha.mjs", "scripts/wiki-check.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "scripts/client-build.ts": "hud-network",
+    "scripts/client-release-sha.mjs": "hud-network",
+    "scripts/wiki-check.ts": "hud-network"
+  }
+}

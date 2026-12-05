@@ -1,0 +1,23 @@
+{
+  "note": "Moved the same live actor projection into RolyPolyManager through a stable registry capability. The living filter, kit radius, habitats, neutral motion, snapshots and cleanup remain unchanged. The full-frame call stays between hives and glowtoys; combat-only still omits wildlife. Both type suites and seven focused files with 39 cases passed. Whole-file structural comparisons preserve the original behavior and 13 assertions, with no damage checked against each real kit's initial health. Fifteen controlled defects failed their intended assertions in an isolated clone; 1,345 real source and four Git/configuration hashes stayed unchanged after each. Position and velocity copies failed independently. The first private proof was whitespace-sensitive, and the first mutation reader mishandled grouped failure headers. Both helpers were corrected and rerun without changing product behavior. Fresh Terrain source and browser review covered desktop and 390-pixel touch widths, a decoded illustration, expanded wildlife values and the Controls link. The console retained the existing image-dimensions issues and had no errors or warnings. After a transient decode failure during emulation, a fresh decode succeeded before the final capture. Both native captures were inspected and preserved. All 59 article, rendering, reference and media files and the source mapping match released PR982. Other topics and the Scout, Hauler and cargo media retain their earlier recorded scope; no new browser coverage is claimed for them. The selected sources, 11 topics and three media entries were computed from current mappings. Prior ledger records and unrelated hashes are preserved. Complete gate and independent publication review were pending when this batch was accepted. The whole pipeline and final whole-Wiki audit remain open.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/RolyPolyManager.ts",
+    "tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

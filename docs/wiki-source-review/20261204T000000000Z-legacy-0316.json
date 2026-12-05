@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed Vercel config move to vercel.ts: new devDependency @vercel/config, a comment path update in server/staticClient.ts and a tsconfig include. No player rules, generated values or demonstrations change.",
+  "sources": ["package.json", "server/staticClient.ts", "tsconfig.json"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "tsconfig.json": "field-manual"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Corrected the remaining diagnostic ownership comment from GameEngine.logDamageState to ShipDamage after the scoped review. The actual statement is unchanged. All prior batches and unrelated hashes remain; no render, game behavior, media, schema or production change.",
+  "sources": ["server/communication/MessageHandler.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

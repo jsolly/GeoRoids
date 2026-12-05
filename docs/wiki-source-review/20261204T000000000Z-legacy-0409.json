@@ -1,0 +1,26 @@
+{
+  "note": "Addressed all Round 1 review findings: removed Space-charge pointerHeading mutation, prevented focus theft on desktop tool chips and field hints, gated (F)/(E) furnace prompt badges to footprint range while preserving mobile nearby unavailable-build hints, removed setToolEquipHandler indirection by routing 1-3 through InputManager directly to equipInventoryUtility, ignored non-primary clicks on dock buttons, enabled narrow-desktop dock wrapping, updated combat-survival.md, gameReference.ts, and wiki-coverage.md, and added scenario tests.",
+  "sources": [
+    "src/components/game/ActionControls.svelte",
+    "src/components/game/FieldHints.svelte",
+    "src/core/services/InputManager.ts",
+    "src/input/keybindings.ts",
+    "src/input/mouse.ts",
+    "src/input/toolSwitching.ts",
+    "src/input/touchAbility.ts",
+    "src/input/touchControls.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/ui/furnaceTravelPrompt.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+    "tests/unit/input/mouseDesktop.test.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+  ],
+  "topics": ["combat-survival", "controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/components/game/FieldHints.svelte": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the explicit maintenance:world operator entrypoint. It starts no game, world writer, backups or reports; player rules, Wiki controls and demonstration media are unchanged. Disposable-world loopback scenarios prove maintenance rejection, shutdown and separate read-only inspection. Production maintenance deployment and migration remain unverified and held.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

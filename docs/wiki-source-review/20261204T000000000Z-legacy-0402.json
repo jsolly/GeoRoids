@@ -1,0 +1,14 @@
+{
+  "note": "Round 1 review fixes: keep /logs concurrency reservations until socket close (preventing half-open ws error bypass), switch server admission timestamps to monotonic performance.now() with backward-clock re-anchoring in connectionAdmission.ts, and clarify /ws busy-window wording in diagnostics.md; player-facing Wiki topics and demonstrations remain unchanged.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/connectionAdmission.ts",
+    "server/createServer.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/createServer.ts": "hud-network"
+  }
+}

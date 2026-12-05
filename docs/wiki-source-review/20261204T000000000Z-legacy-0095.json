@@ -1,0 +1,17 @@
+{
+  "note": "Release resolution uses one typed defining module. The Node 24 output checker imports it directly; archive regression scenarios execute that real CLI. Refresh behavior and Wiki copy remain unchanged.",
+  "sources": [
+    "scripts/client-build.ts",
+    "scripts/client-release-sha.mjs",
+    "scripts/client-release-sha.ts",
+    "scripts/wiki-check.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "scripts/client-release-sha.mjs": "hud-network",
+    "scripts/client-release-sha.ts": "hud-network",
+    "scripts/client-build.ts": "hud-network",
+    "scripts/wiki-check.ts": "hud-network"
+  }
+}

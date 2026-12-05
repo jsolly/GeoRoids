@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the two verification-helper command paths and strict HTTP, DOM, browser and axe SDK boundaries. Dedicated strict TypeScript and Biome checks passed. Player behavior, Wiki content and demonstration assets are unchanged. Browser verification, flight cases and the complete gate remain pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

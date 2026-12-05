@@ -1,0 +1,9 @@
+{
+  "note": "Updated promoteArticleHeadings to preserve focus when a heading itself is active and to use the ownerDocument HTMLElement constructor across realms; player rules, article content, and demonstrations are unchanged.",
+  "sources": ["src/wiki/articleHeadings.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleHeadings.ts": "field-manual"
+  }
+}

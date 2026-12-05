@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed runner fault-contract admission only. The unchanged tests now share heavy capacity; all 20 admission contracts passed. Dependencies, game commands, player controls, Wiki prose and illustrations are unchanged.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

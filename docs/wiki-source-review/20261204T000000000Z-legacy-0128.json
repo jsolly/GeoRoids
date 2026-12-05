@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the bundled tsx 4.23.15, ws 8.22.0 and types, Node types 26.6.5, Vitest and matching coverage-v8 5.0.3, and jsdom 30.1.2 upgrades against upstream notes and actual consumers. All 1997 unit cases, static checks, runner contracts, and types passed on the combined dependencies; the coverage provider also instrumented the existing nickname scenario. All eleven articles were inspected; player rules, interfaces, generated references, and demonstration sources/assets are unchanged, so no article or media edit is needed. Linux media verification remains the required CI lane.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

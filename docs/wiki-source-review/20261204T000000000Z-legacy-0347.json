@@ -1,0 +1,33 @@
+{
+  "note": "Reviewed actual Furnace-main ShipAbilityManager owning both frame-path ability progression, live entity/asteroid reads, shared surveyed marking and bounded destructive tap-ejection feedback. Charged, Contour and Furnace ordering, the single pause fast path, all five population refresh positions, tool capture/motion/resolve phases and Atlas reveal contracts remain unchanged. All eleven mapped articles retain their existing player rules; added the defining owner to hauler and corrected two coverage references. Native pixel/PNG, fifteen actual canonical unit files164cases, normal socket integration6cases, strict types, scoped ten-path lint and unused checks passed. Four independent defects failed actual full-frame1199vs1198, combat1200vs1199, stale identified tap feedback to a later pilot and duplicate tap drain assertions; all ten sources and twenty protected inputs/config restored. Scout/Hauler/Cargo posters and GIFs plus media declaration/generator match inspected shipped predecessor. Full gate, independent review, CI and production acceptance remain pending; no physical-device or performance claim.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/ShipAbilityManager.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/material-salvage-grants-bounded-navigation-and-repairs.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "hauler"
+  }
+}

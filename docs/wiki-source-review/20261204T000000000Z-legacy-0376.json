@@ -1,0 +1,7 @@
+{
+  "note": "Strengthened the existing sac sleep/reconnect scenario with two direct observations. The hive is absent immediately after frame 61 with its pilot still in the real registry but disconnected, then the identified hive returns at frame 121 with both completed sacs intact. No calls, inputs, imports, helpers, other scenarios or production code changed. Both complete type suites and 11 focused files / 135 cases pass. Twenty-one controlled defects reject at the intended real failure: 20 assertions and one inactive campaign-write rejection, with all 1,347 source and Git/config hashes restored after each. Removing the connected-socket guard now fails the new immediate sleep assertion. The exact source comparison preserves all 1,342 other files before this scoped acceptance, and all thirteen browser evidence files including ten native captures remain unchanged. The preceding fresh five-topic desktop/mobile Wiki checks carry for the unchanged article, rendering and media bytes. This accepts only the one test source and preserves all 375 prior records and 606 unrelated hashes. A new complete gate and fresh affected shipping reviews are still required; no new browser, gameplay graphics, controls, physical-device, performance or whole-task completion is claimed.",
+  "sources": ["tests/unit/server/cooperative-frontier-and-hazards.test.ts"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

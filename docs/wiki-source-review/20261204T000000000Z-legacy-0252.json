@@ -1,0 +1,21 @@
+{
+  "note": "Independent review found the previous design non-functional: a live client sets its own death flags in the same frame it detects wall overlap and then stops decorating poses with motion fields, so the server never received the rejected pose the kill was keyed to, and the wall was not lethal for the default empty-hold non-cooperative pilot. Reproduced end to end. The trigger now reads an ACCEPTED pose: new shared/boundary.ts stepReachesBoundary reports whether one frame of the pose's own reported velocity carries the hull into the wall, PlayerMotionService surfaces that as MotionOutcome.boundaryContact, and MessageHandler.applyBoundaryContact applies the lethal rule. Nothing keys gameplay off a rejection any more, so the log suppression added earlier is reverted and MotionEnvelopeRejection is diagnostics-only again, restoring hud-network's unconditional server-rejection records to baseline. Re-read every citing article against the implementation: terrain / Outer boundary still holds (contact destroys a vulnerable ship regardless of hull health, now pinned by a Hauler case proving damage is hull-relative), combat-survival / Damage and protection still holds (handleShipDamage still spills cargo before hull damage, empty hold still dies outright, now pinned by a survivable cargo-spill case), and the wall entry in the Contour Lock release lists (terrain, controls) still holds because handleShipDamage releases the lock before its immunity check. scout, teamwork, hauler, asteroids and hud-network describe rules this does not touch; teamwork's worker loiter bounds and hud-network's contour rail-rejection fields are unchanged. Player-visible timing is unchanged: death now resolves on the pose whose velocity reaches the wall rather than one frame later after the overlap, and tangential travel along the rim was never lethal and still is not, so no article text or documented value needed editing. No demonstration shows the wall and none was regenerated. Verified with the complete unit suite and mutation checks: rekeying onto the rejected pose (the defect found in review) fails 7 tests where it previously passed all of them, never reporting boundaryContact fails 7, and dropping Math.floor from the wall rule fails the new fractional-overhang case.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/PlayerMotionService.ts",
+    "shared/boundary.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

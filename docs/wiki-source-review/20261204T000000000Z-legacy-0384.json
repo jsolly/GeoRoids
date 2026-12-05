@@ -1,0 +1,7 @@
+{
+  "note": "AsteroidField now names its actual AsteroidManager capability directly, avoiding a dependency on the regional updater signature. The old parameter alias and the direct class are the same type; both complete TypeScript programs pass. All executable module and test sources remain unchanged from the previous reviewed candidate, and the four relevant modules emit identical runtime bytes. The expanded private source comparison covers all 231 original assertion sites in the four canonical scenarios, including Node assertions and negated Vitest matchers. The earlier notes now accurately describe their original 203 direct matcher comparisons and limit the shared-query claim to GameEngine and AsteroidField. All 381 published base review batches and the legacy note remain unchanged; only those two new unpublished notes were clarified. The previous 22 controlled faults, 132 focused cases and full gate of 2717 unit and 55 integration cases retain their exact recorded scope, with no new runtime test claimed here. Article, render, reference, media and native browser evidence bytes remain unchanged; the earlier browser limits and existing lazy-image issue still apply. This acceptance updates only the type source digest. The current full gate and fresh affected reviews remain pending. The whole pipeline and final whole-Wiki audit remain open.",
+  "sources": ["server/core/types.ts"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

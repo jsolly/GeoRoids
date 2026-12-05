@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed offline transition tooling against 30 passing focused cases, including stale CLI receipts, complete trigger rollback, exact SQLite storage classes/int64/raw bytes/rowids, unsupported-state rejection, opaque JSON number preservation and duplicate-key refusal. Production runtime, player controls and gameplay rules are unchanged; no gameplay demonstration affected.",
+  "sources": ["server/world/explorationSchema.ts", "server/world/sqliteSnapshot.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/world/explorationSchema.ts": "field-manual",
+    "server/world/sqliteSnapshot.ts": "field-manual"
+  }
+}

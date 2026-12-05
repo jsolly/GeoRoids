@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed both laser source diffs against firing, motion inheritance, ricochet and survival rules, and both existing test stories against crew-health and walking/curled wildlife rules. The laser factory keeps angle/start/velocity evaluation order, arithmetic, allocations and constructor arguments; the private duplicate interface is erased only. The wildlife painter retains all four drawing assertions, while unchanged encoded-network stories protect population, update, omitted-field removal and lifecycle resets. The health story now requires a positive foreground segment before its retained ratios and lifecycle checks. No article or media rule changes; no mapped demonstration source changes. Fresh actual-diff reviews and raw focused evidence were inspected: laser27 baseline/final cases plus types/lint, wildlife52 baseline/final cases and setter faults, health1 baseline/final and same endpoint fault old-pass/new-fail. Laser isolated post-check runtime attribution is Node24.19.0 and does not certify configured primary Node24.21.0; new combined validation remains pending. No native visual/audio/device, media reproduction or measured performance claim; campaign remains inactive and human-owned.",
+  "sources": [
+    "src/entities/laser/Laser.ts",
+    "src/entities/laser/laserUtils.ts",
+    "tests/unit/rendering/crew-health-remains-visible-while-healthy.test.ts",
+    "tests/unit/rendering/neutral-wildlife-has-walking-and-curled-silhouettes.test.ts"
+  ],
+  "topics": ["combat-survival", "hud-network", "terrain"],
+  "media": [],
+  "owners": {
+    "src/entities/laser/Laser.ts": "combat-survival"
+  }
+}

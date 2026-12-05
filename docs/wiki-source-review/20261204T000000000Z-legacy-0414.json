@@ -1,0 +1,17 @@
+{
+  "note": "Client-log delivery contract and loss accounting only: the forwarder names socket handoffs instead of delivery and reports records stranded in a closed socket's send buffer; the receiver counts rate-limit closures, frames discarded after closure, queue-full drops and failed writes and logs them as bounded errors; diagnostics.md documents the best-effort contract. Reviewed hud-network (debug panel, log-level and Copy Diagnostics text): no player-facing control, rule, value or illustration changes, so no article or demonstration edits. Focused forwarder, ingress, status-page unit tests and log WebSocket integration suites passed.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/createServer.ts",
+    "server/services/ClientLogger.ts",
+    "shared/logRecords.ts",
+    "src/utils/logForwarder.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/services/ClientLogger.ts": "hud-network",
+    "shared/logRecords.ts": "hud-network",
+    "src/utils/logForwarder.ts": "hud-network"
+  }
+}

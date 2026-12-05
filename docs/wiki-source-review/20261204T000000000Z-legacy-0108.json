@@ -1,0 +1,48 @@
+{
+  "note": "Removed troubleshooting-only contour/snapshot/firing/input/asteroid logs and reason-only plumbing. Reviewed controls, HUD/network, ship, terrain, combat, asteroid, cargo and teamwork documentation and their six demonstration source sets: gameplay calculations, controls, media inputs and rendering outcomes are unchanged, so no editorial edits or GIF regeneration are needed. Diagnostics documentation now describes copied state instead of retired periodic dumps. Hint test now supplies shell-owned play state; its drawing/fade rules are unchanged. Strict TypeScript, lint, unused-code and 131 focused code tests pass; full gate follows.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/MessageHandler.ts",
+    "server/core/AsteroidManager.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PlayerMotionService.ts",
+    "server/core/contourLockDiagnostics.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "shared/contourLock.ts",
+    "shared/stateDiagnostics.ts",
+    "src/core/gameController.ts",
+    "src/core/services/InputManager.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/shipUtils.ts",
+    "src/input/keybindings.ts",
+    "src/input/mouse.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/network/services/PlayerMotionReconciliation.ts",
+    "src/physics/collision/CollisionManager.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/network/pilots-reconcile-respawns-and-reconnects.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/ui/schematicEquipHint.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "scout", "survival", "terrain"],
+  "owners": {
+    "shared/stateDiagnostics.ts": "controls",
+    "src/physics/collision/CollisionManager.ts": "controls",
+    "server/core/contourLockDiagnostics.ts": "controls"
+  }
+}

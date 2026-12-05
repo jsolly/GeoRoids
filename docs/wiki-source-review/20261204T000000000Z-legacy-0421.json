@@ -1,0 +1,29 @@
+{
+  "note": "Owners 35-36 refactor: GameEngine.handleLootExplode moved into public LaserCombat.explodeLoot, and private GameEngine.addCargo moved into private SatellitePickupField.addCargo. Both bodies are token-for-token under declared substitutions (entityManager.getEntity to inputs.actors.getEntity, lootManager.get/remove to inputs.loot.get/remove, asteroidManager.spatialIndex to inputs.rocks.spatialIndex; lootManager.spawnPoints to inputs.loot.spawnPoints, pilotLedger.capture to inputs.ledger.capture), checked by diffing the old and new bodies after those substitutions. The explodeLoot and addCargo ports are gone. LaserCombat's loot port widens to queryCircle, get and remove as closures because laserCombat is a field initializer built before lootManager; a direct this.lootManager reference fails tsc with TS2729 and eight destroy-drop-loot cases. SatellitePickupField takes loot.spawnPoints and ledger.capture directly. LaserCombat calls this.explodeLoot, so the retargeted vi.spyOn(engine.laserCombat, 'explodeLoot') still intercepts. Frame order, MessageHandler, createServer, GameStateBroadcaster, pause, checkpoint and snapshot code are unchanged, and no new disk path exists: the overflow crate's pointRevision bump still reaches disk only through the once-a-second checkpoint. No player rule, control, copy or rendering change: all article Markdown, gameReference.ts and media.ts are byte-identical to base. The satellites article already says full holds leave satellites for the crew and does not claim overflow is lost. articleSources.json now cites SatellitePickupField.ts for loot-growth because the cargo-credit and overflow body left GameEngine.ts. docs/wiki-coverage.md corrects the wrong \"cargo bonus overflow lost\" row (the remainder drops as a points crate at the hull, a documentation correction, not a rule change) and replaces stale GameEngine owners with LaserCombat.explodeLoot, LaserCombat.resolveEnhancedLaser, PilotSessionLifecycle.fitCargo and AsteroidMining.hit. New scenarios: a shot whose pilot dies in flight stops at a shard without detonating it; a burning rock holds its course through a blast that pushes an unpowered neighbour; a nearly full Scout fills its hold from a satellite and leaves the 30-point remainder as a crate at its hull for a teammate. Each failed under a controlled defect (all three shooter-state guard clauses removed; the burning exemption removed; the spill moved to the pickup position, the crate removed, the full bonus credited) and passed once restored. Known gaps, kept verbatim and not given gate-clearing tests: the three shooter-state clauses mask each other (deleting any one alone keeps the new scenario green); addCargo's ledger.capture is masked by checkpoint and removal captures, and its Math.max(0, ...) clamp is unreachable because canCollectLoot excludes full holds (both mutations left 46 satellite and persistence unit files green); explodeLoot's pushedAsteroidIds return field is read only by tests. The full unit suite passed (430 files, 2809 tests). npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/LaserCombat.ts",
+    "server/core/SatellitePickupField.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/server/destroy-drop-loot.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

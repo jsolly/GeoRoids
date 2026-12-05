@@ -1,0 +1,19 @@
+{
+  "note": "Routed the per-frame armed-boost and burning-boost loops onto a tracked boosted-rock set in AsteroidManager instead of two whole-belt copies; no player-visible rule changed. Re-read Hauler 'Boost Coupling E' and 'Reach and release', Asteroids colossal/powered-cargo/ore prose, Teamwork 'Scan, tow, deliver', Scout probe limits on powered rocks, Controls E behavior, and the HUD delivery messages: arming toward the nearest furnace, a second coupling reaching full speed, swap-to-cancel, loss by range, powered cargo ignoring tools and collisions, and equal credit for launchers and recorded scanning pilots all still hold. Field manual, combat and survival, terrain and satellites prose is untouched by the change. Ran the complete unit suite, static checks and types; npm run wiki:media:check reproduced all 10 GIFs and 10 posters byte for byte on linux-x64, so the Hauler, Scout and cargo demonstrations are unaffected.",
+  "sources": ["server/core/AsteroidManager.ts", "server/core/GameEngine.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

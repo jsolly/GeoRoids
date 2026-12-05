@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed integration of accessibility audit tooling from main with destination-flight verification scripts. Controls and documented gameplay remain as reviewed; no article or media change is needed for this package merge.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

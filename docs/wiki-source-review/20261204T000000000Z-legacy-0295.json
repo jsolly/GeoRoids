@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed low-end overlay glow: the spawn fly-in chart and universe map now route their shadow blur (map mark glow and furnace fire trail) through resolveGlow, so low-end devices draw them without halo while other devices keep glow. Updated the HUD Graphics option sentence to cover the universe map and loot-growth wording ('bright hardware'). Field manual, Controls, Teamwork, Scout and Hauler copy remain accurate: the map's marks, labels, trails, pan/zoom and signal-help controls are unchanged, and none of those articles describe map glow. New map test fails when either resolveGlow wrapper is removed. Chrome smoke: Fire-emulated tablet drew zero shadow blur through spawn fly-in, flight and the open universe map (M); desktop and phone keep glow; consoles clean; Wiki copy checked at desktop and mobile widths. No media or gameplay rule changed.",
+  "sources": [
+    "src/ui/universeMap.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": ["controls", "field-manual", "hauler", "hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

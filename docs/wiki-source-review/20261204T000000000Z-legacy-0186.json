@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed multiplayer warning copy and explicit active-game boolean: reload loads the update, disconnects flight, requires rejoining and loses input; Later never reloads automatically but cannot prevent server interruption. Gameplay rules and media unchanged.",
+  "sources": ["src/components/UpdateNotice.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

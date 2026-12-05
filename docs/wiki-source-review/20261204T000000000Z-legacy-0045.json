@@ -1,0 +1,9 @@
+{
+  "note": "Linked the executed crate-artwork regression scenario to the cargo topic; verified the source mapping and existing cargo demonstration.",
+  "sources": ["src/wiki/articleSources.json"],
+  "topics": ["loot-growth"],
+  "media": ["cargo"],
+  "owners": {
+    "src/wiki/articleSources.json": "loot-growth"
+  }
+}

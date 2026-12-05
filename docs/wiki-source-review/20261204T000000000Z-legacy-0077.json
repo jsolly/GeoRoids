@@ -1,0 +1,35 @@
+{
+  "note": "Reviewed retirement of uncontrolled-clock tests and stale coverage references; production gameplay rules, editorial articles and demonstration pixels remain unchanged. Removed the retired health scenario from survival media sources; retained explicit-clock and stable code checks.",
+  "sources": [
+    "docs/protocol/snapshot-v2.md",
+    "src/wiki/media.ts",
+    "tests/integration/server/pilots-see-health-recover-after-an-asteroid-impact.test.ts",
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts",
+    "tests/unit/scenarios/session/rejoin-after-disconnect-keeps-cargo-and-bank.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/brief-disconnects-return-to-the-ship.test.ts",
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts",
+    "tests/unit/server/collaborative-asteroid-split.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/ui/schematicEquipHint.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["survival"],
+  "owners": {
+    "tests/integration/server/pilots-see-health-recover-after-an-asteroid-impact.test.ts": "combat-survival",
+    "src/wiki/media.ts": "combat-survival"
+  }
+}

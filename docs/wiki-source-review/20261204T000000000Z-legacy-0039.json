@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed point-only spill settling below0.01 units per frame after ejection. Saved motion and countdown changes mark persistence dirty; the final rest transition is saved, idle rows stop frame work, and a nearby eligible ship wakes attraction. All39 targeted loot/cargo/satellite scenarios, TypeScript checks and all11 media reproducibility checks pass; independent review cleared the fix. Cargo and loot illustrations contain no moving point spills and remain identical. The existing Wiki guidance stays accurate.",
+  "sources": [
+    "server/core/LootManager.ts",
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts"
+  ],
+  "topics": ["combat-survival", "loot-growth"],
+  "media": ["loot"],
+  "owners": {
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts": "loot-growth"
+  }
+}

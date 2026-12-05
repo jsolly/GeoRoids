@@ -1,0 +1,30 @@
+{
+  "note": "Accepted independent code-quality finding CQ-1: exploration, mapAssets and lootManager bindings are readonly so the existing captured object lifetimes are compiler-enforced. Exact source comparison permits only those three qualifiers; emitted GameEngine JavaScript is byte-identical before and after, and types/benchmark types/canonical lint pass. Discovery method body, all callers, canonical test scenarios and player prose/media are unchanged. Prior22case/cargo-notification defect evidence remains applicable; full final-tree gate and affected independent re-review follow.",
+  "sources": ["server/core/GameEngine.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

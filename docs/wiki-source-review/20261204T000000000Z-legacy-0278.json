@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed preference accessible names and Speed Insights initialization in the existing Svelte shells. Player controls, rules and demonstrations are unchanged; no article or media changes needed. Focused preference tests and formatting checks pass.",
+  "sources": [
+    "package.json",
+    "src/components/game/GameShell.svelte",
+    "src/components/game/Preferences.svelte",
+    "src/components/wiki/WikiShell.svelte"
+  ],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual"
+  }
+}

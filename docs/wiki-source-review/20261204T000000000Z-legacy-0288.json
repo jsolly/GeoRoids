@@ -1,0 +1,20 @@
+{
+  "note": "Reviewed contour-release and canonical furnace ID repairs, Q Shield and O visible-object inspection with focus return, and native button semantics. Corrected obsolete control references, added successful shield transport/snapshot and finger-tolerance boundary evidence, and tracked Ship/navigation as movement demonstration inputs. Focused 106 tests passed; all ten demonstrations regenerated with unchanged image bytes. Full ship gate and CI remain pending.",
+  "sources": [
+    "src/components/game/ActionControls.svelte",
+    "src/input/keybindings.ts",
+    "src/input/objectActions.ts",
+    "src/input/touchControls.ts",
+    "src/wiki/gameReference.ts",
+    "src/wiki/media.ts",
+    "tests/unit/entities/input/keyboardControls.test.ts",
+    "tests/unit/input/mobile-pilots-command-travel-and-combat.test.ts"
+  ],
+  "topics": ["combat-survival", "controls"],
+  "media": ["movement"],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/wiki/gameReference.ts": "controls",
+    "src/wiki/media.ts": "controls"
+  }
+}

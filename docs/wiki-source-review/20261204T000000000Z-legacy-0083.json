@@ -1,0 +1,9 @@
+{
+  "note": "Added executed radar stroke checks for red living nests and dark gray cleared nests at desktop and mobile widths; all four radar cases pass.",
+  "sources": ["tests/unit/rendering/radar-exploration-is-solid-fog-or-ground.test.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "tests/unit/rendering/radar-exploration-is-solid-fog-or-ground.test.ts": "hud-network"
+  }
+}

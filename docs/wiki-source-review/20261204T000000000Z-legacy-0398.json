@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed retirement of the expired thirteen-asset migration after its minimum 30-day production window. Current salted immutable manifests, retained-byte verification, document routes and debug headers are preserved. Reviewed the field manual and HUD/network retention and reload guidance; no gameplay, controls, Wiki text, demonstration inputs or media change. Focused asset regressions, lint, strict types and all 2766 unit/component tests passed. Full build and remaining integration validation are pending.",
+  "sources": ["scripts/build-vercel-output.mjs"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "scripts/build-vercel-output.mjs": "hud-network"
+  }
+}

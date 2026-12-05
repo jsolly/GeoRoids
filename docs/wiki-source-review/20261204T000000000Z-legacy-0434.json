@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed the field-manual, loot-growth, teamwork and terrain articles after retiring the offline exploration-storage transition, whose tile-table runtime never landed: its schema and SQLite snapshot helpers, migration script, transition test and fixture, and two design docs. The live WorldStore never read or wrote the exploration tile table; it keeps the shared atlas in the world row and refuses a row without a valid one, so the chart still survives restarts as the articles say. A new restart case in persistent-world-boundaries pins that refusal, which only the deleted test covered; removing either guard fails it. Only a WorldStore comment changed in live source. No player rule, control or demonstration changed, so no GIF regeneration or native UI acceptance is claimed; no production operation was performed.",
+  "sources": [
+    "server/world/WorldStore.ts",
+    "server/world/explorationSchema.ts",
+    "server/world/sqliteSnapshot.ts",
+    "tests/unit/server/persistent-world-boundaries.test.ts"
+  ],
+  "topics": ["field-manual", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "server/world/explorationSchema.ts": "field-manual",
+    "server/world/sqliteSnapshot.ts": "field-manual"
+  }
+}

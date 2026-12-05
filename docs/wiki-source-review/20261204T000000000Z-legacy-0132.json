@@ -1,0 +1,10 @@
+{
+  "note": "Scoped re-review after preview hardening: server.ts passes explicit configuration fields and the dist/ client root only in preview mode; server/configuration.ts additionally keeps the local playground off whenever the preview client is enabled. Gameplay rules, controls, protocol, Wiki articles and demonstrations are unchanged; no Wiki page is affected.",
+  "sources": ["server.ts", "server/configuration.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server.ts": "field-manual",
+    "server/configuration.ts": "field-manual"
+  }
+}

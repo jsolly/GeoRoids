@@ -1,0 +1,45 @@
+{
+  "note": "Moved complete tool pose capture, target admission and swept contact into ToolFlightManager, and shared reveal-and-tag effects into ShipAbilityManager.survey. Direct frame, ability, helper and media callers use the owners; capture/contact retain their two positions and fresh actor views. Structural comparison covers six moved bodies, the fresh motion predicate, 119 remaining Engine bodies and unchanged ability/marker behavior. Nine canonical files pass 84 cases. Six controlled defects fail their intended assertions for late capture, lost prior spider poses, stale motion/contact actors, duplicate cargo claims and stale claims after release; all 1342 source and four Git/configuration hashes restore after each. Types, benchmark types and scoped lint pass. Reviewed current ownership references, four topic mappings and Scout/Hauler media source attribution. Before this acceptance, native Chrome checks inspected Hauler, Scout, Asteroids and Teamwork at 1280 and 390 widths with eight canonical screenshots, loaded illustrations and a real related-topic navigation. No console errors or warnings; the lazy-image dimension advisory and one optional tool decode rejection are retained in the browser receipt. Player prose and media bytes match released main. Full gate, independent reviews, Linux media CI and production verification remain pending; no physical-device or performance acceptance is claimed.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/GameEngine.ts",
+    "server/core/ShipAbilityManager.ts",
+    "server/core/ToolFlightManager.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "scripts/wiki-media.ts": "hauler",
+    "server/core/ToolFlightManager.ts": "hauler",
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/media.ts": "teamwork"
+  }
+}

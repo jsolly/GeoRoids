@@ -1,0 +1,23 @@
+{
+  "note": "Audited scoped source ownership, keyboard and reduced-motion access, probe lifecycle, tool targeting, loot eligibility and regeneration resets. Focused authoritative towing/healing/SQLite persistence scenarios passed 22 tests; natural belt size classes demonstrate two-vs-one Hauler towing. Ten existing demonstrations visually inspected and reproduced with Pillow 12.3.0; Markdown, types and Biome passed. Full gate and desktop/touch browser evidence follow separately.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/health-regeneration.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "scout",
+    "teamwork"
+  ],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "tests/unit/server/health-regeneration.test.ts": "combat-survival"
+  }
+}

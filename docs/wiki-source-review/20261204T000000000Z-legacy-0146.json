@@ -1,0 +1,22 @@
+{
+  "note": "Restored the existing saved-dead respawn countdown after the complete gate exposed an incorrect compatibility change. Persisted downed state still owns rescue deadlines; ordinary-death equipment selection remains available. The canonical dead-pilot restart case, equipment persistence and crew rescue suites pass27tests, including actual countdown completion to full hull with equipment and bank retained. Existing Wiki respawn/rescue guidance and inspected demonstrations remain accurate. Previous batches remain unchanged; complete staged gate reruns after this correction.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival", "terrain"],
+  "owners": {}
+}

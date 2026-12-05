@@ -1,0 +1,11 @@
+{
+  "note": "Scoped review of the opt-in Railway preview: package.json only adds the /preview comment-matcher contract to check:actions; server.ts and server/configuration.ts add GEOROIDS_PREVIEW_CLIENT, which serves the built client from the game server only in the Railway preview environment and fails startup elsewhere. Gameplay rules, controls, protocol, Wiki articles, generated references and demonstrations are unchanged; production keeps NODE_ENV and the local playground behavior. No Wiki page is affected.",
+  "sources": ["package.json", "server.ts", "server/configuration.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "server.ts": "field-manual",
+    "server/configuration.ts": "field-manual"
+  }
+}

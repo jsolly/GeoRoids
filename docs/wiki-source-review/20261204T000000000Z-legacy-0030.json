@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed two remaining tow fixture migrations: hardware switching still drops a real latch, and furnace intake still emits consumed-rock smoke and delivery messages. Both now advance actual outbound contact before their attachment assertions; 5 focused tests passed. No player rules or demonstrations changed beyond the already-reviewed launched-tool behavior; existing desktop/mobile Wiki and reproducible GIF evidence remains applicable.",
+  "sources": [
+    "tests/unit/entities/haulerUtility.test.ts",
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts"
+  ],
+  "topics": ["asteroids", "hauler", "loot-growth", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed Playwright1.63 to1.64 and exact playwright/core lock changes against current manual benchmark consumers. Changed device descriptors, JSX, snapshot and hidden-iframe APIs are unused; existing viewport/hasTouch/deviceScaleFactor calls remain valid. Clean install and peer resolution, unchanged Markdown/lint policy/Knip, TypeScript, benchmark types, Astro/Svelte diagnostics and all downstream static build contracts passed on the combined three-bump tree. No browser correctness suite was added; no browser benchmark or performance result is claimed. Product rules, Wiki content and demonstration assets are unchanged; root fresh1280x900/390x844 unchanged-feature Wiki proof remains applicable. This batch accepts only package.json and preserves both preceding review records; full gate and CI are still pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

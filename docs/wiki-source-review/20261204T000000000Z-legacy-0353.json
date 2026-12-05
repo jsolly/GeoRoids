@@ -1,0 +1,39 @@
+{
+  "note": "Reviewed CooperativeSupplyRestoration on actual shipped Settlement main2a811d1f. It owns physical stock debit/shipment serial, commissioned identities/furnace indexing/load/reset, strict supply-source admission, project/ruin/overflow handover and map projection. Engine retains complete rock removal then supply record then settlement/award ordering, fullframe intake, activation and pause semantics, prior owners/toolorder/fivebudgets. New defining module is cited in five original campaign topics plus Hauler; actual Hauler demo enters permitsDelivery, so its source declaration now names this owner. All prior Settlement mapping entries/history remain. Root reviewed actual supply/ruin/frontier/scanner/furnace prose; all11articles and all21media/manifest bytes equal actual Settlement main. Current native pixel/PNG, initial/final34files349cases, stricttypes/scopedlint/unused, six real socket cases and twice-render all10GIFs+10posters with Pillow12.3.0 passed. Nine fresh deliberate defects failed intended equal-radius/dark-source consumption, stock debit, serial, durable hive handover, constructor/reset indexing, hidden-cell commissioning reveal and production fullframe intake assertions. Ten exact restorations matched3sources1328protectedpaths/commonconfig; final clean checks green. Earlier historical reveal omission survivor and classifier limitation remain disclosed; current strengthened hidden900-offset cell distinguishes ambient exploration and fails when real reveal is omitted. No skips/retries/tolerance/deadline weakening, new schema/wire format/activation or player-visible rule change. Fullgate, independent reviews, CI/merge/hosts/smoke remain pending; storage957 held draft and no physical/performance acceptance.",
+  "sources": [
+    "server/core/CooperativeSupplyRestoration.ts",
+    "server/core/GameEngine.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/media.ts": "teamwork"
+  }
+}

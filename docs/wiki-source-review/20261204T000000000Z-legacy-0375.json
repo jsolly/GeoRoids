@@ -1,0 +1,36 @@
+{
+  "note": "HiveEncounters now owns activation admission, the shared population refresh, fresh human selection and the existing frame % 60 === 1 nearby refresh before its encounter tick. GameEngine supplies narrow stable inputs and calls the owner at the original position. The Engine helper and caller-fed advance/public refresh APIs are removed, and every caller is migrated. Private refresh no longer repeats the guard already enforced by its sole caller. A strict 122-comparison AST proof preserves every other Engine method, the original human filter and all encounter algorithms after the declared admission and capability changes. All 110 prior canonical assertions remain in order; that count alone is not coverage. Both complete type suites and 11 focused files / 135 cases pass. New scenarios pin the first birth frame, fresh human records including a connected exploding pilot, budget enforcement before births, and the activated Engine cadence with combat-only and paused-frame omission. Twenty controlled defects fail in their intended scenarios: 19 at real assertions and one at the actual inactive campaign-write rejection. All 1,347 protected source and Git/config hashes restore after each. Missing and late budget refresh now have distinct pressure failures; reserved-spider identities and meteor attribution still reject their defects. Bot-role filtering and inactive budget admission also have explicit source-equivalence checks. Freshly reviewed the five existing owner topics and campaign reference. All 60 article, rendering, reference and media files are unchanged from main and the previous complete article reading. Fresh Chrome checks cover those five topics at desktop and mobile widths, with ten native captures, loaded illustrations, working Terrain-to-HUD navigation and the campaign reference expanded at both widths. All ten console inventories have zero errors or warnings and retain the existing lazy-image dimensions issue, with counts 10-13. The owned browser tab and dev session are stopped. Player copy, tuning and media are unchanged; the media scenarios have no activated saved campaign, so no regeneration is needed. The eleven topic and ten media selectors conservatively cover Engine citations; they do not claim eleven browser topics. The full gate and independent reviews remain pending before publication. The whole pipeline task stays open; no production activation, gameplay graphics, controls, physical-device or performance acceptance is claimed.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/HiveEncounters.ts",
+    "server/core/types.ts",
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts",
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

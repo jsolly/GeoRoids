@@ -1,0 +1,55 @@
+{
+  "note": "Reviewed PilotSessionLifecycle from actual shipped PilotLedger main50937309. Five complete current Engine registration/resume/identity/flight/cargo-fit bodies move to the actual session owner; raw motion credentials stay in PlayerMotionService and saved rows/provenance in PilotLedger. Actual Crew finishIfExpired/restoreDowned, clock read order, complete actor-add/remove callbacks, current Atlas capability/identity/recovery assertions and explicit hullColor survive. Public boundaries use named arguments and defining core/types.ts contracts; token pattern lives in core/constants.ts. All85 direct calls and the quoted Atlas spy migrate; no Engine compatibility wrapper, token index or actor cache. Eight source topics and three coverage rows name the owner; all11 prose and21 media/manifest bytes equal actualmain. Current initial/final51files484cases/native/types/lint/unused/media and real integration3files8cases passed. Root read18 intended defect failures covering digest/row, saved/live tokens, charge/socket/name boundaries, complete no-sweep removal/reread, shield/recovery clocks, live/saved downing, actual dead countdown, recent damaged hull and requested kit. Seventeen are AssertionError; the unchanged positive countdown matcher reports one precisely inspected TypeError when its actual timer is missing. The original conservative classifier refusal remains retained, with no source/assertion weakening; independent continuation runs only the remaining2probes and final clean tests. All19 restorations match32source/protected/commonconfig baselines. The earlier Atlas-spy type error occurred before tests and is preserved. No schema/wire/activation/configuration, UI appearance, physical-device or performance acceptance change. Full gate, independent reviews, CI and production release proof remain pending; Storage957 helddraft/versionpin938 disabled.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PilotSessionLifecycle.ts",
+    "server/core/constants.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/integration/server/a-failed-checkpoint-stops-the-server-without-changing-saved-world.test.ts",
+    "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts",
+    "tests/unit/server/brief-disconnects-return-to-the-ship.test.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts",
+    "tests/unit/server/health-regeneration.test.ts",
+    "tests/unit/server/persistent-world-boundaries.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

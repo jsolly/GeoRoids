@@ -1,0 +1,14 @@
+{
+  "note": "Accepted exact Linux-x64 movement and terrain baseline artifact11877981105 from CI38530110262 at b6069408cce5532c63494f326cb3bdd4d854375f. Verified ZIP SHA2560b5317bbc47570093ce7605d152ccdfc7ee103a0105dd285dba938cfa4970c9f and all21 extracted files. Inspected movement/terrain frames0,24,47 and the changed movement poster: real Scout turn540, continued flight after steering release, contour capture and guided bonus, then release to normal cruise. Only movement GIF/poster, terrain GIF and manifest change; terrain poster and eight other demonstrations are byte-identical. Controls and terrain articles remain accurate. This batch accepts four asset paths; generator changes remain separately scoped.",
+  "sources": [
+    "public/wiki/media/manifest.json",
+    "public/wiki/media/movement.gif",
+    "public/wiki/media/movement.png",
+    "public/wiki/media/terrain.gif"
+  ],
+  "topics": ["controls", "terrain"],
+  "media": ["movement", "terrain"],
+  "owners": {
+    "public/wiki/media/manifest.json": "terrain"
+  }
+}

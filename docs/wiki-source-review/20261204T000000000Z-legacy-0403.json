@@ -1,0 +1,20 @@
+{
+  "note": "Reviewed hud-network for shell-level startup failure reporting: player-facing controls, Retry UI, diagnostics workflows, generated reference values, and Wiki demonstrations are unchanged. Game-shell startup failures (rejected runtime-chunk imports, initialization exceptions, and early unhandled page errors/rejections) now forward bounded, redacted remote diagnostic records through a shell-owned lease across retries until unmount while /wiki/ remains off /logs.",
+  "sources": [
+    "docs/diagnostics.md",
+    "shared/stateDiagnostics.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/runtime/runtimeMount.ts",
+    "src/utils/Logger.ts",
+    "src/utils/globalErrorLogging.ts",
+    "src/utils/logForwarder.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "shared/stateDiagnostics.ts": "hud-network",
+    "src/runtime/runtimeMount.ts": "hud-network",
+    "src/utils/globalErrorLogging.ts": "hud-network",
+    "src/utils/logForwarder.ts": "hud-network"
+  }
+}

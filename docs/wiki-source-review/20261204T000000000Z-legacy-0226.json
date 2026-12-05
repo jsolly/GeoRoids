@@ -1,0 +1,31 @@
+{
+  "note": "Reviewed five-cleanup changes against satellite collection, inventory, orbit lifetime and brief reconnect rules; Scout immediate scan and remote-probe chart revelation; shared survey attribution; HUD connection-health diagnostics; and documented loop-stall counters, thresholds, throttle and fields. No article copy or media definition change: gameplay, controls, persistence and wire formats remain unchanged; diagnostics become accurate without adding a player action. Reviewed scout, hauler and cargo demo source paths for preserved behavior. Focused canonical regressions, deliberate old-behavior mutations, scoped Biome and strict TypeScript checks completed; desktop and mobile Wiki rendering and normal-flow console checks completed.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/GameLoopHealth.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/diagnostics/debugHudMetrics.ts",
+    "src/network/services/ConnectionManager.ts",
+    "tests/unit/diagnostics/debugHudMetrics.test.ts",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/GameLoopHealth.ts": "hud-network"
+  }
+}

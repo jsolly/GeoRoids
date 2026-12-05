@@ -1,0 +1,30 @@
+{
+  "note": "Final refresh of PR811 against actual published PR810 commit60357d77fe05fab871dfc6d31b48214729b983cf, which includes actual main a2e7f36. Preserved the complete132-record upstream review prefix and all five unchanged PR811 historical/preparation records. The only new mapped source since the preparation acceptance is the inherited death/respawn regression, now lighting a second furnace and proving Town Square respawn rather than nearest-lit respawn. Also inherited the actual parsed-transport to crew-travel-presentation regression without discarding original runtime assertions; both affected files passed24cases in this combined feature checkout. No production behavior changed after the earlier260 feature cases/types/media/native desktop/mobile smoke; all feature documentation and demonstration review from that preparation still applies. Final complete gate and independent reviews follow this actual-parent candidate. Linux Wiki media baseline remains CI-owned; physical touch, audio/haptics, second-pilot play, and Fire tablet FPS remain human testing. No production configuration or data action.",
+  "sources": ["tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

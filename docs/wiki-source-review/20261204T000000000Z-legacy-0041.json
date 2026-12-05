@@ -1,0 +1,55 @@
+{
+  "note": "Reviewed both kits catching the lit intake rim at hull contact, clearing approach pointer steering on capture, fresh steering releasing a visit, and client/server/offload-art agreement. Updated controls and cargo instructions and moved the Scout demo outside the ring; remaining illustrated rules and GIF bytes are unchanged. All 28 focused unit cases, types, four two-client desktop/mobile gameplay scenarios and all 11 media reproducibility checks passed. Actual offload captures show both kits outside the ring with clean browser diagnostics. Full repository gate follows.",
+  "sources": [
+    "public/wiki/media/cargo.gif",
+    "public/wiki/media/cargo.png",
+    "public/wiki/media/manifest.json",
+    "scripts/wiki-media.ts",
+    "server/core/GameEngine.ts",
+    "shared/furnaceField.ts",
+    "src/input/keybindings.ts",
+    "src/rendering/cargoOffloadRenderer.ts",
+    "tests/integration/browser/e2e/crew-banks-cargo-and-unlocks-placeholder-store.test.ts",
+    "tests/unit/entities/input/keyboardControls.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "split",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "public/wiki/media/manifest.json": "loot-growth",
+    "scripts/wiki-media.ts": "loot-growth",
+    "server/core/GameEngine.ts": "loot-growth",
+    "shared/furnaceField.ts": "loot-growth",
+    "src/input/keybindings.ts": "controls",
+    "tests/unit/entities/input/keyboardControls.test.ts": "controls",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": "loot-growth",
+    "public/wiki/media/cargo.gif": "loot-growth",
+    "public/wiki/media/cargo.png": "loot-growth",
+    "src/rendering/cargoOffloadRenderer.ts": "loot-growth",
+    "tests/integration/browser/e2e/crew-banks-cargo-and-unlocks-placeholder-store.test.ts": "loot-growth"
+  }
+}

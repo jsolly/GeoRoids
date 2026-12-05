@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the merged tooling script paths and strict checker commands. Gameplay rules, player controls, Wiki articles and demonstration media are unchanged; source bytes preserve the frozen quality-tooling slice.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

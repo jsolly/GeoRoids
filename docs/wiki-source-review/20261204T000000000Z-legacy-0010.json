@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed validated pose-before-shot ordering and exact terrain rejection regression. Firing controls, inherited velocity, server bounds, mining, crew safety and demonstrations remain accurate. Desktop crew, native touch and field-manual desktop/mobile/reduced-motion scenarios passed. Only these three changed source hashes are accepted.",
+  "sources": [
+    "src/network/services/ConnectionManager.ts",
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "hauler", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

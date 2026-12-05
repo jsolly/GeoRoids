@@ -1,0 +1,36 @@
+{
+  "note": "Reviewed retirement of death/kit overflow stashes, wreckage, furnace spider consumption, effects/sound, and nest guard conversion/removal. Preserved mined cargo persistence and expiry, useful tools, construction and ordinary furnace protection. 56 affected unit cases plus 12 construction lifecycle cases and 7 desktop/mobile browser cases pass. Inspected all ten demonstration posters and generator scenes: they illustrate surviving movement, scans, rock delivery, shards, terrain, survival and satellites; no demonstration regeneration required. Wiki articles, exact references and source links updated; full gate follows.",
+  "sources": [
+    "server/core/TerrainSpiderManager.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "split",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "server/core/TerrainSpiderManager.ts": "terrain",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": "field-manual"
+  }
+}

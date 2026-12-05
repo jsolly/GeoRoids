@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed document titles and social metadata against the field manual. No gameplay instructions or demonstrations are affected. Verified both routes at desktop and mobile widths with no console warnings or errors.",
+  "sources": [
+    "src/components/GameDocument.astro",
+    "src/components/wiki/WikiShell.svelte",
+    "src/pages/wiki.astro"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/GameDocument.astro": "field-manual",
+    "src/pages/wiki.astro": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual"
+  }
+}

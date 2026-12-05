@@ -1,0 +1,13 @@
+{
+  "note": "Reviewed the two Ship fields now private, the two removed SatellitePickup mirror fields and the gate script split: no documented rule, value or illustration changes. Ship keeps the same friction and shot-cooldown behavior with lastShotTime and frictionCoefficient private, since every use of both is inside the class. The removed assetKey and velocity were written and never read anywhere: pickup rendering keys off typeId and motion comes from server position updates. package.json only splits the unused-member check into its own gate stage. Checked with check:ts, check:lint, check:knip, check:ts-prune, check:members and the wiki unit suite; gameplay is unchanged so the terrain and survival demonstrations are unchanged and the wiki-media lane re-verifies them.",
+  "sources": [
+    "package.json",
+    "src/entities/satellitePickup/SatellitePickup.ts",
+    "src/entities/ship/Ship.ts"
+  ],
+  "topics": ["combat-survival", "controls", "field-manual", "satellites", "teamwork", "terrain"],
+  "media": ["survival", "terrain"],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

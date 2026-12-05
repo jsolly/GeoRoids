@@ -1,0 +1,31 @@
+{
+  "note": "Reviewed cleared nest status and snapshot fixtures; updated HUD field guide. Focused server, snapshot and executed canvas tests pass. Existing demonstration generators contain no cleared nest markers; other palette entries and illustrated behavior are unchanged.",
+  "sources": [
+    "server/core/TerrainSpiderManager.ts",
+    "shared-types.ts",
+    "shared/snapshotDto.ts",
+    "src/constants/index.ts",
+    "src/rendering/hud/minimap.ts",
+    "src/ui/universeMap.ts",
+    "tests/unit/network/pilots-recover-complete-snapshots.test.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "pickups", "scout", "split", "survival"],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network"
+  }
+}

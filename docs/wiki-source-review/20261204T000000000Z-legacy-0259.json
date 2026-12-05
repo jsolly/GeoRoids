@@ -1,0 +1,26 @@
+{
+  "note": "Comment and coverage corrections only; no behaviour changes. Review found that the delivery boolean introduced by the preceding batch was observed only through a mock: reverting either production hop, PlayerManager.updateNetworkState or ConnectionManager.updatePlayerState, to return true unconditionally left the complete unit suite byte-identical while re-opening the defect the boolean exists to prevent. The sender case now drives the real chain, updateNetworkState to updatePlayerState to sendPlayerState, and asserts both directions: true with the socket open and joined, false with nothing appended once it is closed. Two further unasserted properties are now pinned: CollisionManager.checkBoundaryCollisions returns false for a blinking, menu-held, dead or exploding hull and true for a vulnerable one, so a protected pilot at the rim reports nothing out of band; and GameController.newGame clearing the contact latch is asserted directly rather than only through test ordering, which previously meant the property passed when that case ran alone. Four comments were corrected, three of them introduced by the preceding batch and all of the same class this branch kept producing. The CollisionManager docblock still pointed at GameController.checkBoundaryCollisions, which the preceding batch renamed to reportBoundaryContact, leaving the only cross-reference that explains the contact return naming a symbol that does not exist. logDamageState opened with \"One record per applied hit\", which is false twice over: an ordinary surviving hit inside the one-second window is dropped, and a hit a hold absorbs entirely changes no health and never reaches the function, which is the case this branch added a test for. The budget comment in reportBoundaryContact still said only the rising edge sends, which was true when the latch was armed before the call but not once it is armed from the send result; it now names the property the safety actually rests on, that a refused attempt sends nothing before a packet is built. And the client damage mirror in ConnectionManager, which still logs isDestroyed as player_died or damage_applied, now records why it deliberately does not distinguish a downing: playerDamaged carries only isDestroyed, and the server record is the authority for damage and death. Correction to the preceding note: it said that when a rescue window expires, finishDowned bypasses logDamageState so a rescued pilot \"produces none at all\". That overstated it. A rescued pilot does leave the unthrottled player_downed record of the life-ending hit; what it lacks is a death record, because finishDowned never runs for a rescue. A cooperative wall death therefore reads player_downed with attackerId boundary followed by player_respawned, and a rescue reads player_downed alone. Both are complete narratives, which is why the missing rescue-expiry event stays out of scope. Player-facing review: no article or demonstration needed editing, and this batch changes no behaviour at all. terrain \"The circular wall destroys a vulnerable ship on contact\" still holds; the controls and terrain Contour Lock release lists still hold; combat-survival cargo-before-hull still holds; hud-network Diagnostics promises contour rail fields and report tooling, not damage or death records. asteroids, field-manual, hauler, loot-growth, satellites, scout and teamwork were re-read and describe rules this does not touch. The scout, hauler and cargo demonstrations cite server/core/GameEngine.ts but show scan sharing, tow delivery and offload, none of which involves wall contact or a log line, so no regeneration. Verified with npm run gate and the complete unit suite at 2346 passing, and these mutation checks: returning true unconditionally from either delivery hop fails the sender case; reporting contact for an immune hull fails the blinking and menu-held cases; and removing the newGame latch reset fails the new-session case even when run in isolation.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "src/core/gameController.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/physics/CollisionManager.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/physics/CollisionManager.ts": "terrain"
+  }
+}

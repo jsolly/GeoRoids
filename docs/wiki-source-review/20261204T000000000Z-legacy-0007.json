@@ -1,0 +1,37 @@
+{
+  "note": "Reviewed indexed loot admission, motion, expiry, guard ordering and snapshot-time chart visibility against all affected field-guide topics and unchanged Scout, Hauler and loot demonstration rules. Player controls and rules remain unchanged. Types and 86 focused unit scenarios pass; independent owner and consumer reviews found no correctness blocker. Complete atlas output caching is outside this locality repair.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/LootManager.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "server/world/AsteroidSpatialIndex.ts",
+    "server/world/MapAssets.ts",
+    "server/world/spatialQueryBounds.ts",
+    "shared/exploration.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/loot-manager.test.ts",
+    "tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "loot", "scout"],
+  "owners": {
+    "server/world/spatialQueryBounds.ts": "terrain",
+    "tests/unit/server/loot-manager.test.ts": "loot-growth",
+    "tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts": "terrain",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts": "terrain"
+  }
+}

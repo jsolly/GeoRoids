@@ -16,7 +16,6 @@ const artifacts = [
   { file: 'build-vercel-output.mjs', source: 'build-vercel-output.mts' },
   { file: 'verify-retained-assets.mjs', source: 'verify-retained-assets.mts' },
   { file: 'benchmark-build-receipt.mjs', source: 'benchmark-build-receipt.mts' },
-  { file: 'merge-wiki-ledger.mjs', source: 'merge-wiki-ledger.mts' },
   { file: 'client-asset-graph.js', source: 'client-asset-graph.ts' },
 ];
 

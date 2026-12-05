@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the manifest-only Knip cache setting and compatible development-only brace-expansion patch: gameplay rules, generated references, renderers and demonstrations are unchanged. Full gate static/types and 1,794 unit cases passed before the source-review stop; the actual desktop/mobile field-manual browser scenario passed. Only package.json is accepted; full gate and shipping still pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

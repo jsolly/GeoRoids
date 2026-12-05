@@ -24,7 +24,7 @@ test('mobile sessions detect changed Wiki, build scripts and inherited compiler 
     { path: 'src/styles/theme.css', scope: 'productSha256' },
     { path: 'components.json', scope: 'harnessSha256' },
     { path: 'content/wiki/hud-network.md', scope: 'productSha256' },
-    { path: 'docs/wiki-source-review.json', scope: 'productSha256' },
+    { path: 'docs/wiki-source-review/20261204T000000000Z-batch.json', scope: 'productSha256' },
     { path: 'scripts/wiki-content.ts', scope: 'harnessSha256' },
     { path: 'src/wiki/contentLoader.ts', scope: 'harnessSha256' },
     { path: 'scripts/wiki-check.ts', scope: 'harnessSha256' },

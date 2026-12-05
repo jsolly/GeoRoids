@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed Mineral Scan prediction and authoritative timer reconciliation against the Scout, HUD and teamwork articles. Existing pulse, cooldown, low-end view and return descriptions remain correct; no editorial or demonstration change is needed. The stale-snapshot regression failed before the fix; all 72 affected snapshot and Scan camera tests pass after it. Current local Chrome checks cover simple touch-size Scan with delayed genuine server snapshots and desktop full-detail Scan; no physical Fire qualification is claimed.",
+  "sources": ["src/network/services/ConnectionManager.ts"],
+  "topics": ["hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

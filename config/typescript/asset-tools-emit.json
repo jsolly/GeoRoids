@@ -8,7 +8,6 @@
     "rootDir": "../../scripts"
   },
   "include": [
-    "../../scripts/merge-wiki-ledger.mts",
     "../../scripts/build-vercel-output.mts",
     "../../scripts/production-smoke-network.mts",
     "../../scripts/production-smoke-scenario.mts",

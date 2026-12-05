@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed final gesture precedence, contour flick feedback, touch cancellation, intentional thrust, visible-object action eligibility and approach execution. Updated the field-manual upload to the inspected generated arrival poster, charge and shield reference values, and campaign signal limits. Focused movement, gesture, UI, object and networking checks passed; native phone verification remains pending.",
+  "sources": ["src/ui/furnaceTravelPrompt.ts"],
+  "topics": ["controls", "scout"],
+  "media": [],
+  "owners": {}
+}

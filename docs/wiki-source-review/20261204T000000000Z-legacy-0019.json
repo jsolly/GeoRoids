@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed safe-area HUD regression scenarios: immediate inline edit/restoration, probe replacement/removal/reinsertion and class changes preserve the documented anchors and unchanged-frame cache behavior. Nine focused HUD checks passed; no gameplay advice or demonstration change.",
+  "sources": ["tests/unit/rendering/hudLayout.test.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "tests/unit/rendering/hudLayout.test.ts": "hud-network"
+  }
+}

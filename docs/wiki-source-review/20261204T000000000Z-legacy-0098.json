@@ -1,0 +1,41 @@
+{
+  "note": "Reviewed 64-unit hops versus 48-unit initial pickup and 800ms shared/server acquisition. Types and 129 focused scenarios pass, including accepted expanded-range travel through90frames and tow death/deduplication. Controls and Hauler explain distinct lock and tow cues; generated reference gives reach. Reviewed mapped topics and existing demonstrations: no visual rule changed. Chrome actual controls emitted loaded native voices for lock acquisition/release and tow launch/latch/release once each. Game/manual inspected at desktop/mobile widths with no console warnings/errors in this wave. Physical-phone sound balance pending.",
+  "sources": [
+    "public/sounds/contour-flick-blocked.m4a",
+    "public/sounds/contour-flick-success.m4a",
+    "public/sounds/contour-lock-acquired.m4a",
+    "public/sounds/contour-lock-released.m4a",
+    "scripts/generate-sounds.ts",
+    "server/core/PlayerMotionService.ts",
+    "shared/contourLock.ts",
+    "src/audio/feedbackSounds.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/ship/Ship.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/physics/terrain/contourCapture.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival", "terrain"],
+  "owners": {
+    "public/sounds/contour-flick-blocked.m4a": "controls",
+    "public/sounds/contour-flick-success.m4a": "controls",
+    "public/sounds/contour-lock-acquired.m4a": "controls",
+    "public/sounds/contour-lock-released.m4a": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

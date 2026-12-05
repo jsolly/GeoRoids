@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed hud-network after adding a process-wide sliding 60-second aggregate client-log ingress budget (600 messages and 1 MiB across raw wire and written bytes), bounded rejection counters in /health and /status, and client.log retention envelope documentation; player-facing Wiki topics, controls, and demonstrations remain unchanged.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/connectionAdmission.ts",
+    "server/createServer.ts",
+    "server/services/ClientLogger.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/createServer.ts": "hud-network",
+    "server/services/ClientLogger.ts": "hud-network"
+  }
+}

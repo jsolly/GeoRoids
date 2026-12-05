@@ -1,0 +1,22 @@
+{
+  "note": "Source-traced audit of all shipped mechanics against the Wiki (five area audits at 9fcfc7f); corrected stale or wrong prose and generated reference values. shared/lootBlast.ts is comment-only. Loot demo reviewed: wiki:media:check reproduces all 10 GIFs unchanged. Run: tsc, biome, unit suite, check:md, build, and desktop plus 375px mobile browser checks of the changed articles (text and reference values present, no overflow); no gameplay or two-client validation, as no behavior changed.",
+  "sources": ["shared/lootBlast.ts", "src/wiki/gameReference.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["loot"],
+  "owners": {
+    "shared/lootBlast.ts": "loot-growth",
+    "src/wiki/gameReference.ts": "field-manual"
+  }
+}

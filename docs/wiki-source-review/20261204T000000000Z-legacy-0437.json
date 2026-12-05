@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the hauler, asteroids, combat-survival and teamwork articles after the death-record test began reading the respawn timer from the player_died record, so the record is written after ShipDamage.terminalDeath runs, as it was before the move. Only an assertion was added; no player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+  "sources": ["tests/unit/server/authoritative-combat.test.ts"],
+  "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

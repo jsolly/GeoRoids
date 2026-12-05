@@ -1,0 +1,17 @@
+{
+  "note": "Moved Wiki overview, topic card and ship scorecard styles from the shell's global rules into scoped component styles, limited the legacy table rules to compiled article bodies so the overview comparison uses the shadcn-svelte table primitive's own styling, and documented the scroll-region suppression reason inside its directive. Verified in the dev browser at 1280px and 390px by diffing computed styles before and after: only the comparison table's cell padding, row height and cell borders changed; every other measured overview, ship-entry and search element was identical. Rules, values and demonstrations are unchanged.",
+  "sources": [
+    "src/components/wiki/ShipScorecard.svelte",
+    "src/components/wiki/TopicCard.svelte",
+    "src/components/wiki/WikiOverview.svelte",
+    "src/components/wiki/WikiShell.svelte"
+  ],
+  "topics": ["field-manual", "hauler", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/components/wiki/TopicCard.svelte": "field-manual",
+    "src/components/wiki/ShipScorecard.svelte": "field-manual",
+    "src/components/wiki/WikiOverview.svelte": "field-manual"
+  }
+}

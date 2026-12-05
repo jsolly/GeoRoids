@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed test-only native cleanup and spider rescue admission against the field manual, Hauler and terrain guidance. Cleanup shares the existing bounded strict inventory proof for Darwin EPERM; permanent failure-boundary checks and an actual held-zombie control pass. Rescue provenance and observation loading precede the moving scene, with evidence after ordinary input; exact desktop/mobile scenarios and a delayed evidence-boundary control pass with real cable drawing, attachment, rescuer release and original deadlines. Gameplay rules, controls, Wiki prose and demonstrations are unchanged; complete paired gates remain pending.",
+  "sources": [
+    "tests/integration/browser/e2e/spiders-bite-a-haulers-cable-to-free-a-captured-spider.test.ts",
+    "tests/support/native-lifecycle-browser.ts",
+    "tests/support/owned-process-group.ts",
+    "tests/unit/testing/cancelled-native-pilots-retire-their-owned-browser-group.test.ts",
+    "tests/unit/testing/native-browser-groups-require-proof-of-disappearance.test.ts",
+    "tests/unit/testing/native-pilots-freeze-without-a-development-socket-reloading-the-game.test.ts"
+  ],
+  "topics": ["field-manual", "hauler", "terrain"],
+  "media": [],
+  "owners": {}
+}

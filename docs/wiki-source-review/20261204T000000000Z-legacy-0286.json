@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed merge of manual-flight scripts with the Speed Insights dependency from main. Game and wiki shells report the current route, including debug. No additional player-facing Wiki or media changes are needed for this merge.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

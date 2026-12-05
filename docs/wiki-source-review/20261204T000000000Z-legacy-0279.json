@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed axe audit tool and the explicit version group after integration with main. Gameplay rules, controls and Wiki demonstrations are unchanged.",
+  "sources": ["package.json", "src/components/game/StartScreen.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "package.json": "hud-network"
+  }
+}

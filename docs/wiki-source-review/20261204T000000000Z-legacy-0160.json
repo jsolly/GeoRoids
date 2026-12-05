@@ -1,0 +1,7 @@
+{
+  "note": "Long accepted pilot names wrap within the rescue control at narrow widths. Rescue pointer and keyboard behavior, Wiki instructions and demonstration media are unchanged.",
+  "sources": ["src/components/game/CrewControls.svelte"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

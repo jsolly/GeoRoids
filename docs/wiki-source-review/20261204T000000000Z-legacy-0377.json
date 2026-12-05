@@ -1,0 +1,40 @@
+{
+  "note": "SpiderField now owns the existing terrain/crawler frame and pending bites through stable narrow inputs. Both Engine frame slots, all three local budget refreshes, distinct live actor projections, local resource precedence, nest rewards, stale-tow cleanup and per-attack late combat validation retain their order. The Engine helper and private queue are removed. A strict 120-comparison AST proof checks the moved body, declared composition/queue changes and other Engine methods; every prior tracked test remains byte-identical. Both complete type suites and twenty focused files with181 cases pass. Twelve new real scenarios cover bite lifetimes, bot/disconnected admission, population failure boundaries, crawler host removal, same-ID satellite precedence/rewards, stale tow release and both frame modes through pause/revisit. Sixteen controlled defects fail their intended assertions in a fresh disposable clone; all1345 real source files and four Git/config files remain unchanged. These probes do not prove every callback or reset site. Read eight related articles and retained the earlier review for the unchanged remaining articles. Fresh Chrome checks cover Terrain, Asteroids and Hauler at desktop and mobile widths with six native captures, decoded illustrations, native content links and expanded crawler values. Console inventories have no errors or warnings and retain the existing lazy-image dimensions issue, counts10-13. An initial mobile Hauler image was still lazy; its final capture followed scrolling and actual image decoding. All59 player article/render/reference/media files are unchanged; only developer source mapping adds the owner and new scenario to three primary topics. All earlier mapping entries remain. Eleven topic and ten media selectors cover Engine citations without claiming eleven browser topics. Owned browser and dev session are stopped. Full gate, independent implementation/shipping reviews and Linux media CI remain pending. No player rule, graphics, controls, audio, physical-device, performance or whole-task completion claim.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/SpiderField.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/spider-field-keeps-frame-and-attack-lifetimes.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "terrain",
+    "server/core/SpiderField.ts": "terrain",
+    "tests/unit/server/spider-field-keeps-frame-and-attack-lifetimes.test.ts": "terrain"
+  }
+}

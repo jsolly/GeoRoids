@@ -1,0 +1,13 @@
+{
+  "note": "Reviewed furnace text moving to a foreground pass with a dark outline. Names and delivery/store/foundation captions now paint after ships and laser effects. Gameplay rules and Wiki instructions are unchanged; the Hauler demonstration uses unchanged furnace artwork, so no media regeneration is needed. Six affected renderer cases and types pass. Desktop 1280x900 and mobile 390x844 rendering previews use the production frame renderer with a ship overlapping a furnace name; no browser warnings or errors in either preview. Full gate remains required.",
+  "sources": [
+    "src/rendering/canvas.ts",
+    "src/rendering/furnaceRenderer.ts",
+    "tests/unit/rendering/furnace-hearth-roars-inside-the-delivery-zone.test.ts"
+  ],
+  "topics": ["asteroids", "hauler", "scout", "teamwork"],
+  "media": ["hauler"],
+  "owners": {
+    "tests/unit/rendering/furnace-hearth-roars-inside-the-delivery-zone.test.ts": "teamwork"
+  }
+}

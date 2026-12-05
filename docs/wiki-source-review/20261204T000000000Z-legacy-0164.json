@@ -1,0 +1,32 @@
+{
+  "note": "Reviewed package.json after integrating repository-owned tooling and Railway preview support into draft #814. Mandatory hook trust/gate commands and preview comment contracts are preserved alongside the existing gameplay branch scripts; gameplay controls and field-guide behavior are unchanged by this integration. Preview and pinned cloud commands are documented in docs/agent-operations.md. Existing accepted gameplay source values and all 163 historical review batches are preserved, including the feature deletions.",
+  "sources": ["package.json"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

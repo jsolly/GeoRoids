@@ -1,0 +1,34 @@
+{
+  "note": "Reviewed the final co-op review corrections: bridge arrival now uses cargo-adjusted cruise speed, and every caller supplies cargo and capacity explicitly; demonstration fixtures keep their empty-cargo inputs and output behavior. Rescue accepts standard keyboard and assistive activation with a pressed state and cancellation, while pointer holding remains supported; losing a target releases the action. Revised brief teamwork and survival instructions were read in native Chrome at desktop and mobile widths; the survival link works, and the mobile active rescue control clears the action column. Native Enter activation completed a real rescue to35percent health; component activation, cancellation, target replacement, and unmount tests pass.83 focused regressions and final4component cases passed; nearest-furnace exhaustive oracle rejects a deliberate omitted-opposite-branch mutant in an isolated fixture and passes after restoration; real hive broadcaster/decoder recipients and offline expiry across two restarts are covered. TypeScript passed. Prior history preserved; final complete gate and affected independent re-review follow. Physical assistive devices, multi-touch, and audio remain outside this native smoke; Linux media CI remains required.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/GameEngine.ts",
+    "shared/shipFlight.ts",
+    "src/components/game/CrewControls.svelte",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/entities/terrain-makes-pilots-choose-their-route.test.ts",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts",
+    "tests/unit/shared/furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual"
+  }
+}

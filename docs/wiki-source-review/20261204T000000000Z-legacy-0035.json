@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed main audit integration with launched-tool ownership and natural belt towing. All 11 colossal/belt unit cases and three real browser Scout desktop/touch and Wiki cases passed; types, Biome and Markdown passed. Preserved all main and feature review histories and corrected tool inventory rows and Hauler reach guidance for aimed contact, launch recharge, recall, reel and disintegration. Asteroids, survival and teamwork retain two-Hauler colossal movement, cargo collision survival and contributor rules. Existing demonstrations and generation inputs are unchanged by this integration, so no GIF regeneration is affected.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "field-manual", "hauler", "scout", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

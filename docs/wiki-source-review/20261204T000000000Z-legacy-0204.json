@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the pytest script pin change to 9.0.2 so existing unittest subTest contexts retain continuation and separate failure reporting. All 30 original Python cases plus the new two-failure subtest regression pass. The regression rejects pytest 8.4.2 without a subtest plugin. Player rules, interfaces, Wiki content and demonstrations are unchanged.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

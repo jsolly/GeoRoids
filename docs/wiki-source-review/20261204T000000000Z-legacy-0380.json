@@ -1,0 +1,10 @@
+{
+  "note": "Resolved three review findings. The canonical nudge story now checks that the identified animal rolls with a positive component along the pilot's nudge. A new reversed-input defect fails that assertion; all 15 earlier defects also fail their intended assertions in a fresh isolated clone. The real source and Git/configuration hashes stay unchanged after each of the 16 probes. Both type suites and seven focused files with 39 cases pass. The private habitat input now requires only position, and the obsolete broader Pilot type is removed. R1 and R2 emit identical wildlife runtime code. Whole-file comparisons preserve the original Engine and wildlife behavior, including all 13 original assertions with actual kit health. Only this task's newly introduced, unpublished R1 batch note was rewritten for readability; its selectors and all 378 earlier batches remain unchanged. The source mapping and all five browser evidence files, including both native captures, are unchanged. The earlier Terrain desktop and touch checks retain their recorded scope; no new browser run or gameplay acceptance is claimed. Other Wiki content and media remain unchanged. The new complete gate and affected independent reviews are still pending. The whole pipeline and final whole-Wiki audit remain open.",
+  "sources": [
+    "server/core/RolyPolyManager.ts",
+    "tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts"
+  ],
+  "topics": ["terrain"],
+  "media": [],
+  "owners": {}
+}

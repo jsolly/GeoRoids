@@ -1,0 +1,23 @@
+{
+  "note": "Integrated main 7fbf5c2 with reviewed AI ships. Same independent reviewer verified all three merged sources preserve bot lifecycle, faction combat, nearby snapshots, human-only satellite ownership and client role mapping. Both accepted Wiki histories are retained (226 batches). Existing topic copy and previously inspected scout/hauler/cargo/loot/survival media remain applicable; media definitions are unchanged. Complete gate follows on this exact combined candidate.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/network/services/ConnectionManager.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout", "survival"],
+  "owners": {}
+}

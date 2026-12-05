@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the Hauler, Asteroids, Damage/scoring/survival and Teamwork articles and unchanged demonstration definitions against the exact strengthened authoritative-combat test. The existing ignored-client-report story now attempts another pilot boundary report, retaining both health assertions and the positive own-boundary story. A controlled missing reporter/target equality term passes the old selected story and fails the amended retained target-health assertion; healthy complete17 cases pass. Production collision ownership, player rules, generated facts, captions and media do not change, so no article or media regeneration is needed. This is source and code-only evidence, not browser, native, sound, visual, device, media reproduction or performance acceptance. Campaign remains inactive; migration, backup, activation and physical acceptance stay human-owned.",
+  "sources": ["tests/unit/server/authoritative-combat.test.ts"],
+  "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,41 @@
+{
+  "note": "Reviewed PilotLedger against shipped Crew main891fda8. The real owner holds saved row identity, dirty membership, credential/score provenance, offline/live/bot award rules, snapshot copies, transit arrival and synchronous checkpoint submission. Engine retains session admission/restore and raw credentials; all replaced callers migrate directly without wrappers. New constructor/registration use defining core/types.ts object contracts; hot capture/award and private snapshot stay positional. Four existing topics and the identity coverage row name the owner. Current native/strict types/scoped lint/unused/media checks, initial/final43files430cases and both real socket suites2files7cases passed. All21 deliberate defects failed runtime assertions and22 source/protected/config restorations matched. Original delayed-only acknowledgement probe failed earlier detachment; it remains historical, while the new synchronous-plus-late-clear probe reaches the newer-score assertion after actual worker idle. All11 prose and21 media/manifest files match main, so no appearance change or fresh browser/physical/performance acceptance is claimed. Initial formatting/type failures and their untouched evidence remain separate. Full gate, independent review, CI and production release verification remain pending. No schema/wire/campaign activation change; Storage957 remains held draft.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PilotLedger.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

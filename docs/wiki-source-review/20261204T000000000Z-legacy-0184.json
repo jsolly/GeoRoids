@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed immutable generated asset paths and post-build packaging; documented 30-day minimum, lazy feature availability and server protocol limitation. Gameplay rules and demonstration media are unchanged.",
+  "sources": ["astro.config.ts", "package.json"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "astro.config.ts": "hud-network",
+    "package.json": "hud-network"
+  }
+}

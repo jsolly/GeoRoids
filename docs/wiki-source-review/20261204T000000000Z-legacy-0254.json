@@ -1,0 +1,29 @@
+{
+  "note": "Wall death is server-authoritative and the client no longer predicts it. SUPERSEDES all four preceding notes on this branch; each recorded a claim review disproved. (1) Batch a8d42e6 said the wall was lethal via a refused pose: true of the server half, but PlayerMotionReconciliation.buildHandoffPose returned null once the client predicted its own death, so the overlapping pose was never sent and nothing was lethal. (2) Batch c7a9158 said a lethal contact no longer emits motion_command_rejected: that suppression was reverted by the next batch, so the claim was false in between; it is restored here and true again. (3) Batch 4e6598f said an accepted-pose velocity check could not be dodged: false, because displacement credit derives from the server maximumTravelSpeed and never from the declared velocity, so 30 poses reporting honest positions with zero velocity carried a hull 0.9 units past the rim at full health. Its claim that tangential rim travel is never contact is also false at the outer edge of the legal band. (4) Batch d7f7e54 said a locally dead hull re-reports the overlapping position on every later pose: false. Ship.update does freeze it, but Player.updateFromServer arms adoptServerPosition from the LOCAL ship, so the next snapshot overwrites position and velocity with the server always-inside row. Roughly 25 percent of contacts lost that race and a shallow steering-away graze then survived at full health indefinitely; reproduced twice independently. Shipped mechanism: CollisionManager.checkBoundaryCollisions flashes and releases a contour lock, never kills. The hull stays alive, keeps flying outward and reports a deepening overlap; PlayerMotionService.failedEnvelopeCheck refuses that pose as boundary, only after the velocity and displacement checks pass, which is the proof the position was reachable; MessageHandler.applyBoundaryContact then bills remaining health through handleShipDamage so cargo absorbs it first. applyShipBoundaryDeath is deleted. Diagnostics: a lethal contact emits no motion_command_rejected and does not spend its five-second per-socket throttle, while a cargo-absorbed contact still logs one. Player-facing review: no article or demonstration needed editing. terrain \"The circular wall destroys a vulnerable ship on contact\" still holds, as does the controls Contour Lock release list, because the release precedes the immunity check on both sides. combat-survival cargo-before-hull still holds. The movement and survival demonstrations cite shipUtils.ts but neither shows wall death, so no regeneration. The only player-visible change is that the explosion now arrives up to one round trip after contact instead of instantly, which no page promises.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/PlayerMotionService.ts",
+    "src/core/gameController.ts",
+    "src/entities/ship/shipUtils.ts",
+    "src/network/services/PlayerMotionReconciliation.ts",
+    "src/physics/CollisionManager.ts",
+    "tests/unit/entities/shipLifecycle.test.ts",
+    "tests/unit/network/pilots-reconcile-respawns-and-reconnects.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "survival"],
+  "owners": {
+    "src/physics/CollisionManager.ts": "terrain"
+  }
+}

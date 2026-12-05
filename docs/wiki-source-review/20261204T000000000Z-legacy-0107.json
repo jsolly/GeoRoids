@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed final reconciliation: removed unreachable legacy menu styles and the redundant document-root palette mirror. Retained canvas and map colors match existing CSS defaults; simulation, controls, dimensions, network behavior and demonstration inputs are unchanged. Controls and HUD articles already describe the Svelte-owned interfaces. No editorial or GIF change is needed; 39 focused surviving shell, input, canvas and palette checks passed. Full gate and final desktop/mobile review follow.",
+  "sources": ["index.css", "src/runtime/gameRuntime.ts", "src/utils/colorUtils.ts"],
+  "topics": ["controls", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/utils/colorUtils.ts": "controls"
+  }
+}

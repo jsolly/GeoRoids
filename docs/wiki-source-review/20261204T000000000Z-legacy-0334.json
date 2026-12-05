@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed maximal URI/address clipping and incomplete quoted spans against actual redactor delimiters. All internal cut positions across 18 valid, malformed, partial and quoted token shapes plus credential boundaries passed; ten deliberate guard defects were rejected and restored. Player controls and demonstrations are unchanged.",
+  "sources": ["shared/debugReports.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

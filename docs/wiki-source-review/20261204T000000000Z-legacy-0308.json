@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the integrated typed quality checkers and their existing tooling tests, preserving the TypeScript compiler API split, detection policy, shell/port fixtures and assertions. Independent source reviews, dedicated strict TypeScript, Biome and generated asset-boundary freshness checks passed. Only the two quality command paths change in package.json. Player behavior, Wiki content and media are unchanged. Focused tests and the complete gate remain pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

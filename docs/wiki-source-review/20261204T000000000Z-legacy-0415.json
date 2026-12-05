@@ -1,0 +1,17 @@
+{
+  "note": "Client-log loss-accounting follow-up only: a socket retired for backpressure that finishes closing after its replacement opened now reports its unsent records on that open replacement; the loss-report context keys are built and read through shared/logRecords.ts on both sides; frames that reach the receiver after it ended their socket are counted as framesDiscardedAfterClose (frames, not records) and shown apart from record losses on /status with their own bounded error; the forged-report comment now says the counters are reported, not verified. Reviewed hud-network (debug panel, log-level and Copy Diagnostics text): no player-facing control, rule, value or illustration changes, so no article or demonstration edits. Focused forwarder, ingress and status-page unit tests and the log WebSocket and diagnostics integration suites passed.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/createServer.ts",
+    "server/services/ClientLogger.ts",
+    "shared/logRecords.ts",
+    "src/utils/logForwarder.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/services/ClientLogger.ts": "hud-network",
+    "shared/logRecords.ts": "hud-network",
+    "src/utils/logForwarder.ts": "hud-network"
+  }
+}

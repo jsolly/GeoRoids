@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed final gesture precedence, contour flick feedback, touch cancellation, intentional thrust, visible-object action eligibility and approach execution. Updated the field-manual upload to the inspected generated arrival poster, charge and shield reference values, and campaign signal limits. Focused movement, gesture, UI, object and networking checks passed; Chromium mobile and desktop control smoke passed without uncaught page errors; screenshots were inspected, including shield contrast and placement. Physical phone verification remains pending.",
+  "sources": ["src/components/game/ActionControls.svelte"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls"
+  }
+}

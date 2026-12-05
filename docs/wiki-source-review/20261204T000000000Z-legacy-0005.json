@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed furnace intake rendering fixture composition against ore delivery, asteroids and teamwork guidance. The correction initializes the production network capability pair before HUD rendering; original red outline geometry and smoke assertions remain. Player rules, controls and demonstrations are unchanged.",
+  "sources": [
+    "tests/unit/entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke.test.ts"
+  ],
+  "topics": ["asteroids", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

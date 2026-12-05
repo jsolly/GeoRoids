@@ -1,0 +1,14 @@
+{
+  "note": "Independent review corrections: moved four new contact-delivery stories and their real two-pilot setup into the existing authority-boundaries suite, keeping the combat suite below 1000 lines and preserving every original scenario and all 815 original assertions. Both throwing-sink stories now assert the original exception object. All 279 focused cases and both complete type programs passed. Re-ran the isolated audit with all 24 prior faults plus two actual collector eligibility faults, duplicated tow destruction feedback, and two callback-error identity faults: all 29 fail at intended assertions, with all 1355 real source files and four Git/global hashes unchanged. The production extraction is unchanged. Corrected the developer coverage table to distinguish rejected reported wall poses from the frame pass over stored authoritative positions. Added the moved delivery suite only to Combat source references. All 59 protected Wiki content/render/reference/media files remain exactly equal to the earlier fresh-base review and its six inspected desktop/mobile captures; no player copy, controls, style, media, accessible behavior or search text changed. Scoped native evidence carries only its previously recorded interactions; no new whole-Wiki/gameplay/physical/performance acceptance. Source metadata appears only in hydration data, not player text. verify-ui remains N/A. Accept only the four canonical changed sources, explicit field-manual ownership for articleSources. Preserve all 391 prior batches, top note, unrelated hashes and four advisory exclusions. Revised full gate, independent re-review, publication and production verification remain pending.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/authoritative-boundaries.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "field-manual", "hauler", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

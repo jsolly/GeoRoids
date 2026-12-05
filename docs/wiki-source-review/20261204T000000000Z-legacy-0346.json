@@ -1,0 +1,30 @@
+{
+  "note": "Reviewed actual Contour-main FurnaceTravelManager admission, simulation-frame progress, departure and arrival against all eleven mapped articles. The real owner replaces Engine storage and methods; Charged then Contour then Furnace ordering and the single active pause gate are preserved. Existing controls, pipe routes, travel duration, immunity and resume rules remain unchanged. Added the defining owner source to controls and corrected its coverage reference. Native pixel/PNG, nine canonical unit files125cases, real socket integration6cases, strict types, scoped lint and unused checks passed. Four controlled defects failed actual progress, departing transit, escaped charge and same-frame live-duration assertions; all source and protected hashes restored. Existing Scout/Hauler/Cargo demonstrations retain their reviewed source and poster bytes. Full gate, independent reviews, browser and production acceptance remain pending; no physical-device or performance claim.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/FurnaceTravelManager.ts",
+    "server/core/GameEngine.ts",
+    "shared/furnaceTravel.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "controls"
+  }
+}

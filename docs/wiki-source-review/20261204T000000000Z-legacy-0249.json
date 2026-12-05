@@ -1,0 +1,27 @@
+{
+  "note": "Player rules and demonstrations are unchanged. The protocol note now matches the consent reload already described in the network article.",
+  "sources": [
+    "docs/protocol/snapshot-v3.md",
+    "server/core/GameEngine.ts",
+    "shared-types.ts",
+    "shared/combat.ts",
+    "shared/snapshotDto.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival"],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network"
+  }
+}

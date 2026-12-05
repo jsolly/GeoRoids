@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the disconnected regression fixture using deletion of its optional socket, matching exact optional types. Four fixed-clock inactive-hull cases still observe only the eligible worker victim and meteor expiry. Player guidance and media remain unchanged.",
+  "sources": ["tests/unit/server/cooperative-frontier-and-hazards.test.ts"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

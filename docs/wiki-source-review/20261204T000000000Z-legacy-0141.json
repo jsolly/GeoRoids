@@ -1,0 +1,22 @@
+{
+  "note": "Reviewed replacement-socket resume cancelling stale charge before the superseded transport closes; a repeated join on the same owning socket preserves its active charge. The targeted six-case charge suite passes and the new takeover regression failed before the correction. Types passed. Existing controls/combat documentation and final desktop/mobile Wiki screenshots remain accurate; no copy, layout or demonstration behavior changed. Previous source review batches retained; complete candidate gate follows.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout", "survival", "terrain"],
+  "owners": {}
+}

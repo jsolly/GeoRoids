@@ -1,0 +1,23 @@
+{
+  "note": "Reviewed final gesture precedence, contour flick feedback, touch cancellation, intentional thrust, visible-object action eligibility and approach execution. Updated the field-manual upload to the inspected generated arrival poster, charge and shield reference values, and campaign signal limits. Focused movement, gesture, UI, object and networking checks passed; native phone verification remains pending.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "src/input/objectActions.ts",
+    "src/ui/furnaceTravelPrompt.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

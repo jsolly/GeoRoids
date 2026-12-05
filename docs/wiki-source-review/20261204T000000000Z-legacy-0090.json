@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed Astro type generation before strict checks and builds from a clean cache. The build includes generated content declarations; gameplay, editorial content and demonstrations are unchanged.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

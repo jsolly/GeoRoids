@@ -1,0 +1,26 @@
+{
+  "note": "Reviewed simplified title menu, retired player-facing debug preferences, URL-scoped client logging and persistent player/page IDs. Updated Wiki diagnostics and operator guidance. Gameplay values and demonstrations unchanged. Types, lint, unused-code and Markdown passed; desktop/mobile menu, debug join/reload/identity and Wiki visuals checked with clean browser console. Affected browser scenarios passed after correcting landscape diagnostic overflow.",
+  "sources": [
+    "docs/diagnostics.md",
+    "index.css",
+    "index.html",
+    "middleware.ts",
+    "src/constants/user-preferences.ts",
+    "src/ui/debugIdentity.ts",
+    "src/ui/mainMenu.ts",
+    "src/ui/shipKitSelect.ts",
+    "src/ui/viewportChrome.ts",
+    "src/utils/Logger.ts",
+    "tests/integration/browser/sanity/pilots-copy-diagnostics.test.ts",
+    "tests/integration/browser/sanity/pilots-toggle-contour-lock-without-charge.test.ts",
+    "tests/integration/browser/sanity/title-music-bed-loops-and-yields-to-playfield.test.ts",
+    "tests/unit/ui/debugHud.test.ts",
+    "tests/unit/ui/debugIdentity.test.ts"
+  ],
+  "topics": ["controls", "field-manual", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {
+    "index.html": "hud-network",
+    "middleware.ts": "field-manual"
+  }
+}

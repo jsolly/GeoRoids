@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed adding a gitleaks allow marker and comment to the Context7 site key constant. Nothing visible changes; player rules, wiki articles, demonstration inputs and media assets are unchanged.",
+  "sources": ["src/constants/context7.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/constants/context7.ts": "field-manual"
+  }
+}

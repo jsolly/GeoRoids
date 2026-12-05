@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed update notice and confirmation against server shutdown close code 1001 and required current-protocol join behavior. Copy explains explicit reload, disconnection/rejoin, lost input and possible server interruption when deferred; no automatic reload. Gameplay and GIFs unchanged.",
+  "sources": ["src/components/UpdateNotice.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

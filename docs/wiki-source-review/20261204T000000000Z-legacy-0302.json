@@ -1,0 +1,21 @@
+{
+  "note": "Scoped TypeScript config migration independently reviewed: the Svelte preprocess configuration and Knip policy retain their runtime values, with typed config validation, current loader paths and strict project membership. Historical Svelte JavaScript deployment-input classification is retained. Reviewed the field manual; gameplay, controls, Wiki text and demonstration assets are unchanged. Dedicated TypeScript 7 config compilation, changed-file Biome and native Node 24 typed-config import pass. Full framework, reload, build and gate validation remain pending; this note claims none of them.",
+  "sources": [
+    "config/app/astro.ts",
+    "config/app/svelte.js",
+    "config/app/svelte.ts",
+    "package.json",
+    "scripts/wiki-check.ts",
+    "tsconfig.json"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "config/app/astro.ts": "field-manual",
+    "config/app/svelte.js": "field-manual",
+    "config/app/svelte.ts": "field-manual",
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "tsconfig.json": "field-manual"
+  }
+}

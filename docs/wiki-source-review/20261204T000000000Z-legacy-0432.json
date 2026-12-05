@@ -1,0 +1,21 @@
+{
+  "note": "Merge of main (Railway plan retirement #1018, satellite/supply/rescue command owners #1019) into the surge rocks slice. Both sides changed these two files, and each keeps both changes with no hand edits. GameEngine.ts is main's version (equipSatellite and crewAction wrappers removed, owners in SatellitePickupField, CooperativeSupplyRestoration and CrewRescueManager) plus only surge's SurgeRings wiring: the import, the field, construction after the charged-weapon manager and before the asteroid manager, the surges port into the asteroid lifecycle, advance after contactCombat and clear with pending feedback. articleSources.json is main's version plus only surge's seven asteroids sources and its src/rendering/simpleScanRenderer.ts citation in hud-network. docs/wiki-coverage.md keeps surge's surge-rock row and main's updated colossal-rock owners. No player rule, control, copy, rendering or GIF changes from the merge: npm run wiki:media:check on linux-x64 with hash-pinned Pillow 12.3.0 verified all 11 GIFs and 11 posters unchanged on the merged tree.",
+  "sources": ["server/core/GameEngine.ts", "src/wiki/articleSources.json"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "asteroids"
+  }
+}

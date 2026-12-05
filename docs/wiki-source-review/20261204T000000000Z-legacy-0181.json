@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed final foreground watcher, explicit reload guard, cancellation, stale recovery and per-target Later controls. All 25 focused tests and framework diagnostics pass. Native two-build game/Wiki checks preserve flight and search, exercise keyboard reopen, offline failure, changed-target revalidation and stale reload retry; desktop/mobile captures inspected. No gameplay GIF changes. Intentional offline emulation also interrupted existing lazy audio/log imports; canonical-origin old chunk retention remains an explicit documented gap.",
+  "sources": [
+    "src/components/UpdateNotice.svelte",
+    "src/release/clientReleaseEntry.ts",
+    "src/release/clientReleaseWatcher.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

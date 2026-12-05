@@ -1,0 +1,38 @@
+{
+  "note": "SpiderPopulationBudget now owns the unchanged shared ordinary and reserved allocation through stable real campaign, spider and crawler capabilities. All five original refresh positions remain; the Engine helper and allocation equation are removed together. Complete AST proof has 125 comparisons, including all 117 remaining Engine methods after declared substitutions and the single constructor composition. Both type suites and nine focused files / 91 cases pass. Four new canonical scenarios cover inactive capacity, post-trim counts, reserved slots, first-frame swarm admission, same-frame crawler refill and final capacity. Nine of eleven controlled defects fail intended assertions at verified source locations, with all 1,343 source and four Git/configuration hashes restored after each. Before-hive and before-terrain omission variants still survive; no behavioral coverage is claimed for those two sites, which remain under exact source proof for independent test review. Reviewed all eleven manual articles and generated references: actual allocation topics are Asteroids, Terrain and Teamwork, whose expandable reference owns the 48/12 rule. Owner and canonical scenario mappings now cover all three. Native Chrome inspected all three topics at 1280 desktop and 390 mobile/touch before this acceptance, with six route/viewport pairs and seven raw screenshots including a supplemental expanded mobile reference. Both expanded references show 48 spiders including 12 reserved swarm slots. Terrain/Reflection illustrations load at 640x360, the Teamwork content link reaches Terrain, and there is no overflow. All seven console inventories have zero errors/warnings and retain the existing lazy-image dimensions issue with actual counts 10 or 11. Player prose, generated values, rendering and media bytes are unchanged. Actual media generator Engine instances have no saved activated campaign, so allocation behavior remains inactive there; no new media ownership or regeneration is asserted. Conservative Engine selectors cover all eleven topics and ten media while only the actual three topics were manually inspected. Owned page and services stopped; health HTTP200, worker healthy, zero stalls. Full gate, independent implementation/publication review, Linux media CI and both-host release verification remain pending.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/SpiderPopulationBudget.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

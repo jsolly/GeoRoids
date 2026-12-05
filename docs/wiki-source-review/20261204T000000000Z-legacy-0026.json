@@ -1,0 +1,13 @@
+{
+  "note": "Reviewed belt mining evidence: an admitted projectile can kill the rim crawler before reaching the rock. The scenario observes that guard impact and death, then requires a separately admitted shot to damage the identified deposit. Gameplay and existing damage assertions remain unchanged.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/integration/browser/e2e/crew-mines-the-belt-and-sees-attached-crawlers.test.ts"
+  ],
+  "topics": ["asteroids", "field-manual"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "tests/integration/browser/e2e/crew-mines-the-belt-and-sees-attached-crawlers.test.ts": "asteroids"
+  }
+}

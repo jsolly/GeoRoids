@@ -1,0 +1,23 @@
+{
+  "note": "Reviewed BotFleet ownership extraction on merged main 50a268a. The existing eligible-human filter, local queries, spawning and authoritative fire requests moved to BotFleet; normal departures still recover cargo and report departed IDs, while world reset directly removes bot registry rows without cargo or departure events. Read all declared articles and the scout, hauler and cargo demonstration definitions, and inspected their existing posters. No player behavior, controls, scan, towing, deposit, world, rendering, article or media change; no regeneration needed. Native canvas import, strict TypeScript and scoped Biome passed. Four focused scenario files passed 39 tests; admission-bypass and reset-spill mutants each failed, were restored byte-for-byte, and all 39 tests passed again. Full gate, build and independent review remain pending with the root agent; no browser or device verification is claimed.",
+  "sources": [
+    "server/core/BotFleet.ts",
+    "server/core/GameEngine.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

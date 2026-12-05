@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed import ordering and explicit block formatting only; report behavior and existing source verification remain unchanged.",
+  "sources": ["src/components/game/DebugReportForm.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

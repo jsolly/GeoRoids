@@ -1,0 +1,13 @@
+{
+  "note": "Reviewed FurnaceDelivery ownership mappings for all six delivery-related articles, adding direct coverage for refining, expedition score and delivery feedback. Player rules, article prose and media bytes remain unchanged. Restored the unboosted Scout-only-survey tow rim scenario; overlapping tow and powered intake now has a separate identified launcher, and the frame-order story launches a real outbound harpoon. Both canonical files pass all 16 cases; four current controlled defects fail intended health, rim-credit, tow-credit and duplicate-credit assertions with exact restoration of all 1338 tracked sources. TypeScript and scoped lint pass. Historical 13-defect evidence remains distinct. Full corrected-tree gate and fresh bundled review remain pending; first review window was invalidated by a parent metadata edit.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts"
+  ],
+  "topics": ["asteroids", "field-manual", "hauler", "hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

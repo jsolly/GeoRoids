@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed package.json's two added manual Node benchmark commands and the field-manual article/source mapping. Runtime dependencies, shipped game rules, Wiki content, generated references and demonstration code/assets are unchanged. The complete unit suite passed 414 files/2488 cases, alongside static, runner, type and frontend checks, before the build source-review stop. No Wiki UI smoke or GIF regeneration was performed because this change does not alter either. Only package.json is accepted; build and server integration remain pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

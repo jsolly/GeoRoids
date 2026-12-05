@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$REQUESTED_SHA" ]]
       - name: Set up Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         with:
           node-version: '26.13.1'
       - name: Install verification and candidate dependencies

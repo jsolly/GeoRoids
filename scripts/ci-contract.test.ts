@@ -201,8 +201,9 @@ const validationLanes = [
   'railpack-build',
 ] as const;
 // ci.yml pins checkout, upload-artifact and setup-node to full commits, each with its release as a
-// comment, so none of them runs through a tag that can be moved under it. Any ci.yml line naming
-// one of them, however its uses: is quoted or spaced, must be exactly one of these pins.
+// comment, so none of them runs through a tag that can be moved under it. Every step that names
+// one of them, however its uses: is spelled, quoted, escaped or cased, must be exactly one of
+// these pins, and every ci.yml line naming one must carry its release comment.
 const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
 const setupNodeAction = 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38';
@@ -217,19 +218,39 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   const coverage = workflow(parse(read('.github/workflows/coverage.yml')));
   const required = requiredJob(ci, 'ci');
   assert.ok(Array.isArray(required.needs));
+  // GitHub resolves an action's owner and repository regardless of case, so both checks ignore it.
+  const pinnedActionName = /actions\/(?:checkout|upload-artifact|setup-node)@/iu;
+  // The parsed value is what GitHub runs: YAML has already decoded any quoting, escape or
+  // line continuation that hides the name from the raw text.
+  const pinnedSteps = Object.values(ci.jobs)
+    .flatMap((job) => job.steps)
+    .flatMap((step) =>
+      step.uses !== undefined && pinnedActionName.test(step.uses) ? [step.uses] : []
+    );
+  assert.ok(pinnedSteps.length > 0);
+  for (const uses of pinnedSteps) {
+    assert.ok(
+      [checkoutAction, uploadArtifactAction, setupNodeAction].includes(uses),
+      `ci.yml must use the pinned checkout, upload-artifact or setup-node commit: ${uses}`
+    );
+  }
   const usesLines = read('.github/workflows/ci.yml')
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => /actions\/(?:checkout|upload-artifact|setup-node)@/u.test(line));
-  assert.ok(usesLines.length > 0);
+    .filter((line) => pinnedActionName.test(line));
+  assert.equal(
+    usesLines.length,
+    pinnedSteps.length,
+    'each pinned step must be one plain ci.yml line'
+  );
   for (const line of usesLines) {
     assert.ok(
       [
         `uses: ${checkoutAction}  # v7.0.1`,
         `uses: ${uploadArtifactAction}  # v7.0.2`,
-        `uses: ${setupNodeAction}  # v6`,
+        `uses: ${setupNodeAction}  # v6.5.0`,
       ].includes(line.replace(/^- /u, '')),
-      `ci.yml must use the pinned checkout, upload-artifact or setup-node commit: ${line}`
+      `ci.yml must name each pinned commit with its release: ${line}`
     );
   }
   assert.deepEqual(required.needs, [...validationLanes, 'unit-tests', 'security']);

@@ -256,9 +256,11 @@ add an action, pin it to a release commit and list it in
 `scripts/ci-contract.test.ts`. That test checks each pin's shape. CI's zizmor
 audit runs online, so it also fails a commit that is not in the action's own
 repository, a release comment that does not name its commit, and an action
-version with a known advisory. Review still owns a hand-edited pin's choice of
-release: the audit accepts any genuine release's current commit, including an
-older one or a tag upstream has just moved.
+version with a known advisory. That job runs no action, so an action pinned to
+an impostor commit cannot run before the audit that rejects it. Review still
+owns a hand-edited pin's choice of release: the audit accepts any genuine
+release's current commit, including an older one or a tag upstream has just
+moved.
 Agents never approve, rebase, arm or merge a Dependabot PR unless John asks.
 Skipped and absent checks cannot satisfy required `ci`. Merge only the reviewed
 current head with successful real CI. See the repository workflow and

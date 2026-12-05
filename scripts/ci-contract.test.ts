@@ -1274,12 +1274,31 @@ test('required PR CI rejects every unsuccessful security result without caching 
     );
   }
   // zizmor's checks that a pinned commit belongs to its action and matches its release comment
-  // call the GitHub API, so the audit runs online with the job's read-only token.
+  // call the GitHub API, so the audit runs online with the job's read-only token. The job runs no
+  // action, because one pinned to an impostor commit would run before the audit that must reject
+  // it: it fetches the pull request's merge commit with git, without a token.
   const zizmor = requiredJob(ci, 'zizmor').steps;
-  assert.deepEqual(zizmor.map((step) => step.run).filter(Boolean), [
-    'bash scripts/security-scan.sh zizmor-online',
-  ]);
-  assert.deepEqual(requiredStep(zizmor, zizmor.length - 1).env, {
+  assert.deepEqual(
+    zizmor.map((step) => step.uses),
+    [undefined, undefined],
+    'the zizmor job must run no action before its audit'
+  );
+  assert.deepEqual(
+    zizmor.map((step) => step.run),
+    [
+      [
+        'set -euo pipefail',
+        'git init -q .',
+        'git fetch -q --depth=1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"',
+        'git checkout -q --detach FETCH_HEAD',
+        'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
+        '',
+      ].join('\n'),
+      'bash scripts/security-scan.sh zizmor-online',
+    ]
+  );
+  assert.deepEqual(requiredStep(zizmor, 0).env, {}, 'the zizmor fetch needs no token');
+  assert.deepEqual(requiredStep(zizmor, 1).env, {
     GH_TOKEN: `\${{ github.token }}`,
   });
   // The same pull request that edits a pin must not be able to switch those checks off. zizmor

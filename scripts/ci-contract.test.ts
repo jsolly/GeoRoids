@@ -1283,8 +1283,22 @@ test('required PR CI rejects every unsuccessful security result without caching 
     GH_TOKEN: `\${{ github.token }}`,
   });
   // The same pull request that edits a pin must not be able to switch those checks off. zizmor
-  // skips an audit the config disables or ignores for a workflow, and skips the pin checks for
-  // every step an actions.lock file covers.
+  // skips an audit the config disables or ignores for a workflow, drops a finding that a
+  // `# zizmor: ignore[...]` comment on any line of its step names, and skips the release-comment
+  // check for every step an actions.lock file covers. No workflow needs an inline ignore, so
+  // none is allowed anywhere zizmor reads under .github.
+  const githubDirectory = new URL('.github/', root);
+  const githubYaml = readdirSync(githubDirectory, { encoding: 'utf8', recursive: true }).filter(
+    (name) => /\.ya?ml$/iu.test(name)
+  );
+  assert.ok(githubYaml.includes('workflows/ci.yml'), 'the .github tree must be read');
+  for (const name of githubYaml) {
+    assert.doesNotMatch(
+      readFileSync(new URL(name, githubDirectory), 'utf8'),
+      /zizmor:\s*ignore/iu,
+      `.github/${name} must not carry an inline zizmor ignore; record a reviewed exception in config/security/zizmor.yml`
+    );
+  }
   const zizmorConfig = record(
     parse(readFileSync(new URL('config/security/zizmor.yml', root), 'utf8'))
   );
@@ -1305,7 +1319,7 @@ test('required PR CI rejects every unsuccessful security result without caching 
   assert.equal(
     existsSync(new URL('.github/workflows/actions.lock', root)),
     false,
-    'an actions.lock file would make zizmor skip the online pin checks for the steps it lists'
+    'an actions.lock file would make zizmor skip the release-comment check for the steps it lists'
   );
 
   const guard = requiredStep(required.steps, 0);

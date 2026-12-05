@@ -61,8 +61,8 @@ pinned action commit against GitHub: that the commit is in the action's own
 repository rather than a fork, that its release comment names it, and that no
 known advisory covers it. Without a token, or with zizmor's offline switches set,
 `scripts/security-scan.sh zizmor-online` fails instead of auditing offline.
-The CI contract test keeps zizmor's config and an `actions.lock` file from
-switching those checks off. Review still owns a hand-edited pin's choice of
+The CI contract test keeps zizmor's config, inline `zizmor: ignore` comments
+and an `actions.lock` file from switching those checks off. Review still owns a hand-edited pin's choice of
 release: the audit accepts any genuine release's current commit, including an
 older one or a tag upstream has just moved.
 Pre-commit keeps the offline audit, which needs no network.

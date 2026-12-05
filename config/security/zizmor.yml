@@ -6,7 +6,8 @@
 # listed action at a full commit with its release on the same line. CI runs
 # these rules online, where impostor-commit and ref-version-mismatch check
 # each commit and its release comment against GitHub; pre-commit runs offline.
-# scripts/ci-contract.test.ts rejects an exception for those online audits.
+# scripts/ci-contract.test.ts rejects an exception for those online audits and
+# any inline ignore comment under .github, so record exceptions here.
 rules:
   dangerous-triggers:
     ignore:

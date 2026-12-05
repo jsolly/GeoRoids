@@ -512,6 +512,7 @@ test('the workflow passes its fixed candidate root while keeping the verificatio
   );
   assert.match(
     run['run'],
-    /cd "\$GITHUB_WORKSPACE\/verification"\s+node --import tsx scripts\/ci-browser-smoke\.ts/u
+    /cd "\$GITHUB_WORKSPACE\/verification"\s+node --import tsx scripts\/ci-browser-smoke\.ts$/mu,
+    'the smoke prints its receipt to the step log, so its stdout must not be redirected'
   );
 });

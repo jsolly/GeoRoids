@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
@@ -197,7 +198,10 @@ try {
     null,
     2
   )}\n`;
+  // The same bytes go to this step's log, so an agent without artifact download can read the
+  // verdict. Errors and warnings carry candidate console text, so the runner stops parsing
+  // workflow commands around them: a "##[" in a message cannot mask or fold the receipt.
+  const resume = randomUUID();
+  process.stdout.write(`::stop-commands::${resume}\n${receipt}::${resume}::\n`);
   await writeFile(join(artifacts, 'receipt.json'), receipt);
-  // The same bytes go to the job log, so an agent without artifact download can read the verdict.
-  process.stdout.write(receipt);
 }

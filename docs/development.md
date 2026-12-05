@@ -192,10 +192,11 @@ not that test: the client's UI libraries, such as `bits-ui` and
 `@lucide/svelte`, are devDependencies that Vite bundles for players, and the
 Railway build installs devDependencies beside the server. Instead, every path
 `npm ls <package>` prints must run through a lint, check or test tool, such as
-ts-prune or Vitest, that nothing under `src/`, `server/`, `shared/` or
-`server.ts` imports, and the entry's reason names that path. Build tools do not
-qualify, because Astro and Vite put some of their own code in the bundle. On
-the `effectiveUntil` date the scan fails again unless the lockfile has moved.
+ts-prune or Vitest, that neither the client (`src/`) nor the server imports, and
+the entry's reason names that path. The server is `server.ts` and every module
+it imports, such as those under `server/`, `shared/` and `setup/`. Build tools
+do not qualify, because Astro and Vite put some of their own code in the bundle.
+On the `effectiveUntil` date the scan fails again unless the lockfile has moved.
 An advisory in anything the server or client runs goes to John, who decides
 whether to wait, pin or lower the release age; agents do not lower it on their
 own.

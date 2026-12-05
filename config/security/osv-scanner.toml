@@ -2,8 +2,9 @@
 # Each entry says why its fix cannot land now: a parent pins the vulnerable
 # version, the fix needs an upgrade this repository has not taken, or the fixed
 # release is still inside the seven-day release age .npmrc applies. That last
-# case is only for a package the lockfile marks dev-only, and its entry carries
-# effectiveUntil: on that date it stops applying, and the scan fails again.
+# case must meet the reachability rule in docs/development.md (Dependency
+# release age) and carry effectiveUntil: on that date it stops applying, and
+# the scan fails again.
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
@@ -12,7 +13,7 @@ reason = "katex 0.16.47 is dev-only; the fixed release is 0.18.2."
 [[IgnoredVulns]]
 id = "GHSA-3924-r96c-gp9w"
 effectiveUntil = 2026-12-08
-reason = "minimatch 11.0.9 is dev-only (ts-prune via @ts-morph/common); the fixed 11.0.10 clears the seven-day release age on 2026-12-07."
+reason = "minimatch 11.0.9 is reached only through ts-prune, ts-morph and @ts-morph/common, a gate tool nothing in src/, server/, shared/ or server.ts imports; the fixed 11.0.10 clears the seven-day release age on 2026-12-07."
 
 [[IgnoredVulns]]
 id = "GHSA-9wv6-86v2-598j"

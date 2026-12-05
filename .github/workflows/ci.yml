@@ -123,7 +123,7 @@ jobs:
         run: |
           mkdir -p .performance/ci-code-integration
           echo "Runner has not started; inspect setup steps if no test log follows." > .performance/ci-code-integration/README.txt
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -192,7 +192,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -264,7 +264,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -311,7 +311,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -357,7 +357,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -447,7 +447,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         with:
           node-version-file: .nvmrc
           cache: npm

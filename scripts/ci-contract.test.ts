@@ -204,6 +204,7 @@ const validationLanes = [
 // release as a comment, so no lane runs a tag that can be moved under it.
 const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
+const setupNodeAction = 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38';
 // The one condition that selects the unit lane and that the ci aggregate repeats.
 const dependabotPullRequest =
   "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
@@ -218,14 +219,18 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   const usesLines = read('.github/workflows/ci.yml')
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => /^(?:- )?uses: actions\/(?:checkout|upload-artifact)@/u.test(line));
+    .filter((line) =>
+      /^(?:- )?uses: actions\/(?:checkout|upload-artifact|setup-node)@/u.test(line)
+    );
   assert.ok(usesLines.length > 0);
   for (const line of usesLines) {
     assert.ok(
-      [`uses: ${checkoutAction}  # v7.0.1`, `uses: ${uploadArtifactAction}  # v7.0.2`].includes(
-        line.replace(/^- /u, '')
-      ),
-      `ci.yml must use the pinned checkout or upload-artifact commit: ${line}`
+      [
+        `uses: ${checkoutAction}  # v7.0.1`,
+        `uses: ${uploadArtifactAction}  # v7.0.2`,
+        `uses: ${setupNodeAction}  # v6`,
+      ].includes(line.replace(/^- /u, '')),
+      `ci.yml must use the pinned checkout, upload-artifact or setup-node commit: ${line}`
     );
   }
   assert.deepEqual(required.needs, [...validationLanes, 'unit-tests', 'security']);
@@ -1059,7 +1064,7 @@ test('Dependabot pull requests run the complete unit suite, and ci requires it o
   // exact-tree proof: only a push reuses one, and a push never runs this lane.
   assert.deepEqual(
     unit.steps.map((step) => step.run ?? step.uses),
-    [checkoutAction, 'actions/setup-node@v6', 'npm ci', 'npm run test']
+    [checkoutAction, setupNodeAction, 'npm ci', 'npm run test']
   );
   assert.deepEqual(requiredStep(unit.steps, 0).with, { 'persist-credentials': false });
   assert.deepEqual(requiredStep(unit.steps, 1).with, {

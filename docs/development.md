@@ -184,8 +184,11 @@ inside their parents' declared ranges. These releases satisfy the seven-day
 minimum; at the November 13 review, the newer Satteri 0.11.7 family and mdast
 13.2.2 did not qualify. Root `.npmrc` sets `min-release-age=7` for future
 resolutions. The setting does not retroactively reject versions in a lockfile.
-Current OSV scans accept the mature graph with only the existing dispositions.
-No package override, advisory exception or expiry extension is added.
+When an advisory's fixed release is still inside the seven-day age,
+`config/security/osv-scanner.toml` may skip that advisory with an
+`effectiveUntil` date just after the release qualifies. On that date the scan
+fails again unless the lockfile has moved. Do not lower the release age to take
+a fix early.
 
 ## Review and integration
 

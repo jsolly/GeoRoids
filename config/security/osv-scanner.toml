@@ -19,4 +19,4 @@ reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
 
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
-reason = "@vercel/config still installs zod 3.25.76; the app's own zod is 4.6.6."
+reason = "@vercel/config installs zod 3.25.76 within its ^3.22.0 range; the fix is only in 4.6.6."

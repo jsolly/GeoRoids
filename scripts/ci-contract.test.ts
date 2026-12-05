@@ -1398,18 +1398,19 @@ test('required PR CI rejects every unsuccessful security result without caching 
   );
   // Node follows a symlinked directory and zizmor does not, so a linked .github/workflows would
   // pass every check above while zizmor audited none of its workflows. No tracked entry under
-  // .github may be a symlink (git mode 120000).
+  // .github may be a symlink (git mode 120000). The symlink check comes first: a linked directory
+  // also hides ci.yml from the index, and its failure should name the link.
   const githubEntries = spawnSync('git', ['ls-files', '--stage', '--', '.github'], {
     cwd: root,
     encoding: 'utf8',
   });
   assert.equal(githubEntries.status, 0, githubEntries.stderr);
-  assert.match(githubEntries.stdout, /\t\.github\/workflows\/ci\.yml$/mu, 'the index must be read');
   assert.deepEqual(
     githubEntries.stdout.split('\n').filter((entry) => entry.startsWith('120000 ')),
     [],
-    'no tracked entry under .github may be a symlink, which zizmor would not follow'
+    'no tracked entry under .github may be a symlink: zizmor does not follow a linked directory'
   );
+  assert.match(githubEntries.stdout, /\t\.github\/workflows\/ci\.yml$/mu, 'the index must be read');
 
   const guard = requiredStep(required.steps, 0);
   assert.equal(guard.name, 'Require pull request security scans');

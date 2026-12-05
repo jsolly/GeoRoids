@@ -251,6 +251,9 @@ Canonical contract: [local CI helper](scripts/ci-verified-tree.sh).
 Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
 They also run the `unit-tests` lane, which `ci` requires on them, because
 Dependabot cannot run the local gate that runs unit tests for everyone else.
+Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
+add an action, pin it to a release commit and list it in
+`scripts/ci-contract.test.ts`.
 Agents never approve, rebase, arm or merge a Dependabot PR unless John asks.
 Skipped and absent checks cannot satisfy required `ci`. Merge only the reviewed
 current head with successful real CI. See the repository workflow and

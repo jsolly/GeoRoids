@@ -99,7 +99,7 @@
     "@types/jsdom": "^30.0.0",
     "@vercel/config": "0.14.1",
     "@vitest/coverage-v8": "5.1.0",
-    "axe-core": "^4.14.0",
+    "axe-core": "^4.14.1",
     "bits-ui": "^2.20.6",
     "canvas": "^3.2.3",
     "cn": "0.5.2",

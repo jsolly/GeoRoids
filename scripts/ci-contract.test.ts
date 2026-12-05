@@ -213,7 +213,8 @@ const pinnedActionLines = new Map([
   [uploadArtifactAction, `uses: ${uploadArtifactAction}  # v7.0.2`],
   [setupNodeAction, `uses: ${setupNodeAction}  # v6.5.0`],
 ]);
-// Still movable: pinning these needs their release commits looked up first.
+// The only movable tags left, until their release commits are looked up. Never add an action here:
+// add it to pinnedActionLines with its release, and move one of these there once it is pinned.
 const movableActions = ['astral-sh/setup-uv@v10.1.0', 'actions/setup-python@v6'];
 // The one condition that selects the unit lane and that the ci aggregate repeats.
 const dependabotPullRequest =
@@ -234,7 +235,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   for (const uses of stepActions) {
     assert.ok(
       pinnedActionLines.has(uses) || movableActions.includes(uses),
-      `ci.yml may use only the pinned checkout, upload-artifact or setup-node commits or a listed movable tag: ${uses}`
+      `ci.yml must pin each action to a commit listed in pinnedActionLines: ${uses}`
     );
   }
   // Each pinned step is one plain line that names its release.

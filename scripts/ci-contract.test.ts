@@ -221,13 +221,18 @@ const pinnedActionLines = new Map([
 const dependabotPullRequest =
   "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
 
-test('every workflow step runs an action pinned to its release commit', () => {
+// Every workflow file GitHub runs, by name, with its source. ci.yml must be among them, so a
+// misread directory fails instead of checking nothing.
+function workflowSources(): [string, string][] {
   const workflows = new URL('../.github/workflows/', import.meta.url);
   const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
   assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
+  return names.map((name) => [name, readFileSync(new URL(name, workflows), 'utf8')]);
+}
+
+test('every workflow step runs an action pinned to its release commit', () => {
   const used = new Set<string>();
-  for (const name of names) {
-    const source = readFileSync(new URL(name, workflows), 'utf8');
+  for (const [name, source] of workflowSources()) {
     // The parsed value is what GitHub runs: YAML has already decoded any quoting, escape or line
     // continuation, so an exact match leaves no spelling to game. A job that calls a reusable
     // workflow has no steps; the Railway credential test keeps those inside this repository.
@@ -1408,11 +1413,7 @@ test('a workflow holds only plain YAML, so no tag or merge hides a field from th
 });
 
 test('no workflow reaches a production Railway credential', () => {
-  const workflows = new URL('../.github/workflows/', import.meta.url);
-  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/iu.test(name));
-  assert.ok(names.includes('ci.yml'), 'the workflow directory must be read');
-  for (const name of names) {
-    const source = readFileSync(new URL(name, workflows), 'utf8');
+  for (const [name, source] of workflowSources()) {
     const parsed: unknown = parse(source);
     assert.ok(!reachesUnnamedSecret(parsed), `${name} must reach each secret as secrets.NAME`);
     assert.ok(

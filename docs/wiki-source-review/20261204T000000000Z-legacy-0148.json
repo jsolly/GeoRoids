@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed authoritative rescue progress as the single owner of pressed state and start/cancel behavior. Local requested-target and pointer state only release owned actions on target loss, pointer release, blur and disposal; rejection before progress and nonlethal same-target cancellation each permit one-activation retry. Both regression cases failed before correction and all6component cases passed afterward. Native Enter activation on the final component displayed the authoritative3second countdown; prior active390x844 mobile capture remains applicable because layout is unchanged. Controls Wiki now names keyboard and assistive activation and links the rescue rules; native Controls text inspected. Terrain and HUD descriptions remain accurate. Biome script block findings corrected. Earlier batches preserved; final gate and affected independent lenses follow.",
+  "sources": ["src/components/game/CrewControls.svelte"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

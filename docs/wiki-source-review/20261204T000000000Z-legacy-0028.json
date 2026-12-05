@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the ownership-map addition for the native resource audio scenario under HUD/network; source paths exist and player guidance and demonstration placements are unchanged.",
+  "sources": ["src/wiki/articleSources.json"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

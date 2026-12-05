@@ -1,0 +1,53 @@
+{
+  "note": "Reviewed the 27 selected source diffs against all 11 affected field-manual topics and scout/hauler/cargo demonstration source contracts. Internal geometry, color, probe, asteroid, contact and listener ownership is simplified; terminal pose timers retire and failed audio operations keep existing fallback/recovery with error severity. Gameplay, controls, API/save/wire formats, rendering geometry and demonstration behavior remain unchanged. Existing deterministic focused tests and independent batch reviews were inspected; full combined-tree checks are still pending. No article or media edit is needed. Browser, native sound/visual and physical-device acceptance are not performed by this code-only task; campaign remains inactive and human-owned.",
+  "sources": [
+    "server/core/AsteroidManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/SurveyProbeManager.ts",
+    "server/world/RegionalAsteroidField.ts",
+    "src/audio/audioRuntime.ts",
+    "src/audio/musicBeds.ts",
+    "src/core/gameController.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/player/createPlayer.ts",
+    "src/input/mouse.ts",
+    "src/physics/Point.ts",
+    "src/physics/terrain/contourLaser.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/shipSchematicCanvas.ts",
+    "src/ui/networkStatus.ts",
+    "src/ui/schematicEquipHint.ts",
+    "tests/unit/audio/title-and-play-loop-music-beds.test.ts",
+    "tests/unit/entities/combatDamage.test.ts",
+    "tests/unit/entities/mineral-asteroids-break-with-distinct-rewards.test.ts",
+    "tests/unit/entities/shipDamage.test.ts",
+    "tests/unit/entities/shipLifecycle.test.ts",
+    "tests/unit/input/mouseDesktop.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/systems/contourLaser.test.ts",
+    "tests/unit/ui/schematicEquipHint.test.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/entities/player/createPlayer.ts": "field-manual",
+    "src/physics/Point.ts": "field-manual",
+    "src/physics/terrain/contourLaser.ts": "terrain",
+    "src/rendering/shipSchematicCanvas.ts": "hauler",
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

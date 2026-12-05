@@ -1,0 +1,7 @@
+{
+  "note": "Removed a redundant local return annotation flagged by Biome; inferred TypeScript return remains number or null, with no gameplay or documentation behavior change.",
+  "sources": ["server/core/PlayerMotionService.ts"],
+  "topics": ["controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": ["terrain"],
+  "owners": {}
+}

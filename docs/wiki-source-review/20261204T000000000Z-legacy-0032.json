@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the round-two geometry correction: runtime spiders have a size field, so probe contacts distinguish asteroid geometry by rotation and keep live spiders on their swept circle path. The existing real GameEngine spider-beacon and nest-guard scenarios verify live runtime bodies. Tool behavior and Wiki copy are unchanged by this bounded fix.",
+  "sources": ["server/core/SurveyProbeManager.ts"],
+  "topics": ["scout"],
+  "media": ["scout"],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the combined manifest after merging verified main 8b142cef. Main's two admitted loaded-benchmark commands remain exact, the fixed Svelte adapter is 9.1.2, and the backup SDK remains pinned to 3.1167.0. The lockfile installed successfully with lifecycle scripts disabled, then the normal canvas rebuild succeeded. Existing backup format authority, row preservation and private IPC fixtures passed before this merge; the normal commit hook will validate the complete combined source. This manifest integration changes no player control, documented gameplay rule or demonstration source, so no GIF regeneration or native UI acceptance is claimed. No production resources, access, configuration or data were changed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

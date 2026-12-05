@@ -1,0 +1,9 @@
+{
+  "note": "Merged main (#842 native compiler-policy discovery) into the dependency-only digest change. The two edits to the Wiki checker are independent: #842's input sets and this branch's package.json digest both remain. No Wiki article, rule or media change.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

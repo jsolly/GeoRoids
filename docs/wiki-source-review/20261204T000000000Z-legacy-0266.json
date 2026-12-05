@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the client runtime mount. The change is additive: a logger.error call on the initialization-rejection branch, which previously used only error.message for the panel and dropped the stack with nothing forwarded. The diff changes no present() call and no panel message, so the hud-network claim that an unexpected error notice returns you to the title screen and that Enter Game restarts it stays exactly accurate, as does the retry path that backs it. No player-visible behavior, generated value or demonstration is affected; no demonstration cites this source. Ran lint, typecheck, the server, diagnostics, runtime and component unit suites, and the debug-reports integration suite (6 tests) which now waits for a measured queue depth instead of accepting an unmeasured one.",
+  "sources": ["src/runtime/runtimeMount.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/runtime/runtimeMount.ts": "hud-network"
+  }
+}

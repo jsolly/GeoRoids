@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed coverage-attribution comments only: mocked audio gestures and dialog wiring remain the code proofs; native browser gesture recovery and modality require manual evidence. Assertions, rules, articles and media are unchanged.",
+  "sources": [
+    "tests/unit/audio/title-and-play-loop-music-beds.test.ts",
+    "tests/unit/ui/universeMap.test.ts"
+  ],
+  "topics": ["controls", "hud-network"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed the frozen exploration format helpers and lossless SQLite collector shared by offline tooling and backup fixtures. Legacy, prepared and stale-preparation backups retain the legacy atlas as authority; active backups count tile rows. The metadata parser remains singular and the legacy reader validates its required atlas. Lint and types passed, 19 focused backup cases passed, and all three real loopback restore integration cases passed with successful cleanup. The old helper failed the new nine-value fingerprint regression; an explicit rowid-loss defect failed source/copy equality. VACUUM INTO survived on the installed SQLite, so no kill is claimed for that mutation. Restored production source retains online backup. No player rule, control or demonstration changed, and no GIF or native UI acceptance is claimed. No production data, resource, access or configuration action occurred.",
+  "sources": ["server/world/explorationSchema.ts", "server/world/sqliteSnapshot.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/world/explorationSchema.ts": "field-manual",
+    "server/world/sqliteSnapshot.ts": "field-manual"
+  }
+}

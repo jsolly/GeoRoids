@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed complete affected Controls, Hauler, HUD/network, Scout and Teamwork articles and both mapped Scout/Hauler demonstration definitions against actual six-source deltas and fresh independent reviews. Retired runtime crew facades now ignore commands after disposal, preserving live revive/release/help/nest and campaign availability; this corrects stale replacement-runtime access, not server authorization or campaign activation. Diagnostic arbitrary message-kind totals now use internal Maps and detached ordinary report objects, preserving numeric UTF-8 totals and interval drain even for constructor/toString/__proto__; no measured runtime occurrence or performance claim. Clipboard retirement now awaits the actual pending resolution/rejection and Svelte tick rather than eight guessed Promise turns, retaining all cases/assertions. Ship thruster drawing passes its already fresh projected rear directly, removing unused private scratch identity; the single-caller scan wrapper is inlined with identical arguments, viewport-read point and paint order. Furnace painting retires two internal test-only forwarding exports and an unreachable private default; unique first-point assertions move into the actual radar painter while supported painter APIs and artwork stay exact. Scoped baseline/final and relevant real-fault evidence were inspected; combined current-input validation remains pending. No article or media semantics change, so no editorial or media regeneration is required. No native appearance/sound/device, media reproduction, browser or measured performance acceptance claimed. Campaign remains inactive and human-owned.",
+  "sources": [
+    "src/diagnostics/performanceMetrics.ts",
+    "src/entities/ship/shipRenderer.ts",
+    "src/rendering/hud/furnaceMapMark.ts",
+    "src/runtime/gameRuntime.ts",
+    "tests/unit/components/debug-controls.test.ts",
+    "tests/unit/rendering/radar-marks-a-discovered-furnace-as-fire.test.ts"
+  ],
+  "topics": ["controls", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["hauler", "scout"],
+  "owners": {}
+}

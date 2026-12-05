@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed ordinary map hold during crew admission and verified resume before the original tow scene; the uninstrumented four-case file passes with the original bite, death, peer, respawn, Wiki and 45-second checks. Spawn protection is explicitly cleared for each bite. No gameplay rules, Wiki prose or media changed; full paired and postcommit acceptance remain pending.",
+  "sources": [
+    "tests/integration/browser/e2e/towed-spiders-bite-passing-ships-and-their-hauler.test.ts"
+  ],
+  "topics": ["hauler", "terrain"],
+  "media": [],
+  "owners": {}
+}

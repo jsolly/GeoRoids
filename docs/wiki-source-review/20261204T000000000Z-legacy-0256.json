@@ -1,0 +1,25 @@
+{
+  "note": "Wall contact is reported from inside the simulation frame that detects it, and the rejection-warning suppression now covers a cooperative downing. Two defects in the preceding batch, both found by review and both reproduced. (1) The client only reported poses on an independent 60 Hz timer, while updateGame drains the tick accumulator in a synchronous loop, so a pose could only ever observe the burst final frame. On a 30 Hz client two frames advance per repaint, so a contact lasting one frame was never reported and the wall was not lethal; measured about half of one frame near-tangential grazes, while the hull still showed the impact flash. GameController now reports the overlapping position from the contact frame itself, on the rising edge only, which keeps the inbound message budget intact because exceeding it terminates the socket rather than throttling. (2) The suppression read handleShipDamage isDestroyed, which is false for a cooperative down because downShip sets a positive downedUntil, so in the mode this game is normally played in every lethal wall contact logged a movement violation and spent the five second per socket window that belongs to real envelope violations. The gate now means the contact ended this life. Corrections to the preceding note: it said the only player visible change was the explosion arriving up to one round trip late; the hull is also drawn briefly past the wall before the refusal re-anchors it, bounded well under one hull radius at ordinary cruise. It also claimed the server holds no independent position for a player, which is false: the server owns a position, it just never simulates one, and only the displacement check proves reachability while the velocity check bounds a number this rule never reads. Those comments are corrected in the source. Player-facing review: no article or demonstration needed editing. terrain \"The circular wall destroys a vulnerable ship on contact\" still holds; the controls and terrain Contour Lock release lists still hold, because release precedes the immunity check on both sides; combat-survival cargo-before-hull still holds, and a menu held pilot is covered twice over, by the server substituting its own position for the reported one and by overlayHold being an isCombatantImmune condition. asteroids, field-manual, hauler, hud-network, satellites and teamwork were re-read and describe rules this does not touch; hud-network Diagnostics promises rail fields on contour rejections, which are untouched. The survival demonstration cites shared/combat.ts but shows an asteroid impact, not wall death, so no regeneration. Verified with npm run gate and these mutation checks: removing the out-of-band report, or firing it every overlapping frame instead of on the rising edge, fails the new catch-up burst case; a clamp in Ship.update that keeps the hull inside the wall fails the sender case, which now flies there with the real integration instead of placing the hull; keying the suppression on isDestroyed alone fails the new cooperative case; suppressing every boundary rejection fails the cargo case; disabling the overlay-hold pose substitution fails the new menu-hold case; billing maximum instead of remaining health fails the damaged-hull-with-cargo case. Lost coverage recorded: the merge-base case \"a cargo-protected wall contact flashes and reports the hit without predicting hull death\" is deleted outright, because it asserted a client prediction branch that no longer exists; the cargo rule is now pinned server side by an exact 9 HP survivor and the damaged-hull case.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "shared/combat.ts",
+    "src/core/gameController.ts",
+    "src/physics/CollisionManager.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["survival"],
+  "owners": {
+    "src/physics/CollisionManager.ts": "terrain"
+  }
+}

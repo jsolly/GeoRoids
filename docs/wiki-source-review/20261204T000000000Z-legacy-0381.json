@@ -1,0 +1,7 @@
+{
+  "note": "The real Scout and Hauler in the canonical wildlife story now have spawn protection cleared before any interaction. This makes the existing no-damage assertion test vulnerable hulls. In a fresh isolated clone, the previous protected fixture passed all seven canonical cases despite an injected one-point authoritative contact-damage fault. The corrected fixture rejects that same fault for both kits, observing 99 instead of 100 health and 139 instead of 140. All 16 earlier defects also fail their intended assertions against the corrected fixture. The real source and Git/configuration hashes remain unchanged after each probe. The damage capability and actor ID used by that fault exist only in the disposable fixture; production wildlife still has its original read-only registry capability. Both type suites and seven focused files with 39 cases pass. All 13 original assertions remain, and the whole Engine and wildlife runtime are unchanged from the previous review. All five browser evidence files, player text, rendering, reference and media bytes remain unchanged; earlier Terrain checks retain their recorded scope. No new browser run or gameplay acceptance is claimed. All 380 prior ledger batches, the original note and unrelated hashes are preserved. The next complete gate and affected reviews are pending. The whole pipeline and final whole-Wiki audit remain open.",
+  "sources": ["tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts"],
+  "topics": ["terrain"],
+  "media": [],
+  "owners": {}
+}

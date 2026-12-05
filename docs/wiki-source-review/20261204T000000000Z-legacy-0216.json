@@ -1,0 +1,32 @@
+{
+  "note": "Reviewed live simplified Scan, hazards, pulse, local navigation, buffer failure/lifetime and hardware category source; 82 focused code tests, TypeScript, Svelte checks and lint passed. Embedded desktop/mobile Scan and updated Scout/HUD Wiki inspected with screenshots; no console warnings/errors. Existing shared scan rules and controlled GIF remain unchanged; full local gate and Linux media CI follow.",
+  "sources": [
+    "src/components/game/DebugPanel.svelte",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/performanceMetrics.ts",
+    "src/physics/terrain/terrainSession.ts",
+    "src/rendering/beltRenderer.ts",
+    "src/rendering/canvas.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/contourTrackRenderer.ts",
+    "src/rendering/rasterSurface.ts",
+    "src/rendering/scanDetailPolicy.ts",
+    "src/rendering/simpleScanNavigation.ts",
+    "src/rendering/simpleScanRenderer.ts",
+    "src/rendering/simpleScanTerrain.ts",
+    "src/rendering/spiderRenderer.ts",
+    "src/runtime/debugPresentation.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/components/debug-controls.test.ts"
+  ],
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/rendering/rasterSurface.ts": "scout",
+    "src/wiki/gameReference.ts": "scout",
+    "src/rendering/scanDetailPolicy.ts": "scout",
+    "src/rendering/simpleScanNavigation.ts": "scout",
+    "src/rendering/simpleScanRenderer.ts": "scout",
+    "src/rendering/simpleScanTerrain.ts": "scout"
+  }
+}

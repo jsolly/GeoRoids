@@ -1,0 +1,29 @@
+{
+  "note": "Scoped full-frame retirement review accepts exactly11 changed cited code-test sources from the applied21-definition43-expanded-case deletion manifest. Original affected ownership is preserved across9 topics: Asteroids, Survival, Controls, Field manual, Hauler, Loot, Scout, Teamwork and Terrain. Reviewed the exact named removals and surviving case boundaries: tool grid-seam contact, colossal burn/rewards, full-frame locality/loot observations, boost ownership/reward/cancellation, real-engine scan repulsion, in-flight furnace midpoint/checkpoint, chase construction, actual tap canister settlement, captive bite dispatch and spider extraction/reconnect/delivery. Removed cases depend on uncontrolled server-clock expiry/stale removal; this receipt does not claim their deleted outcomes are still automated. Article sources remain valid with no references to the3 deleted uncited files, so articleSources.json needs no additional mutation. All11 editorial topic bytes and all29 accepted media/assets/generator hashes remain unchanged. Player-facing rules, Wiki prose, illustrations and gameplay behavior are unchanged. Prior scoped serial33 Wiki cases and19 focused code cases are earlier evidence only; no tests or builds were run for this follow-up while parent performs static cleanup. Only the actual Wiki checker and formatting are verified here; parent owns the final complete gate. Browser rendering/input/audio/native lifecycle coverage stays retired. No unrelated hashes accepted.",
+  "sources": [
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/hauler-extracts-silk-and-tows-living-spiders.test.ts",
+    "tests/unit/server/mineral-scans-drive-spiders-away.test.ts",
+    "tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts",
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts",
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts",
+    "tests/unit/server/towed-spiders-bite-ships-within-reach.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

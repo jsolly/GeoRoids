@@ -1,0 +1,7 @@
+{
+  "note": "After integrating the reviewed configuration migration from main, reviewed explicit nullable boolean comparisons only. Report transitions, controls and demonstrations remain unchanged.",
+  "sources": ["src/components/game/GameShell.svelte"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

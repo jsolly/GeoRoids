@@ -1,0 +1,24 @@
+{
+  "note": "Move only. Pilot departure cleanup (rescue cooldown, transit arrival, final capture, motion session, armed coupling, satellites) moves from GameEngine.removePlayer to PilotSessionLifecycle.depart; the engine keeps the AI-hold spill, bot forget, registry removal and pause re-evaluation, and still runs depart first. Re-read satellites Storage and loss, hud-network Connection interruptions, field-manual brief disconnect, combat-survival rescue interruption and hauler Boost Coupling; all still hold. Articles unchanged; no demonstration shows a departure.",
+  "sources": [
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PilotSessionLifecycle.ts",
+    "server/core/types.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

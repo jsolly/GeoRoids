@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed preserving the active touch gesture when docking clears its approach heading. Both kits now release when that same finger moves again; no lift is required. Four two-client desktop and native-emulated touch scenarios pass with clean diagnostics, and all 14 keyboard/pointer unit scenarios and types pass. Gameplay copy and the verified cargo demonstration still match the final rules.",
+  "sources": [
+    "src/input/keybindings.ts",
+    "tests/integration/browser/e2e/crew-banks-cargo-and-unlocks-placeholder-store.test.ts",
+    "tests/unit/entities/input/keyboardControls.test.ts"
+  ],
+  "topics": ["controls", "loot-growth"],
+  "media": [],
+  "owners": {
+    "src/input/keybindings.ts": "controls",
+    "tests/unit/entities/input/keyboardControls.test.ts": "controls",
+    "tests/integration/browser/e2e/crew-banks-cargo-and-unlocks-placeholder-store.test.ts": "loot-growth"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "note": "Repaired two confirmed test coverage gaps from the complete independent review without changing gameplay source or articles. The death scenario now builds and lights a noncentral furnace, repeatedly dies beside it and proves every respawn is on Town Square ring with bank/cargo outcomes retained. The existing runtime fixture now carries real parsed snapshots through its recording transport, opens furnace travel through the command port and observes local/live remote rows, exclusion of valid dead/exploding pilots, subsequent crew name/position updates and unchanged prior view values; canvas painting is outside this DOM-presentation scenario. All24 cases in the two complete affected files passed. In a separate owned fixture, four controlled defects were rejected: retired nearest-lit-furnace spawning, removed crew projection, inclusion of dead crew and aliased prior-view positions. Every mutation was restored byte-for-byte. Prior complete candidate gate passed all16 stages,1975 unit cases and34 integration cases; a fresh complete gate/re-review remains required on this test repair. Earlier desktop/mobile gameplay checks and21 identical Mac media outputs remain applicable because production/UI source did not change. Preserve all131 existing review records and accept only actual pending test-source digests. No production operation or human acceptance inferred.",
+  "sources": ["tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

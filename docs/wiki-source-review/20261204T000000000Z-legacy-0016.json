@@ -1,0 +1,7 @@
+{
+  "note": "Shared immutable broadcast capture preserves per-pilot interest/privacy, exhaustive validation, exact ship anchors and unknown JSON semantics. Two independent source reviews passed; 70 focused capture/codec/transport/control tests and app/benchmark types passed. Gameplay explanations and existing media remain accurate; live performance qualification and full gate remain pending.",
+  "sources": ["server/services/GameStateBroadcaster.ts", "shared/snapshotProtocol.ts"],
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

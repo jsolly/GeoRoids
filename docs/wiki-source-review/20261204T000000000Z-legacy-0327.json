@@ -1,0 +1,53 @@
+{
+  "note": "Reviewed Atlas transport source and exact caller migrations: shared exploration remains global; nearby actor privacy, simulation rules, legacy checkpoint behavior, and media drawing inputs remain unchanged. Controls now explain incomplete chart syncing and same-socket retention. Focused protocol/recovery/consumer tests, main and benchmark types, generated boundaries, lint, Knip and smoke tooling contracts passed. Inspected existing Scout, Hauler and cargo posters; the media helper change only selects the strict live decoder for its protocol verification. This is source-scoped acceptance: full unit/build gates, media reproducibility and desktop/mobile rendered Wiki/game checks remain pending final integrated verification.",
+  "sources": [
+    "docs/protocol/snapshot-v3.md",
+    "scripts/wiki-media.ts",
+    "server/communication/MessageHandler.ts",
+    "server/communication/clientCommandDecoder.ts",
+    "server/core/GameEngine.ts",
+    "server/createServer.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "server/world/MapAssets.ts",
+    "shared-types.ts",
+    "shared/atlasTransport.ts",
+    "shared/exploration.ts",
+    "shared/snapshotDto.ts",
+    "shared/snapshotProtocol.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/network/worldExploration.ts",
+    "src/ui/universeMap.ts",
+    "tests/integration/server/a-failed-checkpoint-stops-the-server-without-changing-saved-world.test.ts",
+    "tests/integration/server/pilots-observe-first-hit-asteroid-destruction.test.ts",
+    "tests/integration/server/satellite-pickup-scoring.test.ts",
+    "tests/unit/network/cooperative-state-survives-snapshot-v3.test.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts",
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts",
+    "tests/unit/network/pilots-recover-complete-snapshots.test.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/persistent-world-boundaries.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "controls",
+    "shared/snapshotDto.ts": "controls",
+    "shared/atlasTransport.ts": "controls"
+  }
+}

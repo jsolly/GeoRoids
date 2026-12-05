@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed the four selected diffs against controls, Scout, terrain, teamwork, connection recovery and loot rules. The motion service removes only a private mode condition made unreachable by its sole owner; all inbound validation and rail policy remain. Existing tests now observe the current socket close, real pre-ack warning, blocked rail credit and real minimal collector cargo/removal. No player behavior, tuning, save/wire contract, article text or mapped demonstration source changes. Focused unit/socket checks, controlled-fault evidence and independent reviews were inspected; full combined-tree validation remains pending. No browser, native audio/visual or physical-device acceptance performed; campaign remains inactive and human-owned.",
+  "sources": [
+    "server/core/PlayerMotionService.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/loot-manager.test.ts"
+  ],
+  "topics": ["controls", "hud-network", "loot-growth", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,41 @@
+{
+  "note": "Refreshed cooperative draft against published8117d90c125/currentmaina2e7. Reviewed all11field-guide topics and10media owners; rescue inventory now records explicitly activated behavior. Existing original linux-x64 Hauler baseline retained; no Mac-generated assets accepted. Added shared campaign constants without numeric behavior changes. Map help placement now has a native Signal help at center button and Shift+Enter on keyboard-panned chart, preserving button input and disposal; controls article describes nearby-only signals. Session expiry clears the previous campaign/frontier furnace state before fresh join. Actual encoded transport covers campaign/delta/clear/disconnect/expiry/freshsession, live supply metadata, and owned revive/release prediction/reconciliation. Populated SQLite fixture independently compares legacy world/sectors/economy/pilots through apply/reapply/backup/activation/failure and rejects real stale receipts. Executed campaign/rescue canvas regressions cover queen/shield/sacs/ruin/meteor and signal priority/range/clamp; label clamp prevents observed edge cropping. Root final83focusedcases/6files and types pass;14 isolated builder defects plus3root keyboard/label defects all fail real assertions and restore. Final fresh native1280x720/390x844 genuine campaignjoin/map keyboardpan/ShiftEnter/nativebuttonSpaceEnter/dismissalfocus checks pass with zero final warnings/errors after restarting a development cache invalidated by concurrent tests. Owned services/tabs closed. Hardware touch/audio/FireFPS and secondpilot rescue remain human acceptance; no production migration/activation/configuration performed. Official Svelte analyzers report zeroissues; existingbindthis references are measured lifecycle owners and guarded release effect cancels external network actions, so generic suggestions do not apply. Historical Wiki review batches remain unchanged; this acceptance covers only eight current source hashes.",
+  "sources": [
+    "src/components/game/CrewControls.svelte",
+    "src/components/game/UniverseMap.svelte",
+    "src/network/services/ConnectionManager.ts",
+    "src/rendering/campaignRenderer.ts",
+    "src/rendering/crewSignalRenderer.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/ui/universeMap.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/components/game/UniverseMap.svelte": "field-manual"
+  }
+}

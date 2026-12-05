@@ -1,0 +1,37 @@
+{
+  "note": "Resynced mobile maps and local playground with ed9d0916. Reviewed pinch/drag, keyboard zoom, inset legend/compass, removed map footer and Scout missing-points copy; preserved current main expedition changes. Focused DOM/server units and types pass; prior native desktop/mobile pinch/pan evidence retained. Development-only seed and score floor do not alter production or live reconnect. Scout, Hauler and cargo demonstrations inspected and unchanged by these features.",
+  "sources": [
+    "index.css",
+    "index.html",
+    "server.ts",
+    "server/configuration.ts",
+    "server/core/GameEngine.ts",
+    "src/ui/furnaceTravelMap.ts",
+    "src/ui/furnaceTravelPrompt.ts",
+    "src/ui/universeMap.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts",
+    "tests/unit/ui/universeMap.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "index.html": "controls",
+    "server.ts": "field-manual",
+    "server/configuration.ts": "field-manual",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed railway SDK 3.11.0 to 3.15.0 (upstream v3.12-v3.15 commits: additive IaC tracing block, deploy.preDeployTimeoutSeconds, typed image auto-update window, fn() codeFile, sandbox exec controls; tsx moved to the SDK's devDependencies) against .railway/railway.ts. The definition uses only existing defineRailway/service/volume/preserve/github/project APIs and typechecks under the project config; tsx stays a direct runtime dependency for the start command. No gameplay, Wiki content or demonstration asset is affected. Clean install, Biome, TypeScript and Astro/Svelte diagnostics passed, and unit/component tests with coverage passed on the combined five-bump tree. This batch accepts only package.json.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

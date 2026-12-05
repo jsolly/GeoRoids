@@ -1,0 +1,17 @@
+{
+  "note": "Refreshed Wiki polish onto current main while preserving all main and distinct feature review history. Reviewed the four changed Wiki renderer, shell, scorecard, and theme sources against current field-manual, Scout, and Hauler content; current gameplay prose, media, and source ownership remain unchanged. TypeScript and frontend checks passed; 21 focused table and lifecycle tests passed. Native Chrome desktop and 390x844 mobile checks verified radar and ratings, search removal, and Scout remount; console had no errors or warnings. Existing lazy-image dimension advisories remain outside these changes.",
+  "sources": [
+    "scripts/wiki-content.ts",
+    "src/components/wiki/ShipScorecard.svelte",
+    "src/components/wiki/WikiShell.svelte",
+    "src/styles/theme.css"
+  ],
+  "topics": ["field-manual", "hauler", "scout"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-content.ts": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/styles/theme.css": "field-manual",
+    "src/components/wiki/ShipScorecard.svelte": "field-manual"
+  }
+}

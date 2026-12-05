@@ -1,0 +1,23 @@
+{
+  "note": "Reviewed all five affected articles against disabled backup startup/shutdown, loopback restore binding and shared saved-row parsers. Existing restart, credential, discovery, furnace and settlement behavior remains unchanged; the 45-case domain/backup batch and four real storage-format snapshot cases passed. A stale-preparation authority mutation failed with three expected discoveries versus two received, then source was restored. No affected demonstration source or player-facing UI changed, so no GIF regeneration or native UI acceptance is claimed. Operator resource/access/recovery details are in docs/world-backups.md; no production operation was performed.",
+  "sources": [
+    "package.json",
+    "server.ts",
+    "server/createServer.ts",
+    "server/world/WorldStore.ts",
+    "server/world/cooperativeSchema.ts",
+    "server/world/explorationSchema.ts",
+    "server/world/savedWorld.ts",
+    "server/world/worldDataValidation.ts"
+  ],
+  "topics": ["field-manual", "hud-network", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "server.ts": "field-manual",
+    "server/world/cooperativeSchema.ts": "field-manual",
+    "server/world/explorationSchema.ts": "field-manual",
+    "server/world/savedWorld.ts": "field-manual",
+    "server/world/worldDataValidation.ts": "field-manual"
+  }
+}

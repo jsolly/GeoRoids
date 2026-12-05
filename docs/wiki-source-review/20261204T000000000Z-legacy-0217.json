@@ -1,0 +1,22 @@
+{
+  "note": "Reviewed composed low-end Scan and Device label against preserved movement/report editor/scenery telemetry. 107 focused checks plus 19 affected checks, TypeScript, frontend checks and lint passed. Embedded desktop automatic full mode and mobile forced simple mode exercised steering/firing/Scan, compact bug toggle and report typing; fresh desktop/mobile Wiki captures and consoles passed after restarting the local Vite session. Shared scan rules and controlled GIF remain unchanged. Final gate and exact-head CI follow.",
+  "sources": [
+    "src/components/game/DebugPanel.svelte",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/performanceMetrics.ts",
+    "src/diagnostics/phoneRecordingSummary.ts",
+    "src/physics/terrain/terrainSession.ts",
+    "src/rendering/canvas.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/spiderRenderer.ts",
+    "src/runtime/debugPresentation.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/components/debug-controls.test.ts"
+  ],
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/wiki/gameReference.ts": "scout",
+    "src/diagnostics/phoneRecordingSummary.ts": "hud-network"
+  }
+}

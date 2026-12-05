@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed the complete validation command and scoped Wiki maintenance CLI against Read the field and its linked controls, ships, terrain, teamwork and network guidance. Player rules, controls and demonstrations are unchanged; this batch accepts only these two maintenance sources.",
+  "sources": ["package.json", "scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

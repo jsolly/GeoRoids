@@ -1,0 +1,26 @@
+{
+  "note": "Root reviewed combined actual d87 source differences and projection, strict admission, pending join identity, credential skew, atomic atlas application, Remote resets and Canvas map retirement boundaries. Read all eleven affected articles, all three media entries and relevant complete generator functions; inspected Scout, Hauler and Cargo posters. Existing diagnostic world and generator rules stay intact; no generator or media byte changes require regeneration. Chart syncing and independent same-main Git deployments with explicit temporary incompatibility are documented without promised ordering or database activation. Final focused198, tooling68, ephemeral restore3, strict types, generated freshness and scoped lint passed after disclosed live-consumer corrections. Full final gate, real committed loopback ledger, independent whole reviews and exact-head hosted browser appearance remain pending.",
+  "sources": [
+    "docs/protocol/snapshot-v3.md",
+    "server/core/GameEngine.ts",
+    "server/createServer.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/ui/universeMap.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

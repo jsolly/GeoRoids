@@ -1,0 +1,15 @@
+{
+  "note": "Reviewed the opt-in collection-to-report workflow against the diagnostics guide and HUD Wiki: warm up, Start, Stop, then Send. Reports carry bounded timing summaries with session and graphics provenance, counts, phase coverage and explicit completeness; ordinary reports are unchanged and raw recordings remain local for Download. TypeScript, Astro/Svelte diagnostics, Markdown and all 13 focused collector cases passed, including the real sanitizer and report-parser roundtrip. No gameplay rule or demonstration media changes. Full gate, hosted CI and the new-preview tablet check remain separate.",
+  "sources": [
+    "docs/diagnostics.md",
+    "src/diagnostics/phoneCollector.ts",
+    "src/diagnostics/phoneRecordingSummary.ts",
+    "src/runtime/gameRuntime.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/diagnostics/phoneCollector.ts": "hud-network",
+    "src/diagnostics/phoneRecordingSummary.ts": "hud-network"
+  }
+}

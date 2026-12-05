@@ -1,0 +1,48 @@
+{
+  "note": "ShipDamage owns actual authoritative accepted-hit decisions, cargo spills and object-keyed diagnostic throttling. Narrow real actors/motion/rescue/campaign/ledger/loot/clock/death capabilities preserve all previous repeated reads, immunity and faction checks, failure propagation, rounding, drop placement/motion and terminal decisions. All semantic callers migrate directly; old Engine methods and WeakMap removed. Existing terminal actor helper stays with its independent CrewRescue consumer. WorldHazards stores the same deferred callback; constructor positions and Hive behavior stay unchanged. Applied results require their actual entity, allowing two impossible missing-row guards to be removed. Both type programs and thirty canonical files/351 cases pass, after baseline30/340 plus six real socket integration cases. Original assertion sites and every retained Engine member remain after declared transformations. All26 isolated defects fail intended AssertionErrors, real1358source/Git/config hashes unchanged; first audit retained19 successes then an intended absent-down-state matcher TypeError, final audit pins an explicit actual outcome assertion. Exact getter/repeated-read/callback/other exception timing remains source-only; injected capture failure proves its specific partial-state boundary. Cargo scenes observe ceil/remainder/one-to-eight drops, independent expected geometry and real outward frame motion, absorption/regeneration and no health log. Additional scenes observe rejected-hit motion release, rescue continuation, real cooperative outcome and server-time/object-identity log sampling. Loot text clarifies cargo-absorbed hits versus immunity; no gameplay rule changed. Fresh native Chrome Combat and changed Loot at1280desktop/390touch, exact-value disclosures and mobile cargo navigation; survival/loot/cargo media decoded640x360. Four raw full-page captures displayed/inspected and preserved with RIFF/hash/dimension verification. No overflow or observed console errors/warnings; existing lazy-image issue12mobile/10desktop (Combatmobile10) retained. Offscreen lazy decode read stalled and recovered by navigation; final evidence completed. verify-ui done for changed copy only. Correct alternate-port owned sessionPID5915 and browser13 stopped; default-port status did not inspect it, corrected exact-key kill succeeded. Fifty-eight other content/render/reference/media bytes unchanged; seven source arrays add real owner with prior references/order preserved. Actual26pending sources compute11topics and Cargo/Hauler/Scout directmedia; prior notes/batches/unrelated hashes preserved, four unchanged advisory sources not accepted. No Mac media-baseline rewrite, game controls/audio/physical/performance/production acceptance. Full gate, bundled independent review, Linux media CI and both-host release remain pending; whole pipeline and final whole-Wiki audit remain open.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/ShipDamage.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/combatDamage.test.ts",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/entities/shipLifecycle.test.ts",
+    "tests/unit/scenarios/session/map-or-schematic-holds-the-ship-invulnerable-until-return.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/health-regeneration.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts",
+    "tests/unit/server/remains-stay-local-and-expire-without-awarding-loot.test.ts",
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

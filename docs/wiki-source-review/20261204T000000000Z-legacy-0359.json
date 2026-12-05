@@ -1,0 +1,50 @@
+{
+  "note": "Reviewed FurnaceDeliveryManager from actual shipped Asteroid mainbbb1b8fd. Six complete current GameEngine bodies and its uncapped feedback queue move to the real owner;49 actual typed Engine receivers migrate. Intake stays after tool contact and before authoritative combat, absent from combat-only stepping. Tracked burning membership, tow eligibility/distance, lit-intake precedence, Supply admission/transition, complete AsteroidLifecycle removal, one Settlement ore transition, ordered deduplicated full awards through PilotLedger including offline names/zero-point supply, every attached latch release, copied position and destroy→delivery→snapshot ordering remain. Feedback drain and pause/diagnostic/reset clears move with the queue. Inputs live in defining core/types.ts; no saved token capability, forwarding methods, new cache/schema/configuration/activation or performance claim. Initial/final18files179cases, native/types/lint/unused/media, two socketfiles3cases and thirteen intended runtime AssertionError defects passed with fourteen full source/protected/config restorations. Root inspected every consequence. Supplemental30808 late-intake SURVIVED due intentional own-tow immunity; strengthened canonical fixture uses a separate critical-health Scout and the final thirteen-defect run includes the real late-combat failure. Original74702exit1 and177passes/two fixture failures are preserved: stale latch blocked real harpoon acquisition and unspecified ore paid10. Fixtures now arrange stale latch after actual acquisition and explicit metal ore; no production source or existing assertion/runner/deadline weakened. Source maps and Scout/Hauler media metadata cite the owner; all11 article and21 media bytes equal actualmain. Full gate, independent review, CI and production verification remain pending. Storage957 held draft/versionpin938 disabled; no fresh UI/physical acceptance.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/FurnaceDeliveryManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "scripts/wiki-media.ts": "teamwork",
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/media.ts": "teamwork"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed callable Wiki checker and retained CLI status/output, all invalidation selectors, filesystem/media validation, scoped atomic acceptance and real pinned Biome formatting with its unchanged 10000ms deadline. Fixture retains every source addition/edit/deletion and rejection assertion; player rules, prose and demonstration output are unchanged.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

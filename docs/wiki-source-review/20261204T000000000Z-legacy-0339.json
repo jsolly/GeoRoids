@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the combined published Canvas cleanup and remote-motion simulation call in GameController. Read the complete combined source, field-manual and HUD/network articles and demonstration source inventory. Canvas cache retirement remains intact; local prediction, fixed-step ordering and controls remain unchanged, while bounded remote display projection is documented. No demonstration cites this source and no generator or media bytes change. Native canvas pixel/PNG preflight, all 77 focused remote/lifecycle/reconnect cases, strict TypeScript and scoped Biome passed on this integrated source. Full repository gate, independent whole reviews and exact-head hosted browser evidence remain pending.",
+  "sources": ["src/core/gameController.ts"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {}
+}

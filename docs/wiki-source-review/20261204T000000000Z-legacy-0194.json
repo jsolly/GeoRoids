@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed adding the Context7 Link search header to the Vercel build output routes and sorting imports in the game shell. Nothing visible changes; player rules, wiki articles, demonstration inputs and media assets are unchanged. Build and unit tests verified separately.",
+  "sources": ["scripts/build-vercel-output.mjs", "src/components/GameDocument.astro"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "scripts/build-vercel-output.mjs": "field-manual",
+    "src/components/GameDocument.astro": "field-manual"
+  }
+}

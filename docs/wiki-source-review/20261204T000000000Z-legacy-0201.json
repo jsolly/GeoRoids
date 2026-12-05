@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed the Wiki checker change only: the package.json digest now ignores version strings inside dependencies, devDependencies, optionalDependencies, peerDependencies and overrides, so dependency-only bumps no longer need a review. Package names, scripts, engines and all other manifest fields still invalidate it. package.json content is unchanged; its accepted hash is re-recorded in the new digest form. No Wiki article cites package.json or lists dependencies; player rules, Wiki content and demonstrations are unchanged.",
+  "sources": ["package.json", "scripts/wiki-check.ts", "scripts/wiki-source-digest.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "scripts/wiki-source-digest.ts": "field-manual"
+  }
+}

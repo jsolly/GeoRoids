@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed the typed argparse namespace and strict Python validation command. All 2464 unit tests passed, mypy checked the complete encoder, and wiki:media:check regenerated all 10 GIFs and 10 posters reproducibly with Pillow 12.3.0 and matched the committed bytes. Player rules, Wiki pages and illustrations are unchanged; no article edit is needed. Only these two source hashes are accepted.",
+  "sources": ["package.json", "scripts/wiki-media-encode.py"],
+  "topics": ["field-manual"],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-media-encode.py": "field-manual"
+  }
+}

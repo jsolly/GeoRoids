@@ -1,0 +1,29 @@
+{
+  "note": "Reviewed charge transport cancellation on both peers, authoritative bridge interruption and protected contact, and single-owner spider light attraction after scanner/shelter/rescue priorities. Existing controls/combat/terrain/Wiki wording remains accurate; no article or illustration change needed. Preserved the exact prior small-fixes review batches. Five focused files pass 118 tests including real client bridge reconciliation through draft expiry and saved cache reward restart uniqueness; controlled removal of bridge ownership release and persisted point loot each failed the strengthened regression, then source was restored. Existing final desktop/mobile combat/remains screenshots remain current because no Wiki layout/copy changed. Earlier manual control limits and Linux-x64 media CI ownership remain unchanged; final full candidate gate follows.",
+  "sources": [
+    "server/core/CollisionAuthority.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PlayerMotionService.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "src/entities/ship/Ship.ts",
+    "src/network/services/ConnectionManager.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout", "survival", "terrain"],
+  "owners": {}
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed unchanged contour-lock assertions using the fixture clock for authoritative placement; all 28 rail scenarios passed. Player controls, rules and demonstrations are unchanged.",
+  "sources": ["tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {}
+}

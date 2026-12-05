@@ -1,0 +1,7 @@
+{
+  "note": "Extended the exact palette contract with the requested dark gray cleared-nest ink; all pre-existing palette entries remain fixed.",
+  "sources": ["tests/unit/systems/hudReadability.test.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the typed asset-boundary freshness check added to the existing TypeScript command. The generated CLI consumer paths, retained assets, player rules, Wiki text and demonstrations preserve their contracts. All executable, configuration and test bytes match the frozen asset-tooling source after composing main; complete validation is recorded separately.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

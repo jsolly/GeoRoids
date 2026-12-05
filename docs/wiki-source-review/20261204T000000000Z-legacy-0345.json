@@ -1,0 +1,23 @@
+{
+  "note": "Reviewed actual charged-main contour owner source, complete patch and canonical transit/lifecycle assertions against all eleven mapped articles. Real owner preserves the twelve-frame bridge, once-per-pilot use, fixed lifetime, motion epoch, draft and single pause/order. Native pixel/PNG, eight focused files/108 cases, real motion integration six cases, strict types and scoped lint passed; both timing/finish defects failed intended runtime assertions and restored exactly. Current Scout/Hauler/Cargo declarations and generator functions reviewed; poster bytes match the images inspected for the charged release. Player controls, prose and media rules are unchanged. No fresh browser, physical touch, audio or performance acceptance is claimed.",
+  "sources": [
+    "server/core/CooperativeContourBridges.ts",
+    "server/core/GameEngine.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

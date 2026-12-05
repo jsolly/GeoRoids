@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed ordinary aim immediately before the moving tow gesture and bare-hull recovery fixture cargo reset. The fixed 80-frame old tow misses while real aim attaches; all four uninstrumented tow cases pass. Identical 50-cargo contamination confirms old armor absorption and candidate reset; both hull viewports pass with deterministic 400-cargo setup. Original damage, rendered fractions, server recovery, outcomes and 45/20-second budgets remain unchanged. Hauler and terrain Wiki forward-cable, cargo armor and survival guidance remain accurate; no product prose or assets change. Complete paired and postcommit acceptance remain pending.",
+  "sources": [
+    "tests/integration/browser/e2e/towed-spiders-bite-passing-ships-and-their-hauler.test.ts"
+  ],
+  "topics": ["hauler", "terrain"],
+  "media": [],
+  "owners": {}
+}

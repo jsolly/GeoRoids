@@ -1,0 +1,33 @@
+{
+  "note": "Re-reviewed mechanical gate fixes only: explicit statement blocks, import ordering and whitespace. No control behavior, gameplay rules or demonstration inputs changed; previous phase3 documentation and media review still applies. Full gate follows.",
+  "sources": [
+    "src/components/game/ActionControls.svelte",
+    "src/components/game/CopyControl.svelte",
+    "src/components/game/DebugPanel.svelte",
+    "src/components/game/FieldHints.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/components/game/PhoneCollector.svelte",
+    "src/components/game/TownPanel.svelte",
+    "src/components/game/UniverseMap.svelte",
+    "src/constants/index.ts",
+    "src/ui/fieldHint.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout"
+  ],
+  "media": ["movement", "pickups", "survival"],
+  "owners": {
+    "src/ui/fieldHint.ts": "controls",
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/components/game/FieldHints.svelte": "controls",
+    "src/components/game/PhoneCollector.svelte": "hud-network",
+    "src/components/game/UniverseMap.svelte": "controls"
+  }
+}

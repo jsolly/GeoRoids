@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed TypeScript7 native CLI migration against the field manual after the actual exact-lock installation, supported TypeScript6 compiler API resolution across Astro/Svelte/unused-export consumers, explicit nativeVersion7.0.2, real valid-code acceptance and TS2322 rejection under a poisoned ambient tsc, and complete application/benchmark/frontend type checks. Current gameplay, Wiki content, controls, values and media are byte-unchanged from the accepted Biome candidate; its desktop/mobile real-join, chart and inventory evidence remains applicable. Only build/type-check selection changes: native CLI7, supported API6.0.3 via the official6.0.2 wrapper. Existing preview failure/success contracts and all prior dependency bumps remain intact; all169 earlier review records are preserved. No article/value/media change is needed. Complete gate, independent semantic review, exact-head LinuxCI and production/browser verification remain separate requirements; no physical-device or activated campaign acceptance is claimed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the composed package commands: the build retains the typed publication checker from main and Knip selects the typed configuration. Player rules, Wiki text, media, and public asset URLs are unchanged. The complete gate passed on these same executable sources before this scoped ledger acceptance.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

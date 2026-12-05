@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed worker-cached disk diagnostics, bounded volume warnings and WAL checkpoint limits against the field manual, terrain, loot and teamwork rules. Storage monitoring changes no player rules, saved gameplay data or demonstration media.",
+  "sources": [
+    "server/world/WorkerWorldPersistence.ts",
+    "server/world/WorldStore.ts",
+    "server/world/worldPersistence.ts",
+    "server/world/worldStoreWorker.ts",
+    "server/world/worldStoreWorkerProtocol.ts",
+    "server/world/worldVolume.ts"
+  ],
+  "topics": ["field-manual", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "server/world/WorkerWorldPersistence.ts": "field-manual",
+    "server/world/WorldStore.ts": "field-manual",
+    "server/world/worldPersistence.ts": "field-manual",
+    "server/world/worldStoreWorker.ts": "field-manual",
+    "server/world/worldStoreWorkerProtocol.ts": "field-manual",
+    "server/world/worldVolume.ts": "field-manual"
+  }
+}

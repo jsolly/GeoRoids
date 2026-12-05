@@ -1,0 +1,7 @@
+{
+  "note": "Lint follow-up only: the recipient predicate's guard uses an explicit !== true comparison to satisfy Biome's strict boolean rule. No behavior change, so no Wiki page is affected.",
+  "sources": ["server/services/GameStateBroadcaster.ts"],
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

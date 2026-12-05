@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed unifying how banked points are printed. The same quantity had four renderings: hud/gameInfo.ts and TownPanel.svelte used toLocaleString() and followed the viewer's locale, furnaceRenderer.ts pinned en-US, and simpleScanRenderer.ts and furnaceTravelPrompt.ts interpolated the raw number with no grouping at all. On a comma-decimal locale the HUD read 'Bank 24.000' while the furnace plate read 'SCORE 24,000', which in that locale reads as twenty-four. All five surfaces now call one formatter in src/utils/formatPoints.ts, pinned to en-US because every document is lang='en', there is no translation layer, and src/wiki/gameReference.ts already pins en-US for the same quantities; gameReference.ts is authored English prose and was deliberately left untouched. This is a user-visible change for viewers on comma-decimal locales: the HUD bank and the Town Square panel stop following the viewer's locale, and the universe map lot label and the build popup gain a thousands separator they never had. Checked every mapped article for a claim this could move. hud-network.md 'The HUD shows your bank, cargo capacity, kit, shared settlement progress' and its mobile two-line description; scout.md 'A popup on a dark foundation shows how many more points you need to build' and the build/spend rules; controls.md 'Town Square's Store offers placeholders purchased with banked points'; teamwork.md settlement deposits and 'these spend banked points but grant no upgrade'; hauler.md tow and delivery rules. None states a digit grouping or a formatted figure, so all remain accurate and no article text needed changing. Ran wiki:media:check on linux-x64 and all 10 GIFs and 10 posters verified byte-identical against the committed baseline at seed 1335704609, which confirms no demonstration shows the universe-map lot label whose output actually changed, and that the hauler demonstration's furnace plate is unaffected because en-US output is identical either way. Left src/components/game/CrewControls.svelte on viewer locale deliberately: its Deep Scanner figures are ore, not points, and teamwork.md states banked points cannot fund that project. Ran biome check (957 files, clean) and astro sync plus tsc (clean). Ran 6 test files, 45 cases, covering hudReadability, town-panel-controls, furnace-hearth-roars-inside-the-delivery-zone and three simplified-scan suites. Added a guard asserting the HUD prints the pinned grouping and never calls Number.prototype.toLocaleString, with an assertion that en-US and de-DE actually disagree so the guard cannot pass vacuously in an en-US environment. It was mutation-checked by returning the HUD to toLocaleString, which failed it with 'expected toLocaleString to not be called at all, but actually been called 1 times'; the defect was removed before committing.",
+  "sources": [
+    "src/components/game/TownPanel.svelte",
+    "src/rendering/furnaceRenderer.ts",
+    "src/rendering/hud/gameInfo.ts",
+    "src/rendering/simpleScanRenderer.ts",
+    "src/ui/furnaceTravelPrompt.ts",
+    "src/utils/formatPoints.ts",
+    "tests/unit/systems/hudReadability.test.ts"
+  ],
+  "topics": ["controls", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["hauler"],
+  "owners": {
+    "src/rendering/simpleScanRenderer.ts": "scout",
+    "src/utils/formatPoints.ts": "hud-network"
+  }
+}

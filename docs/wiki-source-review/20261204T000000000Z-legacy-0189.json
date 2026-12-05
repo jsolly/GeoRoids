@@ -1,0 +1,14 @@
+{
+  "note": "Live release checks found missing HTTP noindex headers on trailing-slash Vercel routes and server-only Railway responses. Reviewed explicit emitted routing and HTTP boundary protection; real output and loopback route regression tests passed. Wiki guidance remains accurate.",
+  "sources": [
+    "scripts/build-vercel-output.mjs",
+    "server/createServer.ts",
+    "server/staticClient.ts",
+    "src/wiki/articleSources.json"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

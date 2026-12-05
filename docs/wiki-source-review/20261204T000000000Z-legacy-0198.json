@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the @lucide/svelte 1.55.0 to 1.56.0 minor (additive icon set update) against the repo's direct icon imports. Existing imported icons remain available; no player-visible rule, Wiki content or demonstration asset is affected. Clean install, Biome, TypeScript and Astro/Svelte diagnostics passed, and unit/component tests with coverage passed on the combined five-bump tree. This batch accepts only package.json.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

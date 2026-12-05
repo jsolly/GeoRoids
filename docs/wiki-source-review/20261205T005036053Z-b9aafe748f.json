@@ -1,0 +1,24 @@
+{
+  "note": "Split the source-review ledger into one batch file per review under docs/wiki-source-review/ and removed wiki:merge. Each record names the earlier reviews of its source that it replaces, so reviews that ran side by side on different branches stay open until one review replaces them all. Digests, review selectors and invalidation rules are unchanged. No player rule, article or demonstration changed.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:16b281a6bcfecd751774b52f61909785ac16406681db4f79194f0eb2ed6bdcc3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "scripts/wiki-check.ts": {
+      "reviewed": "sha256:7c79f09543908a59571fa864fbba2c390590c70be766c7bb6bd0bd089cbb354c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "scripts/wiki-review-ledger.ts": {
+      "reviewed": "sha256:3a5d00ef9eaea1c6f2ad8d88312b63797e1624cc74776d832ffef3be016706d2",
+      "replaces": []
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "scripts/wiki-review-ledger.ts": "field-manual"
+  }
+}

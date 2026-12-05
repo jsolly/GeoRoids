@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed mobile flick hopping, shared accelerated guidance and bounded reachability preview, buffered server acquisition, direction and range rejection, and executed touch/server/Ship regressions. Controls now explain the gesture and failure behavior; terrain links to controls. Reviewed other mapped topics and terrain/survival posters: ordinary lock, release, speed, damage, menus, tools and demonstrations remain accurate. Mobile and desktop control articles inspected in Chrome; physical-device gameplay verification remains outstanding.",
+  "sources": [
+    "server/core/PlayerMotionService.ts",
+    "shared/contourLock.ts",
+    "src/entities/ship/Ship.ts",
+    "src/input/touchControls.ts",
+    "src/physics/terrain/contourCapture.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": ["combat-survival", "controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": ["survival", "terrain"],
+  "owners": {}
+}

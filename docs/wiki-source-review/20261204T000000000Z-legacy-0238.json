@@ -1,0 +1,35 @@
+{
+  "note": "Reviewed dead-code removal and visibility narrowing surfaced by the extended unused-export gate and the new unused public class member check. No player-visible rule changed: PlayerMotionService.quit, the RNGService state accessors and the Roid/Laser playHitSound wrappers (with the hit SFX only they reached) had no caller anywhere in repository history, and every narrowed member keeps its existing internal callers. Simulation behavior is unchanged, so the scout, hauler, cargo, terrain and survival demonstrations still illustrate the same rules; CI's wiki-media lane verifies their reproducibility. Lint, types, knip, ts-prune, the complete unit suite and the runner contracts passed on this tree.",
+  "sources": [
+    "package.json",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PlayerMotionService.ts",
+    "server/core/RNGService.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/audio/gameSounds.ts",
+    "src/entities/laser/Laser.ts",
+    "src/entities/roid/Roid.ts",
+    "src/entities/ship/Ship.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival", "terrain"],
+  "owners": {
+    "package.json": "field-manual",
+    "server/core/RNGService.ts": "asteroids",
+    "src/audio/gameSounds.ts": "hud-network",
+    "src/entities/laser/Laser.ts": "combat-survival"
+  }
+}

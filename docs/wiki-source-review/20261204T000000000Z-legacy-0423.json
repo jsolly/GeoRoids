@@ -1,0 +1,7 @@
+{
+  "note": "Test-only refactor: the universe-map accessible-name lookup now uses the shared tests/support/accessibleName helper. The same axe-core computation runs against document.body with guaranteed teardown, the asserted names ('Close' and the map control labels) are unchanged, and no player-visible behavior, rule or media changed.",
+  "sources": ["tests/unit/components/universe-map-controls.test.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

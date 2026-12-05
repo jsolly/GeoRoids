@@ -1,0 +1,26 @@
+{
+  "note": "Merge of main (0db5a5e) into the wall-contact branch. Six tracked sources were re-recorded by both sides, so the merged bytes match neither recorded digest and the union that resolved an earlier ledger merge is not correct here; these six are reviewed as merge work instead. The remaining digests carry over unchanged from whichever side re-recorded them, and both sides' review batches are concatenated in order, so no earlier note is amended or dropped.\n\nWhat each side brought to the six. From main: the durable-deposit chip sound, as an AsteroidHitEvent broadcast from MessageHandler and a playHitSound case in ConnectionManager (shared-types gains the event); the removal of the deathCause snapshot field; one belt walk per frame, reaching GameEngine's crawler hosts and boosted-rock tracking; and the unused-member sweep, which made ensureSatellitePickups private, dropped PlayerMotionService.quit and deleted shared/combat.ts findShipAsteroidOverlaps. From this branch: the retired collisionDamage command and its wire type, isClientOwnedCollisionAttacker, the lethal-ordering comments on failedEnvelopeCheck, logDamageState's three-way outcome, the delivery boolean on updatePlayerState and the corrected comments. Each side's intent was verified to survive by diffing the merged file against both parents in turn; nothing crossed between them.\n\nTwo deletions collided textually in shared/combat.ts and its test because they are adjacent: main removed findShipAsteroidOverlaps as unused and this branch removed isClientOwnedCollisionAttacker as retired. Both are correct and both were taken, so neither function remains and the test imports neither. AGENTS.md conflicted in three bullets and was resolved per bullet: main's extended Biome and 60 Hz notes, this branch's getInstance note, which records that CollisionManager no longer takes network capabilities and so cannot be constructed with them.\n\nPlayer rules, demonstrations and generated media are unchanged by this merge. The wall rule is exactly as batch 11 describes it, and main changed nothing in that path: the chip sound is a new audible event for a deposit that survives a laser, the deathCause field was already unused by the client, and the belt-walk and unused-member work touch neither boundary geometry nor the pose envelope. Verified with types, the complete unit suite and the full gate on the merged tree.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/PlayerMotionService.ts",
+    "shared-types.ts",
+    "shared/combat.ts",
+    "src/network/services/ConnectionManager.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "survival"],
+  "owners": {}
+}

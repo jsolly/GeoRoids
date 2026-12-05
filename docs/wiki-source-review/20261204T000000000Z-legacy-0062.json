@@ -1,0 +1,33 @@
+{
+  "note": "Reviewed the resynced menu, URL diagnostics, 5-second/2-percent authoritative hull recovery, foreground furnace labels, and removal of death/overflow stashes, debris and furnace-spider/nest conversion. Preserved launched tools, partial pickups, cargo shielding/offloading, mined-cargo persistence, furnace placeholders and ordinary protection from current main. Confirmed 23 affected unit cases plus the snapshot-v2 compatibility case, types and Biome; desktop/mobile two-client recovery now asserts native rendered health capsule growth; the desktop/mobile Wiki browser scenario passes. Inspected current Hauler, loot and cargo posters and existing remaining demonstrations and their sources; no illustration regeneration needed. Snapshot-v2 wreckage tags are reserved solely for deployed-client compatibility, with retired debris filtered at ingress. Full gate follows.",
+  "sources": ["shared/snapshotProtocol.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "split",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "shared/snapshotProtocol.ts": "field-manual"
+  }
+}

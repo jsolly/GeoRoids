@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed tow-bite observation correction against Hauler spider-bite rules and terrain survival guidance. All four desktop/mobile victim scenarios passed with both actual local and remote zero-health assertions retained. Evidence capture now follows concurrent observations so the existing short respawn cannot erase the state before assertion. Player rules, controls and demonstrations are unchanged.",
+  "sources": [
+    "tests/integration/browser/e2e/towed-spiders-bite-passing-ships-and-their-hauler.test.ts"
+  ],
+  "topics": ["hauler", "terrain"],
+  "media": [],
+  "owners": {}
+}

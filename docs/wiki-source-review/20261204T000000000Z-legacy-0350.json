@@ -1,0 +1,41 @@
+{
+  "note": "Reviewed CargoOffloadManager on actual merged Satellite main 9ddc2577. It owns the real object-keyed WeakMap and offload transition through live actors, furnace intake and the existing award command. The full frame retains offloading after authoritative combat; combat-only frames do not bank. Eligibility and furnace changes restart the 12-step cadence, each pulse moves at most 25 points, and debit, bank and award order is preserved. Diagnostic clearing retains actor cadence; replacement actors cannot inherit it. No reset API, actor cache or extra pause decision is shipped. All prior owners, tool order and five spider budgets remain. Native pixel/PNG, 25 unit files with 263 cases, six real socket cases, strict types, scoped lint and unused checks passed. Ten deliberate defects failed intended early-payment, six interruption, furnace identity, death/separation, combat-only, diagnostic reset, actor replacement, stale roster and missing/duplicate award assertions; eleven complete source/protected/config restorations matched. Two deterministic renders verified all 10 GIFs and 10 posters using pinned Pillow 12.3.0; all 21 committed asset/manifest files equal landed main. Root inspected the Cargo poster and first/middle/final GIF samples. The generator only changes its real offload entrypoint; the source map and coverage now name the defining owner. All eleven mapped articles keep their player rules and prose. Full gate, independent reviews, CI and production acceptance remain pending. No physical or performance claim.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/CargoOffloadManager.ts",
+    "server/core/GameEngine.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "scripts/wiki-media.ts": "loot-growth",
+    "src/wiki/articleSources.json": "loot-growth",
+    "src/wiki/media.ts": "loot-growth"
+  }
+}

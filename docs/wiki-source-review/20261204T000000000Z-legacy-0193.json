@@ -1,0 +1,19 @@
+{
+  "note": "Reviewed addition of the Context7 Ask head tag and visually hidden agent note to the game and wiki document shells. The tag and note are non-visible (aria-hidden) and add no visible content; player rules, wiki articles, demonstration inputs and media assets are unchanged. Complete build verified separately.",
+  "sources": [
+    "src/components/Context7Note.astro",
+    "src/components/Context7Verification.astro",
+    "src/components/GameDocument.astro",
+    "src/constants/context7.ts",
+    "src/pages/wiki.astro"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/pages/wiki.astro": "field-manual",
+    "src/components/GameDocument.astro": "field-manual",
+    "src/components/Context7Note.astro": "field-manual",
+    "src/components/Context7Verification.astro": "field-manual",
+    "src/constants/context7.ts": "field-manual"
+  }
+}

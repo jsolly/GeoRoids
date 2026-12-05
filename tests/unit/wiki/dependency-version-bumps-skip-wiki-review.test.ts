@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { expect, test } from 'vitest';
+import { readWikiReviewLedger, WIKI_REVIEW_DIRECTORY } from '../../../scripts/wiki-review-ledger';
 import { wikiSourceDigest } from '../../../scripts/wiki-source-digest';
 
 const PACKAGE_REVIEW_PATTERN =
@@ -28,14 +29,8 @@ type Manifest = Record<string, unknown> & {
 test('dependency version bumps skip the Wiki review while other manifest changes still require it', () => {
   const root = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), 'georoids-wiki-dependencies-'));
-  const baseline: unknown = JSON.parse(readFileSync('docs/wiki-source-review.json', 'utf8'));
-  if (
-    baseline === null ||
-    typeof baseline !== 'object' ||
-    !('hashes' in baseline) ||
-    !baseline.hashes ||
-    typeof baseline.hashes !== 'object'
-  ) {
+  const reviewed = Object.keys(readWikiReviewLedger(root).accepted);
+  if (!reviewed.length) {
     throw new Error('Wiki source review must exist before testing its invalidation');
   }
   try {
@@ -49,7 +44,7 @@ test('dependency version bumps skip the Wiki review while other manifest changes
       join(fixture, 'config/quality/biome.settings.jsonc')
     );
     symlinkSync(resolve(root, 'node_modules'), join(fixture, 'node_modules'));
-    for (const path of [...Object.keys(baseline.hashes), 'docs/wiki-source-review.json']) {
+    for (const path of reviewed) {
       const target = join(fixture, path);
       mkdirSync(dirname(target), { recursive: true });
       if (existsSync(path)) {
@@ -62,14 +57,26 @@ test('dependency version bumps skip the Wiki review while other manifest changes
         ['--import', 'tsx', join(fixture, 'scripts/wiki-check.ts'), ...args],
         { cwd: fixture, encoding: 'utf8', stdio: 'pipe' }
       );
-    const hashes = Object.fromEntries(
-      Object.keys(baseline.hashes)
-        .filter((path) => existsSync(join(fixture, path)))
-        .map((path) => [path, wikiSourceDigest(path, readFileSync(join(fixture, path)))])
-    );
+    mkdirSync(join(fixture, WIKI_REVIEW_DIRECTORY));
     writeFileSync(
-      join(fixture, 'docs/wiki-source-review.json'),
-      JSON.stringify({ note: 'Existing review', hashes })
+      join(fixture, WIKI_REVIEW_DIRECTORY, '20260101T000000000Z-existing.json'),
+      JSON.stringify({
+        note: 'Existing review',
+        sources: Object.fromEntries(
+          reviewed
+            .filter((path) => existsSync(join(fixture, path)))
+            .map((path) => [
+              path,
+              {
+                reviewed: wikiSourceDigest(path, readFileSync(join(fixture, path))),
+                replaces: [],
+              },
+            ])
+        ),
+        topics: [],
+        media: [],
+        owners: {},
+      })
     );
     const manifestPath = join(fixture, 'package.json');
     const original = readFileSync(manifestPath, 'utf8');

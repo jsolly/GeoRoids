@@ -1,0 +1,43 @@
+{
+  "note": "Rewrote desktop controls around click-to-fly, left-drag aiming, right-click object actions, scroll-wheel tool switching and contour elevation hopping, unified Space tap-mine/hold-charge, dedicated E tool and F furnace shortcuts, A/D/S contour hopping/reversing, clickable nearby furnace prompts, and a compact desktop action dock; updated controls, terrain, hauler, and scout Wiki articles and verified hud-network, satellites, teamwork, and field-manual remain accurate.",
+  "sources": [
+    "src/components/game/ActionControls.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/constants/user-preferences.ts",
+    "src/core/services/InputManager.ts",
+    "src/input/controlSources.ts",
+    "src/input/keybindings.ts",
+    "src/input/mouse.ts",
+    "src/input/toolSwitching.ts",
+    "src/input/touchControls.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/runtime/inventory.ts",
+    "src/runtime/inventoryOverlay.ts",
+    "src/runtime/townStore.ts",
+    "src/runtime/uiTypes.ts",
+    "src/ui/furnaceTravelPrompt.ts",
+    "src/ui/universeMap.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/components/debug-controls.test.ts",
+    "tests/unit/entities/input/keyboardControls.test.ts",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+    "tests/unit/input/mouseDesktop.test.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+  ],
+  "topics": [
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/runtime/uiTypes.ts": "controls",
+    "src/wiki/articleSources.json": "controls"
+  }
+}

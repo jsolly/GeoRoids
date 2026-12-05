@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the touch scenario migration from free missed attachment to launched tow recharge, outbound travel, and enabled REEL during held steering and firing. The Hauler article documents aimed launch, contact attachment, and miss reeling; Controls links to the selected utility. All 14 focused browser cases passed, including touch controls, desktop/mobile Wiki behavior and every contour-lock viewport. This assertion-only test change does not alter simulation or generated demonstration inputs; the previously reproduced and inspected GIFs retain their rules and visuals.",
+  "sources": ["tests/integration/browser/sanity/wave2-touch-controls.test.ts"],
+  "topics": ["controls", "hauler"],
+  "media": [],
+  "owners": {}
+}

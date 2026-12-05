@@ -1,0 +1,40 @@
+{
+  "note": "Reviewed phase2 browser-runtime ownership, Svelte start/preferences/inventory/store and overlay focus against every field-manual topic. Updated Return-to-flight focus, satellite pagination, Sound label and Enter Game error recovery; remapped deleted drivers to defining modules. Existing demonstrations depict preserved simulation/hulls/orbits and require no regeneration. Scoped deterministic lifecycle/command/input/component tests and frontend diagnostics passed; desktop/mobile root/debug/wiki, purchase, travel, two-pilot native firing and reconnect checked in private manual receipts. Full gate follows acceptance.",
+  "sources": [
+    "scripts/wiki-check.ts",
+    "src/diagnostics/phoneCollector.ts",
+    "src/release/clientReleaseEntry.ts",
+    "src/release/clientReleaseWatcher.ts",
+    "src/runtime/inventoryOverlay.ts",
+    "src/runtime/legacyHosts.ts",
+    "src/runtime/presentation.ts",
+    "src/runtime/runtimeMount.ts",
+    "src/runtime/townTravelHost.ts",
+    "src/runtime/uiTypes.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual",
+    "src/diagnostics/phoneCollector.ts": "hud-network",
+    "src/release/clientReleaseEntry.ts": "field-manual",
+    "src/release/clientReleaseWatcher.ts": "field-manual",
+    "src/runtime/legacyHosts.ts": "field-manual",
+    "src/runtime/presentation.ts": "field-manual",
+    "src/runtime/runtimeMount.ts": "field-manual",
+    "src/runtime/townTravelHost.ts": "field-manual",
+    "src/runtime/uiTypes.ts": "field-manual"
+  }
+}

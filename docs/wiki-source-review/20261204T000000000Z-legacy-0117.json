@@ -1,0 +1,37 @@
+{
+  "note": "Moved the Wiki overview, article chrome, topic cards and ship scorecards from HTML strings into Svelte components, rendered the comparison with the shadcn-svelte table primitive and removed the decorative hero orbit. Player rules, exact values, generated references and demonstrations are unchanged. Verified static-document parity against the previous build (ids, panels, headings, cards, scorecards, related links), component tests, and dev and production browser checks at 1280px plus mobile widths (375px dev, 390px production), including search, hash navigation, radar mount and dispose, and the no-JS static document.",
+  "sources": [
+    "src/components/ui/table/table-body.svelte",
+    "src/components/ui/table/table-caption.svelte",
+    "src/components/ui/table/table-cell.svelte",
+    "src/components/ui/table/table-head.svelte",
+    "src/components/ui/table/table-header.svelte",
+    "src/components/ui/table/table-row.svelte",
+    "src/components/ui/table/table.svelte",
+    "src/components/wiki/ShipHull.svelte",
+    "src/components/wiki/ShipScorecard.svelte",
+    "src/components/wiki/TopicCard.svelte",
+    "src/components/wiki/WikiOverview.svelte",
+    "src/components/wiki/WikiShell.svelte",
+    "src/wiki/presentation.ts",
+    "src/wiki/shipScorecard.ts"
+  ],
+  "topics": ["field-manual", "hauler", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/wiki/presentation.ts": "field-manual",
+    "src/wiki/shipScorecard.ts": "field-manual",
+    "src/components/ui/table/table-body.svelte": "field-manual",
+    "src/components/ui/table/table-caption.svelte": "field-manual",
+    "src/components/ui/table/table-cell.svelte": "field-manual",
+    "src/components/ui/table/table-head.svelte": "field-manual",
+    "src/components/ui/table/table-header.svelte": "field-manual",
+    "src/components/ui/table/table-row.svelte": "field-manual",
+    "src/components/ui/table/table.svelte": "field-manual",
+    "src/components/wiki/ShipHull.svelte": "field-manual",
+    "src/components/wiki/ShipScorecard.svelte": "field-manual",
+    "src/components/wiki/TopicCard.svelte": "field-manual",
+    "src/components/wiki/WikiOverview.svelte": "field-manual"
+  }
+}

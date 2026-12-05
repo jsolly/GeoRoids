@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed Astro content-cache ownership after a live CMS save: generated data now lives under .performance/astro; strict types and formatting pass, and sync created the new cache without modifying the former node_modules cache. Editorial controls, generated facts, media security and gameplay are unchanged.",
+  "sources": ["astro.config.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "astro.config.ts": "field-manual"
+  }
+}

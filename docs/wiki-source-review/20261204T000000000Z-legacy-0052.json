@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed cargo regression setup: controlled empty field before the second join; cargo pickup, bay rendering and hull-protection assertions unchanged. Boundary helper uses one fixture placement, bounded live crossings and authoritative death cause without moving a replacement hull. All17 affected desktop/mobile lifecycle and cargo-conservation scenarios passed; types and Biome passed; actual desktop/mobile Wiki rules and autoplay demonstrations passed. Player rules and GIFs are unchanged.",
+  "sources": ["tests/integration/browser/e2e/full-holds-leave-loot-for-crew-to-collect.test.ts"],
+  "topics": ["loot-growth"],
+  "media": [],
+  "owners": {}
+}

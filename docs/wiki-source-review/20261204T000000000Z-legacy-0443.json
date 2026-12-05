@@ -1,0 +1,27 @@
+{
+  "note": "Merged origin/main 75f75408 (engine owner 37, ShipDamage death path, plus surge rocks, dependency and tooling PRs, and the exploration-storage removal) into engine owners 38-39 (PilotSessionLifecycle owns socket close and the overlay hold). Both sides re-recorded these sources; reviewed the merged files. GameEngine.ts keeps main's ShipDamage, ShipAbilityManager-before-CrewRescueManager and FurnaceTravelManager-after-ShipAbilityManager order and this branch's PilotSessionLifecycle construction with travel, abilities and charged object ports, built after all of them. types.ts, createServer.ts and GameStateBroadcaster.ts merged automatically with disjoint edits. The contour-lock test keeps both branches' scenarios (the two overlay-hold glide cases and main's contour boosts ending with death plus its beyondOrdinaryCapture helper); crew-rescues and hauler-arms keep both sides' cases. No player rule, control, value or demonstration changed, so no article edit or GIF regeneration is claimed.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "server/createServer.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

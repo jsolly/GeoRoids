@@ -1,0 +1,39 @@
+{
+  "note": "AsteroidMining owns authoritative kit damage, raw asteroid-hit consequences and the ordinary applied-outcome adapter through narrow real manager/RNG/frame capabilities. Actual callers and the server-only AppliedAsteroidHit type move to their defining owners; old Engine APIs/private shard helper are removed, while shared playground equipment catalog/drop operations remain. The laser-specific reflector projection remains with lasers, including copied origin and size-based points. Both type programs and 22 canonical files/244 cases pass. Exact source/member comparison retains original assertion sites after declared API migration; final proof records its precise counts. Twenty-one isolated defects fail their intended assertions with all real source/Git/configuration hashes unchanged, including tow release, reward quantities, laser-only salvage/equipment, draw order, unknown/default versus shot-snapshot damage, ordinary origin identity, fragments and reflector values. The real raw-hit contract is tested after a genuine tow attachment; this does not certify accepted shooting at latched rocks, whose existing laser restriction stays unchanged. Exact default-argument/frame-read/callback/exception sequencing and returned-array identity retain source-only limits. Fresh Asteroids/Hauler/Scout/Loot/Teamwork text-source review found ambiguous equipment wording; Loot now says hits leaving a rock intact never roll equipment, with a real seed7 terminal-metal eligibility scenario. Native Chrome Hauler and changed Loot were inspected at1280desktop and390touch, exact-value disclosures and mobile equipment navigation exercised; real Hauler/Loot/Cargo GIFs decoded640x360. All four raw captures were displayed, visually inspected, preserved without edits and independently dimension-checked. No overflow or console errors/warnings; existing lazy-image dimension issue counted12mobile and10desktop. verify-ui passed for changed Loot copy only. Fifty-eight other Wiki content/render/reference/media files remain byte-identical; Asteroids/Scout and other topics retain only their exact earlier evidence scopes. Four relevant source lists add the real mining owner without losing prior references. Eleven mapped topics and three direct Cargo/Hauler/Scout media selectors are computed from actual selected sources. No Mac baseline regeneration or new game-control/audio/physical/performance/durability acceptance. Owned browser and dev session stopped. All prior ledger batches/top note/unrelated hashes preserved; four unrelated advisory pending sources are not accepted. Complete gate, independent publication review, Linux media CI and both-host release verification remain pending. Whole pipeline and final whole-Wiki audit remain open.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/AsteroidMining.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/integration/server/a-failed-checkpoint-stops-the-server-without-changing-saved-world.test.ts",
+    "tests/integration/server/pilots-observe-first-hit-asteroid-destruction.test.ts",
+    "tests/unit/entities/mineral-asteroids-break-with-distinct-rewards.test.ts",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/contour-riding-rocks-drop-navigation-crystals.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/haulers-mine-metal-faster-and-leave-crew-unharmed.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

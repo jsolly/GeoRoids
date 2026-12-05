@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed asynchronous real-Biome formatter IPC after the synchronous formatter timed out again in the full gate. Preserve the same command/configuration,10000msdeadline,16MiBoutput bound and atomic ledger replacement. Await process and stdin pipeline, propagate either failure and prefer formatter diagnostics on early input closure. All original fixture assertions/selectors and6CLI boundary checks remain; all3Wiki tests pass, including malformed-formatter-config rejection and unchanged ledger. Player rules and media are unaffected.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

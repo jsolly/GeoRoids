@@ -1,0 +1,16 @@
+{
+  "note": "Round 1 review fixes: removed legacy logClientMessage/payloadBytes ingress path so logClientFrame is the sole entrypoint, exposed active admission.maxConcurrentLogSockets, renamed logging.logAdmission to logging.connectionAdmission, and added defect-disproving byte-eviction and admission-counter tests; player-facing Wiki topics and demonstrations remain unchanged.",
+  "sources": [
+    "docs/diagnostics.md",
+    "server/communication/connectionAdmission.ts",
+    "server/createServer.ts",
+    "server/services/ClientLogger.ts"
+  ],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/createServer.ts": "hud-network",
+    "server/services/ClientLogger.ts": "hud-network"
+  }
+}

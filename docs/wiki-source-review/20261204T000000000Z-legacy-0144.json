@@ -1,0 +1,40 @@
+{
+  "note": "Re-reviewed PR811 after full independent review on actual published PR810 parent60357d77. Partial ability events now preserve active charge/navigation/draft counters; complete parsed snapshots normalize absent counters to zero at their existing boundary. Live steering capture loss observes the existing live-touch guard before changing charge state. Added real encoded transport assertions for both local/remote timer updates, wildlife/bridge application, updates/removals, disconnect/reconnect and session expiry. Added actual playfield/radar/universe-map canvas assertions with visible ordinary controls and unlit/lit glow crystals; renamed the earlier helper-only test to match its scope. Replaced three duplicated free-epoch initializers with one private motion reset while keeping caller-specific effects and publication order. Corrected the coverage table's obsolete second-finger repeat-fire description; the brief gameplay articles already describe charged release correctly. Four Important findings are fixed and one scorer-downgraded Minor duplication is fixed. Types and102 transport/touch cases plus14 renderer cases pass. Ten isolated production defects fail these regressions and every mutated source was restored byte for byte in the isolated fixture; production candidate was untouched by mutation runs. Prior138 Wiki review batches remain unchanged; scope only current pending source digests. Complete final gate and affected independent review follow. Physical-device touch, audio/haptics, Fire FPS and cooperative second-pilot acceptance remain human-owned. No production configuration/data action.",
+  "sources": [
+    "server/core/PlayerMotionService.ts",
+    "src/entities/player/Player.ts",
+    "src/input/touchControls.ts",
+    "src/network/services/ConnectionManager.ts",
+    "tests/unit/entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/rendering/radar-exploration-is-solid-fog-or-ground.test.ts",
+    "tests/unit/rendering/ship-light-casts-wreck-shadows-and-colors-speed.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the Wiki source-review policy: gameplay, declared article/media sources and published entrypoints still require explicit review; uncited maintenance diagnostics, styles and frontend configuration are advisory. No documented gameplay rules or demonstration images changed.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "note": "Move only: the single ship-death path moves from GameEngine.applyShipDeath to the public ShipDamage.terminalDeath, statements in the same order; bleed-out and Give Up reach it through CrewRescueManager's existing deferred port, and ShipDamage reaches ShipAbilityManager.cancelArmedBoost through a deferred closure. Two new scenarios pin rules the articles already state: an armed Boost Coupling is released the moment its Hauler dies, and navigation-crystal and crew-draft boosts end on death. Re-read combat-survival Lives and respawn (cargo lost, tow and satellites released, Town Square respawn), terrain Navigation crystals (ends on death), hauler tow and Boost Coupling, satellites and teamwork rescue; player rules and article text are unchanged. The cargo, hauler and scout demonstrations show no death, so nothing is regenerated.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/ShipDamage.ts",
+    "server/core/types.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

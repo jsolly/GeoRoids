@@ -1,0 +1,29 @@
+{
+  "note": "AsteroidField now owns regional versus fixture mode, the decoration marker, human and probe observer selection, and the original separate periodic slots. Fixture seeding stays before lasers; regional waking stays after cargo and before checkpoint. Public immediate operations, reset lifetimes, all three persistence mode reads and original guard semantics remain unchanged. Both complete type programs and 15 focused files with 132 cases pass; the actual reset integration passes all four cases. Whole-file AST proof matches the declared ownership rewrites and preserves all 203 original direct Vitest matcher calls in the four edited canonical scenarios. Twenty-two isolated controlled defects fail their intended assertions, including a real hull-crossing laser, last-pilot removal, a launched unattended probe, a remote neighboring-sector deposit, and a same-frame real SQLite checkpoint. All real source and Git/configuration hashes remain unchanged after each probe. Initial probes exposed weak laser and no-human arrangements; those fixtures were strengthened, and the final audit reran every defect against the final type-correct fixtures. Source-only limits remain for empty marker IDs and exact repeated registry/time-read sequencing. Fresh Asteroids and Scout text/source review plus native desktop 1280 and touch 390 inspection confirm decoded reflection media, expanded field and regrowth rules, and working mobile Scout navigation with decoded scan media. Both native captures were displayed and visually inspected. Console has no errors or warnings and retains the existing lazy-image dimension issue, counted 10 on Asteroids and 11 after Scout. All 59 article, rendering, reference and media files are byte-identical to the prior release; other topics and direct Cargo/Hauler/Scout demonstrations retain only their earlier recorded review scope. Asteroids and Scout source lists now name their real field owner, preserving every prior reference. All 11 mapped topics and three direct media selectors are computed from current sources. No player text, media, tuning, wire or persistence format changes. Required Linux media CI remains pending. The owned dev session and browser tab are closed. verify-ui is N/A because no user-facing render path changes. All prior ledger batches, the original note and unrelated hashes are preserved. The full gate and fresh independent publication reviews remain pending. The whole ordered pipeline and final whole-Wiki audit remain open.",
+  "sources": [
+    "server/core/AsteroidField.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts",
+    "tests/unit/server/regional-asteroid-density.test.ts",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

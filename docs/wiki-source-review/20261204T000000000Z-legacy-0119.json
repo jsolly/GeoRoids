@@ -1,0 +1,15 @@
+{
+  "note": "Gave the overview comparison region its own scroll rule, limited the shell's table-scroll rule to article bodies, reused the shared eyebrow style for topic-card categories and hid the decorative Compare ships arrow from assistive technology. A repeated computed-style diff at 1280px and 390px matched the previous result: only the comparison table's cells changed.",
+  "sources": [
+    "src/components/wiki/TopicCard.svelte",
+    "src/components/wiki/WikiOverview.svelte",
+    "src/components/wiki/WikiShell.svelte"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/components/wiki/TopicCard.svelte": "field-manual",
+    "src/components/wiki/WikiOverview.svelte": "field-manual"
+  }
+}

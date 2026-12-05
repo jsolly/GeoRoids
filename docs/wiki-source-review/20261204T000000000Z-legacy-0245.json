@@ -1,0 +1,25 @@
+{
+  "note": "Belt crawlers now receive their candidate hosts from a tracked set on AsteroidManager instead of BeltCrawlerManager walking the whole spatial index each frame; the slot rule moved into shared/beltCrawler.ts as hostsBeltCrawlers with the stride named NATIVE_SLOT_STRIDE, replacing an unnamed percent-six in two places. No player-visible rule changed. Re-read Asteroids 'Belt spiders' and Terrain 'Belt crawlers': rounding rock cover, hopping between nearby rocks to chase, one shot killing an exposed body without breaking its rock, solid rock blocking attacks and shots, leaping to a reachable rock when a host breaks or dying if none is reachable, a killed crawler returning only when its host deposit is replaced, and immunity to tap, probe, direct tow and Mineral Scan all still hold; crawlers still travel with a towed host and cannot bite mid-hop. The eighteen-lone-guards belt count is preserved by NATIVE_SLOT_STRIDE and its test still passes. Ran the 18 belt-crawler cases, the reserved-population case, the belt-pass guard, lint and types, and npm run wiki:media:check reproduced all 10 GIFs and 10 posters byte for byte on linux-x64, so the Hauler, Scout and cargo demonstrations are unaffected.",
+  "sources": [
+    "server/core/AsteroidManager.ts",
+    "server/core/BeltCrawlerManager.ts",
+    "server/core/GameEngine.ts",
+    "shared/beltCrawler.ts",
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Server-side diagnostics only: a lethal wall contact no longer emits the motion_command_rejected warning, because the pose rejection it reports is ordinary gameplay already recorded as player_died, and it was consuming that warning's throttle window. A survivable wall contact still logs the rejection. No gameplay rule, damage value, broadcast or client behaviour changed. Re-read the citing articles: controls and combat-survival still hold (the world wall still releases Contour Lock even while protected, cargo still spills before hull damage, an empty hold still dies outright at the wall), and hauler cargo collisions, asteroids and teamwork describe rules this does not touch. Also re-read hud-network / Diagnostics, which is not a citing topic here: its promise that position or heading rejections record rail distance, alignment and the acquisition window is contour-specific and unaffected, and boundary rejections never carried those fields. No demonstration is affected and none was regenerated. Verified with a new runtime diagnostics case asserting player_died without motion_command_rejected and then a genuine displacement violation still warning on the same socket, mutation-checked by removing the suppression and by making it blanket.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "controls", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

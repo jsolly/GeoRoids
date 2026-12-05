@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed lifecycle, flight versus Scan rendering, furnace delivery artwork and court geometry against the eight mapped articles. No gameplay, controls or Wiki copy changes. Portable furnace painter retains the original composition used by the Hauler demonstration; native baseline and candidate furnace pixels inspected at DPR 1, 1.5 and 2. Fifteen focused regressions pass; native Chrome desktop/mobile gameplay and Scout/Hauler Wiki captures inspected. Full glow and live flames retained. Gameplay had an AudioContext autoplay warning; Wiki console had no warnings or errors.",
+  "sources": [
+    "src/core/gameController.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/furnaceRenderer.ts",
+    "src/rendering/ricochetCourtRenderer.ts"
+  ],
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler"],
+  "owners": {}
+}

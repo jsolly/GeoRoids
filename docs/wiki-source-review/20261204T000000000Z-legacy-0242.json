@@ -1,0 +1,10 @@
+{
+  "note": "Review follow-up: the chip's interest filter now runs inside broadcastToAll via a recipient predicate, restoring per-send error isolation, the readyState check and broadcast metrics, so a failing cue can no longer abort the authoritative destroy broadcasts in the same batch. The server test gained a positive control proving the distant socket is live. Reviewed hud-network, teamwork and asteroids: no player-visible behavior changed, so only the coverage row moved, recording that a pressured socket inside interest is still closed for recovery like any event-class message. No demonstration derives from these files.",
+  "sources": [
+    "server/services/GameStateBroadcaster.ts",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts"
+  ],
+  "topics": ["asteroids", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

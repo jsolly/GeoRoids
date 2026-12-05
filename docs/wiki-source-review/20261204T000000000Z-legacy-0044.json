@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed full-hold hardware eligibility and production bay drawing assertions against satellites and cargo guidance. Empty, partial, and full crate artwork matches the demonstrations, and both crew clients observe the full badge in the running game.",
+  "sources": [
+    "tests/integration/browser/e2e/full-holds-leave-loot-for-crew-to-collect.test.ts",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/rendering/ship-cargo-bays-fill-with-crates-as-the-hold-fills.test.ts"
+  ],
+  "topics": ["loot-growth", "satellites"],
+  "media": ["cargo", "loot", "satellites"],
+  "owners": {}
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed HUD/network and teamwork articles against transport-loss counting: recovery behavior and controls are unchanged; only opt-in diagnostics now count a disconnect independently of visibility recovery. Neither topic has media to regenerate.",
+  "sources": ["src/network/services/ConnectionManager.ts"],
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

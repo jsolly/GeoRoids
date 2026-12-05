@@ -1,0 +1,41 @@
+{
+  "note": "Final refresh of PR812 against actual published PR811 commit7d90c125fc08135397088dac3200eaa048db29d5, including actual main a2e7f36. Preserved all139 upstream review records plus seven unchanged cooperative historical/preparation batches. Inherited the four confirmed input/snapshot/rendering regression repairs and one shared motion reset simplification without replacing cooperative cargo-speed tuning or any campaign behavior. Combined types and173 focused cases in8files pass, including actual encoded timer/wildlife/bridge lifetimes, real3canvas glow visibility, multi-touch loss/cancellation and authoritative motion/knockback/contour cases. The preparation's252 campaign cases, pinned frontend/official Svelte checks, reproducible media and brief desktop/mobile activated-disposable-world join/help/downed/map smoke remain applicable. The additive optional-schema migration, backup receipt and explicit activation runbook were reviewed; ordinary existing-world startup stays inactive. No production migration/configuration/data action was taken. Field-guide campaign/control/travel/Hauler/source coverage already describes the combined mechanics. Current acceptance covers only actual pending source digests; final full9lens review(including database migration) and complete gate/CI follow this actual-parent candidate. Linux CI owns media baseline verification. Physical touch, subjective audio/haptics, Fire FPS and cooperative second-pilot acceptance remain human testing.",
+  "sources": [
+    "server/core/PlayerMotionService.ts",
+    "src/entities/player/Player.ts",
+    "src/input/touchControls.ts",
+    "src/network/services/ConnectionManager.ts",
+    "tests/unit/entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/rendering/radar-exploration-is-solid-fog-or-ground.test.ts",
+    "tests/unit/rendering/ship-light-casts-wreck-shadows-and-colors-speed.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

@@ -1,0 +1,38 @@
+{
+  "note": "Moved actual hull contacts, tow impacts, result projection and mutable sink delivery into ContactCombat, with direct caller/type migration and the existing pickup manager exposed readonly. Original constructor and frame-slot order remain. Both type programs and 27 canonical files, 279 cases passed; all 815 original assertions remain with 63 added assertions. The source comparison keeps unexercised getters and exception ordering explicitly source-only. All 24 isolated deliberate faults fail at intended assertions, with 1355 real source files and four Git/global metadata hashes unchanged throughout. Real scenarios cover boundary-before-ram results, live pause admission, tow symmetry and first credit, stale burning cargo, result identity, callback replacement/clearing/failure, immediate laser delivery and exploded-shot cleanup, live/dead bites and orbiting pickup impacts. All 59 protected Wiki content, render, reference and media files match fresh main. Nine article source maps and six developer owner references now name ContactCombat; player prose and media are unchanged. Fresh native Chrome checks cover Combat, Hauler and Satellites at desktop1280 and touch-mobile390, exact-value disclosures, actual topic links and decoded640x360 media. Six original captures were displayed, visually inspected and hash/dimension checked. Observed zero console errors or warnings; existing lazy-image dimension issue counts are retained, including SPA accumulation. Other exact-byte evidence carries only its recorded scope. Source metadata is not rendered as player copy, so verify-ui is N/A; these scoped Wiki checks do not certify game controls, graphics, audio, physical devices, performance or the final whole-Wiki audit. Page15 and owned devPID4098 closed, final devcheck reports none. Only these 15 changed sources are accepted, with explicit HUD owner for WebSocketCore and field-manual owner for articleSources; all prior batches, top note and unrelated hashes are preserved. Full gate, independent review, publication and release checks remain pending.",
+  "sources": [
+    "server/communication/WebSocketCore.ts",
+    "server/core/ContactCombat.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/scenarios/combat/hauler-harpoons-a-nearby-asteroid.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/pilots-bank-shots-at-the-central-court.test.ts",
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/communication/WebSocketCore.ts": "hud-network",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

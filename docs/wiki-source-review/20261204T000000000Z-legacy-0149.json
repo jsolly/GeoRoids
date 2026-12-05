@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed rescue label width and wrapping for accepted long pilot names; input behavior and documented rescue rules are unchanged. Controls, teamwork, survival, terrain and HUD articles remain accurate; prior desktop/mobile Wiki checks remain applicable. This acceptance records source and documentation review, not completion of the separate pending narrow-viewport gameplay smoke.",
+  "sources": ["src/components/game/CrewControls.svelte"],
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

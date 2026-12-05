@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed AWS media preparation command only. Media remain tracked and all existing URLs, playback, player rules and demonstrations are unchanged; no Wiki article change is needed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "note": "Replaced cargo rings with hull-local bays that display gold crates from empty through full. Reviewed Scout and Hauler geometry, updated cargo and HUD text and media alternative text, regenerated and verified all 11 media demonstrations, passed 2006 unit tests, TypeScript and authored-file lint, and inspected desktop/mobile render-only browser captures with no console errors. The integration runner is blocked by another checkout's unresolved coordinated cleanup; the full gate is incomplete.",
+  "sources": [
+    "public/wiki/media/cargo.gif",
+    "public/wiki/media/cargo.png",
+    "public/wiki/media/manifest.json",
+    "scripts/wiki-media.ts",
+    "src/rendering/cargoHoldRenderer.ts",
+    "src/wiki/media.ts",
+    "tests/integration/browser/e2e/full-holds-leave-loot-for-crew-to-collect.test.ts"
+  ],
+  "topics": ["hud-network", "loot-growth"],
+  "media": ["cargo"],
+  "owners": {
+    "public/wiki/media/manifest.json": "loot-growth",
+    "scripts/wiki-media.ts": "loot-growth",
+    "src/wiki/media.ts": "loot-growth"
+  }
+}

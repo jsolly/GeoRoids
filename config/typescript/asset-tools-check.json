@@ -1,8 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "include": [
-    "../../scripts/merge-wiki-ledger.mts",
-    "../../scripts/merge-wiki-ledger.test.ts",
     "../../scripts/build-vercel-output.mts",
     "../../scripts/production-smoke-network.mts",
     "../../scripts/production-smoke-scenario.mts",

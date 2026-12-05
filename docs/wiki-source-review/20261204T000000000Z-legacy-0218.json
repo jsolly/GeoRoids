@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed simple-only return snap and actual Fire report against Scout, controls and HUD articles. Existing copy remains accurate: detailed flight art returns with the camera, input and abilities are unchanged, and Device is label-only. No demonstration change; full-detail and zoom-out easing unchanged.",
+  "sources": ["src/rendering/canvasSurface.ts"],
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed and passed the FPS regression cases for elapsed-time averaging, visible foreground stalls, invalid intervals, bounded storage and window recovery. HUD wording and demonstrations remain accurate; no gameplay rule or media change.",
+  "sources": ["tests/unit/diagnostics/debugHudMetrics.test.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

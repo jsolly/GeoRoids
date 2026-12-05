@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed Knip6.38.0 through6.41.0 and its exact scanner/parser/resolver lock changes against the field manual. Railway, Vite and Vitest discovery remain covered by the existing explicit entrypoints; all hint-error flags remain enabled, and no speculative entry removal was made. Clean install and peer resolution, unchanged Knip, Markdown/lint policy, TypeScript, benchmark types, Astro/Svelte diagnostics and all downstream static build contracts passed. Product rules, Wiki content and demonstration assets are unchanged; existing feature814 gameplay coverage and root fresh1280x900/390x844 Wiki navigation/layout/console proof remain applicable. This batch accepts only package.json and preserves the preceding markdownlint review; full gate and CI are still pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "note": "Moved complete furnace construction, store transactions and last successful notice state into CivicTransactions; direct callers and defining source references migrated. All five moved policy bodies and notice state match original tokens under declared owner substitutions; all other extraction statements and imports compared, with32 original canonical-story statements retained in order. The passive owner is constructed after PilotLedger, moving only unobserved empty notice initialization. Eight canonical baseline files76cases and final focused86cases passed; strict application/tooling types passed. All23 controlled unit defects failed intended assertions in an origin-free fixture with independent dependencies and real source/Git/global/canonical-cache identity guarded. Initial ambiguous mutation stopped before execution; an extra rejected-purchase broadcast survived because unchanged state produced no snapshot, then a real queued pickup notification closed the gap and all23 variants were rerun successfully. Reviewed all11 article texts against the unchanged policies; all59 article/render/reference/media/generator files match base bytes, including all10 demonstrations. Native Controls, Scout and Teamwork checks at1280x900 and390x844touch exercised exact-values disclosure and actual links; all six original captures visually inspected. Movement and Scout posters decoded at640x360 under reduced motion. No console errors/warnings; existing lazy-image dimensions issue reported counts11/10/10 across navigation. No player copy or rendering change, GIF regeneration needed no change; linux-x64 media CI, full local gate and final whole-pipeline Wiki acceptance remain separate. Native checks do not certify gameplay controls, animation playback, physical devices or performance.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/CivicTransactions.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

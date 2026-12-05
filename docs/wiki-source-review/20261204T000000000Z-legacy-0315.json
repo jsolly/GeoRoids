@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the HUD/network diagnostics article against the report HTTP and health wiring. Only aggregate backend health observation changes; player controls, report responses, gameplay rules and all demonstrations remain unchanged. Independent source review is clean; lint, types and all 2484 unit/component tests passed. No desktop/mobile Wiki smoke is needed for unchanged UI; no media changed.",
+  "sources": ["server/createServer.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

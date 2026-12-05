@@ -1,0 +1,26 @@
+{
+  "note": "Merge round: brought main (PR 879, unused-export and class-member gate holes plus the mining chip cue) into the belt-pass branch. The only file both sides touch is GameEngine.ts, where 879 narrows ensureSatellitePickups to private while this branch routes the armed-boost and burning-boost loops onto tracked sets and hands BeltCrawlerManager its hosts; the two edits share no code path and the merged file keeps both. AsteroidSpatialIndex.values() stays deleted: 879 added a public-class-member check that could not see the member on main, because BeltCrawlerManager.advance still called it there, and this branch is what orphans it, so the deletion is now required by that new gate rather than merely tidy. No player-visible rule changed and no gameplay predicate moved by the merge. Re-read Asteroids 'Belt spiders' and the colossal, powered-cargo and ore prose, Terrain 'Belt crawlers' and 'Guard patrols', Hauler 'Boost Coupling E' and 'Reach and release', Scout probe limits on powered rocks, Teamwork 'Scan, tow, deliver', Controls E behavior and the HUD delivery messages: arming toward the nearest furnace, a second coupling reaching full speed, swap-to-cancel, loss by range, powered cargo ignoring tools and collisions, equal delivery credit for launchers and recorded scanning pilots, crawlers rounding cover and hopping between rocks, one shot killing an exposed body, solid rock blocking attacks and shots, leaping to a reachable rock when a host breaks, and a killed crawler returning only when its host deposit is replaced all still hold, and the eighteen-lone-guards belt count is preserved by NATIVE_SLOT_STRIDE. The chip cue 879 wired is a separate deposit-damage path that this branch does not touch. Ran the complete unit suite on the pre-merge tree (393 files, 2345 tests passing) and re-ran lint, types and the merged static checks here.",
+  "sources": [
+    "server/core/AsteroidManager.ts",
+    "server/core/BeltCrawlerManager.ts",
+    "server/core/GameEngine.ts",
+    "server/world/AsteroidSpatialIndex.ts",
+    "shared/beltCrawler.ts",
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

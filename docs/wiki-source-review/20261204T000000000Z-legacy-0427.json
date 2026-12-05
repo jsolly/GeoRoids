@@ -1,0 +1,9 @@
+{
+  "note": "Surge rocks (#538): typed the surge demo crew placements; generated media unchanged and verified.",
+  "sources": ["scripts/wiki-media.ts"],
+  "topics": ["asteroids"],
+  "media": ["surge"],
+  "owners": {
+    "scripts/wiki-media.ts": "asteroids"
+  }
+}

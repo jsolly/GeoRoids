@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the production-build prerequisite correction: check:wiki retains its Node-only command, while Python analysis is an explicit required local-gate and provisioned static-CI step. Encoder types, the Pillow pin, player rules, Wiki articles, asset commands and media bytes are unchanged. Production-builder compatibility and complete validation are recorded separately.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

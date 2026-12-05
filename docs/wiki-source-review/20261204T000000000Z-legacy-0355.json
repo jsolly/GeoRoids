@@ -1,0 +1,36 @@
+{
+  "note": "Crew public contract types now live in their defining server/core/types.ts module, following the user TypeScript ownership rule. CrewRescueManager imports these types directly; no forwarding/re-export or runtime dependency is introduced. Its complete TypeScript6 ES2022/ESNext emitted runtime is byte-identical before/after; source proof records the hash. The same two contracts retain all existing Pick ports and discriminated action exclusion. Five existing source lists now name the defining type module. This is a type-only correction after the first Crew gate and preserves all prior Wiki batches, player prose and media. Prior37file381case/sixsocket/fifteen intended failure/one capture-survivor evidence describes the runtime-identical implementation; corrected-tree type/scoped lint and full gate are separately required before review/publication. No new gameplay, persistence, activation, UI, physical/performance or production-operation claim. Storage957 remains held draft.",
+  "sources": [
+    "server/core/CrewRescueManager.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

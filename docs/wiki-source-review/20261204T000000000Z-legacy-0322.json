@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the strict tooling-contract project and its package command; existing application, build, frontend and benchmark scopes remain unchanged. Player rules and demonstrations are unchanged.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

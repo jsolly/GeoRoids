@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the build-script path migration to the typed publication checker. Player rules, field-manual content, public asset paths and demonstrations are unchanged. Strict TypeScript and the 23 existing checker/archive scenarios passed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

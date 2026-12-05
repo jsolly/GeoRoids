@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed only the stricter live exact-epoch nonlethal placements. Both desktop Scout and touch Hauler full-hold crew pickup/protection scenarios passed through the canonical runner, retaining all assertions and budgets. Loot and salvage prose and unchanged cargo/loot demonstrations match gameplay; all eleven media pairs were previously verified on these unchanged generator/assets, and prior desktop/touch Wiki navigation proof still applies. Gate3 passed all2040 unit cases, types and static checks. No other source hashes accepted.",
+  "sources": ["tests/integration/browser/e2e/full-holds-leave-loot-for-crew-to-collect.test.ts"],
+  "topics": ["loot-growth"],
+  "media": ["cargo", "loot"],
+  "owners": {}
+}

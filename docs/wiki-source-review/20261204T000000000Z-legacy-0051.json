@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed explicit Wiki acceptance formatting against the maintenance instructions. Acceptance uses the pinned Biome installation before atomic replacement; formatter failure leaves the old ledger intact. The real CLI invalidation/scoped-acceptance regression passed, including a lint-clean accepted file and malformed-config failure preserving prior bytes. Repository lint and types pass. Gameplay articles, controls and demonstrations are unchanged; this batch accepts only the maintenance checker.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

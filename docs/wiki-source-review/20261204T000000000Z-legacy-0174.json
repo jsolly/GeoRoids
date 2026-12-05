@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed the three selected diffs against Scout/teamwork/radar, loot and asteroid rules, plus the mapped Scout demonstration metadata and complete makeScoutDemo code. The private radar DTO/dispatcher is removed; existing hull calls keep the current scalar values and local/crew size policy. Entity fields and plain size constants have no effectful supported reads; literal evaluation order differs without a player behavior change. Existing tests now distinguish a canister flat cap from a diamond and identify the actual forward wreck shadow. Source, scan/resource and demonstration geometry paths remain unchanged in behavior; no article/media edit or regeneration needed. Focused radar6, loot11 and shadow3 healthy cases, actual same-fault test controls, types/scoped lint and fresh independent reviews were inspected. Full combined checks remain pending. No media reproducibility, browser/native visual/audio or physical-device acceptance is claimed; campaign stays inactive and human-owned.",
+  "sources": [
+    "src/rendering/hud/minimap.ts",
+    "tests/unit/entities/tapLootRenderer.test.ts",
+    "tests/unit/rendering/ship-light-casts-wreck-shadows-and-colors-speed.test.ts"
+  ],
+  "topics": ["asteroids", "hud-network", "loot-growth", "scout", "teamwork"],
+  "media": ["scout"],
+  "owners": {}
+}

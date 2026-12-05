@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the complete-atlas rejoin test after application-credit migration: it now acknowledges the independently decoded initial world before requesting a replacement baseline. Shared explored atlas, local asteroid interest and every field assertion remain unchanged. Nine atlas/inventory scenarios, Biome and application types passed; desktop/mobile Wiki checks passed in GPU/native/Wiki wave5. No article or illustration behavior changes; existing media stays valid.",
+  "sources": ["tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts"],
+  "topics": ["teamwork"],
+  "media": [],
+  "owners": {}
+}

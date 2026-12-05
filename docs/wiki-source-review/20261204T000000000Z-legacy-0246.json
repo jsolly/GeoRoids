@@ -1,0 +1,7 @@
+{
+  "note": "Independent review of the belt-pass change found the documented invariant overstated, so this round corrects AsteroidManager's comments and makes crawlerHostAsteroids prune removed ids as boostedAsteroids already does, closing the one path by which the tracked set could outgrow the live belt. No player-visible rule changed and no gameplay predicate moved. Re-read Asteroids 'Belt spiders' and 'Boost Coupling'-related prose plus Hauler 'Boost Coupling E': crawlers rounding cover and hopping between rocks, one shot killing an exposed body, leaping to a reachable rock when a host breaks, a killed crawler returning only when its host deposit is replaced, arming toward the nearest furnace, a second coupling reaching full speed and delivery credit for launchers and recorded scanning pilots all still hold. Ran the 11-case belt-pass guard, the 18 belt-crawler cases, the reserved-population case and the world-write cadence case (40 passing), lint and types; npm run wiki:media:check reproduced all 10 GIFs and 10 posters byte for byte on linux-x64, so the Hauler, Scout and cargo demonstrations are unaffected by the prune.",
+  "sources": ["server/core/AsteroidManager.ts"],
+  "topics": ["asteroids", "hauler"],
+  "media": [],
+  "owners": {}
+}

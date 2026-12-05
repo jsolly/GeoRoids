@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the added offline asset-preparation command against the typed main commands. All published media, same-origin URLs, gameplay rules, controls, Wiki articles and demonstrations remain unchanged; normal Git code releases do not apply asset storage.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

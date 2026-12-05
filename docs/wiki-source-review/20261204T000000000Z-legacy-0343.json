@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed the eight actual changed sources, six mapped articles and demonstration source declarations. Shared 128-byte UTF-8 pilot IDs preserve server admission and private correlated credential recovery; no player rule or demonstration geometry changes. The map now exposes syncing and completion through its real chrome producer and a polite DOM status without moving focus; Controls documents that accessible state and HUD sources cite the component and canonical scenario. Corrected negative fixtures negotiate current capabilities and assert exact rejection reasons. Five focused files passed 105 cases and strict types; four deliberate capacity, case-name, asteroid-capability and client upper-bound defects failed actual runtime assertions, with all eleven source hashes restored and final 105 cases green. Scoped Biome and Svelte formatting passed. No media source or generator changed; exact-head hosted desktop/mobile and remote browser evidence remains pending before PR readiness, not claimed here.",
+  "sources": [
+    "server/communication/clientCommandDecoder.ts",
+    "shared/player.ts",
+    "src/components/game/UniverseMap.svelte",
+    "src/network/services/ConnectionManager.ts",
+    "src/ui/universeMap.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/components/universe-map-controls.test.ts",
+    "tests/unit/ui/universeMap.test.ts"
+  ],
+  "topics": ["controls", "field-manual", "hud-network", "satellites", "scout", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

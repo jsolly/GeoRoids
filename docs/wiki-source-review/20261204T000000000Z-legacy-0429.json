@@ -1,0 +1,48 @@
+{
+  "note": "Surge review fixes: the marker moved out of phenomenon into the additive, strictly-true surge key, so older snapshot and saved-sector validators ignore it in either deploy order; split fragments never inherit it and regrowth restores it. Radar, universe map and the simplified Mineral Scan ring surge rocks, and HUD & Network now says so. The push skips map/schematic holds (which cover every furnace ride) and contour-bridge glides, and the Asteroids reference lists both. The surge demo again draws the rock's rings and keeps every ship clear of its caption at y 286; it was regenerated and verified on linux-x64 with Pillow 12.3.0, and the scout and other demonstrations are byte-identical. Motion, minimap, chart, scan, inspection and roid edits only touch surge rocks, so the other topics' rules are unchanged.",
+  "sources": [
+    "docs/protocol/snapshot-v3.md",
+    "public/wiki/media/manifest.json",
+    "public/wiki/media/surge.gif",
+    "public/wiki/media/surge.png",
+    "scripts/wiki-media.ts",
+    "server/core/PlayerMotionService.ts",
+    "server/core/SurgeRings.ts",
+    "server/world/depositLayout.ts",
+    "shared-types.ts",
+    "shared/snapshotDto.ts",
+    "src/entities/roid/Roid.ts",
+    "src/entities/roid/roidRenderer.ts",
+    "src/input/objectActions.ts",
+    "src/rendering/hud/minimap.ts",
+    "src/rendering/hud/resourceMapMark.ts",
+    "src/rendering/simpleScanRenderer.ts",
+    "src/ui/universeMap.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/gameReference.ts",
+    "tests/unit/rendering/surge-rings-spread-dense-contours-from-the-broken-rock.test.ts",
+    "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts",
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts",
+    "tests/unit/systems/hudReadability.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["scout", "surge"],
+  "owners": {
+    "public/wiki/media/manifest.json": "asteroids",
+    "scripts/wiki-media.ts": "asteroids",
+    "shared/snapshotDto.ts": "asteroids",
+    "src/wiki/articleSources.json": "asteroids",
+    "src/wiki/gameReference.ts": "asteroids"
+  }
+}

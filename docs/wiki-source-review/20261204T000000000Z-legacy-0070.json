@@ -1,0 +1,15 @@
+{
+  "note": "Reconciled previously reviewed harness and native fixture changes with main24920255 while preserving both Wiki review histories. Package changes affect validation scripts only; contour placement clock, safe Scout observation and observable native48kHRTF readiness retain original gameplay assertions and budgets. No additional player rules, Wiki prose or demonstration changes. Fresh full acceptance on merged source remains pending.",
+  "sources": [
+    "package.json",
+    "tests/integration/browser/sanity/nearby-crew-actions-have-audible-direction.test.ts",
+    "tests/integration/browser/sanity/scout-launches-a-shared-moving-probe.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": ["controls", "field-manual", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "tests/integration/browser/sanity/scout-launches-a-shared-moving-probe.test.ts": "scout"
+  }
+}

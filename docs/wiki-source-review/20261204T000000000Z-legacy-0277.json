@@ -1,0 +1,9 @@
+{
+  "note": "Re-records src/rendering/hud/leaderboard.ts after an import sort, for the same change already reviewed in this branch's preceding entry. Between that entry and this one the only edit to the file was Biome's organizeImports moving the new formatPoints import above the type-only HudLayout import; no statement, expression or rendered output changed. The review the preceding entry carries therefore still applies in full: the board prints the bank through the one formatter so a row cannot read 24000 beside a bank line reading 24,000 in the same frame; hud-network.md describes the leaderboard qualitatively as ranked by bank with no statement about how the figure is written, and teamwork.md names no figure either, with no digit grouping or four-or-more-digit number anywhere in any article to contradict; and the widened right column's effect on name truncation is pinned by the canonical leaderboard scenario and mutation-checked by restoring entry.score.toString(). Recorded as a separate entry rather than edited into the previous one because the tool appends and because the digest genuinely moved; the reason it moved is recorded here so this is not read as a second review of a second change.",
+  "sources": ["src/rendering/hud/leaderboard.ts"],
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/rendering/hud/leaderboard.ts": "teamwork"
+  }
+}

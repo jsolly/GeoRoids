@@ -1,0 +1,7 @@
+{
+  "note": "Digest refresh only for tests/unit/entities/shipLifecycle.test.ts. The preceding batch recorded this file, then it was reformatted to the repository Biome configuration (an earlier run had applied Biome defaults by mistake), which changed its bytes but not a single assertion. Its one wall-related case still drives CollisionManager.checkBoundaryCollisions per kit and asserts a flash with no local death. No article or demonstration text is affected; combat-survival is re-read and unchanged.",
+  "sources": ["tests/unit/entities/shipLifecycle.test.ts"],
+  "topics": ["combat-survival"],
+  "media": [],
+  "owners": {}
+}

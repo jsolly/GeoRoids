@@ -1,0 +1,10 @@
+{
+  "note": "Restored the desktop Esc badge on the universe map Close button, hidden from its accessible name so Close is still named exactly Close; the Escape shortcut and the description's Esc sentence stay desktop-only. The map tests now pin the Close name, shortcut, badge and description on desktop and their absence on touch. The HUD and controls articles still say M, Escape, or Close returns to flight.",
+  "sources": [
+    "src/components/game/UniverseMap.svelte",
+    "tests/unit/components/universe-map-controls.test.ts"
+  ],
+  "topics": ["controls", "hud-network"],
+  "media": [],
+  "owners": {}
+}

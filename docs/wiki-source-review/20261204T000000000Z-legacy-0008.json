@@ -1,0 +1,25 @@
+{
+  "note": "Reviewed removal of production measurement counters, pre-callback nest-marker observation and real-engine exploration/duplicate-domain regression scenarios. Player rules, controls and demonstrations remain unchanged. All 89 focused tests pass; actual benchmark-only counters retain fixed local work with 100000 distant points.",
+  "sources": [
+    "server/core/LootManager.ts",
+    "server/core/TerrainSpiderManager.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/loot-manager.test.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts"
+  ],
+  "topics": [
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "loot", "scout"],
+  "owners": {
+    "tests/unit/server/loot-manager.test.ts": "loot-growth",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts": "terrain"
+  }
+}

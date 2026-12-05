@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the package-script merge onto current main: preserved repository hook trust and all current required checks, and retained the opt-in preview comment-matcher contract in check:actions. Dependency versions, gameplay, player interfaces, Wiki articles and demonstration inputs are unchanged; no article or media update is needed. CI and preview-comment contracts passed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "note": "Reviewed Scout Scan, terrain, controls, ships, teamwork and diagnostics against unchanged game rules and live foreground painters. Opt-in scenery reuse adds no default player instructions. Focused cache/recorder tests and TypeScript passed; combined local embedded-browser gameplay and Wiki reviewed at desktop and mobile widths. No demonstration behavior or media changes. Physical tablet performance remains unverified.",
+  "sources": [
+    "src/core/eventLoop.ts",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/performanceMetrics.ts",
+    "src/diagnostics/phoneRecordingSummary.ts",
+    "src/physics/terrain/terrainSession.ts",
+    "src/rendering/canvas.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/rendering/contourRenderer.ts",
+    "src/rendering/rasterSurface.ts",
+    "src/rendering/scanSceneryCache.ts",
+    "src/rendering/spiderRenderer.ts",
+    "src/rendering/starfield.ts"
+  ],
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/diagnostics/phoneRecordingSummary.ts": "hud-network",
+    "src/rendering/contourRenderer.ts": "terrain",
+    "src/rendering/rasterSurface.ts": "hud-network",
+    "src/rendering/scanSceneryCache.ts": "scout",
+    "src/rendering/starfield.ts": "terrain"
+  }
+}

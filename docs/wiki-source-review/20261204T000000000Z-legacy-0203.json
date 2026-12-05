@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed test-runner script changes in package.json. Vitest now orchestrates Node tooling contracts and existing shell fixtures; pinned pytest runs the existing Python hook fixtures. Game scripts, rules, controls, frontend behavior and Wiki demonstrations are unchanged. Static checks, all 153 tooling cases, all 30 Python cases and all 2122 unit/component cases passed; no player-facing Wiki content or media changes are needed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

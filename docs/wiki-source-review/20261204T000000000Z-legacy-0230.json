@@ -1,0 +1,7 @@
+{
+  "note": "Canvas-state failure fix only: preserved paint order, geometry, glow and timing. Reviewed six mapped topics and portable Hauler illustration painter; no Wiki copy or media changes needed.21affected tests pass; all five new allocation/blit state regressions fail against saved pre-fix painters and pass fixed. Native Chrome confirms all five errors propagate with zero leaked saves, restored transforms and successful next paint. Type check passes.",
+  "sources": ["src/rendering/furnaceRenderer.ts", "src/rendering/ricochetCourtRenderer.ts"],
+  "topics": ["combat-survival", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": ["hauler"],
+  "owners": {}
+}

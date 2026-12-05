@@ -1,0 +1,40 @@
+{
+  "note": "Reviewed thirteen combined source hashes after integrating the shipped launched-tools change and retaining both review histories. Cargo cadence, rim contact, capacity, recoverable spills and hull protection match the approved cargo text and prior gameplay review; launched tools retain current main behavior. The affected Controls, loot, survival, kits, HUD, asteroids, satellites, terrain, teamwork and field-manual references were inspected for combined behavior. Types and all 18 desktop/mobile GPU, touch, cargo docking/fullness/protection and Wiki scenarios pass. All 11 demonstrations reproduce with Pillow 12.3.0; desktop full local/remote bays and mobile rim offload captures were visually inspected. Existing budgets, assertions and selections remain intact.",
+  "sources": [
+    "public/wiki/media/manifest.json",
+    "scripts/wiki-media.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "shared-types.ts",
+    "shared/snapshotDto.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/ship/Ship.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/gameReference.ts",
+    "src/wiki/media.ts",
+    "tests/integration/browser/sanity/gpu-pilots-keep-playing-through-context-loss.test.ts",
+    "tests/integration/browser/sanity/wave2-touch-controls.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout", "survival", "terrain"],
+  "owners": {
+    "public/wiki/media/manifest.json": "loot-growth",
+    "scripts/wiki-media.ts": "loot-growth",
+    "shared/snapshotDto.ts": "hud-network",
+    "src/wiki/articleSources.json": "field-manual",
+    "src/wiki/gameReference.ts": "field-manual",
+    "src/wiki/media.ts": "field-manual"
+  }
+}

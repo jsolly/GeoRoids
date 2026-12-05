@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed towed-spider fixture recovery: protected owner stays outside bite reach while the normal 60-frame cooldown elapses; atomic server placement resolves the live captive position before clearing immunity. All26 focused placement units and all4 desktop/touch real-bite browser cases passed; types and Biome clean; desktop/touch Hauler Wiki navigation and diagnostics passed in those cases. Reviewed Hauler and Terrain proximity, protection and scan rules against unchanged production code. Existing articles and illustrations remain accurate; no editorial or media change needed.",
+  "sources": [
+    "tests/integration/browser/e2e/towed-spiders-bite-passing-ships-and-their-hauler.test.ts"
+  ],
+  "topics": ["hauler", "terrain"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,10 @@
+{
+  "note": "Strengthened retained contour release scenarios to assert the actual release before an idempotent repeated release. No rule, player control, rendering or demonstration input changes; no Wiki prose or media changes needed. Full gate follows.",
+  "sources": [
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": ["controls", "terrain"],
+  "media": [],
+  "owners": {}
+}

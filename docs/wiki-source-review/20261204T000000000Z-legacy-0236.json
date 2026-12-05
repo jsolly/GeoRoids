@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed worker loitering at 350-550 units between jobs and when carrying cargo without a nearby furnace. Updated teamwork field guide; raider combat rules and existing demonstrations are unchanged. All 12 authoritative bot tests and TypeScript checks passed. Browser gameplay joined and moved; UI verification remains pending after a local Vite optimized audio import error.",
+  "sources": [
+    "server/core/BotFleet.ts",
+    "shared/aiShips.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": ["combat-survival", "teamwork"],
+  "media": [],
+  "owners": {}
+}

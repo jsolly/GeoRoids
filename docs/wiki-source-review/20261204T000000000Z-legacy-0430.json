@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the surge rock frequency test against Asteroids' Surge rocks section and its reference line (1 of every 6 sectors). The test now counts hosting sectors from generated rows alone and holds the rate between one in eight and one in five for the fixed seed (45 of 289); player rules, Wiki text and the surge demonstration are unchanged.",
+  "sources": ["tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts"],
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {}
+}

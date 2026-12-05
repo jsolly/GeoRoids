@@ -1,0 +1,29 @@
+{
+  "note": "Reviewed main integration preserving snapshot v3, removed shockwaves and Astro manual; contour hopping, release causes, curved guidance and tow cues remain documented. Existing controlled demonstrations remain accurate; prior mobile/desktop observations retained; integrated gate follows.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/EntityManager.ts",
+    "server/core/GameEngine.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "scout", "terrain"],
+  "owners": {
+    "server/core/EntityManager.ts": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

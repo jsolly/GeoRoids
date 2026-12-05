@@ -1,0 +1,12 @@
+{
+  "note": "Extended canonical real-mining feedback scenarios to retain every applied row within a queued batch and keep the installed listener after a queued callback throws. Both application and benchmark type checks and six focused suites with 71 cases passed; all 17 controlled defects failed their intended assertions, including the two new omissions and actual frame-to-socket delivery. Corrected this extraction's producer/listener wording, restored all 393 historical records byte for byte, and removed the unrelated Satellites source dependency. Player prose, render code and media are unchanged; the existing exact-byte native desktop/mobile Combat, Hauler and Asteroids source-review evidence remains applicable. This review does not complete the whole pipeline or final whole-Wiki audit.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "field-manual"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

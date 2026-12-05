@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed offline exploration transition tooling and metadata parsing. The deployed legacy reader and writer are unchanged. Seven real SQLite/CLI scenarios cover prepared-reader compatibility, current-discovery rollback, stale inspections, verified WAL backups, write failure rollback and table-bound fingerprint records. Player controls, rules and demonstrations are unchanged.",
+  "sources": ["server/world/explorationSchema.ts", "server/world/savedWorld.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/world/explorationSchema.ts": "field-manual",
+    "server/world/savedWorld.ts": "field-manual"
+  }
+}

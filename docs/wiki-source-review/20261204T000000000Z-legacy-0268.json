@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the roly-poly renderer. The change hoists the prefers-reduced-motion query from once per animal to once per frame and threads the answer in; drawRolyPoly keeps the read for direct callers via an optional parameter. Behavior is identical, including where matchMedia is absent: the optional chain previously yielded undefined, which animated, and the memo now latches false, which also animates. The terrain article's Roly-polys section describes curling when a ship approaches, nudging a curled shell to roll along the contour, and that they are neutral with no reward -- none of which this touches, and the walking/curled/rolling silhouettes are unchanged (the existing silhouette test still asserts 15 lineTo calls walking and 2 arcs curled). No demonstration cites this source (checked src/wiki/media.ts). Ran lint, typecheck, all 250 rendering tests across 51 files, and a new frame-level guard that counts the production matchMedia calls for a 24-animal herd, mutation-checked twice.",
+  "sources": ["src/rendering/rolyPolyRenderer.ts"],
+  "topics": ["terrain"],
+  "media": [],
+  "owners": {}
+}

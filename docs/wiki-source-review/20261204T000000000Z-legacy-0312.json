@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the Python strict-check command on current typed and asset-preparation main. The complete encoder passes pinned mypy strict checking and all 10 GIFs plus 10 posters regenerate byte-identically with Pillow 12.3.0. Existing TypeScript and asset commands, player rules, Wiki articles and media URLs are preserved. Full current-main gate validation follows separately.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "note": "Final W2 refresh uses actual published cooperative parent784206443fffaf7d03884efa495ebafc39177315, reviewed treea77004e3, with maina2e7 ancestry. Preserved all148upstream historical review records and9unchangedW2 batches. Reviewed all11field-guide topics/10media owners and only15currentlypending source hashes. OriginalW2 deletion inventory remains root-owned: definingclientAPI callers migrated together, toolmemory/deadfacades/mockinput/layers retired; main required snapshot/serverTime/asteroidInteraction/spidercallbacks/fullrelease/logsize/health/W3testownership retained. Eleven named811 repairs plus fourteen named812 repairs propagated as scoped patches; no old817 whole-tree transplant. W2 new transport fixtures use defining createPlayer, complete Roid constructor/applyAsteroidKinematics/readBelt and current getAllPlayers lookup, no retired facades. Root types and87focusedcases6files pass after adaptation. Inherited source repairs cover partialeffect counters vs fullsnapshots, touchlostcapture, motion freeepoch, sessionexpiry campaign clear, canonicalcampaignconstants, nativebutton/ShiftEnter chart signals, labelbounds. Underlying811 ten defects and812 seventeen defects were rejected/restored in owned fixtures; final W2 complete gate independently covers migrated callers. Fresh native1280x720/390x844 against W2 own activated disposableworld/server shows genuinejoin, keyboardpanned map/ShiftEnter/nativebuttonEnter, mapdismissalfocus andinventoryEscapeopenerfocus with zero consolewarnings/errors; own services/tabs closed. Earlier W2 preparation covered steer/fire/inventory/map/scorecard/Wiki. Physicaltouch/audio/haptics/FireFPS and secondpilot remain human testing. Original Linux demonstration baselines retained; Mac fifteen-media run produced same six expected platform deltas twice and both changed posters were inspected, never copied. Current LinuxCI will verify media. No production migration/config/data action; all six PRs remain drafts/unarmed.",
+  "sources": [
+    "server/core/PlayerMotionService.ts",
+    "src/components/game/CrewControls.svelte",
+    "src/components/game/UniverseMap.svelte",
+    "src/entities/player/Player.ts",
+    "src/input/touchControls.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/rendering/campaignRenderer.ts",
+    "src/rendering/crewSignalRenderer.ts",
+    "src/runtime/gameRuntime.ts",
+    "src/ui/universeMap.ts",
+    "tests/unit/entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/rendering/radar-exploration-is-solid-fog-or-ground.test.ts",
+    "tests/unit/rendering/ship-light-casts-wreck-shadows-and-colors-speed.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/components/game/UniverseMap.svelte": "field-manual"
+  }
+}

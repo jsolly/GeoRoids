@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the merged package commands: the strict tooling-contract project remains checked, and the incoming loaded battle measurement and summary commands remain available. These development tools do not change player rules, controls or demonstrations.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

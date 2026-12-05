@@ -1,0 +1,26 @@
+{
+  "note": "Engine owner 37, review round 2 follow-up. Construction-order closures that nothing forced become object ports: FurnaceTravelManager takes abilities (Pick<ShipAbilityManager, 'cancelArmedBoost'>) and is now built just after ShipAbilityManager; CrewRescueManager takes charged (Pick<ChargedWeaponManager, 'cancel'>) and ledger (Pick<PilotLedger, 'capture'>); LootCollectionManager takes ledger. Every call keeps its position and arguments. A new crew-rescue scenario shows a Hauler downed with its coupling armed frees the rock at once, so a crewmate can couple it; removing the release from CrewRescueManager.down fails it. No player rule or Wiki statement changes.",
+  "sources": [
+    "server/core/CrewRescueManager.ts",
+    "server/core/FurnaceTravelManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/LootCollectionManager.ts",
+    "server/core/types.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

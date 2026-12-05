@@ -1,0 +1,25 @@
+{
+  "note": "Reviewed direct configuration consumers, full TypeScript import graphs, unchanged test-file scopes and formatting, canonical Svelte preprocessing in Astro/Vitest/checker, and Wiki invalidation/atomic-formatting fixtures. Player rules, demonstration inputs and media assets are unchanged. Complete build and full CI are verified separately.",
+  "sources": [
+    "astro.config.ts",
+    "config/app/astro.ts",
+    "config/typescript/project.json",
+    "package.json",
+    "prettier.config.js",
+    "scripts/client-build.ts",
+    "scripts/wiki-check.ts",
+    "svelte.config.js"
+  ],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "astro.config.ts": "field-manual",
+    "package.json": "field-manual",
+    "scripts/client-build.ts": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "svelte.config.js": "field-manual",
+    "config/app/astro.ts": "field-manual",
+    "config/typescript/project.json": "field-manual",
+    "prettier.config.js": "field-manual"
+  }
+}

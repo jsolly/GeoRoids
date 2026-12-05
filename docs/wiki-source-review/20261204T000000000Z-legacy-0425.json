@@ -1,0 +1,7 @@
+{
+  "note": "Merge of main (client-log loss accounting #1012, accessible flight controls #1011, Railway plan retirement #1018, satellite/supply/rescue owners #1019, tooling cleanup #1020, loot blast and satellite cargo owners #1021) into the S3 backup removal slice. server/createServer.ts was re-recorded by both sides and merged with no conflict or hand edit: it is main's version (including #1012's client-log loss counters on /health and /status) plus only this slice's removal of the loopback-only host option that the deleted restore rehearsal used, so httpServer.listen(PORT) binds as before. #1021 does not touch it. No player rule, control, copy, rendering or GIF change.",
+  "sources": ["server/createServer.ts"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {}
+}

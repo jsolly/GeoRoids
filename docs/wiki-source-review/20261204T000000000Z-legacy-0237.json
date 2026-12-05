@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed hull-aware idle loiter targets clamped inside the world by the stopping tolerance. Four edge scenarios through GameEngine reproduced lethal boundary collisions before the fix and now keep workers alive without invulnerability; all 16 bot tests and TypeScript checks pass. Updated teamwork; combat still applies lethal boundary damage and existing demonstrations are unchanged.",
+  "sources": [
+    "server/core/BotFleet.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts"
+  ],
+  "topics": ["combat-survival", "teamwork"],
+  "media": [],
+  "owners": {}
+}

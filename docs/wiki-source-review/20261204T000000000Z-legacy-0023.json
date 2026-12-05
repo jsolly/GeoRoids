@@ -1,0 +1,11 @@
+{
+  "note": "Reviewed terrain article and contour-travel demonstration against the shared numeric refactor. Exact grid, point, gradient and ordered-contour witnesses preserve world shape, contour lock and travel rules; controls, limitations and the existing demonstration remain accurate.",
+  "sources": [
+    "src/physics/terrain/contours.ts",
+    "src/physics/terrain/heightfield.ts",
+    "src/physics/terrain/passages.ts"
+  ],
+  "topics": ["terrain"],
+  "media": ["terrain"],
+  "owners": {}
+}

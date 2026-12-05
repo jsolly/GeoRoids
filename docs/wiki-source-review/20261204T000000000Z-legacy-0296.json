@@ -1,0 +1,7 @@
+{
+  "note": "Strengthened the low-end universe-map glow test after review: the full-quality half now checks the fire-trail strokes and the local pilot's chart hull keep non-zero blur, so zeroing either glow on every device fails, and the low-end half still requires zero blur at every paint. Scout, Hauler, Teamwork and HUD copy unchanged and accurate; no rule or media change.",
+  "sources": ["tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts"],
+  "topics": ["hauler", "hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

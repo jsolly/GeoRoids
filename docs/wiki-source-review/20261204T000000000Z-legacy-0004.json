@@ -1,0 +1,50 @@
+{
+  "note": "Reviewed runtime capability composition, loop ownership, reconnect/respawn identity, firing/abilities, chart and HUD fixtures against field-manual, controls, ship, satellite, survival, terrain, network and teamwork articles. Inspected terrain and survival demonstrations: unchanged flight, contour and collision rules remain accurate. Gameplay controls and media are unchanged. New main entry owns the production loop; retained singleton boundaries are documented in agent operations. Browser and full-gate verification remain separate requirements.",
+  "sources": [
+    "index.html",
+    "src/core/eventLoop.ts",
+    "src/core/gameController.ts",
+    "src/core/main.ts",
+    "src/entities/EntityFactory.ts",
+    "src/entities/player/Player.ts",
+    "src/entities/player/PlayerManager.ts",
+    "src/entities/player/playerNetworkPort.ts",
+    "src/entities/ship/Ship.ts",
+    "src/entities/ship/shipCombatNetwork.ts",
+    "src/network/networkManager.ts",
+    "src/network/services/ConnectionManager.ts",
+    "src/physics/collision/CollisionManager.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/satellite-pickups-follow-authoritative-health.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts",
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts",
+    "tests/unit/systems/hudReadability.test.ts",
+    "tests/unit/ui/shipSchematic.test.ts",
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts",
+    "tests/unit/ui/universeMap.test.ts"
+  ],
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["survival", "terrain"],
+  "owners": {
+    "index.html": "hud-network",
+    "src/entities/EntityFactory.ts": "hud-network",
+    "src/entities/player/PlayerManager.ts": "hud-network",
+    "src/entities/player/playerNetworkPort.ts": "hud-network",
+    "src/entities/ship/shipCombatNetwork.ts": "hud-network",
+    "src/network/networkManager.ts": "hud-network",
+    "src/physics/collision/CollisionManager.ts": "hud-network",
+    "src/wiki/articleSources.json": "hud-network"
+  }
+}

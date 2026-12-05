@@ -1,0 +1,10 @@
+{
+  "note": "Scoped asset-tool TypeScript source migration independently reviewed. The existing build-output CLI is generated from checked TypeScript while preserving its runtime path, emitted URLs, routing, immutable manifests and legacy-byte handling. The package typecheck additionally verifies generated-boundary freshness with the pinned TypeScript 7 CLI. Receipt parsing preserves raw comparison evidence and optional opaque capture metadata. Reviewed the field manual and HUD/network update-retention guidance; gameplay, controls, Wiki text and demonstration assets remain unchanged. This batch records semantic source review only; complete gate and CI validation remain pending.",
+  "sources": ["package.json", "scripts/build-vercel-output.mjs"],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/build-vercel-output.mjs": "hud-network"
+  }
+}

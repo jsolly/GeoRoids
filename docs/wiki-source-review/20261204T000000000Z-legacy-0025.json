@@ -1,0 +1,17 @@
+{
+  "note": "Reviewed the Wiki ownership map and diagnostic-only recovery fixes. Both crew epochs are verified before combat readiness waits; disconnect counting follows the first transport retry regardless of visibility recovery ordering. Two pure ordering tests passed. Gameplay recovery policy, Wiki advice, media and browser deadlines remain unchanged; full validation is pending.",
+  "sources": [
+    "src/diagnostics/performanceMetrics.ts",
+    "src/wiki/articleSources.json",
+    "tests/integration/browser/sanity/gpu-pilots-keep-playing-through-context-loss.test.ts",
+    "tests/unit/performance/resuming-pilots-count-one-disconnect-through-reconnect-retries.test.ts"
+  ],
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "src/diagnostics/performanceMetrics.ts": "hud-network",
+    "tests/unit/performance/resuming-pilots-count-one-disconnect-through-reconnect-retries.test.ts": "hud-network",
+    "tests/integration/browser/sanity/gpu-pilots-keep-playing-through-context-loss.test.ts": "hud-network"
+  }
+}

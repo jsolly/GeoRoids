@@ -1,0 +1,19 @@
+{
+  "note": "Reviewed per-pickup hold eligibility against the field guide: hardware remains loose after a same-tick collection fills the hold. Reviewed all mapped engine topics and their cargo, loot, Scout and Hauler demonstrations; offload, protection, and pickup explanations remain accurate and other mapped behavior is unchanged.",
+  "sources": ["server/core/GameEngine.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout"],
+  "owners": {}
+}

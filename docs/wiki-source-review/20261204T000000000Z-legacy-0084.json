@@ -1,0 +1,22 @@
+{
+  "note": "Cleared status derives from retained guard membership during the existing once-per-second resource refresh. Spider death does not scan markers. Sleeping guards remain alive; old snapshots stay unchanged. Server lifecycle scenario verifies the transition at refresh.",
+  "sources": [
+    "server/core/TerrainSpiderManager.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

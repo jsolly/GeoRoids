@@ -1,0 +1,37 @@
+{
+  "note": "Reviewed point-drop timing, collection events and loot projection against the affected articles, generated reference and demonstration sources. Focused canonical tests (166), types and scoped lint passed; desktop/mobile game and Wiki smoke showed ordinary loot, prominent labels, pickup cargo feedback and Mineral Scan without console warnings or errors. Inspected scout, hauler, cargo and loot posters and the loot animation. Normal point lifetime remains 120 seconds, saved expiry stays absolute, and running expiry follows the engine clock through wall adjustments. Corrected attraction wording to human pilots and AI Workers; no other article or media-definition change was needed. Linux media reproducibility remains assigned to required CI.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/core/BotFleet.ts",
+    "server/core/GameEngine.ts",
+    "server/core/LootManager.ts",
+    "shared/economy.ts",
+    "src/entities/loot/lootRenderer.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts",
+    "tests/unit/server/loot-manager.test.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "loot", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual",
+    "src/wiki/gameReference.ts": "loot-growth"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "A benign ResizeObserver loop notice is now logged as a warning instead of an uncaught page error; diagnostics only, so player rules, HUD copy and demonstrations are unchanged. Checked: biome, tsc and the global-error unit test.",
+  "sources": ["src/utils/globalErrorLogging.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/utils/globalErrorLogging.ts": "hud-network"
+  }
+}

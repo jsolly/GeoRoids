@@ -1,0 +1,29 @@
+{
+  "note": "Laser range is one explicit LASER.MAX_TRAVEL_DISTANCE of 800 world units, shared by client prediction and server authority. It replaces the additive ratio-plus-width typo. Live server reach is unchanged: a stationary shot still expires on frame 285. The Combat values reference now states the range. No article prose cites laser range, screen width or CANVAS.INTERNAL_WIDTH, and no demonstration fires ship lasers; other mapped topics and media are untouched. CANVAS.INTERNAL_WIDTH was removed as dead, and the canvasSurface comment no longer lists laser reach as viewport-driven. The stalled-prediction test dropped its canvas spies and now proves the shot survives until one millisecond before its timeout. Re-recorded after merging #790 into the branch; the merged GameEngine.ts keeps both changes. wiki:media:check fails on the terrain GIF on clean origin/main 02c45500 as well; that is pre-existing and not regenerated here.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "src/constants/index.ts",
+    "src/entities/laser/Laser.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "pickups", "scout", "survival"],
+  "owners": {
+    "src/entities/laser/Laser.ts": "combat-survival",
+    "src/wiki/gameReference.ts": "combat-survival"
+  }
+}

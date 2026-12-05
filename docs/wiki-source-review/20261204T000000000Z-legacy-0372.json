@@ -1,0 +1,36 @@
+{
+  "note": "WorldHazards now owns the existing activation guard, live shared-population refresh, all-actor read and stable normal meteor-hit capability at the original before-pause position. The Engine helper and legacy three-argument advance API are removed and all six constructor sites/callers migrated. A strict 122-comparison AST proof preserves every other Engine method, the complete hazard algorithm and all 87 original scenario assertions. Real fixtures retain all earlier outcomes, with an actual departing-guard/crawler refill replacing manual capacity assignment. Both type suites and eleven focused files / 131 cases pass, including paused full versus combat-only frames, an inactive campaign and normal damage to a worker spawned by the real fleet. Ten controlled ownership defects fail their intended actual state assertions, with all 1347 protected source/Git/config hashes restored after each. Read all eleven articles and generated references; existing owner citations cover Controls, Terrain, Combat/survival, HUD/network and Teamwork. Native Chrome reviewed those five topics at desktop1280 and mobile390touch: ten raw captures, no overflow, loaded640x360 illustrations, Terrain-to-HUD content link and expanded Teamwork UTC/48total12reserved reference at both widths. All ten console inventories have zero errors/warnings and retain the existing lazy image dimensions issue10or11. Page7 and the owned dev session were closed/stopped. Player prose, generated values, render and media bytes are unchanged; both media Engine constructors lack activated saved campaign, so no regeneration. All11topic/10media selectors conservatively cover Engine citations, not a claim of all11browser coverage. Full gate and independent review remain required before publication; gameplay graphics/controls/audio/physical acceptance not certified.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/WorldHazards.ts",
+    "server/core/types.ts",
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts",
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {}
+}

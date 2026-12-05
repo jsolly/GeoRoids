@@ -1,0 +1,38 @@
+{
+  "note": "Reviewed CrewRescueManager on actual shipped Supply main d9f648b4. The real owner holds signal cooldowns, action admission, downing/revival/deadline transitions, movement/damage/overlay/transport cancellation, live/saved resume expiry and removal/reset rules. Engine preserves full/combat frame positions before the existing pause gate, actual chargedWeapons cancellation, supply withdrawal clock read, prior owners, actor projections and five spider-budget refresh sites. MessageHandler calls the real movement cancellation owner; replaced Engine implementations and callers are removed together. Source references in five existing rescue topics and the two coverage rows name the new owner. Player rules, all11 prose articles and all21 media/manifest bytes remain unchanged. Current initial/final 37 files/381 cases, native pixel/PNG, strict types, scoped lint, unused checks, six real socket cases and twice-render all10GIFs+10posters with Pillow12.3.0 passed. Fifteen deliberate defects failed their intended full/combat frame, exact deadline precedence, repeated-hold deadline, four immediate cancellation paths, durable downed record/remove, fresh activity, cooldown retention/removal and live/saved expiry consequences. The separate downing-capture omission probe SURVIVED four selected scenarios because checkpoint recaptures; this is retained as a coverage limit, not a kill, and production capture remains intact. All17 restorations matched four source hashes, protected tracked files and common Git configuration; final clean checks passed. No assertion/retry/tolerance/deadline weakening, stored schema/wire/activation change, physical-device or performance acceptance. Full gate, bundled reviews, CI/merge and production verification remain pending. Storage957 remains held draft.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/CrewRescueManager.ts",
+    "server/core/GameEngine.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

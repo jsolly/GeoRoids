@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed direction-aware flick selection, same-line reversal and reversed adjacent acquisition; shared server eligibility still rejects skipped or unsettled changes. Controls and terrain explain direction and rising/falling cues. Existing terrain/survival demonstrations and related topics remain accurate. Focused gesture/server/entity tests and mute-aware audio test pass. Chrome native touch exercised reversal, blocked attempt and reversed adjacent acquisition; both new cues loaded and acquired a native voice. Game and controls inspected at mobile/desktop sizes. One Bitwarden extension insertBefore error occurred on the title form; no application warnings/errors observed. Physical phone audio balance and feel remain pending.",
+  "sources": [
+    "public/sounds/contour-flick-blocked.m4a",
+    "public/sounds/contour-flick-success.m4a",
+    "scripts/generate-sounds.ts",
+    "shared/contourLock.ts",
+    "src/audio/feedbackSounds.ts",
+    "src/input/touchControls.ts",
+    "src/physics/terrain/contourCapture.ts",
+    "tests/unit/entities/pilots-lock-to-contours-and-release-at-will.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts"
+  ],
+  "topics": ["combat-survival", "controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": ["survival", "terrain"],
+  "owners": {
+    "public/sounds/contour-flick-blocked.m4a": "controls",
+    "public/sounds/contour-flick-success.m4a": "controls"
+  }
+}

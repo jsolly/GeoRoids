@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the composed command paths for the typed accessibility helper and focused flight launcher, preserving the typed configuration and publication checker already on main. Player controls, Wiki text, demonstrations and asset URLs are unchanged. This scoped review records package source acceptance; full integration validation is recorded separately.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

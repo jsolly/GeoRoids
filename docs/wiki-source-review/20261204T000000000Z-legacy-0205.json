@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed exactly ten changed sources for the compact diagnostics toggle and report dialog focus, viewport, gesture and selection handling. Updated diagnostics instructions and confirmed controls and gameplay demonstrations remain unchanged. Six focused test files with 100 cases passed; TypeScript, Astro/Svelte diagnostics, Knip, changed-file Biome and Markdownlint passed. The old selection handler mutation was rejected. Physical Fire/iPhone keyboard behavior and native desktop/mobile browser verification remain pending; this source acceptance does not certify them.",
+  "sources": [
+    "docs/diagnostics.md",
+    "index.css",
+    "src/components/game/DebugPanel.svelte",
+    "src/components/game/DebugReportForm.svelte",
+    "src/components/game/GameOverlay.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/input/playfieldSelection.ts",
+    "src/runtime/debugPresentation.ts",
+    "tests/unit/components/debug-controls.test.ts",
+    "tests/unit/input/playfield-taps-do-not-open-copy-banners.test.ts"
+  ],
+  "topics": ["controls", "hud-network"],
+  "media": [],
+  "owners": {}
+}

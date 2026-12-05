@@ -1,0 +1,9 @@
+{
+  "note": "Test pinned the old HUD article sentence about discovered furnaces; updated to the corrected minimap-versus-chart wording (universeMap.ts and minimap.ts verified in the audit). Controls and teamwork articles were edited and reviewed in the same change. Test passes; no demonstration or rule changes.",
+  "sources": [
+    "tests/integration/browser/e2e/crew-opens-universe-map-and-finds-discovered-furnace.test.ts"
+  ],
+  "topics": ["controls", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

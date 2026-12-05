@@ -1,0 +1,9 @@
+{
+  "note": "Moved package.json engines from ^24.15.0 to ^26.0.0. Inspected the field manual and the rest of the Wiki: no article, control, or demonstration mentions the Node pin, and that copy is unchanged.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

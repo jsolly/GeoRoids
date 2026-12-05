@@ -1,0 +1,38 @@
+{
+  "note": "Reviewed real SettlementLedger against actual Cargo main e7d4f13c. It owns restored/default shared settlement state, current checkpoint identity, point and ore transitions, and full town reset. Engine live/offline awards, physical ore, checkpoint/snapshot reads and store level gating use this owner; existing immutable identity semantics including zero/neutral transitions remain. This event-driven owner adds no fake frame stage. All prior owners, tool ordering, pause decision and five spider budgets remain. Root reviewed settlement, offload, HUD and store paragraphs; all eleven article prose files and all21 media/manifest files match actual Cargo main. New defining-source mapping covers Teamwork, Loot, HUD and Controls and coverage names SettlementLedger. Current native pixel/PNG, initial/final31files321cases, six real socket cases, strict types/scoped lint/unused and deterministic all10GIFs+10posters with Pillow12.3.0 passed. Nine deliberate defects failed intended state-identity, neutral/zero transition, missing ore, live/offline award, current clone, loaded-state and reset assertions. Ten complete restorations matched five sources,1325 protected paths and common config; no surviving or incidental failure. Eleven prior Cargo cases retained. No schema, migration, wire-format, production data/config/resource or visual rule change. Full gate, independent reviews, CI/merge and production smoke remain pending; storage957 held draft, no physical/performance acceptance.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/SettlementLedger.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed field-manual and controls: a skipped camera dive now also starts the hull assembly that combat-survival already describes for deployment; skip keys, tap and reduced-motion behavior and all wording are unchanged, and no demonstration captures the dive.",
+  "sources": ["src/ui/spawnFlyIn.ts"],
+  "topics": ["controls", "field-manual"],
+  "media": [],
+  "owners": {}
+}

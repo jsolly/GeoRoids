@@ -1,0 +1,9 @@
+{
+  "note": "Preserved mandatory review of the shared game document used by both published game and debug pages. Maintenance sources remain advisory; no player rules or demonstration media changed.",
+  "sources": ["scripts/wiki-check.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "scripts/wiki-check.ts": "field-manual"
+  }
+}

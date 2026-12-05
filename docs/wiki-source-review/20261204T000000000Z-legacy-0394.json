@@ -1,0 +1,32 @@
+{
+  "note": "Reviewed the shared asteroid-hit feedback owner, direct laser/tow emitters and server listener: applied-result filtering, ordered queue draining, reentrant delivery, original error propagation and distinct pause/reset behavior remain unchanged. Six focused suites passed 71 cases; fifteen controlled defects failed their intended assertions, including actual frame-to-socket delivery; strict types and benchmark types passed. Native Combat/Hauler/Asteroids desktop 1280x900 and mobile 390x844 touch views, exact-value disclosures, topic links and loaded demonstrations were inspected; zero console errors/warnings, existing lazy-image-dimensions issue only. Unchanged Scout/cargo posters and source dependencies were also inspected for the Engine media selectors. Gameplay prose, rendering, assets and values are unchanged. This is scoped source acceptance; final whole-Wiki audit and full gate/release remain separate.",
+  "sources": [
+    "server/core/AsteroidHitFeedback.ts",
+    "server/core/ContactCombat.ts",
+    "server/core/GameEngine.ts",
+    "server/core/types.ts",
+    "server/createServer.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/authoritative-combat.test.ts",
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "reflection", "scout", "survival"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

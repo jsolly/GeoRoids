@@ -1,0 +1,22 @@
+{
+  "note": "Reviewed all seven affected Controls, HUD/network, Scout, Hauler, Asteroids, Teamwork and Terrain articles and unchanged demonstration definitions against the eleven exact pending sources and independent batch reviews. FieldHints and Copy controls now let held-key release reach the real input owner while retaining cold-press isolation and native defaults; this restores documented flight and keyboard access. Early nickname edits, including clearing the draft, survive the first runtime projection without changing validation or join contracts. The camera uses the existing active-scanner predicate without constructing an unused list; global error capture uses its actual AbortController as the single installation state; the removed root h2 rule has no consumer in the current routes. Inventory readiness, mobile charge cancellation, nonzero tow momentum and guarded-nest lifecycle changes strengthen existing test witnesses without changing world rules, frame cadence or rewards. Existing player instructions, generated facts, captions, alternative text and media remain accurate, so no editorial or media regeneration is needed. This is code and source review; no browser, native activation, appearance, sound, device, media reproduction or measured performance acceptance is claimed. Campaign stays inactive; migration, backup, activation and physical acceptance remain human-owned.",
+  "sources": [
+    "index.css",
+    "src/components/game/CopyControl.svelte",
+    "src/components/game/FieldHints.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/rendering/canvas.ts",
+    "src/utils/globalErrorLogging.ts",
+    "tests/unit/components/debug-controls.test.ts",
+    "tests/unit/input/mobile-pilots-tap-to-fire-while-steering.test.ts",
+    "tests/unit/runtime/inventory-replaces-the-map-without-releasing-flight.test.ts",
+    "tests/unit/scenarios/combat/hauler-harpoons-a-nearby-asteroid.test.ts",
+    "tests/unit/server/pilots-discover-guarded-resource-nests.test.ts"
+  ],
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/components/game/FieldHints.svelte": "controls",
+    "src/utils/globalErrorLogging.ts": "hud-network"
+  }
+}

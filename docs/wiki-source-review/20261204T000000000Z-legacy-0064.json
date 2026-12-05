@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed harness contract additions only; dependencies, game startup commands, player rules and demonstrations remain unchanged. Port and admission subprocess contracts, types and unused-code checks passed.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

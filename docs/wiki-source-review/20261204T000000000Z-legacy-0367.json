@@ -1,0 +1,40 @@
+{
+  "note": "SurveyProbeManager.advance now owns the complete early attached-host prune and recurring survey operation through narrow actual rock, spider and survey capabilities. Engine calls it with existing serverNow immediately after abilities; late flight contact stays separate. Removed the old Engine helper and public generic tick API together, migrated direct fixtures to actual host identity, and updated developer and five-topic source ownership, including the canonical Scout test source. Types, benchmark types, scoped lint and eight focused files79cases pass. Two initially surviving ordering defects drove real-frame pre-motion and exact-expiry witnesses. Eight controlled defects now fail their intended assertions for late pulse, expired final survey, wrong clock, eager index, stale cadence, stale reentrant entry, missing spider lookup and doubled survey range; all1342source and four Git/configuration hashes restore after each. Complete AST comparison134matches validates original composition, moved loop, all118remaining Engine bodies, unchanged constructor and fields. Before this acceptance, native Chrome reviewed Scout, Hauler, Asteroids, Teamwork and HUD at1280desktop and390mobile/touch with10actualscreenshots, loaded640x360illustrations and native related-Hauler navigation. A dedicated ten-route console pass found zero errors/warnings; the existing lazy-image dimension issue remains recorded. Player prose and media bytes are unchanged; media generators use Mineral Scan rather than attached probes, and their cited dependencies remain intact. Conservative Engine selectors cover all11topics/all10media, while actual affected5topics were manually inspected. Owned page and services stopped, health/persistence healthy, no user or physical/performance acceptance claimed. Full gate, independent critic/publication reviews, Linux media CI and both-host production verification remain pending.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/SurveyProbeManager.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts",
+    "tests/unit/server/survey-probes-follow-spiders-to-guarded-resources.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/wiki/articleSources.json": "teamwork",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts": "scout"
+  }
+}

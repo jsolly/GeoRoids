@@ -1,0 +1,13 @@
+{
+  "note": "Independent review correction adds a real tow-break feedback callback that kills an already-biting spider with an actual laser, proving bite activity is revalidated after the callback. The existing shared colossal-tow story now asserts exactly one field-rock destruction credited to Alice, the first owner. All 280 focused cases and TypeScript/benchmark checks passed; source proof1182comparisons preserves815original assertions and75additions. All31intended faults fail at AssertionErrors, including early bite-validity caching and last-owner credit. Earlier audits shared dependency links and wrote generated Vitest/Svelte caches into the candidate; their source/Git vectors remain evidence only for those scoped files, not whole-checkout isolation. That audit copied45459independent dependency files with53internal links and verified1359real source/Git hashes plus261entries from .cache, .vite and .vite-temp only. Those three measured roots matched; .vitest-cache was not monitored then. A fresh corrected audit derives all four generated-scratch roots from scripts/gate-receipt.mjs, excluding .cache, .vite, .vite-temp and .vitest-cache from its40821independent dependency files with53internal links. All31intended faults again fail at AssertionErrors, with1359real source/Git hashes and4907real cache entries across allfourroots unchanged throughout. The before/after membership and content manifests match and were independently checked. Both dependency copying and snapshots use the same repository-owned root definition. Later ordinary validation may legitimately update its own caches. Unsupported copy-on-write failed before any test and is retained, followed by the successful private byte-copy run. No unknown real cache state was reset. The production extraction and all59protected Wiki content/render/reference/media files remain unchanged. Add only the new scenario to Combat sources; prior six inspected desktop/mobile captures carry only their recorded scope. No player copy, controls, graphics, audio, accessibility, media, physical or performance change or final whole-Wiki acceptance. verify-ui N/A. Accept only these three sources; preserve all392priorbatches/topnote,613unrelatedhashes and four advisory exclusions. Revised full gate, independent re-review, publication and production verification remain pending.",
+  "sources": [
+    "src/wiki/articleSources.json",
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts",
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts"
+  ],
+  "topics": ["asteroids", "combat-survival", "field-manual", "hauler", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed validation-only unit and coverage admission commands; original complete unit scope and coverage arguments are preserved, product dependencies and runtime commands are unchanged. Wiki gameplay rules and media are unaffected. TypeScript passed; fresh full acceptance remains pending.",
+  "sources": ["package.json"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

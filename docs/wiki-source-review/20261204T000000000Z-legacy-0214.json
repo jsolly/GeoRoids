@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the Scan diagnostic policy, bounded memory and fallback documentation, and executed contour caller migration; player controls, terrain rules and demonstrations are unchanged. Cache and actual recorder focused scenarios passed; tablet acceptance remains pending.",
+  "sources": ["docs/diagnostics.md", "tests/unit/systems/isoContourTerrain.test.ts"],
+  "topics": ["hud-network", "terrain"],
+  "media": [],
+  "owners": {}
+}

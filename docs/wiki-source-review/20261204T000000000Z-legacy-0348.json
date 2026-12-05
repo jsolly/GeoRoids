@@ -1,0 +1,29 @@
+{
+  "note": "Reviewed LootCollectionManager on actual landed Ability mainbc7ef8 owning expiration, real collection side effects and transient bounded feedback. Both kits retain shared cargo/salvage rules, personal equipment eligibility and recipient privacy; expiration and collection use fresh live actors at the original frame position. Engine wrappers and queue are removed; actual Ability, Charged, Contour, Furnace, five budget refresh sites, pause, tool phases and Atlas contracts remain unchanged. Added the defining source to loot-growth and corrected two coverage references. Native pixel/PNG,21actualunitfiles229cases,normal6socketcases,strict types,exact9pathlint and unused checks passed. Five independent defects failed intended cargo0vs105,cap506vs500,identified equipment leak toScout,duplicate4vs2receipts and stale identified feedback after final-human departure and reset; all9source/1316protected/config hashes restored. All eleven mapped articles retain their rules; eight Scout/Hauler/Cargo media/declaration/generator hashes match inspected predecessor. Full gate, independent review, CI and production acceptance remain pending; no physical/performance claim.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/LootCollectionManager.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts",
+    "tests/unit/server/material-salvage-grants-bounded-navigation-and-repairs.test.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "loot-growth"
+  }
+}

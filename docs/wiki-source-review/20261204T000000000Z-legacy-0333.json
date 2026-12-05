@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed maximal email-token clipping using the real parser and long-domain/local-part regressions; eight deliberate guard defects were rejected and restored. Player controls and demonstrations are unchanged.",
+  "sources": ["shared/debugReports.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

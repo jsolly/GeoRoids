@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the report documentation against the receipt transition implementation and updated the Diagnostics Wiki entry; no gameplay illustrations change.",
+  "sources": ["docs/diagnostics.md"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

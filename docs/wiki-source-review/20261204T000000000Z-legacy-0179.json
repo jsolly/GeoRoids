@@ -1,0 +1,17 @@
+{
+  "note": "Reviewed explicit per-tab update notice on game/debug/manual. Updated HUD network instructions; no gameplay or demonstration changes. Focused release/consent tests pass; native desktop/mobile checks exercised A-to-B builds, preserved search/focus, keyboard cancel, explicit flight warning/reload, offline and malformed response handling. Existing dark presentation checked under light and dark preferences.",
+  "sources": [
+    "src/components/UpdateNotice.svelte",
+    "src/components/game/GameShell.svelte",
+    "src/components/wiki/WikiShell.svelte",
+    "src/release/clientReleaseEntry.ts",
+    "src/release/clientReleaseWatcher.ts",
+    "src/runtime/gameRuntime.ts"
+  ],
+  "topics": ["controls", "field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/components/wiki/WikiShell.svelte": "field-manual",
+    "src/components/game/GameShell.svelte": "controls"
+  }
+}

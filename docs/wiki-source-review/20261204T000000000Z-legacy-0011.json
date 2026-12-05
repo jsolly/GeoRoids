@@ -1,0 +1,7 @@
+{
+  "note": "Strengthened the reviewed first-shot transport regression with distinct earlier and firing poses, by-value snapshots and a strictly newer motion sequence. Both focused files pass 26 tests; firing instructions and illustrations remain accurate. Only this changed test hash is refreshed.",
+  "sources": ["tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts"],
+  "topics": ["combat-survival"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Removed the retry and fallback made unreachable by circular clamping while preserving the first sampled point and its two random draws. Reviewed fixed-world spawn and nickname behavior; seven focused spawn/name regressions pass. Existing demonstrations remain accurate.",
+  "sources": ["shared/player.ts"],
+  "topics": ["field-manual", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

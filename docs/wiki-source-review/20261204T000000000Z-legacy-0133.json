@@ -1,0 +1,11 @@
+{
+  "note": "Refreshed opt-in preview startup on current main while preserving all 129 main review batches and both distinct historical preview review batches. Reviewed the three changed source inputs, the static-client handler and server route integration, all 11 field-manual articles, generated-reference imports and demonstration ownership. Preview selection and deployment contracts leave gameplay rules, player interfaces and media sources unchanged; no article or demonstration update is needed. Strict types and all 22 preview/configuration regression cases passed.",
+  "sources": ["package.json", "server.ts", "server/configuration.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "server.ts": "field-manual",
+    "server/configuration.ts": "field-manual"
+  }
+}

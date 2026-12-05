@@ -1,0 +1,10 @@
+{
+  "note": "Reviewed the combined backup SDK and strict tooling-contract package commands. The shared saved-world parser retains the same validation and metadata semantics; its exported type is consumed by WorldStore. Offline transition commands and disabled backup code share the canonical parser and snapshot helpers. Player rules, controls and demonstrations are unchanged.",
+  "sources": ["package.json", "server/world/savedWorld.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "server/world/savedWorld.ts": "field-manual"
+  }
+}

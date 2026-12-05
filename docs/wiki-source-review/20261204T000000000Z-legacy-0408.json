@@ -1,0 +1,9 @@
+{
+  "note": "Clamped desktop object action menu above the bottom action dock so tall furnace menus never overlap dock buttons.",
+  "sources": ["src/components/game/ActionControls.svelte"],
+  "topics": ["controls"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls"
+  }
+}

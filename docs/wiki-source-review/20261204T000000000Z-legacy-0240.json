@@ -1,0 +1,7 @@
+{
+  "note": "Re-reviewed the chip-cue contract after correcting its fixture types: material 'rock' is not an AsteroidMaterial (now 'ice', the ordinary first-hit case the test describes), the burning boost now uses the real AsteroidBoost shape { phase, ownerId, angle }, and the fixture id 'rubble' became 'ice-rock' so it no longer reads as a material it is not. The three assertions are unchanged — a surviving deposit reports each chip, a shatter reports destruction alone, and hits that never applied stay silent. Player rules and demonstrations are unaffected. Verified check:ts, check:lint and the three cases after the correction.",
+  "sources": ["tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts"],
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {}
+}

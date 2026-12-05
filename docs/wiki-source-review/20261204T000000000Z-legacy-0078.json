@@ -1,0 +1,7 @@
+{
+  "note": "Made the desktop hint lines private after retiring their only exported test consumer; rendering, hint text, timing rules and articles remain unchanged.",
+  "sources": ["src/ui/schematicEquipHint.ts"],
+  "topics": ["controls", "hauler", "hud-network", "satellites", "scout"],
+  "media": [],
+  "owners": {}
+}

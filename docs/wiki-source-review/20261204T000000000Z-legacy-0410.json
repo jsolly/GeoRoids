@@ -1,0 +1,16 @@
+{
+  "note": "Clear transient inspect/signal status on desktop travel, S stop, and reset; cancel chorded left-drag on right-click and reset desktop mouse on death; ignore modifier keys on Digit1-3 tool shortcuts. Wiki pages unchanged.",
+  "sources": [
+    "src/core/gameController.ts",
+    "src/core/services/InputManager.ts",
+    "src/input/controlSources.ts",
+    "src/input/keybindings.ts",
+    "src/input/mouse.ts",
+    "src/input/touchControls.ts",
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts",
+    "tests/unit/input/mouseDesktop.test.ts"
+  ],
+  "topics": ["controls", "field-manual", "hud-network"],
+  "media": [],
+  "owners": {}
+}

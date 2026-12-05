@@ -1,0 +1,24 @@
+{
+  "note": "Reviewed every article after ShipAbilityManager moved ahead of CrewRescueManager and ShipDamage in GameEngine's constructor, so both now release an armed Boost Coupling through a ShipAbilityManager object port instead of a deferred closure. Its constructor only stores inputs, and every object it takes already exists at that point, so nothing runs earlier. Death, bleed-out and Give Up still release the coupling in the same place in their sequences; the Hauler destroyed with its coupling armed still frees the rock at once, and removing the release fails that scenario. No player rule, control or demonstration changed, so no GIF regeneration is claimed.",
+  "sources": [
+    "server/core/CrewRescueManager.ts",
+    "server/core/GameEngine.ts",
+    "server/core/ShipDamage.ts",
+    "server/core/types.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed authoritative Scan cancellation on incoming death and the first live snapshot after local death. Existing Scout/HUD/teamwork rules and illustrations remain accurate; no prose or media change needed. Three actual transport/snapshot regressions fail before correction and pass afterward, including downed/exploding rejection, lifecycle ticks, respawn camera target and ability readiness. All75affected snapshot/camera/resource tests pass; original alive stale-snapshot protection remains covered.",
+  "sources": ["src/network/services/ConnectionManager.ts"],
+  "topics": ["hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

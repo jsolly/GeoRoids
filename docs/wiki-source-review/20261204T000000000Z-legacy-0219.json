@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed direct visible Scan backing, live entity/navigation order, softer canvas HUD and immediate flight restoration against Scout/controls/HUD. 72 focused tests, types and changed-file lint passed. Embedded desktop/mobile steering/firing/Scan return and report typing passed; exported stopped recording remains complete across presentation transitions. Updated Scout reference inspected at both widths with clean console. Shared rules and controlled demonstrations unchanged; full gate and CI follow.",
+  "sources": [
+    "docs/diagnostics.md",
+    "src/diagnostics/clientDiagnostics.ts",
+    "src/diagnostics/performanceMetrics.ts",
+    "src/diagnostics/phoneRecordingSummary.ts",
+    "src/rendering/canvasSurface.ts",
+    "src/wiki/gameReference.ts"
+  ],
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "docs/diagnostics.md": "hud-network",
+    "src/diagnostics/phoneRecordingSummary.ts": "hud-network",
+    "src/wiki/gameReference.ts": "scout"
+  }
+}

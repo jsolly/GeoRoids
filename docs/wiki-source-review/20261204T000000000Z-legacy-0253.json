@@ -1,0 +1,26 @@
+{
+  "note": "SUPERSEDES the two preceding notes on this branch, which recorded claims independent review then disproved. Correction 1: the note asserting the wall was lethal via a refused pose was wrong — a live client sets its own death flags in the frame it detects overlap and buildHandoffPose then returns null, so that pose never reached the server. Correction 2: the note asserting a client 'cannot dodge' an accepted-pose velocity check was also wrong — reproduced, a client reporting honest positions with velocity {0,0} flew to and 0.9 units past the rim at full health; and that note's claim that tangential rim travel is never contact is false at the outer edge of the legal band, where the rule's whole-unit flooring admits any non-zero step. Both designs are now reverted. Current design: the client keeps reporting through a locally predicted death (PlayerMotionReconciliation.buildHandoffPose now stops only on authoritative death), the server refuses the overlapping pose it reports, and MessageHandler.applyBoundaryContact applies the lethal rule from PlayerMotionService.failedEnvelopeCheck's own checkBoundaryCollision on the reported position. No client-declared velocity is read, and a locally dead hull stops thrusting so it re-reports that position on every later pose, removing the one-frame sampling window that made the previous design miss roughly 1/stride of approaches (measured: ~50% on a 30fps client). What is trusted, stated plainly in the code: that the hull reports the pose at all; a client withholding poses is not killed but also cannot move, an immunity that predates this branch. Diagnostics change to record: a wall death now also emits one throttled motion_command_rejected with envelope.check 'boundary', where the merge base emitted none, because the kill is keyed to that rejection; hud-network's promise of rail distance, alignment and acquisition-window fields concerns contour rejections only and is unaffected. Re-read every citing article against the implementation and none needed editing: terrain / Outer boundary holds and is now actually implemented (contact destroys a vulnerable ship regardless of hull health, pinned by a full-health 140 HP Hauler and a 40 HP damaged hull); combat-survival / Damage and protection holds (cargo spills before hull damage, pinned by an exact 9 HP survivor; empty hold dies outright); the wall entry in the Contour Lock release lists (terrain, controls) holds because handleShipDamage releases the lock before its immunity check; controls' connection-interruption line, hud-network's diagnostics and reconnect lines, scout, teamwork, hauler and asteroids describe rules this does not touch. No demonstration shows the wall and none was regenerated. Mutation-checked: restoring the local-death pose suppression (the root cause review found twice) fails the new client-reporting case; never applying the boundary kill fails 12 tests across 5 files; killing on any envelope rejection fails the town-pose negative; hardcoding wall damage to 100 fails the full-health Hauler case; a 10x error in cargo residual credit fails the cargo case; dropping Math.floor fails the fractional-overhang case. Correcting an earlier note: those first two counts were recorded as 7 tests, measured as 12 across 5 files.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/PlayerMotionService.ts",
+    "shared/boundary.ts",
+    "src/network/services/PlayerMotionReconciliation.ts",
+    "src/physics/CollisionManager.ts",
+    "tests/unit/network/pilots-reconcile-respawns-and-reconnects.test.ts",
+    "tests/unit/server/authoritative-combat.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/physics/CollisionManager.ts": "terrain"
+  }
+}

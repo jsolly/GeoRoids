@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed final gesture precedence, contour flick feedback, touch cancellation, intentional thrust, visible-object action eligibility and approach execution. Updated the field-manual upload to the inspected generated arrival poster, charge and shield reference values, and campaign signal limits. Focused movement, gesture, UI, object and networking checks passed; native phone verification remains pending.",
+  "sources": [
+    "shared/playerShield.ts",
+    "src/components/game/ActionControls.svelte",
+    "src/input/objectActions.ts",
+    "src/input/touchControls.ts",
+    "src/ui/furnaceTravelPrompt.ts",
+    "src/wiki/gameReference.ts",
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts"
+  ],
+  "topics": ["controls", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

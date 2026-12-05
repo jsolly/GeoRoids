@@ -1,0 +1,29 @@
+{
+  "note": "A wall contact that ends a life now always leaves a record, and the contact report is retried until it is actually sent. Two defects in the preceding batch, both found by review. (1) The rejection-warning suppression was justified by a player_died record that cooperative play never writes: GameEngine.handleShipDamage routes a zero-health pilot through downShip, which sets a positive downedUntil, so finalDeath was false and logDamageState emitted damage_applied, which is dropped whenever the same hull logged within the preceding second. A pilot pinned at the rim is normally taking other damage, so the fatal contact could leave no server record at all once the warning was suppressed. logDamageState now takes an outcome of destroyed, downed or survived: only a surviving hit is throttled, and a cooperative downing writes its own unthrottled player_downed event. The suppression comment names both records instead of asserting player_died for a path that never produces one. (2) The out-of-band contact report armed its latch before sending and discarded the result, so a pose refused by a closed, resuming or transiting socket consumed the run report with no retry; and nothing reset the latch across a session. The latch is now set from the send result, GameController.newGame clears it, and the method is named reportBoundaryContact for what it does. Corrections to the preceding note and its code: the outer applyBoundaryContact docblock still said the return means the hull was destroyed, which contradicted the contract the same commit gave it and would have led a maintainer to revert the gate; the non-lethal refusal list omitted a contour rejection, which reports contour and carries no envelope; the coverage row still said the client only flashes, when the client also reports the overlapping pose from the contact frame; and the AGENTS.md line said CollisionManager renders feedback when it sets a flash flag and now also returns a contact signal. Found and NOT fixed, recorded deliberately: when a cooperative rescue window expires, finishDowned calls applyShipDeath directly and bypasses logDamageState, so that later death emits no record either, and a rescued pilot produces none at all. That predates this branch and is not wall contact, so it is out of scope here. Player-facing review: no article or demonstration needed editing. terrain \"The circular wall destroys a vulnerable ship on contact\" still holds; the controls and terrain Contour Lock release lists still hold; combat-survival cargo-before-hull still holds; hud-network Diagnostics promises rail fields on contour rejections, which are untouched, and player_downed is a server log event with no client surface. asteroids, field-manual, hauler, loot-growth, satellites, scout and teamwork were re-read and describe rules this does not touch. The scout, hauler and cargo demonstrations cite server/core/GameEngine.ts but none shows wall contact or a server log line, so no regeneration. Verified with npm run gate, the complete unit suite at 2345 passing, and these mutation checks: making a cooperative down throttleable again, or logging it as damage_applied again, or keying the suppression on isDestroyed alone, each fails the cooperative case, which now takes an ordinary hit first so the throttle is armed exactly as it is in play; removing the latch reset fails the catch-up burst case third phase; setting the latch regardless of delivery fails the new refused-report retry case. No coverage was removed this round.",
+  "sources": [
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "src/core/gameController.ts",
+    "src/entities/player/PlayerManager.ts",
+    "src/entities/player/playerNetworkPort.ts",
+    "src/network/services/ConnectionManager.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/entities/player/PlayerManager.ts": "hud-network",
+    "src/entities/player/playerNetworkPort.ts": "hud-network"
+  }
+}

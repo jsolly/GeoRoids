@@ -1,0 +1,44 @@
+{
+  "note": "Moved the complete reveal-cell, local loot-query and discovery transaction from GameEngine to WorldDiscovery with identical method body after three receiver substitutions. Ability, survey and cooperative-restoration wiring, direct tests/spies and the atlas benchmark use the actual owner; no forwarding Engine API remains. Five canonical files pass22cases with real loot/map owners; omitting discovery notification fails the cargo visibility assertion and all1339tracked source hashes restore exactly. Types, benchmark types and canonical scoped lint pass. Reviewed four exploration-related article source mappings, Scout media source ownership and current developer references; player prose/media bytes are unchanged, with no browser/device acceptance claim. Full gate, independent publication review, Linux media CI and production verification remain pending.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/WorldDiscovery.ts",
+    "server/core/types.ts",
+    "src/wiki/articleSources.json",
+    "src/wiki/media.ts",
+    "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts",
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/harvested-ground-stays-flyable.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "server/core/WorldDiscovery.ts": "teamwork",
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/media.ts": "teamwork"
+  }
+}

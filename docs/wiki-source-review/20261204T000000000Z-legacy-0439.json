@@ -1,0 +1,19 @@
+{
+  "note": "Merge of origin/main 20d4b685 (surge rocks, #1025) into engine owner 37. Both sides re-recorded these two sources. The merged GameEngine.ts is engine owner 37's version plus surge's lines only: the SurgeRings import, field, construction before AsteroidManager, the surges port on AsteroidLifecycle, the per-frame advance after contactCombat, and the clear on pause. types.ts adds only surge's SurgeRings import and the surges port on AsteroidLifecycleInputs. The two sides touch disjoint lines and no player rule or Wiki statement changes.",
+  "sources": ["server/core/GameEngine.ts", "server/core/types.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

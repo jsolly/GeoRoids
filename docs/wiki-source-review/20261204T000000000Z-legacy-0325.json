@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed the offline transition effect contract. Fourteen real SQLite/CLI scenarios pass. A single expected-state postcondition preserves complete world and discovery rows/schema, with a separate fingerprint for other data. Activation deletion/rewrite regressions fail the preceding world-only guard. Deployed runtime, player rules and demonstrations remain unchanged.",
+  "sources": ["server/world/explorationSchema.ts"],
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/world/explorationSchema.ts": "field-manual"
+  }
+}

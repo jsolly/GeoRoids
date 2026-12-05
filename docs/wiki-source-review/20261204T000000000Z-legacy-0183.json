@@ -1,0 +1,7 @@
+{
+  "note": "Removed the unused public export from the module-private reload-result type after the full gate identified it. Runtime behavior, controls and earlier 26 focused/native browser checks are unchanged; no Wiki prose or media changes needed.",
+  "sources": ["src/release/clientReleaseWatcher.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

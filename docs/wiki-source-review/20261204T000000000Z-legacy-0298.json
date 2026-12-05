@@ -1,0 +1,9 @@
+{
+  "note": "Reviewed hud-network Diagnostics and Report a problem again for the follow-up fix; no Wiki page needed an edit. One sanitizer pass now parses at most 2,048 URLs and redacts later ones whole, so text built to make new URL throw every few bytes no longer costs about a second per MiB; real reports hold far fewer URLs, so their output is unchanged. A clip that splits a word drops the kept part of that word, up to 128 characters, so a clipped secret keeps no prefix, and redaction now keeps the clip marker instead of letting a query or token rule consume it. The two query scans in shared/queryRedaction.ts now share one loop with unchanged output. docs/diagnostics.md states the clip and the URL bound for report reviewers. No player-facing control, string, receipt state or demonstration changes; the page's advice to keep secrets out and keep a copy until storage is confirmed stays accurate.",
+  "sources": ["docs/diagnostics.md", "shared/debugReports.ts", "shared/queryRedaction.ts"],
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "shared/queryRedaction.ts": "hud-network"
+  }
+}

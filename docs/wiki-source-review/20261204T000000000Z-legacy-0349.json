@@ -1,0 +1,30 @@
+{
+  "note": "Reviewed SatellitePickupField on actual merged Collection maine584 owning real satellite advance, collection and bounded transient feedback. Hardware lifecycle and bounded cargo command remain unchanged. Fresh separate human projections, pause fast-path, per-pickup capacity eligibility, distance/ID tie, successful transition before credit, copied events, cap32, destructive drain and clear preserve both kits and recipient privacy. Engine wrappers/queue are removed. Collection/Ability/Furnace/Contour/Charged/Bot/Glow owners, tool-origin placement, five budgets and Atlas remain. Current native pixel/PNG,24unitfiles242cases,real one-socket case,strict types,nine-path lint and unused checks passed. Seven independent defects hit intended loose state, zulu tie, worker claim, stale eligibility six-first allocation, stale Terra news, refused-transition cargo50vs0 and repeated Landsat event; allnine/protected1317/config restored eighttimes. Initial current typecheck unused SATELLITE_PICKUP import corrected only; original242case pass/typefailure retained. All eleven articles and Scout/Hauler/Cargo/Satellites/Pickups declarations remain accurate;13media/declaration/generator hashes equal landedmain. Root inspected satellite/pickup posters and six GIF samples; predecessor kit/cargo demonstrations remain byte-identical. No article/UI/media behavior change. Full gate, independent review, CI and production acceptance pending; no physical/performance claim.",
+  "sources": [
+    "server/core/GameEngine.ts",
+    "server/core/SatellitePickupField.ts",
+    "server/services/GameStateBroadcaster.ts",
+    "src/wiki/articleSources.json",
+    "tests/integration/server/satellite-pickup-scoring.test.ts",
+    "tests/unit/entities/satellitePickups.test.ts",
+    "tests/unit/scenarios/session/map-or-schematic-holds-the-ship-invulnerable-until-return.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "pickups", "satellites", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "satellites"
+  }
+}

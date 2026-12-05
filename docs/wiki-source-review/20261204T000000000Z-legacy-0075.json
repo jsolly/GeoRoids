@@ -1,0 +1,7 @@
+{
+  "note": "Scoped follow-up accepts only collaborative-asteroid-split.test.ts after deletion of the forged-second-shooter case with an uncontrolled collaborative-tag expiry. Reviewed the exact removed case and Asteroids cooperative-splits text against the two surviving controlled-clock socket cases. Gameplay rules, articles, demonstrations and assets are unchanged; removed ownership/expiry test coverage is explicit. The portable node --import tsx Wiki invalidation subprocess preserves all assertions. Actual final private Wiki unit run passed all6 files33 cases serially; native browser/input/audio/pixel coverage is retired and is not claimed. No other hashes accepted.",
+  "sources": ["tests/unit/server/collaborative-asteroid-split.test.ts"],
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {}
+}

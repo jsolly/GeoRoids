@@ -1,0 +1,55 @@
+{
+  "note": "Owner 31 refactor: moved ability commands (E use incl. Survey Probe launch, shield activation, Hauler/Scout utility selection, armed-boost cancellation) from GameEngine into ShipAbilityManager; MessageHandler, wiki-media generator, benchmark and test callers call engine.abilities directly. Moved bodies compared token-for-token against base under declared owner substitutions (identical); guards, mutation order, clock read and noteBoost order unchanged; ToolFlightManager keeps target admission through a typed deferred canTarget port, construction order unchanged. No player rule, control, copy or rendering change: all 11 article Markdown files, gameReference and media.ts are byte-identical to base; articleSources.json only adds ShipAbilityManager.ts to controls, combat-survival, hud-network, terrain and loot-growth (developer references, not rendered by WikiShell). npm run wiki:media:check on linux-x64 with pinned Pillow 12.3.0 verified all 10 GIFs and 10 posters unchanged. New command-boundary scenarios (tow exclusivity at E, utility swap releases armed coupling, shield command guards, owner-only probe launch) each failed under a controlled defect and passed restored. Native desktop/mobile Wiki browser checks were not run because no rendered Wiki content changed.",
+  "sources": [
+    "scripts/wiki-media.ts",
+    "server/communication/MessageHandler.ts",
+    "server/core/GameEngine.ts",
+    "server/core/ShipAbilityManager.ts",
+    "src/wiki/articleSources.json",
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts",
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts",
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts",
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts",
+    "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts",
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts",
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts",
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts",
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts",
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts",
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts",
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts",
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts",
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts",
+    "tests/unit/server/survey-probes-follow-spiders-to-guarded-resources.test.ts"
+  ],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

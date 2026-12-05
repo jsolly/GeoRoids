@@ -1,0 +1,21 @@
+{
+  "note": "Reviewed independent client/server rollout: previous-server snapshots may omit cleared status and keep red nest marks; new servers always send the authoritative boolean. Added and passed executed codec compatibility scenario.",
+  "sources": ["shared-types.ts", "shared/snapshotDto.ts"],
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network"
+  }
+}

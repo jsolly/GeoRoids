@@ -1,0 +1,7 @@
+{
+  "note": "Reviewed the canonical combat join helper and its actual callers. It now negotiates required explorationVersion1; no combat, wall, hull, cargo, private-socket or asteroid assertion changed. Read all four mapped articles and relevant Hauler, reflection and survival media declarations. Test-only admission setup changes no rules or generator inputs, so existing article and demonstration behavior remains valid. Four corrected canonical suites passed33 cases, strict types and repository-configured scoped lint passed. Full gate and exact-head hosted browser verification remain pending.",
+  "sources": ["tests/unit/server/authoritative-combat.test.ts"],
+  "topics": ["asteroids", "combat-survival", "hauler", "teamwork"],
+  "media": [],
+  "owners": {}
+}

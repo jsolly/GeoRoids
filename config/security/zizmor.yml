@@ -11,6 +11,8 @@ rules:
   excessive-permissions:
     ignore:
       - railway-preview.yml
+  # Only the npm entry, which .npmrc's seven-day release age covers instead. The
+  # github-actions entry keeps its cooldown checked.
   dependabot-cooldown:
     ignore:
-      - dependabot.yml
+      - dependabot.yml:10

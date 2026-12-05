@@ -251,18 +251,13 @@ function pinnedAction(action: string): string {
     )
   );
   const [pin, ...others] = pins;
-  assert.ok(
-    pin !== undefined && others.length === 0,
-    `every workflow must run ${action} at one commit: ${[...pins]}`
-  );
+  assert.ok(pin !== undefined, `no workflow runs ${action}, so remove it from pinnedActionNames`);
+  assert.equal(others.length, 0, `every workflow must run ${action} at one commit: ${[...pins]}`);
   return pin;
 }
 
 test('every workflow step runs a listed action pinned to one release commit', () => {
-  const commits = new Map<string, Set<string>>();
   const releases = new Map<string, Set<string>>();
-  const add = (map: Map<string, Set<string>>, key: string, value: string) =>
-    map.set(key, new Set([...(map.get(key) ?? []), value]));
   for (const [name, source] of workflowSources()) {
     const steps = stepUses(source);
     for (const uses of steps) {
@@ -271,7 +266,6 @@ test('every workflow step runs a listed action pinned to one release commit', ()
         pin?.['action'] !== undefined && pinnedActionNames.includes(pin['action']),
         `${name} must pin each step to a listed action at a full commit: ${uses}`
       );
-      add(commits, pin['action'], uses);
     }
     // Each step is one plain line that names its release, so Dependabot can bump both together.
     const lines = source
@@ -284,7 +278,10 @@ test('every workflow step runs a listed action pinned to one release commit', ()
         match?.['uses'] !== undefined && match['release'] !== undefined,
         `${name} must write each pinned step as one plain uses: line naming its release: ${line}`
       );
-      add(releases, match['uses'], match['release']);
+      releases.set(
+        match['uses'],
+        new Set([...(releases.get(match['uses']) ?? []), match['release']])
+      );
       return match['uses'];
     });
     assert.deepEqual(
@@ -293,15 +290,14 @@ test('every workflow step runs a listed action pinned to one release commit', ()
       `each step that runs an action must be one plain ${name} line`
     );
   }
-  // Dependabot bumps an action in every workflow at once, so one commit and one release each.
-  for (const [action, pins] of commits) {
-    assert.equal(pins.size, 1, `every workflow must run ${action} at one commit: ${[...pins]}`);
-  }
   for (const [uses, names] of releases) {
     assert.equal(names.size, 1, `${uses} must name one release: ${[...names]}`);
   }
-  // A listed action no workflow runs is a leftover from a removed step.
-  assert.deepEqual([...commits.keys()].sort(), [...pinnedActionNames].sort());
+  // Dependabot bumps an action in every workflow at once, so each listed action runs at one
+  // commit, and a listed action no workflow runs is a removed step's leftover.
+  for (const action of pinnedActionNames) {
+    pinnedAction(action);
+  }
 });
 
 test('CI preserves six mandatory validation lanes and failure propagation', () => {

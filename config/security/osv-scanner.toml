@@ -1,8 +1,9 @@
 # Known advisories the scan skips. A newly published id still fails the scan.
 # Each entry says why its fix cannot land now: a parent pins the vulnerable
 # version, the fix needs an upgrade this repository has not taken, or the fixed
-# release is still inside the seven-day release age .npmrc applies. An entry
-# with effectiveUntil stops applying on that date, and the scan fails again.
+# release is still inside the seven-day release age .npmrc applies. That last
+# case is only for a package the lockfile marks dev-only, and its entry carries
+# effectiveUntil: on that date it stops applying, and the scan fails again.
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
@@ -19,4 +20,4 @@ reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
 
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
-reason = "@vercel/config installs zod 3.25.76 within its ^3.22.0 range; the fix is only in 4.6.6."
+reason = "@vercel/config 0.14.1 (exact pin) installs zod 3.25.76 under ^3.22.0, and no 3.x release is fixed; @vercel/config 0.15.1 moves to zod ^4.6.7, an upgrade not yet taken."

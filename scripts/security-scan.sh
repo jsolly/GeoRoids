@@ -2,7 +2,8 @@
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 set -euo pipefail
 # Local and CI entry for the scanners that are not already the staged gitleaks check.
-# Pre-commit calls `zizmor`. Pre-push calls `pre-push`. CI calls history, semgrep, osv, and zizmor.
+# Pre-commit calls `zizmor`. Pre-push calls `pre-push`. CI calls history, semgrep, osv, and
+# zizmor-online.
 # Pre-push runs ranged gitleaks only. Semgrep and osv-scanner remain required in CI.
 
 root="$(git rev-parse --show-toplevel)"
@@ -115,6 +116,32 @@ run_zizmor() {
   "$bin" --offline --config "$root/config/security/zizmor.yml" "$root"
 }
 
+# CI's audit adds the checks that need the GitHub API: that each pinned commit is in the action's
+# own repository rather than a fork, that its release comment names it, and that no known
+# advisory covers it. zizmor runs online when it finds GH_TOKEN, GITHUB_TOKEN or
+# ZIZMOR_GITHUB_TOKEN and no offline switch, and without one it skips those audits and still
+# passes. So this entry requires GH_TOKEN, as CI sets it, and refuses the offline switches.
+# --collect=all audits a workflow even when a .gitignore entry names it, which GitHub still runs.
+# CI's fetch holds only tracked files, so nothing else enters. --strict-collection fails on a file
+# zizmor cannot parse instead of skipping it, and --gh-hostname keeps GH_HOST from sending the
+# token and the API questions to another server.
+run_zizmor_online() {
+  local bin
+  if [[ -z "${GH_TOKEN:-}" ]]; then
+    echo "✗ zizmor-online needs GH_TOKEN for its GitHub API audits" >&2
+    return 1
+  fi
+  if [[ -n "${ZIZMOR_OFFLINE:-}" || -n "${ZIZMOR_NO_ONLINE_AUDITS:-}" ]]; then
+    echo "✗ zizmor-online refuses ZIZMOR_OFFLINE and ZIZMOR_NO_ONLINE_AUDITS" >&2
+    return 1
+  fi
+  ensure_tool gate_zizmor_bin install_zizmor
+  bin="$(gate_zizmor_bin)"
+  echo "• zizmor (online)"
+  "$bin" --collect=all --strict-collection --gh-hostname github.com \
+    --config "$root/config/security/zizmor.yml" "$root"
+}
+
 run_semgrep() {
   local bin base
   ensure_tool gate_semgrep_bin install_semgrep
@@ -188,6 +215,7 @@ run_pre_push() {
 
 case "${1:-}" in
   zizmor) run_zizmor ;;
+  zizmor-online) run_zizmor_online ;;
   history)
     ensure_tool gate_gitleaks_bin install_gitleaks
     echo "• gitleaks (full history)"
@@ -198,7 +226,7 @@ case "${1:-}" in
   cursor-push) run_cursor_push ;;
   pre-push) run_pre_push ;;
   *)
-    echo "Usage: $0 {zizmor|history|semgrep|osv|cursor-push|pre-push}" >&2
+    echo "Usage: $0 {zizmor|zizmor-online|history|semgrep|osv|cursor-push|pre-push}" >&2
     exit 2
     ;;
 esac

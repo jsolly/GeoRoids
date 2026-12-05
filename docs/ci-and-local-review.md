@@ -55,7 +55,26 @@ Dependabot PRs run the same lanes and `ci`, plus `unit-tests`; labels start no r
 The PR security jobs live in `.github/workflows/ci.yml` alongside the six
 validation lanes. The security group scans full history with the same pinned gitleaks
 release, runs Semgrep `p/default --error` against the pull-request base, scans
-`package-lock.json` with osv-scanner, and audits workflows with offline zizmor.
+`package-lock.json` with osv-scanner, and audits workflows with zizmor online.
+The zizmor job hands the scanner its read-only job token, so it also checks each
+pinned action commit against GitHub: that the commit is in the action's own
+repository rather than a fork, that its release comment names it, and that no
+known advisory covers it. The job runs no action: it fetches the pull request's
+merge commit with git, so an action pinned to an impostor commit cannot run in
+the job that audits it or change its verdict. The audit collects every workflow,
+even one a `.gitignore` entry names, and asks only github.com, whatever
+`GH_HOST` says. zizmor reads a file only when its name ends in a lowercase
+`.yml` or `.yaml` extension after a stem, so the contract test rejects any other
+spelling under `.github`, such as `x.YML` or a bare `.yml`. It reads each file by
+its path, accepts only ASCII letters, digits, `.`, `_` and `-` in its name and
+rejects a tracked symlink, so it always checks the same file zizmor audits. Without a token, or with zizmor's offline switches set,
+`scripts/security-scan.sh zizmor-online` fails instead of auditing offline. The
+CI contract test keeps zizmor's config, inline `zizmor: ignore` comments, ignore
+rules on files under `.github`, an `actions.lock` file and extra job or workflow
+settings from switching those checks off. Review still owns a hand-edited pin's
+choice of release: the audit accepts any genuine release's current commit,
+including an older one or a tag upstream has just moved. Pre-commit keeps the
+offline audit, which needs no network.
 The `security` job needs those four scanners and runs even after a scanner
 fails. It fails unless every one succeeded. Required `ci` waits for it and
 rejects any other result before the aggregate job's checkout. Both `ci` and

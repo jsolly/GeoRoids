@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import process from 'node:process';
 import { test } from 'vitest';
 import { parse } from 'yaml';
@@ -1316,7 +1316,7 @@ test('required PR CI rejects every unsuccessful security result without caching 
   assert.equal(
     rawZizmor['runs-on'],
     'ubuntu-24.04',
-    'the zizmor job runs on a GitHub-hosted runner'
+    'the zizmor job runs on the pinned GitHub-hosted ubuntu-24.04 runner'
   );
   const rawZizmorSteps: unknown = rawZizmor['steps'];
   assert.ok(Array.isArray(rawZizmorSteps));
@@ -1339,9 +1339,13 @@ test('required PR CI rejects every unsuccessful security result without caching 
   );
   assert.ok(githubYaml.includes('workflows/ci.yml'), 'the .github tree must be read');
   for (const name of githubYaml) {
-    // zizmor collects only a lowercase .yml or .yaml file, so a workflow spelled `x.YML` would
-    // escape the audit while the checks in this file still read it.
-    assert.match(name, /\.ya?ml$/u, `.github/${name} must use a lowercase .yml or .yaml extension`);
+    // zizmor collects a file only when its name ends in a lowercase .yml or .yaml extension after
+    // a non-empty stem, so `x.YML` or a bare `.yml` would escape the audit while the checks in this
+    // file still read it.
+    assert.ok(
+      ['.yml', '.yaml'].includes(extname(name)),
+      `.github/${name} must be named with a lowercase .yml or .yaml extension after its stem`
+    );
     assert.doesNotMatch(
       readFileSync(new URL(name, githubDirectory), 'utf8'),
       /zizmor:\s*ignore/iu,

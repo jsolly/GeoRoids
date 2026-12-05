@@ -11,6 +11,26 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$root"
 [[ -f package-lock.json ]] || { echo 'package-lock.json is required for repository setup.' >&2; exit 1; }
 [[ ! -L node_modules ]] || { echo 'node_modules must belong to this checkout; symlinked dependencies are refused.' >&2; exit 1; }
+# The verified toolchain's directory: gate/gate-lib.sh's GATE_TOOLCHAIN_DIR, resolved here because
+# the warm hook below never sources that library. Under $XDG_DATA_HOME when it is absolute, else
+# under ~/.local/share.
+case "${XDG_DATA_HOME:-}" in
+  /*) toolchain_dir="$XDG_DATA_HOME/georoids-toolchain" ;;
+  *) toolchain_dir="$HOME/.local/share/georoids-toolchain" ;;
+esac
+# Setup writes env.sh here; later shells source it to put the pinned Node and uv first on PATH.
+env_file="$toolchain_dir/env.sh"
+# When PATH has no mise, install_public_mise renames its verified download to mise_staged and runs
+# mise_install, as root when this user cannot write mise_destination. Setup asks sudo about that
+# exact command line before any download, so the staged path is fixed and sudoers can name it.
+mise_destination='/usr/local/bin/mise'
+mise_staged="$toolchain_dir/verified-mise"
+mise_install=(install -m 0755 "$mise_staged" "$mise_destination")
+# The prefix for commands that need root, set once before any package or tool step: empty as
+# root, sudo -n when sudo's policy permits each such command line. Without either, setup has
+# refused by then.
+as_root=()
+
 # A fresh Linux cloud image may not have the public tool manager. Install only
 # this pinned, checksum-verified upstream binary; never pipe a remote script to a shell.
 install_public_mise() (
@@ -20,15 +40,17 @@ install_public_mise() (
     exit 0
   fi
   local_version=2026.9.12
-  destination='/usr/local/bin/mise'
+  destination="$mise_destination"
   case "$(uname -s) $(uname -m)" in
     'Linux x86_64') asset="mise-v${local_version}-linux-x64"; expected=e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a ;;
     'Linux aarch64' | 'Linux arm64') asset="mise-v${local_version}-linux-arm64"; expected=f344c6961190ed2f68e595ed7cb4f03c36c17812bd608886bec799a3082180ff ;;
     *) echo 'Install mise on this host, then rerun repository setup. See docs/development.md.' >&2; exit 1 ;;
   esac
   [[ ! -e "$destination" && ! -L "$destination" ]] || { echo 'A mise destination already exists outside PATH; inspect it before setup.' >&2; exit 1; }
-  scratch="$(mktemp -d)"
-  trap 'rm -rf "$scratch"' EXIT
+  # Downloaded and verified beside mise_staged, so the rename below puts it there whole.
+  mkdir -p "$(dirname "$mise_staged")"
+  scratch="$(mktemp -d "$(dirname "$mise_staged")/mise-download.XXXXXX")"
+  trap 'rm -rf "$scratch"; rm -f "$mise_staged"' EXIT
   curl --fail --silent --show-error --location --retry 3 \
     "https://github.com/jdx/mise/releases/download/v${local_version}/${asset}" -o "$scratch/mise"
   bash "$root/scripts/repo-python.sh" -c \
@@ -36,22 +58,28 @@ install_public_mise() (
     "$scratch/mise" "$expected"
   chmod 0755 "$scratch/mise"
   "$scratch/mise" --version >/dev/null
+  mv -f "$scratch/mise" "$mise_staged"
+  # The command line setup asked sudo about, which installs from mise_staged.
   if [[ -w "$(dirname "$destination")" ]]; then
-    install -m 0755 "$scratch/mise" "$destination"
+    "${mise_install[@]}"
   else
-    sudo -n install -m 0755 "$scratch/mise" "$destination"
+    "${as_root[@]}" "${mise_install[@]}"
   fi
-  command -v mise >/dev/null || { echo 'mise was installed in /usr/local/bin; put that directory on PATH before retrying setup.' >&2; exit 1; }
+  command -v mise >/dev/null || { echo "mise was installed in $(dirname "$destination"); put that directory on PATH before retrying setup." >&2; exit 1; }
 )
-
-# Setup writes env.sh here; later shells source it to put the pinned Node and uv first on PATH.
-env_file="$HOME/.local/share/georoids-toolchain/env.sh"
 
 # Claude Code sources $CLAUDE_ENV_FILE before each later Bash command of the session, so the
 # session hook adds env.sh there once and every command runs on the pinned Node.
 register_session_env() {
   local line
-  [[ -n "${CLAUDE_ENV_FILE:-}" && -f "$env_file" ]] || return 0
+  [[ -n "${CLAUDE_ENV_FILE:-}" ]] || return 0
+  # Registering nothing would leave the session on the image's Node while the hook reports ready.
+  # A warm hook meets this when env.sh moved with XDG_DATA_HOME or was deleted; setup writes it.
+  [[ -f "$env_file" ]] || {
+    echo "✗ $env_file does not exist, so this session cannot run on the pinned Node." >&2
+    echo "  Stop this checkout's services with npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly to write it." >&2
+    return 1
+  }
   line=". \"$env_file\""
   grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
 }
@@ -273,20 +301,94 @@ fi
 
 # Installation validates the complete reviewed bundle before writing hook state.
 # It runs no dependency lifecycle script. Unreviewed setup cannot upgrade hooks.
+# Hooks go first: registration is complete on its own, and a checkout whose setup stops
+# below still gates every commit (which then fails closed) instead of committing ungated.
 bash scripts/repo-python.sh scripts/repo-hooks.py install --root "$root"
-if [[ "$(uname -s)" == Linux ]] && ! pkg-config --exists cairo pangocairo librsvg-2.0 pixman-1 2>/dev/null; then
-  if [[ "$(id -u)" == 0 ]]; then
-    apt-get update -qq
-    apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3
-  else
-    sudo -n apt-get update -qq
-    sudo -n apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3
+# Privilege is decided once, here, before any package, download or tool step. Two steps can need
+# root: APT, when pkg-config cannot find the canvas build libraries, and installing mise, when
+# PATH has none and this user cannot write its destination. Without root, or sudo whose policy
+# permits each exact command line those steps run, setup refuses with one message naming all of
+# them, so no APT, tool or dependency work is left half done.
+# The canvas package builds against these; docs/development.md names the same list.
+native_packages=(libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3)
+# Each command line root runs is one array, asked about and then run, so the two cannot differ.
+apt_update=(apt-get update -qq)
+apt_install=(apt-get install -y --no-install-recommends "${native_packages[@]}")
+need_apt=false
+need_mise=false
+if [[ "$(uname -s)" == Linux ]]; then
+  pkg-config --exists cairo pangocairo librsvg-2.0 pixman-1 2>/dev/null || need_apt=true
+  # install_public_mise's own test for an existing mise, then for the destination it writes.
+  existing_mise="$(command -v mise 2>/dev/null || true)"
+  [[ -n "$existing_mise" && -x "$existing_mise" ]] || [[ -w "$(dirname "$mise_destination")" ]] || need_mise=true
+fi
+# Adds a command line root would run to the refusal's steps. Without running it, sudo -l exits 0
+# only when sudo's policy permits that exact command line, so sudoers limited to these lines
+# qualify. When sudo refuses, its reason goes under the line: no matching rule, no rule at all, a
+# password or terminal it needs, a broken sudoers file or a missing command each need a different
+# remedy. sudo prints each of those but the first: a user with some rule is told only by status 1.
+ask_sudo() { # <name of the command line's array>
+  local -n argv="$1"
+  local reason status=0
+  steps+="      ${argv[*]}"$'\n'
+  $has_sudo || return 0
+  reason="$(sudo -n -l "${argv[@]}" 2>&1 >/dev/null)" || status=$?
+  ((status != 0)) || return 0
+  sudo_permits_each=false
+  if [[ -z "$reason" ]]; then
+    reason="sudo exited $status without a message"
+    ((status != 1)) || reason='no sudoers rule permits it (sudo exited 1 without a message)'
   fi
+  steps+="        sudo -n -l refused it: ${reason//$'\n'/$'\n'          }"$'\n'
+}
+if { $need_apt || $need_mise; } && [[ "$(id -u)" != 0 ]]; then
+  has_sudo=false
+  if command -v sudo >/dev/null 2>&1; then has_sudo=true; fi
+  sudo_permits_each=$has_sudo
+  steps=''
+  if $need_apt; then
+    steps+='  - apt-get: pkg-config finds no Cairo, Pango, librsvg or pixman, the native canvas build libraries. As root, setup runs:'$'\n'
+    ask_sudo apt_update
+    ask_sudo apt_install
+  fi
+  if $need_mise; then
+    steps+="  - install: PATH has no mise, and this user cannot write $(dirname "$mise_destination"), where setup puts it. As root, setup runs:"$'\n'
+    ask_sudo mise_install
+    # The refusal offers sudoers rules as a remedy, so it must say this one cannot be narrow.
+    steps+="        Even the exact rule for this line is as good as root (docs/development.md says why):"$'\n'
+    steps+="        grant it only to a user you would trust with root, or preprovision mise."$'\n'
+  fi
+  if ! $sudo_permits_each; then
+    {
+      if $has_sudo; then
+        echo '✗ Setup needs root for each step below, but this user is not root, and sudo -n -l does not permit every command line named.'
+      else
+        echo '✗ Setup needs root for each step below, but this user is not root and has no sudo.'
+      fi
+      printf '%s' "$steps"
+      provide=()
+      if $need_apt; then provide+=('those packages'); fi
+      if $need_mise; then provide+=('mise on PATH'); fi
+      echo '  Hooks are registered; no package or tool was downloaded or installed. Supported paths:'
+      echo '  rerun this setup as root, give this user sudoers rules for exactly the command lines above,'
+      echo "  or preprovision the image or the cloud environment's setup script with ${provide[0]}${provide[1]:+ and ${provide[1]}};"
+      echo '  then rerun bash scripts/setup-agent-environment.sh.'
+      echo '  See docs/development.md.'
+    } >&2
+    exit 1
+  fi
+  as_root=(sudo -n)
+fi
+if $need_apt; then
+  "${as_root[@]}" "${apt_update[@]}"
+  "${as_root[@]}" "${apt_install[@]}"
 fi
 install_public_mise
 mise trust "$root/.mise.toml"
 # shellcheck source=/dev/null
 source "$root/gate/gate-lib.sh"
+[[ "$toolchain_dir" == "$GATE_TOOLCHAIN_DIR" ]] ||
+  { echo "✗ Setup's toolchain directory $toolchain_dir is not the gate's, $GATE_TOOLCHAIN_DIR." >&2; exit 1; }
 install_toolchain
 # A failed repair must never leave an old success receipt behind.
 rm -f node_modules/.georoids-setup.json

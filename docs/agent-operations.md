@@ -495,17 +495,18 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 - **Node:** `package.json` requires `^26.0.0` (jsdom accepts Node 26 from 26.0.0); `.nvmrc` is `26`.
 - **TypeScript:** code checks and server release classification use `scripts/typescript-cli.mjs` to select the TypeScript 7 native CLI. Astro, Svelte and unused-export tooling import the supported TypeScript 6 API through the `typescript` compatibility alias. Use the package scripts: both compiler packages expose `tsc`, so `node_modules/.bin/tsc` does not identify which compiler runs.
 - **Environment:** `npm run dev` copies `config/app/.env.example` to `.env.local` when missing; the server loads it with `--env-file=.env.local`. A missing or unreadable example fails startup.
-- **`canvas` native deps:** the `canvas` npm package needs Cairo, Pango, libjpeg, libgif, and librsvg dev headers installed on the system.
+- **`canvas` native deps:** the `canvas` npm package needs Cairo, Pango, libjpeg, libgif, and librsvg dev headers installed on the system. Linux setup installs them with APT, or, without root or noninteractive sudo whose policy permits its exact APT command lines, stops before any package or tool step and names them, with the reason sudo refused each command line ([development](development.md)).
 - **Playwright browsers** (manual benchmarks only): install the browser required by that tool with `npx --no-install playwright install chromium`. Browser binaries are not needed for code-test validation. Preserve owned media and measurement outputs; these tools remain outside the gate.
 - **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Set `WIKI_MEDIA_PYTHON` to the prepared Python executable; browser binaries are unnecessary.
 
 ### Cloud sessions
 
-Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds `~/.local/share/georoids-toolchain/env.sh` to the session environment, so later commands, hooks included, run on the pinned Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
+Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds the toolchain's `env.sh` (`$XDG_DATA_HOME/georoids-toolchain/env.sh`, or `~/.local/share/georoids-toolchain/env.sh` when `XDG_DATA_HOME` is unset, empty or relative) to the session environment, so later commands, hooks included, run on the pinned Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
 
 ```shell
 bash .cursor/install-app.sh                  # native libraries, pinned tools, npm ci, .env
-. ~/.local/share/georoids-toolchain/env.sh   # pinned Node first on PATH
+case "${XDG_DATA_HOME:-}" in /*) d=$XDG_DATA_HOME ;; *) d=$HOME/.local/share ;; esac
+. "$d/georoids-toolchain/env.sh"             # pinned Node first on PATH; setup prints this path last
 node --version                               # v26.x
 npm run gate
 ```

@@ -385,7 +385,7 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
       owners: { [GAME_PAGE]: 'field-manual' },
     });
     const LATER_BATCH = '20261205T120000000Z-later.json';
-    const cases: [string, string, RegExp, Record<string, string>?][] = [
+    const cases: [string, string, RegExp, Record<string, string>?, RegExp?][] = [
       ['20261204T120000000Z-broken.json', '{', /Invalid Wiki review batch JSON/u],
       [
         '20261204T120000000Z-extra.json',
@@ -430,6 +430,9 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
           },
         }),
         /replaces 20250101T000000000Z-missing\.json, which is missing from docs\/wiki-source-review; a revert or cherry-pick must keep every batch file/u,
+        {},
+        // A missing batch is reported as missing, not also as a review this source never had.
+        /which is not an earlier review/u,
       ],
       [
         '20261204T120000000Z-unsorted-replaces.json',
@@ -498,15 +501,29 @@ test('a malformed review batch fails the check and blocks new reviews', () => {
     ];
     // A changed source gives each refused review something it could have recorded.
     writeFileSync(join(fixture, WIKI_PAGE), `${readFileSync(join(fixture, WIKI_PAGE), 'utf8')} `);
-    for (const [name, content, message, companions = {}] of cases) {
+    const failureOf = (command: () => string): string => {
+      try {
+        command();
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      throw new Error('Expected the command to fail');
+    };
+    for (const [name, content, message, companions = {}, unexpected] of cases) {
       const before = batches();
       for (const [companion, companionContent] of Object.entries(companions)) {
         writeFileSync(join(directory, companion), companionContent);
       }
       writeFileSync(join(directory, name), content);
-      expect(() => wiki(), name).toThrow(message);
-      expect(() => wiki(), name).toThrow(name);
-      expect(() => review(WIKI_PAGE, 'Reviewed beside a malformed batch'), name).toThrow(message);
+      const checked = failureOf(() => wiki());
+      const reviewed = failureOf(() => review(WIKI_PAGE, 'Reviewed beside a malformed batch'));
+      expect(checked, name).toMatch(message);
+      expect(checked, name).toContain(name);
+      expect(reviewed, name).toMatch(message);
+      if (unexpected) {
+        expect(checked, name).not.toMatch(unexpected);
+        expect(reviewed, name).not.toMatch(unexpected);
+      }
       expect(batches()).toEqual([...before, name, ...Object.keys(companions)].sort());
       for (const written of [name, ...Object.keys(companions)]) {
         rmSync(join(directory, written));

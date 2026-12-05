@@ -2,6 +2,7 @@
 
 ## 2026-12-05
 
+- Pinned every action in every workflow to a release commit. `setup-uv` and `setup-python` in `ci.yml`, and checkout, setup-node and upload-artifact in `coverage.yml`, `production-smoke.yml` and `railway-preview.yml`, now name the commit their tag runs today. `browser-smoke.yml` moved from checkout v7.0.0 to the v7.0.1 every other workflow uses. The CI contract test checks every workflow file against one list of pins and rejects a pin no workflow runs. zizmor's `unpinned-uses` audit has no exceptions left.
 - Unit tests now run on jsdom 31, which draws `<canvas>` with `@napi-rs/canvas` (prebuilt, no system libraries) instead of Cairo. Only the Wiki media generator still draws with the native `canvas` package, which is still installed, so Cairo and Pango are needed only when npm finds no prebuilt `canvas` binary and builds it from source.
 
 ## 2026-12-04

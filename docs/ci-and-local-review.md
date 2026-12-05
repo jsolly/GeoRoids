@@ -60,14 +60,17 @@ The zizmor job hands the scanner its read-only job token, so it also checks each
 pinned action commit against GitHub: that the commit is in the action's own
 repository rather than a fork, that its release comment names it, and that no
 known advisory covers it. The job runs no action: it fetches the pull request's
-merge commit with git, so an action pinned to an impostor commit never runs
-before the audit that must reject it. Without a token, or with zizmor's offline
-switches set, `scripts/security-scan.sh zizmor-online` fails instead of auditing
-offline. The CI contract test keeps zizmor's config, inline `zizmor: ignore`
-comments and an `actions.lock` file from switching those checks off. Review
-still owns a hand-edited pin's choice of release: the audit accepts any genuine
-release's current commit, including an older one or a tag upstream has just
-moved. Pre-commit keeps the offline audit, which needs no network.
+merge commit with git, so an action pinned to an impostor commit cannot run in
+the job that audits it or change its verdict. The audit collects every workflow,
+even one a `.gitignore` entry names, and asks only github.com, whatever
+`GH_HOST` says. Without a token, or with zizmor's offline switches set,
+`scripts/security-scan.sh zizmor-online` fails instead of auditing offline. The
+CI contract test keeps zizmor's config, inline `zizmor: ignore` comments, ignore
+rules on files under `.github`, an `actions.lock` file and extra job or workflow
+settings from switching those checks off. Review still owns a hand-edited pin's
+choice of release: the audit accepts any genuine release's current commit,
+including an older one or a tag upstream has just moved. Pre-commit keeps the
+offline audit, which needs no network.
 The `security` job needs those four scanners and runs even after a scanner
 fails. It fails unless every one succeeded. Required `ci` waits for it and
 rejects any other result before the aggregate job's checkout. Both `ci` and

@@ -280,10 +280,14 @@ exit "\${AUDIT_EXIT:-0}"
     assert.equal(local.status, 0, local.stderr);
     assert.deepEqual(local.audits, [`token=set args=--offline ${config}`]);
 
-    const online = scan('zizmor-online', { GH_TOKEN: 'fixture' });
+    // CI audits every workflow even if a .gitignore entry names it, fails on a file zizmor cannot
+    // parse, and talks only to github.com whatever GH_HOST says.
+    const online = scan('zizmor-online', { GH_TOKEN: 'fixture', GH_HOST: 'elsewhere.example' });
     assert.equal(online.status, 0, online.stderr);
     assert.match(online.stdout, /zizmor \(online\)/u);
-    assert.deepEqual(online.audits, [`token=set args=${config}`]);
+    assert.deepEqual(online.audits, [
+      `token=set args=--collect=all --strict-collection --gh-hostname github.com ${config}`,
+    ]);
 
     // A finding fails the scan.
     assert.notEqual(scan('zizmor-online', { GH_TOKEN: 'fixture', AUDIT_EXIT: '13' }).status, 0);

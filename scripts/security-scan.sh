@@ -121,6 +121,10 @@ run_zizmor() {
 # advisory covers it. zizmor runs online when it finds GH_TOKEN, GITHUB_TOKEN or
 # ZIZMOR_GITHUB_TOKEN and no offline switch, and without one it skips those audits and still
 # passes. So this entry requires GH_TOKEN, as CI sets it, and refuses the offline switches.
+# --collect=all audits a workflow even when a .gitignore entry names it, which GitHub still runs.
+# CI's fetch holds only tracked files, so nothing else enters. --strict-collection fails on a file
+# zizmor cannot parse instead of skipping it, and --gh-hostname keeps GH_HOST from sending the
+# token and the API questions to another server.
 run_zizmor_online() {
   local bin
   if [[ -z "${GH_TOKEN:-}" ]]; then
@@ -134,7 +138,8 @@ run_zizmor_online() {
   ensure_tool gate_zizmor_bin install_zizmor
   bin="$(gate_zizmor_bin)"
   echo "• zizmor (online)"
-  "$bin" --config "$root/config/security/zizmor.yml" "$root"
+  "$bin" --collect=all --strict-collection --gh-hostname github.com \
+    --config "$root/config/security/zizmor.yml" "$root"
 }
 
 run_semgrep() {

@@ -1301,6 +1301,28 @@ test('required PR CI rejects every unsuccessful security result without caching 
   assert.deepEqual(requiredStep(zizmor, 1).env, {
     GH_TOKEN: `\${{ github.token }}`,
   });
+  // Nothing around those two steps may change what the audit reads or which server it asks: no
+  // workflow- or job-level env (GH_HOST, a proxy), defaults, container or services.
+  const rawCi = record(parse(readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8')));
+  for (const key of ['env', 'defaults']) {
+    assert.equal(Object.hasOwn(rawCi, key), false, `ci.yml must not set a workflow-level ${key}`);
+  }
+  const rawZizmor = record(record(rawCi['jobs'])['zizmor']);
+  assert.deepEqual(
+    Object.keys(rawZizmor),
+    ['permissions', 'if', 'name', 'runs-on', 'timeout-minutes', 'steps'],
+    'the zizmor job holds only its trigger, permissions, runner and two steps'
+  );
+  const rawZizmorSteps: unknown = rawZizmor['steps'];
+  assert.ok(Array.isArray(rawZizmorSteps));
+  assert.deepEqual(
+    rawZizmorSteps.map((step: unknown) => Object.keys(record(step))),
+    [
+      ['name', 'run'],
+      ['name', 'env', 'run'],
+    ],
+    'the zizmor steps hold only their names, commands and the audit token'
+  );
   // The same pull request that edits a pin must not be able to switch those checks off. zizmor
   // skips an audit the config disables or ignores for a workflow, drops a finding that a
   // `# zizmor: ignore[...]` comment on any line of its step names, and skips the release-comment
@@ -1339,6 +1361,19 @@ test('required PR CI rejects every unsuccessful security result without caching 
     existsSync(new URL('.github/workflows/actions.lock', root)),
     false,
     'an actions.lock file would make zizmor skip the release-comment check for the steps it lists'
+  );
+  // zizmor's default collection also skips a file a .gitignore entry names, which GitHub still
+  // runs. zizmor-online collects everything anyway, and no tracked file under .github is ignored.
+  const ignoredGithubFiles = spawnSync(
+    'git',
+    ['ls-files', '--cached', '--ignored', '--exclude-standard', '--', '.github'],
+    { cwd: root, encoding: 'utf8' }
+  );
+  assert.equal(ignoredGithubFiles.status, 0, ignoredGithubFiles.stderr);
+  assert.equal(
+    ignoredGithubFiles.stdout,
+    '',
+    'no tracked file under .github may match an ignore rule, or zizmor would skip it'
   );
 
   const guard = requiredStep(required.steps, 0);

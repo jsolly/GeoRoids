@@ -3,7 +3,7 @@
 ## 2026-12-04
 
 - Added a `unit-tests` CI lane that runs only on Dependabot pull requests, which cannot run the local gate. Required `ci` needs it to succeed there and to be skipped on every other run, so a dependency bump that breaks unit tests can no longer show green `ci`.
-- Pinned every `actions/setup-node` in `ci.yml` to the commit `browser-smoke.yml` already uses, so no CI lane runs an action through a tag its owner can move. The CI contract test now requires that pin, as it already did for checkout and upload-artifact.
+- Pinned every `actions/setup-node` in `ci.yml` to the v6.5.0 release commit `browser-smoke.yml` already uses, so no lane runs setup-node through a tag its owner can move. The CI contract test now requires that pin, as it already did for checkout and upload-artifact. `setup-uv` and `setup-python` in `ci.yml` still use movable tags.
 
 ## 2026-11-30
 

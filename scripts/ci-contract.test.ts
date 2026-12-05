@@ -200,8 +200,9 @@ const validationLanes = [
   'wiki-media',
   'railpack-build',
 ] as const;
-// ci.yml pins the checkout and artifact actions every lane shares to full commits, each with its
-// release as a comment, so no lane runs a tag that can be moved under it.
+// ci.yml pins checkout, upload-artifact and setup-node to full commits, each with its release as a
+// comment, so none of them runs through a tag that can be moved under it. Any ci.yml line naming
+// one of them, however its uses: is quoted or spaced, must be exactly one of these pins.
 const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const uploadArtifactAction = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
 const setupNodeAction = 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38';
@@ -219,9 +220,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   const usesLines = read('.github/workflows/ci.yml')
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) =>
-      /^(?:- )?uses: actions\/(?:checkout|upload-artifact|setup-node)@/u.test(line)
-    );
+    .filter((line) => /actions\/(?:checkout|upload-artifact|setup-node)@/u.test(line));
   assert.ok(usesLines.length > 0);
   for (const line of usesLines) {
     assert.ok(

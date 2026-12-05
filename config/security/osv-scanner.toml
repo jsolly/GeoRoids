@@ -13,7 +13,7 @@ reason = "katex 0.16.47 is dev-only; the fixed release is 0.18.2."
 [[IgnoredVulns]]
 id = "GHSA-3924-r96c-gp9w"
 effectiveUntil = 2026-12-08
-reason = "minimatch 11.0.9 is reached only through ts-prune, ts-morph and @ts-morph/common, a gate tool that no client (src/) or server (server.ts and its imports) code imports; the fixed 11.0.10 clears the seven-day release age on 2026-12-07."
+reason = "minimatch 11.0.9 is reached only through ts-prune, ts-morph and @ts-morph/common, a gate tool that no runtime code (as docs/development.md defines it) imports; the fixed 11.0.10 clears the seven-day release age on 2026-12-07."
 
 [[IgnoredVulns]]
 id = "GHSA-9wv6-86v2-598j"

@@ -204,8 +204,10 @@ with its own session: `gh pr merge <n> --auto --squash --match-head-commit <sha>
 succeed on that head. The merge is attributed to the agent's account, so the
 repository's normal push workflows start. Hold a pull request by converting it
 to a draft or running `gh pr merge --disable-auto`. Dependabot pull requests are
-never armed unless John asks. Repository auto-merge stays enabled. Rulesets are
-unchanged.
+never armed unless John asks. Dependabot cannot run the local gate, so its pull
+requests also run the unit suite in CI's `unit-tests` lane, which `ci` requires
+on them ([CI and local review](ci-and-local-review.md#required-pr-checks)).
+Repository auto-merge stays enabled. Rulesets are unchanged.
 
 Preserve existing code-only Deploy, production-main-only Vercel and opt-in Preview
 rules. Never trigger a preview merely to validate this migration. Verify the

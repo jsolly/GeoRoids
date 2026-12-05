@@ -123,7 +123,7 @@ jobs:
         run: |
           mkdir -p .performance/ci-code-integration
           echo "Runner has not started; inspect setup steps if no test log follows." > .performance/ci-code-integration/README.txt
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -192,7 +192,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -264,7 +264,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -311,7 +311,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -357,7 +357,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         if: steps.verified-tree.outputs.run_full != 'false'
         with:
           node-version-file: .nvmrc
@@ -433,11 +433,32 @@ jobs:
           path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
           if-no-files-found: error
           retention-days: 7
-  # Every PR, Dependabot's included, runs every job; labels start no runs.
+  # People and agents run the complete unit suite in the local gate. Dependabot cannot, so its PRs
+  # run the same `npm run test` here, and every other run skips this lane. It never runs on a push,
+  # so post-merge CI has no proof to reuse and the lane records no validated tree.
+  unit-tests:
+    name: unit-tests
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test
+  # Every PR, Dependabot's included, runs every job except unit-tests, which only Dependabot PRs
+  # run; labels start no runs.
   ci:
     name: ci
     if: always()
-    needs: [static-checks, runner-contracts, actions-contracts, integration-tests, wiki-media, railpack-build, security]
+    needs: [static-checks, runner-contracts, actions-contracts, integration-tests, wiki-media, railpack-build, unit-tests, security]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 4
     steps:
@@ -472,6 +493,21 @@ jobs:
             echo "Validation failed: static=$STATIC_RESULT runner=$RUNNER_RESULT actions=$ACTIONS_RESULT integration=$INTEGRATION_RESULT wiki-media=$WIKI_MEDIA_RESULT railpack-build=$RAILPACK_RESULT" >&2
             exit 1
           fi
+      # DEPENDABOT_PR repeats the unit-tests job's condition. A Dependabot PR needs the lane to
+      # succeed; every other run needs it skipped, so a drifted condition fails here too.
+      - name: Require the unit lane on Dependabot pull requests
+        env:
+          DEPENDABOT_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          set -euo pipefail
+          case "$DEPENDABOT_PR:$UNIT_RESULT" in
+            true:success | false:skipped) ;;
+            *)
+              echo "Unit lane failed: dependabot-pr=$DEPENDABOT_PR unit-tests=$UNIT_RESULT" >&2
+              exit 1
+              ;;
+          esac
 
   gitleaks:
     permissions:

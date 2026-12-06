@@ -18,7 +18,3 @@ reason = "minimatch 11.0.9 is reached only through ts-prune, ts-morph and @ts-mo
 [[IgnoredVulns]]
 id = "GHSA-9wv6-86v2-598j"
 reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
-
-[[IgnoredVulns]]
-id = "GHSA-mrhx-c7xc-m3w5"
-reason = "@vercel/config 0.14.1 (exact pin) installs zod 3.25.76 under ^3.22.0, and no 3.x release is fixed; @vercel/config 0.15.1 moves to zod ^4.6.7, an upgrade not yet taken."

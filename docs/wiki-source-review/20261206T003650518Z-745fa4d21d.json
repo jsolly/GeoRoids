@@ -1,0 +1,12 @@
+{
+  "note": "Lint-only follow-up: the owner 41 fleet-removal scenario's error regex gains the u flag. Assertions and covered rules are unchanged; teamwork and combat-survival still hold.",
+  "sources": {
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:8e0da52832ab91c6d392e47cdaebcfde94b9040c8231538924d473544617b501",
+      "replaces": ["20261206T003454007Z-426c5ae84d.json"]
+    }
+  },
+  "topics": ["combat-survival", "teamwork"],
+  "media": [],
+  "owners": {}
+}

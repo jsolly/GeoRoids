@@ -1,0 +1,12 @@
+{
+  "note": "Owner 41 adds one scenario: a direct engine removal of an AI Worker is refused, the worker stays registered with its 37-point hold, no drop appears and the fleet keeps the same ship next frame. Re-read teamwork AI Workers and combat-survival AI Raiders; no rule or demonstration changes.",
+  "sources": {
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:7d06ad814afc135252abb8be47ab115de5eb745c613f3de48f098a8493dc9ec9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["combat-survival", "teamwork"],
+  "media": [],
+  "owners": {}
+}

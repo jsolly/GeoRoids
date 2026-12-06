@@ -29,12 +29,12 @@
     "check:ts": "astro sync --config config/app/astro.ts && node scripts/typescript-cli.mjs --noEmit && node scripts/typescript-cli.mjs --noEmit -p config/typescript/tooling-contracts.json && node scripts/generate-asset-boundaries.ts --check",
     "check:benchmarks": "node scripts/typescript-cli.mjs -p config/typescript/benchmarks.json",
     "check:md": "bash scripts/lint-md.sh",
-    "check:yaml": "uvx yamllint@1.38.0 -c config/quality/yamllint.yaml --strict .",
+    "check:yaml": "bash gate/run-pinned.sh uv -- uvx yamllint@1.38.0 -c config/quality/yamllint.yaml --strict .",
     "check:lint": "biome check --config-path=config/quality/biome.settings.jsonc --error-on-warnings .",
     "check:fix": "biome check --config-path=config/quality/biome.settings.jsonc --write --error-on-warnings .",
     "fix": "npm run check:fix && npm run check:ts && npm run check:benchmarks && npm run test",
     "format": "biome format --config-path=config/quality/biome.settings.jsonc --write .",
-    "check:repo-hooks": "uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.",
+    "check:repo-hooks": "bash gate/run-pinned.sh uv -- uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.",
     "check:actions": "vitest run --config config/testing/tooling.ts --project actions --project smoke && bash scripts/check-actions.sh",
     "gate": "FLEET_DOC_FAST=0 bash .git-hooks/pre-commit",
     "check:lint-policy": "vitest run --config config/testing/tooling.ts --project lint-policy",
@@ -55,7 +55,7 @@
     "check:frontend": "astro check --config config/app/astro.ts --tsconfig ./tsconfig.frontend.json --minimumFailingSeverity warning && svelte-check --config ./config/app/svelte.ts --tsconfig ./tsconfig.frontend.json --fail-on-warnings",
     "check:format": "prettier --config config/quality/prettier.json --check \"src/**/*.{astro,svelte}\"",
     "check:a11y": "node scripts/check-accessibility.ts",
-    "check:python": "bash scripts/check-python-types.sh"
+    "check:python": "bash gate/run-pinned.sh uv -- bash scripts/check-python-types.sh"
   },
   "repository": {
     "type": "git",

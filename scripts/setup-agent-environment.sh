@@ -7,24 +7,24 @@ case "$#:$*" in
   1:--session-hook) session_hook=true ;;
   *) echo "Usage: $0 [--session-hook]" >&2; exit 2 ;;
 esac
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# Builtins only until gate_refuse_mise_shims: nothing found on PATH, git included, runs before it, and
+# loading gate-lib runs nothing.
+here="${BASH_SOURCE[0]}"
+[[ "$here" == */* ]] || here="./$here"
+root="$(CDPATH='' cd -- "${here%/*}/.." && pwd -P)"
 cd "$root"
 [[ -f package-lock.json ]] || { echo 'package-lock.json is required for repository setup.' >&2; exit 1; }
 [[ ! -L node_modules ]] || { echo 'node_modules must belong to this checkout; symlinked dependencies are refused.' >&2; exit 1; }
-# The verified toolchain's directory: gate/gate-lib.sh's GATE_TOOLCHAIN_DIR, resolved here because
-# the warm hook below never sources that library. Under $XDG_DATA_HOME when it is absolute, else
-# under ~/.local/share.
-case "${XDG_DATA_HOME:-}" in
-  /*) toolchain_dir="$XDG_DATA_HOME/georoids-toolchain" ;;
-  *) toolchain_dir="$HOME/.local/share/georoids-toolchain" ;;
-esac
-# Setup writes env.sh here; later shells source it to put the pinned Node and uv first on PATH.
-env_file="$toolchain_dir/env.sh"
+# shellcheck source=/dev/null
+source gate/gate-lib.sh
+# The gate refuses a shims directory on PATH, by name or as the same directory as mise's own; stop
+# before running anything else, hooks included.
+gate_refuse_mise_shims
 # When PATH has no mise, install_public_mise renames its verified download to mise_staged and runs
 # mise_install, as root when this user cannot write mise_destination. Setup asks sudo about that
 # exact command line before any download, so the staged path is fixed and sudoers can name it.
 mise_destination='/usr/local/bin/mise'
-mise_staged="$toolchain_dir/verified-mise"
+mise_staged="$HOME/.cache/georoids-setup/verified-mise"
 mise_install=(install -m 0755 "$mise_staged" "$mise_destination")
 # The prefix for commands that need root, set once before any package or tool step: empty as
 # root, sudo -n when sudo's policy permits each such command line. Without either, setup has
@@ -68,144 +68,115 @@ install_public_mise() (
   command -v mise >/dev/null || { echo "mise was installed in $(dirname "$destination"); put that directory on PATH before retrying setup." >&2; exit 1; }
 )
 
-# Claude Code sources $CLAUDE_ENV_FILE before each later Bash command of the session, so the
-# session hook adds env.sh there once and every command runs on the pinned Node.
-register_session_env() {
-  local line
-  [[ -n "${CLAUDE_ENV_FILE:-}" ]] || return 0
-  # Registering nothing would leave the session on the image's Node while the hook reports ready.
-  # A warm hook meets this when env.sh moved with XDG_DATA_HOME or was deleted; setup writes it.
-  [[ -f "$env_file" ]] || {
-    echo "✗ $env_file does not exist, so this session cannot run on the pinned Node." >&2
-    echo "  Stop this checkout's services with npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly to write it." >&2
-    return 1
-  }
-  line=". \"$env_file\""
-  grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
+# mise runs only here, at install time. Every mise call that loads a config writes
+# $MISE_STATE_DIR/tracked-configs, so hooks, gates and scripts never call it: they run each tool from
+# the install directory recorded below (gate_use_pinned_tools in gate/gate-lib.sh).
+# What to do about a pinned tool's install that setup refused, after "Fix: ": delete mise's version root
+# for it, so a rerun reinstalls it, when <path> lies inside that root; otherwise nothing setup can name
+# is safe to delete. A root that is a link (mise link) is removed as a link: deleting through it would
+# delete the install it points to.
+reinstall_fix() { # <tool> <version> <path>
+  local installs="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs"
+  local own="$installs/$1/$2"
+  if [[ -L "$own" ]] && [[ "$3" == "$own" || "$3" == "$own"/* ]]; then
+    printf 'remove the link %q (not its target), then rerun bash scripts/setup-agent-environment.sh, which reinstalls %s@%s' "$own" "$1" "$2"
+  elif [[ "$3" == "$own" || "$3" == "$own"/* ]]; then
+    printf 'delete %q, then rerun bash scripts/setup-agent-environment.sh, which reinstalls %s@%s' "$own" "$1" "$2"
+  else
+    printf '%q is outside %q, the %s@%s install directory under the data directory setup reads (MISE_DATA_DIR, else XDG_DATA_HOME/mise, else ~/.local/share/mise); set MISE_DATA_DIR to the data directory mise installs into, then rerun bash scripts/setup-agent-environment.sh' "$3" "$own" "$1" "$2"
+  fi
 }
 
-# Install a pinned tool from its GitHub release download URL: a scanner into the gate's
-# GATE_TOOLCHAIN_BIN, where its lookups find it, and uv into GATE_UV_BIN_DIR, which env.sh puts
-# on PATH. mise resolves these through the
-# GitHub API, which Claude's cloud sessions cannot reach, while release downloads work there. Each
-# extracted binary must match the gate library's hash for this platform before any is installed or run.
-# scripts/security-scan.sh keeps its own Linux installers for CI: they pin archive hashes that
-# CI's contract test shares with ci.yml, where this one checks the binary on every platform.
-install_pinned_release() ( # <gitleaks|zizmor|osv-scanner|uv>
-  tool="$1"
-  # Archive members, each installed under its own name; none for a release that is the bare binary.
-  members=("$tool")
-  destination="$GATE_TOOLCHAIN_BIN"
-  case "$tool" in
-    gitleaks) base="https://github.com/gitleaks/gitleaks/releases/download/v$GATE_GITLEAKS_VERSION" ;;
-    zizmor) base="https://github.com/zizmorcore/zizmor/releases/download/v$GATE_ZIZMOR_VERSION" ;;
-    osv-scanner) base="https://github.com/google/osv-scanner/releases/download/v$GATE_OSV_SCANNER_VERSION" ;;
-    # uv is found on PATH, so it goes to env.sh's directory rather than the hash-checked scanners'.
-    uv) base="https://github.com/astral-sh/uv/releases/download/$GATE_UV_VERSION"; destination="$GATE_UV_BIN_DIR" ;;
-    *) echo "✗ No pinned release for $tool." >&2; exit 1 ;;
+record_pinned_tools() (
+  local platform tool version paths dir found shown fix dir_fix record_fix
+  local -a tools listed recorded=() dirs=()
+  local -A seen=()
+  case "$(uname -s) $(uname -m)" in
+    'Linux x86_64') platform=linux-x64 ;;
+    'Linux aarch64' | 'Linux arm64') platform=linux-arm64 ;;
+    'Darwin arm64') platform=macos-arm64 ;;
+    *) echo "✗ setup has no platform for $(uname -s) $(uname -m). Fix: run setup on linux-x64, linux-arm64 or macos-arm64; to support this platform, add it to this case in scripts/setup-agent-environment.sh, to lockfile_platforms in .mise.toml (then mise lock) and to gate__verify_gitleaks_bin's GATE_GITLEAKS_BIN_SHA256_* hashes in gate/gate-lib.sh" >&2; exit 1 ;;
   esac
-  case "$tool $(uname -s) $(uname -m)" in
-    'gitleaks Linux x86_64') asset="gitleaks_${GATE_GITLEAKS_VERSION}_linux_x64.tar.gz" ;;
-    'gitleaks Linux aarch64' | 'gitleaks Linux arm64') asset="gitleaks_${GATE_GITLEAKS_VERSION}_linux_arm64.tar.gz" ;;
-    'gitleaks Darwin arm64') asset="gitleaks_${GATE_GITLEAKS_VERSION}_darwin_arm64.tar.gz" ;;
-    'zizmor Linux x86_64') asset=zizmor-x86_64-unknown-linux-gnu.tar.gz ;;
-    'zizmor Linux aarch64' | 'zizmor Linux arm64') asset=zizmor-aarch64-unknown-linux-gnu.tar.gz ;;
-    'zizmor Darwin arm64') asset=zizmor-aarch64-apple-darwin.tar.gz ;;
-    'osv-scanner Linux x86_64') asset=osv-scanner_linux_amd64; members=() ;;
-    'osv-scanner Linux aarch64' | 'osv-scanner Linux arm64') asset=osv-scanner_linux_arm64; members=() ;;
-    'osv-scanner Darwin arm64') asset=osv-scanner_darwin_arm64; members=() ;;
-    # uv's archive holds uv and uvx in a directory named after the asset.
-    'uv Linux x86_64') asset=uv-x86_64-unknown-linux-gnu.tar.gz
-      members=(uv-x86_64-unknown-linux-gnu/uv uv-x86_64-unknown-linux-gnu/uvx) ;;
-    'uv Linux aarch64' | 'uv Linux arm64') asset=uv-aarch64-unknown-linux-gnu.tar.gz
-      members=(uv-aarch64-unknown-linux-gnu/uv uv-aarch64-unknown-linux-gnu/uvx) ;;
-    'uv Darwin arm64') asset=uv-aarch64-apple-darwin.tar.gz
-      members=(uv-aarch64-apple-darwin/uv uv-aarch64-apple-darwin/uvx) ;;
-    *) echo "✗ No pinned $tool release for $(uname -s) $(uname -m). Install the gate's pinned $tool on PATH, then rerun $0." >&2; exit 1 ;;
-  esac
-  scratch="$(mktemp -d)"
-  trap 'rm -rf "$scratch"' EXIT
-  url="$base/$asset"
-  curl --fail --silent --show-error --location --retry 3 --connect-timeout 20 --max-time 300 "$url" -o "$scratch/download"
-  bins=()
-  for member in "${members[@]}"; do
-    tar -xzf "$scratch/download" -C "$scratch" "$member" ||
-      { echo "✗ $url holds no $member binary. Nothing was installed." >&2; exit 1; }
-    bins+=("$scratch/$member")
+  # Every tool .mise.toml names, bare or quoted, from its [tools] table, in that order.
+  mapfile -t tools < <(awk '
+    /^\[/ { inside = ($0 == "[tools]"); next }
+    inside && match($0, /^("[^"]+"|[A-Za-z0-9_.:\/-]+)[ \t]*=/) {
+      key = substr($0, 1, RLENGTH); sub(/[ \t]*=$/, "", key); gsub(/"/, "", key); print key
+    }' .mise.toml)
+  ((${#tools[@]} > 0)) || { printf '✗ .mise.toml names no tools. Fix: list each pinned tool as name = "version" under a [tools] header in .mise.toml (git -C %q diff -- .mise.toml shows local edits)\n' "$root" >&2; exit 1; }
+  for tool in "${tools[@]}"; do
+    # A tool with no lock entry fails here; one without this platform's build was not installed.
+    version="$(gate__locked_version "$root" "$tool")"
+    if ! grep -qxF -e "[tools.$tool.\"platforms.$platform\"]" -e "[tools.\"$tool\".\"platforms.$platform\"]" mise.lock; then
+      echo "• $tool $version: mise.lock has no $platform build; not installed on this host"
+      continue
+    fi
+    paths="$(mise bin-paths "$tool")"
+    mapfile -t listed <<<"$paths"
+    found=""
+    # Each directory is checked before anything in it runs.
+    for dir in "${listed[@]}"; do
+      # A missing directory is a broken install, which a reinstall repairs; a name no PATH can carry, or
+      # a shims directory, comes from the data directory.
+      if [[ "$dir" != /* || ! -d "$dir" ]]; then
+        dir_fix="($tool@$version, as mise bin-paths printed it). Fix: $(reinstall_fix "$tool" "$version" "$dir")"
+      else
+        dir_fix="($tool@$version, as mise bin-paths printed it). Fix: point MISE_DATA_DIR at a plain absolute directory that is not a shims directory, then rerun bash scripts/setup-agent-environment.sh"
+      fi
+      gate__check_pinned_dir "$dir" "$dir_fix" || exit 1
+      [[ ! -x "$dir/$tool" ]] || found="$dir/$tool"
+      [[ -n "${seen[$dir]:-}" ]] || { seen[$dir]=1; dirs+=("$dir"); }
+    done
+    if [[ -z "$found" ]]; then
+      printf -v shown ' %q' "${listed[@]}"
+      printf '✗ no executable %s in the %s@%s install directories:%s. Fix: %s\n' "$tool" "$tool" "$version" "$shown" "$(reinstall_fix "$tool" "$version" "${listed[0]}")" >&2
+      exit 1
+    fi
+    fix="$(reinstall_fix "$tool" "$version" "$found")"
+    # gitleaks is also checked against gate-lib's release hashes: while they disagree with the pin, a
+    # reinstall only reinstalls the same refused release.
+    [[ "$tool" != gitleaks ]] ||
+      fix="first make the gitleaks pin in .mise.toml and mise.lock agree with GATE_GITLEAKS_VERSION and its GATE_GITLEAKS_BIN_SHA256_* hashes in gate/gate-lib.sh; if they already agree, $fix"
+    gate__require_locked_version "$root" "$tool" "$found" "(the $tool@$version install). Fix: $fix" || exit 1
+    recorded+=("$tool")
   done
-  if ((${#bins[@]} == 0)); then
-    mv "$scratch/download" "$scratch/$tool"
-    bins=("$scratch/$tool")
-  fi
-  for bin in "${bins[@]}"; do
-    name="${bin##*/}"
-    "gate__verify_${name//-/_}_bin" "$bin" || { echo "✗ Nothing was installed from $url." >&2; exit 1; }
-  done
-  mkdir -p "$destination"
-  for bin in "${bins[@]}"; do
-    install -m 0755 "$bin" "$destination/${bin##*/}"
-  done
+  # An empty record would put nothing first on PATH while setup reported success.
+  ((${#dirs[@]} > 0)) || { echo "✗ no pinned tool in mise.lock has a $platform build, so there is nothing to record. Fix: add $platform to lockfile_platforms in .mise.toml, run 'mise lock', then rerun setup" >&2; exit 1; }
+  # Each tool checked above in its own directory must also be the one the gate finds with the whole
+  # record first on PATH; setup refuses, and removes, a record the gate would refuse. Its refusals end
+  # with this fix, not the default one that reruns setup. The copy the gate would run sits in another
+  # tool's install directory, so deleting either tool's version root is not known to remove it.
+  record_fix="(in the record setup just wrote). Fix: remove the tool copy named on the refusal line from the install directory that holds it, then rerun bash scripts/setup-agent-environment.sh"
+  gate_record_pinned_tools "$root" "$record_fix" "${recorded[@]}" -- "${dirs[@]}" || exit 1
 )
 
-# The gate's tools, each from the source that works without the GitHub API. Node always comes
-# from mise, whose installation the dependency receipt records. uv is mise's when mise has it, else
-# the host's, else the gate's pinned release, installed in GATE_UV_BIN_DIR; .mise.toml's uv
-# entry is never installed here because, with no mise.lock, mise resolves it through the API.
-# Semgrep is a Python distribution mise installs from PyPI, asked from / with the gate's pin.
-# gitleaks, zizmor and osv-scanner come from their release archives when the gate's own lookup
-# finds no pinned copy. env.sh records only the Node and uv directories, so a rerun from a shell
-# that sourced it writes the same env.sh and installs nothing.
-install_toolchain() {
-  local tool node_path uv_path="" staged joined
-  mise install node
-  node_path="$(MISE_EXEC_AUTO_INSTALL=false mise which node)"
-  joined="$(dirname "$node_path")"
-  if ! uv_path="$(MISE_EXEC_AUTO_INSTALL=false mise which uv 2>/dev/null)"; then
-    uv_path=""
-    # PATH's uv is the host's, unless it is the release copy an earlier run put on env.sh's PATH.
-    if [[ "$(command -v uv)" == "$GATE_UV_BIN_DIR/uv" ]] ||
-      ! command -v uv >/dev/null 2>&1 || ! command -v uvx >/dev/null 2>&1; then
-      uv_path="$GATE_UV_BIN_DIR/uv"
-      if ! { gate__verify_uv_bin "$uv_path" && gate__verify_uvx_bin "$GATE_UV_BIN_DIR/uvx"; } 2>/dev/null; then
-        # An earlier env.sh still puts this directory on PATH, so a copy that fails the check goes
-        # before the download: if the reinstall fails, no unverified uv or uvx is left to run.
-        rm -f "$uv_path" "$GATE_UV_BIN_DIR/uvx"
-        install_pinned_release uv
-      fi
-    fi
-  fi
-  [[ -z "$uv_path" ]] || joined="$joined:$(dirname "$uv_path")"
-  export PATH="$joined:$PATH"
-  gate_semgrep_bin >/dev/null 2>&1 || (cd / && mise install "semgrep@$GATE_SEMGREP_VERSION")
-  for tool in gitleaks zizmor osv-scanner; do
-    "gate_${tool//-/_}_bin" >/dev/null 2>&1 || install_pinned_release "$tool"
-  done
-  # Written beside env.sh and renamed over it, so a failure leaves an earlier env.sh whole.
-  mkdir -p "$(dirname "$env_file")"
-  staged="$(mktemp "$env_file.XXXXXX")"
-  # shellcheck disable=SC2016 # $PATH is expanded by the shell that sources env.sh
-  { printf 'export PATH="%s:$PATH"\n' "$joined" >"$staged" && mv -f "$staged" "$env_file"; } ||
-    { rm -f "$staged"; echo "✗ Could not write $env_file; the error is above." >&2; return 1; }
-  # shellcheck source=/dev/null # written just above
-  source "$env_file"
-  for tool in gitleaks zizmor osv-scanner semgrep; do
-    "gate_${tool//-/_}_bin" >/dev/null || { echo "✗ The installed toolchain still lacks $tool; the gate's error is above." >&2; return 1; }
-  done
-  command -v uvx >/dev/null || { echo '✗ uvx is not on PATH after setup.' >&2; return 1; }
+# Claude Code sources $CLAUDE_ENV_FILE before each later Bash command of the session, so setup adds
+# one guarded line there that puts the recorded pinned tools first on PATH: no shims, no mise call.
+register_session_env() { # <pinned PATH prefix>
+  local line
+  [[ -n "${CLAUDE_ENV_FILE:-}" ]] || return 0
+  # shellcheck disable=SC2016  # $PATH expands when the line runs, not here
+  line="$(printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH="%s:$PATH" ;; esac' "$1" "$1")"
+  grep -qxF -e "$line" "$CLAUDE_ENV_FILE" 2>/dev/null && return 0
+  printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
+  echo "Appended the pinned-tools PATH line to $CLAUDE_ENV_FILE."
 }
 
 # A successful npm ci binds the dependency tree to its inputs and runtime.
 # npm's hidden lock alone does not prove that the current tree still matches it.
-# Verification reads the runtime identity from the installation mise resolves and
-# leaves the complete npm ls tree check to the write: a new cloud session's disk is
-# slow, and starting node and npm pages in thousands of blocks.
-dependency_receipt() {
-  MISE_EXEC_AUTO_INSTALL=false bash scripts/repo-python.sh - "$1" <<'PYTHON'
+# Verification reads the runtime identity from the recorded Node installation (the caller ran
+# gate_use_pinned_tools node first) and leaves the complete npm ls tree check to the write: a new
+# cloud session's disk is slow, and starting node and npm pages in thousands of blocks.
+dependency_receipt() { # <verify|write>
+  local node
+  node="$(type -P node)" || { echo 'Dependency setup verification failed: node is not on PATH' >&2; return 1; }
+  bash scripts/repo-python.sh - "$1" "$node" <<'PYTHON'
 import hashlib
 import json
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
@@ -213,12 +184,6 @@ receipt = Path('node_modules/.georoids-setup.json')
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-def resolved(tool):
-    path = Path(subprocess.check_output(['mise', 'which', tool], text=True).strip())
-    if not path.is_absolute() or path.name != tool or path.parent.name != 'bin':
-        raise ValueError(f'mise resolved {tool} to an unexpected path: {path}')
-    return path.resolve(strict=True)
 
 def node_runtime(prefix):
     # Same value as node -p [process.version, process.versions.modules, process.platform, process.arch].
@@ -234,7 +199,7 @@ def node_runtime(prefix):
 
 try:
     inputs = {name: digest(name) for name in (
-        'package.json', 'package-lock.json', '.npmrc', '.mise.toml', '.nvmrc')}
+        'package.json', 'package-lock.json', '.npmrc', '.mise.toml', 'mise.lock', '.nvmrc')}
     hidden_lock = Path('node_modules/.package-lock.json')
     packages = json.loads(hidden_lock.read_text())['packages']
     manifests = {}
@@ -243,18 +208,22 @@ try:
         if not path.parts or path.parts[0] != 'node_modules' or '..' in path.parts:
             raise ValueError('Invalid installed package path')
         manifests[name] = digest(path / 'package.json')
-    prefix = resolved('node').parents[1]
-    # mise's bin/npm wraps the npm bundled with this Node; its manifest carries npm --version.
-    if prefix not in resolved('npm').parents:
-        raise ValueError('npm does not belong to the resolved Node installation')
-    npm = json.loads((prefix / 'lib/node_modules/npm/package.json').read_text())['version']
-    current = {'version': 1, 'inputs': inputs, 'runtime': node_runtime(prefix), 'npm': npm,
+    node = Path(sys.argv[2])
+    if not node.is_absolute() or node.name != 'node' or node.parent.name != 'bin':
+        raise ValueError(f'the recorded node is at an unexpected path: {node}')
+    prefix = node.resolve(strict=True).parents[1]
+    # The npm on PATH must be the one bundled with this Node; its manifest carries npm --version.
+    npm = shutil.which('npm')
+    if npm is None or prefix not in Path(npm).resolve(strict=True).parents:
+        raise ValueError(f'npm ({npm}) does not belong to the recorded Node installation {prefix}')
+    npm_version = json.loads((prefix / 'lib/node_modules/npm/package.json').read_text())['version']
+    current = {'version': 2, 'inputs': inputs, 'runtime': node_runtime(prefix), 'npm': npm_version,
                'installedLock': digest(hidden_lock), 'manifests': manifests}
     if sys.argv[1] == 'verify' and json.loads(receipt.read_text()) != current:
         raise ValueError('Dependency inputs, runtime or installed packages changed')
     if sys.argv[1] == 'write':
-        subprocess.run(['mise', 'exec', '--', 'npm', 'ls', '--all', '--include=dev',
-                        '--include=optional', '--include=peer'], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([npm, 'ls', '--all', '--include=dev', '--include=optional', '--include=peer'],
+                       check=True, stdout=subprocess.DEVNULL)
         receipt.write_text(json.dumps(current, sort_keys=True) + '\n')
 except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, RuntimeError,
         subprocess.CalledProcessError) as error:
@@ -289,12 +258,14 @@ if $session_hook && [[ -e node_modules || -L node_modules ]]; then
     printf '%s\n' "$hooks_out" >&2
     exit "$hooks_rc"
   fi
-  if ! dependency_receipt verify; then
-    echo "Stop this checkout's services with npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly to repair dependencies." >&2
+  # The tools this checkout's record names, as the gate will find them; a stale or missing record
+  # needs the explicit setup below, which installs them.
+  if ! ROOT="$root" gate_use_pinned_tools node uv || ! dependency_receipt verify; then
+    echo "Stop this checkout's services with npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly to repair the pinned tools and dependencies." >&2
     exit 1
   fi
   [[ -e .env ]] || touch .env
-  register_session_env
+  register_session_env "$GATE_PINNED_PATH"
   echo 'Repository environment ready; existing dependencies verified without reinstalling.'
   exit 0
 fi
@@ -385,19 +356,21 @@ if $need_apt; then
 fi
 install_public_mise
 mise trust "$root/.mise.toml"
-# shellcheck source=/dev/null
-source "$root/gate/gate-lib.sh"
-[[ "$toolchain_dir" == "$GATE_TOOLCHAIN_DIR" ]] ||
-  { echo "✗ Setup's toolchain directory $toolchain_dir is not the gate's, $GATE_TOOLCHAIN_DIR." >&2; exit 1; }
-install_toolchain
+mise install --locked
+record_pinned_tools
+# From here on, setup runs the tools as everything else does: from the record, never through mise.
+# Setup itself runs node and uv, so .mise.toml must pin both with a build for this platform.
+ROOT="$root" gate_use_pinned_tools --hint "(setup runs node and uv from the record it just wrote). Fix: pin node and uv in .mise.toml and mise.lock, each with a build for this platform, then rerun bash scripts/setup-agent-environment.sh" node uv || exit 1
+pinned_path="$GATE_PINNED_PATH"
 # A failed repair must never leave an old success receipt behind.
 rm -f node_modules/.georoids-setup.json
-# Not auto-installing: .mise.toml lists tools this host got from their release archives.
-MISE_EXEC_AUTO_INSTALL=false mise exec -- npm ci
+npm ci
 dependency_receipt write
 # The local server's --env-file requires a file; never replace existing settings.
 [[ -e .env ]] || touch .env
 bash scripts/repo-python.sh scripts/repo-hooks.py verify --root "$root"
-register_session_env
+register_session_env "$pinned_path"
 echo 'Repository environment ready; no private configuration repository is required.'
-echo "Later shells put the pinned Node first on PATH with: . \"$env_file\""
+echo 'Put the pinned tools first on PATH in each new shell:'
+# shellcheck disable=SC2016  # the printed line keeps $PATH for the shell that runs it
+printf 'export PATH="%s:$PATH"\n' "$pinned_path"

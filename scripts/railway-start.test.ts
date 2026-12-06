@@ -263,7 +263,7 @@ test('a missing .nvmrc fails the start', () => {
 
 for (const link of ['shim', 'version-directory'] as const) {
   test(`an install that links into mise's shims (${link}) fails the start`, () => {
-    assertRefused(launch({ link }), /in mise's shims directory/u);
+    assertRefused(launch({ link }), /in a shims directory/u);
   });
 }
 

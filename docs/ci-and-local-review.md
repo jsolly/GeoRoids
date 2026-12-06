@@ -50,8 +50,14 @@ pull requests, the security aggregate succeeds too. On a Dependabot PR it also
 needs `unit-tests` to succeed; on every other run it needs that lane skipped.
 Failed, cancelled, skipped or absent required evidence cannot pass. Each validation lane performs
 the range secrets scan before considering reusable exact-tree proof. The lanes'
-copy selects the pinned gitleaks archive for its runner architecture, because the
-media and Railpack lanes run on x64; the `ci` job keeps the canonical arm64 step.
+copy reads the gitleaks archive URL and checksum for its runner architecture from
+`mise.lock`, because the media and Railpack lanes run on x64; the `ci` job keeps the
+canonical arm64 step. Lanes that need Node or uv install them with `jdx/mise-action`
+from `.mise.toml` and `mise.lock` (no shims, no cache, mise's GitHub token cleared
+right after), then `scripts/check-mise-installs.sh` records each tool's install
+directory and fails unless the same tools resolve there at their locked versions.
+Later steps never call mise. `railway-preview.yml` keeps `setup-node` from `.nvmrc`,
+and the zizmor job runs no action.
 Post-merge CI reuses successful PR evidence only for the identical Git tree and
 matching lane. Missing proof reruns that lane; manual dispatch validates normally.
 `unit-tests` skips both: the other lanes and `ci` scan the same range, and a

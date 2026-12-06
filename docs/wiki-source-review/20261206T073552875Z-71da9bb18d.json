@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed package.json for the install-only pinned-tools change: check:yaml, check:repo-hooks and check:python now run through gate/run-pinned.sh uv, so uv comes from the pinned install directory recorded by setup. Only these three script strings changed; no dependency, engine or runtime field, player rule, control, Wiki text or demonstration changed.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:22749955a18b8c79c7f60367ebc92549ea3bec0f077dc19d3cdd679a454427b3",
+      "replaces": ["20261205T123908604Z-da732f2fce.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

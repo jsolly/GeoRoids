@@ -6,6 +6,7 @@ export const config: VercelConfig = {
   git: {
     deploymentEnabled: {
       main: true,
+      'preview/**': true,
       '*': false,
       '*/*': false,
       '*/*/*': false,

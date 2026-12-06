@@ -246,11 +246,6 @@ export class PilotSessionLifecycle {
   }
 
   private restoreRecentFlight({ actor, flight, requestedKit }: RecentPilotFlight): void {
-    const shieldElapsed = Math.floor(
-      (Math.max(0, this.inputs.now() - flight.lastSeenAt) * GAME.FPS) / 1000
-    );
-    actor.shieldFrames = Math.max(0, (flight.shieldFrames ?? 0) - shieldElapsed);
-    actor.shieldCooldownFrames = Math.max(0, (flight.shieldCooldownFrames ?? 0) - shieldElapsed);
     actor.angle = flight.angle;
     if (!requestedKit || requestedKit === flight.kitId) {
       actor.mass = flight.mass;

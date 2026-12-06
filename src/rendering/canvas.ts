@@ -335,7 +335,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  drawObjectHighlights(currPlayer, allPlayers);
+  drawObjectHighlights(currPlayer);
   const hudLayout = hudLayoutForCanvas(viewport);
   const otherPlayers = allPlayers.filter((player) => player.id !== localId);
   drawMiniMap(ctx, hudLayout, currShip, roids, loot, satellitePickups, otherPlayers);

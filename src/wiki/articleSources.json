@@ -44,7 +44,6 @@
     "src/input/objectActions.ts",
     "tests/unit/entities/auto-thrust-cruises-until-the-pilot-brakes.test.ts",
     "src/rendering/objectHighlights.ts",
-    "shared/playerShield.ts",
     "src/input/playfieldSelection.ts",
     "src/input/touchAbility.ts",
     "index.css",

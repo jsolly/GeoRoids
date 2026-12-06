@@ -35,11 +35,7 @@ export class ShipDamage {
       return { applied: false, isDestroyed: false };
     }
     this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
-    if (
-      existing.furnaceTransit ||
-      (existing.shieldFrames ?? 0) > 0 ||
-      isCombatantImmune(existing)
-    ) {
+    if (existing.furnaceTransit || isCombatantImmune(existing)) {
       return { applied: false, isDestroyed: false };
     }
 

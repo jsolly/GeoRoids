@@ -176,7 +176,6 @@ test.each([true, false])(
     expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
-    expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
     expect(contour().hidden).toBe(false);
     expect(target.querySelector('#touch-stick')).toBeNull();
     expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
@@ -193,15 +192,13 @@ test.each([true, false])(
   }
 );
 
-test('a shielded desktop pilot finds each dock control named by its visible label', async () => {
+test('a desktop pilot finds each dock control named by its visible label', async () => {
   const { player, refresh } = start(false);
   player.ship.equipment = ['survey_probe'];
   vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
-  expect(player.ship.activateShield()).toBe(true);
   refresh();
   expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
   expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
-  expect(target.querySelector('.touch-shield')?.textContent).toContain('SHIELDED');
   expect(contour().disabled).toBe(true);
   const { violations, incomplete } = await axe.run(target, {
     runOnly: { type: 'rule', values: ['label-content-name-mismatch'] },
@@ -304,7 +301,7 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, an activated shield names its countdown, and desktop help dismissal persists', () => {
+test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, and desktop help dismissal persists', () => {
   const onselecttool = vi.fn();
   localStorage.removeItem('desktopFlightHelpDismissed');
   const { player, refresh } = start(false, onselecttool);
@@ -317,24 +314,24 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   if (!secondSlot) {
     throw new Error('Missing second tool slot');
   }
-  // Right-click on tool slot and shield is ignored.
+  // Right-click on a tool slot or Brake is ignored.
   const rightSlot = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
   Object.defineProperty(rightSlot, 'pointerType', { value: 'mouse' });
   secondSlot.dispatchEvent(rightSlot);
   expect(onselecttool).not.toHaveBeenCalled();
 
-  const shieldSpy = vi.spyOn(player.ship, 'activateShield');
-  const shieldButton = target.querySelector<HTMLButtonElement>('.touch-shield');
-  if (!shieldButton) {
-    throw new Error('Missing shield button');
+  const brakeButton = target.querySelector<HTMLButtonElement>('.touch-brake');
+  if (!brakeButton) {
+    throw new Error('Missing brake button');
   }
-  const rightShield = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
-  Object.defineProperties(rightShield, {
+  const rightBrake = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
+  Object.defineProperties(rightBrake, {
     pointerId: { value: 2 },
     pointerType: { value: 'mouse' },
   });
-  shieldButton.dispatchEvent(rightShield);
-  expect(shieldSpy).not.toHaveBeenCalled();
+  brakeButton.dispatchEvent(rightBrake);
+  expect(rightBrake.defaultPrevented).toBe(false);
+  expect(readActionControls(player).braking).toBe(false);
 
   // Primary click on tool slot prevents focus theft and invokes onselecttool once.
   const leftSlot = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
@@ -345,13 +342,15 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   secondSlot.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
   expect(onselecttool).toHaveBeenCalledTimes(1);
 
-  // Primary click on shield activates it.
-  const leftShield = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
-  Object.defineProperties(leftShield, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
-  shieldButton.dispatchEvent(leftShield);
-  expect(shieldSpy).toHaveBeenCalledOnce();
-  refresh();
-  expect(accessibleName(shieldButton, target)).toMatch(/SHIELDED\s+2/u);
+  // A primary press holds Brake until the pointer lifts.
+  const leftBrake = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
+  Object.defineProperties(leftBrake, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
+  brakeButton.dispatchEvent(leftBrake);
+  expect(readActionControls(player).braking).toBe(true);
+  const liftBrake = new MouseEvent('pointerup', { button: 0, bubbles: true });
+  Object.defineProperties(liftBrake, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
+  brakeButton.dispatchEvent(liftBrake);
+  expect(readActionControls(player).braking).toBe(false);
 
   // Dismissing the one-time desktop help card hides it and saves preference.
   const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');

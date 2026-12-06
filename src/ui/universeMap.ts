@@ -73,7 +73,6 @@ const BLOCKED_GAMEPLAY_KEYS = new Set([
   'KeyS',
   'KeyE',
   'KeyF',
-  'KeyQ',
   'KeyA',
   'KeyD',
   'ArrowLeft',

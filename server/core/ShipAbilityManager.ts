@@ -4,7 +4,6 @@ import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
-import { activatePlayerShield } from '../../shared/playerShield';
 import {
   activateAbilityOnHost,
   clearHaulerLatch,
@@ -98,7 +97,7 @@ function markSurveyedAsteroids(
 }
 
 /**
- * Owns ship ability commands (E, shield, utility selection, armed-boost
+ * Owns ship ability commands (E, utility selection, armed-boost
  * release), advances ship utilities and owns their bounded, transient tap
  * feedback.
  */
@@ -237,20 +236,6 @@ export class ShipAbilityManager {
         }
       }
     }
-  }
-
-  /** The owning socket requests protection; the server owns activation and cooldown. */
-  public activateShield(ownerId: string): boolean {
-    const pilot = this.inputs.actors.getEntity(ownerId);
-    return Boolean(
-      pilot &&
-        pilot.health > 0 &&
-        !pilot.exploding &&
-        !pilot.furnaceTransit &&
-        pilot.overlayHold !== true &&
-        (pilot.downedUntil ?? 0) <= 0 &&
-        activatePlayerShield(pilot)
-    );
   }
 
   public use(entityId: string): boolean {

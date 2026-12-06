@@ -118,8 +118,6 @@ export class SnapshotProjection {
             bankedCargo: entity.bankedCargo ?? 0,
             contourDraftFrames: entity.contourDraftFrames ?? 0,
             navigationAssistFrames: entity.navigationAssistFrames ?? 0,
-            shieldFrames: entity.shieldFrames ?? 0,
-            shieldCooldownFrames: entity.shieldCooldownFrames ?? 0,
             weaponChargeFrames: this.inputs.charged.chargeFrames(entity, this.inputs.frame()),
             purchases: [...entity.purchases],
             silk: entity.silk ?? 0,

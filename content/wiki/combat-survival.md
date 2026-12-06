@@ -47,7 +47,3 @@ On a campaign-enabled server, a lethal hit leaves you downed with a rescue beaco
 ## Hull deployment
 
 Your hull pieces snap together on deployment and respawn while flight controls remain available. Reduced motion skips the assembly.
-
-## Timed shield
-
-Press two fingers on the playfield, or tap Shield, for two seconds of damage protection. The twelve-second cooldown starts on activation; pressing again cannot extend protection. Collisions can still shove your ship, and firing and travel continue.

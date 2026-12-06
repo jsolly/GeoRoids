@@ -28,7 +28,6 @@ let brake: HTMLButtonElement;
 let disposeActions: () => void;
 let touchMode = true;
 const sendCharge = vi.fn<(action: WeaponChargeAction) => boolean>(() => true);
-const sendShield = vi.fn(() => true);
 
 beforeAll(() => {
   const network = ConnectionManager.getInstance();
@@ -39,7 +38,6 @@ beforeEach(() => {
   resetControlSources();
   document.elementFromPoint = vi.fn(() => null);
   sendCharge.mockClear();
-  sendShield.mockClear();
   player = new Player({
     id: 'touch-pilot',
     name: 'Pilot',
@@ -49,7 +47,6 @@ beforeEach(() => {
       sendShoot: () => {},
       sendAbility: () => true,
       sendCharge,
-      sendShield,
     },
   });
   // Keep ordinary tool scenarios away from contextual furnace actions.
@@ -216,21 +213,22 @@ test('holding Fire charges and release fires the charged beam without a normal s
   expect(sendCharge.mock.calls.map((c) => c[0])).toEqual(['start', 'release']);
 });
 
-test('two playfield fingers activate one shield and drop the steering heading', () => {
-  const shield = vi.spyOn(player.ship, 'activateShield');
+test('a second playfield finger leaves the first finger steering until it lifts', () => {
   pointer('pointerdown', 2, 200);
-  expect(controlSources.pointerHeading).not.toBeNull();
+  const heading = controlSources.pointerHeading;
+  expect(heading).not.toBeNull();
   pointer('pointerdown', 3, 220, 250, 500);
-  pointer('pointerup', 2, 250);
+  expect(controlSources.pointerHeading).toBe(heading);
   pointer('pointerup', 3, 260, 250, 500);
-  expect(shield).toHaveBeenCalledTimes(1);
-  expect(shield).toHaveReturnedWith(true);
-  expect(sendShield).toHaveBeenCalledTimes(1);
+  expect(controlSources.pointerHeading).toBe(heading);
+  pointer('pointerup', 2, 300);
   expect(controlSources.pointerHeading).toBeNull();
+  pointer('pointerdown', 4, 400, 250, 500);
+  expect(controlSources.pointerHeading).not.toBeNull();
+  expect(controlSources.pointerHeading).not.toBe(heading);
 });
 
-test('a Fire finger plus a steering finger fires and steers without a shield', () => {
-  const shield = vi.spyOn(player.ship, 'activateShield');
+test('a Fire finger plus a steering finger fires and steers', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0, 20, 20, fire);
   pointer('pointerdown', 2, 20, 370, 422);
@@ -239,7 +237,6 @@ test('a Fire finger plus a steering finger fires and steers without a shield', (
   expect(shoot).toHaveBeenCalledTimes(1);
   expect(controlSources.pointerHeading).toBeCloseTo(0);
   pointer('pointerup', 2, 200, 370, 422);
-  expect(shield).not.toHaveBeenCalled();
 });
 
 test('a contour flick hops lines and a locked finger does not steer', () => {

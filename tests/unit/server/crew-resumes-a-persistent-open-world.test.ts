@@ -301,8 +301,6 @@ test('a restart preserves the damaged pilot recovery wait across saved flight re
   const original = pilot(first, 'damaged', 'scout');
   delete original.actor.spawnProtectionTimer;
   first.shipDamage.apply(original.actor.id, 'asteroid', 20);
-  original.actor.shieldFrames = 120;
-  original.actor.shieldCooldownFrames = 600;
   first.removePlayer(original.actor.id);
   first.checkpointer.checkpoint();
   firstStore.close();
@@ -316,8 +314,6 @@ test('a restart preserves the damaged pilot recovery wait across saved flight re
   assert(resumed.ok);
   expect(resumed.actor.health).toBe(80);
   expect(resumed.actor.healthRegenTimer).toBe(240);
-  expect(resumed.actor.shieldFrames).toBe(60);
-  expect(resumed.actor.shieldCooldownFrames).toBe(540);
   for (let frame = 0; frame < 240; frame++) {
     second.advanceCombatFrame();
   }

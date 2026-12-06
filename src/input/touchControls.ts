@@ -1,5 +1,3 @@
-import { GAME } from '../../shared/constants/gameplay';
-import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { playFeedback } from '../audio/feedbackSounds';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -35,7 +33,6 @@ export type TouchActionElements = {
   contourLock: HTMLButtonElement;
   fire?: HTMLButtonElement;
   brake?: HTMLButtonElement;
-  shield?: HTMLButtonElement;
 };
 export type ActionControlsView = {
   inPlay: boolean;
@@ -51,7 +48,6 @@ export type ActionControlsView = {
   };
   status: string;
   braking: boolean;
-  shield?: { active: boolean; ratio: number; disabled: boolean; seconds: number };
   menu?: ObjectMenu | null;
 };
 export type TouchControlDiagnostics = {
@@ -61,17 +57,14 @@ export type TouchControlDiagnostics = {
   liveTouches: number | null;
 };
 /** One finger steers the ship toward it; a brisk flick while Contour Locked hops lines. */
-type Gesture =
-  | {
-      kind: 'steer';
-      id: number;
-      x: number;
-      y: number;
-      at: number;
-      lockVersion: number;
-      steeringEpoch: number;
-    }
-  | { kind: 'shield'; ids: Set<number> };
+type Gesture = {
+  id: number;
+  x: number;
+  y: number;
+  at: number;
+  lockVersion: number;
+  steeringEpoch: number;
+};
 let host: TouchInputHost | null = null;
 let scope: AbortController | null = null;
 let actionsScope: AbortController | null = null;
@@ -205,16 +198,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
     },
     status: controlSources.actionStatus,
     braking: controlSources.brakeHeld,
-    shield: {
-      active: (p?.ship.shieldFrames ?? 0) > 0,
-      seconds: Math.ceil(
-        ((p?.ship.shieldFrames ?? 0) > 0
-          ? (p?.ship.shieldFrames ?? 0)
-          : (p?.ship.shieldCooldownFrames ?? 0)) / GAME.FPS
-      ),
-      ratio: (p?.ship.shieldCooldownFrames ?? 0) / PLAYER_SHIELD.cooldownFrames,
-      disabled: !actionsLive || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
-    },
     menu,
   };
 }
@@ -297,20 +280,12 @@ function down(ev: PointerEvent): void {
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
+  // Only the first finger steers; later fingers wait until it lifts.
   if (gesture) {
-    const ids = gesture.kind === 'shield' ? gesture.ids : new Set([gesture.id]);
-    ids.add(ev.pointerId);
-    if (gesture.kind !== 'shield') {
-      setTouchHeading(p, null);
-      p.ship.activateShield();
-    }
-    gesture = { kind: 'shield', ids };
-    notify();
     return;
   }
   controlSources.actionStatus = '';
   gesture = {
-    kind: 'steer',
     id: ev.pointerId,
     x: ev.clientX,
     y: ev.clientY,
@@ -324,7 +299,7 @@ function down(ev: PointerEvent): void {
 function move(ev: PointerEvent): void {
   const p = player();
   const g = gesture;
-  if (!p || !g || g.kind !== 'steer' || g.id !== ev.pointerId) {
+  if (!p || !g || g.id !== ev.pointerId) {
     return;
   }
   // A Contour Lock toggle retires the finger's steering until it lifts.
@@ -356,13 +331,6 @@ function up(ev: PointerEvent): void {
   }
   const g = gesture;
   if (!g) {
-    return;
-  }
-  if (g.kind === 'shield') {
-    g.ids.delete(ev.pointerId);
-    if (!g.ids.size) {
-      gesture = null;
-    }
     return;
   }
   if (g.id !== ev.pointerId) {
@@ -592,11 +560,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
         reconcilePlayerInput(p);
       }
     }
-  );
-  bindButton(
-    elements.shield,
-    () => player()?.ship.activateShield(),
-    () => {}
   );
   elements.fire?.addEventListener(
     'pointerdown',

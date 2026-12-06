@@ -28,7 +28,6 @@
 
   let fire = $state<HTMLButtonElement | null>(null);
   let brake = $state<HTMLButtonElement | null>(null);
-  let shield = $state<HTMLButtonElement | null>(null);
   let objectMenuElement = $state<HTMLDivElement | null>(null);
 
   $effect(() => {
@@ -47,9 +46,7 @@
 
   $effect(() => {
     const elements =
-      ability && contourLock && fire && brake && shield
-        ? { ability, contourLock, fire, brake, shield }
-        : null;
+      ability && contourLock && fire && brake ? { ability, contourLock, fire, brake } : null;
     const mount = mountActions;
     if (elements) {
       return untrack(() => mount(elements));
@@ -148,18 +145,6 @@
       aria-keyshortcuts={view.touchMode ? undefined : 'S'}
       >BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
-    <Button
-      bind:ref={shield}
-      class="touch-shield"
-      variant="outline"
-      disabled={view.shield?.disabled}
-      aria-keyshortcuts={view.touchMode ? undefined : 'Q'}
-      title={view.touchMode ? 'Activate shield' : 'Activate shield (Q)'}
-      style={`--shield-cool: ${view.shield?.ratio ?? 0}`}
-    >
-      {view.shield?.active ? 'SHIELDED' : 'SHIELD'}
-      {view.shield?.seconds || ''}{#if !view.touchMode}<kbd class="dock-kbd">Q</kbd>{/if}
-    </Button>
     {#if view.touchMode && showHelp}
       <div class="flight-help" role="group" aria-label="Mobile flight controls">
         <p>
@@ -286,8 +271,7 @@
     font-size: 0.62rem;
   }
   .is-touch :global(.touch-fire),
-  .is-touch :global(.touch-brake),
-  .is-touch :global(.touch-shield) {
+  .is-touch :global(.touch-brake) {
     position: absolute;
     pointer-events: auto;
     touch-action: none;
@@ -303,11 +287,6 @@
   }
   .is-touch :global(.touch-brake) {
     left: 16px;
-  }
-  .is-touch :global(.touch-shield) {
-    left: 16px;
-    bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 108px));
-    background: conic-gradient(var(--accent) calc(var(--shield-cool) * 360deg), var(--card) 0);
   }
   .flight-help {
     position: absolute;
@@ -436,7 +415,6 @@
   }
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-contour-lock),
-  .is-desktop :global(.touch-shield),
   .is-desktop :global(.touch-brake) {
     --action-cool: 0;
     position: static;
@@ -455,13 +433,6 @@
     color: var(--foreground);
     background: color-mix(in srgb, var(--card) 95%, transparent);
     border: 1px solid var(--border);
-  }
-  .is-desktop :global(.touch-shield) {
-    background: linear-gradient(
-      to right,
-      color-mix(in srgb, var(--accent) 45%, transparent) calc(var(--shield-cool) * 100%),
-      color-mix(in srgb, var(--card) 95%, transparent) 0
-    );
   }
   .is-desktop :global(.touch-ability.is-cooling) {
     opacity: 0.7;

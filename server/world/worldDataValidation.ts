@@ -5,7 +5,6 @@ import { validEquipment } from '../../shared/equipment';
 import { validExploration } from '../../shared/exploration';
 import { validCivicModules } from '../../shared/furnaces';
 import { finiteMotionVector } from '../../shared/playerMotion';
-import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { releaseField } from '../../shared/releaseId';
 import { isShipKitId } from '../../shared/shipKits';
 import { validateAsteroidDto } from '../../shared/snapshotDto';
@@ -88,18 +87,6 @@ function readOptionalFlight(
     mass,
     health,
     ...(typeof healthRegenTimer === 'number' ? { healthRegenTimer } : {}),
-    ...(typeof pilot['shieldFrames'] === 'number' &&
-    Number.isSafeInteger(pilot['shieldFrames']) &&
-    pilot['shieldFrames'] >= 0 &&
-    pilot['shieldFrames'] <= PLAYER_SHIELD.durationFrames
-      ? { shieldFrames: pilot['shieldFrames'] }
-      : {}),
-    ...(typeof pilot['shieldCooldownFrames'] === 'number' &&
-    Number.isSafeInteger(pilot['shieldCooldownFrames']) &&
-    pilot['shieldCooldownFrames'] >= 0 &&
-    pilot['shieldCooldownFrames'] <= PLAYER_SHIELD.cooldownFrames
-      ? { shieldCooldownFrames: pilot['shieldCooldownFrames'] }
-      : {}),
     ...(velocity && finiteMotionVector(velocity) ? { velocity } : {}),
   };
 }

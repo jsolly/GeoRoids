@@ -890,6 +890,124 @@ else:
                 self.assertFalse(self.record().exists())
                 self.assertNotIn(['npm', 'ci'], self.commands())
 
+    def q(self, value):
+        """`value` as the fixture's Bash prints it with printf %q."""
+        return subprocess.run([str(self.bin / 'bash'), '-c', 'printf %q "$1"', '_', value], env=self.env,
+                              capture_output=True, check=True).stdout.decode('utf-8', 'surrogateescape')
+
+    def setup_bytes(self, extra=None):
+        """Setup's exit code, stdout and stderr, decoded from bytes so a carriage return stays one."""
+        result = subprocess.run([str(self.bin / 'bash'), 'scripts/setup-agent-environment.sh'], cwd=self.root,
+                                env={**self.env, **(extra or {})}, capture_output=True)
+        return (result.returncode, result.stdout.decode('utf-8', 'surrogateescape'),
+                result.stderr.decode('utf-8', 'surrogateescape'))
+
+    def no_record(self):
+        """Setup wrote no pinned-tools record, under any name."""
+        return not any((self.root / '.git/pinned-tools').glob('*'))
+
+    def test_setup_prints_a_tool_without_this_platforms_build_escaped(self):
+        # A tool .mise.toml names and mise.lock pins with no build for this platform is skipped with a
+        # bullet. Its name and version come from those files, so a control character in either prints
+        # escaped and cannot rewrite the line.
+        name, version = 'x\x1b[2K\rok', '1\x1b[2K\r2'
+        (self.root / '.mise.toml').write_text(self.mise_toml(('node', 'uv')) + f'"{name}" = "1"\n')
+        (self.root / 'mise.lock').write_text(self.mise_lock() + f'\n[[tools."{name}"]]\nversion = "{version}"\n')
+        code, stdout, stderr = self.setup_bytes()
+        self.assertEqual(code, 0, stdout + stderr)
+        self.assertIn(f'• {self.q(name)} {self.q(version)}: mise.lock has no linux-x64 build; not installed on '
+                      'this host', stdout.split('\n'))
+        self.assertNotIn('\x1b', stdout)
+        self.assertNotIn('\r', stdout)
+
+    def test_setup_refusals_print_a_locked_version_escaped(self):
+        # TOML strings may hold C1 controls, so a version such as 0.12.22<U+009B>2K parses and could reach
+        # setup's refusals once mise installed it. Each one names the tool and version escaped.
+        lock = self.mise_lock()
+        for name in ('elsewhere', 'missing', 'linked', 'empty', 'nvmrc'):
+            with self.subTest(name):
+                tool, pinned = ('node', self.NODE) if name == 'nvmrc' else ('uv', self.UV)
+                version = pinned + '\u009b2K'
+                label = f'{tool}@{self.q(version)}'
+                (self.root / 'mise.lock').write_text(
+                    lock.replace(f'version = "{pinned}"', f'version = "{version}"'), encoding='utf-8')
+                data = self.root / f'data-{name}'
+                own = data / 'installs' / tool / version
+                paths = {'node': str(self.node / 'bin'), 'uv': str(self.uv)}
+                extra = {'MISE_DATA_DIR': str(data)}
+                if name == 'elsewhere':
+                    # The uv mise lists reports 0.12.22 and lies outside the locked version's root.
+                    expected = (f'but mise.lock pins uv {self.q(version)}. (the {label} install). Fix: '
+                                f'{self.q(str(self.uv / "uv"))} is outside {self.q(str(own))}, the {label} install '
+                                'directory under the data directory setup reads')
+                elif name == 'missing':
+                    # A listed absolute directory under the locked version's root that does not exist.
+                    paths['uv'] = str(own / 'bin')
+                    expected = (f'({label}, as mise bin-paths printed it). Fix: delete {self.q(str(own))}, then rerun '
+                                f'bash scripts/setup-agent-environment.sh, which reinstalls {label}')
+                elif name == 'linked':
+                    # The same, where the version root is a link mise link made.
+                    target = data / 'target'
+                    target.mkdir(parents=True)
+                    own.parent.mkdir(parents=True)
+                    own.symlink_to(target)
+                    paths['uv'] = str(own / '.mise-bins')
+                    expected = (f'({label}, as mise bin-paths printed it). Fix: remove the link {self.q(str(own))} '
+                                '(not its target), then rerun bash scripts/setup-agent-environment.sh, which '
+                                f'reinstalls {label}')
+                elif name == 'empty':
+                    # A listed directory outside the root that holds no uv.
+                    empty = data / 'empty'
+                    empty.mkdir(parents=True)
+                    paths['uv'] = str(empty)
+                    expected = (f'✗ no executable uv in the {label} install directories: {self.q(str(empty))}. '
+                                f'Fix: {self.q(str(empty))} is outside {self.q(str(own))}, the {label} install '
+                                'directory')
+                else:
+                    # Railway's .nvmrc must name mise.lock's node, which is refused escaped with its fix.
+                    expected = (f".nvmrc, Railway's exact Node pin, holds {self.NODE}, but mise.lock pins node "
+                                f'{self.q(version)}. Fix: write {self.q(version)} to .nvmrc')
+                extra['FIXTURE_BIN_PATHS'] = json.dumps(paths)
+                code, stdout, stderr = self.setup_bytes(extra)
+                self.assertNotEqual(code, 0, stdout)
+                self.assertIn(expected, stderr)
+                self.assertNotIn('\u009b', stderr)
+                self.assertTrue(self.no_record(), name)
+
+    def test_setup_refusals_print_a_tool_name_escaped(self):
+        # A tool's name comes from .mise.toml, so a control character in it prints escaped on each refusal
+        # that names it: no lock entry, no executable, and no version check for it.
+        tool = 'x\x1b[2K\rok'
+        toml, lock = self.mise_toml(('node', 'uv')), self.mise_lock()
+        for name in ('unlocked', 'no executable', 'no version check'):
+            with self.subTest(name):
+                escaped = self.q(tool)
+                (self.root / '.mise.toml').write_text(toml + f'"{tool}" = "1"\n')
+                (self.root / 'mise.lock').write_text(lock)
+                # The listed directory lies outside the tool's own install directory, whose name holds the
+                # control characters and would be refused first.
+                listed = self.root / f'listed-{name.replace(" ", "-")}'
+                listed.mkdir()
+                paths = {'node': str(self.node / 'bin'), 'uv': str(self.uv), tool: str(listed)}
+                if name == 'unlocked':
+                    expected = f'✗ pinned tools: mise.lock must hold exactly one entry for {escaped} (found: none). '
+                else:
+                    (self.root / 'mise.lock').write_text(
+                        lock + f'\n[[tools."{tool}"]]\nversion = "1"\n\n'
+                        f'[tools."{tool}"."platforms.linux-x64"]\nurl = "https://example.invalid/x"\n')
+                    if name == 'no executable':
+                        expected = f'✗ no executable {escaped} in the {escaped}@1 install directories: '
+                    else:
+                        self.write_script(listed / tool, '#!/usr/bin/env bash\necho 1\n')
+                        expected = (f'✗ pinned tools: no version check for {escaped}. Fix: add a pattern for '
+                                    f'{escaped} to gate__reported_version in gate/gate-lib.sh')
+                code, stdout, stderr = self.setup_bytes({'FIXTURE_BIN_PATHS': json.dumps(paths)})
+                self.assertNotEqual(code, 0, stdout)
+                self.assertIn(expected, stderr)
+                self.assertNotIn('\x1b', stderr)
+                self.assertNotIn('\r', stderr)
+                self.assertTrue(self.no_record(), name)
+
     def install_uv_under_data(self, data=None):
         """Move the fixture's uv (and its uvx) into mise's version root under a data directory, as mise
         installs it, and point MISE_DATA_DIR and mise bin-paths at it. Returns the version root and the

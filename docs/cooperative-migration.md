@@ -61,14 +61,21 @@ mount the volume during pre-deploy. Take the steps below in order.
    stop before gameplay goes down. Turning on a Railway feature flag is John's
    choice.
 2. Establish the maintenance window and stop live play.
-3. Confirm the dashboard shows no staged changes. John then sets the start
+3. Create a manual backup in the Georoids service's Backups tab and wait until
+   it is listed. The plan caps each volume at 10 backups, scheduled ones
+   included; at the cap, Railway refuses with "Plan limit of 10 backups per
+   volume exceeded". Delete older scheduled backups only on John's word, and
+   never a manual backup John kept without an expiry
+   ([volume backups](persistent-world.md#volume-backups)).
+4. Confirm the dashboard shows no staged changes. John then sets the start
    command in the Georoids service's Settings, Deploy, Custom Start Command,
    confirming that the field saves. Railway stages the change, and the
    staged-changes banner deploys everything staged in the environment, so
-   deploy from it only when it lists this start command alone. If anything
-   unrelated is staged, set the field back to `node --import tsx server.ts` so
-   the next deploy of that work cannot enter maintenance, preserve the
-   unrelated work, reopen live play and ask John.
+   deploy from it only when it lists this start command alone. An agent
+   helping can confirm the same list through the Railway connector's staged
+   changes. If anything unrelated is staged, set the field back to
+   `node --import tsx server.ts` so the next deploy of that work cannot enter
+   maintenance, preserve the unrelated work, reopen live play and ask John.
 
 Verify the previous game instance completed its graceful final checkpoint,
 released its writer and terminated before accepting the new maintenance instance
@@ -87,11 +94,13 @@ alerts or changing workflows.
 
 Open the maintenance instance's Console and verify its release and volume using
 the preflight below. The ready event records the actual port but does not claim
-the volume exists or is correct. If the Console shell cannot find `node`,
-`readlink -f /proc/1/exe` identifies the maintenance process's executable. Use the
-observed absolute path for subsequent approved commands; do not guess an install
-path or change production PATH. Inspection, backup, apply and activation remain
-separate steps with their original approval and receipt requirements.
+the volume exists or is correct. The Console shell has no `node` on its PATH
+(seen on 2026-12-06), so start each Console session with
+`export PATH="$(dirname "$(readlink -f /proc/1/exe)"):$PATH"`. That puts the
+running process's own executable first for this shell only; it does not change
+production PATH or guess an install path. Inspection, backup, apply and
+activation remain separate steps with their original approval and receipt
+requirements.
 
 After separately approved activation, set the Custom Start Command back to the
 exact normal `node --import tsx server.ts` and deploy it from the staged-changes
@@ -114,7 +123,8 @@ The verified production target is project
 [preview environment](agent-operations.md#railway-preview) now exists; the
 commands below target production only. Preview success does not authorize
 production migration or activation.
-The remote application directory has not been verified; do not assume `/app`.
+The Console opened in `/app` on 2026-12-06; the preflight below still prints
+the working directory, so check it rather than assume it.
 
 The Railway CLI is not available, so the shell is the dashboard's
 [Console tab](https://railway.com/changelog/2026-05-29-cli-volumes) on that
@@ -125,10 +135,11 @@ output as unlogged and a disconnect as losing what was on screen. So each
 command below writes its receipt to a file under `/data` and its exit status to
 a matching `.exit` file; download both from the Console's file browser rather
 than copying them from the screen. If the Console disconnects during a command,
-do not rerun it. Reconnect and repeat the deployment and environment checks.
-Check that no migration process is still running: `grep -sl
-'migrate-cooperative-[w]orld' /proc/[0-9]*/cmdline` must print nothing. Then
-read that step's `.exit` file; a missing one means the outcome is unknown.
+do not rerun it. Reconnect, set the PATH again and repeat the deployment and
+environment checks.
+Check that no migration process is still running; this must print nothing:
+`grep -sl 'migrate-cooperative-[w]orld' /proc/[0-9]*/cmdline`. Then read that
+step's `.exit` file; a missing one means the outcome is unknown.
 Read the world's state with
 `node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite; echo "exit=$?"`,
 which writes no file, then stop and decide the next step with John.

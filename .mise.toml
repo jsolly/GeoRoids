@@ -1,10 +1,29 @@
-# Local development tools only. Railway never reads this file: railpack.json keeps it and any
-# mise.lock out of the build context, and Railway installs only .nvmrc's Node. The lock that pins
-# these tools comes with the install-only mise change that follows.
+# Local development and CI tools only. Railway never reads this file: railpack.json excludes it and
+# mise.lock, and .nvmrc pins Railway's Node. node is pinned exactly because .nvmrc must equal
+# mise.lock's node (scripts/no-runtime-mise.test.ts checks them): bump node here, in .nvmrc and in
+# mise.lock together.
+# mise.lock pins each tool's download URL and checksum per platform, so installs need no GitHub API
+# release lookup (proxied cloud sessions refuse that API). To bump a pin, edit it here, run
+# `mise lock`, and commit both files. After `mise lock` and before committing, delete osv-scanner's
+# `provenance.slsa` subtables from mise.lock: mise 2026.9.16 and later refuse to install it while its
+# Aqua registry entry names no signer, and scripts/no-runtime-mise.test.ts fails the gate if they
+# remain. Recheck the registry on each osv-scanner bump. Checksums and URLs still pin the download.
+# Semgrep is not pinned here: scripts/security-scan.sh owns its version (GATE_SEMGREP_VERSION in
+# gate/gate-lib.sh) and runs it through the pinned uv's uvx.
+# Locally, mise runs only in scripts/setup-agent-environment.sh (`mise install --locked`), and CI only
+# through jdx/mise-action; everything else runs these tools from the recorded install directories
+# (gate_use_pinned_tools in gate/gate-lib.sh).
+# `locked` makes a pin missing from mise.lock fail the install with "is not in the lockfile"
+# instead of falling back to the GitHub API release lookup. `lockfile_platforms` lists the platforms
+# mise.lock records, so `mise lock` writes exactly those and a locked install works only on them.
+[settings]
+lockfile = true
+locked = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
 [tools]
-node = "26"
+node = "26.14.0"
 gitleaks = "8.24.2"
 uv = "0.12.22"
 zizmor = "1.32.0"
 osv-scanner = "2.7.1"
-semgrep = "1.185.0"

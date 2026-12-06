@@ -5,15 +5,18 @@
 set -euo pipefail
 
 # shellcheck source=/dev/null
-_repo_owned_gate_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+_repo_owned_gate_root="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$_repo_owned_gate_root/gate/gate-lib.sh"
 # Gate the tree being committed, not this copy's: under an absolute core.hooksPath (Claude
 # desktop worktrees) this re-execs the committing tree's own hook; it sets ROOT and cd's.
 gate_enter_committing_tree "${BASH_SOURCE[0]}"
+# Put the repo-pinned tools (.mise.toml, mise.lock) first on PATH from setup's pinned-tools record,
+# before the staged gitleaks scan needs gitleaks. No version-manager call and no shim: a shims
+# directory on PATH, a missing record or a tool at another version stops the gate with its fix.
+gate_use_pinned_tools node uv gitleaks zizmor
 
 gate_begin_commit "GeoRoids"    # staged secrets/lint and ordinary commit fast paths
 run_step "bash floor" gate_check_bash_floor 'scripts/process-tree.sh' '.cursor/*'   # non-Cursor Bash entrypoints refuse Bash < 5
-gate_require_node               # enforce the pinned Node (.nvmrc), not whatever's on PATH
 
 # One complete repo-owned battery; the core never calls this hook.
 # Keep queue admission and review progress visible while the gate runs.

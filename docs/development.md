@@ -7,7 +7,8 @@ required. Templates used during migration are examples, not an enforced upstream
 Prerequisites: Git, Bash >= 5 and Python >= 3.11. Install mise on non-Linux hosts;
 fresh Linux setup provisions a pinned, checksum-verified public mise binary in
 `/usr/local/bin`, using noninteractive sudo only when needed. The repository's `.mise.toml`
-and `.nvmrc` own its tool pins. On a reviewed fresh `origin/main` checkout run:
+and `mise.lock` own its tool pins. `.nvmrc` pins Railway's Node, and the gate requires it to
+equal `mise.lock`'s node. On a reviewed fresh `origin/main` checkout run:
 
 ```bash
 bash scripts/setup-agent-environment.sh
@@ -26,10 +27,10 @@ would run as root:
 ```text
 apt-get update -qq
 apt-get install -y --no-install-recommends libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libpixman-1-dev build-essential pkg-config python3
-install -m 0755 <toolchain directory>/verified-mise /usr/local/bin/mise
+install -m 0755 <home>/.cache/georoids-setup/verified-mise /usr/local/bin/mise
 ```
 
-The toolchain directory is the one described below. Setup moves its verified mise
+`<home>` is the absolute home directory of the user who runs setup. Setup moves its verified mise
 download to that fixed path, so the last line is the same on every run. Sudoers
 rules limited to exactly these command lines qualify. A command-wide grant for
 `apt-get` or `install` passes too, but it is equivalent to root:
@@ -64,38 +65,33 @@ fails closed.
 
 Setup installs repo-owned hooks outside the working tree, provisions the pinned
 tools and lockfile dependencies, and leaves browser binaries to explicitly requested manual tools.
-Its verified toolchain lives in `$XDG_DATA_HOME/georoids-toolchain` when `XDG_DATA_HOME`
-is an absolute path, and otherwise (unset, empty or relative) in
-`~/.local/share/georoids-toolchain`, the XDG default; setup never changes `HOME`.
-Setup, `env.sh` and the hooks' scanner lookups all resolve that one directory, so keep
-`XDG_DATA_HOME` the same for setup and later shells.
-Node comes from mise. uv is mise's when mise has it, else the host's when PATH has both uv
-and uvx. Otherwise, and when PATH's uv is setup's own release copy, setup uses the gate's
-pinned uv (the `.mise.toml` release), installing it from its GitHub release archive, never
-through `mise install uv`, unless a verified copy is already there. Semgrep comes from
-PyPI through mise. gitleaks, zizmor and osv-scanner are reused when a pinned copy is
-already on PATH or in mise; otherwise setup downloads each from its pinned GitHub release
-URL into the toolchain's `bin` and installs it only after the gate's
-checksum matches. The gate's lookups check that directory's hashes too, so hooks find those
-scanners from any shell, and it is never put on PATH. uv and uvx are installed the same way,
-after both binaries match, into its `uv-bin`. A copy there
-that fails the check is deleted before the download, so a failed reinstall leaves no
-unverified uv on an earlier env.sh's PATH. None of these
-needs the GitHub API, which Claude Code cloud sessions cannot reach. Setup writes
-the toolchain's `env.sh` and prints its path. It puts mise's Node, and the uv setup chose
-unless that is the host's, first on PATH, so a rerun from a shell that sourced it downloads
-and installs no tool. In a cloud session the setup hook adds that file
-to `CLAUDE_ENV_FILE`, so every later command of the session runs on the pinned Node.
-When that file is missing, as after a changed `XDG_DATA_HOME` moved the toolchain, a
-warm hook fails and asks for explicit setup instead of reporting a ready session that
-runs on another Node.
+mise runs only in setup, to install: `mise trust`, `mise install --locked` and
+`mise bin-paths`. `locked` makes a pin missing from `mise.lock` fail instead of asking the
+GitHub API, which Claude Code cloud sessions cannot reach. Setup records each tool's install
+directory in `<git common dir>/pinned-tools/<digest>`, where the digest covers `.mise.toml` and
+`mise.lock`, so every linked worktree shares it and a pin change makes it stale. Setup refuses,
+and removes, a record the gate would refuse. Hooks, the gate, npm scripts and CI scripts put
+the recorded directories first on PATH and never call mise, its shims or `mise exec`: each mise
+call that loads a config writes mise's state. Semgrep runs through the pinned uv's `uvx`, at
+the gate library's `GATE_SEMGREP_VERSION`; the gate refuses a `uvx` other than the one beside the
+recorded `uv`. A shims directory or a `~` entry on PATH fails setup and the gate before anything
+runs. Each pinned-tools refusal ends with a fix for where it runs: setup names the exact mise
+install directory to delete (or the `mise link` to remove) instead of telling itself to rerun,
+and CI names a fix for the job instead of repository setup. Setup's last line is one `export PATH="…:$PATH"` line
+that puts the recorded directories first; run it in each new shell. In a cloud session the
+setup hook appends a guarded form of that line to `CLAUDE_ENV_FILE` once, so every later
+command of the session runs on the pinned tools.
+Earlier setups kept a toolchain in `~/.local/share/georoids-toolchain` (or under
+`XDG_DATA_HOME`) and added its `env.sh` to the session file. Nothing reads that directory
+now; delete it once no shell sources its `env.sh`. Setup does not delete it.
 Claude Code's `startup|resume` hook passes `--session-hook`. A fresh checkout
 without `node_modules` runs setup; an existing tree is checked without installing
 tools or dependencies. Setup records the manifest, lockfile, repository tool and
 npm settings, resolved Node/npm runtime, installed lock and package manifests after
-a successful install and complete `npm ls --all` check. Warm hooks require that
-receipt to match without starting Node, npm or the tree check, because a new cloud
-session's first disk reads are slow.
+a successful install and complete `npm ls --all` check. Warm hooks check the record as
+the gate does, then require that receipt to match without starting npm or the tree check,
+because a new cloud session's first disk reads are slow. A stale or refused record fails
+the hook like a changed receipt.
 
 Changed inputs, missing packages, failed installs and older trees without a receipt
 fail the hook instead of replacing dependencies underneath a running service.
@@ -106,20 +102,15 @@ The receipt detects install drift, not arbitrary changes to every package file;
 warm hooks also miss packages outside the installed lock or an invalid dependency
 graph until the next explicit setup.
 
-Automated code checks never launch or download browsers. Run the repo's documented quality gate with its pinned tools:
+Automated code checks never launch or download browsers. Run the repo's documented quality gate
+from a shell that ran the `export PATH` line setup printed:
 
 ```bash
-mise exec -- npm run gate
+npm run gate
 ```
 
-Where setup downloaded release archives, as in a Claude Code cloud session, `mise exec`
-would try to install the missing `.mise.toml` tools through the GitHub API. Run the gate
-from the env file instead, the path setup prints on its last line:
-
-```bash
-case "${XDG_DATA_HOME:-}" in /*) d=$XDG_DATA_HOME ;; *) d=$HOME/.local/share ;; esac
-. "$d/georoids-toolchain/env.sh" && npm run gate
-```
+Never run it through `mise exec`: that call would write mise's state and could try to install
+tools through the GitHub API. The gate refuses a stale record and names the fix, rerunning setup.
 
 Use the repository's README and AGENTS.md for its build, test and deployment
 commands. A missing prerequisite is a failed setup; report it rather than claiming

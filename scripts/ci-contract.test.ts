@@ -212,7 +212,7 @@ const pinnedActionNames = [
   'actions/setup-node',
   'actions/setup-python',
   'actions/upload-artifact',
-  'astral-sh/setup-uv',
+  'jdx/mise-action',
 ];
 const commitPin = /^(?<action>[^@]+)@(?<commit>[0-9a-f]{40})$/u;
 const pinnedLine = /^(?:- )?uses: (?<uses>\S+) {2}# (?<release>v\d+(?:\.\d+){0,2})$/u;
@@ -397,17 +397,24 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     'bash scripts/test-review.sh'
   );
 
-  // Every caller runs one anchored body. The aggregate's pinned arm64 runner selects
-  // its original archive; x64 lanes select the independently pinned x64 archive.
+  // Every caller runs one anchored body. The runner's architecture selects mise.lock's gitleaks
+  // build and gate-lib's binary hash for it; scripts/no-runtime-mise.test.ts runs the reader.
   const laneScan = requiredString(requiredStep(requiredJob(ci, 'static-checks').steps, 1).run);
   assert.equal(required['runs-on'], 'ubuntu-24.04-arm');
-  assert.match(laneScan, /^ {2}ARM64\) gitleaks_arch=arm64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
-  assert.match(laneScan, /^ {2}X64\) gitleaks_arch=x64 gitleaks_sha256=[0-9a-f]{64} ;;$/mu);
+  assert.match(
+    laneScan,
+    /^ {2}ARM64\) gitleaks_platform=linux-arm64 gitleaks_arch=arm64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_ARM64 ;;$/mu
+  );
+  assert.match(
+    laneScan,
+    /^ {2}X64\) gitleaks_platform=linux-x64 gitleaks_arch=x64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_X64 ;;$/mu
+  );
+  assert.doesNotMatch(laneScan, /[0-9a-f]{64}|releases\/download\/v[0-9]/u);
   // Each download attempt is bounded, no retry starts after 100 s, and a server's Retry-After
   // cannot stretch a wait past that, so the download ends inside the shortest (4-minute) lane.
   assert.match(
     laneScan,
-    /^curl --fail --location --silent --show-error --retry 2 --retry-all-errors \\\n {2}--retry-max-time 100 --connect-timeout 10 --max-time 45 \\$/mu
+    /^curl --fail --location --silent --show-error --retry 2 --retry-all-errors \\\n {2}--retry-max-time 100 --connect-timeout 10 --max-time 45 \\\n {2}"\$url" --output "\$tmp\/gitleaks\.tar\.gz"$/mu
   );
   const aggregateScan = required.steps.find((step) => step.name === 'Secrets scan (range)');
   assert.ok(aggregateScan);
@@ -567,11 +574,14 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   );
   assert.equal(
     manifest.scripts['check:repo-hooks'],
-    'uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.'
+    'bash gate/run-pinned.sh uv -- uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.'
   );
   // Deployment builders provide Node; Python analysis belongs to provisioned CI/gates.
   assert.equal(manifest.scripts['check:wiki'], 'tsx scripts/wiki-check.ts');
-  assert.equal(manifest.scripts['check:python'], 'bash scripts/check-python-types.sh');
+  assert.equal(
+    manifest.scripts['check:python'],
+    'bash gate/run-pinned.sh uv -- bash scripts/check-python-types.sh'
+  );
   assert.doesNotMatch(requiredString(manifest.scripts['build']), /\bcheck:python\b/u);
   assert.ok(
     manifest.devDependencies['playwright'],
@@ -620,6 +630,8 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     .filter(Boolean);
   assert.deepEqual(productionCommands, [
     releaseGuard,
+    'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
+    'bash scripts/check-mise-installs.sh node',
     'npm ci',
     'npm run smoke:scenario-contract',
     'npm run smoke:production',
@@ -1143,12 +1155,21 @@ test('Dependabot pull requests run the complete unit suite, and ci requires it o
   // exact-tree proof: only a push reuses one, and a push never runs this lane.
   assert.deepEqual(
     unit.steps.map((step) => step.run ?? step.uses),
-    [pinnedAction('actions/checkout'), pinnedAction('actions/setup-node'), 'npm ci', 'npm run test']
+    [
+      pinnedAction('actions/checkout'),
+      pinnedAction('jdx/mise-action'),
+      'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
+      'bash scripts/check-mise-installs.sh node',
+      'npm ci',
+      'npm run test',
+    ]
   );
   assert.deepEqual(requiredStep(unit.steps, 0).with, { 'persist-credentials': false });
   assert.deepEqual(requiredStep(unit.steps, 1).with, {
-    'node-version-file': '.nvmrc',
-    cache: 'npm',
+    version: '2026.9.12',
+    add_shims_to_path: false,
+    cache: false,
+    install_args: 'node',
   });
   for (const step of unit.steps) {
     assert.equal(step.if, undefined, 'every unit lane step must run');

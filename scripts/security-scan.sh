@@ -5,115 +5,73 @@ set -euo pipefail
 # Pre-commit calls `zizmor`. Pre-push calls `pre-push`. CI calls history, semgrep, osv, and
 # zizmor-online.
 # Pre-push runs ranged gitleaks only. Semgrep and osv-scanner remain required in CI.
+# Every mode but zizmor-online takes its scanner from the pinned-tools record (gate_use_pinned_tools):
+# repository setup writes it locally, and in CI scripts/check-mise-installs.sh writes it after the job's
+# mise-action step. Semgrep is a Python distribution, run at GATE_SEMGREP_VERSION through the pinned
+# uv's uvx. zizmor-online runs in a job that runs no action, so it downloads zizmor itself, from the
+# URL and checksum mise.lock records.
 
-root="$(git rev-parse --show-toplevel)"
+# Builtins only until gate_refuse_mise_shims (in gate_use_pinned_tools or below).
+here="${BASH_SOURCE[0]}"
+[[ "$here" == */* ]] || here="./$here"
+root="$(CDPATH='' cd -- "${here%/*}/.." && pwd -P)"
 cd "$root"
 # shellcheck source=/dev/null
 source "$root/gate/gate-lib.sh"
 
-security_tool_dir="${HOME}/.local/bin"
-# Installers' scratch directories, removed however the script ends: a download, checksum or
-# extraction that fails under set -e exits before an installer could remove its own.
-security_scratch=()
-trap 'rm -rf "${security_scratch[@]}"' EXIT
-
-# Each attempt stops after 120 s. No retry starts after 400 s, and a 429 or 503 Retry-After
-# cannot stretch a wait past that, so a download ends within 400 + 4 + 120 s (the last
-# backoff and attempt), about 9 minutes: inside the scan jobs' 15-minute limit, with all four
-# attempts still fitting when each one stalls. A stalled release download therefore fails
-# with its URL instead of the job's timeout.
-security_download() { # <url> <sha256> <dest>
-  local url="$1" sha="$2" dest="$3"
-  curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
-    --retry-max-time 400 --connect-timeout 10 --max-time 120 "$url" --output "$dest" ||
-    { echo "✗ could not download $url" >&2; return 1; }
-  echo "$sha  $dest" | sha256sum --check
+# Put the recorded <tool>s first on PATH at their mise.lock versions, or stop with the fix.
+use_tools() { # <tool>…
+  ROOT="$root" gate_use_pinned_tools "$@" || exit 1
 }
 
-security_linux_asset() { # <x64-name> <x64-sha> <arm64-name> <arm64-sha>
-  case "$(uname -m)" in
-    x86_64) printf '%s %s\n' "$1" "$2" ;;
-    aarch64 | arm64) printf '%s %s\n' "$3" "$4" ;;
-    *)
-      echo "✗ security scan has no pinned archive for $(uname -m)" >&2
-      return 1
-      ;;
+# The zizmor-online job runs no action, so no mise-action step installs zizmor there. This installs
+# the build mise.lock records for this Linux host into a scratch directory: only the official release
+# archive of the locked version, checked against the lock's sha256 with the system's sha256sum, and
+# the extracted binary must report that version. Each attempt stops after 120 s. No retry starts after
+# 400 s, and a 429 or 503 Retry-After cannot stretch a wait past that, so a download ends within
+# 400 + 4 + 120 s (the last backoff and attempt), about 9 minutes: inside the job's 15-minute limit. A
+# stalled release download therefore fails with its URL instead of the job's timeout.
+install_locked_zizmor() { # → sets zizmor_bin
+  local platform target version url checksum archive
+  case "$(uname -s) $(uname -m)" in
+    'Linux x86_64') platform=linux-x64 target=x86_64-unknown-linux-gnu ;;
+    'Linux aarch64' | 'Linux arm64') platform=linux-arm64 target=aarch64-unknown-linux-gnu ;;
+    *) echo "✗ zizmor-online runs on Linux x64 or arm64, not $(uname -s) $(uname -m)" >&2; return 1 ;;
   esac
-}
-
-install_gitleaks() {
-  local asset sha tmp
-  read -r asset sha < <(security_linux_asset \
-    gitleaks_8.24.2_linux_x64.tar.gz fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e \
-    gitleaks_8.24.2_linux_arm64.tar.gz 574a6d52573c61173add7ddb5e3cc68c0e82cb0735818a1eeb9a0a2de1643fbc)
-  tmp="$(mktemp -d)"
-  security_scratch+=("$tmp")
-  security_download \
-    "https://github.com/gitleaks/gitleaks/releases/download/v${GATE_GITLEAKS_VERSION}/${asset}" \
-    "$sha" "$tmp/archive.tar.gz"
-  tar -xzf "$tmp/archive.tar.gz" -C "$tmp" gitleaks
-  mkdir -p "$security_tool_dir"
-  install -m 755 "$tmp/gitleaks" "$security_tool_dir/gitleaks"
-  export PATH="${security_tool_dir}:${PATH}"
-  hash -r
-}
-
-install_zizmor() {
-  local asset sha tmp
-  read -r asset sha < <(security_linux_asset \
-    zizmor-x86_64-unknown-linux-gnu.tar.gz bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b \
-    zizmor-aarch64-unknown-linux-gnu.tar.gz cb152b207f815116d7fa1c1ee4614f61578803351395052908095e79adfd9fd0)
-  tmp="$(mktemp -d)"
-  security_scratch+=("$tmp")
-  security_download \
-    "https://github.com/zizmorcore/zizmor/releases/download/v${GATE_ZIZMOR_VERSION}/${asset}" \
-    "$sha" "$tmp/archive.tar.gz"
-  tar -xzf "$tmp/archive.tar.gz" -C "$tmp" zizmor
-  mkdir -p "$security_tool_dir"
-  install -m 755 "$tmp/zizmor" "$security_tool_dir/zizmor"
-  export PATH="${security_tool_dir}:${PATH}"
-  hash -r
-}
-
-install_osv() {
-  local asset sha tmp
-  read -r asset sha < <(security_linux_asset \
-    osv-scanner_linux_amd64 fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 \
-    osv-scanner_linux_arm64 983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81)
-  tmp="$(mktemp -d)"
-  security_scratch+=("$tmp")
-  security_download \
-    "https://github.com/google/osv-scanner/releases/download/v${GATE_OSV_SCANNER_VERSION}/${asset}" \
-    "$sha" "$tmp/osv-scanner"
-  mkdir -p "$security_tool_dir"
-  install -m 755 "$tmp/osv-scanner" "$security_tool_dir/osv-scanner"
-  export PATH="${security_tool_dir}:${PATH}"
-  hash -r
-}
-
-install_semgrep() {
-  python3 -m pip install --user --disable-pip-version-check "semgrep==${GATE_SEMGREP_VERSION}" \
-    || python3 -m pip install --user --break-system-packages --disable-pip-version-check "semgrep==${GATE_SEMGREP_VERSION}"
-  export PATH="${security_tool_dir}:${PATH}"
-  hash -r
-}
-
-ensure_tool() { # <probe-fn> <install-fn>
-  if "$1" >/dev/null 2>&1; then
-    return 0
+  version="$(gate__locked_version "$root" zizmor "Fix: restore zizmor's one entry in mise.lock in a local clone, commit it, then rerun this job")" || return 1
+  read -r url checksum < <(awk -v entry="[tools.zizmor.\"platforms.$platform\"]" '
+    $0 == entry { inside = 1; seen++; next }
+    /^\[/ { inside = 0 }
+    inside && sub(/^url = "/, "") && sub(/"$/, "") { url = $0 }
+    inside && sub(/^checksum = "sha256:/, "") && sub(/"$/, "") { sum = $0 }
+    END { if (seen == 1) print url, sum }
+  ' mise.lock) || true
+  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ||
+    "${url:-}" != "https://github.com/zizmorcore/zizmor/releases/download/v$version/zizmor-$target.tar.gz" ||
+    ! "${checksum:-}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "✗ mise.lock needs exactly one zizmor $platform build whose url is the locked version's official release archive and whose checksum is sha256. Fix: restore that entry in mise.lock" >&2
+    return 1
   fi
-  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-    "$2"
-  fi
-  "$1" >/dev/null
+  scratch="$(mktemp -d)"
+  archive="$scratch/zizmor.tar.gz"
+  curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+    --retry-max-time 400 --connect-timeout 10 --max-time 120 "$url" --output "$archive" ||
+    { echo "✗ could not download $url" >&2; return 1; }
+  [[ "$(gate__sha256_stdin <"$archive")" == "$checksum" ]] ||
+    { echo "✗ $url does not match mise.lock's checksum $checksum; nothing was run" >&2; return 1; }
+  mkdir "$scratch/bin"
+  tar -xzf "$archive" -C "$scratch/bin" zizmor
+  gate__check_pinned_dir "$scratch/bin" "(the zizmor download). Fix: give the job a TMPDIR that is a plain absolute directory with no control, colon or other PATH-breaking character, then rerun this job" || return 1
+  gate__require_locked_version "$root" zizmor "$scratch/bin/zizmor" "(the zizmor download). Fix: the archive matched mise.lock's checksum, so the lock entry records a release that is not zizmor $version: point its url and checksum at the official v$version release archive in a local clone, commit it, then rerun this job" || return 1
+  zizmor_bin="$scratch/bin/zizmor"
 }
+scratch=""
+trap '[[ -z "$scratch" ]] || rm -rf "$scratch"' EXIT
 
 run_zizmor() {
-  local bin
-  ensure_tool gate_zizmor_bin install_zizmor
-  bin="$(gate_zizmor_bin)"
+  use_tools zizmor
   echo "• zizmor (offline)"
-  "$bin" --offline --config "$root/config/security/zizmor.yml" "$root"
+  zizmor --offline --config "$root/config/security/zizmor.yml" "$root"
 }
 
 # CI's audit adds the checks that need the GitHub API: that each pinned commit is in the action's
@@ -126,7 +84,9 @@ run_zizmor() {
 # zizmor cannot parse instead of skipping it, and --gh-hostname keeps GH_HOST from sending the
 # token and the API questions to another server.
 run_zizmor_online() {
-  local bin
+  local zizmor_bin
+  # This job runs no action, so a shims directory on PATH comes from the runner or an earlier step.
+  gate_refuse_mise_shims "Fix: drop the step or runner setting that puts a shims directory on PATH, then rerun this job" || exit 1
   if [[ -z "${GH_TOKEN:-}" ]]; then
     echo "✗ zizmor-online needs GH_TOKEN for its GitHub API audits" >&2
     return 1
@@ -135,17 +95,15 @@ run_zizmor_online() {
     echo "✗ zizmor-online refuses ZIZMOR_OFFLINE and ZIZMOR_NO_ONLINE_AUDITS" >&2
     return 1
   fi
-  ensure_tool gate_zizmor_bin install_zizmor
-  bin="$(gate_zizmor_bin)"
+  install_locked_zizmor || exit 1
   echo "• zizmor (online)"
-  "$bin" --collect=all --strict-collection --gh-hostname github.com \
+  "$zizmor_bin" --collect=all --strict-collection --gh-hostname github.com \
     --config "$root/config/security/zizmor.yml" "$root"
 }
 
 run_semgrep() {
-  local bin base
-  ensure_tool gate_semgrep_bin install_semgrep
-  bin="$(gate_semgrep_bin)"
+  local base
+  use_tools uv
   base="${SECURITY_BASE_SHA:-}"
   if [[ -z "$base" ]]; then
     if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
@@ -156,20 +114,18 @@ run_semgrep() {
   fi
   git cat-file -e "${base}^{commit}"
   echo "• semgrep (p/default, baseline ${base})"
-  "$bin" scan --config p/default --error --metrics=off --disable-version-check --baseline-commit "$base" "$root"
+  uvx --from "semgrep==$GATE_SEMGREP_VERSION" semgrep scan --config p/default --error --metrics=off --disable-version-check --baseline-commit "$base" "$root"
 }
 
 run_osv() {
-  local bin
-  ensure_tool gate_osv_scanner_bin install_osv
-  bin="$(gate_osv_scanner_bin)"
+  use_tools osv-scanner
   echo "• osv-scanner (package-lock.json)"
-  "$bin" scan source --lockfile "$root/package-lock.json" --config "$root/config/security/osv-scanner.toml"
+  osv-scanner scan source --lockfile "$root/package-lock.json" --config "$root/config/security/osv-scanner.toml"
 }
 
 run_cursor_push() {
   local count
-  ensure_tool gate_gitleaks_bin install_gitleaks
+  use_tools gitleaks
   if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
     echo "✗ gitleaks push scan needs refs/remotes/origin/main" >&2
     return 1
@@ -185,7 +141,7 @@ run_cursor_push() {
 
 run_pre_push() {
   local local_ref local_sha remote_sha range count
-  ensure_tool gate_gitleaks_bin install_gitleaks
+  use_tools gitleaks
   while read -r local_ref local_sha _remote_ref remote_sha; do
     [[ -n "$local_ref" ]] || continue
     if [[ "$local_sha" =~ ^0+$ ]]; then
@@ -217,7 +173,7 @@ case "${1:-}" in
   zizmor) run_zizmor ;;
   zizmor-online) run_zizmor_online ;;
   history)
-    ensure_tool gate_gitleaks_bin install_gitleaks
+    use_tools gitleaks
     echo "• gitleaks (full history)"
     gate_secrets_scan_log
     ;;

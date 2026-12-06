@@ -441,7 +441,7 @@ for (const [problem, change, reason, nvmrc] of [
         dest: '.mise.toml',
       });
     },
-    /step packages:mise copies \.mise\.toml\n.*the mise step copies \['\.mise\.toml', '\.nvmrc'\], not only \.nvmrc/su,
+    /step packages:mise copies \.mise\.toml\n.*the packages step copies \['\.mise\.toml', '\.nvmrc'\], not only \.nvmrc/su,
   ],
   [
     'a mise step that copies another mise config',
@@ -451,7 +451,7 @@ for (const [problem, change, reason, nvmrc] of [
         dest: '.tool-versions',
       });
     },
-    /the mise step copies \['\.tool-versions', '\.nvmrc'\], not only \.nvmrc/u,
+    /the packages step copies \['\.tool-versions', '\.nvmrc'\], not only \.nvmrc/u,
   ],
   [
     'a step that copies mise.lock',
@@ -498,14 +498,14 @@ for (const [problem, change, reason, nvmrc] of [
     (plan: RailpackPlan) => {
       plan.steps = plan.steps.filter((candidate) => candidate.name !== 'packages:mise');
     },
-    /the plan has 0 packages:mise steps, not one/u,
+    /the plan has 0 packages steps, not one/u,
   ],
   [
     'a mise step without its generated config',
     (plan: RailpackPlan) => {
       delete planStep(plan, 'packages:mise').assets;
     },
-    /the generated mise config installs an unreadable config \(KeyError\('assets'\)\), not only node/u,
+    /the generated tool config installs an unreadable config \(KeyError\('assets'\)\), not only node/u,
   ],
   [
     'a mise step that installs Node outside the directory the start script runs it from',
@@ -514,14 +514,14 @@ for (const [problem, change, reason, nvmrc] of [
         MISE_INSTALLS_DIR: '/mise/data/installs',
       };
     },
-    /the mise step installs into '\/mise\/data\/installs', not '\/mise\/installs' where scripts\/railway-start\.sh runs Node/u,
+    /the packages step installs into '\/mise\/data\/installs', not '\/mise\/installs' where scripts\/railway-start\.sh runs Node/u,
   ],
   [
     'a mise step that does not name its install directory',
     (plan: RailpackPlan) => {
       delete planStep(plan, 'packages:mise').variables;
     },
-    /the mise step installs into None, not '\/mise\/installs'/u,
+    /the packages step installs into None, not '\/mise\/installs'/u,
   ],
   [
     'a deploy that starts Node through mise',
@@ -540,7 +540,7 @@ for (const [problem, change, reason, nvmrc] of [
     assert.match(run.stderr, reason);
     assert.match(
       run.stderr,
-      /✗ Railpack [\d.]+ planned a build that reads the repository's mise config, installs Node where scripts\/railway-start\.sh does not look, or does not start with START_COMMAND/u
+      /✗ Railpack [\d.]+ planned a build that reads \.mise\.toml or mise\.lock, installs Node where scripts\/railway-start\.sh does not look, or does not start with START_COMMAND/u
     );
     assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
   });
@@ -557,7 +557,7 @@ for (const [count, startScript] of [
   ],
 ] as const) {
   test(`a start script that sets installs= ${count} times fails the plan check before BuildKit starts`, () => {
-    // The plan check compares the mise step's install directory with the one installs= line;
+    // The plan check compares the packages step's install directory with the one installs= line;
     // with none or several it cannot know where the start script looks.
     const run = runBuild([], railwayPlan(), '26.14.0\n', startScript);
     assert.equal(run.status, 1, run.stderr);

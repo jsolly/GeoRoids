@@ -955,7 +955,7 @@ test('manual and substantive commit hook dispatch one complete entry without dup
       `gate_enter_committing_tree() { cd "$FIXTURE_ROOT"; }
 gate_begin_commit() { printf 'preamble:%s\\n' "$FLEET_DOC_FAST" >> "$CALLS"; }
 gate_check_bash_floor() { :; }
-gate_require_node() { printf 'node-floor\\n' >> "$CALLS"; }
+gate_use_pinned_tools() { printf 'pinned-tools:%s\\n' "$*" >> "$CALLS"; }
 run_step() { printf 'step:%s\\n' "$1" >> "$CALLS"; shift; "$@"; }
 `
     );
@@ -977,9 +977,9 @@ run_step() { printf 'step:%s\\n' "$1" >> "$CALLS"; shift; "$@"; }
       });
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
+        'pinned-tools:node uv gitleaks zizmor',
         `preamble:${forced}`,
         'step:bash floor',
-        'node-floor',
         'core',
       ]);
     }

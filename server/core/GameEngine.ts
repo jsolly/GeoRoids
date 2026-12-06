@@ -1,6 +1,5 @@
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
-import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { GAME, ROID } from '../../shared/constants/gameplay';
 import { EQUIPMENT_IDS } from '../../shared/equipment';
 import { ExplorationMap } from '../../shared/exploration';
@@ -10,21 +9,18 @@ import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../sh
 import { chooseCrewSpawn } from '../../shared/player';
 import { GROWTH } from '../../shared/shipGrowth';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
-import { boundedDiagnosticError, captureDiagnosticActorState } from '../../shared/stateDiagnostics';
+import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain, getTerrainSeed } from '../../shared/terrainField';
 import { WORLD } from '../../shared/world';
 import { hazardPhase } from '../../shared/worldHazards';
 import type {
   AsteroidData,
-  CivicModule,
-  ExplorationTile,
   LootData,
   Position,
   SatellitePickupData,
   ServerEntityData,
   ServerGameState,
-  SettlementState,
   ShipKitId,
 } from '../../shared-types';
 import { serverPerformanceMetrics } from '../performanceMetrics';
@@ -34,7 +30,6 @@ import { CooperativeCampaign } from '../world/CooperativeCampaign';
 import { MapAssets } from '../world/MapAssets';
 import { RegionalAsteroidField } from '../world/RegionalAsteroidField';
 import { WorldRemains } from '../world/WorldRemains';
-import type { SavedWorld } from '../world/WorldStore';
 import type { WorldPersistence, WorldPersistenceDiagnostics } from '../world/worldPersistence';
 import { AsteroidField } from './AsteroidField';
 import { AsteroidHitFeedback } from './AsteroidHitFeedback';
@@ -78,47 +73,16 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
+import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
 /** World changes leave the loop once per second; a crash loses at most that window. */
 const WORLD_FLUSH_FRAMES = GAME.FPS;
-/**
- * How long shutdown waits for an in-flight commit before giving up on the
- * final flush. Railway kills the process ten seconds after SIGTERM: two go to
- * the transports, this plus the writer's own close deadline to persistence,
- * and the log flushes need the rest.
- */
-const SHUTDOWN_IDLE_WAIT_MS = 1_500;
-
-/** Resolves true when `promise` settles first, false when the wait runs out. */
-function settledWithin(promise: Promise<void>, timeoutMs: number): Promise<boolean> {
-  if (!Number.isFinite(timeoutMs)) {
-    return promise.then(() => true);
-  }
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), Math.max(0, timeoutMs));
-    void promise.then(() => {
-      clearTimeout(timer);
-      resolve(true);
-    });
-  });
-}
-
-/** What the last flushed world row was built from; the row is only sent again when this changes. */
-interface FlushedWorldRow {
-  asteroidBelt: readonly BeltSlotState[];
-  exploration: ExplorationTile[];
-  civicModules: readonly CivicModule[];
-  startedAt: number;
-}
-
 export class GameEngine {
   private readonly settlementLedger: SettlementLedger;
-  private lastSavedEconomy:
-    | { settlement: SettlementState; pointRevision: number; botCargo: boolean }
-    | undefined;
+  public readonly checkpointer: WorldCheckpointer;
   private readonly exploration = new ExplorationMap();
   private readonly mapAssets = new MapAssets(this.exploration);
   public readonly discovery: WorldDiscovery;
@@ -129,7 +93,7 @@ export class GameEngine {
   public readonly furnaces = new FurnaceField();
   private readonly regionalField: RegionalAsteroidField;
   private readonly worldSeed: number;
-  private worldStartedAt: number;
+  private readonly worldStartedAt: number;
   public readonly pilotLedger: PilotLedger;
   public readonly pilotSessions: PilotSessionLifecycle;
   private readonly asteroidField: AsteroidField;
@@ -167,8 +131,6 @@ export class GameEngine {
     players: this.getPlayerCount(),
     persistence: this.persistence?.diagnostics(),
   }));
-  private lastFlushedWorldRow: FlushedWorldRow | undefined;
-  private flushWaitingForIdle = false;
   private lastSimulationAtMs: number | undefined;
   public readonly laserCombat = new LaserCombat({
     actors: {
@@ -237,7 +199,6 @@ export class GameEngine {
   private departedPlayers: string[] = [];
   public readonly asteroidHitFeedback = new AsteroidHitFeedback();
   public readonly surgeRings: SurgeRings;
-  private persistenceFailure: Error | undefined;
 
   private readonly bots: BotFleet;
   public readonly lootCollection: LootCollectionManager;
@@ -277,7 +238,6 @@ export class GameEngine {
       this.furnaces.replaceLit(loaded.world.civicModules ?? []);
       this.exploration.restore(loaded.world.exploration);
     }
-    persistence?.onFailure((cause) => this.failPersistence(cause));
     this.entityManager = new EntityManager(this.rngService, () => this.getServerTime());
     this.rolyPolys = new RolyPolyManager(this.entityManager);
     this.pilotLedger = new PilotLedger({
@@ -522,6 +482,25 @@ export class GameEngine {
       seedInteractions: () => this.asteroidField.seedFixtures(),
     });
 
+    this.checkpointer = new WorldCheckpointer({
+      persistence,
+      field: this.asteroidField,
+      regional: this.regionalField,
+      rocks: this.asteroidManager,
+      actors: this.entityManager,
+      ledger: this.pilotLedger,
+      settlement: this.settlementLedger,
+      loot: this.lootManager,
+      bots: this.bots,
+      campaign: this.cooperative,
+      exploration: this.exploration,
+      furnaces: this.furnaces,
+      seed: this.worldSeed,
+      startedAt: this.worldStartedAt,
+      now: () => this.getServerTime(),
+      frame: () => this.gameTime,
+    });
+
     ensureTerrain(this.worldSeed);
     if (this.localPlayground) {
       this.prepareLocalPlayground();
@@ -681,9 +660,7 @@ export class GameEngine {
   }
 
   private advanceOneFrameInternal(serverNow: number): void {
-    if (this.persistenceFailure) {
-      throw this.persistenceFailure;
-    }
+    this.checkpointer.throwIfFailed();
     this.gameTime++;
     this.crewRescue.advance(serverNow);
     this.hazards.advance(serverNow);
@@ -730,8 +707,8 @@ export class GameEngine {
     this.asteroidField.advanceRegions(this.gameTime);
     // Write-behind: everything that changed this second leaves the loop as one
     // batch. A commit still in flight means the next second carries the change.
-    if (this.gameTime % WORLD_FLUSH_FRAMES === 0 && this.persistenceIdle()) {
-      this.checkpointWorld();
+    if (this.gameTime % WORLD_FLUSH_FRAMES === 0 && this.checkpointer.idle()) {
+      this.checkpointer.checkpoint();
     }
   }
 
@@ -776,8 +753,8 @@ export class GameEngine {
       this.spiderManager.suspend();
       this.spiderField.clearPendingAttacks();
       // Nothing flushes while paused, so this write carries all deferred drift.
-      this.regionalField.requestFullFlush();
-      this.checkpointWorld();
+      this.checkpointer.requestFullFlush();
+      this.checkpointer.checkpoint();
     } else if (playerCount > 0) {
       if (this.isPaused) {
         this.isPaused = false;
@@ -910,7 +887,7 @@ export class GameEngine {
     this.laserCombat.clearFixtureEvidence();
     this.regionalField.reset();
     this.pilotLedger.reset();
-    this.lastFlushedWorldRow = undefined;
+    this.checkpointer.reset();
     this.asteroidField.restoreRegionalMode();
     this.clearWorldObjects();
     this.exploration.reset();
@@ -972,214 +949,6 @@ export class GameEngine {
     const entity = this.entityManager.removeEntity(id);
     this.updatePauseState();
     return entity;
-  }
-
-  /**
-   * Hand everything that changed since the last flush to persistence as one
-   * batch. The batch leaves this thread without waiting on the disk; the
-   * inline store used by tests commits before returning instead. While a
-   * batch is still committing, the request is coalesced into one flush that
-   * runs as soon as the writer is idle, so a slow disk can never queue up
-   * more than one batch behind the one in flight.
-   */
-  public checkpointWorld(): void {
-    if (this.asteroidField.mode === 'regional') {
-      this.regionalField.reconcileBelt(this.asteroidManager, this.getServerTime());
-    }
-    if (this.persistenceFailure) {
-      throw this.persistenceFailure;
-    }
-    if (!this.persistence) {
-      return;
-    }
-    if (!this.persistenceIdle()) {
-      this.flushWhenIdle();
-      return;
-    }
-    try {
-      for (const actor of this.getAllPlayers()) {
-        this.pilotLedger.capture(actor.id);
-      }
-      const pilots = this.pilotLedger.checkpointRows();
-      const worldRow = this.worldRowIfChanged();
-      const botCargo = this.bots.savedCargo(this.getServerTime());
-      const economyChanged =
-        this.lastSavedEconomy?.settlement !== this.settlementLedger.current() ||
-        this.lastSavedEconomy?.pointRevision !== this.lootManager.pointRevision ||
-        botCargo.length > 0 ||
-        this.lastSavedEconomy?.botCargo === true;
-      const cooperative = this.cooperative.checkpoint();
-      this.persistence.persist({
-        ...(cooperative ? { cooperative } : {}),
-        ...(economyChanged
-          ? {
-              economy: {
-                settlement: this.settlementLedger.current(),
-                pointLoot: [...this.lootManager.savedPoints(), ...botCargo],
-              },
-            }
-          : {}),
-        ...(worldRow ? { world: worldRow.world } : {}),
-        // Custom diagnostic belts do not belong to regional activation or sleep bookkeeping.
-        sectors:
-          this.asteroidField.mode === 'regional'
-            ? this.regionalField.checkpoint(this.asteroidManager)
-            : new Map(),
-        pilots,
-      });
-      if (worldRow) {
-        this.lastFlushedWorldRow = worldRow.builtFrom;
-      }
-      this.lastSavedEconomy = {
-        settlement: this.settlementLedger.current(),
-        pointRevision: this.lootManager.pointRevision,
-        botCargo: botCargo.length > 0,
-      };
-      this.pilotLedger.submitted();
-      this.cooperative.saved();
-      if (this.asteroidField.mode === 'regional') {
-        this.regionalField.saved();
-      }
-    } catch (cause) {
-      this.failPersistence(cause);
-      throw this.persistenceFailure;
-    }
-  }
-
-  /**
-   * The world row carries the whole exploration grid, so it is only rebuilt
-   * and sent when one of its inputs changed since the last flush. The
-   * exploration snapshot keeps its identity until a cell is revealed.
-   */
-  private worldRowIfChanged(): { world: SavedWorld; builtFrom: FlushedWorldRow } | undefined {
-    const builtFrom: FlushedWorldRow = {
-      asteroidBelt: this.regionalField.beltState(),
-      exploration: this.exploration.snapshot(),
-      civicModules: this.furnaces.litModules(),
-      startedAt: this.worldStartedAt,
-    };
-    const last = this.lastFlushedWorldRow;
-    if (
-      last &&
-      last.asteroidBelt === builtFrom.asteroidBelt &&
-      last.exploration === builtFrom.exploration &&
-      last.civicModules === builtFrom.civicModules &&
-      last.startedAt === builtFrom.startedAt
-    ) {
-      return undefined;
-    }
-    return {
-      world: {
-        asteroidBelt: [...builtFrom.asteroidBelt],
-        seed: this.worldSeed,
-        startedAt: this.worldStartedAt,
-        generation: WORLD.generation,
-        writtenReleaseId: SERVER_RELEASE_ID,
-        exploration: builtFrom.exploration,
-        civicModules: [...this.furnaces.litModules()],
-      },
-      builtFrom,
-    };
-  }
-
-  /**
-   * Do not continue from memory that the database no longer matches. The
-   * next tick reaches the process fatal-error boundary, including while paused.
-   * The first-hand reason is logged here, once, so the restart loop that
-   * follows can be explained from the logs alone.
-   */
-  private failPersistence(cause: unknown): void {
-    if (this.persistenceFailure) {
-      return;
-    }
-    this.persistenceFailure = new Error('Persistent world checkpoint failed', { cause });
-    logger.error('WORLD', 'world_persistence_failed', {
-      releaseId: SERVER_RELEASE_ID,
-      observedAt: this.getServerTime(),
-      gameTime: this.gameTime,
-      players: this.getPlayerCount(),
-      persistence: this.persistence?.diagnostics(),
-      error: boundedDiagnosticError(cause, 'Unknown persistence failure'),
-    });
-  }
-
-  private persistenceIdle(): boolean {
-    return (this.persistence?.diagnostics().pendingBatches ?? 0) === 0;
-  }
-
-  private flushWhenIdle(): void {
-    if (this.flushWaitingForIdle || !this.persistence) {
-      return;
-    }
-    this.flushWaitingForIdle = true;
-    void this.persistence.whenIdle().then(() => {
-      this.flushWaitingForIdle = false;
-      if (this.persistenceFailure) {
-        return;
-      }
-      try {
-        this.checkpointWorld();
-      } catch (error) {
-        // Nothing awaits a deferred flush, so anything it throws is latched
-        // here; the next tick is fatal.
-        this.failPersistence(error);
-      }
-    });
-  }
-
-  /**
-   * Resolves true once nothing is in flight: every batch handed over has been
-   * committed or failed, including a flush that was waiting for the writer.
-   * Resolves false if the writer is still busy when the wait runs out.
-   */
-  public async whenPersistenceIdle(timeoutMs = Number.POSITIVE_INFINITY): Promise<boolean> {
-    const deadline = globalThis.performance.now() + timeoutMs;
-    while (this.persistence && (this.flushWaitingForIdle || !this.persistenceIdle())) {
-      const remaining = deadline - globalThis.performance.now();
-      if (!(await settledWithin(this.persistence.whenIdle(), remaining))) {
-        return false;
-      }
-      // Let a coalesced flush that was waiting on the same idle post its batch.
-      await Promise.resolve();
-    }
-    return true;
-  }
-
-  /**
-   * Flush the final state and release the database. Call after the loop has
-   * stopped and the transports have closed, so departing pilots are captured.
-   * A writer that does not drain within the shutdown budget forfeits the
-   * final flush: the worker is still closed on its own deadline, and the
-   * skipped flush is reported so the exit is not mistaken for a clean one.
-   */
-  public async shutdownPersistence(): Promise<void> {
-    if (!this.persistence) {
-      return;
-    }
-    let drained = false;
-    try {
-      drained = await this.whenPersistenceIdle(SHUTDOWN_IDLE_WAIT_MS);
-      if (drained && !this.persistenceFailure) {
-        this.regionalField.requestFullFlush();
-        this.checkpointWorld();
-      }
-    } finally {
-      await this.persistence.shutdown();
-    }
-    // A deferred flush that failed while draining latched the failure without
-    // anyone awaiting it; a clean exit would misreport that.
-    if (this.persistenceFailure) {
-      throw this.persistenceFailure;
-    }
-    if (!drained) {
-      throw new Error(
-        `World writer did not drain within ${SHUTDOWN_IDLE_WAIT_MS} ms; the final flush was skipped`
-      );
-    }
-  }
-
-  public isPersistenceHealthy(): boolean {
-    return this.persistenceFailure === undefined;
   }
 
   public drainDepartedPlayers(): string[] {

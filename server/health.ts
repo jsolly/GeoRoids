@@ -8,7 +8,7 @@ export function buildHealthResponse(
   logging: Record<string, unknown>,
   metrics?: ServerPerformanceSummary
 ) {
-  const healthy = gameEngine.isPersistenceHealthy();
+  const healthy = gameEngine.checkpointer.healthy();
   return {
     statusCode: healthy ? 200 : 503,
     body: {

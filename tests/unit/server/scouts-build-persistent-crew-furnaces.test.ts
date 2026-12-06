@@ -264,7 +264,7 @@ test('an obsolete personal-furnace save does not restore hearths, and a broken m
       const engine = new GameEngine(42, undefined, new InlineWorldPersistence(loaded));
       expect(engine.getGameState().civicModules).toEqual([]);
       expect(engine.civicTransactions.buildNotice()).toBe('');
-      engine.checkpointWorld();
+      engine.checkpointer.checkpoint();
       const rewrittenDb = new DatabaseSync(path);
       const rewritten = rewrittenDb.prepare('SELECT json FROM world WHERE id=1').get() as {
         json: string;

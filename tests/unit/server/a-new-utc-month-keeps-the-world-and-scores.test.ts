@@ -47,7 +47,7 @@ test('a UTC month boundary keeps scores, exploration, and the live ship', () => 
     const distantCell = explorationCellAt({ x: 40_000, y: 24_000 });
     assert(distantCell !== null);
     expect(isCellExplored(engine.getGameState().exploration, distantCell)).toBe(true);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
 
     const placement = { ...actor.position };
     monotonicMs += 24 * 60 * 60 * 1000;
@@ -85,7 +85,7 @@ test('a saved world from an older month restores its ore and drops the season ke
     const engine = new GameEngine(99, undefined, new InlineWorldPersistence(store));
     expect(engine.getTerrainSeed()).toBe(1);
     expect(store.loadSector('0,0')?.some((rock) => rock.id === 'stale-ore')).toBe(true);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     engine.stopGameLoop();
     store.close();
     const db = new DatabaseSync(path);

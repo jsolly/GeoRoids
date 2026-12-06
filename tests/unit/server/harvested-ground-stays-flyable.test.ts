@@ -124,7 +124,7 @@ test('an old completed-sector list neither walls harvested ground nor refills it
     ).toBe(false);
     expect(engine.getAsteroid(`deposit-${seed}-0-0-0`)).toBeDefined();
     engine.discovery.revealArea({ x: 2_500, y: 200 }, 100);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     // Only the additive belt rollout may populate this old harvest tombstone.
     // A restart is not a refill: ordinary slots regrow only as intervals pass.
     expect(

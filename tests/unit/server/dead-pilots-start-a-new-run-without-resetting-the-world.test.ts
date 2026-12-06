@@ -34,7 +34,7 @@ test('a dead pilot resumes the countdown and preserves bank and exploration', ()
     expect(continued.actor.respawnTimer).toBeGreaterThan(0);
 
     // A graceful restart flushes the new credential before the database is reopened.
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     const restarted = new GameEngine(0, undefined, new InlineWorldPersistence(store));
     const resumed = restarted.pilotSessions.resume({
       token: continued.resumeToken,

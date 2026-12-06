@@ -313,7 +313,7 @@ function measureAtlasResync(fixturePath: string): WindowEvidence[] {
       broadcaster.broadcastGameState();
     });
     engine.discovery.revealArea(fixture.reveal, 1);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     const changed = runWindow('same-socket-one-tile-resync', () => {
       handler.handleMessage({ type: 'snapshotResync', data: {} }, socket);
       broadcaster.broadcastGameState();

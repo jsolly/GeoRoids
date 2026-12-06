@@ -29,7 +29,7 @@ const BELT_PASSES_PER_FRAME = 1;
 /**
  * The once-a-second frame, on the cadence AGENTS.md sanctions for work leaving
  * the loop. Two blocks land on it together: `AsteroidField.advanceRegions` copies the
- * belt three times in `RegionalAsteroidField.update`, and `checkpointWorld`
+ * belt three times in `RegionalAsteroidField.update`, and `WorldCheckpointer.checkpoint`
  * copies it four more in `RegionalAsteroidField.checkpoint` — but only when a
  * `WorldPersistence` exists, which production always has. Both counts are
  * pinned, each against the world shape that reaches it.
@@ -221,7 +221,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
   });
 
   test('a persisting world pays for its checkpoint on that same one frame', () => {
-    // The world shape production runs: `checkpointWorld` returns early without
+    // The world shape production runs: `WorldCheckpointer.checkpoint` returns early without
     // a `WorldPersistence`, so a fixture without one never reaches these.
     const store = new WorldStore(':memory:');
     let elapsed = 0;

@@ -69,7 +69,7 @@ test('a mining break and a changed score reach the database on the next one-seco
   const target = metalDeposit('flush-target');
   engine.asteroidLifecycle.insert(target);
   // Storage starts out holding the intact deposit and a score of zero.
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.loadSector('0,0')?.some((rock) => rock.id === target.id)).toBe(true);
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(0);
   commits.mockClear();
@@ -113,7 +113,7 @@ test('a pilot who leaves while the crew keeps flying reaches the database on the
   const crewSocket = new RecordingSocket();
   const crewmate = engine.addPlayer('crewmate', 'Crewmate', crewSocket, { x: 80, y: 0 }, 'scout');
   assert(engine.pilotSessions.register({ actor: crewmate, socket: crewSocket }).ok);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   commits.mockClear();
 
   // The miner's last moments are plain state changes; none of them is saved yet.
@@ -190,7 +190,7 @@ class InFlightPersistence implements WorldPersistence {
 test('settlement transitions replace queued state and checkpoint neutral intake and diagnostic reset', () => {
   const persistence = new InFlightPersistence();
   const { engine, miner } = world(persistence);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const initial = persistence.batches[0]?.economy?.settlement;
   assert(initial);
   expect(initial).toEqual(emptySettlement());
@@ -209,9 +209,9 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   expect(delivered).not.toBe(initial);
   expect(initial).toEqual(emptySettlement());
   expect(miner.score).toBe(300);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches[1]?.economy?.settlement).toBe(delivered);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches[2]?.economy).toBeUndefined();
 
   const barren = metalDeposit('neutral-intake', { x: 0, y: 0 });
@@ -224,7 +224,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   expect(neutral).toEqual(delivered);
   expect(neutral).not.toBe(delivered);
   expect(miner.score).toBe(300);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches[3]?.economy?.settlement).toBe(neutral);
 
   engine.prepareDiagnosticWorld('traversal');
@@ -233,7 +233,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   expect(reset).not.toBe(neutral);
   expect(engine.getPlayer(miner.id)).toBe(miner);
   expect(miner.score).toBe(300);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches[4]?.economy?.settlement).toBe(reset);
   expect(initial).toEqual(emptySettlement());
   expect(delivered.resources.metal).toBe(10);
@@ -269,7 +269,7 @@ test('a commit still in flight defers the next flush, which then carries everyth
   miner.score = 123;
   engine.removePlayer(miner.id);
   expect(engine.getDiagnostics().isPaused).toBe(true);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches).toHaveLength(1);
 
   // ...and exactly one flush follows as soon as the writer is idle again,
@@ -313,7 +313,7 @@ test('the last pilot leaving behind a busy writer still writes deferred chip dam
   ).toBe(health);
 
   // The full flush was a one-off: a later periodic flush skips the unchanged sector.
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches).toHaveLength(3);
   expect(persistence.batches[2]?.sectors.has('0,0')).toBe(false);
 });
@@ -329,7 +329,7 @@ test('shutdown flushes the final state once the writer is idle and then releases
   miner.score = 77;
   // A chip without a rock-set change must not wait for the next drift flush.
   expect(engine.asteroidMining.hit(chipped.id, miner.id, 'laser').outcome).toBe('damaged');
-  await engine.shutdownPersistence();
+  await engine.checkpointer.shutdown();
   expect(persistence.shutdownCalls).toBe(1);
   const last = persistence.batches.at(-1);
   expect(last?.pilots.map((pilot) => [pilot.id, pilot.score])).toEqual([[miner.id, 77]]);
@@ -347,13 +347,13 @@ test('a deferred flush that fails while shutdown drains the writer still fails t
   }
   // A flush is coalesced behind the in-flight commit; nothing awaits it.
   persistence.pendingBatches = 1;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.batches).toHaveLength(1);
   persistence.rejectNextBatchWith = new Error('World persistence is shutting down');
-  const closing = engine.shutdownPersistence();
+  const closing = engine.checkpointer.shutdown();
   persistence.drain();
   await expect(closing).rejects.toThrow('Persistent world checkpoint failed');
-  expect(engine.isPersistenceHealthy()).toBe(false);
+  expect(engine.checkpointer.healthy()).toBe(false);
   expect(persistence.shutdownCalls).toBe(1);
 });
 
@@ -370,7 +370,7 @@ test('shutdown waits a bounded time for an in-flight commit, then closes the wri
   expect(persistence.batches).toHaveLength(1);
   // The writer never answers; shutdown must not wait for the stall watchdog.
   persistence.pendingBatches = 1;
-  const closing = engine.shutdownPersistence();
+  const closing = engine.checkpointer.shutdown();
   const outcome = closing.then(
     () => 'resolved',
     (error: Error) => error.message
@@ -399,7 +399,7 @@ test('a persistence flush never parks a custom diagnostic belt in dormant region
     engine.playerMotion.placeActorForTesting(miner.id, { x: 13_000, y: 5_000 }, WALL_ORIGIN_MS)
   ).toBe(true);
   miner.score = 321;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(engine.getAllAsteroids()).toContainEqual(target);
   expect(store.loadSector('7,2')).toBeUndefined();
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(321);

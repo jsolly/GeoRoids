@@ -242,7 +242,7 @@ test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
 test('downed deadlines persist and giving up cannot finalize the same death twice', () => {
   const { engine, downed, tick, store } = scenario();
   downed.cargo = 250;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
     kind: 'downed',
     id: downed.id,
@@ -256,7 +256,7 @@ test('downed deadlines persist and giving up cannot finalize the same death twic
   const timer = downed.respawnTimer;
   tick(30_000);
   expect(downed.respawnTimer).toBeLessThan(timer ?? 0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toEqual([]);
 });
 
@@ -320,7 +320,7 @@ test('an activated campaign refuses unsupported clients before creating a pilot'
 test('restart before the deadline restores cargo and kit, then connected bleed-out finalizes once', () => {
   const { engine, downed, store, token, clock, tick } = scenario();
   downed.cargo = 250;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   engine.stopGameLoop();
   const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
   cleanups.push(() => restarted.stopGameLoop());
@@ -345,7 +345,7 @@ test('restart before the deadline restores cargo and kit, then connected bleed-o
   const timer = resumed.actor.respawnTimer;
   restarted.advanceCombatFrame();
   expect(resumed.actor.respawnTimer).toBe((timer ?? 0) - 1);
-  restarted.checkpointWorld();
+  restarted.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
@@ -404,7 +404,7 @@ test('bleed-out remains connected through the real frame stale-pilot sweep and r
 test('a saved downed pilot expiring offline finalizes on resume and stays finalized after another restart', () => {
   const { engine, downed, store, token, clock, setElapsed } = scenario();
   downed.cargo = 250;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   engine.stopGameLoop();
   setElapsed(30_001);
   const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
@@ -431,7 +431,7 @@ test('a saved downed pilot expiring offline finalizes on resume and stays finali
   restarted.advanceCombatFrame();
   expect(resumed.actor.respawnTimer).toBe((timer ?? 0) - 1);
   expect(schedule).toHaveBeenCalledTimes(1);
-  restarted.checkpointWorld();
+  restarted.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
   restarted.stopGameLoop();
   const again = new GameEngine(82, clock, new InlineWorldPersistence(store));
@@ -448,7 +448,7 @@ test('a saved downed pilot expiring offline finalizes on resume and stays finali
   expect(
     again.getSnapshotState().mapAssets.filter((asset) => asset.kind === 'ship-remains')
   ).toEqual([]);
-  again.checkpointWorld();
+  again.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
@@ -464,7 +464,7 @@ test('the full always frame completes a stationary rescue without a combat-only 
   expect(downed.health).toBe(downed.maxHealth * 0.35);
   expect(downed.downedUntil).toBeNull();
   expect(rescuer.rescue).toBeNull();
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
@@ -520,6 +520,6 @@ test('an expired downed live session finalizes on socket takeover without waitin
   });
   expect(again.ok).toBe(true);
   expect(downed.respawnTimer).toBe(timer);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });

@@ -15,7 +15,7 @@ import type { LootManager } from './LootManager';
 
 interface FleetInputs {
   readonly actors: Pick<EntityManager, 'getAllEntities' | 'addBot' | 'removeEntity'>;
-  readonly loot: Pick<LootManager, 'queryCircle'>;
+  readonly loot: Pick<LootManager, 'queryCircle' | 'spawnPoints'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
   readonly removePlayer: (id: string) => void;
@@ -86,35 +86,52 @@ function workerLoiterPosition(actor: GameEntity, human: GameEntity): Position {
 /** Server-owned decisions; existing engine owners apply physical and economic effects. */
 export class BotFleet {
   private readonly bots = new Map<BotRole, Bot>();
+  private readonly departing = new Set<string>();
   private inhabitedFrames = 0;
 
   constructor(private readonly inputs: FleetInputs) {}
 
   /** Normal departures return cargo and report removals before the final checkpoint. */
   clear(): void {
-    this.clearWith((id) => this.inputs.removePlayer(id));
+    this.clearWith((actor) => this.depart(actor));
   }
 
   /** World resets discard transient actors without creating cargo or departure events. */
   reset(): void {
-    this.clearWith((id) => this.inputs.actors.removeEntity(id));
+    this.clearWith((actor) => this.inputs.actors.removeEntity(actor.id));
   }
 
-  private clearWith(remove: (id: string) => void): void {
-    const ids = [...this.bots.values()].map((bot) => bot.actor.id);
+  private clearWith(remove: (actor: GameEntity) => void): void {
+    const actors = [...this.bots.values()].map((bot) => bot.actor);
     this.bots.clear();
     this.inhabitedFrames = 0;
-    for (const id of ids) {
-      remove(id);
+    for (const actor of actors) {
+      remove(actor);
     }
   }
 
-  forget(id: string): void {
-    for (const [role, bot] of this.bots) {
-      if (bot.actor.id === id) {
-        this.bots.delete(role);
-      }
+  /**
+   * The fleet is the only holder of AI holds, so it spills one while the
+   * actor is still registered, before asking the engine to remove it. That
+   * removal can pause the world, and the pause checkpoint then carries the
+   * spilled points. Callers drop the fleet's entry first.
+   */
+  private depart(actor: GameEntity): void {
+    if (actor.cargo > 0) {
+      this.inputs.loot.spawnPoints(actor.position, actor.cargo);
+      actor.cargo = 0;
     }
+    this.departing.add(actor.id);
+    try {
+      this.inputs.removePlayer(actor.id);
+    } finally {
+      this.departing.delete(actor.id);
+    }
+  }
+
+  /** True only while the fleet itself is removing this AI ship. */
+  isDeparting(id: string): boolean {
+    return this.departing.has(id);
   }
 
   /** A crash recovers transient holds as ordinary loose points, in the same economy batch. */
@@ -167,11 +184,11 @@ export class BotFleet {
       if (!human) {
         continue;
       }
-      // Distant bots disappear, spilling their cargo through the owning engine.
+      // Distant bots disappear, spilling their cargo where they stood.
       // A fresh bounded replacement arrives on the next inhabited frame.
       if (distance(actor.position, human.position) > AI_SHIPS.tetherRadius) {
         this.bots.delete(role);
-        this.inputs.removePlayer(actor.id);
+        this.depart(actor);
         continue;
       }
       if (actor.health <= 0 || actor.exploding || actor.respawnTimer !== undefined) {

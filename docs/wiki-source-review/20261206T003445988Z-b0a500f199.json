@@ -1,0 +1,28 @@
+{
+  "note": "Owner 41 follow-up after independent design review: GameEngine.removePlayer now throws for an AI ship id unless BotFleet is removing it, so a direct removal can no longer destroy a hold or leave a ghost bot in the fleet. No production path removes a bot outside the fleet (stale and motion expiries skip bots; every other caller is socket-driven), so play is unchanged. Re-read the same teamwork, combat-survival and persistent-world AI ship text and the scout, hauler and cargo demonstrations; all still hold. friendly-workers-and-hostile-raiders passes 19/19; the new guard case fails when the guard is disabled.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:e23394b45f867d9d8839daee43aa6ec7caa887932d9ed69465586099392d0b0d",
+      "replaces": ["20261206T003153174Z-d9fb05e986.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:7de1a20521bfe8d98c4cde6a006350b8928eec58a84d1cdc92d580f57b5f862f",
+      "replaces": ["20261206T003153174Z-d9fb05e986.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

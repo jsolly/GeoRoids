@@ -261,6 +261,18 @@ test('a worker beyond the tether returns cargo and departs before its next-frame
   expect(engine.drainDepartedPlayers()).toEqual([]);
 });
 
+test('only the fleet can remove an AI ship, so its hold is never silently destroyed', () => {
+  const { engine, frame, bot } = world();
+  const worker = bot('worker');
+  worker.cargo = 37;
+  expect(() => engine.removePlayer(worker.id)).toThrow(/only be removed by its fleet/u);
+  expect(engine.getPlayer(worker.id)).toBe(worker);
+  expect(worker.cargo).toBe(37);
+  expect(engine.getLoot().filter((drop) => drop.points === 37)).toEqual([]);
+  frame();
+  expect(bot('worker').id).toBe(worker.id);
+});
+
 test('bot death respawns outside town, and final human removal spills holds before checkpoint', () => {
   const store = new WorldStore(':memory:');
   cleanup.push(() => store.close());

@@ -16,6 +16,7 @@ import { DEPOSIT_FIELD } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { FURNACES } from '../../../shared/furnaces';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
+import { getTerrainSeed } from '../../../shared/terrainField';
 import { nearbyWorldRows, WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
@@ -107,7 +108,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   stores.splice(stores.indexOf(firstStore), 1);
 
   const second = new GameEngine(999, undefined, new InlineWorldPersistence(database(path)));
-  expect(second.getTerrainSeed()).toBe(82);
+  expect(getTerrainSeed()).toBe(82);
   expect(second.snapshots.wholeWorld().settlement).toEqual(settlement);
   const resumed = second.pilotSessions.resume({
     token: scout.token,

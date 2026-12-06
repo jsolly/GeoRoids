@@ -38,7 +38,7 @@ for (const material of ['ice', 'metal', 'rubble', 'crystal'] as const) {
       for (let i = 0; i < 23; i++) {
         world.engine.abilities.advance();
       }
-      const drop = world.engine.getLoot().find((row) => row.kind === 'tap');
+      const drop = world.engine.lootManager.getAll().find((row) => row.kind === 'tap');
       expect(drop?.salvage).toBe(material);
       if (!drop) {
         throw new Error('Missing canister');
@@ -47,14 +47,14 @@ for (const material of ['ice', 'metal', 'rubble', 'crystal'] as const) {
       for (let i = 0; i < GROWTH.TAP_LOOT_EJECT_FRAMES; i++) {
         world.engine.advanceOneFrame();
       }
-      const settled = world.engine.getLoot().find((row) => row.id === drop.id);
+      const settled = world.engine.lootManager.getAll().find((row) => row.id === drop.id);
       if (!settled) {
         throw new Error('Missing settled canister');
       }
       actor.position = { ...settled.position };
       const healthBeforeCollection = actor.health;
       world.engine.lootCollection.collect();
-      expect(world.engine.getLoot().some((row) => row.id === drop.id)).toBe(false);
+      expect(world.engine.lootManager.getAll().some((row) => row.id === drop.id)).toBe(false);
       if (material === 'ice') {
         expect(actor.health).toBe(healthBeforeCollection + NAVIGATION_SALVAGE.iceRepair);
       }

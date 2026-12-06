@@ -79,7 +79,7 @@ describe('server motion clock', () => {
     actor.spawnProtectionTimer = 0;
     actor.cargo = 10;
     expect(engine.shipDamage.apply(actor.id, 'asteroid', 1).applied).toBe(true);
-    const original = engine.getLoot().filter((drop) => drop.kind === 'points');
+    const original = engine.lootManager.getAll().filter((drop) => drop.kind === 'points');
     expect(original).toHaveLength(1);
     const pointId = original[0]?.id;
     engine.removePlayer(actor.id);
@@ -92,7 +92,7 @@ describe('server motion clock', () => {
       y: 0,
     });
     engine.advanceOneFrame();
-    expect(engine.getLoot().map((drop) => drop.id)).toContain(pointId);
+    expect(engine.lootManager.getAll().map((drop) => drop.id)).toContain(pointId);
 
     engine.removePlayer(returning.id);
     expect(engine.pause.paused()).toBe(true);
@@ -100,7 +100,7 @@ describe('server motion clock', () => {
     vi.setSystemTime(1);
     engine.addPlayer('last', 'Last', new RecordingSocket(), { x: -10000, y: 0 });
     engine.advanceOneFrame();
-    expect(engine.getLoot().map((drop) => drop.id)).not.toContain(pointId);
+    expect(engine.lootManager.getAll().map((drop) => drop.id)).not.toContain(pointId);
   });
 
   test('explicit simulation times reject invalid or backwards values while allowing repeats', () => {

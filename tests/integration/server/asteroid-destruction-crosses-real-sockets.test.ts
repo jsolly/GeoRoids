@@ -133,7 +133,7 @@ describe('Asteroid destruction over real sockets', () => {
       ).toBe(true);
       // Keep the stopped world's other laser targets far from the shot corridor.
       parkSatellitePickups(server.gameEngine.satellitePickupManager, { x: -2400, y: -2400 });
-      expect(server.gameEngine.getLoot()).toEqual([]);
+      expect(server.gameEngine.lootManager.getAll()).toEqual([]);
       const targetPosition = { x: 800 + radius + 30, y: 800 };
       const target = asteroidAt('solo-ice', radius, { ...targetPosition }, { material: 'ice' });
       isolateAsteroid(server.gameEngine, target);
@@ -180,9 +180,9 @@ describe('Asteroid destruction over real sockets', () => {
           server.gameEngine.asteroidManager.getAllAsteroids().map((asteroid) => asteroid.id)
         ).toEqual([untouched.id]);
         expect(pilot.score).toBe(scoreBefore);
-        expect(server.gameEngine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(
-          points
-        );
+        expect(
+          server.gameEngine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points
+        ).toBe(points);
         expect(states.at(-1)?.asteroids.map((asteroid) => asteroid.id)).toEqual([untouched.id]);
       } finally {
         clock.mockRestore();

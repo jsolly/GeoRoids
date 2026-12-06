@@ -14,15 +14,15 @@ test('local pilots start with points, nearby tools and hulls, and three lit trav
   const pilot = engine.addPlayer('local', 'Local', new RecordingSocket());
   expect(pilot.score).toBe(5_000);
   expect(
-    engine
-      .getLoot()
+    engine.lootManager
+      .getAll()
       .map((drop) => drop.kind)
       .sort((a, b) => a.localeCompare(b))
   ).toEqual([...EQUIPMENT_IDS].sort((a, b) => a.localeCompare(b)));
   const hulls = engine.satellitePickupManager.getAllPickups();
   expect(hulls).toHaveLength(6);
   expect(new Set(hulls.map((hull) => hull.typeId)).size).toBe(6);
-  for (const pickup of [...engine.getLoot(), ...hulls]) {
+  for (const pickup of [...engine.lootManager.getAll(), ...hulls]) {
     expect(
       Math.hypot(
         pickup.position.x - TOWN_HEARTH.position.x,
@@ -37,7 +37,7 @@ test('local pilots start with points, nearby tools and hulls, and three lit trav
 test('ordinary fixtures retain their normal starting balance and unbuilt destinations', () => {
   const engine = new GameEngine(42);
   expect(engine.addPlayer('normal', 'Normal', new RecordingSocket()).score).toBe(0);
-  expect(engine.getLoot()).toHaveLength(0);
+  expect(engine.lootManager.getAll()).toHaveLength(0);
   expect(CIVIC_LOTS.filter((lot) => engine.furnaces.isLit(lot.id))).toHaveLength(0);
 });
 

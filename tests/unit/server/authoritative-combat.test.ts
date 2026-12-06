@@ -769,7 +769,7 @@ describe('server-authoritative combat', () => {
     expect(shielded?.cargo).toBe(0);
     expect(shielded?.health).toBe(9);
     expect(shielded?.exploding).toBe(false);
-    expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toEqual([
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual([
       expect.objectContaining({ points: 90 }),
     ]);
 
@@ -890,8 +890,8 @@ describe('server-authoritative combat', () => {
     expect(shielded?.exploding).toBe(false);
     expect(shielded?.cargo).toBe(0);
     // A 400-point hold spills as several drops; the hold is what must balance.
-    const spilled = engine
-      .getLoot()
+    const spilled = engine.lootManager
+      .getAll()
       .filter((drop) => drop.kind === 'points')
       .reduce((total, drop) => total + (drop.points ?? 0), 0);
     expect(spilled).toBe(400);

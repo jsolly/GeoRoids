@@ -159,7 +159,11 @@ test('a worker banks recovered points in the shared settlement and leaves equipm
   expect(engine.shipDamage.apply(pilot.id, 'asteroid', 30).applied).toBe(true);
   pilot.position = { x: 0, y: 0 };
   pilot.overlayHold = true;
-  const gear = engine.dropEquipmentAt(worker.position, 'resource_tap');
+  const gear = engine.lootManager.spawnEquipment(
+    worker.position,
+    engine.getSimulationClock().gameTime,
+    'resource_tap'
+  );
   const before = engine.snapshots.state().settlement.points;
   let collected = false;
   for (let index = 0; index < 1000; index++) {
@@ -174,7 +178,7 @@ test('a worker banks recovered points in the shared settlement and leaves equipm
   expect(pilot.score).toBe(0);
   expect(worker.score).toBe(0);
   expect(worker.equipment ?? []).toEqual([]);
-  expect(engine.getLoot().some((drop) => drop.id === gear.id)).toBe(true);
+  expect(engine.lootManager.getAll().some((drop) => drop.id === gear.id)).toBe(true);
   engine.checkpointer.checkpoint();
   expect(store.loadPilots().map((entry) => entry.id)).toEqual(['pilot']);
   const restored = restart();
@@ -250,7 +254,7 @@ test('a worker beyond the tether returns cargo and departs before its next-frame
   frame();
   expect(engine.getPlayer(worker.id)).toBeUndefined();
   expect(engine.drainDepartedPlayers()).toEqual([worker.id]);
-  expect(engine.getLoot().filter((drop) => drop.points === 37)).toMatchObject([
+  expect(engine.lootManager.getAll().filter((drop) => drop.points === 37)).toMatchObject([
     { position: { x: 10_000, y: 0 } },
   ]);
   expect(engine.snapshots.state().entities.filter((actor) => actor.botRole === 'worker')).toEqual(
@@ -268,7 +272,7 @@ test('only the fleet can remove an AI ship, so its hold is never silently destro
   expect(() => engine.removePlayer(worker.id)).toThrow(/only be removed by its fleet/u);
   expect(engine.getPlayer(worker.id)).toBe(worker);
   expect(worker.cargo).toBe(37);
-  expect(engine.getLoot().filter((drop) => drop.points === 37)).toEqual([]);
+  expect(engine.lootManager.getAll().filter((drop) => drop.points === 37)).toEqual([]);
   frame();
   expect(bot('worker').id).toBe(worker.id);
 });
@@ -288,7 +292,7 @@ test('bot death respawns outside town, and final human removal spills holds befo
   worker.cargo = 42;
   engine.checkpointer.checkpoint();
   const crashRecovery = restart();
-  expect(crashRecovery.getLoot().filter((drop) => drop.points === 42)).toHaveLength(1);
+  expect(crashRecovery.lootManager.getAll().filter((drop) => drop.points === 42)).toHaveLength(1);
   expect(crashRecovery.snapshots.state().entities).toEqual([]);
   const commits = vi.spyOn(store, 'checkpoint');
   engine.removePlayer(pilot.id);
@@ -296,11 +300,11 @@ test('bot death respawns outside town, and final human removal spills holds befo
   // The fleet's nested removals re-enter the pause, which must not checkpoint twice.
   expect(commits).toHaveBeenCalledTimes(1);
   expect(engine.snapshots.state().entities).toEqual([]);
-  expect(engine.getLoot().some((drop) => drop.points === 42)).toBe(true);
+  expect(engine.lootManager.getAll().some((drop) => drop.points === 42)).toBe(true);
   expect(engine.drainDepartedPlayers()).toEqual([worker.id, raider.id]);
   expect(store.loadPilots().some((entry) => entry.id === worker.id)).toBe(false);
   const restored = restart();
-  expect(restored.getLoot().some((drop) => drop.points === 42)).toBe(true);
+  expect(restored.lootManager.getAll().some((drop) => drop.points === 42)).toBe(true);
 });
 
 test('world reset discards bot holds and restarts the full inhabited spawn delay', () => {
@@ -309,7 +313,7 @@ test('world reset discards bot holds and restarts the full inhabited spawn delay
   bot('worker').cargo = 42;
   engine.resetForTesting();
   expect(engine.snapshots.state().entities).toEqual([]);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
   expect(engine.drainDepartedPlayers()).toEqual([]);
   const socket = new RecordingSocket();
   const pilot = engine.addPlayer('new-pilot', 'New pilot', socket, { x: 0, y: 0 });
@@ -357,10 +361,12 @@ test('worker hold checkpoints refresh only recovery deadlines on the engine cloc
   expect(final.expiresAt).toBe(refreshed.expiresAt + 1);
 
   const beforeExpiry = restart(final.expiresAt - 1);
-  expect(beforeExpiry.getLoot().find((drop) => drop.id === final.id)).toMatchObject({ points: 42 });
+  expect(beforeExpiry.lootManager.getAll().find((drop) => drop.id === final.id)).toMatchObject({
+    points: 42,
+  });
   expect(beforeExpiry.snapshots.state().entities).toEqual([]);
   const atExpiry = restart(final.expiresAt);
-  expect(atExpiry.getLoot().some((drop) => drop.id === final.id)).toBe(false);
+  expect(atExpiry.lootManager.getAll().some((drop) => drop.id === final.id)).toBe(false);
   // Loading does not rebase or rewrite the persisted absolute deadline.
   expect(store.load().economy?.pointLoot.find((drop) => drop.id === final.id)?.expiresAt).toBe(
     final.expiresAt
@@ -412,7 +418,7 @@ test('a dropped human transport stops both bots during reconnect grace and recov
   expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
   frame();
   expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toEqual([]);
-  expect(engine.getLoot().some((drop) => drop.points === 25)).toBe(true);
+  expect(engine.lootManager.getAll().some((drop) => drop.points === 25)).toBe(true);
   expect(engine.drainDepartedPlayers()).toEqual(oldIds);
   frame(AI_SHIPS.spawnDelayFrames);
   expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toEqual([]);

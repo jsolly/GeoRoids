@@ -91,7 +91,11 @@ test('pilots receive only nearby loot, loose pickups and projectiles after movin
     expect(pickups).toHaveLength(6);
     expect(pickups.every((row) => row.ownerId === null && row.state === 'loose')).toBe(true);
     const pickupIds = pickups.map((pickup) => pickup.id).sort((a, b) => a.localeCompare(b));
-    const drop = engine.dropEquipmentAt({ x: 2800, y: 2800 }, 'boost_coupling');
+    const drop = engine.lootManager.spawnEquipment(
+      { x: 2800, y: 2800 },
+      engine.getSimulationClock().gameTime,
+      'boost_coupling'
+    );
     const shot = engine.laserCombat.spawn(west.id, { x: 2800, y: 2800 }, { x: 1, y: 0 });
     assert(shot);
     broadcaster.negotiateSnapshot(westSocket);

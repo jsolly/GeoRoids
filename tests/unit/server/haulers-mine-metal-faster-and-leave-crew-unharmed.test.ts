@@ -95,7 +95,7 @@ test('an unknown miner uses Scout damage and leaves a surviving deposit unreward
   const result = engine.asteroidMining.hit('unclaimed-metal', 'absent-miner');
   expect(result.outcome).toBe('damaged');
   expect(engine.asteroidManager.getAsteroid('unclaimed-metal')?.health).toBe(50);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 });
 
 test.each(['scout', 'hauler'] as const)(

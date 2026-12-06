@@ -88,7 +88,7 @@ async function startWorld(
     server.gameEngine.asteroidLifecycle.remove(asteroid.id);
   }
   parkSatellitePickups(server.gameEngine.satellitePickupManager, { x: -2_400, y: -2_400 });
-  expect(server.gameEngine.getLoot()).toEqual([]);
+  expect(server.gameEngine.lootManager.getAll()).toEqual([]);
 
   return { server, clients };
 }
@@ -190,9 +190,11 @@ describe('Pilots observe first-hit asteroid destruction', () => {
       expect(countType(client, 'asteroidCreateBatch')).toBe(0);
     }
     expect(server.gameEngine.asteroidMining.apply(target.id, 'second').outcome).toBe('missing');
-    expect(server.gameEngine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
-    expect(server.gameEngine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(
-      ROID.POINTS_LARGE
-    );
+    expect(
+      server.gameEngine.lootManager.getAll().filter((drop) => drop.kind === 'points')
+    ).toHaveLength(1);
+    expect(
+      server.gameEngine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points
+    ).toBe(ROID.POINTS_LARGE);
   });
 });

@@ -192,14 +192,14 @@ test('mining a latched deposit releases its tow only on the terminal hit', () =>
   expect(engine.asteroidMining.hit(rock.id, hauler.id).outcome).toBe('damaged');
   expect(rock.health).toBe(25);
   expect(hauler.harpoonTargetId).toBe(rock.id);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 
   expect(engine.asteroidMining.hit(rock.id, 'scout').outcome).toBe('destroyed');
   expect(engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   expect(hauler.harpoonTargetId).toBeNull();
   expect(hauler.harpoonLatchPos).toBeUndefined();
-  expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
-  expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
+  expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toHaveLength(1);
+  expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
 });
 
 test('a towed burning rock pays the tow crew once instead of substituting its distinct launcher', () => {

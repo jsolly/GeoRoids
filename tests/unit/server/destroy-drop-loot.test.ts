@@ -51,7 +51,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     const result = engine.asteroidMining.hit('roid-1', player.id, 'laser');
 
     expect(result.outcome).toBe('destroyed');
-    const shards = engine.getLoot().filter((drop) => drop.kind === 'shard');
+    const shards = engine.lootManager.getAll().filter((drop) => drop.kind === 'shard');
     expect(shards).toHaveLength(1);
     expect(shards[0]?.position).toEqual({ x: 20, y: 30 });
     expect(shards[0]?.mass).toBe(GROWTH.SHARD_MASS);
@@ -70,7 +70,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
       rock.material = 'ice';
 
       expect(engine.asteroidMining.hit(rock.id, 'unknown-miner', cause).outcome).toBe('destroyed');
-      const loot = engine.getLoot();
+      const loot = engine.lootManager.getAll();
       expect(loot.filter((drop) => drop.kind === 'points').map((drop) => drop.points)).toEqual([
         ROID.POINTS_SMALL,
       ]);
@@ -100,16 +100,16 @@ describe('destroying asteroids drops shared shards into game state', () => {
     rock.maxHealth = 75;
     for (let hit = 0; hit < 2; hit++) {
       expect(engine.asteroidMining.hit(rock.id, 'unknown-miner').outcome).toBe('damaged');
-      expect(engine.getLoot()).toEqual([]);
+      expect(engine.lootManager.getAll()).toEqual([]);
     }
     expect(engine.asteroidMining.hit(rock.id, 'unknown-miner').outcome).toBe('destroyed');
     expect(
-      engine
-        .getLoot()
+      engine.lootManager
+        .getAll()
         .filter((drop) => isEquipmentId(drop.kind))
         .map((drop) => drop.kind)
     ).toEqual(['resource_tap']);
-    expect(engine.getLoot().find((drop) => drop.kind === 'shard')?.mass).toBe(0.75);
+    expect(engine.lootManager.getAll().find((drop) => drop.kind === 'shard')?.mass).toBe(0.75);
   });
 
   test('a frame collects a shard as cargo without changing hull mass or health', () => {
@@ -121,14 +121,16 @@ describe('destroying asteroids drops shared shards into game state', () => {
     const beforeMass = player.mass;
     const beforeHealth = { health: player.health, maxHealth: player.maxHealth };
 
-    const drops = engine.getLoot();
+    const drops = engine.lootManager.getAll();
     expect(drops).toHaveLength(2);
     engine.advanceOneFrame();
     expect(player.mass).toBe(beforeMass);
     expect(player).toMatchObject(beforeHealth);
     expect(player.cargo).toBe(ROID.POINTS_SMALL + GROWTH.SHARD_SCORE);
     expect(
-      engine.getLoot().filter((drop) => drops.some((original) => original.id === drop.id))
+      engine.lootManager
+        .getAll()
+        .filter((drop) => drops.some((original) => original.id === drop.id))
     ).toEqual([]);
     const broadcaster = new GameStateBroadcaster(engine);
     broadcaster.negotiateSnapshot(ws);
@@ -158,7 +160,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     player.cargo = cargoCapacity(player.kitId) - GROWTH.SHARD_SCORE - 1;
     addSmallAsteroid(engine, 'partial-rock', 12);
     engine.asteroidMining.hit('partial-rock', player.id, 'laser');
-    const points = engine.getLoot().find((drop) => drop.kind === 'points');
+    const points = engine.lootManager.getAll().find((drop) => drop.kind === 'points');
     assert.ok(points && typeof points.points === 'number');
     player.position = { ...points.position };
     engine.lootCollection.collect();
@@ -167,7 +169,9 @@ describe('destroying asteroids drops shared shards into game state', () => {
       .find((event) => event.lootId === points.id);
     assert.ok(first);
     expect(player.cargo).toBe(cargoCapacity(player.kitId));
-    expect(engine.getLoot().find((drop) => drop.id === points.id)?.points).toBe(points.points - 1);
+    expect(engine.lootManager.getAll().find((drop) => drop.id === points.id)?.points).toBe(
+      points.points - 1
+    );
     expect(first).toMatchObject({ collectorId: player.id, lootId: points.id, kind: 'points' });
     player.cargo = 0;
     engine.lootCollection.collect();
@@ -177,7 +181,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     assert.ok(second);
     expect(second).toMatchObject({ collectorId: player.id, lootId: points.id, kind: 'points' });
     expect(player.cargo).toBe(points.points - 1);
-    expect(engine.getLoot().some((drop) => drop.id === points.id)).toBe(false);
+    expect(engine.lootManager.getAll().some((drop) => drop.id === points.id)).toBe(false);
     expect(first.eventId).toEqual(expect.any(String));
     expect(second.eventId).toEqual(expect.any(String));
     expect(second.eventId).not.toBe(first.eventId);
@@ -190,7 +194,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
       addSmallAsteroid(engine, 'roid-1');
       engine.asteroidMining.hit('roid-1', player.id, 'laser');
       engine.lootCollection.collect();
-      expect(engine.getLoot()).toEqual([]);
+      expect(engine.lootManager.getAll()).toEqual([]);
       if (ending === 'last pilot leaves') {
         engine.removePlayer(player.id);
         expect(engine.pause.paused()).toBe(true);
@@ -215,14 +219,14 @@ describe('destroying asteroids drops shared shards into game state', () => {
     engine.entityManager.updateEntity('p2', { spawnProtectionTimer: 0 });
     addSmallAsteroid(engine, 'roid-1', 12);
     engine.asteroidMining.hit('roid-1', shooter.id, 'laser');
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
 
     const healthBefore = bystander.health;
     const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
     expect(blast.success).toBe(true);
-    expect(engine.getLoot().filter((drop) => drop.kind !== 'points')).toHaveLength(0);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind !== 'points')).toHaveLength(0);
     expect(bystander.health).toBe(healthBefore);
     expect(shooter.health).toBe(100);
   });
@@ -272,7 +276,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     });
 
     engine.asteroidMining.hit('seed-roid', shooter.id, 'laser');
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
     const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
@@ -291,7 +295,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     }
     addSmallAsteroid(engine, 'seed-roid');
     expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
     // Both rocks sit 40 units from the shard, well inside the 92-unit reach of a size-12 rock.
     addSmallAsteroid(engine, 'burning', 12, { x: shard.position.x + 40, y: shard.position.y });
@@ -358,7 +362,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     }
 
     engine.asteroidMining.hit('seed-roid', shooter.id, 'laser');
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
     distantReads = 0;
     const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
@@ -381,7 +385,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     engine.spiderField.clear();
     addSmallAsteroid(engine, 'seed-roid', 12, { x: 200, y: 0 });
     expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'shard loot');
     // Off the shot's line, inside the blast it would take.
     addSmallAsteroid(engine, 'neighbour', 12, { x: 200, y: 40 });
@@ -409,7 +413,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
         targetId: shard.id,
       })
     );
-    expect(engine.getLoot().some((drop) => drop.id === shard.id)).toBe(true);
+    expect(engine.lootManager.getAll().some((drop) => drop.id === shard.id)).toBe(true);
     expect(engine.laserCombat.drainLootBlasts()).toEqual([]);
     expect(engine.asteroidManager.getAsteroid('neighbour')?.velocity).toEqual(neighbourBefore);
   });
@@ -422,7 +426,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     expect(engine.getDiagnostics().loot).toBe(2);
 
     engine.resetForTesting();
-    expect(engine.getLoot().filter((drop) => drop.kind !== 'points')).toHaveLength(0);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind !== 'points')).toHaveLength(0);
     expect(engine.getDiagnostics().loot).toBe(0);
   });
 
@@ -441,14 +445,14 @@ describe('destroying asteroids drops shared shards into game state', () => {
         for (const id of ['first-blast', 'second-blast']) {
           addSmallAsteroid(engine, id);
           expect(engine.asteroidMining.hit(id, shooter.id, 'laser').outcome).toBe('destroyed');
-          const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+          const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
           assert.ok(shard);
           const origin = { ...shard.position };
           const shot = engine.laserCombat.spawn(shooter.id, origin, { x: 0, y: 0 });
           assert.ok(shot);
           expect(engine.laserCombat.resolveSpawned(shot.id)).toEqual([]);
           expect(shot.hasExploded).toBe(true);
-          expect(engine.getLoot().some((drop) => drop.id === shard.id)).toBe(false);
+          expect(engine.lootManager.getAll().some((drop) => drop.id === shard.id)).toBe(false);
           expect(engine.laserCombat.shots()).toEqual([]);
           expected.push({
             lootId: shard.id,

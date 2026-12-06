@@ -159,7 +159,7 @@ test.each([
     expect(world.engine.asteroidMining.hit('pickup-race-rock', actor.id, 'laser').outcome).toBe(
       'destroyed'
     );
-    const points = world.engine.getLoot().find((drop) => drop.kind === 'points');
+    const points = world.engine.lootManager.getAll().find((drop) => drop.kind === 'points');
     expect(points).toBeDefined();
     world.engine.lootCollection.collect();
     expect(world.engine.lootCollection.drainCollections()).toContainEqual(
@@ -423,7 +423,11 @@ test('equipment loot preserves the contour lock and current motion epoch', () =>
   expect(pose(0).ok).toBe(true);
   const epoch = actor.playerMotion?.epoch;
   const mass = actor.mass;
-  const drop = world.engine.dropEquipmentAt(actor.position, 'survey_probe');
+  const drop = world.engine.lootManager.spawnEquipment(
+    actor.position,
+    world.engine.getSimulationClock().gameTime,
+    'survey_probe'
+  );
   world.engine.lootCollection.collect();
   expect(world.engine.lootCollection.drainCollections()).toEqual([
     expect.objectContaining({ collectorId: actor.id, lootId: drop.id, kind: 'survey_probe' }),

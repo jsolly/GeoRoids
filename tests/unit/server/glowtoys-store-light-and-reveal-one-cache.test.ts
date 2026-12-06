@@ -88,7 +88,7 @@ test('authoritative laser contact is absorbed as charge without damage or repeat
   }
   expect(engine.asteroidManager.getAsteroid(target.id)?.health).toBe(100);
   expect(target.glowtoy?.charge).toBe(GLOWTOY.laserCharge);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 });
 
 test('bright rocks draw neutral roaming spiders without inventing an attack target', () => {
@@ -159,7 +159,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     }
     expect(target.glowtoy.charge).toBe(0.95);
     expect(target.glowtoy.cacheRevealed).toBe(false);
-    expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toEqual([]);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual([]);
     engine.advanceOneFrame();
     expect(target.glowtoy.charge).toBe(0.95 + GLOWTOY.chargePerTick);
     expect(target.glowtoy.cacheRevealed).toBe(true);
@@ -167,7 +167,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     engine.checkpointer.checkpoint();
     const saved = store.loadSector('0,0')?.find((row) => row.id === target.id);
     expect(saved?.glowtoy?.cacheRevealed).toBe(true);
-    const rewards = engine.getLoot().filter((drop) => drop.kind === 'points');
+    const rewards = engine.lootManager.getAll().filter((drop) => drop.kind === 'points');
     expect(rewards).toHaveLength(1);
     const reward = rewards[0];
     if (!reward) {
@@ -187,15 +187,15 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     restored.pilotSessions.register({ actor: resumedPilot, socket: resumedSocket });
     resumedPilot.position = { x: 0, y: 0 };
     expect(restored.asteroidManager.getAsteroid(target.id)?.glowtoy?.cacheRevealed).toBe(true);
-    expect(restored.getLoot().filter((drop) => drop.kind === 'points')).toEqual([
+    expect(restored.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual([
       expect.objectContaining({ id: reward.id, position: reward.position, points: reward.points }),
     ]);
     for (let frame = 0; frame < 60; frame++) {
       restored.advanceOneFrame();
     }
     expect(
-      restored
-        .getLoot()
+      restored.lootManager
+        .getAll()
         .filter((drop) => drop.kind === 'points')
         .map((drop) => drop.id)
     ).toEqual([reward.id]);

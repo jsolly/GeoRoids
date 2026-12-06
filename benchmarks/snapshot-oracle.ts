@@ -20,7 +20,7 @@ export function recipientSnapshotOracle(engine: GameEngine, id: string): ServerG
       player.position,
       isActiveScanner(player)
     ),
-    loot: nearbyWorldRows(engine.getLoot(), player.position).filter(
+    loot: nearbyWorldRows(engine.lootManager.getAll(), player.position).filter(
       (drop) => !isEquipmentId(drop.kind) || canCollectEquipment(player, drop.kind)
     ),
     satellitePickups: [

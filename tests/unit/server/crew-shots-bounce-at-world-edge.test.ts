@@ -160,9 +160,9 @@ test('a reflected crew shot mines the asteroid on its returning path exactly onc
   expect(engine.laserCombat.shots()).toHaveLength(0);
   const score = shooter.score;
   expect(score).toBe(0);
-  expect(engine.getLoot().some((drop) => drop.kind === 'points' && (drop.points ?? 0) > 0)).toBe(
-    true
-  );
+  expect(
+    engine.lootManager.getAll().some((drop) => drop.kind === 'points' && (drop.points ?? 0) > 0)
+  ).toBe(true);
   expect(engine.laserCombat.advance()).toEqual([]);
   expect(shooter.score).toBe(score);
 });

@@ -291,7 +291,7 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
       world.engine.abilities.advance();
       expect(world.entity(bob).harpoonTargetId).toBeNull();
       expect(rock.velocity).toEqual(velocity);
-      expect(world.engine.getLoot()).toEqual([]);
+      expect(world.engine.lootManager.getAll()).toEqual([]);
     }
   );
 

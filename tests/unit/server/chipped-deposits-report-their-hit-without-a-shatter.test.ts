@@ -120,7 +120,7 @@ test('a hit that never applied stays silent', () => {
   expect(chip('no-such-rock').outcome).toBe('missing');
   expect(socket.received('asteroidHit')).toEqual([]);
   expect(socket.received('asteroidDestroy')).toEqual([]);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 
   // A deposit inside a burning boost ignores the shot, so nothing sounds.
   const burning = deposit('burning');
@@ -131,7 +131,7 @@ test('a hit that never applied stays silent', () => {
   expect(chip('burning').outcome).toBe('ignored');
   expect(socket.received('asteroidHit')).toEqual([]);
   expect(socket.received('asteroidDestroy')).toEqual([]);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 });
 
 test('a late listener receives only actual applied chips in order and keeps their identities', () => {

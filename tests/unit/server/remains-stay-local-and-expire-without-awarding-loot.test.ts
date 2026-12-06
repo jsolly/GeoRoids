@@ -22,7 +22,7 @@ test('authoritative death leaves nearby decorative remains with no new collectib
     actor.spawnProtectionTimer = 0;
     world.entity(near).position = { x: 4100, y: 4000 };
     world.entity(far).position = { x: 20000, y: 20000 };
-    const loot = world.engine.getLoot().length;
+    const loot = world.engine.lootManager.getAll().length;
     world.engine.shipDamage.apply(actor.id, 'boundary', actor.health);
     world.broadcastGameState();
     const marker = world.snapshot(near).mapAssets.find((asset) => asset.kind === 'ship-remains');
@@ -33,7 +33,7 @@ test('authoritative death leaves nearby decorative remains with no new collectib
     expect(world.snapshot(legacy).mapAssets.some((asset) => asset.kind === 'ship-remains')).toBe(
       false
     );
-    expect(world.engine.getLoot()).toHaveLength(loot);
+    expect(world.engine.lootManager.getAll()).toHaveLength(loot);
     world.engine.shipDamage.apply(actor.id, 'boundary', 1000);
     expect(
       world.engine.snapshots.wholeWorld().mapAssets.filter((asset) => asset.kind === 'ship-remains')

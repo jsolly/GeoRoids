@@ -75,9 +75,9 @@ test.each(['laser', 'collision'] as const)(
       world.engine.asteroidLifecycle.insert(rock);
       const result = world.engine.asteroidMining.hit(rock.id, pilot.id, cause, 1000);
       expect(result.outcome).toBe('destroyed');
-      expect(world.engine.getLoot().filter((drop) => drop.salvage === 'crystal')).toHaveLength(
-        cause === 'laser' ? 1 : 0
-      );
+      expect(
+        world.engine.lootManager.getAll().filter((drop) => drop.salvage === 'crystal')
+      ).toHaveLength(cause === 'laser' ? 1 : 0);
     } finally {
       world.dispose();
     }

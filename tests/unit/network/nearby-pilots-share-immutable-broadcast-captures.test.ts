@@ -51,8 +51,16 @@ test('overlapping Scout and Hauler broadcasts share captured rocks while retaini
     engine.asteroidField.ensure();
     broadcaster.negotiateSnapshot(scoutSocket);
     broadcaster.negotiateSnapshot(haulerSocket);
-    const probe = engine.dropEquipmentAt({ x: 10, y: 10 }, 'survey_probe');
-    const tap = engine.dropEquipmentAt({ x: 10, y: 10 }, 'resource_tap');
+    const probe = engine.lootManager.spawnEquipment(
+      { x: 10, y: 10 },
+      engine.getSimulationClock().gameTime,
+      'survey_probe'
+    );
+    const tap = engine.lootManager.spawnEquipment(
+      { x: 10, y: 10 },
+      engine.getSimulationClock().gameTime,
+      'resource_tap'
+    );
     broadcaster.broadcastGameState();
     const scoutRaw = scoutSocket.sent.find((text) => text.startsWith('{"type":"snapshot"'));
     const haulerRaw = haulerSocket.sent.find((text) => text.startsWith('{"type":"snapshot"'));

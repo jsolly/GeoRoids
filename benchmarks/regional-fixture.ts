@@ -47,7 +47,7 @@ export function captureRegionalManifest(engine: GameEngine, seed: number) {
       players: status.players,
       asteroids: status.asteroids,
       pickups: state.satellitePickups.length,
-      loot: engine.getLoot().length,
+      loot: engine.lootManager.getAll().length,
       mapAssets: state.mapAssets.length,
       spiders: state.spiderField?.spiders.length ?? 0,
       nests: state.spiderField?.nests.length ?? 0,

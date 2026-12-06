@@ -6,6 +6,7 @@ import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
+import { getTerrainSeed } from '../../shared/terrainField';
 import type { AbilityUsedEvent, PlayerJoin, PlayerShotAcknowledgement } from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
@@ -211,7 +212,7 @@ export class MessageHandler {
       return;
     }
 
-    if (this.gameEngine.cooperativeEnabled() && command.cooperativeVersion !== 1) {
+    if (this.gameEngine.cooperative.activated && command.cooperativeVersion !== 1) {
       this.broadcaster.sendError(ws, 'Refresh this client to join the cooperative campaign');
       return;
     }
@@ -309,7 +310,7 @@ export class MessageHandler {
         chargedWeapons: 1,
         color: player.color,
         kitId: player.kitId,
-        terrainSeed: this.gameEngine.getTerrainSeed(),
+        terrainSeed: getTerrainSeed(),
         serverReleaseId: SERVER_RELEASE_ID,
         snapshotVersion,
         ...provenance,

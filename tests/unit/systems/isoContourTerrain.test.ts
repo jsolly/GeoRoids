@@ -56,7 +56,6 @@ describe('seeded heightfield is shared', () => {
     const engine = new GameEngine(1);
     const state = engine.snapshots.wholeWorld();
     expect(state.terrainSeed).toBe(1);
-    expect(engine.getTerrainSeed()).toBe(getTerrainSeed());
     applyTerrainSeed(state.terrainSeed);
     expect(getTerrainSeed()).toBe(1);
     engine.stopGameLoop();

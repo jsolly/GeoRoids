@@ -956,20 +956,19 @@ export class GameEngine {
   }
 
   /**
-   * Full removal. The pilot's session departs first and an AI ship's hold spills
-   * next, both while the actor is still registered; then the registry entry
-   * goes; the pause is re-evaluated last, so the final departure's checkpoint
-   * carries the capture. The AI ships' holds reach that checkpoint through the
-   * nested removals the pause triggers.
+   * Full removal. The pilot's session departs first, while the actor is still
+   * registered; then the registry entry goes; the pause is re-evaluated last,
+   * so the final departure's checkpoint carries the capture. An AI ship's hold
+   * is already spilled by BotFleet before it asks for this removal, and the
+   * pause's own fleet clear spills the rest before that checkpoint.
    */
   public removePlayer(id: string): GameEntity | undefined {
-    this.pilotSessions.depart(id);
-    const departing = this.getPlayer(id);
-    if (departing?.botRole && departing.cargo > 0) {
-      this.lootManager.spawnPoints(departing.position, departing.cargo);
-      departing.cargo = 0;
+    if (this.getPlayer(id)?.botRole && !this.bots.isDeparting(id)) {
+      // Only the fleet spills a hold and drops its own entry; any other
+      // removal would destroy the cargo and leave a ghost bot advancing.
+      throw new Error(`AI ship ${id} can only be removed by its fleet`);
     }
-    this.bots.forget(id);
+    this.pilotSessions.depart(id);
     const entity = this.entityManager.removeEntity(id);
     this.updatePauseState();
     return entity;

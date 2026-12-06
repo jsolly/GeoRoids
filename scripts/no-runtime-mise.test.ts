@@ -1979,9 +1979,15 @@ describe('CI workflows', () => {
     const urlOf = (platform: string) => sectionOf(platform).match(/^url = "([^"]+)"$/mu)?.[1] ?? '';
     const sumOf = (platform: string) =>
       sectionOf(platform).match(/^checksum = "sha256:([0-9a-f]{64})"$/mu)?.[1] ?? '';
+    // Line by line, not a RegExp built from the binary name (Semgrep detect-non-literal-regexp).
     const binaryLine = (binary: string) =>
-      gateLib.match(new RegExp(`^GATE_GITLEAKS_BIN_SHA256_${binary}=[0-9a-f]{64}$`, 'mu'))?.[0] ??
-      '';
+      gateLib
+        .split('\n')
+        .find(
+          (line) =>
+            line.startsWith(`GATE_GITLEAKS_BIN_SHA256_${binary}=`) &&
+            /^[A-Z0-9_]+=[0-9a-f]{64}$/u.test(line)
+        ) ?? '';
     const workdir = (lock: string, lib: string) => {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ci-gitleaks-lock-')));
       scratch.push(dir);

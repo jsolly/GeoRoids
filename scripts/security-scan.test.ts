@@ -19,9 +19,11 @@ import { test } from 'vitest';
 const REPO = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
 const lockedVersion = (tool: string): string => {
-  const version = readFileSync(join(REPO, 'mise.lock'), 'utf8').match(
-    new RegExp(`^\\[\\[tools\\.${tool}\\]\\]\\nversion = "([^"]+)"$`, 'mu')
-  )?.[1];
+  // Line by line, not a RegExp built from the tool name (Semgrep detect-non-literal-regexp).
+  const lines = readFileSync(join(REPO, 'mise.lock'), 'utf8').split('\n');
+  const header = lines.indexOf(`[[tools.${tool}]]`);
+  const version =
+    header === -1 ? undefined : lines[header + 1]?.match(/^version = "([^"]+)"$/u)?.[1];
   assert.ok(version, `mise.lock pins ${tool}`);
   return version;
 };

@@ -14,13 +14,20 @@ production definition or any production Railway token.
 
 ## Railpack version
 
-The build pins Railpack at `0.45.0`, the release production built with on
-2026-12-05 while no version was set. Move `build.railpackVersion` and
-`scripts/railpack-build.sh` together. The `railpack-build` CI lane checks the
-same version. John sets the version by hand in the `Georoids` service's Build
-settings in the Railway dashboard; no workflow changes production Railway
-settings. The service's Build settings and the next deployment's build log
-establish which version production actually uses.
+Railway cannot pin Railpack. The service's Build settings have no version
+field, and Railway support said on 2026-09-26 that no setting reliably controls
+the release a build runs: not `RAILPACK_VERSION`, Config as Code or
+Infrastructure as Code ([Central Station thread](https://station.railway.com/questions/railpack-version-is-ignored-on-both-cli-2c312ff4)).
+Production builds with Railway's current release, and each deployment's build
+log names it: `using build driver railpack-v0.45.0`.
+
+`build.railpackVersion` records the release production's build log last named,
+`0.45.0`, and `scripts/railpack-build.sh` uses the same release, so the
+`railpack-build` CI lane builds every pull request the way production builds.
+Move the two together. After a server deployment, compare its build-log line
+with the pin; when Railway has moved to a newer release, move the pin in a
+reviewed pull request. Take the release archive's SHA-256 from that release's
+`checksums.txt` and the `railpack-frontend` image's index digest from `ghcr.io`.
 
 ## Node and the start command
 
@@ -42,10 +49,12 @@ that version, prints
 `node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
 never looks `node` up on `PATH` and never runs mise. Any problem fails the start,
 so the deployment fails its healthcheck and the previous one stays live. A
-Railpack release that moves its install directory would fail the same way, so
-the version is pinned and the `railpack-build` lane fails any plan whose mise
-step installs anywhere but the start script's `installs=` directory. Bump `.nvmrc` only to a Node release at least
-14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
+Railpack release that moves its install directory fails the same way. Railway
+cannot be pinned ([Railpack version](#railpack-version)), so a new Railway
+release is caught at that start, and moving the pin to it then fails the
+`railpack-build` lane, which refuses any plan whose mise step installs anywhere
+but the start script's `installs=` directory, until the start script follows.
+Bump `.nvmrc` only to a Node release at least 14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
 and the `railpack-build` lane would then fail first.
 
 John sets the start command by hand in the `Georoids` service's Deploy

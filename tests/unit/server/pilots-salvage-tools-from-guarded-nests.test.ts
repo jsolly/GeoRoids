@@ -164,7 +164,7 @@ test('salvaged tools survive an ordinary death, reconnect, and a server restart'
     assert(reconnected.ok);
     expect(reconnected.actor.equipment).toEqual(HAULER_TOOLS);
     expect(engine.abilities.setScoutUtility(actor.id, 'survey_probe')).toBe(false);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     const restarted = new GameEngine(0, undefined, new InlineWorldPersistence(store));
     const resumed = restarted.pilotSessions.resume({
       token: reconnected.resumeToken,
@@ -298,7 +298,7 @@ test('death preserves bank and equipment through a restart', () => {
       color: '#FBBF24',
       haulerUtility: 'resource_tap',
     });
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     expect(store.loadPilots()[0]).toMatchObject({
       score: 900,
       silk: 20,

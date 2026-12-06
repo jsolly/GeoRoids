@@ -119,7 +119,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   }
   expect(engine.getGameState().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
     kind: 'supply',
     id: TOWN_HEARTH.id,
@@ -130,7 +130,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
   const supply = engine.getAsteroid(pilot.harpoonTargetId ?? '');
   expect(supply?.supply?.value).toBe(200);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(
     [...store.load().sectors.values()].flat().find((rock) => rock.id === supply?.id)?.supply
   ).toEqual({ sourceId: TOWN_HEARTH.id, value: 200 });
@@ -192,7 +192,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
     true
   );
   expect(isCellExplored(state.exploration ?? [], atlasCell)).toBe(true);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const rows = store.load().cooperative?.records;
   expect(rows).toContainEqual(
     expect.objectContaining({
@@ -228,7 +228,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   engine.furnaceDeliveries.advance();
   expect(engine.getAsteroid(localOre.id)).toBeUndefined();
   expect(pilot.score).toBe(beforeLocalReward + 300);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
     kind: 'supply',
     id: site.id,
@@ -331,7 +331,7 @@ test('physical supply rejects dark, equal-radius, inward and same-site sources w
   engine.furnaceDeliveries.advance();
   expect(engine.getAsteroid(valid.id)).toBeUndefined();
   expect(pilot.score).toBe(beforeScore);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
     ...destination,
     restoredValue: 100,

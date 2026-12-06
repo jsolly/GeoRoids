@@ -291,7 +291,7 @@ test('pilot submission detaches the worker batch and a newer dirty score survive
   if (!before) {
     throw new Error('Registered pilot was not dirty');
   }
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(persistence.diagnostics().pendingBatches).toBe(1);
   expect(engine.pilotLedger.checkpointRows()).toEqual([]);
   actor.purchases.push('placeholder-1');

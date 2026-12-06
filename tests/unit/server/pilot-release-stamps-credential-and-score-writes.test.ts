@@ -90,7 +90,7 @@ test('registering a pilot stamps the current server and joining client on the cr
     clientReleaseId: CLIENT_RELEASE,
   });
   assert(registered.ok);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
 
   const saved = store.loadPilots().find((pilot) => pilot.id === 'scout');
   assert(saved);
@@ -128,7 +128,7 @@ test('a later score write updates score provenance without rotating the credenti
   const issuedAt = engine.getServerTime();
   monotonicMs += 5_000;
   actor.score = ROID.POINTS_LARGE;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
 
   const saved = store.loadPilots().find((pilot) => pilot.id === 'miner');
   assert(saved);
@@ -152,9 +152,9 @@ test('death preserves bank provenance and keeps the issued credential', () => {
   );
   actor.score = 1200;
   actor.spawnProtectionTimer = 0;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(engine.shipDamage.apply(actor.id, 'asteroid', actor.health).isDestroyed).toBe(true);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
 
   const saved = store.loadPilots().find((pilot) => pilot.id === 'pilot');
   assert(saved);
@@ -183,7 +183,7 @@ test('a new UTC month leaves the saved score and its credential stamps alone', (
       .ok
   );
   actor.score = 880;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const before = store.loadPilots().find((pilot) => pilot.id === 'pilot');
   assert(before);
   monotonicMs += 24 * 60 * 60 * 1000;
@@ -353,7 +353,7 @@ test('offline delivery credit restamps the server score without copying the last
   rock.position = { ...station.position };
   hauler.position = { x: station.position.x + 100, y: station.position.y };
   engine.furnaceDeliveries.advance();
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
 
   const saved = store.loadPilots().find((pilot) => pilot.id === 'scout');
   assert(saved);
@@ -376,7 +376,7 @@ test('zero awards preserve live score stamps but restamp offline scores, while b
     engine.pilotSessions.register({ actor: actor, socket: socket, clientReleaseId: CLIENT_RELEASE })
       .ok
   );
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const score = actor.score;
   const original = engine.pilotLedger.provenance(actor.id);
   const beforeZero = engine.getSnapshotState().settlement;
@@ -412,7 +412,7 @@ test('zero awards preserve live score stamps but restamp offline scores, while b
     scoreUpdatedAt: 103_000,
   });
   expect(engine.pilotLedger.provenance(actor.id)).not.toHaveProperty('scoreClientReleaseId');
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const saved = store.loadPilots().find((pilot) => pilot.id === actor.id);
   assert(saved);
   expect(saved).toMatchObject({ score: score + 25, lastClientReleaseId: CLIENT_RELEASE });
@@ -432,7 +432,7 @@ test('saved resume rotates credential provenance without restamping an unchanged
     clientReleaseId: CLIENT_RELEASE,
   });
   assert(registered.ok);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const before = store.loadPilots().find((pilot) => pilot.id === actor.id);
   assert(before);
   engine.removePlayer(actor.id);
@@ -445,7 +445,7 @@ test('saved resume rotates credential provenance without restamping an unchanged
     clientReleaseId: PRIOR_RELEASE,
   });
   assert(resumed.ok);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const saved = store.loadPilots().find((pilot) => pilot.id === actor.id);
   assert(saved);
   expect(saved.tokenHash).not.toBe(before.tokenHash);
@@ -480,7 +480,7 @@ test('a transit checkpoint saves the furnace arrival without moving the live hul
   actor.position = { ...TOWN_HEARTH.position };
   expect(engine.furnaceTravel.start(actor.id, street.id)).toBeUndefined();
   expect(actor.furnaceTransit?.destinationId).toBe(street.id);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(actor.position).toEqual(TOWN_HEARTH.position);
   const saved = store.loadPilots().find((pilot) => pilot.id === actor.id);
   assert(saved);

@@ -350,7 +350,7 @@ test('a ring in flight does not survive a restart, while the surge rock itself i
       engine.advanceOneFrame();
     }
     expect(pilot.velocity).toEqual({ x: 0, y: 0 });
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     engine.stopGameLoop();
 
     restored = new GameEngine(123, undefined, new InlineWorldPersistence(store));

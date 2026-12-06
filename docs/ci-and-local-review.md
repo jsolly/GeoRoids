@@ -26,10 +26,11 @@ then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
 no step copies either, Railpack's mise step copies only `.nvmrc`, installs
 only Node at its exact version and installs it into the directory
 `scripts/railway-start.sh`'s `installs=` line names, and the deploy runs
-`.railway/railway.ts`'s start command. A digest-pinned BuildKit then runs that plan through the release's
-digest-pinned frontend, from `mise install` through `npm run build`, as Railway's
-production build does once that pin is set in the service's Build settings
-([Railway IaC](../.railway/README.md)). It uses no Railway credential and exports
+`.railway/railway.ts`'s start command. A digest-pinned BuildKit then runs that
+plan through the release's digest-pinned frontend, from `mise install` through
+`npm run build`, as Railway's production build does while Railway's current
+release matches that pin; Railway itself cannot be pinned
+([Railpack version](../.railway/README.md#railpack-version)). It uses no Railway credential and exports
 no image. It does not reproduce Railway's BuildKit daemon, service variables or
 build secrets, and the plan's builder and runtime images come by tag, as on
 Railway. `scripts/railpack-build.test.ts` fails when the script's release or start

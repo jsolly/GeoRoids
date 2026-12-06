@@ -37,7 +37,7 @@ export class MessageHandler {
   }
 
   public handleMessage(message: unknown, ws: WebSocket): void {
-    if (!this.gameEngine.isPersistenceHealthy()) {
+    if (!this.gameEngine.checkpointer.healthy()) {
       this.broadcaster.sendError(ws, 'World storage unavailable; server restarting');
       return;
     }

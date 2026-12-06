@@ -5,8 +5,10 @@ optional schema; it never creates the campaign tables, backfills progress or
 activates features. Tool travel tuning does not need this migration.
 
 John owns all production migration, activation, configuration and recovery
-operations. No production operation was run while preparing this change. Review
-and test the exact server release and this runbook first. Keep the existing
+operations. No production operation was run while preparing the original
+change. Production's world was migrated and activated through this runbook in
+the 2026-12-06 maintenance window. Review and test the exact server release and
+this runbook first. Keep the existing
 `GEOROIDS_WORLD_PATH=/data/world.sqlite`, volume at `/data`, and world generation 1.
 
 ## Review and local proof
@@ -47,17 +49,44 @@ node --import tsx server/maintenance.ts
 
 This is a proposed production configuration handoff, not a command to run beside
 the existing game process. Keep one replica and the existing `/data` mount and
-world generation. Preserve unrelated staged Railway changes. Do not use the
-environment-wide Apply/Deploy button to enter maintenance, and do not use a
-pre-deploy hook: Railway does not mount the volume during pre-deploy.
+world generation. A deployment's Redeploy reuses that deployment's settings, so
+it cannot enter maintenance. Do not use a pre-deploy hook: Railway does not
+mount the volume during pre-deploy. Take the steps below in order.
 
-Establish the maintenance window and stop live play. Verify the previous game
-instance completed its graceful final checkpoint, released its writer and
-terminated before accepting the new maintenance instance as exclusive access.
-A failed/skipped final flush is a stop condition. Railway's attached-volume
-deployment exclusivity helps prevent overlapping instances, but neither a
-zero-player pause nor a successful health check proves the old writer closed.
-Do not suspend or kill a live writer as a shortcut.
+1. The project also holds the preview environment, whose Georoids service,
+   `/data` volume and world variables match production's. Check that the
+   dashboard's environment selector reads `production`. While the game server
+   still runs, open the service's Console tab and run
+   `echo "$RAILWAY_ENVIRONMENT_NAME $RAILWAY_ENVIRONMENT_ID"`. It must print
+   `production 94d3de2f-4bb0-4051-8975-a30190c2fffa`. If the service has no
+   Console tab, the Console will not connect, or it prints anything else,
+   stop before gameplay goes down. Turning on a Railway feature flag is John's
+   choice.
+2. Establish the maintenance window and stop live play.
+3. Create a manual backup in the Georoids service's Backups tab and wait until
+   it is listed. Railway refuses one past the plan's 10 backups per volume,
+   scheduled ones included ("Plan limit of 10 backups per volume exceeded"),
+   or past 50% of the volume's size. On either refusal, stop and ask John: he
+   decides whether to expand the volume or delete an older backup, and a
+   manual backup he kept without an expiry is never deleted
+   ([volume backups](persistent-world.md#volume-backups)).
+4. Confirm the dashboard shows no staged changes. John then sets the start
+   command in the Georoids service's Settings, Deploy, Custom Start Command,
+   confirming that the field saves. Railway stages the change, and the
+   staged-changes banner deploys everything staged in the environment, so
+   John deploys from it only when it lists this start command alone. An agent
+   helping only reads the same list through the Railway connector's staged
+   changes; it never deploys or accepts staged changes. If anything unrelated
+   is staged, set the field back to the normal start command
+   (`deploy.startCommand` in `.railway/railway.ts`) so the next deploy of that work cannot enter
+   maintenance, preserve the unrelated work, reopen live play and ask John.
+
+Verify the previous game instance completed its graceful final checkpoint,
+released its writer and terminated before accepting the new maintenance instance
+as exclusive access. A failed/skipped final flush is a stop condition. Railway's
+attached-volume deployment exclusivity helps prevent overlapping instances, but
+neither a zero-player pause nor a successful health check proves the old writer
+closed. Do not suspend or kill a live writer as a shortcut.
 
 `GET /health` and `HEAD /health` return 200 for container readiness. The JSON body
 explicitly says `status: "maintenance"`, `gameplayAvailable: false` and
@@ -69,17 +98,19 @@ alerts or changing workflows.
 
 Open the maintenance instance's Console and verify its release and volume using
 the preflight below. The ready event records the actual port but does not claim
-the volume exists or is correct. If the Console shell cannot find `node`,
-`readlink -f /proc/1/exe` identifies the maintenance process's executable. Use the
-observed absolute path for subsequent approved commands; do not guess an install
-path or change production PATH. Inspection, backup, apply and activation remain
-separate steps with their original approval and receipt requirements.
+the volume exists or is correct. The Console shell has no `node` on its PATH
+(seen on 2026-12-06); the Console checks below put the running server's own
+`node` first for that shell only, without changing production PATH or guessing
+an install path. Inspection, backup, apply and activation remain separate steps
+with their original approval and receipt requirements.
 
-After separately approved activation, restore the exact normal start command
-recorded as `deploy.startCommand` in `.railway/railway.ts` through a reviewed
-service-specific configuration and deployment handoff. A bare restart retains the maintenance start command and
-does not restore gameplay. Verify the new ordinary game instance, genuine active
-campaign join and healthy subsequent persistence before ending maintenance.
+After separately approved activation, John sets the Custom Start Command back
+to the exact normal start command recorded as `deploy.startCommand` in
+`.railway/railway.ts` (`bash scripts/railway-start.sh`) and deploys it from the
+staged-changes banner under the same single-change rule. A restart or Redeploy keeps the
+maintenance start command and does not restore gameplay. Verify the new
+ordinary game instance, genuine active campaign join and healthy subsequent
+persistence before ending maintenance.
 
 Local verification uses disposable databases and real loopback connections. It
 does not establish actual Railway graceful replacement, Console access, backup,
@@ -95,20 +126,41 @@ The verified production target is project
 [preview environment](agent-operations.md#railway-preview) now exists; the
 commands below target production only. Preview success does not authorize
 production migration or activation.
-The remote application directory has not been verified; do not assume `/app`.
+The Console opened in `/app` on 2026-12-06; the preflight below still prints
+the working directory, so check it rather than assume it.
 
-From any local directory, John can open the exact service's shell using the
-[Railway SSH command](https://docs.railway.com/cli/ssh):
+The Railway CLI is not available, so the shell is the dashboard's
+[Console tab](https://railway.com/changelog/2026-05-29-cli-volumes) on that
+production service, never `railway ssh`. Confirm the Console reached the
+maintenance deployment: `$RAILWAY_DEPLOYMENT_ID` matches production's Active
+deployment and `/proc/1/cmdline` names `server/maintenance.ts`. Then put that
+process's `node` first on this shell's PATH. This must print `node:` and a
+path; `STOP` means PID 1 is not `node` or cannot be read, so stop:
 
 ```sh
-railway ssh --project 08a7b6ee-af66-4c58-a21e-700d5468ee14 --environment 94d3de2f-4bb0-4051-8975-a30190c2fffa --service 4e2cb2a2-c1e2-41a8-a970-3f60659c2524
+exe=$(readlink -f /proc/1/exe) && [ "${exe##*/}" = node ] && export PATH="${exe%/*}:$PATH" && [ "$(command -v node)" = "$exe" ] && echo "node: $exe" || echo "STOP: PID 1 is not node"
 ```
 
-Inside that shell, this read-only preflight prints the actual working directory
-and refuses missing release files or a mismatched volume path:
+Treat Console
+output as unlogged and a disconnect as losing what was on screen. So each
+command below writes its receipt to a file under `/data` and its exit status to
+a matching `.exit` file; download both from the Console's file browser rather
+than copying them from the screen. If the Console disconnects during a command,
+do not rerun it. Reconnect and repeat the deployment check, the PATH line and
+the environment check.
+Check that no migration process is still running; this must print nothing:
+`grep -sl 'migrate-cooperative-[w]orld' /proc/[0-9]*/cmdline`. Then read that
+step's `.exit` file; a missing one means the outcome is unknown.
+Read the world's state with
+`node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite; echo "exit=$?"`,
+which writes no file, then stop and decide the next step with John.
+
+In that Console, this read-only preflight prints the actual working directory
+and refuses a service other than production's Georoids, missing release files
+or a mismatched volume path:
 
 ```sh
-node -e 'const fs=require("node:fs"); console.log(process.cwd()); fs.accessSync("scripts/migrate-cooperative-world.ts"); fs.accessSync("server/world/cooperativeSchema.ts"); fs.accessSync("/data/world.sqlite"); if(process.env.GEOROIDS_WORLD_PATH!=="/data/world.sqlite" || process.env.RAILWAY_VOLUME_MOUNT_PATH!=="/data") throw new Error("Unexpected world volume"); console.log(require.resolve("tsx"))'
+node -e 'const fs=require("node:fs"), e=process.env; if(e.RAILWAY_PROJECT_ID!=="08a7b6ee-af66-4c58-a21e-700d5468ee14" || e.RAILWAY_ENVIRONMENT_ID!=="94d3de2f-4bb0-4051-8975-a30190c2fffa" || e.RAILWAY_SERVICE_ID!=="4e2cb2a2-c1e2-41a8-a970-3f60659c2524") throw new Error("Not the production Georoids service"); console.log(process.cwd()); fs.accessSync("scripts/migrate-cooperative-world.ts"); fs.accessSync("server/world/cooperativeSchema.ts"); fs.accessSync("/data/world.sqlite"); if(process.env.GEOROIDS_WORLD_PATH!=="/data/world.sqlite" || process.env.RAILWAY_VOLUME_MOUNT_PATH!=="/data") throw new Error("Unexpected world volume"); console.log(require.resolve("tsx"))'
 ```
 
 If preflight fails, stop. Resolve release packaging or the actual application
@@ -122,7 +174,7 @@ writes invalidate the receipt and require a fresh inspection, never a bypass.
 Read-only inspection; its output contains a legacy fingerprint, not pilot data:
 
 ```sh
-node --import tsx scripts/migrate-cooperative-world.ts dry-run /data/world.sqlite > /data/cooperative-inspection.json
+node --import tsx scripts/migrate-cooperative-world.ts dry-run /data/world.sqlite > /data/cooperative-inspection.json; echo "exit=$?" | tee /data/cooperative-inspection.exit
 ```
 
 Apply the reviewed additive migration using that exact receipt. The backup name
@@ -130,27 +182,26 @@ must be unused; `VACUUM INTO` refuses an existing file. Keep the receipt and bac
 as release evidence:
 
 ```sh
-node --import tsx scripts/migrate-cooperative-world.ts apply /data/world.sqlite "$(node -p 'JSON.parse(require("node:fs").readFileSync("/data/cooperative-inspection.json","utf8")).legacyDigest')" /data/world-before-cooperative-v1.sqlite
+node --import tsx scripts/migrate-cooperative-world.ts apply /data/world.sqlite "$(node -p 'JSON.parse(require("node:fs").readFileSync("/data/cooperative-inspection.json","utf8")).legacyDigest')" /data/world-before-cooperative-v1.sqlite > /data/cooperative-applied.json 2>&1; echo "exit=$?" | tee /data/cooperative-applied.exit
 ```
 
 Inspect the resulting inactive schema and preserve its current fingerprint:
 
 ```sh
-node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite > /data/cooperative-migrated.json
+node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite > /data/cooperative-migrated.json; echo "exit=$?" | tee /data/cooperative-migrated.exit
 ```
 
 After reviewing `schemaVersion: 1`, `activated: false` and
 `legacyRowsPreserved: true`, activate using the new receipt:
 
 ```sh
-node --import tsx scripts/migrate-cooperative-world.ts activate /data/world.sqlite "$(node -p 'JSON.parse(require("node:fs").readFileSync("/data/cooperative-migrated.json","utf8")).legacyDigest')"
+node --import tsx scripts/migrate-cooperative-world.ts activate /data/world.sqlite "$(node -p 'JSON.parse(require("node:fs").readFileSync("/data/cooperative-migrated.json","utf8")).legacyDigest')" > /data/cooperative-activated.json 2>&1; echo "exit=$?" | tee /data/cooperative-activated.exit
 ```
 
-Restart the reviewed server release through the established Railway procedure;
-the running process keeps its startup activation state until restart. Verify a
-fresh genuine join with snapshot v3, asteroid interactions and cooperative
-capability 1; observe campaign state, accepted movement/firing and healthy
-write-behind persistence. Client deployment alone cannot prove server activation.
+Return to the game server by restoring its start command as described above;
+the server reads activation state only at startup. Verify a fresh genuine join
+with snapshot v3, asteroid interactions and cooperative capability 1; observe
+campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
 ## Recovery and permanence
 

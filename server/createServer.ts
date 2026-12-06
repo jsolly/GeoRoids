@@ -94,7 +94,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         releaseId: SERVER_RELEASE_ID,
         timestamp: new Date().toISOString(),
         uptime: process.uptime(),
-        healthy: gameEngine.isPersistenceHealthy(),
+        healthy: gameEngine.checkpointer.healthy(),
         world: {
           isPaused: world.isPaused,
           gameTime: world.gameTime,
@@ -233,7 +233,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
       if (prefersJson) {
         // Mirror /health: a failed world commit makes the server unhealthy and gameplay unavailable.
-        const healthy = gameEngine.isPersistenceHealthy();
+        const healthy = gameEngine.checkpointer.healthy();
         res.writeHead(healthy ? 200 : 503, { 'Content-Type': 'application/json' });
         const serverStats = {
           timestamp: new Date().toISOString(),
@@ -583,7 +583,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         );
       }
       try {
-        await gameEngine.shutdownPersistence();
+        await gameEngine.checkpointer.shutdown();
       } catch (cause) {
         errors.push(new Error('Persistent world checkpoint failed', { cause }));
       }

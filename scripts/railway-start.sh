@@ -9,9 +9,10 @@
 #
 # Any problem fails the start loudly: the new deployment then fails its healthcheck and Railway
 # keeps the previous one live. installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR
-# in its mise step). .railway/railway.ts pins the Railpack version, and CI's railpack-build lane
-# fails a plan whose MISE_INSTALLS_DIR is not this line's value, so a Railpack bump that moves it
-# fails CI before it reaches Railway.
+# in its mise step). Railway cannot be pinned, so a Railway release that moves it fails here and
+# the previous deployment stays live; CI's railpack-build lane fails a plan whose MISE_INSTALLS_DIR
+# is not this line's value, so moving .railway/railway.ts's pin to that release fails CI until this
+# line follows.
 set -euo pipefail
 
 installs=/mise/installs

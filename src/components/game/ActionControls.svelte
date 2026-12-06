@@ -160,42 +160,46 @@
       {view.shield?.active ? 'SHIELDED' : 'SHIELD'}
       {view.shield?.seconds || ''}{#if !view.touchMode}<kbd class="dock-kbd">Q</kbd>{/if}
     </Button>
+    {#if view.touchMode && showHelp}
+      <div class="flight-help" role="group" aria-label="Mobile flight controls">
+        <p>
+          Your ship always flies forward. Hold or drag a finger to steer toward it; hold Brake to
+          stop. Tap Fire to shoot; hold to charge. Two fingers activate Shield. Tap your tool
+          indicator to use it.
+        </p>
+        <Button
+          onclick={() => {
+            showHelp = false;
+            setStoredItem(LOCAL_STORAGE_KEYS.mobileFlightHelpDismissed, 'true');
+          }}>Got it</Button
+        >
+      </div>
+    {:else if !view.touchMode && showDesktopHelp}
+      <div
+        class="flight-help desktop-flight-help"
+        role="group"
+        aria-label="Desktop flight controls"
+      >
+        <p>
+          Your ship always flies forward and turns toward the pointer. Click to fire; hold to charge
+          your mining beam. Hold S to brake. Right-click objects to inspect, enter, or build. Scroll
+          wheel swaps tools — or climbs contours while locked (Shift). E for your tool, Q for
+          shield, A/D to steer by key.
+        </p>
+        <Button
+          onpointerdown={(event) => event.stopPropagation()}
+          onclick={(event) => {
+            event.stopPropagation();
+            showDesktopHelp = false;
+            setStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed, 'true');
+          }}>Got it</Button
+        >
+      </div>
+    {/if}
+    <p class={['travel-status', { 'has-status': statusText.length > 0 }]} aria-live="polite">
+      {statusText}
+    </p>
   </div>
-  {#if view.touchMode && showHelp}
-    <div class="flight-help" role="group" aria-label="Mobile flight controls">
-      <p>
-        Your ship always flies forward. Hold or drag a finger to steer toward it; hold Brake to
-        stop. Tap Fire to shoot; hold to charge. Two fingers activate Shield. Tap your tool
-        indicator to use it.
-      </p>
-      <Button
-        onclick={() => {
-          showHelp = false;
-          setStoredItem(LOCAL_STORAGE_KEYS.mobileFlightHelpDismissed, 'true');
-        }}>Got it</Button
-      >
-    </div>
-  {:else if !view.touchMode && showDesktopHelp}
-    <div class="flight-help desktop-flight-help" role="group" aria-label="Desktop flight controls">
-      <p>
-        Your ship always flies forward and turns toward the pointer. Click to fire; hold to charge
-        your mining beam. Hold S to brake. Right-click objects to inspect, enter, or build. Scroll
-        wheel swaps tools — or climbs contours while locked (Shift). E for your tool, Q for shield,
-        A/D to steer by key.
-      </p>
-      <Button
-        onpointerdown={(event) => event.stopPropagation()}
-        onclick={(event) => {
-          event.stopPropagation();
-          showDesktopHelp = false;
-          setStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed, 'true');
-        }}>Got it</Button
-      >
-    </div>
-  {/if}
-  <p class={['travel-status', { 'has-status': statusText.length > 0 }]} aria-live="polite">
-    {statusText}
-  </p>
   {#if view.menu}
     <div
       bind:this={objectMenuElement}
@@ -318,10 +322,12 @@
     font-size: 13px;
   }
   .desktop-flight-help {
-    top: 68px;
+    /* Rides above the dock and its status line, clear of the top-center crew controls. */
+    top: auto;
+    bottom: calc(100% + 48px);
     left: 50%;
     transform: translateX(-50%);
-    width: min(520px, calc(100% - 48px));
+    width: min(520px, calc(100vw - 48px));
     display: flex;
     align-items: center;
     gap: 12px;
@@ -342,8 +348,9 @@
   }
   .is-desktop .travel-status {
     left: 50%;
-    bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 76px));
+    bottom: calc(100% + 8px);
     transform: translateX(-50%);
+    width: max-content;
     max-width: min(560px, 80vw);
     text-align: center;
     margin: 0;

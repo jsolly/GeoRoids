@@ -1,0 +1,14 @@
+{
+  "note": "Moved the desktop flight hint and travel status so they ride above the action dock instead of the top center, where they overlapped the Deep Scanner and Help/Nest crew controls. Same text and controls; layout only, so no article or demonstration changes.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:c7844d584e770cc0aa088a2aa8f9629676ad006c5e00b44cdc931e9788c8f1c8",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    }
+  },
+  "topics": ["controls"],
+  "media": [],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls"
+  }
+}

@@ -66,7 +66,8 @@ and the `railpack-build` lane would then fail first.
 John sets the start command by hand in the `Georoids` service's Deploy
 settings, in production and in `preview`. Until then Railway runs the previous
 `node --import tsx server.ts`, which still works because the image keeps mise's
-shims. To roll back, set that command again or roll back the deployment.
+shims. To go back, set that command again; a deployment rollback alone keeps
+the new start command, which the next merge then uses.
 
 ### Recovering from a failed start
 
@@ -79,7 +80,10 @@ alone is undone by the next merge of any pull request.
    `node --import tsx server.ts`, which starts through mise's shims and still
    works, and deploys it from the staged-changes banner when the banner lists
    that change alone. Every later deploy, of any merge, then starts the same
-   way until step 3.
+   way until step 3. If the banner lists anything else, John does not deploy
+   it to bring play back: he settles that work with its owner first (each
+   staged change can be discarded on its own), and production stays down
+   until the start command deploys alone.
 2. An agent lands the fix to `scripts/railway-start.sh` through a reviewed
    pull request.
 3. Once that fix has deployed, John restores `bash scripts/railway-start.sh`

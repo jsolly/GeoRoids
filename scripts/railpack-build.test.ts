@@ -49,7 +49,7 @@ test('CI builds with the Railpack release and start command Railway production u
   const script = read('scripts/railpack-build.sh');
   const version = scriptSetting(script, 'RAILPACK_VERSION');
 
-  // Railway builds production with build.railpackVersion; the lane must run that same release.
+  // build.railpackVersion records the release production last built with; the lane must run that same release.
   assert.match(service.build?.railpackVersion ?? '', /^\d+\.\d+\.\d+$/u);
   assert.equal(
     version,

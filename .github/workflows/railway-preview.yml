@@ -6,7 +6,8 @@
 # server also serves the built client (GEOROIDS_PREVIEW_CLIENT=1), so one URL runs
 # client and server from the same commit against a disposable world. Last request
 # wins. Vercel Previews (preview/** branches) are client-only against production;
-# this file replaces the fleet vercel-preview.yml template and reuses its /preview matcher.
+# this file is the repo's deliberate full-stack exception to the fleet's
+# no-preview-workflow rule, and scripts/vercel-preview-comment.sh is its matcher.
 #
 # RAILWAY_TOKEN is a Railway project token scoped to the `preview` environment; it
 # cannot deploy or configure production. It and RAILWAY_PREVIEW_DOMAIN live in the

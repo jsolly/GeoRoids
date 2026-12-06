@@ -14,12 +14,41 @@ production definition or any production Railway token.
 
 ## Railpack version
 
-The build pins Railpack at `0.43.0`. Move `build.railpackVersion` and
+The build pins Railpack at `0.45.0`, the release production built with on
+2026-12-05 while no version was set. Move `build.railpackVersion` and
 `scripts/railpack-build.sh` together. The `railpack-build` CI lane checks the
 same version. John sets the version by hand in the `Georoids` service's Build
 settings in the Railway dashboard; no workflow changes production Railway
 settings. The service's Build settings and the next deployment's build log
 establish which version production actually uses.
+
+## Node and the start command
+
+Railpack never reads the repository's mise configuration. `railpack.json`
+excludes `.mise.toml`, `mise.lock` and `.mise/` from the build context, so
+Railpack copies none of them and tells its `mise install` to ignore them. They
+pin local development tools only. Railpack then reads `.nvmrc` and installs
+only Node, at that exact version. Any `exclude` list replaces Railpack's default
+`node_modules` exclusion, so `railpack.json` lists `node_modules` too. Keep
+build exclusions there; a `.dockerignore` would merge into the same list.
+
+Railpack's runtime image puts mise's shims first on `PATH`, so a bare `node`
+start command runs mise at every container start. The start command is
+`bash scripts/railway-start.sh`. It reads `.nvmrc`, runs
+`/mise/installs/node/<version>/bin/node` (Railpack's install directory), checks
+that it reports that version and is no link into mise's shims, prints
+`node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
+never looks `node` up on `PATH` and never runs mise. Any problem fails the start,
+so the deployment fails its healthcheck and the previous one stays live. A
+Railpack release that moves its install directory fails the same way, which is
+one reason the version is pinned. Bump `.nvmrc` only to a Node release at least
+14 days old: Railpack's mise refuses younger releases (`minimum_release_age`),
+and the `railpack-build` lane fails first.
+
+John sets the start command by hand in the `Georoids` service's Deploy
+settings, in production and in `preview`. Until then Railway runs the previous
+`node --import tsx server.ts`, which still works because the image keeps mise's
+shims. To roll back, set that command again or roll back the deployment.
 
 ## Human-owned world configuration
 

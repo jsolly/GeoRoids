@@ -14,9 +14,14 @@ const deploymentFiles = new Set([
   '.nvmrc',
   '.node-version',
   '.npmrc',
-  // Railpack copies both into the image and installs its tool versions from them.
+  // Railpack copied both into the image and installed their tool versions until railpack.json
+  // excluded them; they remain inputs for historical release diffs.
   '.mise.toml',
   'mise.lock',
+  // Railpack's configuration and build-context exclusions, and Railway's start command.
+  'railpack.json',
+  '.dockerignore',
+  'scripts/railway-start.sh',
   'tsconfig.json',
   'tsconfig.build.json',
   // Retired names remain inputs for historical release diffs.

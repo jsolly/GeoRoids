@@ -76,8 +76,8 @@ path or change production PATH. Inspection, backup, apply and activation remain
 separate steps with their original approval and receipt requirements.
 
 After separately approved activation, restore the exact normal start command
-`node --import tsx server.ts` through a reviewed service-specific configuration
-and deployment handoff. A bare restart retains the maintenance start command and
+recorded as `deploy.startCommand` in `.railway/railway.ts` through a reviewed
+service-specific configuration and deployment handoff. A bare restart retains the maintenance start command and
 does not restore gameplay. Verify the new ordinary game instance, genuine active
 campaign join and healthy subsequent persistence before ending maintenance.
 

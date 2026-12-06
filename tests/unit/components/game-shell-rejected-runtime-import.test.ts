@@ -42,6 +42,8 @@ const readyView: GamePresentation = {
   controls: {
     inPlay: false,
     touchMode: false,
+    status: '',
+    braking: false,
     ability: {
       label: 'E',
       name: 'Ability',

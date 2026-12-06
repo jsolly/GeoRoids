@@ -1,0 +1,139 @@
+{
+  "note": "Retired destination travel (click/tap to fly, journey line and arrival ring, Fly here, furnace auto-approach, the Unload menu action, mobile swipe-to-use-tool and long-press menus) and restored automatic thrust: pointer, finger or A/D steering; hold S/Down or the Brake button to stop; left-click fires and holding charges a beam; right-click or O opens object actions, and Enter/Travel/Build act only while the ship is over the footprint, so the furnace prompt now appears only there. Rewrote Controls, the Field manual first-flight text and image, combat-survival firing text, coverage rows, the town-store reference text and the movement demonstration; regenerated media on linux-x64 (only movement changed), inspected its frames, and wiki:media:check passes. Reviewed HUD, asteroids, terrain, teamwork, scout, hauler and the terrain/surge/survival demonstrations: their rules and media are unchanged by the Ship, canvas, prompt and connection edits.",
+  "sources": {
+    "public/wiki/media/manifest.json": {
+      "reviewed": "sha256:a49ffb7d4bae79c72229eb2a5d09fdf617fdf8536a7154487b922af02ad3b439",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/wiki/media/movement.gif": {
+      "reviewed": "sha256:3fafc121386742adb8d99f212d13e9c00f371dbb871db0de6aad42719e373310",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/wiki/media/movement.png": {
+      "reviewed": "sha256:4091d509fe57276e3ebee2ecc3df4803f1693a7f3eeb28d87ec9455d9b4d9711",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:4adea10b1d69ee8c0496a97f7aa7b849bd00e4c7f17f50df59884479c9a8bb8a",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:fe8dfb00155ea2766666c405b864fb0b359435e9dc446ae7c9dcfcd886136f4c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:1119a75cce0b7cfff78889ce70e6fd36588dd17f848a3760ddf4acd635fba292",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/core/services/InputManager.ts": {
+      "reviewed": "sha256:e601089b3c58c2b9febb90f5e64fd3f8b70db8820dd8e23415aa8a296f3d063d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:30c1f4b25b8ffdc65668e81bb5e684fdf664c3d52b0f3780cb41ece4f8002a6d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/navigation.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/controlSources.ts": {
+      "reviewed": "sha256:eccbf6983936628130db33cccf1ee7e3348d834d84ef4fc89befd12a6303a675",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:4560e865401b834ea87195a5d7c9533a443dd9fe1dfa4ede03707dca750afced",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:6fb5e73a32db548619e573de69e4051249e776adac9ba01cf8c101c274558389",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/objectActions.ts": {
+      "reviewed": "sha256:621a38d492ec835fdb1dffd7190952788fb95b6f2c416fcb34484b7ccccbabc2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:1734214de1176f8b69a341fa51e76683a1c7c26827a94872936e0598158dd17d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:ee5608a419aa73ea8f64e461d5df4b201acf752bbb2e14c8a73ae1b47c0e61cb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:ba1cf69ff7905c13edf9b3a14940ffb8ae7fdf3b3a6f45e84aa34a88c7764b68",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/navigationJourney.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/objectHighlights.ts": {
+      "reviewed": "sha256:60ab97cea9e9df191961d1293bc719c09eeb1065dfdf076b2d373a4c3d7199a6",
+      "replaces": []
+    },
+    "src/ui/furnaceTravelPrompt.ts": {
+      "reviewed": "sha256:604cc5ebd628178190eb784c529fa19c77c3cd13e345067051359b61a15e5437",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:e2d01a63868d4ea6a9c4c6e15eb300061f0461ec210eb1d784cb112aeb500e44",
+      "replaces": ["20261206T091634554Z-78c63a7ed5.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:67f000a65b8e0d20d1f71dcf6510583c059483803e388f6a626de7744d3e6a4a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:510f26e39285f998a87f059f281dcfe83a47d57f0a0f3c5cdb26d5086961f47b",
+      "replaces": ["20261206T084944504Z-5aff8996d5.json"]
+    },
+    "tests/unit/entities/auto-thrust-cruises-until-the-pilot-brakes.test.ts": {
+      "reviewed": "sha256:921b0abcd13b6d545e5849f36a25d25ddc215f90eccba0b153442dfedf6ab286",
+      "replaces": []
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:142c8ceee366db729114d97dabb320d043c6f249747b50ec39ba1380c0c84f22",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/input/desktop-pilots-charge-and-release-a-beam.test.ts": {
+      "reviewed": "sha256:c8fee2a71714c8145a9cce566ba45272ac1c7346aaa6b7680f5225d62225d794",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:d9418bdc02fa8917474e4fad41b3911e002df9405273ef0c3e5cea115299ca5d",
+      "replaces": []
+    },
+    "tests/unit/input/mouseDesktop.test.ts": {
+      "reviewed": "sha256:df243da9586d959ecb6bdbba8aec359f862daf0a7c84f773ec0b8052374d3e05",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": {
+      "reviewed": "sha256:c3643d0870073e78f95e2d8a9bdb3ce42adb9598c41859d183733a0604e530d5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "surge", "survival", "terrain"],
+  "owners": {
+    "public/wiki/media/manifest.json": "controls",
+    "scripts/wiki-media.ts": "controls",
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/wiki/articleSources.json": "controls",
+    "src/wiki/gameReference.ts": "controls",
+    "src/wiki/media.ts": "controls",
+    "src/entities/ship/navigation.ts": "controls",
+    "src/rendering/navigationJourney.ts": "controls"
+  }
+}

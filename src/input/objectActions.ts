@@ -6,7 +6,6 @@ import { WORLD } from '../../shared/world';
 import type { Position } from '../../shared-types';
 import type { Player } from '../entities/player/Player';
 import { Roid } from '../entities/roid/Roid';
-import { beginNavigation, stopNavigation } from '../entities/ship/navigation';
 import { readAsteroidBelt } from '../network/services/asteroidFieldSync';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 import { cooperativeActive } from '../network/worldCampaign';
@@ -22,7 +21,7 @@ type ActionTarget = {
   radius: number;
   detail: string;
 };
-export type ObjectAction = 'fly' | 'inspect' | 'signal' | 'enter' | 'unload' | 'build';
+export type ObjectAction = 'inspect' | 'signal' | 'enter' | 'build';
 export type ObjectMenu = {
   x: number;
   y: number;
@@ -167,8 +166,18 @@ export function objectMenuAt(player: Player, x: number, y: number): ObjectMenu {
   return { x, y, target, actions: actionsForTarget(player, target) };
 }
 
+/** Furnace actions need the ship over the footprint: auto-thrust pilots fly in, then act. */
+function withinFootprint(player: Player, target: ActionTarget): boolean {
+  return (
+    Math.hypot(
+      target.position.x - player.ship.position.x,
+      target.position.y - player.ship.position.y
+    ) <= (civicLot(target.id)?.radius ?? TOWN_HEARTH.radius)
+  );
+}
+
 export function actionsForTarget(player: Player, target: ActionTarget): ObjectMenu['actions'] {
-  const actions: ObjectMenu['actions'] = [{ action: 'fly', label: 'Fly here', disabled: false }];
+  const actions: ObjectMenu['actions'] = [];
   if (target.kind !== 'location') {
     actions.push({ action: 'inspect', label: 'Inspect', disabled: false });
   }
@@ -188,15 +197,12 @@ export function actionsForTarget(player: Player, target: ActionTarget): ObjectMe
     disabled: !canSignal,
   });
   if (target.kind === 'furnace') {
+    const label = target.id === TOWN_HEARTH.id ? 'Enter' : 'Travel';
+    const reachable = withinFootprint(player, target);
     actions.push({
       action: 'enter',
-      label: target.id === TOWN_HEARTH.id ? 'Enter' : 'Travel',
-      disabled: false,
-    });
-    actions.push({
-      action: 'unload',
-      label: player.cargo > 0 ? 'Unload cargo' : 'Unload · hold empty',
-      disabled: player.cargo <= 0,
+      label: reachable ? label : `${label} · fly closer`,
+      disabled: !reachable,
     });
   }
   if (target.kind === 'foundation') {
@@ -206,7 +212,9 @@ export function actionsForTarget(player: Player, target: ActionTarget): ObjectMe
         ? 'Scout required'
         : player.score < (lot?.cost ?? Infinity)
           ? 'More points required'
-          : null;
+          : !withinFootprint(player, target)
+            ? 'fly closer'
+            : null;
     actions.push({
       action: 'build',
       label: reason ? `Build · ${reason}` : 'Build furnace',
@@ -248,57 +256,12 @@ export function chooseObjectAction(
     });
     return 'Crew signal requested';
   }
-  stopNavigation(player.ship);
-  beginNavigation(player.ship, target.position);
-  if (action !== 'fly') {
-    player.ship.pendingObjectAction = { id: target.id, action };
-    tickObjectApproach(player);
+  if (action === 'enter') {
+    if (canEnterTownStore()) {
+      openTownStore();
+    }
+    return '';
   }
-  return action === 'fly'
-    ? ''
-    : player.ship.pendingObjectAction
-      ? `Approaching ${target.name}`
-      : player.ship.navigationStatus;
-}
-
-export function tickObjectApproach(player: Player): void {
-  const pending = player.ship.pendingObjectAction;
-  if (!pending) {
-    return;
-  }
-  const asset = getWorldMapAssets().find(
-    (a) => a.id === pending.id || a.id === `furnace:${pending.id}`
-  );
-  const position =
-    pending.id === TOWN_HEARTH.id
-      ? TOWN_HEARTH.position
-      : (civicLot(pending.id)?.position ?? asset?.position);
-  if (
-    !position ||
-    (pending.action === 'build'
-      ? worldFurnaces.isLit(pending.id)
-      : !worldFurnaces.isLit(pending.id))
-  ) {
-    stopNavigation(player.ship);
-    player.ship.navigationStatus = 'Action no longer available';
-    return;
-  }
-  const distance = Math.hypot(
-    position.x - player.ship.position.x,
-    position.y - player.ship.position.y
-  );
-  const radius = civicLot(pending.id)?.radius ?? TOWN_HEARTH.radius;
-  if (distance > radius - player.ship.r) {
-    return;
-  }
-  stopNavigation(player.ship);
-  player.ship.velocity = { x: 0, y: 0 };
-  if (pending.action === 'enter' && canEnterTownStore()) {
-    openTownStore();
-  }
-  if (pending.action === 'build') {
-    player.ship.activateAbility();
-  }
-  // Cargo offloading is already automatic at the authoritative intake.
-  player.ship.navigationStatus = pending.action === 'unload' ? 'Unloading cargo' : '';
+  player.ship.activateAbility();
+  return '';
 }

@@ -67,7 +67,8 @@ export function syncFurnaceTravelPrompt(): void {
         )
       : undefined;
   const unavailableBuild = offer?.action === 'build' && offer.disabled;
-  const travel = overlaysClosed && (canBoard || (candidate !== undefined && !unavailableBuild));
+  // Actions need the ship over the footprint; a nearby furnace offers nothing until it arrives.
+  const travel = overlaysClosed && (canBoard || (offer !== undefined && !offer.disabled));
   const touchMode =
     overlaysClosed && (travel || unavailableBuild) ? shouldUseTouchControls() : false;
   if (travel) {

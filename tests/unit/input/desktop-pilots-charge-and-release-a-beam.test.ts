@@ -7,9 +7,13 @@ import { GameStateManager } from '../../../src/core/services/GameStateManager';
 import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
-import { beginNavigation } from '../../../src/entities/ship/navigation';
 import { controlSources, resetControlSources } from '../../../src/input/controlSources';
-import { keyDown, keyUp, resetKeyboardCharge } from '../../../src/input/keybindings';
+import {
+  keyDown,
+  keyUp,
+  reconcilePlayerInput,
+  resetKeyboardCharge,
+} from '../../../src/input/keybindings';
 import { handleCanvasPointerMove } from '../../../src/input/mouse';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
@@ -25,7 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('tapping Space fires one shot; holding Space charges, cancels travel, aims at cursor without leaking pointerHeading, and releases; death and cancel clear cleanly', () => {
+test('tapping Space fires one shot; holding Space charges, aims at the cursor, and releases; death and cancel clear cleanly', () => {
   vi.useFakeTimers();
   const sendCharge = vi.fn<(action: WeaponChargeAction) => boolean>(() => true);
   const sendShoot = vi.fn();
@@ -54,20 +58,18 @@ test('tapping Space fires one shot; holding Space charges, cancels travel, aims 
   expect(sendShoot).toHaveBeenCalledTimes(1);
 
   // Hold >= 220 ms starting inside the center dead zone, then move cursor right:
-  // ship rotates toward cursor without leaking controlSources.pointerHeading.
-  beginNavigation(player.ship, { x: 500, y: 0 });
+  // the ship turns toward the cursor while the beam charges.
   controlSources.cursorClientPos = { x: 400, y: 300 };
   keyDown(new KeyboardEvent('keydown', { code: 'Space' }), player);
   keyDown(new KeyboardEvent('keydown', { code: 'Space', repeat: true }), player);
   vi.advanceTimersByTime(220);
-  expect(player.ship.navigation).toBeNull();
   expect(sendCharge.mock.calls).toEqual([['start']]);
   expect(sendShoot).toHaveBeenCalledTimes(1);
   expect(controlSources.pointerHeading).toBeNull();
   const move = new MouseEvent('pointermove', { clientX: 600, clientY: 300 });
   Object.defineProperties(move, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
   handleCanvasPointerMove(move as PointerEvent, player);
-  expect(controlSources.pointerHeading).toBeNull();
+  expect(controlSources.pointerHeading).toBeCloseTo(0);
   expect(player.ship.angularVelocity).toBeLessThan(0);
 
   // Manual A/D steering overrides cursor aim while holding Space.
@@ -138,12 +140,12 @@ test('A/D hop adjacent contours, S reverses on a locked contour, and S brakes in
   keyDown(new KeyboardEvent('keydown', { code: 'KeyS' }), player);
   expect(ship.contourLock).toEqual({ height: 0.08, direction: -1 });
 
-  // Outside Contour Lock, S cancels active auto-travel.
+  // Outside Contour Lock, holding S brakes the always-on thrust.
   ship.releaseContourLock();
-  beginNavigation(ship, { x: 0, y: 0 });
-  expect(ship.navigation).not.toBeNull();
+  reconcilePlayerInput(player);
+  expect(ship.thrusting).toBe(true);
   keyDown(new KeyboardEvent('keydown', { code: 'KeyS' }), player);
-  expect(ship.navigation).toBeNull();
+  expect(ship.thrusting).toBe(false);
 });
 
 test('number keys 1-3 switch owned tools live via InputManager and send networked utility updates', () => {

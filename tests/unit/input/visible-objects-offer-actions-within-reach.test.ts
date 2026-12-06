@@ -2,12 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { civicLot } from '../../../shared/furnaces';
 import { Player } from '../../../src/entities/player/Player';
 import { Roid } from '../../../src/entities/roid/Roid';
-import {
-  chooseObjectAction,
-  objectMenuAt,
-  tickObjectApproach,
-  worldPoint,
-} from '../../../src/input/objectActions';
+import { chooseObjectAction, objectMenuAt, worldPoint } from '../../../src/input/objectActions';
 import {
   bindAsteroidFieldApply,
   unbindAsteroidFieldApply,
@@ -38,23 +33,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('visible furnace actions are available before ship contact, and execute only after approach', () => {
+test('a visible furnace offers Enter only once the ship is over its footprint', () => {
   const menu = objectMenuAt(pilot, 100, 300);
   expect(menu.target.id).toBe('town-square');
-  expect(menu.actions.some((a) => a.action === 'enter')).toBe(true);
+  expect(menu.actions.map((a) => a.action)).not.toContain('fly');
+  expect(menu.actions.find((a) => a.action === 'enter')).toEqual({
+    action: 'enter',
+    label: 'Enter · fly closer',
+    disabled: true,
+  });
   const open = vi.spyOn(townStore, 'openTownStore').mockReturnValue(true);
-  vi.spyOn(townStore, 'canEnterTownStore').mockImplementation(
-    () => Math.hypot(pilot.ship.position.x, pilot.ship.position.y) < 85
-  );
-  chooseObjectAction(pilot, menu.target, 'enter');
+  vi.spyOn(townStore, 'canEnterTownStore').mockReturnValue(true);
+  expect(chooseObjectAction(pilot, menu.target, 'enter')).toBe('Enter · fly closer');
   expect(open).not.toHaveBeenCalled();
-  for (let tick = 0; tick < 300; tick++) {
-    pilot.ship.update();
-    tickObjectApproach(pilot);
-  }
+
+  pilot.ship.position = { x: 40, y: 0 };
+  const near = objectMenuAt(pilot, 340, 300);
+  expect(near.target.id).toBe('town-square');
+  expect(near.actions.find((a) => a.action === 'enter')?.disabled).toBe(false);
+  chooseObjectAction(pilot, near.target, 'enter');
   expect(open).toHaveBeenCalledTimes(1);
-  expect(pilot.ship.pendingObjectAction).toBeNull();
-  expect(pilot.ship.velocity).toEqual({ x: 0, y: 0 });
 });
 
 test('camera conversion uses current zoom and hit targets have finger tolerance', () => {
@@ -74,25 +72,7 @@ test('camera conversion uses current zoom and hit targets have finger tolerance'
   expect(objectMenuAt(pilot, 473, 300).target.kind).toBe('location');
 });
 
-test('an unlit action target cancels approach', () => {
-  const target = {
-    id: 'gone',
-    kind: 'furnace' as const,
-    name: 'Furnace',
-    position: { x: 100, y: 0 },
-    radius: 85,
-    detail: '',
-  };
-  setWorldMapAssets([
-    { id: target.id, kind: 'furnace', name: target.name, position: target.position },
-  ]);
-  chooseObjectAction(pilot, target, 'enter');
-  tickObjectApproach(pilot);
-  expect(pilot.ship.pendingObjectAction).toBeNull();
-  expect(pilot.ship.navigation).toBeNull();
-});
-
-test('a funded Scout can approach a civic foundation from a genuine namespaced map row', () => {
+test('a funded Scout builds on a civic foundation from a genuine namespaced map row once over it', () => {
   const lot = civicLot('street-1-0');
   if (!lot) {
     throw new Error('Missing civic fixture');
@@ -102,12 +82,23 @@ test('a funded Scout can approach a civic foundation from a genuine namespaced m
   setWorldMapAssets([
     { id: `furnace:${lot.id}`, kind: 'foundation', name: lot.name, position: lot.position },
   ]);
-  const menu = objectMenuAt(pilot, 100, 300);
-  expect(menu.target.id).toBe(lot.id);
-  expect(menu.actions.find((action) => action.action === 'build')?.disabled).toBe(false);
-  chooseObjectAction(pilot, menu.target, 'build');
-  expect(pilot.ship.pendingObjectAction).toEqual({ id: lot.id, action: 'build' });
-  expect(pilot.ship.navigation?.destination).toEqual(lot.position);
+  const build = vi.spyOn(pilot.ship, 'activateAbility').mockReturnValue(true);
+  const far = objectMenuAt(pilot, 100, 300);
+  expect(far.target.id).toBe(lot.id);
+  expect(far.actions.find((action) => action.action === 'build')).toEqual({
+    action: 'build',
+    label: 'Build · fly closer',
+    disabled: true,
+  });
+  chooseObjectAction(pilot, far.target, 'build');
+  expect(build).not.toHaveBeenCalled();
+
+  pilot.ship.position = { ...lot.position };
+  const over = objectMenuAt(pilot, 400, 300);
+  expect(over.target.id).toBe(lot.id);
+  expect(over.actions.find((action) => action.action === 'build')?.disabled).toBe(false);
+  chooseObjectAction(pilot, over.target, 'build');
+  expect(build).toHaveBeenCalledOnce();
 });
 
 test('a nearby civic prompt reaches its lit furnace using the canonical ID', () => {
@@ -124,7 +115,6 @@ test('a nearby civic prompt reaches its lit furnace using the canonical ID', () 
   vi.spyOn(townStore, 'canEnterTownStore').mockReturnValue(true);
   chooseObjectAction(pilot, { ...lot, kind: 'furnace', detail: lot.name }, 'enter');
   expect(open).toHaveBeenCalledOnce();
-  expect(pilot.ship.pendingObjectAction).toBeNull();
 });
 
 test('an unlit glowtoy is not a visible object, as on the playfield and maps', () => {

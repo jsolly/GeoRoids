@@ -6,6 +6,9 @@
     "shared/constants/gameplay.ts",
     "server/core/GameEngine.ts",
     "server/core/AsteroidField.ts",
+    "server/world/RegionalAsteroidField.ts",
+    "server/core/ShipDamage.ts",
+    "server/core/EntityManager.ts",
     "server/core/WorldCheckpointer.ts",
     "server/world/readSavedWorld.ts",
     "server/core/FurnaceDeliveryManager.ts",
@@ -740,7 +743,8 @@
     "src/ui/furnaceTravelPrompt.ts",
     "tests/unit/ui/town-store-opens-beside-town-square.test.ts",
     "server/core/LaserCombat.ts",
-    "server/core/CivicTransactions.ts"
+    "server/core/CivicTransactions.ts",
+    "server/core/WorldCheckpointer.ts"
   ],
   "loot-growth": [
     "server/core/CargoOffloadManager.ts",

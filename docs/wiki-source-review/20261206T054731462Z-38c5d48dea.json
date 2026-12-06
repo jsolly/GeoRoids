@@ -1,0 +1,32 @@
+{
+  "note": "Reviewed the move of the asteroid field status read from GameEngine into AsteroidField.status() and the optional createFixtures bounds against every article and the scout, hauler and cargo demonstrations that cite these sources. The status fields (mode, active sectors, belt size, human pilot count) and the fixture default radius are unchanged, so no player rule, article text or demonstration changed; focused asteroid field tests and type checks passed.",
+  "sources": {
+    "server/core/AsteroidField.ts": {
+      "reviewed": "sha256:edadca23c263e57cf4241238c5048264dd41e2503e4857d5273acdba2aaa6451",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:d9ee121164210488a4c32cc9ee7f831adc45775b0a84714978ccfb120f75187e",
+      "replaces": ["20261206T044324544Z-d2b1bc5c45.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:65878f3f9dac97d7edd4d421b501883addab55a3a24362d4b7255654e86f2a48",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

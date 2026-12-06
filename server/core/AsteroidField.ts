@@ -14,9 +14,24 @@ export class AsteroidField {
     return this.fieldMode;
   }
 
+  /** Scalar observations of the live field; does not wake sectors or read persistence. */
+  status(): {
+    mode: 'regional' | 'fixture';
+    activeSectors: number;
+    asteroids: number;
+    players: number;
+  } {
+    return {
+      mode: this.fieldMode,
+      activeSectors: this.inputs.regional.activeSectorCount(),
+      asteroids: this.inputs.rocks.getAsteroidCount(),
+      players: this.inputs.actors.getHumanPlayers().length,
+    };
+  }
+
   createFixtures(
     count: number,
-    bounds: Parameters<AsteroidManager['createAsteroids']>[1]
+    bounds?: Parameters<AsteroidManager['createAsteroids']>[1]
   ): AsteroidData[] {
     this.fieldMode = 'fixture';
     return this.inputs.rocks.createAsteroids(count, bounds);
@@ -39,6 +54,10 @@ export class AsteroidField {
     }
   }
 
+  /**
+   * Activate nearby sectors and regrow missing deposit slots out of sight.
+   * Return newly loaded rows so joining pilots can receive them immediately.
+   */
   ensure(): AsteroidData[] {
     if (this.inputs.isPaused() || this.inputs.actors.getHumanPlayers().length === 0) {
       return [];

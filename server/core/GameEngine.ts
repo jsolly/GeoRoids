@@ -627,19 +627,8 @@ export class GameEngine {
     return { gameTime: this.gameTime, serverTime: this.getServerTime() };
   }
 
-  /** Scalar observations of the live field; does not wake sectors or read persistence. */
-  public getAsteroidFieldStatus(): {
-    mode: 'regional' | 'fixture';
-    activeSectors: number;
-    asteroids: number;
-    players: number;
-  } {
-    return {
-      mode: this.asteroidField.mode,
-      activeSectors: this.regionalField.activeSectorCount(),
-      asteroids: this.asteroidManager.getAsteroidCount(),
-      players: this.getPlayerCount(),
-    };
+  public getAsteroidFieldStatus(): ReturnType<AsteroidField['status']> {
+    return this.asteroidField.status();
   }
 
   private simulationNow(nowMs?: number): number {
@@ -1069,10 +1058,6 @@ export class GameEngine {
     return this.asteroidManager.getAsteroidCount();
   }
 
-  /**
-   * Activate nearby sectors and regrow missing deposit slots out of sight.
-   * Return newly loaded rows so joining pilots can receive them immediately.
-   */
   public ensureAsteroidField(): AsteroidData[] {
     return this.asteroidField.ensure();
   }

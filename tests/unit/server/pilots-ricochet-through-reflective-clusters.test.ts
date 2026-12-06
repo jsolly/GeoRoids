@@ -229,7 +229,7 @@ test.each([false, true])(
       }
       engine.advanceOneFrame(now);
       expect(engine.getDiagnostics().gameTime).toBe(60);
-      expect(engine.isGamePaused()).toBe(stale);
+      expect(engine.pause.paused()).toBe(stale);
       expect(engine.getPlayer('pilot') === undefined).toBe(stale);
       expect(rows.filter((row) => row.phenomenon?.kind === 'reflective')).toHaveLength(6);
       expect(shot.hasExploded).toBe(false);

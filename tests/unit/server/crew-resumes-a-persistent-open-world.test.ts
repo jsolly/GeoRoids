@@ -102,7 +102,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
       ?.rewards.find((reward) => reward.playerId === 'scout')?.points
   ).toBe(points);
   first.removePlayer('hauler');
-  expect(first.isGamePaused()).toBe(true);
+  expect(first.pause.paused()).toBe(true);
   firstStore.close();
   stores.splice(stores.indexOf(firstStore), 1);
 

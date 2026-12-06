@@ -72,7 +72,7 @@ describe('server-authoritative combat', () => {
   test('contact admission keeps an arranged hull untouched until the paused host resumes', () => {
     engine.addPlayer('leaving', 'Leaving', new RecordingSocket(), { x: 0, y: 0 });
     engine.removePlayer('leaving');
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     // Registry arrangement does not resume the host. Contact owns its live admission check.
     const pilot = engine.entityManager.addPlayer('arranged', 'Arranged', new RecordingSocket(), {
       x: 0,
@@ -86,8 +86,8 @@ describe('server-authoritative combat', () => {
     expect(engine.contactCombat.advance()).toEqual([]);
     expect(pilot.health).toBe(healthBefore);
     expect(engine.getAsteroid('paused-rock')).toBeDefined();
-    engine.updatePauseState();
-    expect(engine.isGamePaused()).toBe(false);
+    engine.pause.evaluate();
+    expect(engine.pause.paused()).toBe(false);
     expect(engine.contactCombat.advance().map((result) => result.targetId)).toEqual([pilot.id]);
     expect(pilot.health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
     expect(engine.getAsteroid('paused-rock')).toBeUndefined();

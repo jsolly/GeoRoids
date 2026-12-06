@@ -55,7 +55,7 @@ describe('A Hauler Resource Tap extracts four canisters and leaves the rock', ()
     }
     expect(world.engine.getLoot().filter((drop) => drop.kind === 'tap')).toHaveLength(1);
     world.disconnect(alice);
-    expect(world.engine.isGamePaused()).toBe(true);
+    expect(world.engine.pause.paused()).toBe(true);
     const bob = world.join('Bob', { x: 0, y: 0 });
     expect(bob.socket.received('tapEjected')).toEqual([]);
     expect(world.engine.abilities.drainTapEjections()).toEqual([]);

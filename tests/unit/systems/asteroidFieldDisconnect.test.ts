@@ -13,11 +13,11 @@ test('disconnecting one of two players does not clear or pause the shared field'
     .map((asteroid) => asteroid.id)
     .sort((left, right) => left.localeCompare(right));
   expect(idsBefore.length).toBeGreaterThan(0);
-  expect(engine.isGamePaused()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
 
   engine.removePlayer('peer-b');
 
-  expect(engine.isGamePaused()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
   expect(engine.getPlayerCount()).toBe(1);
   expect(
     engine
@@ -27,7 +27,7 @@ test('disconnecting one of two players does not clear or pause the shared field'
   ).toEqual(idsBefore);
 
   engine.removePlayer('peer-a');
-  expect(engine.isGamePaused()).toBe(true);
+  expect(engine.pause.paused()).toBe(true);
   expect(
     engine
       .getAllAsteroids()
@@ -43,7 +43,7 @@ test('a stripped active field does not refill within the next frame', () => {
 
   expect(player.type).toBe('player');
   expect(firstField.length).toBeGreaterThan(0);
-  expect(engine.isGamePaused()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
 
   for (const asteroid of firstField) {
     engine.asteroidLifecycle.remove(asteroid.id);
@@ -62,16 +62,16 @@ test('a stripped active field does not refill within the next frame', () => {
 test('a stripped field does not refill across the last departure and an immediate rejoin', () => {
   const engine = new GameEngine(731);
   try {
-    engine.updatePauseState();
-    expect(engine.isGamePaused()).toBe(true);
+    engine.pause.evaluate();
+    expect(engine.pause.paused()).toBe(true);
     const initial = structuredClone(engine.createAsteroids(5));
     expect(initial).toHaveLength(5);
-    engine.updatePauseState();
+    engine.pause.evaluate();
     engine.advanceOneFrame();
     expect(engine.getAllAsteroids()).toEqual(initial);
 
     engine.addPlayer('pilot', 'Pilot', new RecordingSocket());
-    expect(engine.isGamePaused()).toBe(false);
+    expect(engine.pause.paused()).toBe(false);
     const joinedField = engine.getAllAsteroids();
     expect(joinedField.map((rock) => rock.id)).toEqual(initial.map((rock) => rock.id));
     expect(joinedField.some((rock) => rock.phenomenon?.kind === 'reflective')).toBe(true);
@@ -82,11 +82,11 @@ test('a stripped field does not refill across the last departure and an immediat
     expect(engine.getAllAsteroids()).toEqual([]);
 
     expect(engine.removePlayer('pilot')?.id).toBe('pilot');
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     expect(engine.getAllAsteroids()).toEqual([]);
 
     engine.addPlayer('returning-pilot', 'Returning Pilot', new RecordingSocket());
-    expect(engine.isGamePaused()).toBe(false);
+    expect(engine.pause.paused()).toBe(false);
     expect(engine.getAllAsteroids()).toEqual([]);
   } finally {
     engine.stopGameLoop();

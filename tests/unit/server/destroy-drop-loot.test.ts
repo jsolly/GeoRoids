@@ -192,7 +192,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
       expect(engine.getLoot()).toEqual([]);
       if (ending === 'last pilot leaves') {
         engine.removePlayer(player.id);
-        expect(engine.isGamePaused()).toBe(true);
+        expect(engine.pause.paused()).toBe(true);
       } else {
         engine.resetForTesting();
       }
@@ -467,7 +467,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
           expect(socket.received('lootExploded').map((message) => message.data)).toEqual(expected);
         } else if (ending === 'last pilot leaves') {
           engine.removePlayer(shooter.id);
-          expect(engine.isGamePaused()).toBe(true);
+          expect(engine.pause.paused()).toBe(true);
         } else {
           engine.resetForTesting();
         }

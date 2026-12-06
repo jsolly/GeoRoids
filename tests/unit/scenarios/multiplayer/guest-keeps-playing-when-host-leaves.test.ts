@@ -25,7 +25,7 @@ describe('The guest keeps playing when the host leaves', () => {
 
     expect(world.isOnServer(host)).toBe(false);
     expect(world.isOnServer(guest)).toBe(true);
-    expect(world.engine.isGamePaused()).toBe(false);
+    expect(world.engine.pause.paused()).toBe(false);
     expect(world.entity(guest).health).toBeGreaterThan(0);
     expect(world.engine.getDiagnostics().gameTime).toBe(gameTime);
 

@@ -105,6 +105,38 @@ test('a mining break and a changed score reach the database on the next one-seco
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(999);
 });
 
+test('a last pilot dropped inside a frame pauses the world mid-frame and saves the departure at once', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  expect(engine.pause.paused()).toBe(false);
+  miner.score = 41;
+  commits.mockClear();
+
+  // Silent past the stale limit: the frame itself removes the last pilot.
+  elapsed += 31_000;
+  engine.advanceOneFrame(clock.now());
+  expect(engine.pause.paused()).toBe(true);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(engine.drainDepartedPlayers()).toEqual([miner.id]);
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(41);
+
+  // A paused world never writes again on its own.
+  for (let tick = 0; tick < GAME.FPS * 2; tick++) {
+    elapsed += 1000 / GAME.FPS;
+    engine.advanceOneFrame(clock.now());
+  }
+  expect(commits).toHaveBeenCalledTimes(1);
+});
+
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());

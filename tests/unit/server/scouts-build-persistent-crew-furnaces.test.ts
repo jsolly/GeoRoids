@@ -466,7 +466,7 @@ test('the last successful furnace notice survives a failed build, pauses and wor
   expect(engine.getGameState().civicModules).toEqual([]);
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   engine.removePlayer(actor.id);
-  expect(engine.isGamePaused()).toBe(true);
+  expect(engine.pause.paused()).toBe(true);
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   engine.resetForTesting();
   expect(engine.getGameState().civicModules).toEqual([]);

@@ -290,8 +290,11 @@ test('bot death respawns outside town, and final human removal spills holds befo
   const crashRecovery = restart();
   expect(crashRecovery.getLoot().filter((drop) => drop.points === 42)).toHaveLength(1);
   expect(crashRecovery.getSnapshotState().entities).toEqual([]);
+  const commits = vi.spyOn(store, 'checkpoint');
   engine.removePlayer(pilot.id);
-  expect(engine.isGamePaused()).toBe(true);
+  expect(engine.pause.paused()).toBe(true);
+  // The fleet's nested removals re-enter the pause, which must not checkpoint twice.
+  expect(commits).toHaveBeenCalledTimes(1);
   expect(engine.getSnapshotState().entities).toEqual([]);
   expect(engine.getLoot().some((drop) => drop.points === 42)).toBe(true);
   expect(engine.drainDepartedPlayers()).toEqual([worker.id, raider.id]);

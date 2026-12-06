@@ -83,7 +83,7 @@ describe('server motion clock', () => {
     expect(original).toHaveLength(1);
     const pointId = original[0]?.id;
     engine.removePlayer(actor.id);
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
 
     advanceElapsed(119_999);
     vi.setSystemTime(5_000_000);
@@ -95,7 +95,7 @@ describe('server motion clock', () => {
     expect(engine.getLoot().map((drop) => drop.id)).toContain(pointId);
 
     engine.removePlayer(returning.id);
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     advanceElapsed(1);
     vi.setSystemTime(1);
     engine.addPlayer('last', 'Last', new RecordingSocket(), { x: -10000, y: 0 });

@@ -259,7 +259,7 @@ test('the last pilot leaving preserves queued asteroid feedback until a listener
 
   engine.removePlayer('pilot');
 
-  expect(engine.isGamePaused()).toBe(true);
+  expect(engine.pause.paused()).toBe(true);
   const delivered: AppliedAsteroidHit[] = [];
   engine.asteroidHitFeedback.setListener((hits) => delivered.push(...hits));
   expect(delivered).toEqual([hit]);

@@ -93,7 +93,10 @@ test('near a dark furnace lot the Scout ability chrome becomes Build', () => {
     health: 100,
     abilityCooldownFrames: 0,
     abilityActiveFrames: 0,
-    position: { x: furnace.position.x + furnace.radius + 40, y: furnace.position.y },
+    position: {
+      x: furnace.position.x + 206,
+      y: furnace.position.y,
+    },
   });
   expect(beside.label).toBe('SCAN');
 });

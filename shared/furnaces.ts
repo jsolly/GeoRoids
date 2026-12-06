@@ -382,13 +382,25 @@ export function civicLot(id: string): CivicLot | undefined {
   return LOT_BY_ID.get(id);
 }
 
-/** The dark or lit foundation whose grate contains this point, if any. */
+/**
+ * Furnace actions (travel, enter, build) reach this far past a footprint's rim.
+ * Automatic thrust carries a ship across a bare footprint in about two seconds,
+ * so the margin leaves time to open an action without braking first.
+ */
+export const FURNACE_ACTION_MARGIN = 120;
+
+/** Whether a point is close enough to a footprint of this radius to act on it. */
+export function withinFurnaceReach(position: Position, site: Position, radius: number): boolean {
+  return Math.hypot(position.x - site.x, position.y - site.y) <= radius + FURNACE_ACTION_MARGIN;
+}
+
+/** The dark or lit foundation within action reach of this point, if any. */
 export function civicLotAt(position: Position): CivicLot | undefined {
   let found: CivicLot | undefined;
   let best = Number.POSITIVE_INFINITY;
   for (const lot of CIVIC_LOTS) {
     const distance = Math.hypot(position.x - lot.position.x, position.y - lot.position.y);
-    if (distance <= lot.radius && distance < best) {
+    if (distance <= lot.radius + FURNACE_ACTION_MARGIN && distance < best) {
       found = lot;
       best = distance;
     }

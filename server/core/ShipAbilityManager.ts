@@ -3,7 +3,7 @@ import { asteroidCrewNeeded } from '../../shared/asteroidScale';
 import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
-import { type FurnaceField, onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { activatePlayerShield } from '../../shared/playerShield';
 import {
   activateAbilityOnHost,
@@ -259,7 +259,7 @@ export class ShipAbilityManager {
       return false;
     }
     if (entity.kitId === 'scout') {
-      if (onDarkFurnaceFootprint(entity.position, (id) => this.inputs.furnaces.isLit(id))) {
+      if (withinDarkFurnaceReach(entity.position, (id) => this.inputs.furnaces.isLit(id))) {
         return this.inputs.civic.build(entity);
       }
       if (scoutUtilityOf(entity) === 'survey_probe') {

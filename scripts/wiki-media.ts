@@ -2,7 +2,6 @@ import { scannedMaterial } from '../shared/surveyScan';
 import type { ShipKitId } from '../shared-types';
 import { drawSatelliteHealth } from '../src/entities/satellitePickup/satelliteHealthRenderer';
 import { drawSatellitePickupGlow } from '../src/entities/satellitePickup/satellitePickupGlow';
-import { beginNavigation } from '../src/entities/ship/navigation';
 import './wiki-media-fonts';
 import './wiki-media-node-shim';
 import { spawnSync } from 'node:child_process';
@@ -894,15 +893,25 @@ function makeHaulerDemo(): Demo {
   };
 }
 
+const MOVEMENT_TURN_START_FRAME = 12;
+const MOVEMENT_TURN_END_FRAME = 18;
+const MOVEMENT_BRAKE_FRAME = 30;
+
 function makeMovementDemo(): Demo {
   const state = new Ship({ position: { x: -500, y: 160 } });
   state.angle = 0;
-  beginNavigation(state, { x: -350, y: 90 });
   const positions: Position[] = [copyPosition(state.position)];
   const speeds: number[] = [0];
   const angles: number[] = [0];
   const totalTicks = FRAME_COUNT * SIM_TICKS_PER_FRAME;
   for (let tick = 0; tick < totalTicks; tick++) {
+    const frame = tick / SIM_TICKS_PER_FRAME;
+    // Thrust is automatic until the pilot holds the brake.
+    state.thrusting = frame < MOVEMENT_BRAKE_FRAME;
+    state.angularVelocity =
+      frame >= MOVEMENT_TURN_START_FRAME && frame < MOVEMENT_TURN_END_FRAME
+        ? steeringTurn(state.angle, Math.PI / 6, (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS))
+        : 0;
     state.update();
     if ((tick + 1) % SIM_TICKS_PER_FRAME === 0) {
       positions.push(copyPosition(state.position));
@@ -915,18 +924,19 @@ function makeMovementDemo(): Demo {
     posterFrame: 20,
     verify: () => {
       invariant(positions.length === FRAME_COUNT + 1, 'movement frame count changed');
-      invariant((speeds[10] ?? 0) > 0, 'destination order did not accelerate');
+      invariant((speeds[10] ?? 0) > 0, 'automatic thrust did not accelerate');
       invariant((angles[20] ?? 0) > 0, 'steering did not turn the nose');
       invariant(
-        speeds.at(-1) === 0 && state.navigation === null,
-        'destination arrival did not stop'
+        (speeds[MOVEMENT_BRAKE_FRAME - 1] ?? 0) > 0,
+        'releasing steering stopped propulsion'
       );
+      invariant(speeds.at(-1) === 0, 'holding the brake did not stop the ship');
     },
     render: (ctx, frame) => {
       drawFrameChrome(
         ctx,
-        'MOVEMENT · TAP TO TRAVEL',
-        'tap destination → travel hands-free → stop',
+        'MOVEMENT · ALWAYS-ON THRUST',
+        'steer → turn · release → keep flying · hold brake → stop',
         frame,
         PALETTE.LOCAL
       );
@@ -943,17 +953,19 @@ function makeMovementDemo(): Demo {
         angles[frame + 1] ?? 0,
         PALETTE.LOCAL,
         getShipKit('scout').size / 2,
-        true
+        frame + 1 < MOVEMENT_BRAKE_FRAME
       );
       drawTag(
         ctx,
-        frame < 12
-          ? 'destination chosen'
-          : frame < 18
-            ? 'travelling hands-free'
-            : (speeds[frame + 1] ?? 0) > 0
-              ? 'approaching destination'
-              : 'arrived · holding position',
+        frame < MOVEMENT_TURN_START_FRAME
+          ? 'automatic thrust'
+          : frame < MOVEMENT_TURN_END_FRAME
+            ? 'steer · turning'
+            : frame < MOVEMENT_BRAKE_FRAME
+              ? 'released · still flying'
+              : (speeds[frame + 1] ?? 0) > 0
+                ? 'holding brake'
+                : 'braked · holding position',
         350,
         112,
         PALETTE.LOCAL

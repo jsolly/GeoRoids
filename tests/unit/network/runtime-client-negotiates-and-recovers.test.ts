@@ -1358,13 +1358,11 @@ describe('actual ConnectionManager WebSocket message path', () => {
   test.each([
     {
       source: 'keyboard',
-      expectedThrust: true,
-      press: (player: Player) => keyDown(new KeyboardEvent('keydown', { code: 'KeyW' }), player),
-      release: (player: Player) => keyUp(new KeyboardEvent('keyup', { code: 'KeyW' }), player),
+      press: (player: Player) => keyDown(new KeyboardEvent('keydown', { code: 'KeyA' }), player),
+      release: (player: Player) => keyUp(new KeyboardEvent('keyup', { code: 'KeyA' }), player),
     },
     {
       source: 'right mouse',
-      expectedThrust: false,
       press: (player: Player) =>
         handleCanvasPointerDown(
           new MouseEvent('pointerdown', { button: 2 }) as PointerEvent,
@@ -1374,13 +1372,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
     },
     {
       source: 'touch steering',
-      expectedThrust: false,
       press: (player: Player) => setTouchHeading(player, 0),
       release: (player: Player) => setTouchHeading(player, null),
     },
   ])(
-    'late Hauler snapshots preserve intentional thrust through $source input until authoritative death',
-    async ({ press, release, expectedThrust }) => {
+    'late Hauler snapshots preserve cruise through $source input until authoritative death',
+    async ({ press, release }) => {
       const clock = vi.spyOn(Date, 'now').mockReturnValue(10_000);
       const player = createPlayer({
         name: 'Runtime pilot',
@@ -1418,22 +1415,22 @@ describe('actual ConnectionManager WebSocket message path', () => {
       state.loot = [];
       ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
       press(player);
-      expect(player.ship.thrusting).toBe(expectedThrust);
+      expect(player.ship.thrusting).toBe(true);
       // An older echo arrives before the newly held input has been sent.
       clock.mockReturnValue(10_017);
       ws.receive('snapshot', new SnapshotEncoder(state).encode(2));
       manager.sendPlayerState({ id: player.id, ...player.getStateForNetwork() });
       expect(ws.sent.filter((message) => message.type === 'update').at(-1)?.data).toMatchObject({
-        thrusting: expectedThrust,
+        thrusting: true,
       });
 
-      release?.(player);
-      local.thrusting = true;
+      release(player);
+      local.thrusting = false;
       clock.mockReturnValue(10_034);
       ws.receive('snapshot', new SnapshotEncoder(state).encode(3));
       manager.sendPlayerState({ id: player.id, ...player.getStateForNetwork() });
       expect(ws.sent.filter((message) => message.type === 'update').at(-1)?.data).toMatchObject({
-        thrusting: false,
+        thrusting: true,
       });
 
       press(player);
@@ -1476,7 +1473,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const receive = (sequence: number) =>
       ws.receive('snapshot', new SnapshotEncoder(state).encode(sequence));
     receive(1);
-    keyDown(new KeyboardEvent('keydown', { code: 'KeyW' }), player);
     keyDown(new KeyboardEvent('keydown', { code: 'KeyA' }), player);
     expect(player.ship.thrusting).toBe(true);
     expect(player.ship.angularVelocity).toBeGreaterThan(0);
@@ -1499,10 +1495,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(player.ship.exploding).toBe(false);
     expect(player.ship.thrusting).toBe(true);
     expect(player.ship.angularVelocity).toBeGreaterThan(0);
-    keyUp(new KeyboardEvent('keyup', { code: 'KeyW' }), player);
     keyUp(new KeyboardEvent('keyup', { code: 'KeyA' }), player);
     receive(4);
-    expect(player.ship.thrusting).toBe(false);
+    expect(player.ship.thrusting).toBe(true);
     expect(player.ship.angularVelocity).toBe(0);
   });
 

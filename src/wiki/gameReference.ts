@@ -26,6 +26,7 @@ import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { FURNACE_BUILD } from '../../shared/furnaceField';
 import {
   CIVIC_LOTS,
+  FURNACE_ACTION_MARGIN,
   FURNACE_PIPE_SPEED,
   furnaceReward,
   TOWN_HEARTH,
@@ -96,13 +97,13 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Movement values',
       paragraphs: [
         `Both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
-        `Shift or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, scroll wheel, and brisk drag-flicks (or mobile flicks) can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
+        `Shift or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
       ],
     },
     {
       heading: 'Town store values',
       paragraphs: [
-        `Inside any lit furnace’s visible footprint, press F on desktop or click/tap the travel prompt to open Furnace travel (E stays on your equipped tool). Nearby prompts on desktop and mobile offer Enter, Travel, or Build before contact, and right-clicking or long-pressing opens visible-object actions. Select another lit furnace on the destination map for a free rocket ride along the pipe network, lasting ${FURNACE_TRAVEL.MIN_DURATION_MS / 1000}–${FURNACE_TRAVEL.MAX_DURATION_MS / 1000} seconds. Boarding releases towed cargo and couplings; the ship is protected and cannot act during the ride. The menu holds the ship like the map and schematic. Town Square’s store, within ${TOWN_STORE_RADIUS} units of the square, sells each placeholder once: ${STORE_OFFERS.map((offer) => `${offer.name} at level ${offer.level} for ${offer.cost} banked points`).join(', ')}. They have no gameplay effect.`,
+        `On or within ${FURNACE_ACTION_MARGIN} units of any lit furnace’s visible footprint, press F on desktop or click/tap the travel prompt to open Furnace travel (E stays on your equipped tool). The prompt offers Enter, Travel, or Build only within that reach, and right-clicking or pressing O on desktop opens visible-object actions. Select another lit furnace on the destination map for a free rocket ride along the pipe network, lasting ${FURNACE_TRAVEL.MIN_DURATION_MS / 1000}–${FURNACE_TRAVEL.MAX_DURATION_MS / 1000} seconds. Boarding releases towed cargo and couplings; the ship is protected and cannot act during the ride. The menu holds the ship like the map and schematic. Town Square’s store, within ${TOWN_STORE_RADIUS} units of the square, sells each placeholder once: ${STORE_OFFERS.map((offer) => `${offer.name} at level ${offer.level} for ${offer.cost} banked points`).join(', ')}. They have no gameplay effect.`,
       ],
     },
   ],
@@ -110,7 +111,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Furnace construction',
       paragraphs: [
-        `Inside a dark furnace lot's footprint, E becomes Build instead of Mineral Scan or Survey Probe. Build spends the Scout's own score to light the ${FURNACE_BUILD.RADIUS}-unit furnace foundation under the ship. The inward lot on that pipeline must already be burning, and that pilot's score must cover the lot (${furnaceCost(1)}, ${furnaceCost(2)}, or ${furnaceCost(3)}). Building works during tool cooldown. Lit furnaces provide the normal safe area; construction does not clear nests or convert their guards. The lit furnace keeps the builder's name. Success spends that cost without resetting the current tool cooldown. Lit furnaces persist until the world resets. ${TOWN_HEARTH.name} stays lit.`,
+        `Within ${FURNACE_ACTION_MARGIN} units of a dark furnace lot's footprint, E becomes Build instead of Mineral Scan or Survey Probe. Build spends the Scout's own score to light that ${FURNACE_BUILD.RADIUS}-unit furnace foundation. The inward lot on that pipeline must already be burning, and that pilot's score must cover the lot (${furnaceCost(1)}, ${furnaceCost(2)}, or ${furnaceCost(3)}). Building works during tool cooldown. Lit furnaces provide the normal safe area; construction does not clear nests or convert their guards. The lit furnace keeps the builder's name. Success spends that cost without resetting the current tool cooldown. Lit furnaces persist until the world resets. ${TOWN_HEARTH.name} stays lit.`,
       ],
     },
     {

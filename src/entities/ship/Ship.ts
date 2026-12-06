@@ -5,7 +5,7 @@ import {
   canReachContour,
   contourLockVelocity,
 } from '../../../shared/contourLock';
-import { onDarkFurnaceFootprint } from '../../../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
@@ -54,7 +54,6 @@ import type { Laser } from '../laser/Laser';
 import { createLaser } from '../laser/laserUtils';
 import { advanceCruiseVelocity } from './cruiseMotion';
 import { getHarpoonField, syncHarpoonFieldFromPlay } from './harpoonField';
-import { type NavigationOrder, steerNavigation, stopNavigation } from './navigation';
 import type { ShipCombatNetwork } from './shipCombatNetwork';
 import {
   applyShipSpawnProtection,
@@ -76,10 +75,6 @@ class Ship {
   weaponChargeFrames = 0;
   shieldFrames = 0;
   shieldCooldownFrames = 0;
-  navigation: NavigationOrder | null = null;
-  pendingObjectAction: { id: string; action: 'enter' | 'unload' | 'build' } | null = null;
-  navigationStatus = '';
-  arrivalFrames = 0;
   navigationAssistFrames = 0;
 
   activateShield(): boolean {
@@ -178,7 +173,7 @@ class Ship {
   shotCooldown: number = 250;
   color: string = PALETTE.LOCAL;
   private frictionCoefficient: number = GAME.FRICTION; // Player-specific friction coefficient
-  /** In-flight menus stop navigation without pausing combat or lifecycle timers. */
+  /** In-flight menus hold the ship without pausing combat or lifecycle timers. */
   movementLocked = false;
   /** Automatic cargo stop, released by steering; grants no damage immunity. */
   cargoHover = false;
@@ -250,7 +245,6 @@ class Ship {
   }
 
   explode(): void {
-    stopNavigation(this);
     this.finishWeaponCharge(false);
 
     this.utilityFlight = null;
@@ -419,7 +413,7 @@ class Ship {
   activateAbility(world?: AbilityWorld): boolean {
     const building =
       this.kitId === 'scout' &&
-      onDarkFurnaceFootprint(this.position, (id) => worldFurnaces.isLit(id));
+      withinDarkFurnaceReach(this.position, (id) => worldFurnaces.isLit(id));
     if (
       this.furnaceTransit ||
       this.exploding ||
@@ -536,7 +530,6 @@ class Ship {
 
     for (let i = 0; i < steps; i++) {
       tickPlayerShield(this);
-      this.arrivalFrames = Math.max(0, this.arrivalFrames - 1);
       this.updateInvincibility();
       tickShipImpactFlash(this);
       tickAbilityHost(this);
@@ -558,7 +551,6 @@ class Ship {
       return;
     }
     if (this.furnaceTransit) {
-      stopNavigation(this);
       this.releaseContourLock();
       const pose = furnaceTravelPose(this.furnaceTransit, Date.now() + this.furnaceClockOffsetMs);
       this.position = { ...pose.position };
@@ -574,7 +566,7 @@ class Ship {
       AuthoritativeProjectileField.getInstance().expirePendingShots();
     }
     if (this.furnaceTransit || this.exploding || this.health <= 0 || this.movementLocked) {
-      stopNavigation(this);
+      this.releaseContourLock();
     }
     this.updateLifecycle();
     if (this.exploding || this.health <= 0) {
@@ -590,7 +582,7 @@ class Ship {
 
   // Update ship movement (position, velocity, rotation)
   private updateMovement(): void {
-    if (this.cargoHover && !this.movementLocked && !this.navigation) {
+    if (this.cargoHover && !this.movementLocked) {
       this.releaseContourLock();
       this.velocity = { x: 0, y: 0 };
       this.thrusting = false;
@@ -605,7 +597,6 @@ class Ship {
     }
     this.navigationAssistFrames = Math.max(0, this.navigationAssistFrames - 1);
     this.contourDraftFrames = Math.max(0, this.contourDraftFrames - 1);
-    const navigationLimit = steerNavigation(this);
     this.angle += this.angularVelocity;
     const speed = SHIP.MAX_VELOCITY;
     if (this.knockbackVelocityLimit > speed) {
@@ -635,9 +626,6 @@ class Ship {
       // Contour alignment adds speed while cruise continues to follow the nose.
       // A server-granted blast keeps its motion until the excess speed decays.
       advanceCruiseVelocity(this, speed);
-      if (navigationLimit !== null) {
-        this.capVelocity(navigationLimit);
-      }
     } else {
       this.velocity = applyThrustOrFriction(
         this.velocity,

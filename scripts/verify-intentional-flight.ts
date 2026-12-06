@@ -8,9 +8,9 @@ const result = spawnSync(
     'run',
     'test',
     '--',
-    'tests/unit/entities/tap-destinations-stop-on-arrival.test.ts',
-    'tests/unit/input/mobile-pilots-command-travel-and-combat.test.ts',
-    'tests/unit/input/visible-objects-offer-actions-before-contact.test.ts',
+    'tests/unit/entities/auto-thrust-cruises-until-the-pilot-brakes.test.ts',
+    'tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts',
+    'tests/unit/input/visible-objects-offer-actions-within-reach.test.ts',
     'tests/unit/server/player-shield-protects-without-resetting-cooldown.test.ts',
   ],
   { stdio: 'inherit', env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' } }

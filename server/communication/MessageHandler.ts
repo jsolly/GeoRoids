@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
-import { onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { isTownSquareArrival } from '../../shared/furnaces';
 import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { sanitizePlayerName } from '../../shared/player';
@@ -637,7 +637,7 @@ export class MessageHandler {
     const wasArmed = latchedTarget?.boost?.phase === 'armed';
     const offeringBuild =
       socketPlayer.kitId === 'scout' &&
-      onDarkFurnaceFootprint(socketPlayer.position, (id) => this.gameEngine.furnaces.isLit(id));
+      withinDarkFurnaceReach(socketPlayer.position, (id) => this.gameEngine.furnaces.isLit(id));
     const activated = this.gameEngine.abilities.use(playerId);
     if (offeringBuild) {
       this.broadcaster.sendToWebSocket(ws, {

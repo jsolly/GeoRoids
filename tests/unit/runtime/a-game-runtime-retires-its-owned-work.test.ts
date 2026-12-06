@@ -593,7 +593,6 @@ test.each(['alive', 'dead', 'exploding'])(
     document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
-    expect(ship.thrusting).toBe(false);
 
     keyboard('Space');
     await vi.advanceTimersByTimeAsync(220);
@@ -614,7 +613,6 @@ test.each(['alive', 'dead', 'exploding'])(
     expect(ship.contourLock).toBe(contourLock);
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
-    expect(ship.thrusting).toBe(false);
     expect(ship.weaponChargeStartedAt).toBe(startedAt);
     expect(ship.weaponChargeFrames).toBe(20);
     expect(sendCharge.mock.calls).toEqual([['start']]);
@@ -632,7 +630,6 @@ test.each(['alive', 'dead', 'exploding'])(
     expect(shoot).toHaveBeenCalledOnce();
     expect(ship.lasers).toHaveLength(1);
     if (state === 'alive') {
-      expect(ship.thrusting).toBe(false);
       keyboard('Space');
       document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
       expect(shoot).toHaveBeenCalledTimes(2);

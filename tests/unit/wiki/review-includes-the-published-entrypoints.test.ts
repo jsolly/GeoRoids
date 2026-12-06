@@ -389,7 +389,7 @@ test('a changed wiki entrypoint or newly added game rule requires a new document
       /missing affected --topic controls/u
     );
     expect(batches()).toBe(beforeMapped);
-    await accept('--source', mapped, '--topic', 'controls');
+    await accept('--source', mapped, '--topic', 'controls', '--media', 'movement');
     const image = 'public/wiki/media/movement.gif';
     writeFileSync(
       join(fixture, image),

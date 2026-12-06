@@ -1,41 +1,18 @@
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { playFeedback } from '../audio/feedbackSounds';
 import type { Player } from '../entities/player/Player';
-import { stopNavigation } from '../entities/ship/navigation';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { controlSources, notifyActionState } from './controlSources';
+import { FirePress } from './firePress';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
-
-const CHARGE_HOLD_MS = 220;
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
 const playerPressedKeys = new WeakMap<Player, Set<string>>();
 
-type SpaceFireState = {
-  timer: ReturnType<typeof setTimeout> | null;
-  pressed: boolean;
-  charging: boolean;
-};
-
-const playerSpaceFire = new WeakMap<Player, SpaceFireState>();
-
-function getSpaceFireState(player: Player): SpaceFireState {
-  let state = playerSpaceFire.get(player);
-  if (!state) {
-    state = { timer: null, pressed: false, charging: false };
-    playerSpaceFire.set(player, state);
-  }
-  return state;
-}
-
-function clearSpaceTimer(state: SpaceFireState): void {
-  if (state.timer !== null) {
-    clearTimeout(state.timer);
-    state.timer = null;
-  }
-}
+/** A held Space key per player: a tap fires one pulse, a longer hold charges the beam. */
+const playerSpaceFire = new WeakMap<Player, FirePress>();
 
 export function getPressedKeysForPlayer(player: Player): Set<string> {
   let set = playerPressedKeys.get(player);
@@ -47,6 +24,20 @@ export function getPressedKeysForPlayer(player: Player): Set<string> {
 }
 
 const TURN_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
+const BRAKE_KEYS = new Set(['ArrowDown', 'KeyS']);
+
+function isBraking(player: Player): boolean {
+  if (controlSources.brakeHeld) {
+    return true;
+  }
+  const pressed = getPressedKeysForPlayer(player);
+  for (const code of BRAKE_KEYS) {
+    if (pressed.has(code)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function cursorHeadingForPlayer(player: Player): number | null {
   const pos = controlSources.cursorClientPos;
@@ -61,20 +52,18 @@ function cursorHeadingForPlayer(player: Player): number | null {
 }
 
 /** True while Space is held long enough to charge the mining beam outside Contour Lock. */
-export function isSpaceChargeAiming(player: Player): boolean {
-  const state = playerSpaceFire.get(player);
-  return state?.charging === true && !player.ship.contourLocked;
+function isSpaceChargeAiming(player: Player): boolean {
+  return playerSpaceFire.get(player)?.charging === true && !player.ship.contourLocked;
 }
 
 /** Cancel any pending Space hold timer or active beam charge without firing. */
 export function resetKeyboardCharge(player: Player): void {
-  const state = playerSpaceFire.get(player);
-  if (!state) {
+  const press = playerSpaceFire.get(player);
+  if (!press) {
     return;
   }
-  clearSpaceTimer(state);
-  state.pressed = false;
-  state.charging = false;
+  playerSpaceFire.delete(player);
+  press.end(false);
   player.ship.finishWeaponCharge(false);
 }
 
@@ -100,10 +89,6 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
 export function togglePlayerContourLock(player: Player): boolean {
   const wasLocked = player.ship.contourLocked;
   const active = player.ship.toggleContourLock();
-  if (active) {
-    player.ship.navigation = null;
-    player.ship.pendingObjectAction = null;
-  }
   if (wasLocked !== active) {
     controlSources.pointerHeading = null;
     controlSources.steeringEpoch++;
@@ -114,6 +99,18 @@ export function togglePlayerContourLock(player: Player): boolean {
     player.ship.angularVelocity = 0;
   }
   return active;
+}
+
+/** Hover steering jitters; only a deliberate pointer turn past this angle leaves a cargo stop. */
+const CARGO_RELEASE_TURN = (20 * Math.PI) / 180;
+
+function pointerSteersAway(player: Player): boolean {
+  const heading = controlSources.pointerHeading;
+  if (heading === null) {
+    return false;
+  }
+  const delta = heading - player.ship.angle;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) > CARGO_RELEASE_TURN;
 }
 
 const cargoHoverSessions = new WeakMap<Player, { furnaceId: string; released: boolean }>();
@@ -134,30 +131,21 @@ function updateCruise(player: Player): void {
       visit = { furnaceId: furnace.id, released: false };
       cargoHoverSessions.set(player, visit);
       // Discard the approach heading so an unfinished mouse/touch turn cannot
-      // defeat docking. Held keys and subsequent steering still release it.
+      // defeat docking. Held turn keys or a pointer turn past CARGO_RELEASE_TURN release it.
       controlSources.pointerHeading = null;
       player.ship.angularVelocity = 0;
     }
     const steering =
-      getPressedKeysForPlayer(player).has('KeyW') ||
-      getPressedKeysForPlayer(player).has('ArrowUp') ||
-      player.ship.navigation !== null ||
-      player.ship.angularVelocity !== 0 ||
-      [...getPressedKeysForPlayer(player)].some((code) => TURN_KEYS.has(code));
+      [...getPressedKeysForPlayer(player)].some((code) => TURN_KEYS.has(code)) ||
+      pointerSteersAway(player);
     if (steering) {
       visit.released = true;
     }
     player.ship.cargoHover = !visit.released;
   }
-  const pressed = getPressedKeysForPlayer(player);
+  // Thrust is automatic; only a held brake (S, Down or the Brake button) or a cargo stop holds it.
   player.ship.thrusting =
-    alive &&
-    !player.ship.movementLocked &&
-    !player.ship.cargoHover &&
-    (pressed.has('KeyW') || pressed.has('ArrowUp') || player.ship.navigation !== null);
-  if (player.ship.navigation) {
-    player.ship.cargoHover = false;
-  }
+    alive && !player.ship.movementLocked && !player.ship.cargoHover && !isBraking(player);
   if (!alive) {
     player.ship.releaseContourLock();
     resetKeyboardCharge(player);
@@ -252,29 +240,18 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       if (ev.repeat) {
         break;
       }
-      const state = getSpaceFireState(player);
-      clearSpaceTimer(state);
-      state.pressed = true;
-      state.charging = false;
-      state.timer = setTimeout(() => {
-        state.timer = null;
-        if (
-          !state.pressed ||
-          getOpenGameOverlay() !== null ||
-          player.ship.health <= 0 ||
-          player.ship.exploding ||
-          player.ship.furnaceTransit
-        ) {
-          return;
-        }
-        state.charging = true;
-        if (player.ship.navigation) {
-          stopNavigation(player.ship);
-          notifyActionState();
-        }
-        player.ship.beginWeaponCharge();
-        reconcilePlayerInput(player);
-      }, CHARGE_HOLD_MS);
+      playerSpaceFire.get(player)?.end(false);
+      const press: FirePress = new FirePress(
+        player,
+        () =>
+          playerSpaceFire.get(player) === press &&
+          getOpenGameOverlay() === null &&
+          player.ship.health > 0 &&
+          !player.ship.exploding &&
+          !player.ship.furnaceTransit,
+        () => reconcilePlayerInput(player)
+      );
+      playerSpaceFire.set(player, press);
       break;
     }
     case 'KeyE':
@@ -288,23 +265,13 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
         togglePlayerContourLock(player);
       }
       break;
-    case 'KeyW':
-    case 'ArrowUp':
-      if (!ev.repeat) {
-        stopNavigation(player.ship);
-      }
-      reconcilePlayerInput(player);
-      break;
     case 'KeyS':
     case 'ArrowDown':
-      if (!ev.repeat) {
-        stopNavigation(player.ship);
-        player.ship.navigationStatus = '';
+      if (!ev.repeat && controlSources.actionStatus.length > 0) {
         controlSources.actionStatus = '';
-        controlSources.pointerHeading = null;
-        reconcilePlayerInput(player);
         notifyActionState();
       }
+      reconcilePlayerInput(player);
       break;
     case 'ArrowLeft':
     case 'KeyA':
@@ -324,36 +291,31 @@ export function keyUp(ev: KeyboardEvent, player: Player): void {
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.
   if (ev.code === 'Space') {
-    const state = getSpaceFireState(player);
-    clearSpaceTimer(state);
-    const wasPressed = state.pressed;
-    const wasCharging = state.charging;
-    state.pressed = false;
-    state.charging = false;
-    if (wasCharging) {
-      player.ship.finishWeaponCharge(getOpenGameOverlay() === null);
+    const press = playerSpaceFire.get(player);
+    playerSpaceFire.delete(player);
+    const overlayClosed = getOpenGameOverlay() === null;
+    if (!press) {
+      player.ship.canShoot = true;
+      return;
+    }
+    if (!press.end(overlayClosed)) {
+      // The release fired (or discarded) a charged beam.
       reconcilePlayerInput(player);
-    } else if (
-      wasPressed &&
-      getOpenGameOverlay() === null &&
-      player.ship.health > 0 &&
-      !player.ship.exploding
-    ) {
-      player.ship.canShoot = true;
+      return;
+    }
+    player.ship.canShoot = true;
+    if (overlayClosed && player.ship.health > 0 && !player.ship.exploding) {
       player.ship.shoot();
-    } else {
-      player.ship.canShoot = true;
     }
     return;
   }
 
   // Reconcile cruise/turn from the remaining held keys. Done regardless of
-  // health/exploding so releasing a key never leaves a dead ship stuck
-  // thrusting or spinning. Both arrows and WASD funnel through the same
-  // aggregate helpers.
+  // health/exploding so releasing a key never leaves a dead ship braking or
+  // spinning. Both arrows and WASD funnel through the same aggregate helpers.
   switch (ev.code) {
-    case 'KeyW':
-    case 'ArrowUp':
+    case 'KeyS':
+    case 'ArrowDown':
     case 'ArrowLeft':
     case 'KeyA':
     case 'ArrowRight':

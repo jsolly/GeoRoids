@@ -7,7 +7,6 @@ import { GameStateManager } from '../../../src/core/services/GameStateManager';
 import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
-import { beginNavigation } from '../../../src/entities/ship/navigation';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
 
 import {
@@ -181,7 +180,8 @@ test.each([true, false])(
     expect(contour().hidden).toBe(false);
     expect(target.querySelector('#touch-stick')).toBeNull();
     expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
-    expect(target.querySelector<HTMLButtonElement>('.touch-stop')?.hidden).toBe(!touchMode);
+    expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
+    expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.textContent).toContain('BRAKE');
     if (!touchMode) {
       expect(target.querySelector('.desktop-flight-help')).not.toBeNull();
       player.ship.equipment = ['survey_probe'];
@@ -193,15 +193,14 @@ test.each([true, false])(
   }
 );
 
-test('a travelling, shielded desktop pilot finds each dock control named by its visible label', async () => {
+test('a shielded desktop pilot finds each dock control named by its visible label', async () => {
   const { player, refresh } = start(false);
   player.ship.equipment = ['survey_probe'];
   vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
-  beginNavigation(player.ship, { x: 2_500, y: 0 });
   expect(player.ship.activateShield()).toBe(true);
   refresh();
   expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
-  expect(target.querySelector<HTMLButtonElement>('.touch-stop')?.hidden).toBe(false);
+  expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
   expect(target.querySelector('.touch-shield')?.textContent).toContain('SHIELDED');
   expect(contour().disabled).toBe(true);
   const { violations, incomplete } = await axe.run(target, {

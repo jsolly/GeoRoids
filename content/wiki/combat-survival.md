@@ -18,7 +18,7 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; tap Space on desktop or Fire on mobile for a quick mining pulse. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
+Shots inherit your ship's motion; tap Space or click on desktop, or Fire on mobile, for a quick mining pulse. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
 
 ## AI Raiders
 
@@ -26,7 +26,7 @@ Red ships named AI Raider pursue nearby pilots and workers and fire ordinary dam
 
 ## Charged beam
 
-Hold Space on desktop, or Fire on mobile, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
+Hold Space or the left mouse button on desktop, or Fire on mobile, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
 
 ## Ricochet Court
 
@@ -46,7 +46,7 @@ Avoid damage for a short time and your hull repairs itself automatically. A hit 
 
 ## Downed and rescue
 
-On a campaign-enabled server, a lethal hit leaves you downed with a rescue beacon and a countdown. Another live pilot can hold Revive beside you, or activate it with a keyboard or assistive control to start or cancel; moving, damage, releasing a pointer hold, opening an overlay or either pilot disconnecting cancels the attempt. A completed rescue restores part of your hull with brief protection; Give up or an expired countdown causes the ordinary death and cargo loss, even if you reconnect after the deadline.
+On a campaign-enabled server, a lethal hit leaves you downed with a rescue beacon and a countdown. Another live pilot can hold Revive beside you, or activate it with a keyboard or assistive control to start or cancel; moving or turning (hold the brake to stay beside them), damage, releasing a pointer hold, opening an overlay or either pilot disconnecting cancels the attempt. A completed rescue restores part of your hull with brief protection; Give up or an expired countdown causes the ordinary death and cargo loss, even if you reconnect after the deadline.
 
 ## Hull deployment
 

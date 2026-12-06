@@ -4,7 +4,6 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { TOWN_STORE_RADIUS } from '../../../shared/townStore';
 import { InputManager } from '../../../src/core/services/InputManager';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
-import { tickObjectApproach } from '../../../src/input/objectActions';
 import { readAbilityChrome } from '../../../src/input/touchAbility';
 import { triggerTouchAbility } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
@@ -192,7 +191,7 @@ test('a lit street offers free travel to Town Square and other lit streets but n
   worldFurnaces.replaceLit([]);
 });
 
-test('a furnace command approaches first and opens the menu only after entry', () => {
+test('the furnace prompt waits until the ship is within reach, then opens the menu at once', () => {
   closeTownStore();
   const player = PlayerManager.getInstance().getLocalPlayer();
   if (!player) {
@@ -210,13 +209,13 @@ test('a furnace command approaches first and opens the menu only after entry', (
       actionLabel: 'Enter',
     });
     expect(isGameOverlayOpen('town-store')).toBe(false);
-    // Choosing outside the footprint starts approach rather than entering remotely.
-    player.ship.position = { x: 800, y: 0 };
-    activateFieldHint('furnace-travel-prompt');
-    expect(isGameOverlayOpen('town-store')).toBe(false);
-    expect(player.ship.pendingObjectAction?.action).toBe('enter');
+    // Just past the action reach there is no remote entry: the pilot flies in first.
+    player.ship.position = { x: 206, y: 0 };
+    syncFurnaceTravelPrompt();
+    expect(readFieldHints().find((hint) => hint.id === 'furnace-travel-prompt')).toBeUndefined();
     player.ship.position = { x: 0, y: 0 };
-    tickObjectApproach(player);
+    syncFurnaceTravelPrompt();
+    activateFieldHint('furnace-travel-prompt');
     syncFurnaceTravelPrompt();
     expect(isGameOverlayOpen('town-store')).toBe(true);
     expect(readFieldHints().find((hint) => hint.id === 'furnace-travel-prompt')).toBeUndefined();
@@ -265,12 +264,11 @@ test('boarding hints query the current touch mode only while a live pilot can bo
     expect(shown()).toBe(false);
     expect(media).not.toHaveBeenCalled();
 
-    // Nearby outside the footprint on desktop offers a clickable approach button without a misleading (F) badge.
-    player.ship.position = { x: TOWN_HEARTH.radius + player.ship.r, y: 0 };
+    // Just past the action reach there is nothing to do yet, so no prompt and no media query.
+    player.ship.position = { x: 206, y: 0 };
     syncFurnaceTravelPrompt();
-    expect(shown()).toBe(true);
-    expect(hint()?.text).toBe('');
-    expect(hint()?.actionLabel).toBe('Enter');
+    expect(shown()).toBe(false);
+    expect(media).not.toHaveBeenCalled();
 
     // Positive work control: visible hints still read both actual media queries and show (F) inside the footprint.
     media.mockClear();
@@ -348,7 +346,10 @@ test('a Hauler on an unbuilt furnace footprint is told only Scouts can build it'
   expect(hint()?.actionLabel).toBeNull();
 
   // Beside the grate but off it: the same footprint rule as Scout Build.
-  player.ship.position = { x: lot.position.x + lot.radius + 40, y: lot.position.y };
+  player.ship.position = {
+    x: lot.position.x + 206,
+    y: lot.position.y,
+  };
   syncFurnaceTravelPrompt();
   expect(shown()).toBe(false);
 

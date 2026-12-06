@@ -714,8 +714,6 @@ export class ConnectionManager {
     this.motionReconciliation.reset();
     const localShip = PlayerManager.getInstance().getLocalShip();
     if (localShip) {
-      localShip.navigation = null;
-      localShip.pendingObjectAction = null;
       localShip.thrusting = false;
       localShip.serverOwnsMotion = false;
       delete localShip.playerMotion;

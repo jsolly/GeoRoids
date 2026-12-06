@@ -13,7 +13,7 @@ import {
   type Response as PlaywrightResponse,
   webkit,
 } from 'playwright';
-import { onDarkFurnaceFootprint } from '../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../shared/furnaceField';
 import {
   ASTEROID_INTERACTIONS_CAPABILITY,
   SNAPSHOT_VERSION,
@@ -2028,7 +2028,7 @@ try {
           own.health > 0 &&
           !own.exploding &&
           !own.furnaceTransit &&
-          !onDarkFurnaceFootprint(own.position, (id) =>
+          !withinDarkFurnaceReach(own.position, (id) =>
             Boolean(latestAuthoritativeState?.civicModules?.some((module) => module.id === id))
           )
             ? own.abilityCooldownFrames

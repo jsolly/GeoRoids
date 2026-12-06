@@ -238,7 +238,10 @@ test('a dark furnace explains Hauler and Scout requirements and removes the hint
     'true'
   );
   expect(document.querySelector('[role="status"]')?.textContent).toBe(SCOUT_ONLY_BUILD_HINT);
-  pilot.ship.position = { x: lot.position.x + lot.radius + 40, y: lot.position.y };
+  pilot.ship.position = {
+    x: lot.position.x + 206,
+    y: lot.position.y,
+  };
   syncFurnaceTravelPrompt();
   flushSync();
   expect(document.querySelector('#furnace-build-hint')).toBeNull();

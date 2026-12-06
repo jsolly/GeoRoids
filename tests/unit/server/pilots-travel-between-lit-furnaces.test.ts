@@ -43,8 +43,11 @@ test('spoofed, distant, dark and dead travel requests cannot take motion ownersh
   expect(world.engine.furnaceTravel.start(actor.id, TOWN_HEARTH.id)).toBe(
     'Choose another lit furnace'
   );
-  actor.position = { x: TOWN_HEARTH.radius + 1, y: 0 };
-  expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe('Move onto a lit furnace');
+  // Town Square's 85-unit footprint plus its 120-unit reach ends at 205.
+  actor.position = { x: 206, y: 0 };
+  expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe(
+    'Move closer to a lit furnace'
+  );
   actor.position = { x: 0, y: 0 };
   actor.health = 0;
   expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe(
@@ -152,14 +155,14 @@ test('routes between parent and child use their shared pipe without detouring th
   expect(planFurnaceRoute(parent.id, child.id)).toEqual([...direct].reverse());
   expect(planFurnaceRoute(child.id, TOWN_HEARTH.id)).toEqual(pipeToTownSquare(child.id));
   const field = new FurnaceField();
-  expect(nearestTravelFurnace({ x: TOWN_HEARTH.radius, y: 0 }, field)?.id).toBe(TOWN_HEARTH.id);
-  expect(nearestTravelFurnace({ x: TOWN_HEARTH.radius + 1, y: 0 }, field)).toBeUndefined();
+  expect(nearestTravelFurnace({ x: 205, y: 0 }, field)?.id).toBe(TOWN_HEARTH.id);
+  expect(nearestTravelFurnace({ x: 206, y: 0 }, field)).toBeUndefined();
   field.light(parent.id);
   expect(
-    nearestTravelFurnace({ x: parent.position.x + parent.radius, y: parent.position.y }, field)?.id
+    nearestTravelFurnace({ x: parent.position.x + 205, y: parent.position.y }, field)?.id
   ).toBe(parent.id);
   expect(
-    nearestTravelFurnace({ x: parent.position.x + parent.radius + 1, y: parent.position.y }, field)
+    nearestTravelFurnace({ x: parent.position.x + 206, y: parent.position.y }, field)
   ).toBeUndefined();
 });
 

@@ -2,35 +2,27 @@ import { sampleGradient } from '../../shared/heightfield';
 import { getTerrainField } from '../../shared/terrainField';
 import { playFeedback } from '../audio/feedbackSounds';
 import type { Player } from '../entities/player/Player';
-import { beginNavigation, stopNavigation } from '../entities/ship/navigation';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { controlSources, notifyActionState } from './controlSources';
-import { isSpaceChargeAiming, reconcilePlayerInput } from './keybindings';
-import { worldPoint } from './objectActions';
+import { FirePress } from './firePress';
+import { reconcilePlayerInput } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { cycleOwnedTool } from './toolSwitching';
 import { dismissObjectMenu, hasOpenObjectMenu, openObjectMenuAt } from './touchControls';
 
-const DRAG_THRESHOLD_PX = 12;
-const FLICK_MAX_MS = 220;
-const FLICK_MIN_PX = 24;
-const FLICK_MIN_SPEED = 0.25;
 const WHEEL_STEP_THRESHOLD = 40;
 const WHEEL_RESET_MS = 180;
 
-type LeftGesture = {
+/** A held left button: a quick release fires one shot, a longer hold charges the mining beam. */
+type LeftFire = {
   id: number;
-  x: number;
-  y: number;
-  at: number;
-  kind: 'pending' | 'aiming' | 'flick';
-  lockVersion: number;
+  press: FirePress;
   canvas: HTMLCanvasElement;
 };
 
-let leftGesture: LeftGesture | null = null;
+let leftFire: LeftFire | null = null;
 let wheelAccum = 0;
 let lastWheelAt = -Infinity;
 
@@ -79,20 +71,30 @@ function releaseCapture(canvas: HTMLCanvasElement, id: number): void {
   }
 }
 
+function endLeftFire(player: Player | null | undefined, fire: boolean): void {
+  const active = leftFire;
+  leftFire = null;
+  if (!active) {
+    return;
+  }
+  releaseCapture(active.canvas, active.id);
+  if (!active.press.end(fire) || !player) {
+    return;
+  }
+  player.ship.canShoot = true;
+  if (fire) {
+    player.ship.shoot();
+  }
+}
+
 export function resetDesktopMouse(player?: Player | null): void {
-  const active = leftGesture;
-  leftGesture = null;
+  endLeftFire(player, false);
   wheelAccum = 0;
   lastWheelAt = -Infinity;
   controlSources.cursorClientPos = null;
-  if (active) {
-    releaseCapture(active.canvas, active.id);
-    if (active.kind === 'aiming') {
-      controlSources.pointerHeading = null;
-      if (player) {
-        reconcilePlayerInput(player);
-      }
-    }
+  controlSources.pointerHeading = null;
+  if (player) {
+    reconcilePlayerInput(player);
   }
 }
 
@@ -108,15 +110,12 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
 
   if (ev.button === 2) {
     ev.preventDefault();
-    if (leftGesture !== null) {
-      resetDesktopMouse(player);
-      controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
-    }
+    endLeftFire(player, false);
     openObjectMenuAt(player, ev.clientX, ev.clientY);
     return;
   }
 
-  if (ev.button !== 0) {
+  if (ev.button !== 0 || leftFire !== null) {
     return;
   }
 
@@ -131,110 +130,51 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   }
 
   const id = pointerIdOf(ev);
-  leftGesture = {
+  const fire: LeftFire = {
     id,
-    x: ev.clientX,
-    y: ev.clientY,
-    at: ev.timeStamp,
-    kind: 'pending',
-    lockVersion: player.ship.contourLockInputVersion,
     canvas,
+    press: new FirePress(
+      player,
+      () => leftFire === fire && desktopMouseAllowed(player) && !player.ship.furnaceTransit
+    ),
   };
+  leftFire = fire;
   canvas.setPointerCapture?.(id);
 }
 
+/** The ship turns toward the pointer, as on touch; A/D steering holds until the pointer moves again. */
 export function handleCanvasPointerMove(ev: PointerEvent, player: Player): void {
   if (isTouchPointer(ev)) {
     return;
   }
   if (!desktopMouseAllowed(player)) {
-    if (leftGesture) {
-      resetDesktopMouse(player);
+    if (leftFire) {
+      endLeftFire(player, false);
     }
     return;
   }
-
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
-
-  const g = leftGesture;
-  if (g && g.id === pointerIdOf(ev)) {
-    const distance = Math.hypot(ev.clientX - g.x, ev.clientY - g.y);
-    if (g.kind === 'pending' && distance > DRAG_THRESHOLD_PX) {
-      if (player.ship.contourLocked) {
-        g.kind = 'flick';
-      } else {
-        g.kind = 'aiming';
-        if (player.ship.navigation) {
-          stopNavigation(player.ship);
-          notifyActionState();
-        }
-      }
-    }
-    if (g.kind === 'aiming') {
-      controlSources.pointerHeading = headingFromClientPoint(
-        g.canvas,
-        ev.clientX,
-        ev.clientY,
-        player.ship.r
-      );
-      reconcilePlayerInput(player);
-    }
+  if (player.ship.contourLocked) {
     return;
   }
-
-  // Calm & explicit: passive hover never spins the ship; active Space-charge aiming
-  // reads cursorClientPos directly inside reconcilePlayerInput without mutating pointerHeading.
-  if (isSpaceChargeAiming(player)) {
-    reconcilePlayerInput(player);
+  const canvas = canvasManager.getCanvas();
+  if (!canvas) {
+    return;
   }
+  controlSources.pointerHeading = headingFromClientPoint(
+    canvas,
+    ev.clientX,
+    ev.clientY,
+    player.ship.r
+  );
+  reconcilePlayerInput(player);
 }
 
 export function handleCanvasPointerUp(ev: PointerEvent, player: Player): void {
-  if (isTouchPointer(ev)) {
+  if (isTouchPointer(ev) || leftFire === null || leftFire.id !== pointerIdOf(ev)) {
     return;
   }
-  const g = leftGesture;
-  const id = pointerIdOf(ev);
-  if (!g || g.id !== id) {
-    return;
-  }
-  leftGesture = null;
-  releaseCapture(g.canvas, id);
-
-  if (g.kind === 'aiming') {
-    controlSources.pointerHeading = null;
-    reconcilePlayerInput(player);
-    return;
-  }
-
-  if (
-    ev.type !== 'pointerup' ||
-    !desktopMouseAllowed(player) ||
-    player.ship.contourLockInputVersion !== g.lockVersion
-  ) {
-    return;
-  }
-
-  const dx = ev.clientX - g.x;
-  const dy = ev.clientY - g.y;
-  const distance = Math.hypot(dx, dy);
-  const duration = ev.timeStamp - g.at;
-
-  if (g.kind === 'pending' && distance <= DRAG_THRESHOLD_PX) {
-    stopNavigation(player.ship);
-    beginNavigation(player.ship, worldPoint(player, ev.clientX, ev.clientY));
-    notifyActionState();
-  } else if (
-    g.kind === 'flick' &&
-    player.ship.contourLocked &&
-    duration > 0 &&
-    duration <= FLICK_MAX_MS &&
-    distance >= FLICK_MIN_PX &&
-    distance / duration >= FLICK_MIN_SPEED
-  ) {
-    const hopped = player.ship.hopContour({ x: dx, y: dy });
-    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
-  }
+  endLeftFire(player, ev.type === 'pointerup' && desktopMouseAllowed(player));
 }
 
 export function handleCanvasPointerLeave(): void {

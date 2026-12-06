@@ -27,7 +27,7 @@
   let contourLock = $state<HTMLButtonElement | null>(null);
 
   let fire = $state<HTMLButtonElement | null>(null);
-  let stop = $state<HTMLButtonElement | null>(null);
+  let brake = $state<HTMLButtonElement | null>(null);
   let shield = $state<HTMLButtonElement | null>(null);
   let objectMenuElement = $state<HTMLDivElement | null>(null);
 
@@ -47,8 +47,8 @@
 
   $effect(() => {
     const elements =
-      ability && contourLock && fire && stop && shield
-        ? { ability, contourLock, fire, stop, shield }
+      ability && contourLock && fire && brake && shield
+        ? { ability, contourLock, fire, brake, shield }
         : null;
     const mount = mountActions;
     if (elements) {
@@ -57,13 +57,7 @@
     return undefined;
   });
 
-  const statusText = $derived(
-    view.navigation?.status !== undefined && view.navigation.status.length > 0
-      ? view.navigation.status
-      : view.holding === true
-        ? 'Hold for actions…'
-        : ''
-  );
+  const statusText = $derived(view.status);
 </script>
 
 <div
@@ -144,16 +138,15 @@
       class="touch-fire"
       variant="outline"
       hidden={!view.touchMode}
-      aria-label="Fire: tap for a shot, hold to charge, drag to aim">FIRE</Button
+      aria-label="Fire: tap for a shot, hold to charge">FIRE</Button
     >
     <Button
-      bind:ref={stop}
-      class="touch-stop"
+      bind:ref={brake}
+      class={['touch-brake', { 'is-pressed': view.braking }]}
       variant="outline"
-      hidden={!view.touchMode && !view.navigation?.travelling}
-      title={view.touchMode ? 'Stop travelling' : 'Stop travelling (S)'}
+      title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
       aria-keyshortcuts={view.touchMode ? undefined : 'S'}
-      >STOP{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
+      >BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
     <Button
       bind:ref={shield}
@@ -171,8 +164,9 @@
   {#if view.touchMode && showHelp}
     <div class="flight-help" role="group" aria-label="Mobile flight controls">
       <p>
-        Tap to travel. Hold an object for actions. Tap Fire to shoot; hold to charge, drag to aim.
-        Two fingers activate Shield. Swipe or tap your tool indicator to use it.
+        Your ship always flies forward. Hold or drag a finger to steer toward it; hold Brake to
+        stop. Tap Fire to shoot; hold to charge. Two fingers activate Shield. Tap your tool
+        indicator to use it.
       </p>
       <Button
         onclick={() => {
@@ -184,9 +178,10 @@
   {:else if !view.touchMode && showDesktopHelp}
     <div class="flight-help desktop-flight-help" role="group" aria-label="Desktop flight controls">
       <p>
-        Left-click to fly, drag to aim. Right-click objects to inspect, enter, or build. Scroll
-        wheel swaps tools — or climbs contours while locked (Shift). Hold Space to charge your
-        mining beam, E for your tool, Q for shield, WASD to override.
+        Your ship always flies forward and turns toward the pointer. Click to fire; hold to charge
+        your mining beam. Hold S to brake. Right-click objects to inspect, enter, or build. Scroll
+        wheel swaps tools — or climbs contours while locked (Shift). E for your tool, Q for shield,
+        A/D to steer by key.
       </p>
       <Button
         onpointerdown={(event) => event.stopPropagation()}
@@ -287,7 +282,7 @@
     font-size: 0.62rem;
   }
   .is-touch :global(.touch-fire),
-  .is-touch :global(.touch-stop),
+  .is-touch :global(.touch-brake),
   .is-touch :global(.touch-shield) {
     position: absolute;
     pointer-events: auto;
@@ -302,7 +297,7 @@
     height: 72px;
     border-radius: 50%;
   }
-  .is-touch :global(.touch-stop) {
+  .is-touch :global(.touch-brake) {
     left: 16px;
   }
   .is-touch :global(.touch-shield) {
@@ -435,7 +430,7 @@
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-contour-lock),
   .is-desktop :global(.touch-shield),
-  .is-desktop :global(.touch-stop) {
+  .is-desktop :global(.touch-brake) {
     --action-cool: 0;
     position: static;
     transform: none;

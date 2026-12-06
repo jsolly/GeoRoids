@@ -1,6 +1,12 @@
 import type { FurnaceTransit, Position } from '../shared-types';
 import type { FurnaceField } from './furnaceField';
-import { civicLot, pipeToTownSquare, TOWN_HEARTH } from './furnaces';
+import {
+  civicLot,
+  FURNACE_ACTION_MARGIN,
+  pipeToTownSquare,
+  TOWN_HEARTH,
+  withinFurnaceReach,
+} from './furnaces';
 
 export const FURNACE_TRAVEL = {
   MIN_DURATION_MS: 3_000,
@@ -10,11 +16,8 @@ export const FURNACE_TRAVEL = {
 
 export function nearestTravelFurnace(position: Position, field: Pick<FurnaceField, 'nearby'>) {
   return field
-    .nearby(position, TOWN_HEARTH.radius)
-    .filter(
-      (site) =>
-        Math.hypot(site.position.x - position.x, site.position.y - position.y) <= site.radius
-    )
+    .nearby(position, TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN)
+    .filter((site) => withinFurnaceReach(position, site.position, site.radius))
     .sort(
       (a, b) =>
         Math.hypot(a.position.x - position.x, a.position.y - position.y) -

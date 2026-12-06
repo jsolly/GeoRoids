@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { WeaponChargeAction } from '../../../shared-types';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
-import { resetControlSources } from '../../../src/input/controlSources';
+import { controlSources, resetControlSources } from '../../../src/input/controlSources';
 
 import {
   disposeTouchControls,
@@ -24,6 +24,7 @@ let player: Player;
 let canvas: HTMLCanvasElement;
 let actions: { ability: HTMLButtonElement; contourLock: HTMLButtonElement };
 let fire: HTMLButtonElement;
+let brake: HTMLButtonElement;
 let disposeActions: () => void;
 let touchMode = true;
 const sendCharge = vi.fn<(action: WeaponChargeAction) => boolean>(() => true);
@@ -75,8 +76,10 @@ beforeEach(() => {
   document.body.append(actions.ability, actions.contourLock);
   fire = document.createElement('button');
   fire.setPointerCapture = vi.fn();
-  document.body.append(fire);
-  disposeActions = mountTouchActionControls({ ...actions, fire });
+  brake = document.createElement('button');
+  brake.setPointerCapture = vi.fn();
+  document.body.append(fire, brake);
+  disposeActions = mountTouchActionControls({ ...actions, fire, brake });
   document.body.classList.add('in-play', 'touch-play');
   tickTouchControls(player);
 });
@@ -94,6 +97,7 @@ afterEach(() => {
   actions.contourLock.remove();
   canvas.remove();
   fire.remove();
+  brake.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -137,35 +141,68 @@ function touchChange(
   canvas.dispatchEvent(event);
 }
 
-test('a playfield tap orders travel without firing or holding a finger', () => {
+function fly(ticks: number): void {
+  for (let tick = 0; tick < ticks; tick++) {
+    tickTouchControls(player);
+    player.ship.update();
+  }
+}
+
+// The canvas is 390 x 844, so the ship is drawn at (195, 422).
+test('a held finger steers the ship toward it under automatic thrust; lifting keeps the heading', () => {
+  player.ship.angle = Math.PI / 2;
+  pointer('pointerdown', 1, 0, 370, 422);
+  expect(controlSources.pointerHeading).toBeCloseTo(0);
+  fly(60);
+  expect(player.ship.angle).toBeCloseTo(0);
+  expect(player.ship.thrusting).toBe(true);
+  expect(player.ship.position.x).toBeGreaterThan(2_000);
+
+  pointer('pointerup', 1, 1_000, 370, 422);
+  expect(controlSources.pointerHeading).toBeNull();
+  fly(20);
+  expect(player.ship.angle).toBeCloseTo(0);
+  expect(player.ship.thrusting).toBe(true);
+});
+
+test('dragging the steering finger redirects the ship', () => {
+  player.ship.angle = 0;
+  pointer('pointerdown', 1, 0, 370, 422);
+  pointer('pointermove', 1, 50, 195, 122);
+  expect(controlSources.pointerHeading).toBeCloseTo(Math.PI / 2);
+  fly(60);
+  expect(player.ship.angle).toBeCloseTo(Math.PI / 2);
+});
+
+test('a playfield tap neither fires nor opens object actions', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
+  vi.useFakeTimers();
   pointer('pointerdown', 1, 0);
-  pointer('pointerup', 1, 100);
+  vi.advanceTimersByTime(600);
+  pointer('pointerup', 1, 600);
   expect(shoot).not.toHaveBeenCalled();
-  expect(player.ship.navigation?.destination).toEqual({ x: 1865, y: -122 });
-  tickTouchControls(player);
-  player.ship.update();
-  expect(player.ship.navigation).not.toBeNull();
-  expect(player.ship.position).not.toEqual({ x: 2000, y: 0 });
+  expect(readActionControls(player).menu).toBeNull();
 });
 
-test('small finger movement remains a tap and a second tap replaces the destination', () => {
-  pointer('pointerdown', 1, 0);
-  pointer('pointermove', 1, 40, 63, 303);
-  pointer('pointerup', 1, 100, 63, 303);
-  const first = player.ship.navigation?.destination;
-  pointer('pointerdown', 2, 200, 300, 600);
-  pointer('pointerup', 2, 300, 300, 600);
-  expect(player.ship.navigation?.destination).not.toEqual(first);
+test('holding Brake slows the ship to rest and releasing it resumes cruise', () => {
+  fly(30);
+  pointer('pointerdown', 9, 0, 20, 20, brake);
+  expect(readActionControls(player).braking).toBe(true);
+  fly(90);
+  expect(player.ship.velocity).toEqual({ x: 0, y: 0 });
+  pointer('pointerup', 9, 100, 20, 20, brake);
+  expect(readActionControls(player).braking).toBe(false);
+  fly(10);
+  expect(player.ship.thrusting).toBe(true);
+  expect(Math.hypot(player.ship.velocity.x, player.ship.velocity.y)).toBeGreaterThan(0);
 });
 
-test('a quick Fire tap shoots once and never sets a destination', () => {
+test('a quick Fire tap shoots once without charging', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0, 20, 20, fire);
   pointer('pointerup', 1, 100, 20, 20, fire);
   expect(shoot).toHaveBeenCalledTimes(1);
   expect(sendCharge).not.toHaveBeenCalled();
-  expect(player.ship.navigation).toBeNull();
 });
 
 test('holding Fire charges and release fires the charged beam without a normal shot', () => {
@@ -179,80 +216,49 @@ test('holding Fire charges and release fires the charged beam without a normal s
   expect(sendCharge.mock.calls.map((c) => c[0])).toEqual(['start', 'release']);
 });
 
-test('a Fire drag cancels travel and aims while charging', () => {
-  vi.useFakeTimers();
-  pointer('pointerdown', 1, 0);
-  pointer('pointerup', 1, 100);
-  pointer('pointerdown', 2, 200, 20, 20, fire);
-  pointer('pointermove', 2, 250, 100, 20, fire);
-  vi.advanceTimersByTime(220);
-  tickTouchControls(player);
-  expect(player.ship.navigation).toBeNull();
-  expect(player.ship.angularVelocity).toBeLessThan(0);
-  pointer('pointerup', 2, 500, 100, 20, fire);
-  expect(sendCharge).toHaveBeenLastCalledWith('release');
-});
-
-test('two playfield fingers activate one shield, consume both taps, and preserve travel', () => {
+test('two playfield fingers activate one shield and drop the steering heading', () => {
   const shield = vi.spyOn(player.ship, 'activateShield');
-  pointer('pointerdown', 1, 0);
-  pointer('pointerup', 1, 100);
-  const order = player.ship.navigation;
   pointer('pointerdown', 2, 200);
+  expect(controlSources.pointerHeading).not.toBeNull();
   pointer('pointerdown', 3, 220, 250, 500);
   pointer('pointerup', 2, 250);
   pointer('pointerup', 3, 260, 250, 500);
   expect(shield).toHaveBeenCalledTimes(1);
   expect(shield).toHaveReturnedWith(true);
   expect(sendShield).toHaveBeenCalledTimes(1);
-  expect(player.ship.navigation).toBe(order);
-  expect(readActionControls(player).menu).toBeNull();
+  expect(controlSources.pointerHeading).toBeNull();
 });
 
-test('a Fire finger plus a destination finger never activates the shield', () => {
+test('a Fire finger plus a steering finger fires and steers without a shield', () => {
   const shield = vi.spyOn(player.ship, 'activateShield');
+  const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0, 20, 20, fire);
-  pointer('pointerdown', 2, 20);
-  pointer('pointerup', 2, 100);
+  pointer('pointerdown', 2, 20, 370, 422);
+  expect(controlSources.pointerHeading).toBeCloseTo(0);
   pointer('pointerup', 1, 120, 20, 20, fire);
+  expect(shoot).toHaveBeenCalledTimes(1);
+  expect(controlSources.pointerHeading).toBeCloseTo(0);
+  pointer('pointerup', 2, 200, 370, 422);
   expect(shield).not.toHaveBeenCalled();
-  expect(player.ship.navigation).not.toBeNull();
 });
 
-test('long press opens actions without redirecting or firing; second finger cancels it', () => {
-  vi.useFakeTimers();
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0);
-  vi.advanceTimersByTime(450);
-  expect(readActionControls(player).menu?.actions.map((a) => a.action)).toEqual(['fly', 'signal']);
-  pointer('pointerup', 1, 500);
-  expect(player.ship.navigation).toBeNull();
-  expect(shoot).not.toHaveBeenCalled();
-  pointer('pointerdown', 2, 600);
-  vi.advanceTimersByTime(450);
-  pointer('pointerdown', 3, 1100, 250, 500);
-  expect(readActionControls(player).menu).toBeNull();
-});
-
-test('an ordinary swipe triggers one equipped ability without movement or firing', () => {
-  const ability = vi.spyOn(player.ship, 'activateAbility');
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0);
-  pointer('pointermove', 1, 70, 140, 300);
-  pointer('pointerup', 1, 100, 140, 300);
-  expect(ability).toHaveBeenCalledTimes(1);
-  expect(shoot).not.toHaveBeenCalled();
-  expect(player.ship.navigation).toBeNull();
-});
-
-test('a contour swipe hops instead of using the equipped ability', () => {
+test('a contour flick hops lines and a locked finger does not steer', () => {
   player.ship.contourLock = { height: 0, direction: 1 };
   const hop = vi.spyOn(player.ship, 'hopContour').mockReturnValue(true);
   const ability = vi.spyOn(player.ship, 'activateAbility');
   pointer('pointerdown', 1, 0);
+  expect(controlSources.pointerHeading).toBeNull();
   pointer('pointermove', 1, 70, 140, 300);
   pointer('pointerup', 1, 100, 140, 300);
   expect(hop).toHaveBeenCalledWith({ x: 80, y: 0 });
+  expect(ability).not.toHaveBeenCalled();
+});
+
+test('a free-flight swipe steers rather than using the equipped ability', () => {
+  const ability = vi.spyOn(player.ship, 'activateAbility');
+  pointer('pointerdown', 1, 0);
+  pointer('pointermove', 1, 70, 140, 300);
+  pointer('pointerup', 1, 100, 140, 300);
   expect(ability).not.toHaveBeenCalled();
 });
 
@@ -276,11 +282,12 @@ test.each([
   'detach',
   'dispose',
   'touchcancel',
-])('%s cancels gestures, travel and charges without firing', (reason) => {
+])('%s releases steering, brake and charges without firing', (reason) => {
   vi.useFakeTimers();
   const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0);
-  pointer('pointerup', 1, 100);
+  pointer('pointerdown', 9, 100, 20, 20, brake);
+  expect(controlSources.brakeHeld).toBe(true);
   pointer('pointerdown', 2, 200, 20, 20, fire);
   vi.advanceTimersByTime(220);
   if (reason === 'hidden') {
@@ -305,7 +312,8 @@ test.each([
   }
   expect(sendCharge).toHaveBeenLastCalledWith('cancel');
   expect(shoot).not.toHaveBeenCalled();
-  expect(player.ship.navigation).toBeNull();
+  expect(controlSources.pointerHeading).toBeNull();
+  expect(controlSources.brakeHeld).toBe(false);
   expect(readTouchControlDiagnostics().steerPointerHeld).toBe(false);
 });
 

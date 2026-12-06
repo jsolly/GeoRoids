@@ -1,0 +1,29 @@
+{
+  "note": "The travel refusal now reads 'Move closer to a lit furnace' to match the 120-unit reach, the coverage ledger says F or the prompt opens the furnace menu within that reach, and a prompt variable is renamed. No Wiki page quoted the old refusal; controls already describe the reach; no demonstration changes.",
+  "sources": {
+    "server/core/FurnaceTravelManager.ts": {
+      "reviewed": "sha256:ada3e351065b8a2e1070bd80554a6cf193d7180b01502e3042a47f83f5894b9f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/furnaceTravelPrompt.ts": {
+      "reviewed": "sha256:1ce6a1595b81e032ba4567778b9adda9fe5e89641de886ce65415901b475410e",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts": {
+      "reviewed": "sha256:a696edb160d5062cb89818ea65a327c8577dd330deee231e351be2ffbbfb762c",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

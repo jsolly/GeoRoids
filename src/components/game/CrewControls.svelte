@@ -69,8 +69,8 @@
   onpointercancel={releasePointer}
   onblur={release}
   onkeydown={(event) => {
-    if (['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key))
-      release();
+    // Turning cancels a revive; holding the brake (S/Down) is how a pilot stays beside the crewmate.
+    if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(event.key)) release();
   }}
   onpointerdown={(event) => {
     if (!(event.target instanceof Element) || !event.target.closest('[data-revive]')) release();

@@ -57,7 +57,7 @@ test('holding the real button starts once and pointer release cancels', () => {
 test('steering and unmount cancel activated revives', async () => {
   const { act, button } = controls();
   button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
   expect(act.mock.calls[1]).toEqual([{ kind: 'release' }]);
   button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
   flushSync();
@@ -65,6 +65,17 @@ test('steering and unmount cancel activated revives', async () => {
   dispose = undefined;
   expect(act.mock.calls.at(-1)).toEqual([{ kind: 'release' }]);
   expect(act).toHaveBeenCalledTimes(4);
+});
+
+test('holding the brake keeps a revive running while a turn key still cancels it', () => {
+  const { act, button } = controls();
+  button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+  for (const key of ['s', 's', 'ArrowDown']) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, repeat: true, bubbles: true }));
+  }
+  expect(act.mock.calls).toEqual([[{ kind: 'revive', targetId: 'friend' }]]);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(act.mock.calls[1]).toEqual([{ kind: 'release' }]);
 });
 
 test('click-only activation starts and cancels rescue with an accessible state', () => {

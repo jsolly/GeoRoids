@@ -1,0 +1,102 @@
+{
+  "note": "Review follow-ups after the ship review. Space, left-click and touch Fire now share one tap-or-hold-to-charge rule (src/input/firePress.ts, 220 ms) with unchanged tap and charge behavior per input. Holding S/Down no longer cancels a Revive, so a braked pilot can stay beside a downed crewmate while turning still cancels it; combat-survival now says so. The dark-furnace helper is renamed withinDarkFurnaceReach and the server's build refusal reads 'Move closer to a furnace foundation'. Controls, coverage rows and the reference text describe the 120-unit action reach consistently. Object highlights read the touch layout resolved at resize. Ship.ts and ShipAbilityManager changes are the helper rename only, so asteroid, scout, cargo, terrain, surge, survival, movement and hauler demonstrations are unaffected.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:e542dc9e68a83a50353659c390b6192180b04b67e7659e60289f7e4c7dc2b281",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "server/core/ShipAbilityManager.ts": {
+      "reviewed": "sha256:55585222a282e19eccc8401721c8b0cce153b8a98d1f714d13116cb72b59d9e8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/furnaceField.ts": {
+      "reviewed": "sha256:6bb9d55e64eac4046fa79f8dcb405806a748ccac4830cdf3a2e9fb466a540769",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/CrewControls.svelte": {
+      "reviewed": "sha256:b4bcf313499aa1d4bd7511a5694ac8c38fc9232f811303a45dfd0c3ad1853db6",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:e8619298bfedfb6b9e74c1bec6c5118155540b09b31f4f1e29cdafce622ba6ed",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/input/firePress.ts": {
+      "reviewed": "sha256:32a4257aff9c5d353f20ed008cd915d30734d15473c31efc3023d9a36957bba7",
+      "replaces": []
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:dcca0a78f16e731101706f12ade0292056aebc28dd7fa6bdb0f1b3a1b92e106c",
+      "replaces": ["20261206T130105129Z-6b9751e6f8.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:944ce4faed9cee0825e65a967c95c615a6e3271abf0fddfceefe9d1fc4df1b22",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/input/objectActions.ts": {
+      "reviewed": "sha256:71fe4606d675c6a3a47550b6e65b2951d0a038900361e40cff5fa9dffbc55abd",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    },
+    "src/input/touchAbility.ts": {
+      "reviewed": "sha256:38cbbbff5560986ebc72cc9f8e52792c0ea9cc38ea10aa50c6c7834465951e9b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:4d2ba7c9b983f3e20fee3850e99d813f4a2d4fd76770db59a20968d0de2b7b38",
+      "replaces": ["20261206T130105129Z-6b9751e6f8.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:199833732496009ad90280d49e4bda66f351f23d9fcd0a474f0f0078c9a16909",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/objectHighlights.ts": {
+      "reviewed": "sha256:9666ab5f441a7365c78e60c33fb7833fc3c8195f193c85e13336f62b523d4912",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/ui/furnaceTravelPrompt.ts": {
+      "reviewed": "sha256:3e9e5a4f1ed20eacc2ba21deb2d15fece444c5020a3f11b19edd31e75fe94da6",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:9d9cac32c46f1aa62ad9f2a0a31d94c16c5d787a59b40a682ab5ef2c777cbb14",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:3b44a9a3357db3c56a44d0187fa201cd9a3c14d69706180f8768aa5ced62960e",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "tests/unit/input/touchAbility.test.ts": {
+      "reviewed": "sha256:7e8b95cd1bf1ea89f267627c6e1cce3b24536f0b5d6df34b9a42bd19430f2ece",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    },
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts": {
+      "reviewed": "sha256:e5e4a7ec75fcf3ea440de4104edd1aac3c05d4c52e9f6f6d634a8fea81436170",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:3485be6d5ed2fcd78b08f76713fb21b05baf0d13d212215c769056d7e3430b95",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    },
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": {
+      "reviewed": "sha256:bc0eaf2a05eee7a3462aa1b4d4b5f2925c831b6e25febd0360a16f0cb1efe265",
+      "replaces": ["20261206T140016179Z-a9d3cb46e8.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "scout", "surge", "survival", "terrain"],
+  "owners": {
+    "src/wiki/gameReference.ts": "controls",
+    "src/input/firePress.ts": "controls"
+  }
+}

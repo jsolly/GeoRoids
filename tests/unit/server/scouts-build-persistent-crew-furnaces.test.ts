@@ -16,7 +16,6 @@ import { FURNACE_BUILD, FurnaceField } from '../../../shared/furnaceField';
 import {
   civicLot,
   civicModuleName,
-  FURNACE_ACTION_MARGIN,
   furnaceReward,
   TOWN_HEARTH,
   TOWN_SPAWN_RADIUS,
@@ -120,11 +119,8 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
   expect(scout.actor.score).toBe(0);
   expect(scout.actor.abilityCooldownFrames).toBe(0);
   scout.actor.score = furnace.cost;
-  // Beside the grate but off it: E is an ordinary scan, not a refused build.
-  scout.actor.position = {
-    x: furnace.position.x + FURNACE_BUILD.RADIUS + FURNACE_ACTION_MARGIN + 40,
-    y: furnace.position.y,
-  };
+  // Past the 85-unit grate and its 120-unit reach (206 from center): E is an ordinary scan.
+  scout.actor.position = { x: furnace.position.x + 206, y: furnace.position.y };
   expect(engine.abilities.use(scout.actor.id)).toBe(true);
   expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(engine.civicTransactions.buildIssue(scout.actor.id)).toBe(FURNACE_BUILD.ISSUE.STAND);
@@ -132,7 +128,8 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
   scout.actor.abilityCooldownFrames = 0;
   scout.actor.position = { ...child.position };
   expect(engine.civicTransactions.buildIssue(scout.actor.id)).toBe(`Light ${furnace.name} first`);
-  scout.actor.position = { ...furnace.position };
+  // Off the grate but inside its reach (60 past the 85-unit rim), the Scout still builds.
+  scout.actor.position = { x: furnace.position.x + 145, y: furnace.position.y };
   expect(engine.abilities.use(scout.actor.id)).toBe(true);
   const builtName = civicModuleName('scout', furnace.name);
   expect(engine.civicTransactions.buildNotice()).toBe(`${builtName} is burning`);
@@ -323,10 +320,7 @@ test('a Scout beside the grate scans instead of being told a build failed', () =
   const socket = new RecordingSocket();
   const scout = addScout(engine, 'scout', socket);
   scout.actor.score = furnace.cost;
-  scout.actor.position = {
-    x: furnace.position.x + furnace.radius + FURNACE_ACTION_MARGIN + 40,
-    y: furnace.position.y,
-  };
+  scout.actor.position = { x: furnace.position.x + 206, y: furnace.position.y };
   const broadcaster = new GameStateBroadcaster(engine);
   const handler = new MessageHandler(engine, broadcaster);
   handler.handleMessage({ type: 'useAbility', id: scout.actor.id }, socket);

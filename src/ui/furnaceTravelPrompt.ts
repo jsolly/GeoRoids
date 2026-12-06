@@ -1,4 +1,4 @@
-import { onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { civicLotAt } from '../../shared/furnaces';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { actionsForTarget, chooseObjectAction, nearbyFurnaceTarget } from '../input/objectActions';
@@ -21,7 +21,7 @@ function darkLotBuildHint(): string | undefined {
   if (!player || !ship || ship.exploding || ship.health <= 0 || ship.furnaceTransit) {
     return undefined;
   }
-  if (!onDarkFurnaceFootprint(ship.position, (id) => worldFurnaces.isLit(id))) {
+  if (!withinDarkFurnaceReach(ship.position, (id) => worldFurnaces.isLit(id))) {
     return undefined;
   }
   if (ship.kitId === 'hauler') {
@@ -67,7 +67,7 @@ export function syncFurnaceTravelPrompt(): void {
         )
       : undefined;
   const unavailableBuild = offer?.action === 'build' && offer.disabled;
-  // Actions need the ship over the footprint; a nearby furnace offers nothing until it arrives.
+  // Actions need the ship within FURNACE_ACTION_MARGIN of the footprint; farther away the furnace offers nothing.
   const travel = overlaysClosed && (canBoard || (offer !== undefined && !offer.disabled));
   const touchMode =
     overlaysClosed && (travel || unavailableBuild) ? shouldUseTouchControls() : false;
@@ -77,7 +77,7 @@ export function syncFurnaceTravelPrompt(): void {
     const inBuildFootprint =
       offer?.action === 'build' &&
       player !== null &&
-      onDarkFurnaceFootprint(player.ship.position, (id) => worldFurnaces.isLit(id));
+      withinDarkFurnaceReach(player.ship.position, (id) => worldFurnaces.isLit(id));
     const shortcut =
       !touchMode && inBuildFootprint
         ? 'E'

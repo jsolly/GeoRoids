@@ -5,36 +5,14 @@ import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { controlSources, notifyActionState } from './controlSources';
+import { FirePress } from './firePress';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
-
-const CHARGE_HOLD_MS = 220;
 
 // Track pressed keys per-player to avoid cross-player/global interference (e.g., parallel tests)
 const playerPressedKeys = new WeakMap<Player, Set<string>>();
 
-type SpaceFireState = {
-  timer: ReturnType<typeof setTimeout> | null;
-  pressed: boolean;
-  charging: boolean;
-};
-
-const playerSpaceFire = new WeakMap<Player, SpaceFireState>();
-
-function getSpaceFireState(player: Player): SpaceFireState {
-  let state = playerSpaceFire.get(player);
-  if (!state) {
-    state = { timer: null, pressed: false, charging: false };
-    playerSpaceFire.set(player, state);
-  }
-  return state;
-}
-
-function clearSpaceTimer(state: SpaceFireState): void {
-  if (state.timer !== null) {
-    clearTimeout(state.timer);
-    state.timer = null;
-  }
-}
+/** A held Space key per player: a tap fires one pulse, a longer hold charges the beam. */
+const playerSpaceFire = new WeakMap<Player, FirePress>();
 
 export function getPressedKeysForPlayer(player: Player): Set<string> {
   let set = playerPressedKeys.get(player);
@@ -75,19 +53,17 @@ function cursorHeadingForPlayer(player: Player): number | null {
 
 /** True while Space is held long enough to charge the mining beam outside Contour Lock. */
 function isSpaceChargeAiming(player: Player): boolean {
-  const state = playerSpaceFire.get(player);
-  return state?.charging === true && !player.ship.contourLocked;
+  return playerSpaceFire.get(player)?.charging === true && !player.ship.contourLocked;
 }
 
 /** Cancel any pending Space hold timer or active beam charge without firing. */
 export function resetKeyboardCharge(player: Player): void {
-  const state = playerSpaceFire.get(player);
-  if (!state) {
+  const press = playerSpaceFire.get(player);
+  if (!press) {
     return;
   }
-  clearSpaceTimer(state);
-  state.pressed = false;
-  state.charging = false;
+  playerSpaceFire.delete(player);
+  press.end(false);
   player.ship.finishWeaponCharge(false);
 }
 
@@ -264,25 +240,18 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       if (ev.repeat) {
         break;
       }
-      const state = getSpaceFireState(player);
-      clearSpaceTimer(state);
-      state.pressed = true;
-      state.charging = false;
-      state.timer = setTimeout(() => {
-        state.timer = null;
-        if (
-          !state.pressed ||
-          getOpenGameOverlay() !== null ||
-          player.ship.health <= 0 ||
-          player.ship.exploding ||
-          player.ship.furnaceTransit
-        ) {
-          return;
-        }
-        state.charging = true;
-        player.ship.beginWeaponCharge();
-        reconcilePlayerInput(player);
-      }, CHARGE_HOLD_MS);
+      playerSpaceFire.get(player)?.end(false);
+      const press: FirePress = new FirePress(
+        player,
+        () =>
+          playerSpaceFire.get(player) === press &&
+          getOpenGameOverlay() === null &&
+          player.ship.health > 0 &&
+          !player.ship.exploding &&
+          !player.ship.furnaceTransit,
+        () => reconcilePlayerInput(player)
+      );
+      playerSpaceFire.set(player, press);
       break;
     }
     case 'KeyE':
@@ -322,25 +291,21 @@ export function keyUp(ev: KeyboardEvent, player: Player): void {
 
   // Unified Space mining laser: quick tap fires one pulse; hold (>=220ms) releases charged beam.
   if (ev.code === 'Space') {
-    const state = getSpaceFireState(player);
-    clearSpaceTimer(state);
-    const wasPressed = state.pressed;
-    const wasCharging = state.charging;
-    state.pressed = false;
-    state.charging = false;
-    if (wasCharging) {
-      player.ship.finishWeaponCharge(getOpenGameOverlay() === null);
+    const press = playerSpaceFire.get(player);
+    playerSpaceFire.delete(player);
+    const overlayClosed = getOpenGameOverlay() === null;
+    if (!press) {
+      player.ship.canShoot = true;
+      return;
+    }
+    if (!press.end(overlayClosed)) {
+      // The release fired (or discarded) a charged beam.
       reconcilePlayerInput(player);
-    } else if (
-      wasPressed &&
-      getOpenGameOverlay() === null &&
-      player.ship.health > 0 &&
-      !player.ship.exploding
-    ) {
-      player.ship.canShoot = true;
+      return;
+    }
+    player.ship.canShoot = true;
+    if (overlayClosed && player.ship.health > 0 && !player.ship.exploding) {
       player.ship.shoot();
-    } else {
-      player.ship.canShoot = true;
     }
     return;
   }

@@ -10,6 +10,7 @@ import {
   resetControlSources,
   setActionStateListener,
 } from './controlSources';
+import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import {
   actionsForTarget,
@@ -76,8 +77,7 @@ let scope: AbortController | null = null;
 let actionsScope: AbortController | null = null;
 let unsubscribe: (() => void) | null = null;
 let gesture: Gesture | null = null;
-let fireTimer: ReturnType<typeof setTimeout> | null = null;
-let firing: { id: number; charging: boolean } | null = null;
+let firing: { id: number; press: FirePress } | null = null;
 let menu: ObjectMenu | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
@@ -92,10 +92,7 @@ function touchInputActive(): boolean {
   return Boolean(flightActionActive() && host?.readTouchMode());
 }
 function clearFire(): void {
-  if (fireTimer !== null) {
-    clearTimeout(fireTimer);
-  }
-  fireTimer = null;
+  firing?.press.end(false);
 }
 function release(id: number): void {
   const element = captures.get(id);
@@ -342,19 +339,17 @@ function up(ev: PointerEvent): void {
   if (firing?.id === ev.pointerId) {
     const f = firing;
     firing = null;
-    clearFire();
+    const tapped = f.press.end(ev.type === 'pointerup');
     const p = player();
-    if (p) {
-      if (f.charging) {
-        p.ship.finishWeaponCharge(ev.type === 'pointerup');
-      } else if (
-        ev.type === 'pointerup' &&
-        touchInputActive() &&
-        p.ship.health > 0 &&
-        !p.ship.exploding
-      ) {
-        p.ship.shoot();
-      }
+    if (
+      p &&
+      tapped &&
+      ev.type === 'pointerup' &&
+      touchInputActive() &&
+      p.ship.health > 0 &&
+      !p.ship.exploding
+    ) {
+      p.ship.shoot();
     }
     notify();
     return;
@@ -458,8 +453,8 @@ export function initializeTouchControls(input: TouchInputHost): void {
         live.clear();
         if (firing) {
           const id = firing.id;
-          firing = null;
           clearFire();
+          firing = null;
           player()?.ship.finishWeaponCharge(false);
           release(id);
         }
@@ -618,13 +613,11 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       if (elements.fire) {
         capture(elements.fire, ev.pointerId);
       }
-      firing = { id: ev.pointerId, charging: false };
-      fireTimer = setTimeout(() => {
-        if (firing) {
-          firing.charging = true;
-          p.ship.beginWeaponCharge();
-        }
-      }, 220);
+      const fire: { id: number; press: FirePress } = {
+        id: ev.pointerId,
+        press: new FirePress(p, () => firing === fire),
+      };
+      firing = fire;
     },
     { signal }
   );

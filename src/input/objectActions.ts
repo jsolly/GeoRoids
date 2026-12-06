@@ -166,7 +166,7 @@ export function objectMenuAt(player: Player, x: number, y: number): ObjectMenu {
   return { x, y, target, actions: actionsForTarget(player, target) };
 }
 
-/** Furnace actions need the ship over the footprint: auto-thrust pilots fly in, then act. */
+/** Furnace actions need the ship on or within FURNACE_ACTION_MARGIN of the footprint. */
 function withinReach(player: Player, target: ActionTarget): boolean {
   return withinFurnaceReach(
     player.ship.position,

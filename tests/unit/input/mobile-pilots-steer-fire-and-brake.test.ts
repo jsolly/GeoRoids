@@ -197,7 +197,7 @@ test('holding Brake slows the ship to rest and releasing it resumes cruise', () 
   expect(Math.hypot(player.ship.velocity.x, player.ship.velocity.y)).toBeGreaterThan(0);
 });
 
-test('a quick Fire tap shoots once and never sets a destination', () => {
+test('a quick Fire tap shoots once without charging', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0, 20, 20, fire);
   pointer('pointerup', 1, 100, 20, 20, fire);

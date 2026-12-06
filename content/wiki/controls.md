@@ -34,7 +34,7 @@ Tap Fire for one shot; hold to charge and release for a beam, while another fing
 
 ## Object actions
 
-On desktop, right-click a visible object or press O to open its actions; a faint glow marks objects that have them. Inspect reports an asteroid's hull, crew-surveyed deposit and visible anomalies, including empty readings, and Signal crew works within signalling range on campaign servers. Enter, Travel and Build work only once your ship is over the furnace or foundation, so fly in first; touch pilots use the furnace pop-up instead.
+On desktop, right-click a visible object or press O to open its actions; a faint glow marks objects that have them. Inspect reports an asteroid's hull, crew-surveyed deposit and visible anomalies, including empty readings, and Signal crew works within signalling range on campaign servers. Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim; touch pilots use the furnace pop-up instead.
 
 ## Contour Lock
 
@@ -54,7 +54,7 @@ V or Inventory opens your ship schematic to choose [owned tools](/wiki/#loot-gro
 
 ## Furnace travel and store
 
-At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (E always stays on your equipped ship tool, even on a lit furnace). The prompt appears as you reach the footprint and stays until you are a short way past its rim, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
+At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (E always stays on your equipped ship tool, even on a lit furnace). The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
 
 Pinch the destination map to zoom in or out, and drag to explore. Keyboard users can focus the map and use +/− to zoom. Choose another lit furnace for a free ride along the pipes in your equipped ship; dark foundations are not destinations. Boarding releases your tow or armed coupling, and you cannot steer, fire, change tools, collect loot, or take damage during the ride.
 

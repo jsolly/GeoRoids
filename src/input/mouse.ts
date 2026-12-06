@@ -6,20 +6,19 @@ import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { controlSources, notifyActionState } from './controlSources';
+import { FirePress } from './firePress';
 import { reconcilePlayerInput } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { cycleOwnedTool } from './toolSwitching';
 import { dismissObjectMenu, hasOpenObjectMenu, openObjectMenuAt } from './touchControls';
 
-const CHARGE_HOLD_MS = 220;
 const WHEEL_STEP_THRESHOLD = 40;
 const WHEEL_RESET_MS = 180;
 
 /** A held left button: a quick release fires one shot, a longer hold charges the mining beam. */
 type LeftFire = {
   id: number;
-  timer: ReturnType<typeof setTimeout> | null;
-  charging: boolean;
+  press: FirePress;
   canvas: HTMLCanvasElement;
 };
 
@@ -78,20 +77,13 @@ function endLeftFire(player: Player | null | undefined, fire: boolean): void {
   if (!active) {
     return;
   }
-  if (active.timer !== null) {
-    clearTimeout(active.timer);
-  }
   releaseCapture(active.canvas, active.id);
-  if (!player) {
+  if (!active.press.end(fire) || !player) {
     return;
   }
-  if (active.charging) {
-    player.ship.finishWeaponCharge(fire);
-  } else if (fire) {
-    player.ship.canShoot = true;
+  player.ship.canShoot = true;
+  if (fire) {
     player.ship.shoot();
-  } else {
-    player.ship.canShoot = true;
   }
 }
 
@@ -138,15 +130,14 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   }
 
   const id = pointerIdOf(ev);
-  const fire: LeftFire = { id, timer: null, charging: false, canvas };
-  fire.timer = setTimeout(() => {
-    fire.timer = null;
-    if (leftFire !== fire || !desktopMouseAllowed(player) || player.ship.furnaceTransit) {
-      return;
-    }
-    fire.charging = true;
-    player.ship.beginWeaponCharge();
-  }, CHARGE_HOLD_MS);
+  const fire: LeftFire = {
+    id,
+    canvas,
+    press: new FirePress(
+      player,
+      () => leftFire === fire && desktopMouseAllowed(player) && !player.ship.furnaceTransit
+    ),
+  };
   leftFire = fire;
   canvas.setPointerCapture?.(id);
 }

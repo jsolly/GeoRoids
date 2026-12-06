@@ -93,8 +93,9 @@ test('a funded Scout builds on a civic foundation from a genuine namespaced map 
   chooseObjectAction(pilot, far.target, 'build');
   expect(build).not.toHaveBeenCalled();
 
-  pilot.ship.position = { ...lot.position };
-  const over = objectMenuAt(pilot, 400, 300);
+  // Off the 85-unit foundation but inside its 120-unit reach, Build is offered.
+  pilot.ship.position = { x: lot.position.x + 145, y: lot.position.y };
+  const over = objectMenuAt(pilot, 255, 300);
   expect(over.target.id).toBe(lot.id);
   expect(over.actions.find((action) => action.action === 'build')?.disabled).toBe(false);
   chooseObjectAction(pilot, over.target, 'build');

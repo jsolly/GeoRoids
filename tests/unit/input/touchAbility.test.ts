@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { civicLot, FURNACE_ACTION_MARGIN } from '../../../shared/furnaces';
+import { civicLot } from '../../../shared/furnaces';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { Player } from '../../../src/entities/player/Player';
 
@@ -94,7 +94,7 @@ test('near a dark furnace lot the Scout ability chrome becomes Build', () => {
     abilityCooldownFrames: 0,
     abilityActiveFrames: 0,
     position: {
-      x: furnace.position.x + furnace.radius + FURNACE_ACTION_MARGIN + 40,
+      x: furnace.position.x + 206,
       y: furnace.position.y,
     },
   });

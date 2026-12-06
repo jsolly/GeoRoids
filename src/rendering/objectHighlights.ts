@@ -1,7 +1,6 @@
 import type { Player } from '../entities/player/Player';
 import { interactionTargets } from '../input/objectActions';
 import { selectedObjectId } from '../input/touchControls';
-import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { canvasManager } from './canvasSurface';
 
 /**
@@ -21,7 +20,7 @@ export function drawObjectHighlights(p: Player, players: readonly Player[]): voi
     y: frame.height / 2 + (point.y - ship.position.y) * scale,
   });
   ctx.save();
-  if (!shouldUseTouchControls()) {
+  if (!canvasManager.usesTouchControls()) {
     for (const object of interactionTargets(p)) {
       const at = project(object.position);
       ctx.strokeStyle =

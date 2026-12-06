@@ -1,0 +1,12 @@
+{
+  "note": "Re-reviewed after adding a FirePress type annotation to the Space press; behavior, controls text and the movement demonstration are unchanged.",
+  "sources": {
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:715e9c5bbc476e690c2ba5c28609eafb787ac2a1c418ffbf40053ef9fc2fae16",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    }
+  },
+  "topics": ["controls"],
+  "media": ["movement"],
+  "owners": {}
+}

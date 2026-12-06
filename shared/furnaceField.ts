@@ -5,17 +5,18 @@ import { civicLot, civicLotAt, civicModuleName, FURNACES, TOWN_HEARTH } from './
 export const FURNACE_BUILD = {
   RADIUS: TOWN_HEARTH.radius,
   ISSUE: {
-    STAND: 'Stand inside a furnace foundation',
+    STAND: 'Move closer to a furnace foundation',
     LIT: 'This furnace is already burning',
     READY: 'Furnace builder not ready',
   },
 } as const;
 
 /**
- * The one "on a dark furnace footprint" test: the ship's center is inside an
- * unlit lot. Scout Build, the Hauler hint, and the server build check agree.
+ * The one "near a dark furnace" test: the ship's center is on an unlit lot or
+ * within FURNACE_ACTION_MARGIN of its rim. Scout Build, the Hauler hint, and
+ * the server build check agree.
  */
-export function onDarkFurnaceFootprint(
+export function withinDarkFurnaceReach(
   position: Position,
   isLit: (lotId: string) => boolean
 ): boolean {

@@ -5,7 +5,7 @@ import {
   canReachContour,
   contourLockVelocity,
 } from '../../../shared/contourLock';
-import { onDarkFurnaceFootprint } from '../../../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
@@ -413,7 +413,7 @@ class Ship {
   activateAbility(world?: AbilityWorld): boolean {
     const building =
       this.kitId === 'scout' &&
-      onDarkFurnaceFootprint(this.position, (id) => worldFurnaces.isLit(id));
+      withinDarkFurnaceReach(this.position, (id) => worldFurnaces.isLit(id));
     if (
       this.furnaceTransit ||
       this.exploding ||

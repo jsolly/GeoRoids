@@ -1,4 +1,4 @@
-import { onDarkFurnaceFootprint } from '../../shared/furnaceField';
+import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { abilityCooldownFramesFor } from '../../shared/shipAbilities';
 import { getShipKit, SHIP_ABILITY, type ShipAbilityId } from '../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
@@ -55,7 +55,7 @@ function scoutOffersBuild(host: AbilityChromeHost): boolean {
   return (
     getShipKit(host.kitId).id === 'scout' &&
     host.position !== undefined &&
-    onDarkFurnaceFootprint(host.position, (id) => worldFurnaces.isLit(id))
+    withinDarkFurnaceReach(host.position, (id) => worldFurnaces.isLit(id))
   );
 }
 

@@ -22,7 +22,7 @@ export const media: Record<string, WikiMediaEntry> = {
       'src/rendering/hud/minimap.ts',
       'src/rendering/hud/resourceMapMark.ts',
       'shared/shipKits.ts',
-      'server/core/GameEngine.ts',
+      'server/services/GameStateBroadcaster.ts',
       'server/core/FurnaceDeliveryManager.ts',
       'server/core/AsteroidLifecycle.ts',
       'shared/exploration.ts',
@@ -46,7 +46,7 @@ export const media: Record<string, WikiMediaEntry> = {
       'shared/toolFlightContact.ts',
       'shared/furnaces.ts',
       'src/rendering/furnaceRenderer.ts',
-      'server/core/GameEngine.ts',
+      'server/core/PilotLedger.ts',
       'server/core/FurnaceDeliveryManager.ts',
       'server/core/AsteroidLifecycle.ts',
       'server/core/CooperativeSupplyRestoration.ts',
@@ -92,7 +92,7 @@ export const media: Record<string, WikiMediaEntry> = {
     caption:
       'Controlled demonstration: a Scout unloads 400 cargo through the authoritative deposit cadence. Steering away would keep the remainder aboard.',
     sources: [
-      'server/core/GameEngine.ts',
+      'server/core/PilotLedger.ts',
       'server/core/CargoOffloadManager.ts',
       'server/core/SettlementLedger.ts',
       'shared/economy.ts',

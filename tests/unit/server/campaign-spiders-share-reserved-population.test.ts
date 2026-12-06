@@ -28,6 +28,7 @@ import { COOPERATIVE } from '../../../shared/cooperativeRules';
 import { frontierSite } from '../../../shared/frontier';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 function hosts(): AsteroidData[] {
@@ -333,7 +334,7 @@ test('a live fleet worker receives the normal meteor hit through the full engine
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const socket = new RecordingSocket();
     const pilot = engine.addPlayer('pilot', 'Pilot', socket, { x: 5000, y: 5000 });
     pilot.overlayHold = true;
@@ -422,7 +423,7 @@ test('a combat-only frame budgets the ordinary field before distant spiders leav
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const distant = new Set(
       Array.from({ length: 36 }, (_, count) =>
         engine.spiderManager.spawnSpider({ x: 15000 + count, y: 15000 })
@@ -457,7 +458,7 @@ test('departing terrain spiders free belt slots in the same frame, and waking oc
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const departing = new Set(
       Array.from({ length: 36 }, (_, count) =>
         engine.spiderManager.spawnSpider({ x: 15000 + count, y: 15000 })

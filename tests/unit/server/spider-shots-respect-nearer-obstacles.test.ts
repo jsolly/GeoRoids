@@ -7,6 +7,7 @@ import { DAMAGE } from '../../../shared/constants/gameplay';
 import { SPIDER } from '../../../shared/terrainSpider';
 import { asteroidRow } from '../../support/asteroid-row';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { attachTowForScenario } from '../../support/tool-flight';
 
 test('a nearer asteroid takes the shot before a spider, and an unobstructed shot damages the spider', () => {
@@ -16,7 +17,7 @@ test('a nearer asteroid takes the shot before a spider, and an unobstructed shot
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   const spider = engine.spiderManager.spawnSpider({ x: 3000, y: 3000 });
   assert(spider);
   engine.asteroidLifecycle.insert({
@@ -59,7 +60,7 @@ test('killing the spider before combat resolves cancels the pending bite', () =>
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
   assert(spider);
   pilot.position = { ...spider.position };
@@ -87,7 +88,7 @@ test.each(
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
     assert(spider);
     pilot.position = { ...spider.position };
@@ -119,7 +120,7 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
     assert(spider);
     pilot.position = { ...spider.position };

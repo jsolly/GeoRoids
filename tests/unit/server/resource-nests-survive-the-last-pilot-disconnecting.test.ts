@@ -5,6 +5,7 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { DAMAGE } from '../../../shared/constants/gameplay';
 import { SPIDER } from '../../../shared/terrainSpider';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 test.each(['full', 'combat-only'] as const)(
   '%s: the last pilot disconnecting preserves a wounded resource guard and its slain nestmate',
@@ -21,7 +22,7 @@ test.each(['full', 'combat-only'] as const)(
       for (const rock of engine.asteroidManager.getAllAsteroids()) {
         engine.asteroidLifecycle.remove(rock.id);
       }
-      engine.parkSatellitePickups();
+      parkSatellitePickups(engine.satellitePickupManager);
       pilot.position = { x: 13_000, y: 5_000 };
       engine.asteroidLifecycle.insert({
         id: 'guarded-metal',

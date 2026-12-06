@@ -11,6 +11,7 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { validateAsteroidDto } from '../../../shared/snapshotDto';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 function rock(): AsteroidData {
@@ -216,7 +217,7 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
   for (const row of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(row.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   const target = rock();
   target.position = { x: 8300, y: 8000 };
   target.glowtoy = {
@@ -244,7 +245,7 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
     for (const row of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(row.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     engine.spiderField.clear();
     const unlit = engine.spiderManager.spawnSpider({ x: 8000, y: 8000 }, Math.PI);
     if (!unlit) {

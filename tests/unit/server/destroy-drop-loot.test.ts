@@ -9,6 +9,7 @@ import { isEquipmentId } from '../../../shared/equipment';
 import { LOOT_BLAST } from '../../../shared/lootBlast';
 import { GROWTH } from '../../../shared/shipGrowth';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 function addSmallAsteroid(
   engine: GameEngine,
@@ -376,7 +377,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     engine.spiderField.clear();
     addSmallAsteroid(engine, 'seed-roid', 12, { x: 200, y: 0 });
     expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
@@ -435,7 +436,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
         for (const rock of engine.asteroidManager.getAllAsteroids()) {
           engine.asteroidLifecycle.remove(rock.id);
         }
-        engine.parkSatellitePickups();
+        parkSatellitePickups(engine.satellitePickupManager);
         const expected: ReturnType<LaserCombat['drainLootBlasts']> = [];
         for (const id of ['first-blast', 'second-blast']) {
           addSmallAsteroid(engine, id);

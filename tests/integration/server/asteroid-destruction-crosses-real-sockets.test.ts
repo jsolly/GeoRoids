@@ -8,6 +8,7 @@ import { GAME, LASER, ROID } from '../../../shared/constants/gameplay';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import type { AsteroidData, ServerGameSnapshot } from '../../../shared-types';
 import { closePlayerMotionScenario } from '../../support/playerMotionCleanup';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { WireClient } from '../../support/wireClient';
 
 function asteroidAt(
@@ -131,7 +132,7 @@ describe('Asteroid destruction over real sockets', () => {
         )
       ).toBe(true);
       // Keep the stopped world's other laser targets far from the shot corridor.
-      server.gameEngine.parkSatellitePickups({ x: -2400, y: -2400 });
+      parkSatellitePickups(server.gameEngine.satellitePickupManager, { x: -2400, y: -2400 });
       expect(server.gameEngine.getLoot()).toEqual([]);
       const targetPosition = { x: 800 + radius + 30, y: 800 };
       const target = asteroidAt('solo-ice', radius, { ...targetPosition }, { material: 'ice' });

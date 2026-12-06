@@ -26,6 +26,7 @@ import { SPIDER } from '../../../shared/terrainSpider';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 const eastFurnace = civicLot('street-1-0');
@@ -402,7 +403,7 @@ test('construction keeps nest guards attached to their home', () => {
   const { actor } = addScout(engine);
   engine.prepareDiagnosticWorld('traversal');
   clearRocks(engine);
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   actor.position = { x: furnace.position.x + 2000, y: furnace.position.y };
   engine.asteroidLifecycle.insert(cargo('nest-ore', furnace.position));
   engine.advanceCombatFrame();

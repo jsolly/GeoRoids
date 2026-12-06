@@ -19,7 +19,7 @@ test('local pilots start with points, nearby tools and hulls, and three lit trav
       .map((drop) => drop.kind)
       .sort((a, b) => a.localeCompare(b))
   ).toEqual([...EQUIPMENT_IDS].sort((a, b) => a.localeCompare(b)));
-  const hulls = engine.getAllSatellitePickups();
+  const hulls = engine.satellitePickupManager.getAllPickups();
   expect(hulls).toHaveLength(6);
   expect(new Set(hulls.map((hull) => hull.typeId)).size).toBe(6);
   for (const pickup of [...engine.getLoot(), ...hulls]) {

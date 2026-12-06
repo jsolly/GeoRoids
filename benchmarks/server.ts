@@ -6,6 +6,7 @@ import { GameEngine } from '../server/core/GameEngine';
 import { ServerClock } from '../server/core/ServerClock';
 import { GAME_TICK_MS } from '../shared/gameClock';
 import type { Position, SatellitePickupData, ServerGameState } from '../shared-types';
+import { satellitePickupRow } from '../tests/support/satellitePickups';
 import { ownBenchmarkIdentity } from './benchmark-identity';
 import { createOwnedLoopback, type OwnedLoopback } from './owned-loopback';
 import type { Measurement } from './results';
@@ -160,11 +161,11 @@ function validateStateScene(state: ServerGameState, diagnostics: Diagnostics): v
 }
 
 function validatePickupAccess(engine: GameEngine): SatellitePickupData {
-  const detached = engine.getAllSatellitePickups()[0];
+  const detached = engine.satellitePickupManager.getAllPickups()[0];
   if (!detached) {
     throw new Error('Seeded server fixture did not create a satellite pickup');
   }
-  const viaGet = engine.getSatellitePickup(detached.id);
+  const viaGet = satellitePickupRow(engine.satellitePickupManager, detached.id);
   if (!viaGet) {
     throw new Error(`Satellite pickup ${detached.id} is missing`);
   }
@@ -172,7 +173,7 @@ function validatePickupAccess(engine: GameEngine): SatellitePickupData {
   const liveX = viaGet.position.x;
   detached.position.x += 1;
   viaGet.position.x += 1;
-  const again = engine.getSatellitePickup(detached.id);
+  const again = satellitePickupRow(engine.satellitePickupManager, detached.id);
   if (!again || again.position.x !== liveX) {
     throw new Error('Satellite pickup accessors returned a live pickup position');
   }
@@ -262,11 +263,13 @@ export async function runServerSample(
     validateParticipantPresence(engine, peers, participantIds);
     const afterState = stateSnapshot(engine);
     validateStateScene(afterState, after);
-    const livePickup = engine.getSatellitePickup(pickupId);
+    const livePickup = satellitePickupRow(engine.satellitePickupManager, pickupId);
     if (!livePickup) {
       throw new Error(`Satellite pickup ${pickupId} disappeared during measurement`);
     }
-    const pickupAfter = engine.getAllSatellitePickups().find((pickup) => pickup.id === pickupId);
+    const pickupAfter = engine.satellitePickupManager
+      .getAllPickups()
+      .find((pickup) => pickup.id === pickupId);
     if (!pickupAfter) {
       throw new Error(`Detached satellite pickup ${pickupId} disappeared during measurement`);
     }

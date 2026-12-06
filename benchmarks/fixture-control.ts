@@ -347,7 +347,7 @@ export async function startFixtureControl(
         const counts = {
           players: players.length,
           asteroids: engine.asteroidManager.getAsteroidCount(),
-          pickups: engine.getSatellitePickupCount(),
+          pickups: engine.satellitePickupManager.getCount(),
         };
         if (request.scenario !== 'traversal') {
           assert.deepEqual(counts, {
@@ -393,7 +393,9 @@ export async function startFixtureControl(
             health: actor.health,
           })),
           asteroids: normalizeFixtureAsteroids(engine.asteroidManager.getAllAsteroids()),
-          pickups: engine.getAllSatellitePickups().map(({ id: _id, ...pickup }) => pickup),
+          pickups: engine.satellitePickupManager
+            .getAllPickups()
+            .map(({ id: _id, ...pickup }) => pickup),
           playerProjectiles: engine.laserCombat.projectiles(),
         };
         const hash = createHash('sha256').update(JSON.stringify(manifest)).digest('hex');

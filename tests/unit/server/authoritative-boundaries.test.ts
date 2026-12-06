@@ -11,6 +11,7 @@ import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { asteroidRow } from '../../support/asteroid-row';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 function addRubble(engine: GameEngine): AsteroidData {
   const rubble: AsteroidData = {
@@ -107,7 +108,7 @@ function twoPilotsRamSeparateRocks(engine: GameEngine) {
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   engine.asteroidLifecycle.insert({
     ...asteroidRow({ ...first.position }, 25, 'first-rock'),
     health: 40,

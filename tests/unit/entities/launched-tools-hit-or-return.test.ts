@@ -15,6 +15,7 @@ import { movingAsteroidContact } from '../../../shared/toolFlightContact';
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 function hauler(): AbilityHost {
   return {
@@ -197,7 +198,7 @@ for (const kind of ['tow', 'probe'] as const) {
       for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
         engine.asteroidLifecycle.remove(asteroid.id);
       }
-      engine.parkSatellitePickups();
+      parkSatellitePickups(engine.satellitePickupManager);
       const target = rock('moving-away', kind === 'tow' ? 20 : 22);
       target.size = 12;
       target.velocity.x = 2;
@@ -232,7 +233,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
       { x: 4400, y: 0 },
       'hauler'
     );
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     engine.spiderField.clear();
     for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
@@ -293,7 +294,7 @@ test('an outbound tow intercepts a drifting rock in a spider-free sector', async
     for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     engine.spiderField.clear();
     pilot.angle = 0;
     expect(engine.abilities.use(pilot.id)).toBe(true);

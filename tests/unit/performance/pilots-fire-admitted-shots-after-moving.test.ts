@@ -7,6 +7,7 @@ import { Pilot } from '../../../benchmarks/pilot';
 import { createServerInstance } from '../../../server/createServer';
 import { GAME, LASER } from '../../../shared/constants/gameplay';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 test('a benchmark pilot moves and fires a shot that the authoritative world publishes', async () => {
   const server = createServerInstance({ port: 0, nodeEnv: 'test', seed: 42 });
@@ -34,7 +35,7 @@ test('a benchmark pilot moves and fires a shot that the authoritative world publ
     for (const rock of server.gameEngine.asteroidManager.getAllAsteroids()) {
       server.gameEngine.asteroidLifecycle.remove(rock.id);
     }
-    server.gameEngine.parkSatellitePickups({ x: -2400, y: -2400 });
+    parkSatellitePickups(server.gameEngine.satellitePickupManager, { x: -2400, y: -2400 });
     const barrier = async () => {
       const pong = once(pilot.socket, 'pong', { signal: AbortSignal.timeout(2000) });
       pilot.socket.ping();

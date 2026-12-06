@@ -1021,34 +1021,6 @@ export class GameEngine {
     return this.getAllPlayers().length;
   }
 
-  public getSatellitePickup(pickupId: string): SatellitePickupData | undefined {
-    return this.satellitePickupManager.getAllPickups().find((pickup) => pickup.id === pickupId);
-  }
-
-  public getAllSatellitePickups(): SatellitePickupData[] {
-    return this.satellitePickupManager.getAllPickups();
-  }
-
-  public getSatellitePickupCount(): number {
-    return this.satellitePickupManager.getCount();
-  }
-
-  /** Park live pickups far from a test corridor so they cannot intercept shots. */
-  public parkSatellitePickups(position: Position = { x: 20_000, y: 20_000 }): void {
-    for (const snapshot of this.satellitePickupManager.getAllPickups()) {
-      const pickup = this.satellitePickupManager.getPickup(snapshot.id);
-      if (!pickup || pickup.state === 'broken') {
-        continue;
-      }
-      pickup.position = { ...position };
-      pickup.velocity = { x: 0, y: 0 };
-      pickup.ownerId = null;
-      if (pickup.state === 'orbiting' || pickup.state === 'stored') {
-        pickup.state = 'loose';
-      }
-    }
-  }
-
   /** Keep the pickup field alive for every active arena. */
   private ensureSatellitePickups(): SatellitePickupData[] {
     if (this.pause.paused() || this.getPlayerCount() === 0) {

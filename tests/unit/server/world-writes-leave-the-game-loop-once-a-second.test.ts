@@ -439,7 +439,7 @@ test('a persistence flush never parks a custom diagnostic belt in dormant region
     frame();
   }
   expect(engine.asteroidManager.getAllAsteroids()).toContainEqual(target);
-  expect(engine.getSpiderField().nests).toContainEqual(
+  expect(engine.spiderField.snapshot().nests).toContainEqual(
     expect.objectContaining({
       resourceId: target.id,
       cleared: false,

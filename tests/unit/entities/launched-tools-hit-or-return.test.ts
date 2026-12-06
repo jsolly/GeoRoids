@@ -233,7 +233,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
       'hauler'
     );
     engine.parkSatellitePickups();
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
@@ -245,7 +245,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
     }
     const tip = { ...flight.position };
     const radius = spiderHitRadius('spider-1');
-    const spider = engine.spawnTerrainSpider({
+    const spider = engine.spiderManager.spawnSpider({
       x: tip.x + flight.velocity.x * 0.6,
       y: tip.y + radius - SPIDER.HUNT_SPEED * 0.5,
     });
@@ -267,7 +267,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
 
     engine.advanceOneFrame();
 
-    const moved = engine.getSpiderField().spiders.find((body) => body.id === spider.id);
+    const moved = engine.spiderField.snapshot().spiders.find((body) => body.id === spider.id);
     if (!moved) {
       throw new Error('Expected the identified spider to survive the frame');
     }
@@ -294,7 +294,7 @@ test('an outbound tow intercepts a drifting rock in a spider-free sector', async
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     engine.parkSatellitePickups();
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     pilot.angle = 0;
     expect(engine.abilities.use(pilot.id)).toBe(true);
     const flight = pilot.utilityFlight;
@@ -305,7 +305,7 @@ test('an outbound tow intercepts a drifting rock in a spider-free sector', async
     const target = rock('drifting-cargo', tip.x + 6, tip.y + 19);
     target.velocity.y = 2;
     engine.asteroidLifecycle.insert(target);
-    expect(engine.getSpiderField().spiders).toHaveLength(0);
+    expect(engine.spiderField.snapshot().spiders).toHaveLength(0);
 
     engine.advanceOneFrame();
 
@@ -322,7 +322,7 @@ test('a pilot joining after empty pose capture still flies a tool and claims its
   const engine = new GameEngine(42);
   try {
     engine.addPlayer('waiting', 'Waiting', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     expect(engine.toolFlights.hasOutboundFlight()).toBe(false);
     const poses = engine.toolFlights.captureStartPositions();
     expect(poses.size).toBe(0);

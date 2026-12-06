@@ -230,13 +230,13 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
       engine.advanceOneFrame();
     }
     pilot.position = { x: 9000, y: 8500 };
-    engine.clearSpiderField();
-    const attracted = engine.spawnTerrainSpider({ x: 8000, y: 8000 }, Math.PI);
+    engine.spiderField.clear();
+    const attracted = engine.spiderManager.spawnSpider({ x: 8000, y: 8000 }, Math.PI);
     if (!attracted) {
       throw new Error('Expected roamer before reset');
     }
     engine.advanceOneFrame();
-    const litSpider = engine.getSpiderField().spiders.find((row) => row.id === attracted.id);
+    const litSpider = engine.spiderField.snapshot().spiders.find((row) => row.id === attracted.id);
     expect(litSpider?.position.x).toBeGreaterThan(8000);
     expect(litSpider?.targetId).toBeNull();
 
@@ -245,13 +245,13 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
       engine.asteroidLifecycle.remove(row.id);
     }
     engine.parkSatellitePickups();
-    engine.clearSpiderField();
-    const unlit = engine.spawnTerrainSpider({ x: 8000, y: 8000 }, Math.PI);
+    engine.spiderField.clear();
+    const unlit = engine.spiderManager.spawnSpider({ x: 8000, y: 8000 }, Math.PI);
     if (!unlit) {
       throw new Error('Expected roamer after reset');
     }
     engine.advanceOneFrame();
-    const resetSpider = engine.getSpiderField().spiders.find((row) => row.id === unlit.id);
+    const resetSpider = engine.spiderField.snapshot().spiders.find((row) => row.id === unlit.id);
     expect(resetSpider?.position.x).toBeLessThan(8000);
     expect(resetSpider?.targetId).toBeNull();
   } finally {

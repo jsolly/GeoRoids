@@ -179,7 +179,7 @@ test('a due intake consumes the identified collision threat before authoritative
     const nearby = world.join('Nearby Scout', { x: 0, y: 0 }, { kitId: 'scout' });
     const victim = world.entity(nearby);
     world.clearAsteroids();
-    world.engine.clearSpiderField();
+    world.engine.spiderField.clear();
     victim.health = 1;
     victim.healthRegenTimer = 60;
     victim.spawnProtectionTimer = 0;

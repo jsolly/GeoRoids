@@ -38,7 +38,7 @@ test.each(['full', 'combat-only'] as const)(
         offsets: [1, 1, 1, 1],
       });
       advance();
-      const [wounded, killed] = engine.getSpiderField().spiders;
+      const [wounded, killed] = engine.spiderField.snapshot().spiders;
       assert(wounded && killed);
       const graze = engine.laserCombat.spawn(pilot.id, wounded.position, { x: 1, y: 0 });
       assert(graze);
@@ -46,20 +46,22 @@ test.each(['full', 'combat-only'] as const)(
       engine.laserCombat.advance();
       assert(engine.laserCombat.spawn(pilot.id, killed.position, { x: 1, y: 0 }));
       engine.laserCombat.advance();
-      const before = engine.getSpiderField().spiders.map(({ id, health }) => ({ id, health }));
+      const before = engine.spiderField
+        .snapshot()
+        .spiders.map(({ id, health }) => ({ id, health }));
       expect(before).toHaveLength(SPIDER.NEST_GUARDS - 1);
       expect(before.find(({ id }) => id === wounded.id)?.health).toBe(
         SPIDER.MAX_HEALTH - DAMAGE.LASER_HIT * 0.5
       );
       engine.removePlayer(pilot.id);
-      expect(engine.getSpiderField().spiders).toEqual([]);
+      expect(engine.spiderField.snapshot().spiders).toEqual([]);
       advance();
-      expect(engine.getSpiderField().spiders).toEqual([]);
+      expect(engine.spiderField.snapshot().spiders).toEqual([]);
       engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 13_000, y: 5_000 });
       advance();
-      expect(engine.getSpiderField().spiders.map(({ id, health }) => ({ id, health }))).toEqual(
-        before
-      );
+      expect(
+        engine.spiderField.snapshot().spiders.map(({ id, health }) => ({ id, health }))
+      ).toEqual(before);
     } finally {
       engine.stopGameLoop();
     }

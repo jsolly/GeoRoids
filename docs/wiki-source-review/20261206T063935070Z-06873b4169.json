@@ -1,0 +1,96 @@
+{
+  "note": "Reviewed the retirement of GameEngine's spider delegates (getSpiderField, clearSpiderField, spawnTerrainSpider): SpiderField now owns the combined snapshot (terrain spiders first, then belt crawlers, verbatim) and the clear (terrain, crawlers, queued bites, in the old order), SnapshotProjection reads spiders through a Pick<SpiderField, 'snapshot'> port, and callers reach spiderField and spiderManager as public owner fields. Checked every article and the cargo, hauler and scout demonstrations that cite GameEngine.ts and the renamed tests; no spider rule, snapshot field, article text or demonstration changed, and scripts/wiki-media.ts is untouched. Type checks (main, tooling, benchmarks), the class-member check, Biome, the 60 Hz, belt-pass, nearby-query, CPU-probe and snapshot guards and the spider scenario suites passed.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:fb085c2438858fa7f609b110e32d031e4796eff4f0678166c84f177df003f08f",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:5da0c7c10f1c1a5bdf9d8df126552cbd1c83408243e11af888b68bcb6b21b660",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "server/core/SpiderField.ts": {
+      "reviewed": "sha256:ad44c546b117984d7334f4159b1ac4fc483ff5d756b26c1d865a162425ee3ab5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:48b5fac2f3759a783d6f808d71ec053038a3d405246055c5c3d97edcfc8a8059",
+      "replaces": ["20261206T054731462Z-38c5d48dea.json"]
+    },
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts": {
+      "reviewed": "sha256:02572331926e6a39ccbd0ace7af87628920b2ada55538e6b32ab123318525d1a",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:b9d742100dbcad2f810f2fe187274953383ed3622b2aa588edcebdcebe12c4b4",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:80a8521af824b924d9fdb933313a5259e1cf61eb106a6822a4ec23710e655123",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:10d8e59013c6ba69bcd41d003da81c7ff382147030d042a552ad8d134dcb7353",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:c41f58ac08b7fd1ed3c63ff5903ea77a9a69f2e528b332e0c507d130b57fcbee",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts": {
+      "reviewed": "sha256:343fbbf1155e52281a33076654911e3ed48b683e9cb2d158640da7f89faa8ce6",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": {
+      "reviewed": "sha256:5c30dd1545531add5de1d9218c8b2f6974f4bd0c2c0aa9095eb4927e643453ba",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/hauler-extracts-silk-and-tows-living-spiders.test.ts": {
+      "reviewed": "sha256:23182d3f545ce343a5db081dfdde344747c37d00dfcaa20ea94df27fa38c8da1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts": {
+      "reviewed": "sha256:6553fdda10038850f83e8e244e5e729bbc1185b3be71277ed9685fad60df7715",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/resource-nests-survive-the-last-pilot-disconnecting.test.ts": {
+      "reviewed": "sha256:a41a79cec9c58d3097ac5f4b50b45985f635cec062367fe2ea98563a424c1f88",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:fc60ebcf5c0416409b907b4e2cfb5e0c35bbc638f4af47e2a7a797f31417a355",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts": {
+      "reviewed": "sha256:e573d2a8db922ba5fac12028c95c4c84bf80913dd08128435fb3bb41a6bf3b65",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts": {
+      "reviewed": "sha256:2d9cf0a009ea2bbb1da61ff459715f12195df22e725bbdfaab4296332a10a6ae",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:bbcd6d99f91edaab1a1040ee4d565d0a768de12d948d10823c22a73ed387e875",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/survey-probes-follow-spiders-to-guarded-resources.test.ts": {
+      "reviewed": "sha256:d35b670d240fbaf863840db100aba90eb39a09a93b2a869549365dfa4d5c8a96",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

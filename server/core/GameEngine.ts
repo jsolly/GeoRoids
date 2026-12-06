@@ -106,8 +106,8 @@ export class GameEngine {
   private readonly lootManager: LootManager;
   public readonly satellitePickupManager: SatellitePickupManager;
   public readonly satelliteField: SatellitePickupField;
-  private readonly spiderManager: TerrainSpiderManager;
-  private readonly spiderField: SpiderField;
+  public readonly spiderManager: TerrainSpiderManager;
+  public readonly spiderField: SpiderField;
   private readonly beltCrawlers = new BeltCrawlerManager((id) =>
     this.asteroidManager.getAsteroid(id)
   );
@@ -584,7 +584,7 @@ export class GameEngine {
       rocks: this.asteroidManager,
       loot: this.lootManager,
       pause: this.pause,
-      spiders: () => this.getSpiderField(),
+      spiders: this.spiderField,
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
     });
@@ -1015,22 +1015,6 @@ export class GameEngine {
 
   public getAllPlayers(): GameEntity[] {
     return this.entityManager.getHumanPlayers();
-  }
-
-  public getSpiderField() {
-    const field = this.spiderManager.snapshot();
-    return { ...field, spiders: [...field.spiders, ...this.beltCrawlers.snapshot()] };
-  }
-
-  /** Deterministic arrangement hook for server scenarios and diagnostics. */
-  public spawnTerrainSpider(position: Position, angle = 0) {
-    return this.spiderManager.spawnSpider(position, angle);
-  }
-
-  public clearSpiderField(): void {
-    this.spiderManager.clear();
-    this.beltCrawlers.clear();
-    this.spiderField.clearPendingAttacks();
   }
 
   public getPlayerCount(): number {

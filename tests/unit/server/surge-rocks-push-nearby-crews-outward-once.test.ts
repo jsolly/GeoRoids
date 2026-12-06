@@ -129,7 +129,7 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
     const glider = world.join('Glider', { x: origin.x + 150, y: origin.y });
     const wrecked = world.join('Wrecked', { x: origin.x - 100, y: origin.y + 100 });
     world.clearAsteroids();
-    world.engine.clearSpiderField();
+    world.engine.spiderField.clear();
 
     // A real ride: build a street furnace, then board at Town Square.
     const street = civicLot('street-1-0');

@@ -15,7 +15,7 @@ describe('Hauler tools interact with living spiders', () => {
   beforeEach(() => {
     world = new GameServerWorld();
     world.clearAsteroids();
-    world.engine.clearSpiderField();
+    world.engine.spiderField.clear();
     pilot = world.join('Silk collector', { x: 4400, y: 0 }, { kitId: 'hauler' });
     world.clearAsteroids();
   });
@@ -38,7 +38,7 @@ describe('Hauler tools interact with living spiders', () => {
   }
 
   test('Boost Coupling ignores spiders, and switching tools releases a spider tow', () => {
-    const spider = world.engine.spawnTerrainSpider({ x: 4500, y: 0 });
+    const spider = world.engine.spiderManager.spawnSpider({ x: 4500, y: 0 });
     if (!spider) {
       throw new Error('Spider arrangement failed');
     }

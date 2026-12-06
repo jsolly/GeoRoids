@@ -194,21 +194,21 @@ describe('spiders carry Scout probes', () => {
     scout.angle = 0;
     scout.equipment = ['survey_probe'];
     engine.abilities.setScoutUtility(scout.id, 'survey_probe');
-    const spider = engine.spawnTerrainSpider({ x: 200, y: 0 });
+    const spider = engine.spiderManager.spawnSpider({ x: 200, y: 0 });
     assert.ok(spider);
     expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     expect(
-      engine.getSpiderField().spiders.find((body) => body.id === spider.id)?.probe?.ownerId
+      engine.spiderField.snapshot().spiders.find((body) => body.id === spider.id)?.probe?.ownerId
     ).toBe(scout.id);
     const now = engine.getServerTime();
     engine.laserCombat.spawn('shooter', { x: 120, y: 0 }, { x: 60, y: 0 });
     engine.laserCombat.advance(now + 1);
     expect(
-      engine.getSpiderField().spiders.find((body) => body.id === spider.id)?.probe?.health
+      engine.spiderField.snapshot().spiders.find((body) => body.id === spider.id)?.probe?.health
     ).toBe(15);
-    expect(engine.getSpiderField().spiders.find((body) => body.id === spider.id)?.health).toBe(
-      SPIDER.MAX_HEALTH
-    );
+    expect(
+      engine.spiderField.snapshot().spiders.find((body) => body.id === spider.id)?.health
+    ).toBe(SPIDER.MAX_HEALTH);
   });
 });

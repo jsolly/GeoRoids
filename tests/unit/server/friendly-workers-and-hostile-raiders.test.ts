@@ -39,7 +39,7 @@ function world(store?: WorldStore) {
   for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
-  engine.clearSpiderField();
+  engine.spiderField.clear();
   function frame(count = 1) {
     for (let index = 0; index < count; index++) {
       elapsed += 1000 / GAME.FPS;

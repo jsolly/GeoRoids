@@ -17,7 +17,7 @@ test('a nearer asteroid takes the shot before a spider, and an unobstructed shot
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
-  const spider = engine.spawnTerrainSpider({ x: 3000, y: 3000 });
+  const spider = engine.spiderManager.spawnSpider({ x: 3000, y: 3000 });
   assert(spider);
   engine.asteroidLifecycle.insert({
     id: 'obstacle',
@@ -36,20 +36,20 @@ test('a nearer asteroid takes the shot before a spider, and an unobstructed shot
   assert(engine.laserCombat.spawn(pilot.id, { x: 2900, y: 3000 }, { x: 200, y: 0 }));
   const hits = engine.laserCombat.advance();
   expect(hits.map((hit) => hit.asteroidId)).toEqual(['obstacle']);
-  expect(engine.getSpiderField().spiders.find((row) => row.id === spider.id)?.position).toEqual(
-    spider.position
-  );
+  expect(
+    engine.spiderField.snapshot().spiders.find((row) => row.id === spider.id)?.position
+  ).toEqual(spider.position);
   const weakened = engine.laserCombat.spawn(pilot.id, { x: 2955, y: 3000 }, { x: 100, y: 0 });
   assert(weakened);
   weakened.energy = 0.5;
   engine.laserCombat.advance();
-  const damaged = engine.getSpiderField().spiders.find((row) => row.id === spider.id);
+  const damaged = engine.spiderField.snapshot().spiders.find((row) => row.id === spider.id);
   expect(damaged?.position).toEqual(spider.position);
   expect(damaged?.health).toBe(SPIDER.MAX_HEALTH - DAMAGE.LASER_HIT * 0.5);
   expect(engine.laserCombat.shots()).toHaveLength(0);
   assert(engine.laserCombat.spawn(pilot.id, { x: 2955, y: 3000 }, { x: 100, y: 0 }));
   engine.laserCombat.advance();
-  expect(engine.getSpiderField().spiders.some((row) => row.id === spider.id)).toBe(false);
+  expect(engine.spiderField.snapshot().spiders.some((row) => row.id === spider.id)).toBe(false);
 });
 
 test('killing the spider before combat resolves cancels the pending bite', () => {
@@ -60,7 +60,7 @@ test('killing the spider before combat resolves cancels the pending bite', () =>
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
-  const spider = engine.spawnTerrainSpider({ x: 2200, y: 2200 });
+  const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
   assert(spider);
   pilot.position = { ...spider.position };
   pilot.spawnProtectionTimer = 0;
@@ -69,7 +69,7 @@ test('killing the spider before combat resolves cancels the pending bite', () =>
   const health = pilot.health;
   assert(engine.laserCombat.spawn(pilot.id, { ...spider.position }, { x: 10, y: 0 }));
   engine.laserCombat.advance();
-  expect(engine.getSpiderField().spiders.some((row) => row.id === spider.id)).toBe(false);
+  expect(engine.spiderField.snapshot().spiders.some((row) => row.id === spider.id)).toBe(false);
   engine.contactCombat.advance();
   expect(pilot.health).toBe(health);
 });
@@ -88,7 +88,7 @@ test.each(
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
-    const spider = engine.spawnTerrainSpider({ x: 2200, y: 2200 });
+    const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
     assert(spider);
     pilot.position = { ...spider.position };
     pilot.spawnProtectionTimer = protection === 'spawn protection' ? 600 : 0;
@@ -120,7 +120,7 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
-    const spider = engine.spawnTerrainSpider({ x: 2200, y: 2200 });
+    const spider = engine.spiderManager.spawnSpider({ x: 2200, y: 2200 });
     assert(spider);
     pilot.position = { ...spider.position };
     pilot.spawnProtectionTimer = 0;
@@ -152,11 +152,11 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
       ]);
       expect(engine.asteroidManager.getAsteroid(cargo.id)).toBeUndefined();
       expect(engine.asteroidManager.getAsteroid(other.id)).toBeUndefined();
-      expect(engine.getSpiderField().spiders.some((row) => row.id === spider.id)).toBe(true);
+      expect(engine.spiderField.snapshot().spiders.some((row) => row.id === spider.id)).toBe(true);
       feedback.push(...hits);
       assert(engine.laserCombat.spawn(pilot.id, { ...spider.position }, { x: 10, y: 0 }));
       engine.laserCombat.advance();
-      expect(engine.getSpiderField().spiders.some((row) => row.id === spider.id)).toBe(false);
+      expect(engine.spiderField.snapshot().spiders.some((row) => row.id === spider.id)).toBe(false);
     });
 
     expect(engine.contactCombat.advance()).toEqual([]);

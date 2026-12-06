@@ -377,7 +377,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     addSmallAsteroid(engine, 'seed-roid', 12, { x: 200, y: 0 });
     expect(engine.asteroidMining.hit('seed-roid', shooter.id, 'laser').outcome).toBe('destroyed');
     const shard = engine.getLoot().find((drop) => drop.kind === 'shard');

@@ -237,7 +237,7 @@ describe('Satellite pickups', () => {
     for (const rock of gameEngine.asteroidManager.getAllAsteroids()) {
       gameEngine.asteroidLifecycle.remove(rock.id);
     }
-    gameEngine.clearSpiderField();
+    gameEngine.spiderField.clear();
 
     gameEngine.advanceCombatFrame();
     expect(gameEngine.getSatellitePickup(pickup.id)?.state).toBe('loose');

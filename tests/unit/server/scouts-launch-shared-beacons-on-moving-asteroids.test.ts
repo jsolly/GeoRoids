@@ -140,7 +140,7 @@ describe('authoritative Scout probes', () => {
     try {
       assert.ok(scout);
       engine.parkSatellitePickups();
-      engine.clearSpiderField();
+      engine.spiderField.clear();
       const host = asteroidAt('departing-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
       expect(engine.abilities.use(scout.id)).toBe(true);
@@ -179,7 +179,7 @@ describe('authoritative Scout probes', () => {
     try {
       assert.ok(scout);
       engine.parkSatellitePickups();
-      engine.clearSpiderField();
+      engine.spiderField.clear();
       const host = asteroidAt('expired-survey-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
       expect(engine.abilities.use(scout.id)).toBe(true);

@@ -27,16 +27,16 @@ test('a natural belt shares valid snapshots with roaming spiders and retains cra
     const player = addPilot(engine);
     engine.asteroidField.ensure();
     engine.advanceCombatFrame();
-    const crawler = engine.getSpiderField().spiders.find((spider) => spider.crawler);
+    const crawler = engine.spiderField.snapshot().spiders.find((spider) => spider.crawler);
     assert(crawler?.crawler);
     const host = engine.asteroidManager.getAsteroid(crawler.crawler.hostId);
     assert(host);
     expect(beltSlotForAsteroid(host.id)).toBeDefined();
     const wound = BELT_CRAWLER.MAX_HEALTH - DAMAGE.LASER_HIT * 0.5;
     host.beltCrawlerHealth = [wound];
-    engine.spawnTerrainSpider({ x: player.position.x, y: player.position.y + 400 });
+    engine.spiderManager.spawnSpider({ x: player.position.x, y: player.position.y + 400 });
     engine.advanceCombatFrame();
-    expect(engine.getSpiderField().spiders.some((spider) => !spider.crawler)).toBe(true);
+    expect(engine.spiderField.snapshot().spiders.some((spider) => !spider.crawler)).toBe(true);
     expect(() =>
       captureSnapshot({
         ...engine.snapshots.wholeWorld(),
@@ -51,8 +51,8 @@ test('a natural belt shares valid snapshots with roaming spiders and retains cra
     restarted.advanceCombatFrame();
     const recovered = restarted.asteroidManager.getAsteroid(host.id);
     expect(recovered?.beltCrawlerHealth).toEqual([wound]);
-    const survivors = restarted
-      .getSpiderField()
+    const survivors = restarted.spiderField
+      .snapshot()
       .spiders.filter((spider) => spider.crawler?.hostId === host.id);
     expect(survivors).toHaveLength(1);
     expect(survivors[0]?.health).toBe(wound);
@@ -72,7 +72,7 @@ test('authoritative laser ordering hits an exposed crawler before its host and r
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     const rock: AsteroidData = {
       id: 'belt-82-0-0',
       position: { x: 10000, y: 10000 },
@@ -89,8 +89,8 @@ test('authoritative laser ordering hits an exposed crawler before its host and r
     engine.asteroidLifecycle.insert(rock);
     player.position = { x: 10500, y: 10000 };
     engine.advanceCombatFrame();
-    const crawler = engine
-      .getSpiderField()
+    const crawler = engine.spiderField
+      .snapshot()
       .spiders.find((spider) => spider.crawler?.hostId === rock.id && spider.id.endsWith(':0'));
     assert(crawler);
     const shot = engine.laserCombat.spawn(
@@ -112,7 +112,9 @@ test('authoritative laser ordering hits an exposed crawler before its host and r
       })
     );
     expect(engine.asteroidManager.getAsteroid(rock.id)?.health).toBe(150);
-    expect(engine.getSpiderField().spiders.some((spider) => spider.id === crawler.id)).toBe(false);
+    expect(engine.spiderField.snapshot().spiders.some((spider) => spider.id === crawler.id)).toBe(
+      false
+    );
     expect(engine.asteroidManager.getAsteroid(rock.id)?.beltCrawlerHealth?.[0]).toBe(0);
   } finally {
     engine.stopGameLoop();
@@ -128,7 +130,7 @@ test('destroying the host cancels a crawler bite queued earlier in the same auth
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     const rock: AsteroidData = {
       id: 'belt-82-0-0',
       position: { x: 10000, y: 10000 },
@@ -148,14 +150,14 @@ test('destroying the host cancels a crawler bite queued earlier in the same auth
       engine.advanceCombatFrame();
     }
     expect(
-      engine.getSpiderField().spiders.some((spider) => spider.crawler?.phase === 'lunging')
+      engine.spiderField.snapshot().spiders.some((spider) => spider.crawler?.phase === 'lunging')
     ).toBe(true);
     const health = player.health;
     engine.asteroidLifecycle.remove(rock.id);
     engine.contactCombat.advance();
     expect(player.health).toBe(health);
     engine.advanceCombatFrame();
-    expect(engine.getSpiderField().spiders.filter((spider) => spider.crawler)).toEqual([]);
+    expect(engine.spiderField.snapshot().spiders.filter((spider) => spider.crawler)).toEqual([]);
   } finally {
     engine.stopGameLoop();
     store.close();
@@ -193,7 +195,7 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     const home = beltSlotPosition(60);
     const rock: AsteroidData = {
       id: 'belt-82-60-0',
@@ -221,10 +223,14 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
     engine.asteroidLifecycle.insert(destination);
     player.position = { x: home.x - 500, y: home.y };
     engine.advanceCombatFrame();
-    const before = engine.getSpiderField().spiders.find((body) => body.crawler?.hostId === rock.id);
+    const before = engine.spiderField
+      .snapshot()
+      .spiders.find((body) => body.crawler?.hostId === rock.id);
     assert(before);
     expect(engine.asteroidMining.hit(rock.id, player.id, 'laser', 25).outcome).toBe('destroyed');
-    expect(engine.getSpiderField().spiders.find((body) => body.id === before.id)).toMatchObject({
+    expect(
+      engine.spiderField.snapshot().spiders.find((body) => body.id === before.id)
+    ).toMatchObject({
       health: BELT_CRAWLER.MAX_HEALTH,
       crawler: { phase: 'escaping', hostId: destination.id },
     });
@@ -234,13 +240,15 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
     addPilot(restarted);
     restarted.asteroidField.ensure();
     restarted.advanceCombatFrame();
-    expect(restarted.getSpiderField().spiders.find((body) => body.id === before.id)).toMatchObject({
+    expect(
+      restarted.spiderField.snapshot().spiders.find((body) => body.id === before.id)
+    ).toMatchObject({
       health: BELT_CRAWLER.MAX_HEALTH,
       crawler: { hostId: destination.id },
     });
-    expect(restarted.getSpiderField().spiders.filter((body) => body.id === before.id)).toHaveLength(
-      1
-    );
+    expect(
+      restarted.spiderField.snapshot().spiders.filter((body) => body.id === before.id)
+    ).toHaveLength(1);
     const snapshot = {
       ...restarted.snapshots.wholeWorld(),
       playerProjectiles: restarted.laserCombat.projectiles(),
@@ -255,7 +263,7 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
     const shattered = restarted.asteroidMining.hit(destination.id, player.id, 'laser');
     expect(shattered.outcome).toBe('destroyed');
     expect(shattered.newAsteroids).toHaveLength(3);
-    const escaping = restarted.getSpiderField().spiders.find((body) => body.id === before.id);
+    const escaping = restarted.spiderField.snapshot().spiders.find((body) => body.id === before.id);
     assert(escaping?.crawler);
     expect(escaping.crawler.phase).toBe('escaping');
     expect(shattered.newAsteroids.map((fragment) => fragment.id)).toContain(
@@ -284,7 +292,7 @@ test('furnace consumption clears the attached probe and retires its identified c
     for (const row of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(row.id);
     }
-    engine.clearSpiderField();
+    engine.spiderField.clear();
     const host: AsteroidData = {
       id: 'belt-82-0-0',
       position: { x: 10000, y: 10000 },
@@ -302,7 +310,9 @@ test('furnace consumption clears the attached probe and retires its identified c
     };
     engine.asteroidLifecycle.insert(host);
     engine.advanceCombatFrame();
-    const crawler = engine.getSpiderField().spiders.find((row) => row.crawler?.hostId === host.id);
+    const crawler = engine.spiderField
+      .snapshot()
+      .spiders.find((row) => row.crawler?.hostId === host.id);
     assert(crawler?.crawler);
     const now = engine.getServerTime();
     engine.asteroidLifecycle.update(host.id, {
@@ -321,7 +331,7 @@ test('furnace consumption clears the attached probe and retires its identified c
     hauler.position = { x: 80, y: 0 };
     engine.advanceCombatFrame();
     expect(host.probe?.id).toBe('furnace-host-probe');
-    expect(engine.getSpiderField().spiders).toContainEqual(
+    expect(engine.spiderField.snapshot().spiders).toContainEqual(
       expect.objectContaining({
         id: crawler.id,
         crawler: expect.objectContaining({ hostId: host.id }),
@@ -335,8 +345,8 @@ test('furnace consumption clears the attached probe and retires its identified c
     expect(engine.asteroidManager.getAsteroid(host.id)).toBeUndefined();
     expect(host.probe).toBeNull();
     expect(
-      engine
-        .getSpiderField()
+      engine.spiderField
+        .snapshot()
         .spiders.some((row) => row.id === crawler.id && row.crawler?.hostId === host.id)
     ).toBe(false);
     expect(hauler.harpoonTargetId).toBeNull();

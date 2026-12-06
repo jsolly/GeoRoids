@@ -215,3 +215,98 @@ test('a stalled scanner download in CI fails with its URL after bounded attempts
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('CI audits workflows online and never falls back to an offline audit', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'georoids-zizmor-'));
+  try {
+    const root = join(scratch, 'checkout');
+    const bin = join(scratch, 'bin');
+    const runs = join(scratch, 'runs');
+    const shellRuns = join(scratch, 'shell-runs');
+    for (const directory of [bin, join(root, 'gate'), join(root, 'scripts')]) {
+      mkdirSync(directory, { recursive: true });
+    }
+    const bash = selectSupportedBash(bin, shellRuns);
+    for (const relative of ['gate/gate-lib.sh', 'scripts/security-scan.sh']) {
+      copyFileSync(new URL(`../${relative}`, import.meta.url), join(root, relative));
+    }
+    const pin = readFileSync(join(root, 'gate/gate-lib.sh'), 'utf8').match(
+      /^GATE_ZIZMOR_VERSION="?([^"\n]+)"?$/mu
+    )?.[1];
+    assert.ok(pin);
+    // Records each audit's arguments and whether it could see a token, then exits as told.
+    writeFileSync(
+      join(bin, 'zizmor'),
+      `#!/bin/sh
+if [ "$1" = --version ]; then echo 'zizmor ${pin}'; exit 0; fi
+printf 'token=%s args=%s\\n' "\${GH_TOKEN:+set}" "$*" >> "$RUNS"
+exit "\${AUDIT_EXIT:-0}"
+`,
+      { mode: 0o755 }
+    );
+    for (const tool of ['curl', 'mise']) {
+      writeFileSync(join(bin, tool), '#!/bin/sh\necho unexpected-tool >&2\nexit 99\n', {
+        mode: 0o755,
+      });
+    }
+    const env = {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: join(scratch, 'home'),
+      RUNS: runs,
+      ...bash.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    };
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root, env }).status, 0);
+    const scan = (mode: string, extra: Record<string, string> = {}) => {
+      rmSync(runs, { force: true });
+      const result = spawnSync(bash.shell, ['scripts/security-scan.sh', mode], {
+        cwd: root,
+        env: { ...env, ...extra },
+        encoding: 'utf8',
+      });
+      let audits: string[] = [];
+      try {
+        audits = readFileSync(runs, 'utf8').trim().split('\n');
+      } catch {
+        audits = [];
+      }
+      return { ...result, audits };
+    };
+    const config = `--config ${join(root, 'config/security/zizmor.yml')} ${root}`;
+
+    // Pre-commit stays offline even when the environment holds a token.
+    const local = scan('zizmor', { GH_TOKEN: 'fixture' });
+    assert.equal(local.status, 0, local.stderr);
+    assert.deepEqual(local.audits, [`token=set args=--offline ${config}`]);
+
+    // CI audits every workflow even if a .gitignore entry names it, fails on a file zizmor cannot
+    // parse, and talks only to github.com whatever GH_HOST says.
+    const online = scan('zizmor-online', { GH_TOKEN: 'fixture', GH_HOST: 'elsewhere.example' });
+    assert.equal(online.status, 0, online.stderr);
+    assert.match(online.stdout, /zizmor \(online\)/u);
+    assert.deepEqual(online.audits, [
+      `token=set args=--collect=all --strict-collection --gh-hostname github.com ${config}`,
+    ]);
+
+    // A finding fails the scan.
+    assert.notEqual(scan('zizmor-online', { GH_TOKEN: 'fixture', AUDIT_EXIT: '13' }).status, 0);
+
+    // Without a token zizmor would quietly audit offline, so the scan refuses to start.
+    for (const token of [{}, { GH_TOKEN: '' }]) {
+      const refused = scan('zizmor-online', token);
+      assert.notEqual(refused.status, 0);
+      assert.match(refused.stderr, /zizmor-online needs GH_TOKEN/u);
+      assert.deepEqual(refused.audits, []);
+    }
+    // zizmor's own switches would drop the online audits while still passing.
+    for (const name of ['ZIZMOR_OFFLINE', 'ZIZMOR_NO_ONLINE_AUDITS']) {
+      const refused = scan('zizmor-online', { GH_TOKEN: 'fixture', [name]: '1' });
+      assert.notEqual(refused.status, 0, name);
+      assert.match(refused.stderr, /refuses ZIZMOR_OFFLINE and ZIZMOR_NO_ONLINE_AUDITS/u);
+      assert.deepEqual(refused.audits, [], name);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

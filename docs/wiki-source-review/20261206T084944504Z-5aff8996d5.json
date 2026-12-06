@@ -1,0 +1,31 @@
+{
+  "note": "Final whole-Wiki audit after the GameEngine split. Read all 11 articles and their generated references (gameReference.ts imports only shared/ and src/ values) against current source; no player rule changed across the split and no article prose, generated value or demonstration changed. Re-mapped source citations away from server/core/GameEngine.ts to the owners that now define each rule, verifying each against source: hauler, asteroids, scout and loot-growth drop it (scout gains SpiderField for the scan's spider repel and GameStateBroadcaster for teammate scan rows); field-manual keeps it for spawn choice and the local-playground score and gains AsteroidField, WorldCheckpointer and readSavedWorld; controls keeps it for the furnace-transit update guard; combat-survival keeps it for the always-step rescue countdown and gains SpiderField; teamwork keeps it for the fleet pause step and fleet-only AI removal and gains WorldPause, WorldCheckpointer, readSavedWorld, AsteroidField and SpiderField; satellites keeps it for the inhabited-world pickup refill and removal order and gains ShipDamage, PilotSessionLifecycle and SpiderField; terrain keeps it for the meteor hit wiring and the spider pause step and gains LootManager; hud-network keeps it for the once-a-second checkpoint cadence and gains WorldCheckpointer and SpiderField. Media: scout cites GameStateBroadcaster, hauler and cargo cite PilotLedger in place of GameEngine. Updated docs/wiki-coverage.md rows to name the same owners. npm run check:wiki and npm run wiki:media:check (11 GIFs and 11 posters byte-identical with Pillow 12.3.0 on linux-x64) passed.",
+  "sources": {
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:ac0585dd3d0fb95dbcb4813969f1da834b9ab0acfe6746809a3529f67de72a92",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:09cc275390819ca725ffb8fbed13bdb1565181a9137b8aa1acee4863106e747c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "src/wiki/media.ts": "field-manual"
+  }
+}

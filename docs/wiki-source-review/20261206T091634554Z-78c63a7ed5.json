@@ -1,0 +1,14 @@
+{
+  "note": "Added the modules that define three summarised rules to their articles' citations: RegionalAsteroidField (field regrowth), ShipDamage (deaths lose carried points) and EntityManager (unlimited respawns) to field-manual, and WorldCheckpointer (lit furnaces persist) to scout. Read each rule against its module; no article text changed. check:wiki passed.",
+  "sources": {
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:49a057c18bd5ca67ca8b04417670d0c862d10af6a2262771e864978d4812e39c",
+      "replaces": ["20261206T084944504Z-5aff8996d5.json"]
+    }
+  },
+  "topics": ["field-manual", "scout"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

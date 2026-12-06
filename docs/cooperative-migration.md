@@ -5,8 +5,10 @@ optional schema; it never creates the campaign tables, backfills progress or
 activates features. Tool travel tuning does not need this migration.
 
 John owns all production migration, activation, configuration and recovery
-operations. No production operation was run while preparing this change. Review
-and test the exact server release and this runbook first. Keep the existing
+operations. No production operation was run while preparing the original
+change. Production's world was migrated and activated through this runbook in
+the 2026-12-06 maintenance window. Review and test the exact server release and
+this runbook first. Keep the existing
 `GEOROIDS_WORLD_PATH=/data/world.sqlite`, volume at `/data`, and world generation 1.
 
 ## Review and local proof
@@ -62,18 +64,20 @@ mount the volume during pre-deploy. Take the steps below in order.
    choice.
 2. Establish the maintenance window and stop live play.
 3. Create a manual backup in the Georoids service's Backups tab and wait until
-   it is listed. The plan caps each volume at 10 backups, scheduled ones
-   included; at the cap, Railway refuses with "Plan limit of 10 backups per
-   volume exceeded". Delete older scheduled backups only on John's word, and
-   never a manual backup John kept without an expiry
+   it is listed. Railway refuses one past the plan's 10 backups per volume,
+   scheduled ones included ("Plan limit of 10 backups per volume exceeded"),
+   or past 50% of the volume's size. On either refusal, stop and ask John: he
+   decides whether to expand the volume or delete an older backup, and a
+   manual backup he kept without an expiry is never deleted
    ([volume backups](persistent-world.md#volume-backups)).
 4. Confirm the dashboard shows no staged changes. John then sets the start
    command in the Georoids service's Settings, Deploy, Custom Start Command,
    confirming that the field saves. Railway stages the change, and the
    staged-changes banner deploys everything staged in the environment, so
-   deploy from it only when it lists this start command alone. An agent
-   helping can confirm the same list through the Railway connector's staged
-   changes. If anything unrelated is staged, set the field back to
+   John deploys from it only when it lists this start command alone. An agent
+   helping only reads the same list through the Railway connector's staged
+   changes; it never deploys or accepts staged changes. If anything unrelated
+   is staged, set the field back to
    `node --import tsx server.ts` so the next deploy of that work cannot enter
    maintenance, preserve the unrelated work, reopen live play and ask John.
 
@@ -95,16 +99,14 @@ alerts or changing workflows.
 Open the maintenance instance's Console and verify its release and volume using
 the preflight below. The ready event records the actual port but does not claim
 the volume exists or is correct. The Console shell has no `node` on its PATH
-(seen on 2026-12-06), so start each Console session with
-`export PATH="$(dirname "$(readlink -f /proc/1/exe)"):$PATH"`. That puts the
-running process's own executable first for this shell only; it does not change
-production PATH or guess an install path. Inspection, backup, apply and
-activation remain separate steps with their original approval and receipt
-requirements.
+(seen on 2026-12-06); the Console checks below put the running server's own
+`node` first for that shell only, without changing production PATH or guessing
+an install path. Inspection, backup, apply and activation remain separate steps
+with their original approval and receipt requirements.
 
-After separately approved activation, set the Custom Start Command back to the
-exact normal `node --import tsx server.ts` and deploy it from the staged-changes
-banner under the same single-change rule. A restart or Redeploy keeps the
+After separately approved activation, John sets the Custom Start Command back
+to the exact normal `node --import tsx server.ts` and deploys it from the
+staged-changes banner under the same single-change rule. A restart or Redeploy keeps the
 maintenance start command and does not restore gameplay. Verify the new
 ordinary game instance, genuine active campaign join and healthy subsequent
 persistence before ending maintenance.
@@ -130,13 +132,21 @@ The Railway CLI is not available, so the shell is the dashboard's
 [Console tab](https://railway.com/changelog/2026-05-29-cli-volumes) on that
 production service, never `railway ssh`. Confirm the Console reached the
 maintenance deployment: `$RAILWAY_DEPLOYMENT_ID` matches production's Active
-deployment and `/proc/1/cmdline` names `server/maintenance.ts`. Treat Console
+deployment and `/proc/1/cmdline` names `server/maintenance.ts`. Then put that
+process's `node` first on this shell's PATH. This must print `node:` and a
+path; `STOP` means PID 1 is not `node` or cannot be read, so stop:
+
+```sh
+exe=$(readlink -f /proc/1/exe) && [ "${exe##*/}" = node ] && export PATH="${exe%/*}:$PATH" && [ "$(command -v node)" = "$exe" ] && echo "node: $exe" || echo "STOP: PID 1 is not node"
+```
+
+Treat Console
 output as unlogged and a disconnect as losing what was on screen. So each
 command below writes its receipt to a file under `/data` and its exit status to
 a matching `.exit` file; download both from the Console's file browser rather
 than copying them from the screen. If the Console disconnects during a command,
-do not rerun it. Reconnect, set the PATH again and repeat the deployment and
-environment checks.
+do not rerun it. Reconnect and repeat the deployment check, the PATH line and
+the environment check.
 Check that no migration process is still running; this must print nothing:
 `grep -sl 'migrate-cooperative-[w]orld' /proc/[0-9]*/cmdline`. Then read that
 step's `.exit` file; a missing one means the outcome is unknown.

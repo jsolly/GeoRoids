@@ -2,6 +2,7 @@
 
 ## 2026-12-06
 
+- Moved the Railpack pin from 0.43.0 to 0.45.0 in `.railway/railway.ts` and in CI's `railpack-build` lane, with the 0.45.0 archive's SHA-256 (it matches upstream's `checksums.txt`) and the 0.45.0 frontend image digest. Railway production has no pin yet and already builds with 0.45.0, Railway's current release, so CI now builds every pull request with the release production uses. John then sets 0.45.0 by hand in the service's Build settings so a new Railpack release cannot change production's build unannounced.
 - Moved the Vercel config types package `@vercel/config` from 0.14.1 to 0.15.1. It now installs zod 4.6.7 instead of zod 3.25.76, which had a High advisory (GHSA-mrhx-c7xc-m3w5) fixed only in zod 4. So osv-scanner no longer needs to skip that advisory. `vercel.ts` imports only the `VercelConfig` type, and the package's own compiler prints the same config before and after.
 
 ## 2026-12-05

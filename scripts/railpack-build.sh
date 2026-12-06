@@ -19,9 +19,9 @@
 # Usage: bash scripts/railpack-build.sh [checkout]   (Linux x86_64, Docker Buildx)
 set -euo pipefail
 
-RAILPACK_VERSION=0.43.0
-RAILPACK_SHA256=248a8f60f36854aabed6124113631078a802de3461660855fc4de9c26065c1fb
-RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.43.0@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc
+RAILPACK_VERSION=0.45.0
+RAILPACK_SHA256=532518acd96b20b2589c91f64e55864a2db1920731b92baa78db3f23e5055fa2
+RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.45.0@sha256:3620d603951c274718afae19c23b6fb86cfa1b2a48b0b5e107b8c8e8d6a2ef01
 BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
 START_COMMAND='node --import tsx server.ts'
 BOOTSTRAP_SECONDS=180

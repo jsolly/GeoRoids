@@ -14,12 +14,15 @@ production definition or any production Railway token.
 
 ## Railpack version
 
-The build pins Railpack at `0.43.0`. Move `build.railpackVersion` and
+The build pins Railpack at `0.45.0`. Move `build.railpackVersion` and
 `scripts/railpack-build.sh` together. The `railpack-build` CI lane checks the
 same version. John sets the version by hand in the `Georoids` service's Build
 settings in the Railway dashboard; no workflow changes production Railway
 settings. The service's Build settings and the next deployment's build log
-establish which version production actually uses.
+establish which version production actually uses. To move the pin, take the
+release archive's SHA-256 from that release's `checksums.txt` and the
+`railpack-frontend` image's index digest from `ghcr.io`, then set the same
+version in the dashboard once the change is on `main`.
 
 ## Human-owned world configuration
 

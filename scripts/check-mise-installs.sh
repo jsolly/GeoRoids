@@ -53,7 +53,8 @@ for tool in "${tools[@]}"; do
     fi
   done
   [[ -n "$dir" ]] || {
-    printf "✗ %s: no PATH entry inside the %s %s install directory %q holds it after mise-action installed it. Fix: add %s to the install_args of the job's mise-action step before this check, with add_shims_to_path: false\n" "$tool" "$tool" "$want" "$own" "$tool" >&2
+    # The locked version comes from mise.lock, which a pull request can change, so it prints escaped.
+    printf "✗ %s: no PATH entry inside the %s %q install directory %q holds it after mise-action installed it. Fix: add %s to the install_args of the job's mise-action step before this check, with add_shims_to_path: false\n" "$tool" "$tool" "$want" "$own" "$tool" >&2
     failed=1
     continue
   }

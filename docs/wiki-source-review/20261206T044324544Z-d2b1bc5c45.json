@@ -1,0 +1,24 @@
+{
+  "note": "Engine item 6 PR 1, structure only. advanceOneFrameInternal and advanceCombatFrame become declared FrameStep lists in server/core/GameEngine.ts: alwaysSteps (crew rescue, hazards) after the failed-commit check and the tick, one pause check, then activeSteps in the original order (stale and motion departures, explosions, respawns, fleet, charged weapons, bridges, furnace travel, abilities, probes, regeneration, loot collection, satellites, tool pose capture, the one belt motion pass, hives, wildlife, glowtoys, spiders, post-motion tool contact, furnace intake, fixture seeding, lasers, contact combat, surge rings, cargo offload, regional sectors, once-a-second checkpoint). The combat-only frame keeps its own lists (rescue; explosions, respawns, abilities, spiders, regeneration). The tool pose handoff is consumed once and throws if read before capture; the probe frame inputs are built once at construction. No player rule, tuning or snapshot changed. Re-read the 11 GameEngine-cited articles for frame-order or pause claims; none depends on the code shape. Focused guards (16 files, 200 cases) passed, and ordering mutants for tool contact, combat-only cargo offload, hazards before the pause and the once-a-second cadence each failed their scenario tests. npm run wiki:media:check on linux-x64 with Pillow 12.3.0 verified all 11 GIFs and 11 posters against the committed baseline, covering the cargo, hauler and scout demonstrations.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:4c33b2be9b3c67f84b91432950f38ec5520bed8b51b06e153a0b46d28d17b6c1",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

@@ -17,6 +17,7 @@ import type {
   Position,
   SatellitePickupData,
   ShipKitId,
+  ToolTargetPose,
 } from '../../shared-types';
 import { serverPerformanceMetrics } from '../performanceMetrics';
 import { SERVER_RELEASE_ID } from '../release';
@@ -70,12 +71,15 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
+import type { SurveyProbeFrameInputs } from './types';
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
 import { WorldPause } from './WorldPause';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
+/** One pipeline step: the frame number after the tick, and that frame's server time. */
+type FrameStep = (frame: number, now: number) => void;
 /** World changes leave the loop once per second; a crash loses at most that window. */
 const WORLD_FLUSH_FRAMES = GAME.FPS;
 export class GameEngine {
@@ -131,6 +135,58 @@ export class GameEngine {
     ],
     whileInhabited: () => this.ensureAmbientWorld(),
   });
+  /** Every frame, paused or not, after the failed-commit check and the tick. */
+  private readonly alwaysSteps: readonly FrameStep[] = [
+    (_frame, now) => this.crewRescue.advance(now),
+    (_frame, now) => this.hazards.advance(now),
+  ];
+  /** Every unpaused frame, in this order; the pause is checked once, before the first. */
+  private readonly activeSteps: readonly FrameStep[] = [
+    () => this.departAll(this.entityManager.getStalePlayerIds()),
+    () => this.entityManager.updateExplosions(),
+    () => this.logRespawns(this.entityManager.updateRespawns()),
+    (_frame, now) => this.departAll(this.playerMotion.step(now)),
+    (frame) => this.bots.advance(frame),
+    (frame) => this.chargedWeapons.advance(frame),
+    (frame, now) => this.contourBridges.advance(frame, now),
+    (frame, now) => this.furnaceTravel.advance(frame, now),
+    () => this.abilities.advance(),
+    (_frame, now) => this.surveyProbeManager.advance(now, this.probeFrameInputs),
+    () => this.entityManager.updateHealthRegeneration(),
+    (frame) => this.lootCollection.advance(frame),
+    () => this.satelliteField.advance(),
+    () => {
+      this.toolStarts = this.toolFlights.captureStartPositions();
+    },
+    () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
+    (frame, now) => this.hives.advance(frame, now),
+    (frame) => this.rolyPolys.advance(frame),
+    (frame) => this.glowtoys.advance(frame),
+    (frame) => this.spiderField.advance(frame),
+    () => this.resolveToolFlights(),
+    () => this.furnaceDeliveries.advance(),
+    (frame) => this.asteroidField.advanceFixtureSeeding(frame),
+    (_frame, now) => this.asteroidHitFeedback.emit(this.laserCombat.advance(now)),
+    () => this.contactCombat.advance(),
+    (_frame, now) => this.surgeRings.advance(now),
+    () => this.cargoOffload.advance(),
+    (frame) => this.asteroidField.advanceRegions(frame),
+    (frame) => this.checkpointOnCadence(frame),
+  ];
+  /** The test-only combat frame: rescue always; no hazards, failed-commit check or belt motion. */
+  private readonly combatAlwaysSteps: readonly FrameStep[] = [
+    (_frame, now) => this.crewRescue.advance(now),
+  ];
+  private readonly combatSteps: readonly FrameStep[] = [
+    () => this.entityManager.updateExplosions(),
+    () => this.logRespawns(this.entityManager.updateRespawns()),
+    () => this.abilities.advance(),
+    (frame) => this.spiderField.advance(frame),
+    () => this.entityManager.updateHealthRegeneration(),
+  ];
+  /** Pre-motion tool target poses, captured and consumed within one active frame. */
+  private toolStarts: ReadonlyMap<string, ToolTargetPose> | undefined;
+  private readonly probeFrameInputs: SurveyProbeFrameInputs;
   private lastTickAtMs = 0;
   /** When the previous clock step returned; the loop was free to read poses after it. */
   private lastTickFinishedAtMs = 0;
@@ -311,10 +367,7 @@ export class GameEngine {
       loot: this.lootManager,
       rocks: this.asteroidManager,
       furnaces: this.furnaces,
-      removePlayer: (id) => {
-        this.removePlayer(id);
-        this.departedPlayers.push(id);
-      },
+      removePlayer: (id) => this.depart(id),
       spawnPlayerLaser: (ownerId, start, velocity) =>
         this.laserCombat.spawnPlayer(ownerId, start, velocity),
     });
@@ -385,6 +438,11 @@ export class GameEngine {
       revealArea: (position, range) => this.discovery.revealArea(position, range),
       maximumPendingEjections: MAX_PENDING_LOOT_COLLECTIONS,
     });
+    this.probeFrameInputs = {
+      rocks: this.asteroidManager,
+      spiders: this.spiderManager,
+      abilities: this.abilities,
+    };
     this.furnaceTravel = new FurnaceTravelManager({
       actors: this.entityManager,
       furnaces: this.furnaces,
@@ -693,68 +751,66 @@ export class GameEngine {
   private advanceOneFrameInternal(serverNow: number): void {
     this.checkpointer.throwIfFailed();
     this.gameTime++;
-    this.crewRescue.advance(serverNow);
-    this.hazards.advance(serverNow);
-    if (this.pause.paused()) {
-      return;
-    }
-    for (const id of this.entityManager.getStalePlayerIds()) {
-      this.removePlayer(id);
-      this.departedPlayers.push(id);
-    }
-    this.entityManager.updateExplosions();
-    this.logRespawns(this.entityManager.updateRespawns());
-    for (const id of this.playerMotion.step(serverNow)) {
-      this.removePlayer(id);
-      this.departedPlayers.push(id);
-    }
-    this.bots.advance(this.gameTime);
-    this.chargedWeapons.advance(this.gameTime);
-    this.contourBridges.advance(this.gameTime, serverNow);
-    this.furnaceTravel.advance(this.gameTime, serverNow);
-    this.abilities.advance();
-    this.surveyProbeManager.advance(serverNow, {
-      rocks: this.asteroidManager,
-      spiders: this.spiderManager,
-      abilities: this.abilities,
-    });
-    this.entityManager.updateHealthRegeneration();
-    this.lootCollection.advance(this.gameTime);
-    this.satelliteField.advance();
-    const toolStartPositions = this.toolFlights.captureStartPositions();
-    this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight());
-    this.hives.advance(this.gameTime, serverNow);
-    this.rolyPolys.advance(this.gameTime);
-    this.glowtoys.advance(this.gameTime);
-
-    this.spiderField.advance(this.gameTime);
-    this.toolFlights.advance(toolStartPositions);
-    this.furnaceDeliveries.advance();
-    this.asteroidField.advanceFixtureSeeding(this.gameTime);
-    this.asteroidHitFeedback.emit(this.laserCombat.advance(serverNow));
-    this.contactCombat.advance();
-    this.surgeRings.advance(serverNow);
-    this.cargoOffload.advance();
-    this.asteroidField.advanceRegions(this.gameTime);
-    // Write-behind: everything that changed this second leaves the loop as one
-    // batch. A commit still in flight means the next second carries the change.
-    if (this.gameTime % WORLD_FLUSH_FRAMES === 0 && this.checkpointer.idle()) {
-      this.checkpointer.checkpoint();
-    }
+    this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
   }
 
   /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
   public advanceCombatFrame(): void {
     this.gameTime++;
-    this.crewRescue.advance(this.getServerTime());
+    this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
+  }
+
+  /**
+   * Run one frame's declared lists: every always step, then the single pause
+   * gate, then every active step in order. Nothing re-checks the pause inside
+   * the active list, so a departure that empties the world finishes its frame.
+   */
+  private runFrame(
+    always: readonly FrameStep[],
+    active: readonly FrameStep[],
+    serverNow: number
+  ): void {
+    const frame = this.gameTime;
+    for (const step of always) {
+      step(frame, serverNow);
+    }
     if (this.pause.paused()) {
       return;
     }
-    this.entityManager.updateExplosions();
-    this.logRespawns(this.entityManager.updateRespawns());
-    this.abilities.advance();
-    this.spiderField.advance(this.gameTime);
-    this.entityManager.updateHealthRegeneration();
+    for (const step of active) {
+      step(frame, serverNow);
+    }
+  }
+
+  /**
+   * Write-behind: everything that changed this second leaves the loop as one
+   * batch. A commit still in flight means the next second carries the change.
+   */
+  private checkpointOnCadence(frame: number): void {
+    if (frame % WORLD_FLUSH_FRAMES === 0 && this.checkpointer.idle()) {
+      this.checkpointer.checkpoint();
+    }
+  }
+
+  /** Hand the pre-motion tool poses to post-motion contact exactly once. */
+  private resolveToolFlights(): void {
+    const starts = this.toolStarts;
+    this.toolStarts = undefined;
+    if (!starts) {
+      throw new Error('tool poses consumed before capture');
+    }
+    this.toolFlights.advance(starts);
+  }
+
+  private depart(id: string): void {
+    this.removePlayer(id);
+    this.departedPlayers.push(id);
+  }
+
+  private departAll(ids: Iterable<string>): void {
+    for (const id of ids) {
+      this.depart(id);
+    }
   }
 
   public stopGameLoop(): void {

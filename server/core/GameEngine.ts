@@ -897,10 +897,8 @@ export class GameEngine {
     this.asteroidField.forgetFixtureDecoration();
     this.clearPendingFeedback();
     this.asteroidHitFeedback.clearPending();
-    this.spiderField.clearPendingAttacks();
     this.satellitePickupManager.clear();
-    this.spiderManager.clear();
-    this.beltCrawlers.clear();
+    this.spiderField.clear();
   }
 
   /** Atomic between-tick arrangement for the benchmark process's private control socket. */

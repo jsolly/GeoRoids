@@ -1,0 +1,24 @@
+{
+  "note": "Reviewed clearWorldObjects now clearing the spider field through SpiderField.clear() (terrain spiders, belt crawlers, queued bites) after the satellite clear, in place of three separate resets before it. The four resets touch disjoint state, so a reset world is identical. Checked every article and the cargo, hauler and scout demonstrations that cite GameEngine.ts; no spider, satellite or reset rule, article text or demonstration changed. Type checks and the server, system and entity unit suites (178 files, 1376 tests) passed.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:10bad8aec466ef5762d27c1fe75457773deb6eda9c8802adfdfcbf4b90e631cf",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

@@ -16,6 +16,7 @@ import { FURNACE_BUILD, FurnaceField } from '../../../shared/furnaceField';
 import {
   civicLot,
   civicModuleName,
+  FURNACE_ACTION_MARGIN,
   furnaceReward,
   TOWN_HEARTH,
   TOWN_SPAWN_RADIUS,
@@ -121,7 +122,7 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
   scout.actor.score = furnace.cost;
   // Beside the grate but off it: E is an ordinary scan, not a refused build.
   scout.actor.position = {
-    x: furnace.position.x + FURNACE_BUILD.RADIUS + 40,
+    x: furnace.position.x + FURNACE_BUILD.RADIUS + FURNACE_ACTION_MARGIN + 40,
     y: furnace.position.y,
   };
   expect(engine.abilities.use(scout.actor.id)).toBe(true);
@@ -322,7 +323,10 @@ test('a Scout beside the grate scans instead of being told a build failed', () =
   const socket = new RecordingSocket();
   const scout = addScout(engine, 'scout', socket);
   scout.actor.score = furnace.cost;
-  scout.actor.position = { x: furnace.position.x + furnace.radius + 40, y: furnace.position.y };
+  scout.actor.position = {
+    x: furnace.position.x + furnace.radius + FURNACE_ACTION_MARGIN + 40,
+    y: furnace.position.y,
+  };
   const broadcaster = new GameStateBroadcaster(engine);
   const handler = new MessageHandler(engine, broadcaster);
   handler.handleMessage({ type: 'useAbility', id: scout.actor.id }, socket);

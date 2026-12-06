@@ -1,0 +1,26 @@
+{
+  "note": "Review follow-ups: a loaded ship's furnace stop now ignores hover jitter and releases only on turn keys or a pointer turn past 20 degrees; the Brake button reads the shared held-brake state; the reference text drops desktop drag-flicks (only mobile flicks hop); Controls notes that Brake is held with the pointer or S rather than activated by Enter. The movement demonstration has no furnace or pointer input, so it is unaffected.",
+  "sources": {
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:92855b291493b659e6de49df735874bddf8722481d3fb9109209ba41b0638bba",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:2d77781b4ea87b10ad8f630336d8e318488fea8404bc94ab098583366c3655e3",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:36b9a7061304fb001c35696f0c43fedd1ceb45c71d3ec59240bc6d2c55cb9448",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:b3b9b766f26fadee011d6f0d99591b2cb092c2940fd32f06c9c2137177bcd431",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    }
+  },
+  "topics": ["controls"],
+  "media": ["movement"],
+  "owners": {
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

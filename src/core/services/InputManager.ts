@@ -220,7 +220,7 @@ export class InputManager {
     disposePlayfieldSelection();
   }
 
-  /** Lock navigation and collisions while a map, schematic, or town store is open. */
+  /** Hold the ship and collisions while a map, schematic, or town store is open. */
   updateMovementLock(): void {
     const player = PlayerManager.getInstance().getLocalPlayer();
     const ship = player?.ship;

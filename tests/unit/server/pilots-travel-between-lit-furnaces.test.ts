@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { afterEach, expect, test, vi } from 'vitest';
 import { SHIP } from '../../../shared/constants/gameplay';
 import { FurnaceField } from '../../../shared/furnaceField';
-import { civicLot, pipeToTownSquare, TOWN_HEARTH } from '../../../shared/furnaces';
+import {
+  civicLot,
+  FURNACE_ACTION_MARGIN,
+  pipeToTownSquare,
+  TOWN_HEARTH,
+} from '../../../shared/furnaces';
 import {
   furnaceTravelDuration,
   nearestTravelFurnace,
@@ -43,7 +48,7 @@ test('spoofed, distant, dark and dead travel requests cannot take motion ownersh
   expect(world.engine.furnaceTravel.start(actor.id, TOWN_HEARTH.id)).toBe(
     'Choose another lit furnace'
   );
-  actor.position = { x: TOWN_HEARTH.radius + 1, y: 0 };
+  actor.position = { x: TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN + 1, y: 0 };
   expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe('Move onto a lit furnace');
   actor.position = { x: 0, y: 0 };
   actor.health = 0;
@@ -152,14 +157,24 @@ test('routes between parent and child use their shared pipe without detouring th
   expect(planFurnaceRoute(parent.id, child.id)).toEqual([...direct].reverse());
   expect(planFurnaceRoute(child.id, TOWN_HEARTH.id)).toEqual(pipeToTownSquare(child.id));
   const field = new FurnaceField();
-  expect(nearestTravelFurnace({ x: TOWN_HEARTH.radius, y: 0 }, field)?.id).toBe(TOWN_HEARTH.id);
-  expect(nearestTravelFurnace({ x: TOWN_HEARTH.radius + 1, y: 0 }, field)).toBeUndefined();
+  expect(
+    nearestTravelFurnace({ x: TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN, y: 0 }, field)?.id
+  ).toBe(TOWN_HEARTH.id);
+  expect(
+    nearestTravelFurnace({ x: TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN + 1, y: 0 }, field)
+  ).toBeUndefined();
   field.light(parent.id);
   expect(
-    nearestTravelFurnace({ x: parent.position.x + parent.radius, y: parent.position.y }, field)?.id
+    nearestTravelFurnace(
+      { x: parent.position.x + parent.radius + FURNACE_ACTION_MARGIN, y: parent.position.y },
+      field
+    )?.id
   ).toBe(parent.id);
   expect(
-    nearestTravelFurnace({ x: parent.position.x + parent.radius + 1, y: parent.position.y }, field)
+    nearestTravelFurnace(
+      { x: parent.position.x + parent.radius + FURNACE_ACTION_MARGIN + 1, y: parent.position.y },
+      field
+    )
   ).toBeUndefined();
 });
 

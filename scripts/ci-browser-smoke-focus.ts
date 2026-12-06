@@ -88,10 +88,9 @@ export async function runRemoteMotion(
     await capture(observer, 'remote-observer-before');
     await capture(subject, 'remote-subject-before');
     await subject.getByLabel('GeoRoids playfield', { exact: true }).focus();
-    await subject.keyboard.down('ArrowUp');
     await subject.keyboard.down('ArrowRight');
     try {
-      // A short held input supplies visual material; the received pose proves movement.
+      // Thrust is automatic; a short held turn supplies visual material and the received pose proves movement.
       await delay(800);
       await until(() => {
         const pose = observerWire.state.pose;
@@ -103,7 +102,6 @@ export async function runRemoteMotion(
       }, 'Observer did not receive subject movement');
     } finally {
       await subject.keyboard.up('ArrowRight');
-      await subject.keyboard.up('ArrowUp');
     }
     const after = observerWire.state.pose;
     await capture(observer, 'remote-observer-after');

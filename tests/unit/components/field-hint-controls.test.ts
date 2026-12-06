@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { fromStore, writable } from 'svelte/store';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { civicLot } from '../../../shared/furnaces';
+import { civicLot, FURNACE_ACTION_MARGIN } from '../../../shared/furnaces';
 import FieldHints from '../../../src/components/game/FieldHints.svelte';
 import { GameStateManager } from '../../../src/core/services/GameStateManager';
 import { InputManager } from '../../../src/core/services/InputManager';
@@ -238,7 +238,10 @@ test('a dark furnace explains Hauler and Scout requirements and removes the hint
     'true'
   );
   expect(document.querySelector('[role="status"]')?.textContent).toBe(SCOUT_ONLY_BUILD_HINT);
-  pilot.ship.position = { x: lot.position.x + lot.radius + 40, y: lot.position.y };
+  pilot.ship.position = {
+    x: lot.position.x + lot.radius + FURNACE_ACTION_MARGIN + 40,
+    y: lot.position.y,
+  };
   syncFurnaceTravelPrompt();
   flushSync();
   expect(document.querySelector('#furnace-build-hint')).toBeNull();

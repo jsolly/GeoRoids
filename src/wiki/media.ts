@@ -55,13 +55,13 @@ export const media: Record<string, WikiMediaEntry> = {
     ],
   },
   movement: {
-    title: 'Destination travel and arrival',
-    alt: 'An overhead diagram shows a Scout travelling toward a destination and stopping on arrival. The playfield and maps keep north at the top.',
+    title: 'Always-on thrust, steering and braking',
+    alt: 'An overhead diagram shows a Scout cruising forward on automatic thrust, turning while steered, flying on after release, and stopping while the brake is held. The playfield and maps keep north at the top.',
     caption:
-      'Overhead movement diagram: the pilot chooses a destination, travels hands-free, and stops on arrival. The viewport stays north-up as the ship turns.',
+      'Overhead movement diagram: thrust is automatic, steering turns the nose, releasing keeps the ship flying, and holding the brake slows it to a stop. The viewport stays north-up as the ship turns.',
     sources: [
       'src/entities/ship/Ship.ts',
-      'src/entities/ship/navigation.ts',
+      'src/input/keybindings.ts',
       'src/entities/ship/shipUtils.ts',
       'src/constants/index.ts',
       'shared/constants/gameplay.ts',

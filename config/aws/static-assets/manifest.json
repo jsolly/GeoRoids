@@ -276,16 +276,16 @@
     },
     {
       "path": "/wiki/media/movement.gif",
-      "sha256": "4673bfd44f137753d263bf0226b1f27fa6c97b556254999302d100fa7207ba9b",
-      "bytes": 426795,
-      "key": "sha256/4673bfd44f137753d263bf0226b1f27fa6c97b556254999302d100fa7207ba9b/wiki/media/movement.gif",
+      "sha256": "3fafc121386742adb8d99f212d13e9c00f371dbb871db0de6aad42719e373310",
+      "bytes": 451247,
+      "key": "sha256/3fafc121386742adb8d99f212d13e9c00f371dbb871db0de6aad42719e373310/wiki/media/movement.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/movement.png",
-      "sha256": "ee25035ca4029a5d62612f03f5ac5c0148b6b43f79e70c31d73d9859fbdbd38b",
-      "bytes": 27903,
-      "key": "sha256/ee25035ca4029a5d62612f03f5ac5c0148b6b43f79e70c31d73d9859fbdbd38b/wiki/media/movement.png",
+      "sha256": "4091d509fe57276e3ebee2ecc3df4803f1693a7f3eeb28d87ec9455d9b4d9711",
+      "bytes": 29775,
+      "key": "sha256/4091d509fe57276e3ebee2ecc3df4803f1693a7f3eeb28d87ec9455d9b4d9711/wiki/media/movement.png",
       "contentType": "image/png"
     },
     {
@@ -388,9 +388,9 @@
     },
     {
       "path": "/wiki/uploads/georoids-first-flight.png",
-      "sha256": "ee25035ca4029a5d62612f03f5ac5c0148b6b43f79e70c31d73d9859fbdbd38b",
-      "bytes": 27903,
-      "key": "sha256/ee25035ca4029a5d62612f03f5ac5c0148b6b43f79e70c31d73d9859fbdbd38b/wiki/uploads/georoids-first-flight.png",
+      "sha256": "4091d509fe57276e3ebee2ecc3df4803f1693a7f3eeb28d87ec9455d9b4d9711",
+      "bytes": 29775,
+      "key": "sha256/4091d509fe57276e3ebee2ecc3df4803f1693a7f3eeb28d87ec9455d9b4d9711/wiki/uploads/georoids-first-flight.png",
       "contentType": "image/png"
     }
   ]

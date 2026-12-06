@@ -1,10 +1,8 @@
-import { GAME, SHIP } from '../../shared/constants/gameplay';
+import { GAME } from '../../shared/constants/gameplay';
 import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { playFeedback } from '../audio/feedbackSounds';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { beginNavigation, stopNavigation } from '../entities/ship/navigation';
-import { playLocalHaptic } from '../fx/haptics';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import {
   controlSources,
@@ -20,10 +18,8 @@ import {
   type ObjectAction,
   type ObjectMenu,
   objectMenuAt,
-  tickObjectApproach,
-  worldPoint,
 } from './objectActions';
-import { steeringTurn } from './pointerSteering';
+import { pointerHeadingFromCenter } from './pointerSteering';
 import { type OwnedToolSlot, readOwnedToolSlots } from './toolSwitching';
 import { readAbilityChrome } from './touchAbility';
 
@@ -37,7 +33,7 @@ export type TouchActionElements = {
   ability: HTMLButtonElement;
   contourLock: HTMLButtonElement;
   fire?: HTMLButtonElement;
-  stop?: HTMLButtonElement;
+  brake?: HTMLButtonElement;
   shield?: HTMLButtonElement;
 };
 export type ActionControlsView = {
@@ -52,10 +48,10 @@ export type ActionControlsView = {
     disabled: boolean;
     pressed: boolean;
   };
-  navigation?: { status: string; travelling: boolean };
+  status: string;
+  braking: boolean;
   shield?: { active: boolean; ratio: number; disabled: boolean; seconds: number };
   menu?: ObjectMenu | null;
-  holding?: boolean;
 };
 export type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -63,15 +59,16 @@ export type TouchControlDiagnostics = {
   steerPointerHeld: boolean;
   liveTouches: number | null;
 };
+/** One finger steers the ship toward it; a brisk flick while Contour Locked hops lines. */
 type Gesture =
   | {
-      kind: 'pending' | 'rotating' | 'moved' | 'menu';
+      kind: 'steer';
       id: number;
       x: number;
       y: number;
       at: number;
-      shipOrigin: boolean;
       lockVersion: number;
+      steeringEpoch: number;
     }
   | { kind: 'shield'; ids: Set<number> };
 let host: TouchInputHost | null = null;
@@ -79,18 +76,9 @@ let scope: AbortController | null = null;
 let actionsScope: AbortController | null = null;
 let unsubscribe: (() => void) | null = null;
 let gesture: Gesture | null = null;
-let holdTimer: ReturnType<typeof setTimeout> | null = null;
 let fireTimer: ReturnType<typeof setTimeout> | null = null;
-let firing: {
-  id: number;
-  x: number;
-  y: number;
-  at: number;
-  charging: boolean;
-  dragging: boolean;
-} | null = null;
+let firing: { id: number; charging: boolean } | null = null;
 let menu: ObjectMenu | null = null;
-let rotationHeading: number | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
 let contourPressed = false;
@@ -102,12 +90,6 @@ function flightActionActive(): boolean {
 }
 function touchInputActive(): boolean {
   return Boolean(flightActionActive() && host?.readTouchMode());
-}
-function clearHold(): void {
-  if (holdTimer !== null) {
-    clearTimeout(holdTimer);
-  }
-  holdTimer = null;
 }
 function clearFire(): void {
   if (fireTimer !== null) {
@@ -126,20 +108,14 @@ function capture(element: HTMLElement, id: number): void {
   captures.set(id, element);
   element.setPointerCapture?.(id);
 }
-function reset(stop = true): void {
-  clearHold();
+function reset(): void {
   clearFire();
   const captured = [...captures.entries()];
   captures.clear();
-  const p = player();
-  p?.ship.finishWeaponCharge(false);
-  if (p && stop) {
-    stopNavigation(p.ship);
-  }
+  player()?.ship.finishWeaponCharge(false);
   gesture = null;
   firing = null;
   menu = null;
-  rotationHeading = null;
   live.clear();
   abilityPressed = false;
   contourPressed = false;
@@ -180,21 +156,9 @@ export function tickTouchControls(p: Player): void {
   if (host && !host.readInPlay()) {
     reset();
   } else if (host && !host.readTouchMode() && (gesture || firing)) {
-    reset(true);
+    reset();
   }
   reconcilePlayerInput(p);
-  if (rotationHeading !== null) {
-    p.ship.cargoHover = false;
-    p.ship.angularVelocity = steeringTurn(
-      p.ship.angle,
-      rotationHeading,
-      (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS)
-    );
-  }
-  tickObjectApproach(p);
-  if (p.ship.arrivalFrames === 12) {
-    playLocalHaptic(true, 'pickup');
-  }
 }
 export function readTouchControlDiagnostics(): TouchControlDiagnostics {
   return {
@@ -242,13 +206,8 @@ export function readActionControls(p: Player | null): ActionControlsView {
         !alive || getOpenGameOverlay() !== null || !(locked || (p?.ship.canLockContour() ?? false)),
       pressed: contourPressed,
     },
-    navigation: {
-      status:
-        p?.ship.navigationStatus !== undefined && p.ship.navigationStatus.length > 0
-          ? p.ship.navigationStatus
-          : controlSources.actionStatus,
-      travelling: Boolean(p?.ship.navigation),
-    },
+    status: controlSources.actionStatus,
+    braking: controlSources.brakeHeld,
     shield: {
       active: (p?.ship.shieldFrames ?? 0) > 0,
       seconds: Math.ceil(
@@ -260,7 +219,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
       disabled: !actionsLive || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
     },
     menu,
-    holding: gesture?.kind === 'pending',
   };
 }
 export function activateObjectMenuAction(action: ObjectAction): void {
@@ -269,13 +227,7 @@ export function activateObjectMenuAction(action: ObjectAction): void {
   if (!p || !selected?.actions.some((a) => a.action === action && !a.disabled)) {
     return;
   }
-  const message = chooseObjectAction(p, selected.target, action);
-  if (action === 'inspect' || action === 'signal') {
-    controlSources.actionStatus = message;
-  } else {
-    controlSources.actionStatus = '';
-    p.ship.navigationStatus = message;
-  }
+  controlSources.actionStatus = chooseObjectAction(p, selected.target, action);
   menu = null;
   notify();
 }
@@ -298,7 +250,7 @@ export function dismissObjectMenu(): void {
   menu = null;
   notify();
 }
-/** Keyboard pilots can inspect and cycle the same visible targets as a long press or right-click. */
+/** Keyboard pilots can inspect and cycle the same visible targets as a desktop right-click. */
 export function cycleObjectMenuTarget(): void {
   const p = player();
   if (
@@ -327,6 +279,16 @@ export function cycleObjectMenuTarget(): void {
   }
   notify();
 }
+function steerToward(p: Player, clientX: number, clientY: number): void {
+  if (!host) {
+    return;
+  }
+  const rect = host.canvas.getBoundingClientRect();
+  // CSS pixels keep the resting zone the same physical size at every device DPR.
+  const dx = clientX - rect.left - rect.width / 2;
+  const dy = clientY - rect.top - rect.height / 2;
+  setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
+}
 function down(ev: PointerEvent): void {
   if (!touchInputActive() || ev.pointerType !== 'touch' || ev.target !== host?.canvas) {
     return;
@@ -339,74 +301,39 @@ function down(ev: PointerEvent): void {
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
   if (gesture) {
-    clearHold();
-    menu = null;
-    rotationHeading = null;
     const ids = gesture.kind === 'shield' ? gesture.ids : new Set([gesture.id]);
     ids.add(ev.pointerId);
     if (gesture.kind !== 'shield') {
+      setTouchHeading(p, null);
       p.ship.activateShield();
     }
     gesture = { kind: 'shield', ids };
     notify();
     return;
   }
-  menu = null;
   controlSources.actionStatus = '';
-  const pos = worldPoint(p, ev.clientX, ev.clientY);
   gesture = {
-    kind: 'pending',
+    kind: 'steer',
     id: ev.pointerId,
     x: ev.clientX,
     y: ev.clientY,
     at: ev.timeStamp,
-    shipOrigin: Math.hypot(pos.x - p.ship.position.x, pos.y - p.ship.position.y) <= p.ship.r,
     lockVersion: p.ship.contourLockInputVersion,
+    steeringEpoch: controlSources.steeringEpoch,
   };
-  holdTimer = setTimeout(() => {
-    if (gesture?.kind !== 'pending') {
-      return;
-    }
-    gesture.kind = 'menu';
-    menu = objectMenuAt(p, ev.clientX, ev.clientY);
-    notify();
-  }, 450);
+  steerToward(p, ev.clientX, ev.clientY);
   notify();
 }
 function move(ev: PointerEvent): void {
   const p = player();
-  if (!p) {
-    return;
-  }
-  if (firing?.id === ev.pointerId) {
-    if (Math.hypot(ev.clientX - firing.x, ev.clientY - firing.y) > 12) {
-      if (!firing.dragging) {
-        stopNavigation(p.ship);
-        firing.dragging = true;
-      }
-      rotationHeading = Math.atan2(-(ev.clientY - firing.y), ev.clientX - firing.x);
-    }
-    return;
-  }
   const g = gesture;
-  if (!g || g.kind === 'shield' || g.id !== ev.pointerId || g.kind === 'menu') {
+  if (!p || !g || g.kind !== 'steer' || g.id !== ev.pointerId) {
     return;
   }
-  if (Math.hypot(ev.clientX - g.x, ev.clientY - g.y) <= 12) {
-    return;
+  // A Contour Lock toggle retires the finger's steering until it lifts.
+  if (g.steeringEpoch === controlSources.steeringEpoch) {
+    steerToward(p, ev.clientX, ev.clientY);
   }
-  clearHold();
-  if (g.shipOrigin) {
-    if (g.kind !== 'rotating') {
-      stopNavigation(p.ship);
-    }
-    g.kind = 'rotating';
-    const point = worldPoint(p, ev.clientX, ev.clientY);
-    rotationHeading = Math.atan2(-(point.y - p.ship.position.y), point.x - p.ship.position.x);
-  } else {
-    g.kind = 'moved';
-  }
-  notify();
 }
 function up(ev: PointerEvent): void {
   live.delete(ev.pointerId);
@@ -416,7 +343,6 @@ function up(ev: PointerEvent): void {
     const f = firing;
     firing = null;
     clearFire();
-    rotationHeading = null;
     const p = player();
     if (p) {
       if (f.charging) {
@@ -447,20 +373,14 @@ function up(ev: PointerEvent): void {
   if (g.id !== ev.pointerId) {
     return;
   }
-  clearHold();
   gesture = null;
-  rotationHeading = null;
-  if (ev.type !== 'pointerup' || !touchInputActive()) {
-    menu = null;
-    notify();
-    return;
-  }
   const p = player();
   if (!p) {
     return;
   }
-  if (p.ship.contourLockInputVersion !== g.lockVersion) {
-    menu = null;
+  // Lifting the finger keeps the current heading; cruise carries on.
+  setTouchHeading(p, null);
+  if (ev.type !== 'pointerup' || !touchInputActive()) {
     notify();
     return;
   }
@@ -468,34 +388,16 @@ function up(ev: PointerEvent): void {
   const dx = ev.clientX - g.x,
     dy = ev.clientY - g.y;
   const distance = Math.hypot(dx, dy);
-  if (g.kind === 'menu') {
-    const element = document
-      .elementFromPoint(ev.clientX, ev.clientY)
-      ?.closest<HTMLElement>('[data-object-action]');
-    const action = menu?.actions.find((a) => a.action === element?.dataset['objectAction']);
-    if (action) {
-      activateObjectMenuAction(action.action);
-    } else if (distance > 12) {
-      dismissObjectMenu();
-    }
-  } else if (g.kind === 'pending' && duration <= 220 && distance <= 12) {
-    stopNavigation(p.ship);
-    beginNavigation(p.ship, worldPoint(p, ev.clientX, ev.clientY));
-  } else if (g.kind === 'moved') {
-    if (p.ship.contourLocked) {
-      if (
-        duration > 0 &&
-        duration <= 220 &&
-        distance >= 24 &&
-        distance / duration >= 0.25 &&
-        p.ship.contourLockInputVersion === g.lockVersion
-      ) {
-        const hopped = p.ship.hopContour({ x: dx, y: dy });
-        playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
-      }
-    } else if (duration <= 350 && distance >= 40) {
-      triggerTouchAbility(p);
-    }
+  if (
+    p.ship.contourLocked &&
+    p.ship.contourLockInputVersion === g.lockVersion &&
+    duration > 0 &&
+    duration <= 220 &&
+    distance >= 24 &&
+    distance / duration >= 0.25
+  ) {
+    const hopped = p.ship.hopContour({ x: dx, y: dy });
+    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
   }
   notify();
 }
@@ -546,10 +448,14 @@ export function initializeTouchControls(input: TouchInputHost): void {
     'touchend',
     (ev) => {
       if (ev.touches.length === 0) {
+        if (gesture) {
+          const p = player();
+          if (p) {
+            setTouchHeading(p, null);
+          }
+        }
         gesture = null;
         live.clear();
-        clearHold();
-        rotationHeading = null;
         if (firing) {
           const id = firing.id;
           firing = null;
@@ -678,17 +584,19 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       contourPressed = v;
     }
   );
+  // Brake holds only while pressed: auto-thrust resumes the moment it is released.
   bindButton(
-    elements.stop,
+    elements.brake,
     () => {
+      controlSources.actionStatus = '';
+    },
+    (v) => {
+      controlSources.brakeHeld = v;
       const p = player();
       if (p) {
-        stopNavigation(p.ship);
-        p.ship.navigationStatus = '';
-        controlSources.actionStatus = '';
+        reconcilePlayerInput(p);
       }
-    },
-    () => {}
+    }
   );
   bindButton(
     elements.shield,
@@ -710,14 +618,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       if (elements.fire) {
         capture(elements.fire, ev.pointerId);
       }
-      firing = {
-        id: ev.pointerId,
-        x: ev.clientX,
-        y: ev.clientY,
-        at: ev.timeStamp,
-        charging: false,
-        dragging: false,
-      };
+      firing = { id: ev.pointerId, charging: false };
       fireTimer = setTimeout(() => {
         if (firing) {
           firing.charging = true;
@@ -733,7 +634,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       if (firing?.id === ev.pointerId) {
         clearFire();
         firing = null;
-        rotationHeading = null;
         player()?.ship.finishWeaponCharge(false);
       }
     },

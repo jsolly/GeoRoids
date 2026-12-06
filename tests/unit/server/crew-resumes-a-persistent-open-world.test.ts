@@ -94,7 +94,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
     points: points * 2,
     resources: { ice: 0, metal: 10, rubble: 0, crystal: 0 },
   };
-  expect(first.getGameState().settlement).toEqual(settlement);
+  expect(first.snapshots.wholeWorld().settlement).toEqual(settlement);
   expect(first.getPlayer('hauler')?.score).toBe(points);
   expect(
     first.furnaceDeliveries
@@ -108,7 +108,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
 
   const second = new GameEngine(999, undefined, new InlineWorldPersistence(database(path)));
   expect(second.getTerrainSeed()).toBe(82);
-  expect(second.getGameState().settlement).toEqual(settlement);
+  expect(second.snapshots.wholeWorld().settlement).toEqual(settlement);
   const resumed = second.pilotSessions.resume({
     token: scout.token,
     socket: new RecordingSocket(),
@@ -124,7 +124,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   expect(second.getAsteroid('delivery')).toBeUndefined();
   const cell = explorationCellAt({ x: 900, y: 0 });
   assert(cell !== null);
-  expect(isCellExplored(second.getGameState().exploration, cell)).toBe(true);
+  expect(isCellExplored(second.snapshots.wholeWorld().exploration, cell)).toBe(true);
   expect(
     second.pilotSessions.resume({ token: 'f'.repeat(64), socket: new RecordingSocket() }).ok
   ).toBe(false);

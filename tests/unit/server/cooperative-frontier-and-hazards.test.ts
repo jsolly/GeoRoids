@@ -238,7 +238,7 @@ test('meteors use normal cargo shielding and expire without changing structures'
   const { engine, pilot, spiders, campaign, population } = scene();
   pilot.spawnProtectionTimer = 0;
   pilot.cargo = 300;
-  const before = structuredClone(engine.getGameState().civicModules);
+  const before = structuredClone(engine.snapshots.wholeWorld().civicModules);
   const health = pilot.health;
   const hazards = new WorldHazards({
     campaign,
@@ -258,7 +258,7 @@ test('meteors use normal cargo shielding and expire without changing structures'
   expect(pilot.health).toBe(health - 20);
   hazards.advance(1_980_000);
   expect(hazards.snapshot()).toEqual([]);
-  expect(engine.getGameState().civicModules).toEqual(before);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual(before);
 });
 
 test('shrinking ordinary capacity preserves the live swarm as belt occupants refill', () => {

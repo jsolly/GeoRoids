@@ -81,7 +81,7 @@ afterEach(() => {
 test('a non-applying pilot cannot stay connected forever by receiving pongs', () => {
   const now = globalThis.performance.now();
   const clock = vi.spyOn(globalThis.performance, 'now').mockReturnValue(now);
-  const prepare = vi.spyOn(engine, 'getBroadcastState');
+  const prepare = vi.spyOn(engine.snapshots, 'common');
   broadcaster.broadcastGameState();
   expect(prepare).toHaveBeenCalledOnce();
   prepare.mockClear();

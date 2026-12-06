@@ -31,13 +31,13 @@ test('the global map shares the furnace plan while each pilot receives only near
   const scout = engine.addPlayer('far', 'Far', farSocket, distant, 'scout');
   broadcaster.negotiateSnapshot(nearSocket);
   broadcaster.negotiateSnapshot(farSocket);
-  expect(engine.getGameState().mapAssets).toContainEqual({
+  expect(engine.snapshots.wholeWorld().mapAssets).toContainEqual({
     id: `furnace:${TOWN_HEARTH.id}`,
     name: TOWN_HEARTH.name,
     kind: 'furnace',
     position: TOWN_HEARTH.position,
   });
-  expect(engine.getGameState().mapAssets).toContainEqual({
+  expect(engine.snapshots.wholeWorld().mapAssets).toContainEqual({
     id: `furnace:${distantLot.id}`,
     name: distantLot.name,
     kind: 'foundation',
@@ -79,7 +79,7 @@ test('the global map shares the furnace plan while each pilot receives only near
   scout.position = { x: 0, y: 0 };
   engine.ensureAsteroidField();
   expect(
-    engine.getGameState().mapAssets.filter((asset) => asset.kind === 'foundation')
+    engine.snapshots.wholeWorld().mapAssets.filter((asset) => asset.kind === 'foundation')
   ).toHaveLength(CIVIC_LOTS.length);
 });
 

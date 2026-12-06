@@ -17,7 +17,7 @@ test('observing natural pilots preserves their real spawns and every generated a
     engine.ensureAsteroidField();
     expect(engine.pilotSessions.register({ actor: actor, socket: socket }).ok).toBe(true);
   }
-  const before = structuredClone(engine.getGameState());
+  const before = structuredClone(engine.snapshots.wholeWorld());
   const manifest = captureRegionalManifest(engine, 42);
   validateRegionalManifest(manifest);
   expect(manifest.field).toMatchObject({ mode: 'regional', players: 5 });

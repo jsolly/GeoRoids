@@ -39,7 +39,7 @@ test('a natural belt shares valid snapshots with roaming spiders and retains cra
     expect(engine.getSpiderField().spiders.some((spider) => !spider.crawler)).toBe(true);
     expect(() =>
       captureSnapshot({
-        ...engine.getGameState(),
+        ...engine.snapshots.wholeWorld(),
         playerProjectiles: engine.laserCombat.projectiles(),
       })
     ).not.toThrow();
@@ -242,7 +242,7 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
       1
     );
     const snapshot = {
-      ...restarted.getGameState(),
+      ...restarted.snapshots.wholeWorld(),
       playerProjectiles: restarted.laserCombat.projectiles(),
     };
     expect(() => captureSnapshot(snapshot)).not.toThrow();

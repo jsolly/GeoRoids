@@ -76,7 +76,7 @@ for (const material of ['ice', 'metal', 'rubble', 'crystal'] as const) {
         world.engine.lootCollection.collect();
         expect(actor.navigationAssistFrames).toBe(NAVIGATION_SALVAGE.frames - 2);
         expect(
-          world.engine.getSnapshotState().entities.find((row) => row.id === actor.id)
+          world.engine.snapshots.state().entities.find((row) => row.id === actor.id)
             ?.navigationAssistFrames
         ).toBe(NAVIGATION_SALVAGE.frames - 2);
       }

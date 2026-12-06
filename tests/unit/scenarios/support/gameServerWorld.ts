@@ -435,11 +435,11 @@ export class GameServerWorld {
   }
 
   leaderboardNames(): string[] {
-    return this.engine.getGameState().entities.map((entity) => entity.name);
+    return this.engine.snapshots.wholeWorld().entities.map((entity) => entity.name);
   }
 
   gameTime(): number {
-    return this.engine.getGameState().gameTime;
+    return this.engine.snapshots.wholeWorld().gameTime;
   }
 
   broadcastGameState(): void {

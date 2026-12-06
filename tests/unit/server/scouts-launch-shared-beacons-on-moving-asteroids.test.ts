@@ -99,7 +99,7 @@ describe('authoritative Scout probes', () => {
     expect(fartherHost.probe).toBeUndefined();
     expect(probePosition(host, host.probe).x).toBeLessThan(host.position.x);
     expect(
-      engine.getGameState().asteroids.find((asteroid) => asteroid.id === host.id)?.probe
+      engine.snapshots.wholeWorld().asteroids.find((asteroid) => asteroid.id === host.id)?.probe
     ).toEqual(host.probe);
   });
 

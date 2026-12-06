@@ -272,30 +272,27 @@ test('the full campaign stage waits for its refresh frame and skips combat-only 
     pilot.overlayHold = true;
     expect(engine.pilotSessions.register({ actor: pilot, socket }).ok).toBe(true);
     engine.advanceCombatFrame();
-    expect(engine.getBroadcastState().campaign?.hives).toEqual([]);
+    expect(engine.snapshots.common().campaign?.hives).toEqual([]);
     for (let frame = 2; frame <= 60; frame++) {
       elapsed.value += 1000 / GAME.FPS;
       pilot.lastUpdate = elapsed.value;
       engine.advanceOneFrame();
     }
-    expect(engine.getBroadcastState().campaign?.hives).toEqual([]);
+    expect(engine.snapshots.common().campaign?.hives).toEqual([]);
 
     elapsed.value += 1000 / GAME.FPS;
     engine.advanceOneFrame();
     expect(
-      engine.getBroadcastState().campaign?.hives.find((hive) => hive.id === site.id)
-        ?.birthFramesLeft
+      engine.snapshots.common().campaign?.hives.find((hive) => hive.id === site.id)?.birthFramesLeft
     ).toBe(COOPERATIVE.birthFrames - 1);
     engine.advanceCombatFrame();
     expect(
-      engine.getBroadcastState().campaign?.hives.find((hive) => hive.id === site.id)
-        ?.birthFramesLeft
+      engine.snapshots.common().campaign?.hives.find((hive) => hive.id === site.id)?.birthFramesLeft
     ).toBe(COOPERATIVE.birthFrames - 1);
     elapsed.value += 1000 / GAME.FPS;
     engine.advanceOneFrame();
     expect(
-      engine.getBroadcastState().campaign?.hives.find((hive) => hive.id === site.id)
-        ?.birthFramesLeft
+      engine.snapshots.common().campaign?.hives.find((hive) => hive.id === site.id)?.birthFramesLeft
     ).toBe(COOPERATIVE.birthFrames - 2);
 
     engine.removePlayer(pilot.id);
@@ -303,8 +300,7 @@ test('the full campaign stage waits for its refresh frame and skips combat-only 
     elapsed.value += 1000 / GAME.FPS;
     engine.advanceOneFrame();
     expect(
-      engine.getBroadcastState().campaign?.hives.find((hive) => hive.id === site.id)
-        ?.birthFramesLeft
+      engine.snapshots.common().campaign?.hives.find((hive) => hive.id === site.id)?.birthFramesLeft
     ).toBe(COOPERATIVE.birthFrames - 2);
   });
 });
@@ -315,18 +311,18 @@ test('only the full frame creates meteors and clears them after the last pilot l
     elapsed.value = 1_800_000;
 
     engine.advanceCombatFrame();
-    expect(engine.getBroadcastState().campaign?.meteors).toEqual([]);
+    expect(engine.snapshots.common().campaign?.meteors).toEqual([]);
     engine.advanceOneFrame();
-    expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
+    expect(engine.snapshots.common().campaign?.meteors).toHaveLength(1);
 
     engine.removePlayer('pilot');
     expect(engine.pause.paused()).toBe(true);
-    expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
+    expect(engine.snapshots.common().campaign?.meteors).toHaveLength(1);
     engine.advanceCombatFrame();
-    expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
+    expect(engine.snapshots.common().campaign?.meteors).toHaveLength(1);
     elapsed.value += 17;
     engine.advanceOneFrame();
-    expect(engine.getBroadcastState().campaign?.meteors).toEqual([]);
+    expect(engine.snapshots.common().campaign?.meteors).toEqual([]);
     expect(engine.pause.paused()).toBe(true);
   });
 });
@@ -347,7 +343,7 @@ test('a live fleet worker receives the normal meteor hit through the full engine
       pilot.lastUpdate = elapsed.value;
       engine.advanceOneFrame();
     }
-    const row = engine.getSnapshotState().entities.find((actor) => actor.botRole === 'worker');
+    const row = engine.snapshots.state().entities.find((actor) => actor.botRole === 'worker');
     if (!row) {
       throw new Error('The live fleet did not spawn its worker');
     }
@@ -360,7 +356,7 @@ test('a live fleet worker receives the normal meteor hit through the full engine
     elapsed.value = 1_800_000;
     pilot.lastUpdate = elapsed.value;
     engine.advanceOneFrame();
-    const meteor = engine.getBroadcastState().campaign?.meteors[0];
+    const meteor = engine.snapshots.common().campaign?.meteors[0];
     if (!meteor) {
       throw new Error('The connected pilot did not admit a meteor');
     }

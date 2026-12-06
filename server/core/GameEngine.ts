@@ -7,20 +7,15 @@ import { FurnaceField } from '../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH, townSquareSpawn } from '../../shared/furnaces';
 import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { chooseCrewSpawn } from '../../shared/player';
-import { GROWTH } from '../../shared/shipGrowth';
-import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain, getTerrainSeed } from '../../shared/terrainField';
 import { WORLD } from '../../shared/world';
-import { hazardPhase } from '../../shared/worldHazards';
 import type {
   AsteroidData,
   LootData,
   Position,
   SatellitePickupData,
-  ServerEntityData,
-  ServerGameState,
   ShipKitId,
 } from '../../shared-types';
 import { serverPerformanceMetrics } from '../performanceMetrics';
@@ -68,6 +63,7 @@ import { ServerClock } from './ServerClock';
 import { SettlementLedger } from './SettlementLedger';
 import { ShipAbilityManager } from './ShipAbilityManager';
 import { ShipDamage } from './ShipDamage';
+import { SnapshotProjection } from './SnapshotProjection';
 import { SpiderField } from './SpiderField';
 import { SpiderPopulationBudget } from './SpiderPopulationBudget';
 import { SurgeRings } from './SurgeRings';
@@ -224,6 +220,7 @@ export class GameEngine {
   public readonly lootCollection: LootCollectionManager;
   public readonly abilities: ShipAbilityManager;
   public readonly toolFlights: ToolFlightManager;
+  public readonly snapshots: SnapshotProjection;
 
   constructor(
     rngSeed?: number,
@@ -507,6 +504,30 @@ export class GameEngine {
       furnaces: this.furnaces,
       seed: this.worldSeed,
       startedAt: this.worldStartedAt,
+      now: () => this.getServerTime(),
+      frame: () => this.gameTime,
+    });
+
+    this.snapshots = new SnapshotProjection({
+      actors: this.entityManager,
+      pickups: this.satellitePickupManager,
+      furnaces: this.furnaces,
+      campaign: this.cooperative,
+      hives: this.hives,
+      supply: this.supplyRestoration,
+      hazards: this.hazards,
+      rolyPolys: this.rolyPolys,
+      bridges: this.contourBridges,
+      settlement: this.settlementLedger,
+      assets: this.mapAssets,
+      remains: this.remains,
+      charged: this.chargedWeapons,
+      regional: this.regionalField,
+      exploration: this.exploration,
+      rocks: this.asteroidManager,
+      loot: this.lootManager,
+      pause: this.pause,
+      spiders: () => this.getSpiderField(),
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
     });
@@ -1064,142 +1085,6 @@ export class GameEngine {
 
   public cooperativeEnabled(): boolean {
     return this.cooperative.activated;
-  }
-
-  // Game state
-  public getGameState(): ServerGameState {
-    return {
-      ...this.getSnapshotState(),
-      asteroids: this.asteroidManager.getAllAsteroids(),
-      loot: this.lootManager.getAll(),
-    };
-  }
-
-  public getNearbyLoot(position: Position): LootData[] {
-    return this.lootManager.queryNearby(position);
-  }
-
-  public getSnapshotState(): Omit<ServerGameState, 'asteroids' | 'loot'> {
-    return { ...this.getBroadcastState(), exploration: this.exploration.snapshot() };
-  }
-
-  public getExplorationSource(): Pick<ExplorationMap, 'atlasIdentity' | 'nextAtlasTile'> {
-    return this.exploration;
-  }
-
-  public getBroadcastState(): Omit<ServerGameState, 'asteroids' | 'loot' | 'exploration'> {
-    const allEntities = this.entityManager.getAllEntities();
-    const satellitePickups = this.satellitePickupManager.getAllPickups();
-    const moduleNames = new Map(
-      this.furnaces.litModules().map((module) => [module.id, this.furnaces.displayName(module.id)])
-    );
-    const gameState = {
-      serverTime: this.getServerTime(),
-      cooperativeActive: this.cooperative.activated,
-      ...(this.cooperative.activated
-        ? {
-            campaign: {
-              projectValue: this.cooperative.get('project', 'deep-scanner')?.deliveredValue ?? 0,
-              supplies: [
-                ...new Set(
-                  this.getAllPlayers().flatMap((p) =>
-                    this.furnaces.nearby(p.position, WORLD.interestRadius).map((f) => f.id)
-                  )
-                ),
-              ].flatMap((id) => {
-                const row = this.cooperative.get('supply', id);
-                return row != null ? [{ id, value: row.availableValue }] : [];
-              }),
-              hives: this.hives.snapshot(this.getServerTime()),
-              commissioned: this.supplyRestoration.commissionedIds(),
-              cleared: this.hives.clearedIds(),
-              hazard: hazardPhase(this.getServerTime()),
-              meteors: this.hazards.snapshot(),
-            },
-          }
-        : {}),
-      rolyPolys: this.rolyPolys.snapshot(),
-      contourBridges: this.contourBridges.snapshot(this.gameTime),
-
-      settlement: this.settlementLedger.current(),
-      civicModules: [...this.furnaces.litModules()],
-      mapAssets: [
-        ...this.mapAssets.snapshot(satellitePickups, moduleNames),
-        ...this.supplyRestoration.furnaceMapAssets(),
-        ...this.hives
-          .snapshot(this.getServerTime())
-          .filter((h) => h.clearedAt !== null && h.commissionedAt === null)
-          .map((h) => ({
-            id: h.id,
-            kind: 'foundation' as const,
-            name: `Ruin · ${h.restoredValue}/9600`,
-            position: h.position,
-          })),
-        ...this.remains.snapshot(this.gameTime),
-      ],
-      entities: allEntities.map(
-        (entity) =>
-          ({
-            id: entity.id,
-            ...(entity.botRole ? { botRole: entity.botRole } : {}),
-            furnaceTransit: entity.furnaceTransit ?? null,
-            downedUntil: entity.downedUntil ?? null,
-            rescue: entity.rescue ?? null,
-            crewSignal: entity.crewSignal ?? null,
-            name: entity.name,
-            type: entity.type,
-            position: entity.position,
-            velocity: entity.velocity,
-            angle: entity.angle,
-            exploding: entity.exploding,
-            thrusting: entity.thrusting,
-            ...(entity.contourLock ? { contourLock: { ...entity.contourLock } } : {}),
-            color: entity.color,
-
-            score: entity.score,
-            cargo: entity.cargo,
-            bankedCargo: entity.bankedCargo ?? 0,
-            contourDraftFrames: entity.contourDraftFrames ?? 0,
-            navigationAssistFrames: entity.navigationAssistFrames ?? 0,
-            shieldFrames: entity.shieldFrames ?? 0,
-            shieldCooldownFrames: entity.shieldCooldownFrames ?? 0,
-            weaponChargeFrames: this.chargedWeapons.chargeFrames(entity, this.gameTime),
-            purchases: [...entity.purchases],
-            silk: entity.silk ?? 0,
-            health: entity.health,
-            maxHealth: entity.maxHealth,
-
-            mass: entity.mass ?? GROWTH.BASE_MASS,
-            ...(entity.respawnTimer !== undefined ? { respawnTimer: entity.respawnTimer } : {}),
-            ...(entity.spawnProtectionTimer !== undefined
-              ? { spawnProtectionTimer: entity.spawnProtectionTimer }
-              : {}),
-            kitId: entity.kitId,
-            abilityCooldownFrames: entity.abilityCooldownFrames,
-            abilityActiveFrames: entity.abilityActiveFrames,
-            utilityFlight: entity.utilityFlight ?? null,
-
-            ...(entity.harpoonTargetId !== undefined
-              ? { harpoonTargetId: entity.harpoonTargetId }
-              : {}),
-            ...(entity.harpoonLatchPos !== undefined
-              ? { harpoonLatchPos: entity.harpoonLatchPos }
-              : {}),
-            equipment: [...(entity.equipment ?? [])],
-            ...(entity.kitId === 'hauler' ? { haulerUtility: haulerUtilityOf(entity) } : {}),
-            ...(entity.kitId === 'scout' ? { scoutUtility: scoutUtilityOf(entity) } : {}),
-            ...(entity.playerMotion !== undefined ? { playerMotion: entity.playerMotion } : {}),
-          }) satisfies ServerEntityData
-      ),
-      satellitePickups,
-      gameTime: this.gameTime,
-      isPaused: this.pause.paused(),
-      terrainSeed: getTerrainSeed(),
-      spiderField: this.getSpiderField(),
-      beltRecovery: this.regionalField.recoveryWarnings(this.getServerTime()),
-    } satisfies Omit<ServerGameState, 'asteroids' | 'loot' | 'exploration'>;
-
-    return gameState;
   }
 
   private clearTown(): void {

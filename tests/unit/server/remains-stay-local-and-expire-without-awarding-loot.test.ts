@@ -36,7 +36,7 @@ test('authoritative death leaves nearby decorative remains with no new collectib
     expect(world.engine.getLoot()).toHaveLength(loot);
     world.engine.shipDamage.apply(actor.id, 'boundary', 1000);
     expect(
-      world.engine.getGameState().mapAssets.filter((asset) => asset.kind === 'ship-remains')
+      world.engine.snapshots.wholeWorld().mapAssets.filter((asset) => asset.kind === 'ship-remains')
     ).toHaveLength(1);
   } finally {
     world.dispose();

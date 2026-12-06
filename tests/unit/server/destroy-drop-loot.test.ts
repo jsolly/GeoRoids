@@ -54,7 +54,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     expect(shards).toHaveLength(1);
     expect(shards[0]?.position).toEqual({ x: 20, y: 30 });
     expect(shards[0]?.mass).toBe(GROWTH.SHARD_MASS);
-    expect(engine.getGameState().loot).toHaveLength(2);
+    expect(engine.snapshots.wholeWorld().loot).toHaveLength(2);
     expect(engine.getDiagnostics().loot).toBe(2);
     expect(player.score).toBe(0);
   });

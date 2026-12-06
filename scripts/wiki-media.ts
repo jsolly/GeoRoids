@@ -668,7 +668,10 @@ function makeCargoDemo(): Demo {
     posterFrame: 12,
     verify: () => {
       invariant(pilot.cargo === 0 && pilot.score === 400, 'cargo did not reach the pilot bank');
-      invariant(engine.getGameState().settlement.points === 400, 'cargo settlement credit drifted');
+      invariant(
+        engine.snapshots.wholeWorld().settlement.points === 400,
+        'cargo settlement credit drifted'
+      );
       invariant(Number.isFinite(completedAt), 'cargo completion never appeared');
     },
     render: (ctx, frame) => {
@@ -728,7 +731,7 @@ function makeCargoDemo(): Demo {
       }
       drawTag(
         ctx,
-        `BANK ${pilot.score} · SETTLEMENT ${engine.getGameState().settlement.points}`,
+        `BANK ${pilot.score} · SETTLEMENT ${engine.snapshots.wholeWorld().settlement.points}`,
         320,
         305,
         PALETTE.LOOT

@@ -232,7 +232,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   ore.boost = { phase: 'burning', ownerId: miner.id, angle: 0 };
   engine.asteroidLifecycle.insert(ore);
   engine.furnaceDeliveries.advance();
-  const delivered = engine.getGameState().settlement;
+  const delivered = engine.snapshots.wholeWorld().settlement;
   expect(delivered).toEqual({
     level: 1,
     points: 300,
@@ -252,7 +252,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   engine.asteroidLifecycle.insert(barren);
   engine.furnaceDeliveries.advance();
   expect(engine.getAsteroid(barren.id)).toBeUndefined();
-  const neutral = engine.getGameState().settlement;
+  const neutral = engine.snapshots.wholeWorld().settlement;
   expect(neutral).toEqual(delivered);
   expect(neutral).not.toBe(delivered);
   expect(miner.score).toBe(300);
@@ -260,7 +260,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   expect(persistence.batches[3]?.economy?.settlement).toBe(neutral);
 
   engine.prepareDiagnosticWorld('traversal');
-  const reset = engine.getGameState().settlement;
+  const reset = engine.snapshots.wholeWorld().settlement;
   expect(reset).toEqual(emptySettlement());
   expect(reset).not.toBe(neutral);
   expect(engine.getPlayer(miner.id)).toBe(miner);

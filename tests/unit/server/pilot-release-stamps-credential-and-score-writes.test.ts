@@ -108,7 +108,7 @@ test('registering a pilot stamps the current server and joining client on the cr
   expect(saved.tokenHash).toBe(createHash('sha256').update(registered.resumeToken).digest('hex'));
   expect(saved).not.toHaveProperty('resumeToken');
   expect(engine.pilotLedger.provenance(actor.id)).not.toHaveProperty('tokenHash');
-  expect(JSON.stringify(engine.getSnapshotState())).not.toContain(saved.tokenHash);
+  expect(JSON.stringify(engine.snapshots.state())).not.toContain(saved.tokenHash);
 });
 
 test('a later score write updates score provenance without rotating the credential', () => {
@@ -379,11 +379,11 @@ test('zero awards preserve live score stamps but restamp offline scores, while b
   engine.checkpointer.checkpoint();
   const score = actor.score;
   const original = engine.pilotLedger.provenance(actor.id);
-  const beforeZero = engine.getSnapshotState().settlement;
+  const beforeZero = engine.snapshots.state().settlement;
   elapsed = 1_000;
   expect(engine.pilotLedger.awardPoints(actor.id, 0)).toBe(score);
   expect(engine.pilotLedger.provenance(actor.id)).toEqual(original);
-  expect(engine.getSnapshotState().settlement).not.toBe(beforeZero);
+  expect(engine.snapshots.state().settlement).not.toBe(beforeZero);
   elapsed = 2_000;
   expect(engine.pilotLedger.awardPoints(actor.id, 25)).toBe(score + 25);
   expect(actor.score).toBe(score + 25);
@@ -395,15 +395,15 @@ test('zero awards preserve live score stamps but restamp offline scores, while b
   const worker = engine.addPlayer('worker', 'Worker', new RecordingSocket(), { x: 0, y: 0 });
   worker.botRole = 'worker';
   worker.score = 700;
-  const points = engine.getSnapshotState().settlement.points;
+  const points = engine.snapshots.state().settlement.points;
   expect(engine.pilotLedger.awardPoints(worker.id, 7)).toBe(700);
   expect(worker.score).toBe(700);
   expect(engine.pilotLedger.has(worker.id)).toBe(false);
-  expect(engine.getSnapshotState().settlement.points).toBe(points + 7);
-  const beforeUnknown = engine.getSnapshotState().settlement;
+  expect(engine.snapshots.state().settlement.points).toBe(points + 7);
+  const beforeUnknown = engine.snapshots.state().settlement;
   expect(engine.pilotLedger.awardPoints('unknown', 9)).toBeUndefined();
   expect(engine.pilotLedger.has('unknown')).toBe(false);
-  expect(engine.getSnapshotState().settlement).toBe(beforeUnknown);
+  expect(engine.snapshots.state().settlement).toBe(beforeUnknown);
   engine.removePlayer(actor.id);
   elapsed = 3_000;
   expect(engine.pilotLedger.awardPoints(actor.id, 0)).toBe(score + 25);

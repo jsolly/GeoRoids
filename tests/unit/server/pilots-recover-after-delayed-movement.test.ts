@@ -27,8 +27,8 @@ function flight() {
   const ship = new Ship({ kitId: 'hauler' });
   const prediction = new PlayerMotionReconciliation();
   const reconcile = () => {
-    const entityRow = engine
-      .getGameState()
+    const entityRow = engine.snapshots
+      .wholeWorld()
       .entities.find((candidateRow) => candidateRow.id === actor.id);
     if (!entityRow) {
       throw new Error('Pilot snapshot unavailable');

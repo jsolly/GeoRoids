@@ -126,7 +126,7 @@ test('stale transport removal captures a pilot before its private token resumes 
 
   expect(engine.getPlayer('pilot')).toBeUndefined();
   expect(engine.drainDepartedPlayers()).toEqual(['pilot']);
-  expect(engine.isGamePaused()).toBe(true);
+  expect(engine.pause.paused()).toBe(true);
   const resumed = engine.pilotSessions.resume({
     token: registered.resumeToken,
     socket: new RecordingSocket(),
@@ -135,7 +135,7 @@ test('stale transport removal captures a pilot before its private token resumes 
   if (resumed.ok) {
     expect(engine.getPlayer('pilot')).toBe(resumed.actor);
     expect(resumed.actor.score).toBe(0);
-    expect(engine.isGamePaused()).toBe(false);
+    expect(engine.pause.paused()).toBe(false);
   }
   engine.stopGameLoop();
 });

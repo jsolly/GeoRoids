@@ -137,7 +137,7 @@ describe('Game clock catch-up after a hitch', () => {
     engine.stepClock(0);
     engine.stepClock(GAME_TICK_MS * 5);
     engine.removePlayer('p1');
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
 
     const before = engine.getDiagnostics().gameTime;
     engine.stepClock(GAME_TICK_MS * 5 + 200);

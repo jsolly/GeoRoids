@@ -1,0 +1,86 @@
+{
+  "note": "Owner 43, move only. New server/core/WorldPause owns the pause flag and runs the engine's declared pause steps (fleet spill, shots, feedback, spider suspension, pending bites, full flush, checkpoint) after setting the flag first; with any human connected every evaluation re-ensures the ambient world, and the world starts unpaused. GameEngine.updatePauseState and isGamePaused are gone; callers use engine.pause.evaluate() and engine.pause.paused(). The only ordering difference is that the pause info log now precedes the fleet's removal debug lines. Added scenarios: a last pilot dropped inside a frame pauses mid-frame and saves the departure at once, then a paused world writes nothing; the final human removal with AI ships commits exactly one batch. No Wiki article describes the server pause; re-read field-manual (persistent world), hud-network (connection interruptions) and the other GameEngine-cited topics and the cargo, hauler and scout demonstrations: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:ecd940f933798a6ed5b338f0666849c60d61a4d05356464138baf9ea0b4fd755",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:566e65a369283a2674526d0ddcb0814bc9d94b7ce9219eca85e38acbd728a513",
+      "replaces": []
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:fa02cbeb29be62c294de34e701173cc9cde142d2a98f610055e628a3440fe605",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:58713b22a6b99b15cb4bc74f9e089d86676bc14c5a2d715460d77482fed85d2d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:49fe4f7ba8ecc264a751d2c9e75abe185daa01e5c5d05a899619161a667b8f2c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": {
+      "reviewed": "sha256:2e2cb6020897091522e47fab12ef44d14ff36511b04e19df07c9d273fbf0afe7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:1d71618a5b8d2ad3ecbd1f5412b3f34edab1897bb5c577840b1edcb006122c49",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:057995af5f3e20560ce5d53b20765f5abb933370a4475b479f37b014d29551a7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:46406f3a7c7c455f219426c57347d70f2b1c54fc18f40fb0f47006159fefdf88",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/persistent-world-boundaries.test.ts": {
+      "reviewed": "sha256:f88da12aa5e6aa2046125dadf54dc732700dc6d07fd0a62aba00041649797b39",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": {
+      "reviewed": "sha256:0dc79cda2b8721653884106dd4ed8a5e12b6a44e79f532143899ea7a420c2ad7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:00f23a48c9c99747c1b31118f8301f6105563053fbab5dba354d05764e0d7d6a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/regional-asteroid-density.test.ts": {
+      "reviewed": "sha256:79edd1b0790a3b413bd406e63c9f8852df5335488b909c4f9d22c21e4af5431f",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:10159bf711fff80f9d0b3f6b7c5194001feb075e657f23dd1cd13aa2121415a0",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:74b7b19218c024c21692e9d87144355278ba9fa30a558aca443040ddf4b3dc4d",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts": {
+      "reviewed": "sha256:83a57f8d7ed32642fb11d435683f535b850af094d437553b8863378646c5fe01",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/WorldPause.ts": "field-manual"
+  }
+}

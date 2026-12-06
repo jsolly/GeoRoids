@@ -299,7 +299,7 @@ test('the full campaign stage waits for its refresh frame and skips combat-only 
     ).toBe(COOPERATIVE.birthFrames - 2);
 
     engine.removePlayer(pilot.id);
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     elapsed.value += 1000 / GAME.FPS;
     engine.advanceOneFrame();
     expect(
@@ -320,14 +320,14 @@ test('only the full frame creates meteors and clears them after the last pilot l
     expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
 
     engine.removePlayer('pilot');
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
     engine.advanceCombatFrame();
     expect(engine.getBroadcastState().campaign?.meteors).toHaveLength(1);
     elapsed.value += 17;
     engine.advanceOneFrame();
     expect(engine.getBroadcastState().campaign?.meteors).toEqual([]);
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
   });
 });
 

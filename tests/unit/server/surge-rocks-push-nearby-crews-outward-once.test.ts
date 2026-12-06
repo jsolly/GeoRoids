@@ -396,8 +396,8 @@ test('the last pilot leaving stops a ring, so returning crews are not pushed by 
     world.engine.advanceOneFrame();
     world.disconnect(leaver);
     world.engine.removePlayer(leaver.id);
-    world.engine.updatePauseState();
-    expect(world.engine.isGamePaused()).toBe(true);
+    world.engine.pause.evaluate();
+    expect(world.engine.pause.paused()).toBe(true);
 
     const returning = world.join('Returning', { x: origin.x + 380, y: origin.y });
     const ship = world.entity(returning);

@@ -650,7 +650,7 @@ test.each(['dead', 'exploding', 'respawning', 'travelling', 'paused'])(
       expect(engine.furnaceTravel.start(actor.id, destination.id)).toBeUndefined();
       expect(actor.furnaceTransit?.destinationId).toBe(destination.id);
     } else {
-      expect(engine.isGamePaused()).toBe(true);
+      expect(engine.pause.paused()).toBe(true);
     }
     expect(engine.civicTransactions.buy(actor.id, 'placeholder-1')).toBe(TOWN_STORE_ISSUE.CLOSED);
     expect(actor.score).toBe(500);

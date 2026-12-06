@@ -593,7 +593,7 @@ export async function runWireLedgerSample(
         monotonicNow: () => clock.nowMs - CLOCK_START_MS,
       })
     );
-    engine.updatePauseState();
+    engine.pause.evaluate();
     core = new WebSocketCore(engine);
     const activeCore = core;
     const broadcaster = core.getBroadcaster();

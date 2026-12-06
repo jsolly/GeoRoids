@@ -76,6 +76,7 @@ import { ToolFlightManager } from './ToolFlightManager';
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
+import { WorldPause } from './WorldPause';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
 /** World changes leave the loop once per second; a crash loses at most that window. */
@@ -114,7 +115,25 @@ export class GameEngine {
   private collisionAuthority = new CollisionAuthority();
   private gameTime = 0;
   private gameLoopInterval: NodeJS.Timeout | null = null;
-  private isPaused: boolean = false; // Track if game is paused due to no players
+  /**
+   * The pause steps are a declared list: the fleet spills its holds, then
+   * transient combat and feedback clear, spiders suspend, and the final
+   * checkpoint writes every awake sector in full, since nothing flushes
+   * while paused.
+   */
+  public readonly pause = new WorldPause({
+    humans: () => this.getPlayerCount(),
+    pauseSteps: [
+      () => this.bots.clear(),
+      () => this.laserCombat.clearShots(),
+      () => this.clearPendingFeedback(),
+      () => this.spiderManager.suspend(),
+      () => this.spiderField.clearPendingAttacks(),
+      () => this.checkpointer.requestFullFlush(),
+      () => this.checkpointer.checkpoint(),
+    ],
+    whileInhabited: () => this.ensureAmbientWorld(),
+  });
   private lastTickAtMs = 0;
   /** When the previous clock step returned; the loop was free to read poses after it. */
   private lastTickFinishedAtMs = 0;
@@ -251,7 +270,7 @@ export class GameEngine {
       ledger: this.pilotLedger,
       settlement: this.settlementLedger,
       furnaces: this.furnaces,
-      paused: () => this.isPaused,
+      paused: () => this.pause.paused(),
     });
     this.contourBridges = new CooperativeContourBridges({
       actors: this.entityManager,
@@ -278,7 +297,7 @@ export class GameEngine {
       rocks: this.asteroidManager,
       regional: this.regionalField,
       probes: this.surveyProbeManager,
-      isPaused: () => this.isPaused,
+      isPaused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
     this.lootManager = new LootManager(this.rngService, () => this.getServerTime(), this.mapAssets);
@@ -325,7 +344,7 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       loot: this.lootManager,
       ledger: this.pilotLedger,
-      paused: () => this.isPaused,
+      paused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
     this.spiderManager = new TerrainSpiderManager(
@@ -459,7 +478,7 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       collisions: this.collisionAuthority,
       spiders: this.spiderField,
-      paused: () => this.isPaused,
+      paused: () => this.pause.paused(),
       serverNow: () => this.getServerTime(),
       asteroidHits: this.asteroidHitFeedback,
     });
@@ -664,7 +683,7 @@ export class GameEngine {
     this.gameTime++;
     this.crewRescue.advance(serverNow);
     this.hazards.advance(serverNow);
-    if (this.isPaused) {
+    if (this.pause.paused()) {
       return;
     }
     for (const id of this.entityManager.getStalePlayerIds()) {
@@ -716,7 +735,7 @@ export class GameEngine {
   public advanceCombatFrame(): void {
     this.gameTime++;
     this.crewRescue.advance(this.getServerTime());
-    if (this.isPaused) {
+    if (this.pause.paused()) {
       return;
     }
     this.entityManager.updateExplosions();
@@ -739,41 +758,12 @@ export class GameEngine {
     this.lastSimulationAtMs = undefined;
   }
 
-  // Pause/resume functionality
-  public updatePauseState(): void {
-    const playerCount = this.getPlayerCount();
-
-    if (playerCount === 0 && !this.isPaused) {
-      this.isPaused = true;
-      // Spill transient holds before the final-human checkpoint.
-      this.bots.clear();
-      logger.info('🔄 Game paused - no players online');
-      this.laserCombat.clearShots();
-      this.clearPendingFeedback();
-      this.spiderManager.suspend();
-      this.spiderField.clearPendingAttacks();
-      // Nothing flushes while paused, so this write carries all deferred drift.
-      this.checkpointer.requestFullFlush();
-      this.checkpointer.checkpoint();
-    } else if (playerCount > 0) {
-      if (this.isPaused) {
-        this.isPaused = false;
-        logger.info('▶️ Game resumed - players are back online');
-      }
-      this.ensureAmbientWorld();
-    }
-  }
-
   private ensureAmbientWorld(): void {
     this.ensureSatellitePickups();
 
     // Asteroids are server-owned world state. A fresh active session must not
     // depend on a client initialization request to seed the belt.
     this.ensureAsteroidField();
-  }
-
-  public isGamePaused(): boolean {
-    return this.isPaused;
   }
 
   /** Read-only snapshot for health checks and integration test barriers. */
@@ -793,7 +783,7 @@ export class GameEngine {
   } {
     const persistence = this.persistence?.diagnostics();
     return {
-      isPaused: this.isPaused,
+      isPaused: this.pause.paused(),
       gameTime: this.gameTime,
       players: this.getPlayerCount(),
       asteroids: this.asteroidManager.getAsteroidCount(),
@@ -830,7 +820,7 @@ export class GameEngine {
     this.persistence?.reset();
     this.resetGameState();
     this.loopHealth.reset();
-    this.isPaused = true;
+    this.pause.holdForReset();
     this.rngService.reset();
   }
 
@@ -918,7 +908,7 @@ export class GameEngine {
     if (this.localPlayground) {
       entity.score = 5_000;
     }
-    this.updatePauseState();
+    this.pause.evaluate();
     return entity;
   }
 
@@ -947,7 +937,7 @@ export class GameEngine {
     }
     this.pilotSessions.depart(id);
     const entity = this.entityManager.removeEntity(id);
-    this.updatePauseState();
+    this.pause.evaluate();
     return entity;
   }
 
@@ -1056,7 +1046,7 @@ export class GameEngine {
 
   /** Keep the pickup field alive for every active arena. */
   private ensureSatellitePickups(): SatellitePickupData[] {
-    if (this.isPaused || this.getPlayerCount() === 0) {
+    if (this.pause.paused() || this.getPlayerCount() === 0) {
       return [];
     }
     if (this.satellitePickupManager.getCount() > 0) {
@@ -1212,7 +1202,7 @@ export class GameEngine {
       ),
       satellitePickups,
       gameTime: this.gameTime,
-      isPaused: this.isPaused,
+      isPaused: this.pause.paused(),
       terrainSeed: getTerrainSeed(),
       spiderField: this.getSpiderField(),
       beltRecovery: this.regionalField.recoveryWarnings(this.getServerTime()),

@@ -415,7 +415,7 @@ test('the last pilot leaving writes chip damage that periodic flushes defer', ()
       chipped.health + 25
     );
     engine.removePlayer('miner');
-    expect(engine.isGamePaused()).toBe(true);
+    expect(engine.pause.paused()).toBe(true);
     engine.stopGameLoop();
     store.close();
 

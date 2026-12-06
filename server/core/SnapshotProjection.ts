@@ -152,7 +152,7 @@ export class SnapshotProjection {
       gameTime: this.inputs.frame(),
       isPaused: this.inputs.pause.paused(),
       terrainSeed: getTerrainSeed(),
-      spiderField: this.inputs.spiders(),
+      spiderField: this.inputs.spiders.snapshot(),
       beltRecovery: this.inputs.regional.recoveryWarnings(this.inputs.now()),
     } satisfies Omit<ServerGameState, 'asteroids' | 'loot' | 'exploration'>;
 

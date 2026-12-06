@@ -5,6 +5,7 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { DAMAGE } from '../../../shared/constants/gameplay';
 import { SPIDER } from '../../../shared/terrainSpider';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 test.each(['full', 'combat-only'] as const)(
   '%s: the last pilot disconnecting preserves a wounded resource guard and its slain nestmate',
@@ -21,7 +22,7 @@ test.each(['full', 'combat-only'] as const)(
       for (const rock of engine.asteroidManager.getAllAsteroids()) {
         engine.asteroidLifecycle.remove(rock.id);
       }
-      engine.parkSatellitePickups();
+      parkSatellitePickups(engine.satellitePickupManager);
       pilot.position = { x: 13_000, y: 5_000 };
       engine.asteroidLifecycle.insert({
         id: 'guarded-metal',
@@ -38,7 +39,7 @@ test.each(['full', 'combat-only'] as const)(
         offsets: [1, 1, 1, 1],
       });
       advance();
-      const [wounded, killed] = engine.getSpiderField().spiders;
+      const [wounded, killed] = engine.spiderField.snapshot().spiders;
       assert(wounded && killed);
       const graze = engine.laserCombat.spawn(pilot.id, wounded.position, { x: 1, y: 0 });
       assert(graze);
@@ -46,20 +47,22 @@ test.each(['full', 'combat-only'] as const)(
       engine.laserCombat.advance();
       assert(engine.laserCombat.spawn(pilot.id, killed.position, { x: 1, y: 0 }));
       engine.laserCombat.advance();
-      const before = engine.getSpiderField().spiders.map(({ id, health }) => ({ id, health }));
+      const before = engine.spiderField
+        .snapshot()
+        .spiders.map(({ id, health }) => ({ id, health }));
       expect(before).toHaveLength(SPIDER.NEST_GUARDS - 1);
       expect(before.find(({ id }) => id === wounded.id)?.health).toBe(
         SPIDER.MAX_HEALTH - DAMAGE.LASER_HIT * 0.5
       );
       engine.removePlayer(pilot.id);
-      expect(engine.getSpiderField().spiders).toEqual([]);
+      expect(engine.spiderField.snapshot().spiders).toEqual([]);
       advance();
-      expect(engine.getSpiderField().spiders).toEqual([]);
+      expect(engine.spiderField.snapshot().spiders).toEqual([]);
       engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 13_000, y: 5_000 });
       advance();
-      expect(engine.getSpiderField().spiders.map(({ id, health }) => ({ id, health }))).toEqual(
-        before
-      );
+      expect(
+        engine.spiderField.snapshot().spiders.map(({ id, health }) => ({ id, health }))
+      ).toEqual(before);
     } finally {
       engine.stopGameLoop();
     }

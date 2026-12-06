@@ -734,7 +734,7 @@ export async function runWireLedgerSample(
     // Deliberately exercise moving global spider rows outside both pilots' radar circles.
     for (let index = 0; index < 8; index++) {
       assert(
-        engine.spawnTerrainSpider({ x: 3200 + index * 70, y: 1000 }, index / 8),
+        engine.spiderManager.spawnSpider({ x: 3200 + index * 70, y: 1000 }, index / 8),
         'Spider fixture could not spawn'
       );
     }

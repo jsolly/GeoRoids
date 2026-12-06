@@ -7,6 +7,7 @@ import { SNAPSHOT_BACKPRESSURE_BYTES, SnapshotDecoder } from '../../../shared/sn
 import { launchUtilityFlight } from '../../../shared/utilityFlight';
 import { WORLD } from '../../../shared/world';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 
 test('a broadcast with only pressured recipients prepares no common projectile rows', () => {
   const engine = new GameEngine(82);
@@ -85,12 +86,16 @@ test('pilots receive only nearby loot, loose pickups and projectiles after movin
     engine.asteroidField.createFixtures(0);
     const west = engine.addPlayer('west', 'West', westSocket, { x: 0, y: 0 }, 'hauler');
     const east = engine.addPlayer('east', 'East', eastSocket, { x: 5601, y: 0 }, 'hauler');
-    engine.parkSatellitePickups({ x: 2800, y: 2800 });
-    const pickups = engine.getAllSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager, { x: 2800, y: 2800 });
+    const pickups = engine.satellitePickupManager.getAllPickups();
     expect(pickups).toHaveLength(6);
     expect(pickups.every((row) => row.ownerId === null && row.state === 'loose')).toBe(true);
     const pickupIds = pickups.map((pickup) => pickup.id).sort((a, b) => a.localeCompare(b));
-    const drop = engine.dropEquipmentAt({ x: 2800, y: 2800 }, 'boost_coupling');
+    const drop = engine.lootManager.spawnEquipment(
+      { x: 2800, y: 2800 },
+      engine.getSimulationClock().gameTime,
+      'boost_coupling'
+    );
     const shot = engine.laserCombat.spawn(west.id, { x: 2800, y: 2800 }, { x: 1, y: 0 });
     assert(shot);
     broadcaster.negotiateSnapshot(westSocket);

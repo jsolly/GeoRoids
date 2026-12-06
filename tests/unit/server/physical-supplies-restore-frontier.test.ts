@@ -25,6 +25,7 @@ import { SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import type { AsteroidData, CooperativeRecord } from '../../../shared-types';
 import { decodeSnapshotMessage } from '../../support/decodeSnapshotMessage';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { resolveToolFlights } from '../../support/tool-flight';
 
 const cleanups: (() => void)[] = [];
@@ -427,7 +428,7 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   const before = engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id);
   expect(before?.queenHealth).toBe(500);
   const shot = engine.laserCombat.spawn(
@@ -486,7 +487,7 @@ test('actual hive state reaches only nearby snapshot recipients and carries shie
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   expect(engine.snapshots.state().campaign?.hives.map((hive) => hive.id)).toEqual(
     expect.arrayContaining([near.id, far.id])
   );

@@ -329,7 +329,7 @@ describe('current pilots share the production handler and broadcaster', () => {
     for (let hit = 0; hit < 3; hit++) {
       engine.asteroidMining.hit('reflector-rock', 'peer');
     }
-    const shard = engine.getLoot().find((loot) => loot.kind === 'shard');
+    const shard = engine.lootManager.getAll().find((loot) => loot.kind === 'shard');
     assert.ok(shard, 'laser shard loot');
     broadcaster.broadcastGameState();
     applySnapshots(recovery, handler);

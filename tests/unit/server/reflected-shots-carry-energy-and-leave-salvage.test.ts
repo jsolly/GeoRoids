@@ -132,7 +132,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
           index + 1
         );
         expect(shot.bounces).toBe(1);
-        expect(engine.getLoot()).toHaveLength(0);
+        expect(engine.lootManager.getAll()).toHaveLength(0);
       } else {
         expect(state.asteroids.some((rock) => rock.id === reflector.id)).toBe(false);
         expect(shot.hasExploded).toBe(true);
@@ -150,8 +150,8 @@ describe('reflected shots remain authoritative across snapshots and resource col
     reflector.position.x += 1000;
     expect(overload.origin).toEqual(destructionOrigin);
     expect(engine.asteroidManager.getAsteroid(reflector.id)).toBeUndefined();
-    expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
-    const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
+    const shard = engine.lootManager.getAll().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'ordinary salvage');
     expect(shard.kind).toBe('shard');
     expect(
@@ -162,7 +162,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     expect(pilot.cargo).toBe(score);
     pilot.position = { ...shard.position };
     engine.lootCollection.collect();
-    expect(engine.getLoot().some((drop) => drop.id === shard.id)).toBe(false);
+    expect(engine.lootManager.getAll().some((drop) => drop.id === shard.id)).toBe(false);
     const collectedScore = pilot.cargo;
     expect(collectedScore).toBeGreaterThan(score);
     engine.lootCollection.collect();

@@ -148,7 +148,9 @@ test('an ordinary laser break saves collectible point loot by the next flush', (
 
   expect(result.outcome).toBe('destroyed');
   expect(result.newAsteroids).toHaveLength(0);
-  expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(ROID.POINTS_LARGE);
+  expect(engine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points).toBe(
+    ROID.POINTS_LARGE
+  );
   expect(firstMiner.score).toBe(0);
   expect(secondMiner.score).toBe(0);
   engine.checkpointer.checkpoint();
@@ -365,7 +367,7 @@ test('a terminal reflected shot credits the offline pilot who first charged the 
   expect(second.score).toBe(0);
   engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === first.id)?.score).toBe(0);
-  expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
+  expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
   expect(worldStore.loadSector('0,0')?.some((sectorRock) => sectorRock.id === target.id)).toBe(
     false
   );

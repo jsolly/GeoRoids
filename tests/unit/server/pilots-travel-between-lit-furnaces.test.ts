@@ -26,7 +26,7 @@ function travelWorld() {
   const street = civicLot('street-1-0');
   assert(street);
   world.clearAsteroids();
-  world.engine.clearSpiderField();
+  world.engine.spiderField.clear();
   actor.position = { ...street.position };
   actor.score = street.cost;
   expect(world.engine.abilities.use(actor.id)).toBe(true);

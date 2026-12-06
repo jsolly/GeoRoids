@@ -7,6 +7,7 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot } from '../../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { resolveToolFlights } from '../../support/tool-flight';
 
 let engine: GameEngine;
@@ -17,7 +18,7 @@ beforeEach(() => {
   for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   for (const player of engine.getAllPlayers()) {
     player.spawnProtectionTimer = 0;
   }
@@ -82,7 +83,7 @@ test.each(['mineral_scan', 'survey_probe'] as const)(
 test('a satellite widens Hauler exploration with one reveal and base Scout discovery stays intact', () => {
   const scout = actor('scout');
   const hauler = actor('hauler');
-  const pickup = engine.getAllSatellitePickups()[0];
+  const pickup = engine.satellitePickupManager.getAllPickups()[0];
   assert(pickup);
   hauler.position = { ...pickup.position };
   engine.satelliteField.advance();
@@ -191,14 +192,14 @@ test('mining a latched deposit releases its tow only on the terminal hit', () =>
   expect(engine.asteroidMining.hit(rock.id, hauler.id).outcome).toBe('damaged');
   expect(rock.health).toBe(25);
   expect(hauler.harpoonTargetId).toBe(rock.id);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 
   expect(engine.asteroidMining.hit(rock.id, 'scout').outcome).toBe('destroyed');
   expect(engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   expect(hauler.harpoonTargetId).toBeNull();
   expect(hauler.harpoonLatchPos).toBeUndefined();
-  expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
-  expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
+  expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toHaveLength(1);
+  expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
 });
 
 test('a towed burning rock pays the tow crew once instead of substituting its distinct launcher', () => {

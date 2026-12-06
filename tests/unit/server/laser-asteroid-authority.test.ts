@@ -62,7 +62,7 @@ describe('Server laser↔asteroid authority', () => {
     expect(second.applied).toBe(false);
     expect(second.newAsteroids).toHaveLength(0);
     expect(engine.getPlayer('p1')?.score).toBe(0);
-    expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(
+    expect(engine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points).toBe(
       ROID.POINTS_MEDIUM
     );
     expect(engine.asteroidManager.getAsteroid('roid-once')).toBeUndefined();
@@ -133,8 +133,10 @@ describe('Server laser↔asteroid authority', () => {
     const hits = engine.laserCombat.advance();
     expect(hits.filter((hit) => hit.outcome === 'destroyed')).toHaveLength(1);
     expect(engine.asteroidManager.getAsteroid('competing-target')).toBeUndefined();
-    expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
-    expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(ROID.POINTS_LARGE);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toHaveLength(1);
+    expect(engine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points).toBe(
+      ROID.POINTS_LARGE
+    );
   });
 
   test('two players share the same apply-once helper', () => {
@@ -170,10 +172,10 @@ describe('Server laser↔asteroid authority', () => {
       expect(engine.laserCombat.shots()).toEqual([]);
       expect(engine.asteroidManager.getAsteroid(firstRock.id)).toBeUndefined();
       expect(engine.asteroidManager.getAsteroid(secondRock.id)).toBeUndefined();
-      const rewards = engine.getLoot().filter((drop) => drop.kind === 'points');
+      const rewards = engine.lootManager.getAll().filter((drop) => drop.kind === 'points');
       expect(rewards.map((drop) => drop.points)).toEqual([ROID.POINTS_MEDIUM, ROID.POINTS_MEDIUM]);
       expect(engine.laserCombat.advance()).toEqual([]);
-      expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toEqual(rewards);
+      expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual(rewards);
     } finally {
       engine.stopGameLoop();
     }

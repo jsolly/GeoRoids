@@ -18,6 +18,7 @@ import { probePosition, SURVEY_PROBE } from '../../../shared/surveyProbe';
 import { sectorAt, WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { fireProbe, resolveToolFlights } from '../../support/tool-flight';
 
 function asteroidAt(id: string, position: { x: number; y: number }): AsteroidData {
@@ -139,8 +140,8 @@ describe('authoritative Scout probes', () => {
     const { engine, scout, now } = launchWorld();
     try {
       assert.ok(scout);
-      engine.parkSatellitePickups();
-      engine.clearSpiderField();
+      parkSatellitePickups(engine.satellitePickupManager);
+      engine.spiderField.clear();
       const host = asteroidAt('departing-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
       expect(engine.abilities.use(scout.id)).toBe(true);
@@ -178,8 +179,8 @@ describe('authoritative Scout probes', () => {
     const { engine, scout, now } = launchWorld();
     try {
       assert.ok(scout);
-      engine.parkSatellitePickups();
-      engine.clearSpiderField();
+      parkSatellitePickups(engine.satellitePickupManager);
+      engine.spiderField.clear();
       const host = asteroidAt('expired-survey-host', { x: 200, y: 0 });
       engine.asteroidLifecycle.insert(host);
       expect(engine.abilities.use(scout.id)).toBe(true);

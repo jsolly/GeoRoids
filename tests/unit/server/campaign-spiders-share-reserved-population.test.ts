@@ -28,6 +28,7 @@ import { COOPERATIVE } from '../../../shared/cooperativeRules';
 import { frontierSite } from '../../../shared/frontier';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 function hosts(): AsteroidData[] {
@@ -333,7 +334,7 @@ test('a live fleet worker receives the normal meteor hit through the full engine
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const socket = new RecordingSocket();
     const pilot = engine.addPlayer('pilot', 'Pilot', socket, { x: 5000, y: 5000 });
     pilot.overlayHold = true;
@@ -397,7 +398,7 @@ test('the first swarm actor has a reserved slot before a crowded ordinary field 
     pilot.position = { x: 5000, y: 5000 };
     const ordinaryIds = new Set(
       Array.from({ length: 48 }, (_, count) =>
-        engine.spawnTerrainSpider({ x: 5100 + count, y: 5000 })
+        engine.spiderManager.spawnSpider({ x: 5100 + count, y: 5000 })
       )
         .filter((body) => body !== null)
         .map((body) => body.id)
@@ -406,7 +407,7 @@ test('the first swarm actor has a reserved slot before a crowded ordinary field 
 
     engine.advanceOneFrame();
 
-    const bodies = engine.getSpiderField().spiders;
+    const bodies = engine.spiderField.snapshot().spiders;
     expect(bodies.filter((body) => ordinaryIds.has(body.id))).toHaveLength(36);
     const arrivals = bodies.filter((body) => !ordinaryIds.has(body.id));
     expect(arrivals).toHaveLength(1);
@@ -422,28 +423,28 @@ test('a combat-only frame budgets the ordinary field before distant spiders leav
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const distant = new Set(
       Array.from({ length: 36 }, (_, count) =>
-        engine.spawnTerrainSpider({ x: 15000 + count, y: 15000 })
+        engine.spiderManager.spawnSpider({ x: 15000 + count, y: 15000 })
       )
         .filter((body) => body !== null)
         .map((body) => body.id)
     );
     const nearby = new Set(
       Array.from({ length: 12 }, (_, count) =>
-        engine.spawnTerrainSpider({ x: 5100 + count, y: 5000 })
+        engine.spiderManager.spawnSpider({ x: 5100 + count, y: 5000 })
       )
         .filter((body) => body !== null)
         .map((body) => body.id)
     );
-    const initial = engine.getSpiderField().spiders;
+    const initial = engine.spiderField.snapshot().spiders;
     expect(initial.filter((body) => distant.has(body.id))).toHaveLength(36);
     expect(initial.filter((body) => nearby.has(body.id))).toHaveLength(12);
 
     engine.advanceCombatFrame();
 
-    const bodies = engine.getSpiderField().spiders;
+    const bodies = engine.spiderField.snapshot().spiders;
     expect(bodies.filter((body) => distant.has(body.id))).toHaveLength(0);
     expect(bodies.filter((body) => nearby.has(body.id))).toHaveLength(0);
   });
@@ -457,10 +458,10 @@ test('departing terrain spiders free belt slots in the same frame, and waking oc
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const departing = new Set(
       Array.from({ length: 36 }, (_, count) =>
-        engine.spawnTerrainSpider({ x: 15000 + count, y: 15000 })
+        engine.spiderManager.spawnSpider({ x: 15000 + count, y: 15000 })
       )
         .filter((body) => body !== null)
         .map((body) => body.id)
@@ -473,10 +474,10 @@ test('departing terrain spiders free belt slots in the same frame, and waking oc
 
     engine.advanceOneFrame();
 
-    const bodies = engine.getSpiderField().spiders;
+    const bodies = engine.spiderField.snapshot().spiders;
     expect(bodies.filter((body) => departing.has(body.id))).toHaveLength(0);
     expect(bodies.filter((body) => body.crawler)).toHaveLength(36);
-    expect(engine.spawnTerrainSpider({ x: 5200, y: 5000 })).toBeNull();
+    expect(engine.spiderManager.spawnSpider({ x: 5200, y: 5000 })).toBeNull();
   });
 });
 
@@ -492,7 +493,7 @@ test('the real activated engine reserves twelve swarm slots before admitting cro
       elapsed.value = second * 1000;
       engine.advanceOneFrame();
     }
-    const spiders = engine.getSpiderField().spiders;
+    const spiders = engine.spiderField.snapshot().spiders;
     expect(spiders.filter((spider) => spider.crawler).length).toBeGreaterThan(0);
     expect(spiders.filter((spider) => spider.crawler).length).toBeLessThanOrEqual(36);
     expect(spiders).toHaveLength(48);

@@ -23,12 +23,12 @@ describe('death, shared pickups and saved mass', () => {
     victim.cargo = 400;
     victim.score = 300;
     victim.equipment = ['survey_probe'];
-    const before = engine.getLoot();
+    const before = engine.lootManager.getAll();
     engine.shipDamage.apply(victim.id, 'boundary', victim.health + 40);
     expect(victim.cargo).toBe(0);
     expect(victim.score).toBe(300);
     expect(victim.equipment).toEqual(['survey_probe']);
-    const after = engine.getLoot();
+    const after = engine.lootManager.getAll();
     expect(after.filter((drop) => drop.kind !== 'points')).toEqual(
       before.filter((drop) => drop.kind !== 'points')
     );

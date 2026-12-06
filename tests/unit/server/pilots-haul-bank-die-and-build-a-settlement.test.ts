@@ -68,19 +68,19 @@ test('death repeatedly discards cargo, preserves the bank, and always respawns',
     actor.position = { ...outerFurnace.position };
     actor.cargo = 90;
     actor.spawnProtectionTimer = 0;
-    const beforeDeath = engine.getLoot();
+    const beforeDeath = engine.lootManager.getAll();
     engine.shipDamage.apply(
       actor.id,
       'boundary',
       actor.health + actor.cargo / ECONOMY.cargoPointsPerHp
     );
     expect(actor.cargo).toBe(0);
-    expect(engine.getLoot().filter((drop) => drop.kind !== 'points')).toEqual(
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind !== 'points')).toEqual(
       beforeDeath.filter((drop) => drop.kind !== 'points')
     );
     expect(
-      engine
-        .getLoot()
+      engine.lootManager
+        .getAll()
         .filter((drop) => drop.kind === 'points')
         .reduce((sum, drop) => sum + (drop.points ?? 0), 0)
     ).toBe((death + 1) * 90);
@@ -576,8 +576,8 @@ test('a long absence and a smaller kit preserve cargo at its field position with
   expect(resumed.actor.cargo).toBe(500);
   expect(resumed.actor.score).toBe(70);
   expect(
-    engine
-      .getLoot()
+    engine.lootManager
+      .getAll()
       .filter((drop) => drop.kind === 'points')
       .reduce((sum, drop) => sum + (drop.points ?? 0), 0)
   ).toBe(0);
@@ -671,7 +671,11 @@ test('a refused purchase leaves a real pickup notification queued for the next b
     handler.handleMessage(command, socket);
     expect(actor.score).toBe(400);
     socket.clear();
-    const pickup = engine.dropEquipmentAt(actor.position, 'survey_probe');
+    const pickup = engine.lootManager.spawnEquipment(
+      actor.position,
+      engine.getSimulationClock().gameTime,
+      'survey_probe'
+    );
     engine.lootCollection.collect();
     expect(actor.equipment).toContain('survey_probe');
     expect(socket.inbox).toEqual([]);

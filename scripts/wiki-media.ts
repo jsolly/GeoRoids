@@ -96,6 +96,7 @@ import {
 } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
 import { RecordingSocket } from '../tests/support/recordingSocket';
+import { parkSatellitePickups } from '../tests/support/satellitePickups';
 import { recordSatelliteDemo, type SatelliteDemoPanel } from './wiki-satellite-demo';
 
 type RenderContext = DrawingContext & Pick<CanvasRenderingContext2D, 'clip'>;
@@ -2102,7 +2103,7 @@ function verifyCrewToolDemonstrations(): void {
     for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
-    engine.parkSatellitePickups();
+    parkSatellitePickups(engine.satellitePickupManager);
     const rock: AsteroidData = {
       ...makeAsteroid('media-ore', { x: 200, y: 0 }, 34, 'metal'),
       ore: 'metal',

@@ -31,12 +31,12 @@ test('immunity and direct crew fire preserve cargo while fractional protection o
   actor.overlayHold = false;
   expect(engine.shipDamage.apply(actor.id, 'teammate', 50).applied).toBe(false);
   expect(actor.cargo).toBe(9);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
   const health = actor.health;
   engine.shipDamage.apply(actor.id, 'spider', 2);
   expect(actor.health).toBeCloseTo(health - 1.1);
   expect(actor.cargo).toBe(0);
-  expect(engine.getLoot().reduce((sum, drop) => sum + (drop.points ?? 0), 0)).toBe(9);
+  expect(engine.lootManager.getAll().reduce((sum, drop) => sum + (drop.points ?? 0), 0)).toBe(9);
 });
 
 test.each([
@@ -102,7 +102,7 @@ test.each([
     expect(actor.cargo).toBe(cargo - points.reduce((sum, value) => sum + value, 0));
     expect(actor.healthRegenTimer).toBe(300);
     expect(info.mock.calls.filter(([, event]) => event === 'damage_applied')).toEqual([]);
-    const drops = engine.getLoot();
+    const drops = engine.lootManager.getAll();
     expect(drops).toHaveLength(points.length);
     const identified = directions.map((direction, index) => {
       const drop = drops.find(
@@ -117,7 +117,7 @@ test.each([
     });
     engine.advanceOneFrame();
     for (const { drop, direction } of identified) {
-      const moved = engine.getLoot().find((row) => row.id === drop.id);
+      const moved = engine.lootManager.getAll().find((row) => row.id === drop.id);
       assert.ok(moved, 'Identified ejected spill missing');
       expect(moved.points).toBe(drop.points);
       expect(moved.position.x).toBeCloseTo(drop.position.x + direction[0] * 9);
@@ -137,7 +137,7 @@ test('a failed pilot capture leaves the real cargo spill visible and stops befor
   });
   expect(() => engine.shipDamage.apply(actor.id, 'spider', 2)).toThrow(failure);
   expect(actor.cargo).toBe(0);
-  expect(engine.getLoot().map((drop) => drop.points)).toEqual([9]);
+  expect(engine.lootManager.getAll().map((drop) => drop.points)).toEqual([9]);
   expect(actor.healthRegenTimer).toBe(300);
   expect(actor.health).toBe(health);
   expect(actor.exploding).toBe(false);

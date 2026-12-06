@@ -1,0 +1,90 @@
+{
+  "note": "Reviewed the retirement of GameEngine's satellite pickup delegates (getSatellitePickup, getAllSatellitePickups, getSatellitePickupCount, parkSatellitePickups): callers read rows through the engine's satellitePickupManager field (getAllPickups, getCount), and the copy-by-id read and the test-corridor parking loop moved verbatim into tests/support/satellitePickups.ts because no production code calls either. Checked every article and the cargo, hauler and scout demonstrations that cite GameEngine.ts, scripts/wiki-media.ts and the renamed tests; no pickup rule, snapshot row, article text or demonstration changed. Type checks (main, tooling, benchmarks), the class-member check, Knip, Biome, the 60 Hz, belt-pass, nearby-query, CPU-probe and snapshot guards, the satellite suites, three pickup and destruction integration files, and wiki:media:check (11 GIFs and posters verified byte-identical with Pillow 12.3.0) passed.",
+  "sources": {
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:c98f9d2fe25016e87df373e3a35c1496595c2221a055058fe3f779557d3175a0",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:722ce0d55aa6a9f5549b559cd8bfb640b7966640ec113412faa027b49b50260f",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/integration/server/pilots-observe-first-hit-asteroid-destruction.test.ts": {
+      "reviewed": "sha256:fcaa213a458f667a5737733cf508661b8a5a93ec752513dce1f063b66e96b83f",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/integration/server/satellite-pickup-scoring.test.ts": {
+      "reviewed": "sha256:2e1cea58c350e7ff4ae01b04e958e796642fa8f4de8361144588e10e3578b7c1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts": {
+      "reviewed": "sha256:28ac5053e18a277eb0624500a8b0e9f700066214df76ec4bea6dce729fc66619",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:49ac9e0464c2ee0bdefe6c07dc9e2571cbde5d85f42d31f1dbe76afcc019edaf",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/scenarios/session/map-or-schematic-holds-the-ship-invulnerable-until-return.test.ts": {
+      "reviewed": "sha256:f4489202a2039b3981b346cbdb6950996a2b9f52c1b2bf5cb36a5e907e77213d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/authoritative-boundaries.test.ts": {
+      "reviewed": "sha256:eb44bdd401590808ae883a3160c4b92d05b9e50b66c60d76b9e83d4152e306c0",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:0ea82f7eebdd55cef9156b5a90b4e04a3a3aa520b3f3f53a80092871623f16ae",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:e6b366dc26b00d1b0344ae21933692dcb0d888170ea7c5a8fd11438123ea4649",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:eaabf6d37b5d628624f69b66af91647e6aa54aa1bdb9c578d2ec3d3908836764",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": {
+      "reviewed": "sha256:4a6dd53c61105099352805bf5d0c4d36558b925df44eb272dc7b14a805299e76",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:1009bb74dbfacf64f8af28b78c3cae8b5760e3f79d960f13f363c2e277510d7e",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/resource-nests-survive-the-last-pilot-disconnecting.test.ts": {
+      "reviewed": "sha256:3c1c7944255c369ee6899be9c46e60c4d8f6d4a92a906d3c194501157196380c",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:ed0a1eac342d80c21f619afce837e15f80beead14a4b3589f7a1db75ee9514c5",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts": {
+      "reviewed": "sha256:e1f3f750eb1ab2595e386b7185bc772db170c2ba5f203e0047cd5ae333022725",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts": {
+      "reviewed": "sha256:d43608469f06b8d6bdd1d50eb98e598a2f3ada0aba794cc8b1782fea32d4897c",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual"
+  }
+}

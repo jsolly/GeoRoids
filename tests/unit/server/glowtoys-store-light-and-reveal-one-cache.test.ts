@@ -11,6 +11,7 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { validateAsteroidDto } from '../../../shared/snapshotDto';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 function rock(): AsteroidData {
@@ -87,7 +88,7 @@ test('authoritative laser contact is absorbed as charge without damage or repeat
   }
   expect(engine.asteroidManager.getAsteroid(target.id)?.health).toBe(100);
   expect(target.glowtoy?.charge).toBe(GLOWTOY.laserCharge);
-  expect(engine.getLoot()).toEqual([]);
+  expect(engine.lootManager.getAll()).toEqual([]);
 });
 
 test('bright rocks draw neutral roaming spiders without inventing an attack target', () => {
@@ -158,7 +159,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     }
     expect(target.glowtoy.charge).toBe(0.95);
     expect(target.glowtoy.cacheRevealed).toBe(false);
-    expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toEqual([]);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual([]);
     engine.advanceOneFrame();
     expect(target.glowtoy.charge).toBe(0.95 + GLOWTOY.chargePerTick);
     expect(target.glowtoy.cacheRevealed).toBe(true);
@@ -166,7 +167,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     engine.checkpointer.checkpoint();
     const saved = store.loadSector('0,0')?.find((row) => row.id === target.id);
     expect(saved?.glowtoy?.cacheRevealed).toBe(true);
-    const rewards = engine.getLoot().filter((drop) => drop.kind === 'points');
+    const rewards = engine.lootManager.getAll().filter((drop) => drop.kind === 'points');
     expect(rewards).toHaveLength(1);
     const reward = rewards[0];
     if (!reward) {
@@ -186,15 +187,15 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     restored.pilotSessions.register({ actor: resumedPilot, socket: resumedSocket });
     resumedPilot.position = { x: 0, y: 0 };
     expect(restored.asteroidManager.getAsteroid(target.id)?.glowtoy?.cacheRevealed).toBe(true);
-    expect(restored.getLoot().filter((drop) => drop.kind === 'points')).toEqual([
+    expect(restored.lootManager.getAll().filter((drop) => drop.kind === 'points')).toEqual([
       expect.objectContaining({ id: reward.id, position: reward.position, points: reward.points }),
     ]);
     for (let frame = 0; frame < 60; frame++) {
       restored.advanceOneFrame();
     }
     expect(
-      restored
-        .getLoot()
+      restored.lootManager
+        .getAll()
         .filter((drop) => drop.kind === 'points')
         .map((drop) => drop.id)
     ).toEqual([reward.id]);
@@ -216,7 +217,7 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
   for (const row of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(row.id);
   }
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   const target = rock();
   target.position = { x: 8300, y: 8000 };
   target.glowtoy = {
@@ -230,13 +231,13 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
       engine.advanceOneFrame();
     }
     pilot.position = { x: 9000, y: 8500 };
-    engine.clearSpiderField();
-    const attracted = engine.spawnTerrainSpider({ x: 8000, y: 8000 }, Math.PI);
+    engine.spiderField.clear();
+    const attracted = engine.spiderManager.spawnSpider({ x: 8000, y: 8000 }, Math.PI);
     if (!attracted) {
       throw new Error('Expected roamer before reset');
     }
     engine.advanceOneFrame();
-    const litSpider = engine.getSpiderField().spiders.find((row) => row.id === attracted.id);
+    const litSpider = engine.spiderField.snapshot().spiders.find((row) => row.id === attracted.id);
     expect(litSpider?.position.x).toBeGreaterThan(8000);
     expect(litSpider?.targetId).toBeNull();
 
@@ -244,14 +245,14 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
     for (const row of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(row.id);
     }
-    engine.parkSatellitePickups();
-    engine.clearSpiderField();
-    const unlit = engine.spawnTerrainSpider({ x: 8000, y: 8000 }, Math.PI);
+    parkSatellitePickups(engine.satellitePickupManager);
+    engine.spiderField.clear();
+    const unlit = engine.spiderManager.spawnSpider({ x: 8000, y: 8000 }, Math.PI);
     if (!unlit) {
       throw new Error('Expected roamer after reset');
     }
     engine.advanceOneFrame();
-    const resetSpider = engine.getSpiderField().spiders.find((row) => row.id === unlit.id);
+    const resetSpider = engine.spiderField.snapshot().spiders.find((row) => row.id === unlit.id);
     expect(resetSpider?.position.x).toBeLessThan(8000);
     expect(resetSpider?.targetId).toBeNull();
   } finally {

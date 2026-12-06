@@ -31,7 +31,11 @@ test('fresh pilots can use their starter tool but cannot equip rare tools before
   for (const equipment of EQUIPMENT_IDS) {
     const actor = equipment === 'survey_probe' ? scout : hauler;
     const mass = actor.mass;
-    const drop = engine.dropEquipmentAt(actor.position, equipment);
+    const drop = engine.lootManager.spawnEquipment(
+      actor.position,
+      engine.getSimulationClock().gameTime,
+      equipment
+    );
     engine.lootCollection.collect();
     expect(engine.lootCollection.drainCollections()).toEqual([
       {
@@ -55,15 +59,23 @@ test('fresh pilots can use their starter tool but cannot equip rare tools before
 test('a duplicate tool stays available for a different pilot', () => {
   const engine = new GameEngine(82);
   const alice = engine.addPlayer('alice', 'Alice', new RecordingSocket(), undefined, 'hauler');
-  const original = engine.dropEquipmentAt(alice.position, 'resource_tap');
+  const original = engine.lootManager.spawnEquipment(
+    alice.position,
+    engine.getSimulationClock().gameTime,
+    'resource_tap'
+  );
   engine.lootCollection.collect();
   expect(engine.lootCollection.drainCollections()).toEqual([
     expect.objectContaining({ collectorId: alice.id, lootId: original.id, kind: 'resource_tap' }),
   ]);
-  const duplicate = engine.dropEquipmentAt(alice.position, 'resource_tap');
+  const duplicate = engine.lootManager.spawnEquipment(
+    alice.position,
+    engine.getSimulationClock().gameTime,
+    'resource_tap'
+  );
   engine.lootCollection.collect();
   expect(engine.lootCollection.drainCollections()).toEqual([]);
-  expect(engine.getLoot()).toContainEqual(duplicate);
+  expect(engine.lootManager.getAll()).toContainEqual(duplicate);
   const bob = engine.addPlayer('bob', 'Bob', new RecordingSocket(), undefined, 'hauler');
   bob.position = { ...alice.position };
   engine.lootCollection.collect();
@@ -77,14 +89,24 @@ test('a duplicate tool stays available for a different pilot', () => {
 test('two identical tools collected in the same frame unlock once and leave both for others', () => {
   const engine = new GameEngine(82);
   const actor = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), undefined, 'hauler');
-  const first = engine.dropEquipmentAt(actor.position, 'resource_tap');
-  engine.dropEquipmentAt(actor.position, 'resource_tap');
+  const first = engine.lootManager.spawnEquipment(
+    actor.position,
+    engine.getSimulationClock().gameTime,
+    'resource_tap'
+  );
+  engine.lootManager.spawnEquipment(
+    actor.position,
+    engine.getSimulationClock().gameTime,
+    'resource_tap'
+  );
   engine.lootCollection.collect();
   expect(engine.lootCollection.drainCollections()).toEqual([
     expect.objectContaining({ collectorId: actor.id, lootId: first.id, kind: 'resource_tap' }),
   ]);
   expect(actor.equipment).toEqual(['resource_tap']);
-  expect(engine.getLoot().filter((loot) => loot.kind === 'resource_tap')).toHaveLength(2);
+  expect(engine.lootManager.getAll().filter((loot) => loot.kind === 'resource_tap')).toHaveLength(
+    2
+  );
 });
 
 test('each Hauler takes its own Boost Coupling from one drop while a Scout never sees it', () => {
@@ -96,7 +118,11 @@ test('each Hauler takes its own Boost Coupling from one drop while a Scout never
     const at = { ...world.entity(maya).position };
     world.entity(theo).position = { ...at };
     world.entity(rin).position = { ...at };
-    const drop = world.engine.dropEquipmentAt(at, 'boost_coupling');
+    const drop = world.engine.lootManager.spawnEquipment(
+      at,
+      world.engine.getSimulationClock().gameTime,
+      'boost_coupling'
+    );
     world.broadcastGameState();
     const seen = (pilot: Pilot) => world.snapshot(pilot).loot.map((loot) => loot.id);
     expect(seen(maya)).toContain(drop.id);
@@ -136,7 +162,11 @@ test('salvaged tools survive an ordinary death, reconnect, and a server restart'
     const registered = engine.pilotSessions.register({ actor: actor, socket: socket });
     assert(registered.ok);
     for (const equipment of EQUIPMENT_IDS) {
-      engine.dropEquipmentAt(actor.position, equipment);
+      engine.lootManager.spawnEquipment(
+        actor.position,
+        engine.getSimulationClock().gameTime,
+        equipment
+      );
     }
     engine.lootCollection.collect();
     engine.lootCollection.collect();
@@ -281,7 +311,11 @@ test('death preserves bank and equipment through a restart', () => {
     const registered = engine.pilotSessions.register({ actor: actor, socket: socket });
     assert(registered.ok);
     for (const equipment of EQUIPMENT_IDS) {
-      engine.dropEquipmentAt(actor.position, equipment);
+      engine.lootManager.spawnEquipment(
+        actor.position,
+        engine.getSimulationClock().gameTime,
+        equipment
+      );
     }
     engine.lootCollection.collect();
     engine.lootCollection.collect();

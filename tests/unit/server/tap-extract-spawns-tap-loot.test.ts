@@ -53,7 +53,7 @@ describe('A Hauler Resource Tap extracts four canisters and leaves the rock', ()
     for (let frame = 0; frame < 23; frame++) {
       world.engine.abilities.advance();
     }
-    expect(world.engine.getLoot().filter((drop) => drop.kind === 'tap')).toHaveLength(1);
+    expect(world.engine.lootManager.getAll().filter((drop) => drop.kind === 'tap')).toHaveLength(1);
     world.disconnect(alice);
     expect(world.engine.pause.paused()).toBe(true);
     const bob = world.join('Bob', { x: 0, y: 0 });
@@ -81,7 +81,7 @@ describe('A Hauler Resource Tap extracts four canisters and leaves the rock', ()
       for (let frame = 0; frame < 23; frame++) {
         world.engine.abilities.advance();
       }
-      const drops = world.engine.getLoot().filter((drop) => drop.kind === 'tap');
+      const drops = world.engine.lootManager.getAll().filter((drop) => drop.kind === 'tap');
       expect(drops).toHaveLength(1);
       const ejections = world.engine.abilities.drainTapEjections();
       expect(ejections).toEqual(
@@ -106,7 +106,9 @@ describe('A Hauler Resource Tap extracts four canisters and leaves the rock', ()
         world.engine.abilities.advance();
       }
       expect(world.entity(alice).harpoonTargetId).toBeNull();
-      expect(world.engine.getLoot().filter((drop) => drop.kind === 'tap')).toHaveLength(1);
+      expect(world.engine.lootManager.getAll().filter((drop) => drop.kind === 'tap')).toHaveLength(
+        1
+      );
     }
   );
 });

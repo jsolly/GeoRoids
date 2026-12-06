@@ -6,6 +6,7 @@ import { createServerInstance } from '../../../server/createServer';
 import { SATELLITE_PICKUP } from '../../../shared/constants/gameplay';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { closePlayerMotionScenario } from '../../support/playerMotionCleanup';
+import { satellitePickupRow } from '../../support/satellitePickups';
 import { WireClient } from '../../support/wireClient';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,7 +55,7 @@ describe('Server scoring via automatic satellite pickup collection', () => {
     server.gameEngine.stopGameLoop();
     server.wsCore.stopPeriodicGameStateBroadcast();
 
-    const pickup = server.gameEngine.getAllSatellitePickups()[0];
+    const pickup = server.gameEngine.satellitePickupManager.getAllPickups()[0];
     const collector = server.gameEngine.getPlayer(playerId);
     expect(pickup).toBeDefined();
     expect(collector).toBeDefined();
@@ -71,7 +72,9 @@ describe('Server scoring via automatic satellite pickup collection', () => {
     server.gameEngine.satelliteField.advance();
 
     expect(server.gameEngine.getPlayer(playerId)?.cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS);
-    expect(server.gameEngine.getSatellitePickup(pickup.id)?.ownerId).toBe(playerId);
+    expect(satellitePickupRow(server.gameEngine.satellitePickupManager, pickup.id)?.ownerId).toBe(
+      playerId
+    );
     server.wsCore.getBroadcaster().broadcastGameState();
 
     await client.barrier();

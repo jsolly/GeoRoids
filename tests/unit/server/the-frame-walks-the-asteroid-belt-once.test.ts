@@ -189,8 +189,8 @@ describe('A frame walks the asteroid belt once, for physics', () => {
 
     frameCost();
 
-    const crawlers = world.engine
-      .getSpiderField()
+    const crawlers = world.engine.spiderField
+      .snapshot()
       .spiders.filter((spider) => spider.crawler?.hostId === occupied.id);
     expect(crawlers).toHaveLength(1);
     expect(occupied.beltCrawlerIds).toEqual([`belt-crawler:${occupied.id}:0`]);
@@ -292,7 +292,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     frameCost();
 
     expect(
-      world.engine.getSpiderField().spiders.some((body) => body.crawler?.hostId === rock.id)
+      world.engine.spiderField.snapshot().spiders.some((body) => body.crawler?.hostId === rock.id)
     ).toBe(true);
   });
 
@@ -311,7 +311,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     frameCost();
 
     expect(
-      world.engine.getSpiderField().spiders.some((body) => body.crawler?.hostId === rock.id)
+      world.engine.spiderField.snapshot().spiders.some((body) => body.crawler?.hostId === rock.id)
     ).toBe(true);
   });
 
@@ -331,7 +331,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     world.tick();
 
     expect(
-      world.engine.getSpiderField().spiders.some((body) => body.crawler?.hostId === rock.id)
+      world.engine.spiderField.snapshot().spiders.some((body) => body.crawler?.hostId === rock.id)
     ).toBe(true);
   });
 

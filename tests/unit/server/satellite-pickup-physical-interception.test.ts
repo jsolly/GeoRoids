@@ -6,6 +6,7 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { DAMAGE } from '../../../shared/constants/gameplay';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { satellitePickupRow } from '../../support/satellitePickups';
 
 function clearAsteroids(engine: GameEngine): void {
   for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
@@ -47,15 +48,15 @@ describe('satellite pickups intercept physical damage', () => {
   }
 
   function attachFirstPickup(): string {
-    const pickup = engine.getAllSatellitePickups()[0];
+    const pickup = engine.satellitePickupManager.getAllPickups()[0];
     assert.ok(pickup);
     engine.updatePlayer('owner', {
       position: { x: pickup.position.x + 110, y: pickup.position.y },
     });
     engine.satelliteField.advance();
-    expect(engine.getSatellitePickup(pickup.id)?.state).toBe('stored');
+    expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)?.state).toBe('stored');
     expect(engine.satelliteField.equip('owner', pickup.id)).toBe(true);
-    expect(engine.getSatellitePickup(pickup.id)?.state).toBe('orbiting');
+    expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)?.state).toBe('orbiting');
     engine.updatePlayer('owner', { position: { x: 0, y: 0 } });
     engine.satelliteField.advance();
     return pickup.id;
@@ -72,12 +73,12 @@ describe('satellite pickups intercept physical damage', () => {
     const pickupId = attachFirstPickup();
     addAttacker();
     const ownerHealth = engine.getPlayer('owner')?.health;
-    const pickupHealth = engine.getSatellitePickup(pickupId)?.health;
+    const pickupHealth = satellitePickupRow(engine.satellitePickupManager, pickupId)?.health;
 
     engine.laserCombat.spawn('attacker', { x: 120, y: 0 }, { x: -240, y: 0 });
     engine.laserCombat.advance(1_000);
 
-    expect(engine.getSatellitePickup(pickupId)?.health).toBe(pickupHealth);
+    expect(satellitePickupRow(engine.satellitePickupManager, pickupId)?.health).toBe(pickupHealth);
     expect(engine.getPlayer('owner')?.health).toBe(ownerHealth);
     expect(engine.laserCombat.shots()).toHaveLength(1);
   });
@@ -87,13 +88,13 @@ describe('satellite pickups intercept physical damage', () => {
     const pickupId = attachFirstPickup();
     addAttacker();
     const ownerHealth = engine.getPlayer('owner')?.health;
-    const pickupHealth = engine.getSatellitePickup(pickupId)?.health;
+    const pickupHealth = satellitePickupRow(engine.satellitePickupManager, pickupId)?.health;
 
     engine.laserCombat.spawn('attacker', { x: 0, y: -120 }, { x: 0, y: 240 });
     engine.laserCombat.advance(1_000);
 
     expect(engine.getPlayer('owner')?.health).toBe(ownerHealth);
-    expect(engine.getSatellitePickup(pickupId)?.health).toBe(pickupHealth);
+    expect(satellitePickupRow(engine.satellitePickupManager, pickupId)?.health).toBe(pickupHealth);
     expect(engine.laserCombat.shots()).toHaveLength(1);
   });
 
@@ -106,8 +107,8 @@ describe('satellite pickups intercept physical damage', () => {
     expect(engine.satellitePickupManager.damage(pickupId, DAMAGE.LASER_HIT)).not.toBeNull();
     expect(engine.satellitePickupManager.damage(pickupId, DAMAGE.LASER_HIT)?.state).toBe('broken');
 
-    expect(engine.getSatellitePickup(pickupId)?.state).toBe('broken');
-    expect(engine.getSatellitePickup(pickupId)?.health).toBe(0);
+    expect(satellitePickupRow(engine.satellitePickupManager, pickupId)?.state).toBe('broken');
+    expect(satellitePickupRow(engine.satellitePickupManager, pickupId)?.health).toBe(0);
     expect(engine.getPlayer('owner')?.health).toBe(ownerHealth);
 
     engine.laserCombat.spawn('attacker', { x: 0, y: -120 }, { x: 0, y: 240 });
@@ -117,12 +118,12 @@ describe('satellite pickups intercept physical damage', () => {
 
   test('asteroids and shots pass through loose pickups without damaging or moving them', () => {
     addOwner();
-    const pickup = engine.getAllSatellitePickups()[0];
+    const pickup = engine.satellitePickupManager.getAllPickups()[0];
     assert.ok(pickup);
     engine.asteroidLifecycle.insert(asteroidAt('pickup-rock', pickup.position));
     engine.contactCombat.advance();
     engine.contactCombat.advance();
-    expect(engine.getSatellitePickup(pickup.id)).toEqual(pickup);
+    expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)).toEqual(pickup);
     expect(engine.asteroidManager.getAsteroid('pickup-rock')).toBeDefined();
     clearAsteroids(engine);
     for (const bounces of [0, 1]) {
@@ -135,22 +136,24 @@ describe('satellite pickups intercept physical damage', () => {
       shot.bounces = bounces;
       engine.laserCombat.advance();
       expect(shot.hasExploded).toBe(false);
-      expect(engine.getSatellitePickup(pickup.id)).toEqual(pickup);
+      expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)).toEqual(pickup);
     }
   });
 
   test('an equipped satellite takes asteroid damage and breaks after two impacts', () => {
     addOwner();
     const id = attachFirstPickup();
-    const pickup = engine.getSatellitePickup(id);
+    const pickup = satellitePickupRow(engine.satellitePickupManager, id);
     assert.ok(pickup);
     engine.asteroidLifecycle.insert(asteroidAt('pickup-rock', pickup.position));
     const allRocks = vi.spyOn(AsteroidManager.prototype, 'getAllAsteroids');
     try {
       engine.contactCombat.advance();
-      expect(engine.getSatellitePickup(id)?.health).toBe(pickup.health - DAMAGE.LASER_HIT);
+      expect(satellitePickupRow(engine.satellitePickupManager, id)?.health).toBe(
+        pickup.health - DAMAGE.LASER_HIT
+      );
       engine.contactCombat.advance();
-      expect(engine.getSatellitePickup(id)?.state).toBe('broken');
+      expect(satellitePickupRow(engine.satellitePickupManager, id)?.state).toBe('broken');
       expect(allRocks).not.toHaveBeenCalled();
     } finally {
       allRocks.mockRestore();
@@ -162,13 +165,15 @@ describe('satellite pickups intercept physical damage', () => {
     const id = attachFirstPickup();
     addAttacker();
     const health = engine.getPlayer('owner')?.health;
-    const pickup = engine.getSatellitePickup(id);
+    const pickup = satellitePickupRow(engine.satellitePickupManager, id);
     assert.ok(pickup);
     const shot = engine.laserCombat.spawn('attacker', { x: 120, y: 0 }, { x: -240, y: 0 });
     assert.ok(shot);
     shot.bounces = 1;
     engine.laserCombat.advance();
-    expect(engine.getSatellitePickup(id)?.health).toBe(pickup.health - DAMAGE.LASER_HIT);
+    expect(satellitePickupRow(engine.satellitePickupManager, id)?.health).toBe(
+      pickup.health - DAMAGE.LASER_HIT
+    );
     expect(engine.getPlayer('owner')?.health).toBe(health);
     expect(shot.hasExploded).toBe(true);
   });

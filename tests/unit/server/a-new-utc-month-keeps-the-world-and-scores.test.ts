@@ -10,6 +10,7 @@ import { ServerClock } from '../../../server/core/ServerClock';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { type SavedWorld, WorldStore } from '../../../server/world/WorldStore';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
+import { getTerrainSeed } from '../../../shared/terrainField';
 import { WORLD } from '../../../shared/world';
 import { RecordingSocket } from '../../support/recordingSocket';
 
@@ -83,7 +84,7 @@ test('a saved world from an older month restores its ore and drops the season ke
       []
     );
     const engine = new GameEngine(99, undefined, new InlineWorldPersistence(store));
-    expect(engine.getTerrainSeed()).toBe(1);
+    expect(getTerrainSeed()).toBe(1);
     expect(store.loadSector('0,0')?.some((rock) => rock.id === 'stale-ore')).toBe(true);
     engine.checkpointer.checkpoint();
     engine.stopGameLoop();
@@ -112,7 +113,7 @@ test('a saved world without a score season restores its ore', () => {
       []
     );
     const engine = new GameEngine(99, undefined, new InlineWorldPersistence(store));
-    expect(engine.getTerrainSeed()).toBe(1);
+    expect(getTerrainSeed()).toBe(1);
     expect(store.loadSector('0,0')).toHaveLength(1);
     engine.stopGameLoop();
   } finally {
@@ -134,7 +135,7 @@ test('a different world generation still starts a fresh expedition', () => {
       []
     );
     const engine = new GameEngine(99, undefined, new InlineWorldPersistence(store));
-    expect(engine.getTerrainSeed()).toBe(99);
+    expect(getTerrainSeed()).toBe(99);
     expect(store.loadWorld()).toBeUndefined();
     expect(store.loadSector('0,0')).toBeUndefined();
     engine.stopGameLoop();

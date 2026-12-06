@@ -1,0 +1,132 @@
+{
+  "note": "Reviewed the retirement of GameEngine's loot, campaign and terrain-seed delegates (getLoot, dropEquipmentAt, cooperativeEnabled, getTerrainSeed): callers read loot through the engine's lootManager field and campaign activation through its cooperative field, MessageHandler's join gate reads cooperative.activated and its join reply imports getTerrainSeed from shared/terrainField, and the local playground spawns its equipment ring with lootManager.spawnEquipment at the same frame. Checked every article and the cargo, hauler and scout demonstrations that cite GameEngine.ts, MessageHandler.ts and the renamed tests; no loot, campaign or terrain rule, join field, article text or demonstration changed. Type checks (main, tooling, benchmarks), the class-member check, Knip, Biome, the 60 Hz, belt-pass, nearby-query, CPU-probe and snapshot guards, the cooperative, loot and terrain suites, the renamed integration files and wiki:media:check (11 GIFs and posters verified byte-identical with Pillow 12.3.0) passed.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:65663d68d261f025b1750660b8557fbb72bcd21295c7709da5dfbad702468d67",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:81988913247cdbd688ae3dc6bb6804c1f4f3d5b27d9e9b189cb5175239af5f9a",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/integration/server/pilots-observe-first-hit-asteroid-destruction.test.ts": {
+      "reviewed": "sha256:3daf068a987511f246267729e14f781f5928917a2dc87b61ccabfab998e1d4ce",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/entities/mineral-asteroids-break-with-distinct-rewards.test.ts": {
+      "reviewed": "sha256:ae63c119640aa0e66dbf82d89114a976fc855e51963da0f490befede5e327c79",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:944c309aba706b99b71d63d610a87a25ffc9d3beb1f5823f0dd12659f659ee34",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts": {
+      "reviewed": "sha256:302db1a218cfe86dcd2f6e914d1f4bbf479e7f03337403974e9f1558c4ade315",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:9bc244b6554ae45a5f18f3bd77985ce04e990217eee728e64c8765da1cf17487",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts": {
+      "reviewed": "sha256:486a1399caf586027cc6ad6bfd5b53a199e93b1bda247f13cceee7e42695615c",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": {
+      "reviewed": "sha256:28f4f64f32c55ef47270f5dc59837b74948c31eb9005967468cbb48c15f15f66",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": {
+      "reviewed": "sha256:ffbae33f987043d06062a289259e5858eaae8c6d5743968c78cc4c95e605ecd2",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/contour-riding-rocks-drop-navigation-crystals.test.ts": {
+      "reviewed": "sha256:1690adc46c7fda08f986d95ddec05028fcdc5f5d2f146aa3b35740dc68311d6f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:6f3a448678a90bd743000081686d76371c1e2eee830dea93d12c5f9f24e6f129",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:72dae8ced7a89908f36072b1439944bed67ee5c428c4a1776bdd890e317806ca",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts": {
+      "reviewed": "sha256:ffe809cf757701564b2a651d71e37dbfb20e5d48be1f1bcca44188b0098696a6",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:6b3278136021ee28eed7d3577f15071ad4fb57f65eb41a0fabedb5a93d79374f",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:63178dc155ba9dc592a14ce864e281432ee2c371c60cff82fa3c0407c04d28a1",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:d89f825e036dba0352b3456f24bf5912fc61de780734719f09c4436319c29938",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": {
+      "reviewed": "sha256:a2cef4fccd12a0a2ec978e1651306e9d20e9af7f4ccd72010392f53392e5922b",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts": {
+      "reviewed": "sha256:d9935bfaec0e2abb9609512f5260c6e229bdabb1a64ba45c5b112af069491e11",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/haulers-mine-metal-faster-and-leave-crew-unharmed.test.ts": {
+      "reviewed": "sha256:1465810b66fcb34f7d072a7426536caa7aca7b7dc45221347a800486c7faaf83",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/laser-asteroid-authority.test.ts": {
+      "reviewed": "sha256:089c2225ed863d70712ed8682176a8ea4d6f1832733e74abece9a504da0dd643",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/material-salvage-grants-bounded-navigation-and-repairs.test.ts": {
+      "reviewed": "sha256:40134065b9d4d68de428afaf486023d7302ee2eb30e1e557a2f1eaef78e24c61",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": {
+      "reviewed": "sha256:94dba817124149998f14042213ee8517fa50c68a299cc90dca8cbb29fa14c519",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts": {
+      "reviewed": "sha256:eca461cce28fd0cb1a35460dea8ecbea4547e0c05904c2e926ff8bdae031a0d1",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts": {
+      "reviewed": "sha256:724ebcc4fc33381295d60540924b764e47234437cc31a17fa744f67fde1ac94c",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/remains-stay-local-and-expire-without-awarding-loot.test.ts": {
+      "reviewed": "sha256:8f1aacdb9c0b715596bae4c975e197ec58eb96dbc9e550a486f4350a6268cb5d",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/tap-extract-spawns-tap-loot.test.ts": {
+      "reviewed": "sha256:bcfffc652f691e6fe79813b9b3cde2825c183c983ecd6519013f4200a068fc29",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/systems/isoContourTerrain.test.ts": {
+      "reviewed": "sha256:2c17a1c0b4e6614513aec1acdde104e02bb381095512f2f98985946846c48562",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

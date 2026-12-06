@@ -1,13 +1,7 @@
 import type { WebSocket } from 'ws';
 import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
-import type {
-  AsteroidData,
-  CrewAction,
-  Position,
-  ServerGameState,
-  ShipKitId,
-} from '../../shared-types';
+import type { AsteroidData, CrewAction, Position, ShipKitId } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { MapAssets } from '../world/MapAssets';
 import type { RegionalAsteroidField } from '../world/RegionalAsteroidField';
@@ -276,9 +270,9 @@ export type SpiderFieldInputs = {
   readonly actors: Pick<EntityManager, 'getAllEntities' | 'getEntity'>;
   readonly terrain: Pick<
     TerrainSpiderManager,
-    'advance' | 'getBodies' | 'getBody' | 'isAttackActive'
+    'advance' | 'getBodies' | 'getBody' | 'isAttackActive' | 'snapshot' | 'clear'
   >;
-  readonly crawlers: Pick<BeltCrawlerManager, 'advance' | 'isAttackActive'>;
+  readonly crawlers: Pick<BeltCrawlerManager, 'advance' | 'isAttackActive' | 'snapshot' | 'clear'>;
   readonly population: Pick<SpiderPopulationBudget, 'refresh'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'crawlerHostAsteroids' | 'getAsteroid'>;
   readonly regional: Pick<RegionalAsteroidField, 'dormantAsteroid'>;
@@ -338,7 +332,7 @@ export type SnapshotProjectionInputs = {
   readonly rocks: Pick<AsteroidManager, 'getAllAsteroids'>;
   readonly loot: Pick<LootManager, 'getAll' | 'queryNearby'>;
   readonly pause: Pick<WorldPause, 'paused'>;
-  readonly spiders: () => ServerGameState['spiderField'];
+  readonly spiders: Pick<SpiderField, 'snapshot'>;
   readonly now: () => number;
   readonly frame: () => number;
 };

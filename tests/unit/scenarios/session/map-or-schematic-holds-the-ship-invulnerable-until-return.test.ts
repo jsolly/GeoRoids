@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { DAMAGE, SHIP } from '../../../../shared/constants/gameplay';
+import { parkSatellitePickups, satellitePickupRow } from '../../../support/satellitePickups';
 import {
   EXPLOSION_FRAMES,
   GameServerWorld,
@@ -55,14 +56,16 @@ describe('Map or schematic holds the ship invulnerable until return', () => {
     expect(held.thrusting).toBe(false);
     expect(held.overlayHold).toBe(true);
 
-    const parkedPickup = world.engine.getAllSatellitePickups()[0];
+    const parkedPickup = world.engine.satellitePickupManager.getAllPickups()[0];
     if (!parkedPickup) {
       throw new Error('Ace joined without a loose satellite pickup');
     }
-    world.engine.parkSatellitePickups(origin);
+    parkSatellitePickups(world.engine.satellitePickupManager, origin);
     world.engine.satelliteField.advance();
     expect(world.entity(ace).score).toBe(0);
-    expect(world.engine.getSatellitePickup(parkedPickup.id)?.state).toBe('loose');
+    expect(satellitePickupRow(world.engine.satellitePickupManager, parkedPickup.id)?.state).toBe(
+      'loose'
+    );
 
     const health = held.health;
     world.hitAsteroid(ace);

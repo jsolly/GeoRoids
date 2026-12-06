@@ -26,6 +26,7 @@ import { SPIDER } from '../../../shared/terrainSpider';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { parkSatellitePickups } from '../../support/satellitePickups';
 import { spiderAdvanceFixture } from '../../support/spiderAdvanceFixture';
 
 const eastFurnace = civicLot('street-1-0');
@@ -402,13 +403,13 @@ test('construction keeps nest guards attached to their home', () => {
   const { actor } = addScout(engine);
   engine.prepareDiagnosticWorld('traversal');
   clearRocks(engine);
-  engine.parkSatellitePickups();
+  parkSatellitePickups(engine.satellitePickupManager);
   actor.position = { x: furnace.position.x + 2000, y: furnace.position.y };
   engine.asteroidLifecycle.insert(cargo('nest-ore', furnace.position));
   engine.advanceCombatFrame();
-  const guards = engine.getSpiderField().spiders;
+  const guards = engine.spiderField.snapshot().spiders;
   expect(guards).toHaveLength(10);
-  expect(engine.getSpiderField().nests).toHaveLength(1);
+  expect(engine.spiderField.snapshot().nests).toHaveLength(1);
   actor.position = { ...furnace.position };
   actor.score = furnace.cost;
   actor.abilityCooldownFrames = 300;
@@ -417,10 +418,10 @@ test('construction keeps nest guards attached to their home', () => {
   expect(engine.civicTransactions.buildIssue(actor.id)).toBeUndefined();
   expect(engine.abilities.use(actor.id)).toBe(true);
   engine.advanceCombatFrame();
-  const manager: TerrainSpiderManager = Reflect.get(engine, 'spiderManager');
+  const manager = engine.spiderManager;
   expect(guards.every(({ id }) => manager.getBody(id)?.territory.kind === 'guard')).toBe(true);
-  expect(engine.getSpiderField().nests).toHaveLength(1);
-  const repelled = engine.getSpiderField().spiders;
+  expect(engine.spiderField.snapshot().nests).toHaveLength(1);
+  const repelled = engine.spiderField.snapshot().spiders;
   expect(repelled.map(({ id }) => id)).toEqual(guards.map(({ id }) => id));
   expect(repelled.every(({ targetId }) => targetId === null)).toBe(true);
   for (let frame = 0; frame < 60; frame++) {
@@ -432,9 +433,9 @@ test('construction keeps nest guards attached to their home', () => {
   for (let frame = 0; frame < 60; frame++) {
     engine.advanceCombatFrame();
   }
-  const fled = engine.getSpiderField().spiders;
+  const fled = engine.spiderField.snapshot().spiders;
   expect(fled).toHaveLength(10);
-  expect(engine.getSpiderField().nests).toHaveLength(1);
+  expect(engine.spiderField.snapshot().nests).toHaveLength(1);
   expect(guards.every(({ id }) => manager.getBody(id)?.territory.kind === 'guard')).toBe(true);
   expect(actor.health).toBeGreaterThanOrEqual(health);
   for (const before of guards) {

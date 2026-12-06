@@ -9,14 +9,8 @@ import { consumeTickAccumulator, GAME_TICK_MS, MAX_TICK_DEBT_MS } from '../../sh
 import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
-import { ensureTerrain, getTerrainSeed } from '../../shared/terrainField';
-import type {
-  LootData,
-  Position,
-  SatellitePickupData,
-  ShipKitId,
-  ToolTargetPose,
-} from '../../shared-types';
+import { ensureTerrain } from '../../shared/terrainField';
+import type { Position, SatellitePickupData, ShipKitId, ToolTargetPose } from '../../shared-types';
 import { serverPerformanceMetrics } from '../performanceMetrics';
 import { SERVER_RELEASE_ID } from '../release';
 import { CooperativeCampaign } from '../world/CooperativeCampaign';
@@ -103,11 +97,11 @@ export class GameEngine {
   public readonly entityManager: EntityManager;
   public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
-  private readonly lootManager: LootManager;
+  public readonly lootManager: LootManager;
   public readonly satellitePickupManager: SatellitePickupManager;
   public readonly satelliteField: SatellitePickupField;
-  private readonly spiderManager: TerrainSpiderManager;
-  private readonly spiderField: SpiderField;
+  public readonly spiderManager: TerrainSpiderManager;
+  public readonly spiderField: SpiderField;
   private readonly beltCrawlers = new BeltCrawlerManager((id) =>
     this.asteroidManager.getAsteroid(id)
   );
@@ -191,7 +185,7 @@ export class GameEngine {
   private lastTickFinishedAtMs = 0;
   private nextTickDueAtMs = 0;
   private tickAccumulatorMs = 0;
-  private readonly cooperative: CooperativeCampaign;
+  public readonly cooperative: CooperativeCampaign;
   private readonly hives: HiveEncounters;
   private readonly hazards: WorldHazards;
   public readonly supplyRestoration: CooperativeSupplyRestoration;
@@ -584,7 +578,7 @@ export class GameEngine {
       rocks: this.asteroidManager,
       loot: this.lootManager,
       pause: this.pause,
-      spiders: () => this.getSpiderField(),
+      spiders: this.spiderField,
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
     });
@@ -605,11 +599,12 @@ export class GameEngine {
     }
     for (const [index, equipment] of EQUIPMENT_IDS.entries()) {
       const angle = (index * Math.PI * 2) / EQUIPMENT_IDS.length;
-      this.dropEquipmentAt(
+      this.lootManager.spawnEquipment(
         {
           x: TOWN_HEARTH.position.x + Math.cos(angle) * 550,
           y: TOWN_HEARTH.position.y + Math.sin(angle) * 550,
         },
+        this.gameTime,
         equipment
       );
     }
@@ -902,10 +897,8 @@ export class GameEngine {
     this.asteroidField.forgetFixtureDecoration();
     this.clearPendingFeedback();
     this.asteroidHitFeedback.clearPending();
-    this.spiderField.clearPendingAttacks();
     this.satellitePickupManager.clear();
-    this.spiderManager.clear();
-    this.beltCrawlers.clear();
+    this.spiderField.clear();
   }
 
   /** Atomic between-tick arrangement for the benchmark process's private control socket. */
@@ -1017,52 +1010,8 @@ export class GameEngine {
     return this.entityManager.getHumanPlayers();
   }
 
-  public getSpiderField() {
-    const field = this.spiderManager.snapshot();
-    return { ...field, spiders: [...field.spiders, ...this.beltCrawlers.snapshot()] };
-  }
-
-  /** Deterministic arrangement hook for server scenarios and diagnostics. */
-  public spawnTerrainSpider(position: Position, angle = 0) {
-    return this.spiderManager.spawnSpider(position, angle);
-  }
-
-  public clearSpiderField(): void {
-    this.spiderManager.clear();
-    this.beltCrawlers.clear();
-    this.spiderField.clearPendingAttacks();
-  }
-
   public getPlayerCount(): number {
     return this.getAllPlayers().length;
-  }
-
-  public getSatellitePickup(pickupId: string): SatellitePickupData | undefined {
-    return this.satellitePickupManager.getAllPickups().find((pickup) => pickup.id === pickupId);
-  }
-
-  public getAllSatellitePickups(): SatellitePickupData[] {
-    return this.satellitePickupManager.getAllPickups();
-  }
-
-  public getSatellitePickupCount(): number {
-    return this.satellitePickupManager.getCount();
-  }
-
-  /** Park live pickups far from a test corridor so they cannot intercept shots. */
-  public parkSatellitePickups(position: Position = { x: 20_000, y: 20_000 }): void {
-    for (const snapshot of this.satellitePickupManager.getAllPickups()) {
-      const pickup = this.satellitePickupManager.getPickup(snapshot.id);
-      if (!pickup || pickup.state === 'broken') {
-        continue;
-      }
-      pickup.position = { ...position };
-      pickup.velocity = { x: 0, y: 0 };
-      pickup.ownerId = null;
-      if (pickup.state === 'orbiting' || pickup.state === 'stored') {
-        pickup.state = 'loose';
-      }
-    }
   }
 
   /** Keep the pickup field alive for every active arena. */
@@ -1092,27 +1041,8 @@ export class GameEngine {
     }
   }
 
-  public cooperativeEnabled(): boolean {
-    return this.cooperative.activated;
-  }
-
   private clearTown(): void {
     this.settlementLedger.reset();
     this.furnaces.replaceLit([]);
-  }
-
-  public dropEquipmentAt(
-    position: Position,
-    equipment: import('../../shared-types').EquipmentId
-  ): LootData {
-    return this.lootManager.spawnEquipment(position, this.gameTime, equipment);
-  }
-
-  public getLoot(): LootData[] {
-    return this.lootManager.getAll();
-  }
-
-  public getTerrainSeed(): number {
-    return getTerrainSeed();
   }
 }

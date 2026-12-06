@@ -66,13 +66,13 @@ describe('mineral asteroids break with distinct rewards', () => {
     expect(engine.asteroidManager.getAsteroid('metal')?.health).toBe(DAMAGE.LASER_HIT * 2);
     expect(engine.asteroidMining.hit('metal', 'pilot', 'laser').outcome).toBe('damaged');
     expect(engine.asteroidMining.hit('metal', 'pilot', 'laser').outcome).toBe('destroyed');
-    const masses = engine
-      .getLoot()
+    const masses = engine.lootManager
+      .getAll()
       .filter((drop) => drop.kind === 'shard')
       .map((drop) => drop.mass);
     expect(masses).toEqual([0.25, 0.75]);
     expect(engine.asteroidMining.hit('metal', 'pilot').outcome).toBe('missing');
-    expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(2);
+    expect(engine.lootManager.getAll().filter((drop) => drop.kind === 'shard')).toHaveLength(2);
   });
 
   test('ice breaks cleanly while rubble yields three uneven fragments that cannot multiply indefinitely', () => {

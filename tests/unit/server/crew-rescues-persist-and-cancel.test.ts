@@ -232,7 +232,7 @@ test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
     expect(rescuer.rescue).toBe(rescue);
     expect(rescuer.cargo).toBe(30);
     expect(rescuer.health).toBe(health);
-    expect(engine.getLoot()).toEqual([]);
+    expect(engine.lootManager.getAll()).toEqual([]);
     tick(3000);
     expect(downed.health).toBe(downed.maxHealth * 0.35);
     expect(rescuer.rescue).toBeNull();
@@ -482,7 +482,7 @@ test('diagnostic rearrangement preserves signal cooldown while removal retires i
   ).toBe(true);
   engine.resetForTesting();
   expect(engine.getAllPlayers()).toEqual([]);
-  expect(engine.cooperativeEnabled()).toBe(false);
+  expect(engine.cooperative.activated).toBe(false);
 });
 
 test('sub-threshold movement preserves the hold and a turn beyond the existing threshold cancels it', () => {

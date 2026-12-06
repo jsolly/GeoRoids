@@ -2,6 +2,7 @@ import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { isTowCableUtility, scoutUtilityOf } from '../../shared/shipUtilities';
 import { SPIDER } from '../../shared/terrainSpider';
+import type { SpiderFieldState } from '../../shared-types';
 import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import { spiderResources } from './spiderResources';
 import type { SpiderAttack } from './TerrainSpiderManager';
@@ -145,6 +146,19 @@ export class SpiderField {
   }
 
   public clearPendingAttacks(): void {
+    this.pendingAttacks = [];
+  }
+
+  /** Terrain spiders first, then belt crawlers, as one snapshot field. */
+  public snapshot(): SpiderFieldState {
+    const field = this.inputs.terrain.snapshot();
+    return { ...field, spiders: [...field.spiders, ...this.inputs.crawlers.snapshot()] };
+  }
+
+  /** Remove every terrain spider and belt crawler, and drop bites not yet consumed. */
+  public clear(): void {
+    this.inputs.terrain.clear();
+    this.inputs.crawlers.clear();
     this.pendingAttacks = [];
   }
 }

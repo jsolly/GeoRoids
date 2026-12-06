@@ -58,7 +58,7 @@ successfully entering a flight plays the welcoming phrase. Selecting the same
 ship, title-screen typing, hover, and other settings remain silent;
 Sound-off must not initialize the effect backend. Optional instrumental beds
 live in `public/music/` and follow the Music checkbox instead: a title loop
-on the start screen, a playfield loop after Enter Game, and an optional
+on the start screen, a playfield loop after Enter Universe, and an optional
 danger loop while gameplay holds `pushMusicThreat()`. Pair every push with
 `clearMusicThreat()` (`src/audio/musicThreat.ts`); counts nest. Iso Threat
 (`danger-bed.ogg` / `danger-bed.mp3`) is the danger keeper; a missing or failed

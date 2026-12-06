@@ -89,7 +89,7 @@
         disabled={!ready || joining}
         class="h-12 w-full text-base"
       >
-        {joining ? 'Joining…' : ready ? 'Enter Game' : 'Preparing game…'}
+        {joining ? 'Joining…' : ready ? 'Enter Universe' : 'Preparing game…'}
       </Button>
     </form>
 

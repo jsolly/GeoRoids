@@ -20,7 +20,7 @@ server, and a version-3 client cannot join a version-2 server. Refreshing obtain
 the current client; it cannot finish a pending server deployment. The release
 watcher notices a changed client manifest and reloads a stale tab only after
 the player consents.
-A matching new client that met an older server may need Enter Game again once
+A matching new client that met an older server may need Enter Universe again once
 both deployments finish. Pilot resume credentials are retained. A version
 mismatch fails explicitly rather than starting gameplay with incomplete or
 incompatible state.
@@ -100,7 +100,7 @@ releases and assess the intermediate protocol skew.
 Old clients receive HTTP 426 before actor creation on the new server. A new client
 rejects an old server's missing acknowledgment rather than accepting a broken
 first frame. Existing tabs use the consent-based update notice. Refresh cannot
-complete the other host's pending deployment; Enter Game may need another attempt
+complete the other host's pending deployment; Enter Universe may need another attempt
 once both hosts support the capability. This code release does not activate or
 migrate the exploration database.
 

@@ -30,7 +30,7 @@ async function until(condition: () => boolean, description: string): Promise<voi
 
 async function enter(page: Page, pilot: string): Promise<void> {
   await page.getByLabel('Pilot name', { exact: true }).fill(pilot);
-  await page.getByRole('button', { name: 'Enter Game', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter Universe', exact: true }).click();
   await page.getByLabel('GeoRoids playfield', { exact: true }).waitFor({ state: 'visible' });
   await page.keyboard.press('Space');
   await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });

@@ -264,7 +264,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Connection and protocol values',
       paragraphs: [
-        `The client allows at most ${MAX_CATCH_UP_TICKS} catch-up frames after a stall. The client retries a dropped connection after ${RECONNECT_DELAYS_MS.join(', ')} ms, and treats ${CONNECTION_STALE_TIMEOUT_MS / 1000} seconds of server silence as a drop. Live socket grace is ${PLAYER_MOTION.reconnectGraceMs / 1000} seconds; after the socket is gone, Enter Game returns you to the same ship for ${PLAYER_MOTION.returnToShipMs / 1000} seconds. Join records the client and server releases that issued the resume token and last wrote the score, plus the server times of those writes. Server-only score writes omit a client release.`,
+        `The client allows at most ${MAX_CATCH_UP_TICKS} catch-up frames after a stall. The client retries a dropped connection after ${RECONNECT_DELAYS_MS.join(', ')} ms, and treats ${CONNECTION_STALE_TIMEOUT_MS / 1000} seconds of server silence as a drop. Live socket grace is ${PLAYER_MOTION.reconnectGraceMs / 1000} seconds; after the socket is gone, Enter Universe returns you to the same ship for ${PLAYER_MOTION.returnToShipMs / 1000} seconds. Join records the client and server releases that issued the resume token and last wrote the score, plus the server times of those writes. Server-only score writes omit a client release.`,
       ],
     },
   ],

@@ -115,7 +115,7 @@ try {
         await page.getByRole('heading', { name: 'GeoRoids', exact: true }).waitFor();
         await page.getByLabel('Pilot name', { exact: true }).fill(`CI ${profile.name}`);
         await capture(page, `${profile.name}-title`);
-        await page.getByRole('button', { name: 'Enter Game', exact: true }).click();
+        await page.getByRole('button', { name: 'Enter Universe', exact: true }).click();
         const canvas = page.getByLabel('GeoRoids playfield', { exact: true });
         await canvas.waitFor({ state: 'visible' });
         await page.keyboard.press('Space');

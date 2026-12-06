@@ -31,7 +31,7 @@ function publish(next: NetworkStatusView | null): void {
 }
 
 export const DISCONNECT_BANNER_TEXT =
-  'Disconnected from game server. Select Enter Game to try again.';
+  'Disconnected from game server. Select Enter Universe to try again.';
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
 
 export function showNetworkBanner(message: string): void {

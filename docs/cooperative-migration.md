@@ -77,8 +77,8 @@ mount the volume during pre-deploy. Take the steps below in order.
    John deploys from it only when it lists this start command alone. An agent
    helping only reads the same list through the Railway connector's staged
    changes; it never deploys or accepts staged changes. If anything unrelated
-   is staged, set the field back to the normal start command
-   (`deploy.startCommand` in `.railway/railway.ts`) so the next deploy of that work cannot enter
+   is staged, set the field back to the value it held before this step
+   (normally `deploy.startCommand` in `.railway/railway.ts`) so the next deploy of that work cannot enter
    maintenance, preserve the unrelated work, reopen live play and ask John.
 
 Verify the previous game instance completed its graceful final checkpoint,
@@ -105,8 +105,9 @@ an install path. Inspection, backup, apply and activation remain separate steps
 with their original approval and receipt requirements.
 
 After separately approved activation, John sets the Custom Start Command back
-to the exact normal start command recorded as `deploy.startCommand` in
-`.railway/railway.ts` (`bash scripts/railway-start.sh`) and deploys it from the
+to the value it held before maintenance, normally the start command recorded
+as `deploy.startCommand` in `.railway/railway.ts` (`bash scripts/railway-start.sh`),
+and deploys it from the
 staged-changes banner under the same single-change rule. A restart or Redeploy keeps the
 maintenance start command and does not restore gameplay. Verify the new
 ordinary game instance, genuine active campaign join and healthy subsequent

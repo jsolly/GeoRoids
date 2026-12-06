@@ -7,12 +7,13 @@
 # looks node up on PATH and never runs mise. `exec` hands the process Railway started to Node, which
 # then receives Railway's shutdown signals, as with the plain `node --import tsx server.ts`.
 #
-# Any problem fails the start loudly: the new deployment then fails its healthcheck and Railway
-# keeps the previous one live. installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR
-# in its mise step). Railway cannot be pinned, so a Railway release that moves it fails here and
-# the previous deployment stays live; CI's railpack-build lane fails a plan whose MISE_INSTALLS_DIR
-# is not this line's value, so moving .railway/railway.ts's pin to that release fails CI until this
-# line follows.
+# Any problem fails the start loudly and the new deployment fails its healthcheck. The service
+# mounts the world volume, so Railway stops the running deployment before this one starts: a
+# failed start leaves the game server down until John rolls back to the previous deployment
+# (.railway/README.md). installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR in
+# its mise step). Railway cannot be pinned, so a Railway release that moves it fails here; CI's
+# railpack-build lane fails a plan whose MISE_INSTALLS_DIR is not this line's value, so moving
+# .railway/railway.ts's pin to that release fails CI until this line follows.
 set -euo pipefail
 
 installs=/mise/installs
@@ -30,7 +31,7 @@ node="$installs/node/$version/bin/node"
 home="$installs/node/$version"
 
 [[ -e "$node" || -L "$node" ]] ||
-  fail "Node $version is not installed at $node; Railpack installs .nvmrc's Node there (check the build log's 'install mise packages: node' step and the pinned Railpack version)"
+  fail "Node $version is not installed at $node; Railpack installs .nvmrc's Node there (check the build log's 'install mise packages: node' step, and compare its 'using build driver railpack-v…' line with railpackVersion in .railway/railway.ts: Railway may have moved to a Railpack that installs elsewhere)"
 # Resolve every link. A mise shim is a link to the mise binary, so a node reached through mise's
 # shims resolves outside Node's install directory and is refused below; a link cycle fails here.
 real=$(realpath -e -- "$node") || fail "$node cannot be resolved (a broken link or a link cycle)"

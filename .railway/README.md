@@ -47,13 +47,20 @@ that it resolves inside that version's install directory (a mise shim, a link
 to the mise binary, does not) and not into mise's shims, and that it reports
 that version, prints
 `node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
-never looks `node` up on `PATH` and never runs mise. Any problem fails the start,
-so the deployment fails its healthcheck and the previous one stays live. A
-Railpack release that moves its install directory fails the same way. Railway
-cannot be pinned ([Railpack version](#railpack-version)), so a new Railway
-release is caught at that start, and moving the pin to it then fails the
-`railpack-build` lane, which refuses any plan whose mise step installs anywhere
-but the start script's `installs=` directory, until the start script follows.
+never looks `node` up on `PATH` and never runs mise. Any problem fails the start
+loudly, and the deployment fails its healthcheck. The service mounts the
+`world-data` volume, and Railway never runs two deployments of a service with a
+volume attached: it stops the running one before the new one starts
+([Railway volumes](https://docs.railway.com/reference/volumes)). So a failed
+start leaves the game server down until John rolls back to the previous
+deployment in the dashboard. A Railpack release that moves its install
+directory fails the same way. Railway cannot be pinned
+([Railpack version](#railpack-version)), so such a release is caught at the
+first server deploy after Railway moves, as an outage. Moving the pin to it then
+fails the `railpack-build` lane, which refuses any plan whose mise step installs
+anywhere but the start script's `installs=` directory, until the start script
+follows. A deployment whose log shows `✗ railway-start:` is that outage:
+roll back first, then fix forward.
 Bump `.nvmrc` only to a Node release at least 14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
 and the `railpack-build` lane would then fail first.
 

@@ -190,8 +190,8 @@ Equipment ownership is server-authoritative and saved with each pilot. Starter
 tools are Tow Cable and Mineral Scan; rare tools unlock only after collection.
 Nest cache provenance prevents reward drops from spawning more nests. Code checks cover equipment ownership and pickup rules. Locked cards, visible hardware, and the arcade laser appearance require manual desktop/mobile observation.
 
-Furnace travel follows shared pipe geometry between lit destinations. E opens
-the furnace menu inside the hearth’s visible footprint, with Town Square retaining
+Furnace travel follows shared pipe geometry between lit destinations. F or the
+prompt opens the furnace menu on or within 120 units of a lit footprint, with Town Square retaining
 level-gated placeholder purchases. Hazards spill cargo to protect the hull, full holds reject loot, partial pickups preserve remainders, and furnace hovering banks gradually. Death discards remaining cargo while banks, silk, and equipment
 remain safe.
 Verify server socket/proximity/destination checks, transit action suppression,

@@ -37,7 +37,7 @@ export class FurnaceTravelManager {
     }
     const source = nearestTravelFurnace(actor.position, this.inputs.furnaces);
     if (!source) {
-      return 'Move onto a lit furnace';
+      return 'Move closer to a lit furnace';
     }
     if (!this.inputs.furnaces.isLit(destinationId)) {
       return 'That furnace is not lit';

@@ -45,7 +45,9 @@ test('spoofed, distant, dark and dead travel requests cannot take motion ownersh
   );
   // Town Square's 85-unit footprint plus its 120-unit reach ends at 205.
   actor.position = { x: 206, y: 0 };
-  expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe('Move onto a lit furnace');
+  expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe(
+    'Move closer to a lit furnace'
+  );
   actor.position = { x: 0, y: 0 };
   actor.health = 0;
   expect(world.engine.furnaceTravel.start(actor.id, street.id)).toBe(

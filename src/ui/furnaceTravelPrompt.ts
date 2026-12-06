@@ -74,12 +74,12 @@ export function syncFurnaceTravelPrompt(): void {
   if (travel) {
     const town = isAtTownSquare();
     const baseLabel = offer?.label ?? (town ? 'Enter' : 'Travel');
-    const inBuildFootprint =
+    const withinBuildReach =
       offer?.action === 'build' &&
       player !== null &&
       withinDarkFurnaceReach(player.ship.position, (id) => worldFurnaces.isLit(id));
     const shortcut =
-      !touchMode && inBuildFootprint
+      !touchMode && withinBuildReach
         ? 'E'
         : !touchMode && offer?.action !== 'build' && canBoard
           ? 'F'

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { CIVIC_LOTS, civicLot, TOWN_HEARTH } from '../../../shared/furnaces';
+import { CIVIC_LOTS, civicLot, FURNACE_ACTION_MARGIN, TOWN_HEARTH } from '../../../shared/furnaces';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { TOWN_STORE_RADIUS } from '../../../shared/townStore';
 import { InputManager } from '../../../src/core/services/InputManager';
@@ -191,7 +191,7 @@ test('a lit street offers free travel to Town Square and other lit streets but n
   worldFurnaces.replaceLit([]);
 });
 
-test('the furnace prompt waits until the ship is over the footprint, then opens the menu at once', () => {
+test('the furnace prompt waits until the ship is within reach, then opens the menu at once', () => {
   closeTownStore();
   const player = PlayerManager.getInstance().getLocalPlayer();
   if (!player) {
@@ -209,8 +209,8 @@ test('the furnace prompt waits until the ship is over the footprint, then opens 
       actionLabel: 'Enter',
     });
     expect(isGameOverlayOpen('town-store')).toBe(false);
-    // Just outside the footprint there is no remote entry: the pilot flies in first.
-    player.ship.position = { x: TOWN_HEARTH.radius + player.ship.r, y: 0 };
+    // Just past the action reach there is no remote entry: the pilot flies in first.
+    player.ship.position = { x: TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN + 1, y: 0 };
     syncFurnaceTravelPrompt();
     expect(readFieldHints().find((hint) => hint.id === 'furnace-travel-prompt')).toBeUndefined();
     player.ship.position = { x: 0, y: 0 };
@@ -264,8 +264,8 @@ test('boarding hints query the current touch mode only while a live pilot can bo
     expect(shown()).toBe(false);
     expect(media).not.toHaveBeenCalled();
 
-    // Nearby outside the footprint there is nothing to do yet, so no prompt and no media query.
-    player.ship.position = { x: TOWN_HEARTH.radius + player.ship.r, y: 0 };
+    // Just past the action reach there is nothing to do yet, so no prompt and no media query.
+    player.ship.position = { x: TOWN_HEARTH.radius + FURNACE_ACTION_MARGIN + 1, y: 0 };
     syncFurnaceTravelPrompt();
     expect(shown()).toBe(false);
     expect(media).not.toHaveBeenCalled();
@@ -346,7 +346,10 @@ test('a Hauler on an unbuilt furnace footprint is told only Scouts can build it'
   expect(hint()?.actionLabel).toBeNull();
 
   // Beside the grate but off it: the same footprint rule as Scout Build.
-  player.ship.position = { x: lot.position.x + lot.radius + 40, y: lot.position.y };
+  player.ship.position = {
+    x: lot.position.x + lot.radius + FURNACE_ACTION_MARGIN + 40,
+    y: lot.position.y,
+  };
   syncFurnaceTravelPrompt();
   expect(shown()).toBe(false);
 

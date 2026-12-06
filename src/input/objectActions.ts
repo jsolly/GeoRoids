@@ -1,6 +1,6 @@
 import { COOPERATIVE } from '../../shared/cooperativeRules';
 import { oreResource } from '../../shared/economy';
-import { CIVIC_LOTS, civicLot, TOWN_HEARTH } from '../../shared/furnaces';
+import { CIVIC_LOTS, civicLot, TOWN_HEARTH, withinFurnaceReach } from '../../shared/furnaces';
 import { isAsteroidLit } from '../../shared/glowtoy';
 import { WORLD } from '../../shared/world';
 import type { Position } from '../../shared-types';
@@ -167,12 +167,11 @@ export function objectMenuAt(player: Player, x: number, y: number): ObjectMenu {
 }
 
 /** Furnace actions need the ship over the footprint: auto-thrust pilots fly in, then act. */
-function withinFootprint(player: Player, target: ActionTarget): boolean {
-  return (
-    Math.hypot(
-      target.position.x - player.ship.position.x,
-      target.position.y - player.ship.position.y
-    ) <= (civicLot(target.id)?.radius ?? TOWN_HEARTH.radius)
+function withinReach(player: Player, target: ActionTarget): boolean {
+  return withinFurnaceReach(
+    player.ship.position,
+    target.position,
+    civicLot(target.id)?.radius ?? TOWN_HEARTH.radius
   );
 }
 
@@ -198,7 +197,7 @@ export function actionsForTarget(player: Player, target: ActionTarget): ObjectMe
   });
   if (target.kind === 'furnace') {
     const label = target.id === TOWN_HEARTH.id ? 'Enter' : 'Travel';
-    const reachable = withinFootprint(player, target);
+    const reachable = withinReach(player, target);
     actions.push({
       action: 'enter',
       label: reachable ? label : `${label} · fly closer`,
@@ -212,7 +211,7 @@ export function actionsForTarget(player: Player, target: ActionTarget): ObjectMe
         ? 'Scout required'
         : player.score < (lot?.cost ?? Infinity)
           ? 'More points required'
-          : !withinFootprint(player, target)
+          : !withinReach(player, target)
             ? 'fly closer'
             : null;
     actions.push({

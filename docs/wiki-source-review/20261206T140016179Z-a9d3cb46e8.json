@@ -1,0 +1,52 @@
+{
+  "note": "Furnace actions (Enter, Travel, Build, the F prompt and the Scout's E-to-Build) now reach FURNACE_ACTION_MARGIN (120) units past a footprint's rim, on client and server alike, so a cruising ship can act while passing through under automatic thrust. Controls, HUD, Scout and the reference text now say so. Cargo offloading, furnace safe areas, hauler hints' footprint rendering and the Hauler, field-manual, loot, terrain and combat rules are unchanged; the hauler demonstration involves no action reach.",
+  "sources": {
+    "shared/furnaceTravel.ts": {
+      "reviewed": "sha256:6d72e7d00f60f735974c88e0f9480ddec78c682758123552cc91e37bda48110d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/furnaces.ts": {
+      "reviewed": "sha256:2eddeee643b5d300e4576a2a461d1a06bfe3d9b2b90a24210205f83aeac1ee91",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/objectActions.ts": {
+      "reviewed": "sha256:ef7af27bc0a69701cdf14f87a5679eedac277e51ca2d8862afa076fe80d8758c",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:a2238225a9cd1061a32b7b9268398a48ca22fad7de3385bf83211c373fb57cd9",
+      "replaces": ["20261206T130105129Z-6b9751e6f8.json"]
+    },
+    "tests/unit/input/touchAbility.test.ts": {
+      "reviewed": "sha256:9f661c92fe97a4ec04c843ba3f099e79fc1db88bcab66f400b2ec9b14755eb01",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-travel-between-lit-furnaces.test.ts": {
+      "reviewed": "sha256:ff12727139e9ed0246ef22ee869a8498e131a224f717e81134b8547afc5ad551",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:38406b7c87c4b112297eac210bf6b75aa39683c563d68ac9e5970213c1babff9",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": {
+      "reviewed": "sha256:d4b430c4d6c2da5de554e015a1ab1cf8a6a0eb604abc190bea8ca856e0c479af",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler"],
+  "owners": {
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

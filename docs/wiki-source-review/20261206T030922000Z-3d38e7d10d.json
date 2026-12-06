@@ -1,0 +1,30 @@
+{
+  "note": "Owner 44, move only. The startup read of the saved world, its generation check and the wipe of a world saved under another WORLD.generation move from the GameEngine constructor into server/world/readSavedWorld.ts; the constructor restores each owner from its result exactly as before. Reset and diagnostics stay engine host lists by design, now documented in docs/agent-operations.md. Re-read field-manual (persistent world) and the other GameEngine-cited topics and the cargo, hauler and scout demonstrations: no rule changes. Articles and media unchanged. 938 server cases pass; removing the wipe fails the fresh-expedition case.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:1194fc942fa20fbdf97303e43a3cf89d934b9a2995138f8c897e3d880a58a870",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "server/world/readSavedWorld.ts": {
+      "reviewed": "sha256:e655039d45b92530e9aaaed746b14750cc781368654a67824b0d9d1482c14980",
+      "replaces": []
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/world/readSavedWorld.ts": "field-manual"
+  }
+}

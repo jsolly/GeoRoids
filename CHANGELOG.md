@@ -2,7 +2,8 @@
 
 ## 2026-12-06
 
-- Moved the Railpack pin from 0.43.0 to 0.45.0 in `.railway/railway.ts` and in CI's `railpack-build` lane, with the 0.45.0 archive's SHA-256 (it matches upstream's `checksums.txt`) and the 0.45.0 frontend image digest. Railway production has no pin yet and already builds with 0.45.0, Railway's current release, so CI now builds every pull request with the release production uses. John then sets 0.45.0 by hand in the service's Build settings so a new Railpack release cannot change production's build unannounced.
+- AGENTS.md now says the Railway CLI is not available. Agents use the Railway MCP connector, and anything it cannot do goes to John as steps in the Railway dashboard, never a `railway` command or a terminal `ssh` into a container.
+- Moved the Railpack version in `.railway/railway.ts` and CI's `railpack-build` lane from 0.43.0 to 0.45.0, with the 0.45.0 archive's SHA-256 (it matches upstream's `checksums.txt`) and the 0.45.0 frontend image digest. Production already builds with 0.45.0, so CI now builds every pull request the way production does. Railway cannot pin Railpack: the Build settings have no version field, and Railway support says no variable or config file reliably controls it. So the docs no longer say John sets it by hand. The repository records the release production's build log last named, and deploy verification compares that log line with it; when Railway moves to a newer release, a pull request moves the pin.
 - Moved the Vercel config types package `@vercel/config` from 0.14.1 to 0.15.1. It now installs zod 4.6.7 instead of zod 3.25.76, which had a High advisory (GHSA-mrhx-c7xc-m3w5) fixed only in zod 4. So osv-scanner no longer needs to skip that advisory. `vercel.ts` imports only the `VercelConfig` type, and the package's own compiler prints the same config before and after.
 
 ## 2026-12-05

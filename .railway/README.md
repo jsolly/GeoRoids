@@ -14,15 +14,20 @@ production definition or any production Railway token.
 
 ## Railpack version
 
-The build pins Railpack at `0.45.0`. Move `build.railpackVersion` and
-`scripts/railpack-build.sh` together. The `railpack-build` CI lane checks the
-same version. John sets the version by hand in the `Georoids` service's Build
-settings in the Railway dashboard; no workflow changes production Railway
-settings. The service's Build settings and the next deployment's build log
-establish which version production actually uses. To move the pin, take the
-release archive's SHA-256 from that release's `checksums.txt` and the
-`railpack-frontend` image's index digest from `ghcr.io`, then set the same
-version in the dashboard once the change is on `main`.
+Railway cannot pin Railpack. The service's Build settings have no version
+field, and Railway support said on 2026-09-26 that no setting reliably controls
+the release a build runs: not `RAILPACK_VERSION`, Config as Code or
+Infrastructure as Code ([Central Station thread](https://station.railway.com/questions/railpack-version-is-ignored-on-both-cli-2c312ff4)).
+Production builds with Railway's current release, and each deployment's build
+log names it: `using build driver railpack-v0.45.0`.
+
+`build.railpackVersion` records the release production's build log last named,
+`0.45.0`, and `scripts/railpack-build.sh` uses the same release, so the
+`railpack-build` CI lane builds every pull request the way production builds.
+Move the two together. After a server deployment, compare its build-log line
+with the pin; when Railway has moved to a newer release, move the pin in a
+reviewed pull request. Take the release archive's SHA-256 from that release's
+`checksums.txt` and the `railpack-frontend` image's index digest from `ghcr.io`.
 
 ## Human-owned world configuration
 

@@ -6,7 +6,7 @@ Read root `AGENTS.md` for controls. This guide owns commands, deployment procedu
 
 Run the complete gate before publication and after review fixes; [CI and local review](ci-and-local-review.md#local-review) owns its stages and evidence requirements.
 
-After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
+After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Read that deployment's build log line `using build driver railpack-v…`: when it names a release other than `.railway/railway.ts`'s `railpackVersion`, Railway has moved, so open a pull request that moves the pin ([Railpack version](../.railway/README.md#railpack-version)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
 
 Follow the repository-owned Production smoke workflow and inspect its exact-release receipt; optional personal release helpers are not prerequisites. The Production smoke receipt uses `releaseSha` and `requestId` to identify the checked-out scenario and verification request. The runner checks the build-generated `client-assets.json` module graph, gameplay entry reachability, declared asset availability, HTTP health and a genuine current-protocol WebSocket pilot. Preserve healthy persistent-worker state, zero game-loop stalls, protocol admission, authoritative snapshots, movement and a correlated accepted-shot acknowledgement. It does not compare client/server release metadata or certify browser rendering, keyboard/touch controls, graphics or audio.
 
@@ -150,12 +150,13 @@ tracked [`.railway/railway.ts`](../.railway/railway.ts) keeps the explicit
 `startCommand` on Node with the installed `tsx` loader so the server owns
 shutdown signals; restarts do not install packages or start the Astro development client.
 The IaC package is a development-only dependency and the CLI must be at least
-5.42.1. `build.railpackVersion` pins the Railpack release; CI's `railpack-build`
-lane builds every PR with that release, so a change that breaks Railway's
-`mise install` or build fails before merge
-([Railway IaC](../.railway/README.md)). John sets the Railpack version by hand
-in the service's Build settings; no workflow changes production Railway
-settings. All production configuration stays human-owned.
+5.42.1. `build.railpackVersion` records the Railpack release production's
+build log last named, and CI's `railpack-build` lane builds every PR with it, so
+a change that breaks Railway's `mise install` or build fails before merge.
+Railway itself cannot be pinned and builds with its current release
+([Railpack version](../.railway/README.md#railpack-version)). No workflow
+changes production Railway settings. All production configuration stays
+human-owned.
 
 Railway stopped reading legacy `railway.json` files on **2026-12-01**.
 `.railway/railway.ts` records production's settings in Railway's

@@ -53,7 +53,10 @@ That is the game server's own start script given the maintenance entry. It runs
 and `exec`s it, so its log starts with `node v<version> from /mise/installs/…`.
 The script accepts only `server.ts` and `server/maintenance.ts`; any other
 argument fails the start loudly. A failed start is an outage, not a kept
-previous deployment ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)).
+previous deployment. During the window, the fallback for a failed maintenance
+start is the previous `node --import tsx server/maintenance.ts`; the README's
+[Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)
+restarts gameplay instead, which ends the window.
 
 This is a proposed production configuration handoff, not a command to run beside
 the existing game process. Keep one replica and the existing `/data` mount and

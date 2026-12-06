@@ -64,7 +64,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     (cause) => {
       engine = new GameEngine(7);
       addSmallAsteroid(engine, 'equipment-order-rock');
-      const rock = engine.getAsteroid('equipment-order-rock');
+      const rock = engine.asteroidManager.getAsteroid('equipment-order-rock');
       assert.ok(rock);
       rock.material = 'ice';
 
@@ -92,7 +92,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
   test('a terminal metal hit can leave equipment after earlier chips leave no rewards', () => {
     engine = new GameEngine(7);
     addSmallAsteroid(engine, 'terminal-metal');
-    const rock = engine.getAsteroid('terminal-metal');
+    const rock = engine.asteroidManager.getAsteroid('terminal-metal');
     assert.ok(rock);
     rock.material = 'metal';
     rock.health = 75;
@@ -278,14 +278,14 @@ describe('destroying asteroids drops shared shards into game state', () => {
     expect(blast.success).toBe(true);
     expect(blast.pushedAsteroidIds).toContain('small-1');
     expect(blast.pushedAsteroidIds).not.toContain('big-1');
-    expect(engine.getAsteroid('small-1')?.velocity.x).toBeGreaterThan(0);
-    expect(engine.getAsteroid('big-1')?.velocity.x).toBe(0);
+    expect(engine.asteroidManager.getAsteroid('small-1')?.velocity.x).toBeGreaterThan(0);
+    expect(engine.asteroidManager.getAsteroid('big-1')?.velocity.x).toBe(0);
   });
 
   test('a burning asteroid holds its course through a shard blast that pushes an unpowered neighbour', () => {
     const shooter = engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     shooter.spawnProtectionTimer = 0;
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     addSmallAsteroid(engine, 'seed-roid');
@@ -298,8 +298,8 @@ describe('destroying asteroids drops shared shards into game state', () => {
     engine.asteroidLifecycle.update('burning', {
       boost: { phase: 'burning', ownerId: shooter.id, angle: 0 },
     });
-    const burning = engine.getAsteroid('burning');
-    const drifting = engine.getAsteroid('drifting');
+    const burning = engine.asteroidManager.getAsteroid('burning');
+    const drifting = engine.asteroidManager.getAsteroid('drifting');
     assert.ok(burning?.boost?.phase === 'burning' && drifting);
     const burningBefore = { ...burning.velocity };
     const driftingBefore = { ...drifting.velocity };
@@ -307,8 +307,10 @@ describe('destroying asteroids drops shared shards into game state', () => {
     const blast = engine.laserCombat.explodeLoot(shooter.id, shard.id);
 
     expect(blast.success).toBe(true);
-    expect(engine.getAsteroid('burning')?.velocity).toEqual(burningBefore);
-    expect(engine.getAsteroid('drifting')?.velocity.x).toBeLessThan(driftingBefore.x);
+    expect(engine.asteroidManager.getAsteroid('burning')?.velocity).toEqual(burningBefore);
+    expect(engine.asteroidManager.getAsteroid('drifting')?.velocity.x).toBeLessThan(
+      driftingBefore.x
+    );
     expect(blast.pushedAsteroidIds).toEqual(['drifting']);
   });
 
@@ -349,7 +351,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     for (const [index, x] of [2000, 4000, 8000, 16_000].entries()) {
       const id = `far-${index}`;
       place(id, x, 12);
-      const row = engine.getAsteroid(id);
+      const row = engine.asteroidManager.getAsteroid(id);
       assert.ok(row, id);
       Object.defineProperty(row, 'boost', { get: countRead });
     }
@@ -363,15 +365,15 @@ describe('destroying asteroids drops shared shards into game state', () => {
     expect(blast.success).toBe(true);
     expect(blast.pushedAsteroidIds).toContain('edge');
     expect(blast.pushedAsteroidIds).not.toContain('past-edge');
-    expect(engine.getAsteroid('edge')?.velocity.x).toBeGreaterThan(0);
-    expect(engine.getAsteroid('past-edge')?.velocity.x).toBe(0);
+    expect(engine.asteroidManager.getAsteroid('edge')?.velocity.x).toBeGreaterThan(0);
+    expect(engine.asteroidManager.getAsteroid('past-edge')?.velocity.x).toBe(0);
     expect(distantReads).toBe(0);
   });
 
   test('a shot still in flight when its pilot dies stops at a shard without detonating it', () => {
     const shooter = engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     shooter.spawnProtectionTimer = 0;
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -382,7 +384,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     assert.ok(shard, 'shard loot');
     // Off the shot's line, inside the blast it would take.
     addSmallAsteroid(engine, 'neighbour', 12, { x: 200, y: 40 });
-    const neighbour = engine.getAsteroid('neighbour');
+    const neighbour = engine.asteroidManager.getAsteroid('neighbour');
     assert.ok(neighbour);
     const neighbourBefore = { ...neighbour.velocity };
     engine.laserCombat.observeFixtureShots('test', [shooter.id]);
@@ -408,7 +410,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
     );
     expect(engine.getLoot().some((drop) => drop.id === shard.id)).toBe(true);
     expect(engine.laserCombat.drainLootBlasts()).toEqual([]);
-    expect(engine.getAsteroid('neighbour')?.velocity).toEqual(neighbourBefore);
+    expect(engine.asteroidManager.getAsteroid('neighbour')?.velocity).toEqual(neighbourBefore);
   });
 
   test('reset clears shards with the rest of the world', () => {
@@ -430,7 +432,7 @@ describe('destroying asteroids drops shared shards into game state', () => {
       try {
         const socket = new RecordingSocket();
         const shooter = engine.addPlayer('blast-pilot', 'Pilot', socket, { x: 0, y: 0 });
-        for (const rock of engine.getAllAsteroids()) {
+        for (const rock of engine.asteroidManager.getAllAsteroids()) {
           engine.asteroidLifecycle.remove(rock.id);
         }
         engine.parkSatellitePickups();

@@ -244,7 +244,7 @@ test('an early ACK waits for its callback and an older callback cannot install a
   const socket = new RecordingSocket();
   const pending: Array<(error?: Error) => void> = [];
   try {
-    engine.createAsteroids(0);
+    engine.asteroidField.createFixtures(0);
     engine.addPlayer('pending', 'Pending', socket, { x: 0, y: 0 });
     broadcaster.negotiateSnapshot(socket);
     const original = socket.send.bind(socket);

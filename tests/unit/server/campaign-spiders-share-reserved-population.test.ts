@@ -330,7 +330,7 @@ test('only the full frame creates meteors and clears them after the last pilot l
 test('a live fleet worker receives the normal meteor hit through the full engine actor view', () => {
   withActivatedEngine((engine, elapsed) => {
     engine.prepareDiagnosticWorld('combat');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -419,7 +419,7 @@ test('a combat-only frame budgets the ordinary field before distant spiders leav
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 5000, y: 5000 });
     pilot.position = { x: 5000, y: 5000 };
     engine.prepareDiagnosticWorld('combat');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -454,7 +454,7 @@ test('departing terrain spiders free belt slots in the same frame, and waking oc
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 5000, y: 5000 });
     pilot.position = { x: 5000, y: 5000 };
     engine.prepareDiagnosticWorld('combat');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();

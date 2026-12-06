@@ -39,8 +39,8 @@ test('resetting a populated test world closes its pilot and health reports the e
     server.gameEngine.advanceOneFrame();
     const socket = new RecordingSocket();
     server.gameEngine.addPlayer('pilot', 'Pilot', socket);
-    server.gameEngine.createAsteroids(5);
-    expect(server.gameEngine.getAsteroidFieldStatus().mode).toBe('fixture');
+    server.gameEngine.asteroidField.createFixtures(5);
+    expect(server.gameEngine.asteroidField.status().mode).toBe('fixture');
     const populated = server.gameEngine.getDiagnostics();
     expect(populated.gameTime).toBeGreaterThan(0);
     expect(populated.players).toBe(1);
@@ -62,11 +62,13 @@ test('resetting a populated test world closes its pilot and health reports the e
     expect(health.status).toBe(200);
     const healthBody: unknown = await health.json();
     expect(healthBody).toMatchObject({ world: { ...emptyWorld, gameTime: populated.gameTime } });
-    expect(server.gameEngine.getAsteroidFieldStatus().mode).toBe('regional');
+    expect(server.gameEngine.asteroidField.status().mode).toBe('regional');
     server.gameEngine.addPlayer('next-pilot', 'Next pilot', new RecordingSocket());
-    expect(server.gameEngine.getAllAsteroids().some((row) => row.id.startsWith('deposit-'))).toBe(
-      true
-    );
+    expect(
+      server.gameEngine.asteroidManager
+        .getAllAsteroids()
+        .some((row) => row.id.startsWith('deposit-'))
+    ).toBe(true);
   } finally {
     await server.close();
   }
@@ -83,7 +85,7 @@ test('a reset attempts every pilot close and reports a socket cleanup failure', 
     const healthySocket = new TrackingSocket();
     server.gameEngine.addPlayer('pilot-a', 'Pilot A', failingSocket);
     server.gameEngine.addPlayer('pilot-b', 'Pilot B', healthySocket);
-    server.gameEngine.createAsteroids(5);
+    server.gameEngine.asteroidField.createFixtures(5);
     const before = server.gameEngine.getDiagnostics();
 
     const response = await fetch(`http://127.0.0.1:${port}/test/reset-world`, {
@@ -134,7 +136,7 @@ test('a reset skips an already-closed pilot socket and clears the world', async 
     const socket = new TrackingSocket();
     socket.close();
     server.gameEngine.addPlayer('pilot', 'Pilot', socket);
-    server.gameEngine.createAsteroids(5);
+    server.gameEngine.asteroidField.createFixtures(5);
 
     const gameTime = server.gameEngine.getDiagnostics().gameTime;
     server.gameEngine.resetForTesting();

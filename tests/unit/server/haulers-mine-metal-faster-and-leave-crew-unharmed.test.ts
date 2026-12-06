@@ -44,12 +44,12 @@ test('Hauler breaks metal in two shots while Scout needs three and teammate lase
   engine.asteroidLifecycle.insert(metal('heavy-mining'));
   engine.asteroidLifecycle.insert(metal('light-mining'));
   expect(engine.asteroidMining.hit('heavy-mining', hauler.id).outcome).toBe('damaged');
-  expect(engine.getAsteroid('heavy-mining')?.health).toBe(25);
+  expect(engine.asteroidManager.getAsteroid('heavy-mining')?.health).toBe(25);
   expect(engine.asteroidMining.hit('heavy-mining', hauler.id).outcome).toBe('destroyed');
   expect(engine.asteroidMining.hit('light-mining', scout.id).outcome).toBe('damaged');
   expect(engine.asteroidMining.hit('light-mining', scout.id).outcome).toBe('damaged');
   expect(engine.asteroidMining.hit('light-mining', scout.id).outcome).toBe('destroyed');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   hauler.spawnProtectionTimer = 0;
@@ -72,7 +72,7 @@ test.each(['leaves', 'changes to Scout'] as const)(
       'scout'
     );
     engine.addPlayer('departing-hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.asteroidLifecycle.insert(metal('in-flight-metal'));
@@ -86,7 +86,7 @@ test.each(['leaves', 'changes to Scout'] as const)(
       expect(engine.getPlayer('departing-hauler')?.kitId).toBe('scout');
     }
     engine.laserCombat.advance();
-    expect(engine.getAsteroid('in-flight-metal')?.health).toBe(25);
+    expect(engine.asteroidManager.getAsteroid('in-flight-metal')?.health).toBe(25);
   }
 );
 
@@ -94,7 +94,7 @@ test('an unknown miner uses Scout damage and leaves a surviving deposit unreward
   engine.asteroidLifecycle.insert(metal('unclaimed-metal'));
   const result = engine.asteroidMining.hit('unclaimed-metal', 'absent-miner');
   expect(result.outcome).toBe('damaged');
-  expect(engine.getAsteroid('unclaimed-metal')?.health).toBe(50);
+  expect(engine.asteroidManager.getAsteroid('unclaimed-metal')?.health).toBe(50);
   expect(engine.getLoot()).toEqual([]);
 });
 
@@ -111,7 +111,7 @@ test.each(['scout', 'hauler'] as const)(
         maxHealth: 100,
       });
       expect(engine.asteroidMining.hit(material, 'miner').outcome).toBe('destroyed');
-      expect(engine.getAsteroid(material)).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid(material)).toBeUndefined();
     }
   }
 );

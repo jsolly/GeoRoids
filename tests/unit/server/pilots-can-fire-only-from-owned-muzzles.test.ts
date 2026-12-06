@@ -27,7 +27,7 @@ describe('server-authoritative player shooting', () => {
     handler = new MessageHandler(engine, broadcaster);
     socket = new RecordingSocket();
     engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 }, 'scout');
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
   });

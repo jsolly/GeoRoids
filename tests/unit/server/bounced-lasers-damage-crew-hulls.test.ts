@@ -22,7 +22,7 @@ function crew() {
   );
   shooter.spawnProtectionTimer = 0;
   teammate.spawnProtectionTimer = 0;
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   return { engine, shooter, teammate };
@@ -116,5 +116,5 @@ test('a reflective bounce arms the returning shot against a hull in its path', (
   expect(shot.bounces).toBe(1);
   expect(shot.hasExploded).toBe(true);
   expect(teammate.health).toBe(health - DAMAGE.LASER_HIT * shot.energy);
-  expect(engine.getAsteroid(reflector.id)).toBeDefined();
+  expect(engine.asteroidManager.getAsteroid(reflector.id)).toBeDefined();
 });

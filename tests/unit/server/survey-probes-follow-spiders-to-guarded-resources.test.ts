@@ -187,7 +187,7 @@ describe('spiders carry Scout probes', () => {
   test('a Scout attaches a networked spider beacon that a laser can shoot off', () => {
     const engine = new GameEngine(42);
     const scout = engine.addPlayer('scout', 'Scout', new RecordingSocket(), { x: 0, y: 0 });
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     scout.position = { x: 0, y: 0 };

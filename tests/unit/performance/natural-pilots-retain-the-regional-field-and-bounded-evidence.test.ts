@@ -14,7 +14,7 @@ test('observing natural pilots preserves their real spawns and every generated a
   for (let index = 0; index < 5; index++) {
     const socket = new RecordingSocket();
     const actor = engine.addPlayer(`pilot-${index}`, `Pilot ${index}`, socket);
-    engine.ensureAsteroidField();
+    engine.asteroidField.ensure();
     expect(engine.pilotSessions.register({ actor: actor, socket: socket }).ok).toBe(true);
   }
   const before = structuredClone(engine.snapshots.wholeWorld());
@@ -25,7 +25,7 @@ test('observing natural pilots preserves their real spawns and every generated a
   expect(manifest.asteroids.count).toBe(before.asteroids.length);
   expect(manifest.asteroids.samples).toHaveLength(32);
   expect(manifest.asteroids.unsampledRows).toBe(before.asteroids.length - 32);
-  expect(engine.getAllAsteroids()).toEqual(before.asteroids);
+  expect(engine.asteroidManager.getAllAsteroids()).toEqual(before.asteroids);
   expect(
     engine
       .getAllPlayers()
@@ -33,7 +33,7 @@ test('observing natural pilots preserves their real spawns and every generated a
   ).toEqual(
     before.entities.map((actor) => ({ position: actor.position, epoch: actor.playerMotion?.epoch }))
   );
-  const finalRock = [...engine.getAllAsteroids()]
+  const finalRock = [...engine.asteroidManager.getAllAsteroids()]
     .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
     .at(-1);
   expect(finalRock).toBeDefined();
@@ -41,7 +41,9 @@ test('observing natural pilots preserves their real spawns and every generated a
     throw new Error('Natural world is empty');
   }
   expect(manifest.asteroids.samples.some((sample) => sample.id === finalRock.id)).toBe(false);
-  const sameRowsReordered = regionalAsteroidEvidence([...engine.getAllAsteroids()].reverse());
+  const sameRowsReordered = regionalAsteroidEvidence(
+    [...engine.asteroidManager.getAllAsteroids()].reverse()
+  );
   expect(sameRowsReordered.digest).toBe(manifest.asteroids.digest);
   engine.asteroidLifecycle.update(finalRock.id, { health: finalRock.health - 1 });
   const changed = captureRegionalManifest(engine, 42);
@@ -66,10 +68,10 @@ test('replacing a natural world with a fixed field disqualifies its regional rec
   const engine = new GameEngine(42);
   engine.addPlayer('pilot', 'Pilot', new RecordingSocket());
   expect(captureRegionalManifest(engine, 42).field.mode).toBe('regional');
-  engine.createAsteroids(80);
-  expect(engine.getAsteroidFieldStatus().mode).toBe('fixture');
+  engine.asteroidField.createFixtures(80);
+  expect(engine.asteroidField.status().mode).toBe('fixture');
   expect(() => captureRegionalManifest(engine, 42)).toThrow('replaced by a fixture');
-  expect(() => parseRegionalStatus(engine.getAsteroidFieldStatus())).toThrow('field mode changed');
+  expect(() => parseRegionalStatus(engine.asteroidField.status())).toThrow('field mode changed');
 });
 
 test('a natural baseline rejects a pilot whose life epoch changed before readiness', () => {
@@ -98,11 +100,11 @@ test('a natural baseline rejects a pilot whose life epoch changed before readine
 
 test('ensuring a fixture field seeds reflective clusters once and preserves consumed rocks', () => {
   const engine = new GameEngine(42);
-  engine.createAsteroids(80);
-  const rocks = engine.getAllAsteroids();
+  engine.asteroidField.createFixtures(80);
+  const rocks = engine.asteroidManager.getAllAsteroids();
   expect(rocks.some((rock) => rock.phenomenon)).toBe(false);
   engine.addPlayer('pilot', 'Pilot', new RecordingSocket());
-  engine.ensureAsteroidField();
+  engine.asteroidField.ensure();
   const reflective = rocks.filter((rock) => rock.phenomenon?.kind === 'reflective');
   expect(reflective).toHaveLength(6);
   const consumed = reflective[0];
@@ -111,8 +113,8 @@ test('ensuring a fixture field seeds reflective clusters once and preserves cons
   }
   delete consumed.phenomenon;
   const seeded = structuredClone(rocks);
-  engine.ensureAsteroidField();
-  engine.ensureAsteroidField();
-  expect(engine.getAllAsteroids()).toEqual(seeded);
+  engine.asteroidField.ensure();
+  engine.asteroidField.ensure();
+  expect(engine.asteroidManager.getAllAsteroids()).toEqual(seeded);
   expect(consumed.phenomenon).toBeUndefined();
 });

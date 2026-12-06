@@ -10,9 +10,7 @@ import { chooseCrewSpawn } from '../../shared/player';
 import { captureDiagnosticActorState } from '../../shared/stateDiagnostics';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain, getTerrainSeed } from '../../shared/terrainField';
-import { WORLD } from '../../shared/world';
 import type {
-  AsteroidData,
   LootData,
   Position,
   SatellitePickupData,
@@ -21,7 +19,6 @@ import type {
 } from '../../shared-types';
 import { serverPerformanceMetrics } from '../performanceMetrics';
 import { SERVER_RELEASE_ID } from '../release';
-import type { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import { CooperativeCampaign } from '../world/CooperativeCampaign';
 import { MapAssets } from '../world/MapAssets';
 import { RegionalAsteroidField } from '../world/RegionalAsteroidField';
@@ -98,20 +95,22 @@ export class GameEngine {
   private readonly worldStartedAt: number;
   public readonly pilotLedger: PilotLedger;
   public readonly pilotSessions: PilotSessionLifecycle;
-  private readonly asteroidField: AsteroidField;
+  public readonly asteroidField: AsteroidField;
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
   public readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
   public readonly entityManager: EntityManager;
-  private readonly asteroidManager: AsteroidManager;
+  public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
   private readonly lootManager: LootManager;
   public readonly satellitePickupManager: SatellitePickupManager;
   public readonly satelliteField: SatellitePickupField;
   private readonly spiderManager: TerrainSpiderManager;
   private readonly spiderField: SpiderField;
-  private readonly beltCrawlers = new BeltCrawlerManager((id) => this.getAsteroid(id));
+  private readonly beltCrawlers = new BeltCrawlerManager((id) =>
+    this.asteroidManager.getAsteroid(id)
+  );
   private rngService: RNGService;
   private collisionAuthority = new CollisionAuthority();
   private gameTime = 0;
@@ -627,21 +626,6 @@ export class GameEngine {
     return { gameTime: this.gameTime, serverTime: this.getServerTime() };
   }
 
-  /** Scalar observations of the live field; does not wake sectors or read persistence. */
-  public getAsteroidFieldStatus(): {
-    mode: 'regional' | 'fixture';
-    activeSectors: number;
-    asteroids: number;
-    players: number;
-  } {
-    return {
-      mode: this.asteroidField.mode,
-      activeSectors: this.regionalField.activeSectorCount(),
-      asteroids: this.asteroidManager.getAsteroidCount(),
-      players: this.getPlayerCount(),
-    };
-  }
-
   private simulationNow(nowMs?: number): number {
     const serverNow = nowMs ?? this.getServerTime();
     if (!Number.isFinite(serverNow) || serverNow < 0) {
@@ -831,7 +815,7 @@ export class GameEngine {
 
     // Asteroids are server-owned world state. A fresh active session must not
     // depend on a client initialization request to seed the belt.
-    this.ensureAsteroidField();
+    this.asteroidField.ensure();
   }
 
   /** Read-only snapshot for health checks and integration test barriers. */
@@ -931,7 +915,7 @@ export class GameEngine {
     this.mapAssets.reset();
     this.clearTown();
     this.rngService.reset();
-    this.createAsteroids(scenario === 'combat' ? 80 : ROID.INITIAL_ROID_COUNT);
+    this.asteroidField.createFixtures(scenario === 'combat' ? 80 : ROID.INITIAL_ROID_COUNT);
     this.asteroidField.seedFixtures();
     this.ensureSatellitePickups();
   }
@@ -1051,37 +1035,6 @@ export class GameEngine {
 
   public getPlayerCount(): number {
     return this.getAllPlayers().length;
-  }
-
-  public getAsteroid(asteroidId: string): AsteroidData | undefined {
-    return this.asteroidManager.getAsteroid(asteroidId);
-  }
-
-  public getAllAsteroids(): AsteroidData[] {
-    return this.asteroidManager.getAllAsteroids();
-  }
-
-  public getAsteroidSpatialIndex(): AsteroidSpatialIndex {
-    return this.asteroidManager.spatialIndex();
-  }
-
-  public getAsteroidCount(): number {
-    return this.asteroidManager.getAsteroidCount();
-  }
-
-  /**
-   * Activate nearby sectors and regrow missing deposit slots out of sight.
-   * Return newly loaded rows so joining pilots can receive them immediately.
-   */
-  public ensureAsteroidField(): AsteroidData[] {
-    return this.asteroidField.ensure();
-  }
-
-  public createAsteroids(
-    count: number,
-    bounds: { radius: number } = { radius: WORLD.radius }
-  ): AsteroidData[] {
-    return this.asteroidField.createFixtures(count, bounds);
   }
 
   public getSatellitePickup(pickupId: string): SatellitePickupData | undefined {

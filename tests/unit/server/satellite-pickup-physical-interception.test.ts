@@ -8,7 +8,7 @@ import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 function clearAsteroids(engine: GameEngine): void {
-  for (const asteroid of engine.getAllAsteroids()) {
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
 }
@@ -123,7 +123,7 @@ describe('satellite pickups intercept physical damage', () => {
     engine.contactCombat.advance();
     engine.contactCombat.advance();
     expect(engine.getSatellitePickup(pickup.id)).toEqual(pickup);
-    expect(engine.getAsteroid('pickup-rock')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('pickup-rock')).toBeDefined();
     clearAsteroids(engine);
     for (const bounces of [0, 1]) {
       const shot = engine.laserCombat.spawn(

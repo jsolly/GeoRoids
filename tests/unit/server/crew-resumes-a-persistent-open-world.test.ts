@@ -72,7 +72,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   const first = new GameEngine(82, undefined, new InlineWorldPersistence(firstStore));
   const scout = pilot(first, 'scout', 'scout');
   const hauler = pilot(first, 'hauler', 'hauler', { x: 80, y: 0 });
-  for (const rock of first.getAllAsteroids()) {
+  for (const rock of first.asteroidManager.getAllAsteroids()) {
     first.asteroidLifecycle.remove(rock.id);
   }
   const rock = cargo('delivery', { x: 180, y: 0 });
@@ -121,7 +121,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   expect(resumed.actor.name).toBe('Bob');
   expect(resumed.actor.score).toBe(points);
   expect(resumed.actor.health).toBe(resumed.actor.maxHealth);
-  expect(second.getAsteroid('delivery')).toBeUndefined();
+  expect(second.asteroidManager.getAsteroid('delivery')).toBeUndefined();
   const cell = explorationCellAt({ x: 900, y: 0 });
   assert(cell !== null);
   expect(isCellExplored(second.snapshots.wholeWorld().exploration, cell)).toBe(true);
@@ -136,27 +136,29 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
 test('travelling far across the world loads local ore and a quick return finds mined deposits still missing', () => {
   const engine = new GameEngine(82);
   const traveller = pilot(engine, 'traveller', 'scout');
-  const original = engine
+  const original = engine.asteroidManager
     .getAllAsteroids()
     .find((rock) => Math.abs(rock.position.x) < 1_000 && Math.abs(rock.position.y) < 1_000);
   assert(original);
   engine.asteroidLifecycle.remove(original.id);
   traveller.actor.position = { x: 40_000, y: 24_000 };
-  engine.ensureAsteroidField();
-  expect(engine.getAllAsteroids().length).toBeLessThan(25 * DEPOSIT_FIELD.PEAK_DEPOSITS);
+  engine.asteroidField.ensure();
+  expect(engine.asteroidManager.getAllAsteroids().length).toBeLessThan(
+    25 * DEPOSIT_FIELD.PEAK_DEPOSITS
+  );
   expect(
-    nearbyWorldRows(engine.getAllAsteroids(), traveller.actor.position).length
+    nearbyWorldRows(engine.asteroidManager.getAllAsteroids(), traveller.actor.position).length
   ).toBeGreaterThan(80);
   expect(
-    engine
+    engine.asteroidManager
       .getAllAsteroids()
       .every((rock) => Math.abs(rock.position.x - traveller.actor.position.x) < 5_000)
   ).toBe(true);
   traveller.actor.position = { x: 0, y: 0 };
-  engine.ensureAsteroidField();
-  expect(engine.getAsteroid(original.id)).toBeUndefined();
+  engine.asteroidField.ensure();
+  expect(engine.asteroidManager.getAsteroid(original.id)).toBeUndefined();
   expect(
-    nearbyWorldRows(engine.getAllAsteroids(), traveller.actor.position).length
+    nearbyWorldRows(engine.asteroidManager.getAllAsteroids(), traveller.actor.position).length
   ).toBeGreaterThan(80);
 });
 

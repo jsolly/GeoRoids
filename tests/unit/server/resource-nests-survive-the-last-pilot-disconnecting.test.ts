@@ -18,7 +18,7 @@ test.each(['full', 'combat-only'] as const)(
         y: 5_000,
       });
       engine.prepareDiagnosticWorld('traversal');
-      for (const rock of engine.getAllAsteroids()) {
+      for (const rock of engine.asteroidManager.getAllAsteroids()) {
         engine.asteroidLifecycle.remove(rock.id);
       }
       engine.parkSatellitePickups();

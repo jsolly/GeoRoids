@@ -227,8 +227,8 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     const health = bobActor.health;
     world.engine.contactCombat.advance();
     expect(bobActor.health).toBe(health);
-    expect(world.engine.getAsteroid(towed.id)).toBe(towed);
-    expect(world.engine.getAsteroid(rock.id)).toBe(rock);
+    expect(world.engine.asteroidManager.getAsteroid(towed.id)).toBe(towed);
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBe(rock);
   });
 
   test('weapons and new scans cannot affect ignited cargo', () => {
@@ -258,13 +258,13 @@ describe('A Hauler arms an asteroid, then sends it on a furnace-guided delivery'
     const points = furnaceReward(rock);
     rock.position = { x: furnace.position.x + furnace.radius + 1, y: furnace.position.y };
     world.engine.furnaceDeliveries.advance();
-    expect(world.engine.getAsteroid(rock.id)).toBe(rock);
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBe(rock);
     expect(world.entity(alice).score).toBe(before);
     expect(world.engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
 
     rock.position.x = furnace.position.x + furnace.radius;
     world.engine.furnaceDeliveries.advance();
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(world.entity(alice).score).toBe(before + points);
     const deliveries = world.engine.furnaceDeliveries.drainDeliveries();
     expect(deliveries).toHaveLength(1);

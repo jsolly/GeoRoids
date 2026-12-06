@@ -200,7 +200,7 @@ export class GameStateBroadcaster {
     let gameState: ReturnType<SnapshotProjection['common']> | undefined;
     let capture: SnapshotBroadcastCapture | undefined;
     // Snapshot rows are the engine's live rows, so the engine's frame index covers them.
-    const asteroidIndex = this.gameEngine.getAsteroidSpatialIndex();
+    const asteroidIndex = this.gameEngine.asteroidManager.spatialIndex();
     const timestamp = Date.now();
 
     for (const blast of this.gameEngine.laserCombat.drainLootBlasts()) {

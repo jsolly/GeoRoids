@@ -16,8 +16,8 @@ function arena() {
   const ws = new RecordingSocket();
   const pilot = engine.addPlayer('pilot', 'Pilot', ws, { x: -500, y: 0 }, 'scout');
   delete pilot.spawnProtectionTimer;
-  engine.ensureAsteroidField();
-  for (const rock of engine.getAllAsteroids()) {
+  engine.asteroidField.ensure();
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const reflector: AsteroidData = {
@@ -102,7 +102,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     );
     expect(engine.laserCombat.shots()).toHaveLength(2);
     expect(shot).toEqual(before);
-    expect(engine.getAsteroid(blocker.id)?.health).toBe(75);
+    expect(engine.asteroidManager.getAsteroid(blocker.id)?.health).toBe(75);
     expect(reflector.phenomenon?.energy).toBe(charge);
   });
 
@@ -125,7 +125,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
       }
       const state = snapshot(engine);
       if (index < 5) {
-        expect(engine.getAsteroid(reflector.id)).toBe(reflector);
+        expect(engine.asteroidManager.getAsteroid(reflector.id)).toBe(reflector);
         expect(reflector.health).toBe(75);
         expect(reflector.phenomenon?.energy).toBe(index + 1);
         expect(state.asteroids.find((rock) => rock.id === reflector.id)?.phenomenon?.energy).toBe(
@@ -149,7 +149,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     });
     reflector.position.x += 1000;
     expect(overload.origin).toEqual(destructionOrigin);
-    expect(engine.getAsteroid(reflector.id)).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid(reflector.id)).toBeUndefined();
     expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
     const shard = engine.getLoot().find((drop) => drop.kind === 'shard');
     assert.ok(shard, 'ordinary salvage');
@@ -197,7 +197,7 @@ describe('reflected shots remain authoritative across snapshots and resource col
     engine.laserCombat.advance();
     expect(shot.hasExploded).toBe(true);
     expect(shot.bounces).toBe(0);
-    expect(engine.getAsteroid(reflector.id)).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid(reflector.id)).toBeUndefined();
   });
 
   test('projectile identities never repeat across world reset or a new server instance', () => {

@@ -20,7 +20,7 @@ function courtCrew() {
   );
   shooter.spawnProtectionTimer = 0;
   target.spawnProtectionTimer = 0;
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   return { engine, shooter, target };

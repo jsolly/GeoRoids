@@ -63,7 +63,7 @@ describe('mineral asteroids break with distinct rewards', () => {
       newAsteroids: [],
       origin: { x: 400, y: 300 },
     });
-    expect(engine.getAsteroid('metal')?.health).toBe(DAMAGE.LASER_HIT * 2);
+    expect(engine.asteroidManager.getAsteroid('metal')?.health).toBe(DAMAGE.LASER_HIT * 2);
     expect(engine.asteroidMining.hit('metal', 'pilot', 'laser').outcome).toBe('damaged');
     expect(engine.asteroidMining.hit('metal', 'pilot', 'laser').outcome).toBe('destroyed');
     const masses = engine

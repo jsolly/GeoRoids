@@ -13,7 +13,7 @@ test('a nearer asteroid takes the shot before a spider, and an unobstructed shot
   const engine = new GameEngine(81);
   const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 2800, y: 3000 });
   engine.prepareDiagnosticWorld('traversal');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
@@ -56,7 +56,7 @@ test('killing the spider before combat resolves cancels the pending bite', () =>
   const engine = new GameEngine(81);
   const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
   engine.prepareDiagnosticWorld('traversal');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
@@ -84,7 +84,7 @@ test.each(
     const engine = new GameEngine(81);
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     engine.prepareDiagnosticWorld('traversal');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -116,7 +116,7 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
   try {
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     engine.prepareDiagnosticWorld('traversal');
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -150,8 +150,8 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
         [cargo.id, hauler.id],
         [other.id, hauler.id],
       ]);
-      expect(engine.getAsteroid(cargo.id)).toBeUndefined();
-      expect(engine.getAsteroid(other.id)).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid(cargo.id)).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid(other.id)).toBeUndefined();
       expect(engine.getSpiderField().spiders.some((row) => row.id === spider.id)).toBe(true);
       feedback.push(...hits);
       assert(engine.laserCombat.spawn(pilot.id, { ...spider.position }, { x: 10, y: 0 }));

@@ -89,7 +89,7 @@ test('an external pilot shot ricochets through the seeded cluster in GameEngine 
   const center = { x: 0, y: 0 };
   const cluster = seededCluster(center);
   const engine = new GameEngine(419);
-  for (const asteroid of engine.getAllAsteroids()) {
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
   for (const asteroid of cluster) {
@@ -108,7 +108,7 @@ test('an external pilot shot ricochets through the seeded cluster in GameEngine 
   expect(engine.laserCombat.shots()).toContain(shot);
   expect(
     cluster.filter((asteroid) => {
-      const current = engine.getAsteroid(asteroid.id);
+      const current = engine.asteroidManager.getAsteroid(asteroid.id);
       return current?.phenomenon?.kind === 'reflective' && current.phenomenon.energy > 0;
     })
   ).toHaveLength(ASTEROID_INTERACTIONS.rocksPerCluster);
@@ -204,7 +204,7 @@ test.each([false, true])(
     const clock = new ServerClock({ wallNow: () => now, monotonicNow: () => 0 });
     const engine = new GameEngine(419, clock);
     try {
-      engine.createAsteroids(0);
+      engine.asteroidField.createFixtures(0);
       const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), {
         x: -5_000,
         y: -5_000,

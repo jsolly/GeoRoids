@@ -399,9 +399,9 @@ test('the last pilot leaving writes chip damage that periodic flushes defer', ()
     const engine = new GameEngine(SEED, undefined, new InlineWorldPersistence(store));
     const socket = new RecordingSocket();
     engine.addPlayer('miner', 'Miner', socket, { x: 900, y: 900 }, 'scout');
-    engine.ensureAsteroidField();
+    engine.asteroidField.ensure();
     engine.checkpointer.checkpoint();
-    const chipped = engine
+    const chipped = engine.asteroidManager
       .getAllAsteroids()
       .find((rock) => rock.material === 'metal' && !rock.phenomenon && rock.health > 25);
     if (!chipped) {
@@ -510,11 +510,11 @@ test('the periodic regional wake reaches the final checkpoint in the same full f
     for (let frame = 0; frame < 59; frame++) {
       engine.advanceOneFrame(T0);
     }
-    expect(engine.getAsteroid(target.id)).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid(target.id)).toBeUndefined();
     expect(store.loadSector('7,7')).toBeUndefined();
     engine.advanceOneFrame(T0);
     expect(engine.getDiagnostics().gameTime).toBe(60);
-    expect(engine.getAsteroid(target.id)).toEqual(target);
+    expect(engine.asteroidManager.getAsteroid(target.id)).toEqual(target);
     expect(store.loadSector('7,7')?.find((row) => row.id === target.id)).toEqual(target);
   } finally {
     engine.stopGameLoop();

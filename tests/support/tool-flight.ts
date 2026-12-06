@@ -45,12 +45,12 @@ export function attachTowForScenario(
   asteroidId: string
 ): void {
   const pilot = engine.getPlayer(pilotId);
-  const target = engine.getAsteroid(asteroidId);
+  const target = engine.asteroidManager.getAsteroid(asteroidId);
   if (!pilot || !target) {
     throw new Error('Missing tow scenario participant');
   }
   const original = { ...target.position };
-  const obstacles = engine
+  const obstacles = engine.asteroidManager
     .getAllAsteroids()
     .filter((rock) => rock.id !== target.id)
     .map((rock) => ({ rock, position: { ...rock.position } }));

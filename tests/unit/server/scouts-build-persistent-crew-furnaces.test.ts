@@ -63,7 +63,7 @@ function addScout(engine: GameEngine, id = 'scout', socket = new RecordingSocket
 }
 
 function clearRocks(engine: GameEngine): void {
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
 }

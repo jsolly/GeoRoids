@@ -290,7 +290,7 @@ export class MessageHandler {
         return;
       }
       resumeToken = registered.resumeToken;
-      this.gameEngine.ensureAsteroidField();
+      this.gameEngine.asteroidField.ensure();
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
@@ -631,7 +631,7 @@ export class MessageHandler {
     }
     const latchedTarget =
       socketPlayer.harpoonTargetId != null && socketPlayer.harpoonTargetId !== ''
-        ? this.gameEngine.getAsteroid(socketPlayer.harpoonTargetId)
+        ? this.gameEngine.asteroidManager.getAsteroid(socketPlayer.harpoonTargetId)
         : undefined;
     const wasArmed = latchedTarget?.boost?.phase === 'armed';
     const offeringBuild =

@@ -37,7 +37,7 @@ function asteroidAt(id: string, position: { x: number; y: number }): AsteroidDat
 }
 
 function clearAsteroids(engine: GameEngine): void {
-  for (const asteroid of engine.getAllAsteroids()) {
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
 }
@@ -454,7 +454,7 @@ describe('authoritative Scout probes', () => {
     engine.laserCombat.spawn('shooter', { x: 120, y: 0 }, { x: 60, y: 0 });
     engine.laserCombat.advance(now.value + 3);
     expect(host.probe).toBeNull();
-    expect(engine.getAsteroid(host.id)).toBe(host);
+    expect(engine.asteroidManager.getAsteroid(host.id)).toBe(host);
   });
 
   test('expiry and host removal clear the embedded beacon metadata', () => {
@@ -474,7 +474,7 @@ describe('authoritative Scout probes', () => {
     expect(engine.abilities.use(scout.id)).toBe(true);
     resolveToolFlights(engine);
     expect(engine.asteroidLifecycle.remove(host.id)).toBe(host);
-    expect(engine.getAsteroid(host.id)).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid(host.id)).toBeUndefined();
     expect(host.probe).toBeNull();
     expect(engine.asteroidLifecycle.remove(host.id)).toBeUndefined();
   });
@@ -493,8 +493,8 @@ describe('authoritative Scout probes', () => {
     expect(host.probe).toBeDefined();
 
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 100 });
-    engine.ensureAsteroidField();
-    expect(engine.getAsteroid(host.id)).toBe(host);
+    engine.asteroidField.ensure();
+    expect(engine.asteroidManager.getAsteroid(host.id)).toBe(host);
 
     const target = asteroidAt('distant-target', { x: 5_030, y: 0 });
     engine.asteroidLifecycle.insert(target);
@@ -557,9 +557,9 @@ describe('authoritative Scout probes', () => {
     expect(destroyed.newAsteroids.length).toBeGreaterThan(0);
     expect(destroyed.newAsteroids.every((fragment) => fragment.probe === undefined)).toBe(true);
     expect(host.probe).toBe(probe);
-    expect(engine.getAsteroidSpatialIndex().get(host.id)).toBeUndefined();
+    expect(engine.asteroidManager.spatialIndex().get(host.id)).toBeUndefined();
     for (const fragment of destroyed.newAsteroids) {
-      expect(engine.getAsteroidSpatialIndex().get(fragment.id)).toBe(fragment);
+      expect(engine.asteroidManager.spatialIndex().get(fragment.id)).toBe(fragment);
     }
   });
 
@@ -637,10 +637,12 @@ describe('authoritative Scout probes', () => {
       expect(Math.hypot(target.position.x, target.position.y)).toBeGreaterThan(
         WORLD.interestRadius
       );
-      expect(engine.getAsteroid(target.id)).toBeUndefined();
-      const loaded = engine.ensureAsteroidField();
+      expect(engine.asteroidManager.getAsteroid(target.id)).toBeUndefined();
+      const loaded = engine.asteroidField.ensure();
       expect(loaded.find((row) => row.id === target.id)).toEqual(target);
-      expect(engine.getAsteroid(target.id)).toBe(loaded.find((row) => row.id === target.id));
+      expect(engine.asteroidManager.getAsteroid(target.id)).toBe(
+        loaded.find((row) => row.id === target.id)
+      );
     } finally {
       engine.stopGameLoop();
     }

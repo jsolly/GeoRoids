@@ -83,7 +83,7 @@ async function startWorld(
   }
   await Promise.all(clients.map((client) => client.barrier()));
 
-  for (const asteroid of server.gameEngine.getAllAsteroids()) {
+  for (const asteroid of server.gameEngine.asteroidManager.getAllAsteroids()) {
     server.gameEngine.asteroidLifecycle.remove(asteroid.id);
   }
   server.gameEngine.parkSatellitePickups({ x: -2_400, y: -2_400 });
@@ -115,7 +115,7 @@ async function sendCurrentShot(
   playerId: string,
   asteroidId: string
 ): Promise<void> {
-  const asteroid = server.gameEngine.getAsteroid(asteroidId);
+  const asteroid = server.gameEngine.asteroidManager.getAsteroid(asteroidId);
   assert.ok(asteroid, `asteroid ${asteroidId}`);
   const shooter = server.gameEngine.getPlayer(playerId);
   assert.ok(shooter, `shooter ${playerId}`);

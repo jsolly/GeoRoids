@@ -2099,7 +2099,7 @@ function verifyCrewToolDemonstrations(): void {
     );
     scout.spawnProtectionTimer = 0;
     hauler.spawnProtectionTimer = 0;
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     engine.parkSatellitePickups();
@@ -2149,7 +2149,10 @@ function verifyCrewToolDemonstrations(): void {
       scout.score === before[0] + 540 && hauler.score === before[1] + 540,
       'authoritative furnace did not pay both pilots the illustrated 540 points'
     );
-    invariant(engine.getAsteroid(rock.id) === undefined, 'delivery did not consume the rock');
+    invariant(
+      engine.asteroidManager.getAsteroid(rock.id) === undefined,
+      'delivery did not consume the rock'
+    );
     invariant(hauler.harpoonTargetId === null, 'delivery did not release the tow');
     invariant(
       engine.furnaceDeliveries.drainDeliveries().length === 1,

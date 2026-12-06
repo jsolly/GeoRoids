@@ -234,7 +234,7 @@ describe('Satellite pickups', () => {
     const pickup = gameEngine.getAllSatellitePickups()[0];
     assert.ok(pickup);
     moveNearPickup(pilot.id, pickup.id);
-    for (const rock of gameEngine.getAllAsteroids()) {
+    for (const rock of gameEngine.asteroidManager.getAllAsteroids()) {
       gameEngine.asteroidLifecycle.remove(rock.id);
     }
     gameEngine.clearSpiderField();
@@ -427,7 +427,7 @@ describe('Satellite pickups', () => {
   test('a Hauler satellite identifies nearby deposits until it exhausts, without activating the core ability', () => {
     const pilot = addPilot('pilot', { x: 0, y: 0 }, 'hauler');
     const stored = collectNearest('pilot', 110, false);
-    for (const asteroid of gameEngine.getAllAsteroids()) {
+    for (const asteroid of gameEngine.asteroidManager.getAllAsteroids()) {
       gameEngine.asteroidLifecycle.remove(asteroid.id);
     }
     const template = {
@@ -454,11 +454,11 @@ describe('Satellite pickups', () => {
     gameEngine.asteroidLifecycle.insert(near);
     gameEngine.asteroidLifecycle.insert(far);
     gameEngine.abilities.advance();
-    expect(gameEngine.getAsteroid('near')?.surveyedBy).toBeUndefined();
+    expect(gameEngine.asteroidManager.getAsteroid('near')?.surveyedBy).toBeUndefined();
     expect(gameEngine.satelliteField.equip('pilot', stored.id)).toBe(true);
     gameEngine.abilities.advance();
-    expect(gameEngine.getAsteroid('near')?.surveyedBy).toEqual(['pilot']);
-    expect(gameEngine.getAsteroid('far')?.surveyedBy).toBeUndefined();
+    expect(gameEngine.asteroidManager.getAsteroid('near')?.surveyedBy).toEqual(['pilot']);
+    expect(gameEngine.asteroidManager.getAsteroid('far')?.surveyedBy).toBeUndefined();
     expect(pilot.abilityActiveFrames).toBe(0);
     for (let frame = 0; frame < SATELLITE_PICKUP.LIFETIME_FRAMES - 1; frame++) {
       gameEngine.satelliteField.advance();
@@ -478,8 +478,8 @@ describe('Satellite pickups', () => {
       position: { x: pilot.position.x + 1, y: pilot.position.y },
     });
     gameEngine.abilities.advance();
-    expect(gameEngine.getAsteroid('far')?.surveyedBy).toBeUndefined();
-    expect(gameEngine.getAsteroid('near')?.surveyedBy).toEqual(['pilot']);
+    expect(gameEngine.asteroidManager.getAsteroid('far')?.surveyedBy).toBeUndefined();
+    expect(gameEngine.asteroidManager.getAsteroid('near')?.surveyedBy).toEqual(['pilot']);
   });
 
   test('a half-health impact removes half the lifetime and expires at the shortened deadline', () => {

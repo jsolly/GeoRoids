@@ -31,7 +31,7 @@ test('a benchmark pilot moves and fires a shot that the authoritative world publ
     actor.position = { x: 0, y: 0 };
     actor.velocity = { x: 0, y: 0 };
     actor.angle = 0;
-    for (const rock of server.gameEngine.getAllAsteroids()) {
+    for (const rock of server.gameEngine.asteroidManager.getAllAsteroids()) {
       server.gameEngine.asteroidLifecycle.remove(rock.id);
     }
     server.gameEngine.parkSatellitePickups({ x: -2400, y: -2400 });
@@ -55,7 +55,7 @@ test('a benchmark pilot moves and fires a shot that the authoritative world publ
     });
     await barrier();
     // Broadcasting can replenish the field; isolate the actual shot corridor again.
-    for (const rock of server.gameEngine.getAllAsteroids()) {
+    for (const rock of server.gameEngine.asteroidManager.getAllAsteroids()) {
       server.gameEngine.asteroidLifecycle.remove(rock.id);
     }
     pilot.drive(10);

@@ -194,7 +194,7 @@ for (const kind of ['tow', 'probe'] as const) {
         { x: -300, y: 0 },
         kind === 'tow' ? 'hauler' : 'scout'
       );
-      for (const asteroid of engine.getAllAsteroids()) {
+      for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
         engine.asteroidLifecycle.remove(asteroid.id);
       }
       engine.parkSatellitePickups();
@@ -234,7 +234,7 @@ test('a Scan-repelled spider intercepts a tow before its final pose clears the s
     );
     engine.parkSatellitePickups();
     engine.clearSpiderField();
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     pilot.angle = 0;
@@ -290,7 +290,7 @@ test('an outbound tow intercepts a drifting rock in a spider-free sector', async
       { x: 4400, y: 0 },
       'hauler'
     );
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     engine.parkSatellitePickups();
@@ -333,7 +333,7 @@ test('a pilot joining after empty pose capture still flies a tool and claims its
       { x: 0, y: 0 },
       'hauler'
     );
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     const target = rock('newcomer-cargo', 120);

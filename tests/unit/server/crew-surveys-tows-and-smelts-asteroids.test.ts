@@ -14,7 +14,7 @@ beforeEach(() => {
   engine = new GameEngine(42);
   engine.addPlayer('scout', 'Scout', new RecordingSocket(), { x: 0, y: 0 }, 'scout');
   engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 100, y: 0 }, 'hauler');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
@@ -139,7 +139,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
     y: darkFoundation.position.y,
   };
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(rock.id)).toBe(rock);
+  expect(engine.asteroidManager.getAsteroid(rock.id)).toBe(rock);
   expect(actor('hauler').score).toBe(initial.hauler);
   expect(actor('scout').score).toBe(initial.scout);
   expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
@@ -148,7 +148,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
   actor('hauler').position = { x: furnace.position.x + 100, y: furnace.position.y };
   rock.position = { x: furnace.position.x + furnace.radius + 1, y: furnace.position.y };
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(rock.id)).toBe(rock);
+  expect(engine.asteroidManager.getAsteroid(rock.id)).toBe(rock);
   expect(actor('hauler').score).toBe(initial.hauler);
   expect(actor('scout').score).toBe(initial.scout);
   expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
@@ -162,7 +162,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
   expect(downedTow.harpoonTargetId).toBeNull();
   expect(downedTow.harpoonLatchPos).toBeUndefined();
   expect(downedTow.score).toBe(0);
-  expect(engine.getAsteroid(rock.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   const deliveries = engine.furnaceDeliveries.drainDeliveries();
   expect(deliveries).toHaveLength(1);
   expect(deliveries[0]?.rewards.map((reward) => reward.points)).toEqual([points, points]);
@@ -194,7 +194,7 @@ test('mining a latched deposit releases its tow only on the terminal hit', () =>
   expect(engine.getLoot()).toEqual([]);
 
   expect(engine.asteroidMining.hit(rock.id, 'scout').outcome).toBe('destroyed');
-  expect(engine.getAsteroid(rock.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   expect(hauler.harpoonTargetId).toBeNull();
   expect(hauler.harpoonLatchPos).toBeUndefined();
   expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
@@ -227,7 +227,7 @@ test('a towed burning rock pays the tow crew once instead of substituting its di
 
   engine.furnaceDeliveries.advance();
 
-  expect(engine.getAsteroid(rock.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   expect(hauler.harpoonTargetId).toBeNull();
   expect(hauler.score).toBe(300);
   expect(actor('scout').score).toBe(300);
@@ -297,7 +297,7 @@ test('an owned player motion session still pulls cargo on the authoritative serv
 
 test('a second Hauler cannot steal attached cargo and loose rocks do not pay at a furnace', () => {
   engine.addPlayer('other', 'Other', new RecordingSocket(), { x: 110, y: 0 }, 'hauler');
-  for (const ambient of engine.getAllAsteroids()) {
+  for (const ambient of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(ambient.id);
   }
   const rock = deposit();
@@ -314,7 +314,7 @@ test('a second Hauler cannot steal attached cargo and loose rocks do not pay at 
   const loose = deposit('loose', { ...furnace.position });
   engine.asteroidLifecycle.insert(loose);
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(loose.id)).toBe(loose);
+  expect(engine.asteroidManager.getAsteroid(loose.id)).toBe(loose);
   expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
 });
 
@@ -326,7 +326,7 @@ test('simultaneous tow arrivals claim cargo once and a later release makes it av
     { ...actor('hauler').position },
     'hauler'
   );
-  for (const ambient of engine.getAllAsteroids()) {
+  for (const ambient of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(ambient.id);
   }
   const rock = deposit('contested');

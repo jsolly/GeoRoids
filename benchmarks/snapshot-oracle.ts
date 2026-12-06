@@ -16,7 +16,7 @@ export function recipientSnapshotOracle(engine: GameEngine, id: string): ServerG
     ...common,
     rolyPolys: nearbyWorldRows(common.rolyPolys ?? [], player.position),
     asteroids: nearbyAsteroidRows(
-      engine.getAllAsteroids(),
+      engine.asteroidManager.getAllAsteroids(),
       player.position,
       isActiveScanner(player)
     ),

@@ -45,7 +45,7 @@ const originalRocks = new Set<string>();
 function sample() {
   const engine = server.gameEngine;
   const players = engine.getAllPlayers();
-  const rocks = engine.getAllAsteroids();
+  const rocks = engine.asteroidManager.getAllAsteroids();
   return {
     elapsedMs: performance.now() - startedAt,
     gameTime: engine.getSimulationClock().gameTime,
@@ -56,11 +56,14 @@ function sample() {
     damagedAsteroids: rocks.filter((rock) => rock.health < rock.maxHealth).length,
     originalAsteroidsRemaining: rocks.filter((rock) => originalRocks.has(rock.id)).length,
     towing: players.filter(
-      (player) => player.harpoonTargetId && engine.getAsteroid(player.harpoonTargetId)
+      (player) =>
+        player.harpoonTargetId && engine.asteroidManager.getAsteroid(player.harpoonTargetId)
     ).length,
     projectiles: engine.laserCombat.shots().length,
     towTargets: players.flatMap((player) => {
-      const rock = player.harpoonTargetId ? engine.getAsteroid(player.harpoonTargetId) : undefined;
+      const rock = player.harpoonTargetId
+        ? engine.asteroidManager.getAsteroid(player.harpoonTargetId)
+        : undefined;
       return rock
         ? [
             {
@@ -126,7 +129,7 @@ async function command(message: unknown) {
         'Synthetic pilot lacks transport'
       );
       engine.prepareDiagnosticWorld('combat');
-      const rocks = engine.getAllAsteroids();
+      const rocks = engine.asteroidManager.getAllAsteroids();
       assert.equal(rocks.length, 80);
       for (const rock of rocks) {
         originalRocks.add(rock.id);

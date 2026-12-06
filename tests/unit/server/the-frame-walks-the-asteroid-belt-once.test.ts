@@ -125,7 +125,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
 
     const cost = frameCost();
 
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(world.engine.snapshots.wholeWorld().settlement.resources.metal).toBeGreaterThan(0);
     expect(cost.beltPasses).toBe(BELT_PASSES_PER_FRAME);
     expect(cost.beltCopies).toBe(0);
@@ -142,7 +142,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     probe.reset();
     world.engine.furnaceDeliveries.advance();
 
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(probe.snapshot()).toMatchObject({ beltPasses: 0, rowsVisited: 0, beltCopies: 0 });
   });
 
@@ -175,7 +175,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
 
     frameCost();
 
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(world.engine.snapshots.wholeWorld().settlement.resources.metal).toBeGreaterThan(0);
   });
 
@@ -230,7 +230,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     const socket = new RecordingSocket();
     const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
     expect(engine.pilotSessions.register({ actor: miner, socket: socket }).ok).toBe(true);
-    for (const existing of engine.getAllAsteroids()) {
+    for (const existing of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(existing.id);
     }
     for (let i = 0; i < 40; i++) {
@@ -276,7 +276,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
 
     world.engine.furnaceDeliveries.advance();
 
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
   });
 
   test('crawler rows set through the manager put their rock back on the frame', () => {
@@ -345,7 +345,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     world.engine.asteroidLifecycle.insert(rock);
 
     frameCost();
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     const settled = frameCost();
 
     expect(settled.trackedRows).toBe(0);

@@ -623,9 +623,9 @@ describe('current pilots share the production handler and broadcaster', () => {
       satellitePickups: 6,
     });
     expect(engine.laserCombat.projectiles()).toHaveLength(0);
-    const firstRocks = normalizeFixtureAsteroids(engine.getAllAsteroids());
+    const firstRocks = normalizeFixtureAsteroids(engine.asteroidManager.getAllAsteroids());
     engine.prepareDiagnosticWorld('combat');
-    expect(normalizeFixtureAsteroids(engine.getAllAsteroids())).toEqual(firstRocks);
+    expect(normalizeFixtureAsteroids(engine.asteroidManager.getAllAsteroids())).toEqual(firstRocks);
     expect(pilot.close).not.toHaveBeenCalled();
   });
 

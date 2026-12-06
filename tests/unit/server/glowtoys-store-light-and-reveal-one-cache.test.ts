@@ -71,7 +71,7 @@ test('authoritative laser contact is absorbed as charge without damage or repeat
   pilot.position = { x: 0, y: 0 };
   pilot.angle = 0;
   pilot.spawnProtectionTimer = 0;
-  for (const row of engine.getAllAsteroids()) {
+  for (const row of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(row.id);
   }
   const target = rock();
@@ -85,7 +85,7 @@ test('authoritative laser contact is absorbed as charge without damage or repeat
   for (let i = 0; i < 100; i++) {
     engine.laserCombat.advance();
   }
-  expect(engine.getAsteroid(target.id)?.health).toBe(100);
+  expect(engine.asteroidManager.getAsteroid(target.id)?.health).toBe(100);
   expect(target.glowtoy?.charge).toBe(GLOWTOY.laserCharge);
   expect(engine.getLoot()).toEqual([]);
 });
@@ -143,7 +143,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
   const pilot = engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 });
   engine.pilotSessions.register({ actor: pilot, socket: socket });
   pilot.position = { x: 0, y: 0 };
-  for (const row of engine.getAllAsteroids()) {
+  for (const row of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(row.id);
   }
   const target = rock();
@@ -185,7 +185,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     });
     restored.pilotSessions.register({ actor: resumedPilot, socket: resumedSocket });
     resumedPilot.position = { x: 0, y: 0 };
-    expect(restored.getAsteroid(target.id)?.glowtoy?.cacheRevealed).toBe(true);
+    expect(restored.asteroidManager.getAsteroid(target.id)?.glowtoy?.cacheRevealed).toBe(true);
     expect(restored.getLoot().filter((drop) => drop.kind === 'points')).toEqual([
       expect.objectContaining({ id: reward.id, position: reward.position, points: reward.points }),
     ]);
@@ -213,7 +213,7 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
   const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 8000, y: 8000 });
   pilot.position = { x: 8000, y: 8000 };
   pilot.angle = 0;
-  for (const row of engine.getAllAsteroids()) {
+  for (const row of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(row.id);
   }
   engine.parkSatellitePickups();
@@ -241,7 +241,7 @@ test('a bright crystal guides spiders before the next glow tick, but a world res
     expect(litSpider?.targetId).toBeNull();
 
     engine.prepareDiagnosticWorld('traversal');
-    for (const row of engine.getAllAsteroids()) {
+    for (const row of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(row.id);
     }
     engine.parkSatellitePickups();

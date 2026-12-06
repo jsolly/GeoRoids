@@ -128,7 +128,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   });
   pilot.position = { x: 0, y: 0 };
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
-  const supply = engine.getAsteroid(pilot.harpoonTargetId ?? '');
+  const supply = engine.asteroidManager.getAsteroid(pilot.harpoonTargetId ?? '');
   expect(supply?.supply?.value).toBe(200);
   engine.checkpointer.checkpoint();
   expect(
@@ -144,7 +144,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   }
   supply.position = { x: 0, y: 0 };
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(supply.id)).toBeDefined();
+  expect(engine.asteroidManager.getAsteroid(supply.id)).toBeDefined();
   expect(engine.snapshots.wholeWorld().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
 });
@@ -166,7 +166,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   pilot.position = { x: 0, y: 0 };
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
   const id = pilot.harpoonTargetId ?? '';
-  const rock = engine.getAsteroid(id);
+  const rock = engine.asteroidManager.getAsteroid(id);
   if (!rock) {
     throw new Error('Supply missing');
   }
@@ -183,9 +183,9 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   rock.velocity = { x: 0, y: 0 };
   pilot.harpoonTargetId = id;
   engine.advanceOneFrame();
-  expect(engine.getAsteroid(id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(id)).toBeUndefined();
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(id)).toBeUndefined();
   const state = engine.snapshots.wholeWorld();
   expect(state.campaign?.commissioned).toEqual([site.id]);
   expect(isCellExplored(state.exploration ?? [], explorationCellAt(site.position) ?? -1)).toBe(
@@ -226,7 +226,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   pilot.harpoonTargetId = localOre.id;
   const beforeLocalReward = pilot.score;
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(localOre.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(localOre.id)).toBeUndefined();
   expect(pilot.score).toBe(beforeLocalReward + 300);
   engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
@@ -267,7 +267,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   restarted.asteroidLifecycle.insert(resumedOre);
   returning.harpoonTargetId = resumedOre.id;
   restarted.furnaceDeliveries.advance();
-  expect(restarted.getAsteroid(resumedOre.id)).toBeUndefined();
+  expect(restarted.asteroidManager.getAsteroid(resumedOre.id)).toBeUndefined();
   expect(returning.score).toBe(300);
   restarted.prepareDiagnosticWorld('traversal');
   expect(restarted.snapshots.wholeWorld().campaign?.commissioned).toEqual([site.id]);
@@ -292,7 +292,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   restarted.asteroidLifecycle.insert(resetOre);
   freshPilot.harpoonTargetId = resetOre.id;
   restarted.furnaceDeliveries.advance();
-  expect(restarted.getAsteroid(resetOre.id)).toBeDefined();
+  expect(restarted.asteroidManager.getAsteroid(resetOre.id)).toBeDefined();
   expect(freshPilot.score).toBe(0);
 });
 
@@ -320,7 +320,7 @@ test('physical supply rejects dark, equal-radius, inward and same-site sources w
     engine.asteroidLifecycle.insert(rock);
     pilot.harpoonTargetId = rock.id;
     engine.furnaceDeliveries.advance();
-    expect(engine.getAsteroid(rock.id)?.supply).toEqual({ sourceId, value: 100 });
+    expect(engine.asteroidManager.getAsteroid(rock.id)?.supply).toEqual({ sourceId, value: 100 });
     expect(pilot.harpoonTargetId).toBe(rock.id);
     expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
   }
@@ -335,7 +335,7 @@ test('physical supply rejects dark, equal-radius, inward and same-site sources w
   engine.asteroidLifecycle.insert(valid);
   pilot.harpoonTargetId = valid.id;
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(valid.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(valid.id)).toBeUndefined();
   expect(pilot.score).toBe(beforeScore);
   engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
@@ -363,7 +363,7 @@ test('only the pilot’s own socket draws a supply shipment, and never mid-ride'
   const withdraw = { type: 'crewAction', id: pilot.id, data: { kind: 'withdraw-supply' } };
   const shipment = `supply:${TOWN_HEARTH.id}:0`;
   handler.handleMessage(withdraw, impostorSocket);
-  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(shipment)).toBeUndefined();
   expect(pilot.harpoonTargetId).toBeNull();
   expect(impostor.harpoonTargetId).toBeNull();
 
@@ -375,12 +375,12 @@ test('only the pilot’s own socket draws a supply shipment, and never mid-ride'
     durationMs: 3_000,
   };
   handler.handleMessage(withdraw, socket);
-  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(shipment)).toBeUndefined();
   expect(pilot.harpoonTargetId).toBeNull();
   pilot.furnaceTransit = null;
   handler.handleMessage(withdraw, socket);
   expect(pilot.harpoonTargetId).toBe(shipment);
-  expect(engine.getAsteroid(shipment)?.supply?.sourceId).toBe(TOWN_HEARTH.id);
+  expect(engine.asteroidManager.getAsteroid(shipment)?.supply?.sourceId).toBe(TOWN_HEARTH.id);
 });
 
 test('a switched-off campaign sends no supply shipment', () => {
@@ -396,7 +396,7 @@ test('a switched-off campaign sends no supply shipment', () => {
     { type: 'crewAction', id: pilot.id, data: { kind: 'withdraw-supply' } },
     socket
   );
-  expect(engine.getAsteroid(`supply:${TOWN_HEARTH.id}:0`)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(`supply:${TOWN_HEARTH.id}:0`)).toBeUndefined();
   expect(pilot.harpoonTargetId).toBeNull();
 });
 
@@ -408,7 +408,7 @@ test('a pilot in reconnect grace draws no supply until the session resumes', () 
   engine.pilotSessions.transportClosed(socket);
   expect(engine.getPlayer(pilot.id)).toBe(pilot);
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(false);
-  expect(engine.getAsteroid(shipment)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(shipment)).toBeUndefined();
   const resumed = engine.pilotSessions.resume({ token, socket: new RecordingSocket() });
   expect(resumed.ok).toBe(true);
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
@@ -424,7 +424,7 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
   pilot.position = { x: site.position.x + 150, y: site.position.y };
   pilot.angle = Math.PI;
   engine.advanceOneFrame();
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
@@ -483,7 +483,7 @@ test('actual hive state reaches only nearby snapshot recipients and carries shie
   engine.pilotSessions.register({ actor: remote, socket: remoteSocket });
   remote.position = { x: far.position.x + 150, y: far.position.y };
   engine.advanceOneFrame();
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();

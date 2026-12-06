@@ -200,7 +200,7 @@ export type AsteroidMiningInputs = {
 export type AsteroidFieldInputs = {
   readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
   readonly rocks: AsteroidManager;
-  readonly regional: Pick<RegionalAsteroidField, 'update'>;
+  readonly regional: Pick<RegionalAsteroidField, 'update' | 'activeSectorCount'>;
   readonly probes: Pick<SurveyProbeManager, 'observerPositions'>;
   readonly isPaused: () => boolean;
   readonly now: () => number;

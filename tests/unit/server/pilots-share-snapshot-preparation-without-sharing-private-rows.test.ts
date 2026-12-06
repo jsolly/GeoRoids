@@ -82,7 +82,7 @@ test('pilots receive only nearby loot, loose pickups and projectiles after movin
   const westSocket = new RecordingSocket();
   const eastSocket = new RecordingSocket();
   try {
-    engine.createAsteroids(0);
+    engine.asteroidField.createFixtures(0);
     const west = engine.addPlayer('west', 'West', westSocket, { x: 0, y: 0 }, 'hauler');
     const east = engine.addPlayer('east', 'East', eastSocket, { x: 5601, y: 0 }, 'hauler');
     engine.parkSatellitePickups({ x: 2800, y: 2800 });

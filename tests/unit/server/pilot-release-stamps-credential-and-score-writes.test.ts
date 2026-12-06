@@ -337,7 +337,7 @@ test('offline delivery credit restamps the server score without copying the last
       clientReleaseId: CLIENT_RELEASE,
     }).ok
   );
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const rock = cargo('delivery', { x: 180, y: 0 });

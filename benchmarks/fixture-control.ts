@@ -118,7 +118,7 @@ export async function startFixtureControl(
           assert.deepEqual(Object.keys(command), ['operation']);
           const result =
             command.operation === 'readRegionalStatus'
-              ? server.gameEngine.getAsteroidFieldStatus()
+              ? server.gameEngine.asteroidField.status()
               : captureRegionalManifest(server.gameEngine, seed);
           const response = `${JSON.stringify(result)}\n`;
           assert(
@@ -245,14 +245,14 @@ export async function startFixtureControl(
             { x: 0, y: 250 },
           ];
           for (const [index, position] of positions.entries()) {
-            const asteroid = engine.getAllAsteroids()[index];
+            const asteroid = engine.asteroidManager.getAllAsteroids()[index];
             assert(asteroid);
             engine.asteroidLifecycle.update(asteroid.id, { position, size: 30 });
           }
         }
         if (request.scenario === 'dense-combat') {
           const groups = new Map<string, AsteroidData[]>();
-          for (const rock of engine.getAllAsteroids()) {
+          for (const rock of engine.asteroidManager.getAllAsteroids()) {
             const key =
               rock.phenomenon?.kind === 'reflective' ? rock.phenomenon.clusterId : rock.id;
             const group = groups.get(key);
@@ -324,7 +324,7 @@ export async function startFixtureControl(
             );
           }
         }
-        for (const [index, asteroid] of engine.getAllAsteroids().entries()) {
+        for (const [index, asteroid] of engine.asteroidManager.getAllAsteroids().entries()) {
           const clearsHulls = () =>
             actors.every(
               (actor) =>
@@ -346,7 +346,7 @@ export async function startFixtureControl(
         const state = engine.snapshots.wholeWorld();
         const counts = {
           players: players.length,
-          asteroids: engine.getAsteroidCount(),
+          asteroids: engine.asteroidManager.getAsteroidCount(),
           pickups: engine.getSatellitePickupCount(),
         };
         if (request.scenario !== 'traversal') {
@@ -392,7 +392,7 @@ export async function startFixtureControl(
             mass: actor.mass,
             health: actor.health,
           })),
-          asteroids: normalizeFixtureAsteroids(engine.getAllAsteroids()),
+          asteroids: normalizeFixtureAsteroids(engine.asteroidManager.getAllAsteroids()),
           pickups: engine.getAllSatellitePickups().map(({ id: _id, ...pickup }) => pickup),
           playerProjectiles: engine.laserCombat.projectiles(),
         };

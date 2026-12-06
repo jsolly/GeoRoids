@@ -245,7 +245,7 @@ test('wire clients cannot forge charge time or act for a different socket owner'
 
 test('a full beam applies exactly four ordinary mining hits of damage once to a durable deposit', () => {
   const { engine, pilot, advance } = scenario();
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.asteroidLifecycle.insert({
@@ -270,5 +270,5 @@ test('a full beam applies exactly four ordinary mining hits of damage once to a 
   for (let i = 0; i < 20; i++) {
     engine.laserCombat.advance();
   }
-  expect(engine.getAsteroid('durable-target')?.health).toBe(400);
+  expect(engine.asteroidManager.getAsteroid('durable-target')?.health).toBe(400);
 });

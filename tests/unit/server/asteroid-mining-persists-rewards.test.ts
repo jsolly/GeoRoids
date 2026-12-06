@@ -195,12 +195,12 @@ test('a regional unload and reload keeps partial mining contributors on the rock
   expect(engine.asteroidMining.hit(target.id, firstMiner.id).outcome).toBe('damaged');
   engine.removePlayer(firstMiner.id);
   terminalMiner.position = { x: 40_000, y: 40_000 };
-  engine.ensureAsteroidField();
-  expect(engine.getAsteroid(target.id)).toBeUndefined();
+  engine.asteroidField.ensure();
+  expect(engine.asteroidManager.getAsteroid(target.id)).toBeUndefined();
 
   terminalMiner.position = { x: 10, y: 0 };
-  engine.ensureAsteroidField();
-  const reloaded = engine.getAsteroid(target.id);
+  engine.asteroidField.ensure();
+  const reloaded = engine.asteroidManager.getAsteroid(target.id);
   assert(reloaded);
   expect(reloaded.health).toBe(50);
   expect(reloaded.miningContributors).toEqual([firstMiner.id]);
@@ -254,7 +254,7 @@ test('a partially mined durable metal rock keeps its offline contributor after r
   const resumedStore = fileStore(path);
   const resumedEngine = new GameEngine(999, undefined, new InlineWorldPersistence(resumedStore));
   const terminalMiner = pilot(resumedEngine, 'restart-high-hp-terminal', { x: 10, y: 0 }, 'hauler');
-  const resumedTarget = resumedEngine.getAsteroid(target.id);
+  const resumedTarget = resumedEngine.asteroidManager.getAsteroid(target.id);
   assert(resumedTarget);
   expect(resumedTarget.health).toBe(50);
   expect(resumedTarget.miningContributors).toEqual([firstMiner.id]);
@@ -290,7 +290,7 @@ test('a partially mined metal deposit keeps its offline contributor after restar
   const resumedStore = fileStore(path);
   const resumedEngine = new GameEngine(999, undefined, new InlineWorldPersistence(resumedStore));
   const terminalMiner = pilot(resumedEngine, 'restart-metal-terminal', { x: 10, y: 0 });
-  const resumedTarget = resumedEngine.getAsteroid(target.id);
+  const resumedTarget = resumedEngine.asteroidManager.getAsteroid(target.id);
   assert(resumedTarget);
   expect(resumedTarget.health).toBe(25);
   expect(resumedTarget.miningContributors).toEqual([firstMiner.id]);
@@ -339,7 +339,7 @@ test('a terminal reflected shot credits the offline pilot who first charged the 
   const engine = new GameEngine(82, undefined, new InlineWorldPersistence(worldStore));
   const first = pilot(engine, 'first-reflector', { x: -500, y: 0 });
   const second = pilot(engine, 'last-reflector', { x: -500, y: 10 });
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const target: AsteroidData = {
@@ -361,7 +361,7 @@ test('a terminal reflected shot credits the offline pilot who first charged the 
   assert(engine.laserCombat.spawn(second.id, { x: -50, y: 0 }, { x: 40, y: 0 }));
   engine.laserCombat.advance();
 
-  expect(engine.getAsteroid(target.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(target.id)).toBeUndefined();
   expect(second.score).toBe(0);
   engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === first.id)?.score).toBe(0);
@@ -386,7 +386,7 @@ test.each(['ice', 'rubble'] as const)(
     };
     firstMiner.position = { x: WORLD.radius - 100, y: 0 };
     secondMiner.position = { x: WORLD.radius - 120, y: 0 };
-    engine.ensureAsteroidField();
+    engine.asteroidField.ensure();
     engine.asteroidLifecycle.insert(target);
     engine.checkpointer.checkpoint();
 

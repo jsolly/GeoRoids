@@ -35,8 +35,8 @@ function world(store?: WorldStore) {
   pilot.position = { x: 0, y: 0 };
   pilot.overlayHold = true;
   assert(engine.pilotSessions.register({ actor: pilot, socket: socket }).ok);
-  engine.createAsteroids(0);
-  for (const asteroid of engine.getAllAsteroids()) {
+  engine.asteroidField.createFixtures(0);
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
   engine.clearSpiderField();
@@ -314,7 +314,7 @@ test('world reset discards bot holds and restarts the full inhabited spawn delay
   const socket = new RecordingSocket();
   const pilot = engine.addPlayer('new-pilot', 'New pilot', socket, { x: 0, y: 0 });
   assert(engine.pilotSessions.register({ actor: pilot, socket: socket }).ok);
-  engine.createAsteroids(0);
+  engine.asteroidField.createFixtures(0);
   frame(AI_SHIPS.spawnDelayFrames - 1);
   expect(engine.snapshots.state().entities.filter((actor) => actor.botRole)).toEqual([]);
   frame();

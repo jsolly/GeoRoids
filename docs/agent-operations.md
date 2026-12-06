@@ -311,10 +311,11 @@ Do not restore a Railway volume backup to inspect reports: a restore mounts
 onto the production service and rolls back `world.sqlite` on the same volume.
 The ways to reach the report database safely are to stop the service, or to
 redeploy with `GEOROIDS_DEBUG_REPORTS_ENABLED=0` so the worker never opens the
-store. Once the store is closed, `railway volume files download` can copy the
-file, together with its `-wal` file when one is present: a stop that was not
-clean leaves committed reports there. This stopped-service Railway download
-procedure has not been verified by this change. Restoring, stopping and
+store. The Railway CLI is not available, and the dashboard's Console tab needs
+a running container, so only the redeploy leaves a way to copy the file: its
+file browser can download it, together with its `-wal` file when one is
+present, because a stop that was not clean leaves committed reports there. This
+download procedure has not been verified. Restoring, stopping and
 redeploying remain human-owned production steps; see
 [persistent world operations](persistent-world.md#railway-deployment-and-recovery).
 

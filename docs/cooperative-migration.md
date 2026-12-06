@@ -47,9 +47,19 @@ node --import tsx server/maintenance.ts
 
 This is a proposed production configuration handoff, not a command to run beside
 the existing game process. Keep one replica and the existing `/data` mount and
-world generation. Preserve unrelated staged Railway changes. Do not use the
-environment-wide Apply/Deploy button to enter maintenance, and do not use a
-pre-deploy hook: Railway does not mount the volume during pre-deploy.
+world generation. John sets it in the Railway dashboard: the Georoids service's
+Settings, Deploy, Custom Start Command, confirming that the field saves. Railway
+stages the change, and the staged-changes banner deploys everything staged in
+the environment, so deploy from it only when it lists this start command alone.
+If anything unrelated is staged, stop: preserve it and ask John. A deployment's
+Redeploy reuses that deployment's settings, so it cannot enter maintenance. Do
+not use a pre-deploy hook: Railway does not mount the volume during pre-deploy.
+
+Before entering maintenance, open the service's Console tab while the game
+server still runs and run a harmless command such as `echo ok`. A Console that
+will not connect then stops the window before gameplay goes down. If the
+service has no Console tab, stop: turning on a Railway feature flag is John's
+choice.
 
 Establish the maintenance window and stop live play. Verify the previous game
 instance completed its graceful final checkpoint, released its writer and
@@ -75,11 +85,12 @@ observed absolute path for subsequent approved commands; do not guess an install
 path or change production PATH. Inspection, backup, apply and activation remain
 separate steps with their original approval and receipt requirements.
 
-After separately approved activation, restore the exact normal start command
-`node --import tsx server.ts` through a reviewed service-specific configuration
-and deployment handoff. A bare restart retains the maintenance start command and
-does not restore gameplay. Verify the new ordinary game instance, genuine active
-campaign join and healthy subsequent persistence before ending maintenance.
+After separately approved activation, set the Custom Start Command back to the
+exact normal `node --import tsx server.ts` and deploy it from the staged-changes
+banner under the same single-change rule. A restart or Redeploy keeps the
+maintenance start command and does not restore gameplay. Verify the new
+ordinary game instance, genuine active campaign join and healthy subsequent
+persistence before ending maintenance.
 
 Local verification uses disposable databases and real loopback connections. It
 does not establish actual Railway graceful replacement, Console access, backup,
@@ -97,14 +108,17 @@ commands below target production only. Preview success does not authorize
 production migration or activation.
 The remote application directory has not been verified; do not assume `/app`.
 
-From any local directory, John can open the exact service's shell using the
-[Railway SSH command](https://docs.railway.com/cli/ssh):
+The Railway CLI is not available, so the shell is the dashboard's
+[Console tab](https://railway.com/changelog/2026-05-29-cli-volumes) on that
+production service, never `railway ssh`. It opens in the running deployment, so
+first confirm it is the maintenance one: `$RAILWAY_DEPLOYMENT_ID` matches the
+Active deployment and `/proc/1/cmdline` names `server/maintenance.ts`. Console
+output is not kept in the deploy logs, and a disconnect loses a running
+command's exit status. End every command with `; echo "exit=$?"`, keep each
+receipt in its file under `/data`, and download receipts from the Console's
+file browser rather than copying them from the screen.
 
-```sh
-railway ssh --project 08a7b6ee-af66-4c58-a21e-700d5468ee14 --environment 94d3de2f-4bb0-4051-8975-a30190c2fffa --service 4e2cb2a2-c1e2-41a8-a970-3f60659c2524
-```
-
-Inside that shell, this read-only preflight prints the actual working directory
+In that Console, this read-only preflight prints the actual working directory
 and refuses missing release files or a mismatched volume path:
 
 ```sh
@@ -146,11 +160,10 @@ After reviewing `schemaVersion: 1`, `activated: false` and
 node --import tsx scripts/migrate-cooperative-world.ts activate /data/world.sqlite "$(node -p 'JSON.parse(require("node:fs").readFileSync("/data/cooperative-migrated.json","utf8")).legacyDigest')"
 ```
 
-Restart the reviewed server release through the established Railway procedure;
-the running process keeps its startup activation state until restart. Verify a
-fresh genuine join with snapshot v3, asteroid interactions and cooperative
-capability 1; observe campaign state, accepted movement/firing and healthy
-write-behind persistence. Client deployment alone cannot prove server activation.
+Return to the game server by restoring its start command as described above;
+the server reads activation state only at startup. Verify a fresh genuine join
+with snapshot v3, asteroid interactions and cooperative capability 1; observe
+campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
 ## Recovery and permanence
 

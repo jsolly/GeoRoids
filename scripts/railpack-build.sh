@@ -7,6 +7,12 @@
 # frontend: `mise install`, `npm install` and `npm run build`. The image is not
 # exported.
 #
+# Before building, the plan itself is checked: railpack.json keeps .mise.toml and mise.lock
+# out of the build context, so no step copies either and Railpack's mise step installs only
+# Node, at .nvmrc's exact version, into the installs directory scripts/railway-start.sh runs
+# it from, and the deploy runs START_COMMAND. The repository's
+# .mise.toml pins local development tools only; Railway must never read it.
+#
 # RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts, and
 # START_COMMAND its deploy.startCommand; scripts/railpack-build.test.ts fails
 # otherwise. Railway cannot be pinned and builds with its current release, so
@@ -24,7 +30,7 @@ RAILPACK_VERSION=0.45.0
 RAILPACK_SHA256=532518acd96b20b2589c91f64e55864a2db1920731b92baa78db3f23e5055fa2
 RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.45.0@sha256:3620d603951c274718afae19c23b6fb86cfa1b2a48b0b5e107b8c8e8d6a2ef01
 BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
-START_COMMAND='node --import tsx server.ts'
+START_COMMAND='bash scripts/railway-start.sh'
 BOOTSTRAP_SECONDS=180
 
 fail() {
@@ -104,6 +110,72 @@ version=$("$work/railpack" --version)
   --info-out "$work/railpack-info.json" \
   --start-cmd "$START_COMMAND" ||
   fail "Railpack $RAILPACK_VERSION could not plan this checkout (see its output above)"
+python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" "$app/scripts/railway-start.sh" <<'PLAN' ||
+import json
+import re
+import sys
+import tomllib
+
+plan_file, nvmrc_file, start_command, start_script = sys.argv[1:]
+with open(plan_file, encoding='utf-8') as handle:
+    plan = json.load(handle)
+with open(nvmrc_file, encoding='utf-8') as handle:
+    node = handle.read().strip()
+with open(start_script, encoding='utf-8') as handle:
+    installs = re.findall(r'^installs=(\S+)$', handle.read(), re.MULTILINE)
+hidden = ('.mise.toml', 'mise.lock')
+problems = [
+    f'the build context does not exclude {name}; list it in railpack.json "exclude"'
+    for name in hidden
+    if name not in (plan.get('exclude') or [])
+]
+
+
+def mise_config(path):
+    path = path.removeprefix('./').rstrip('/')
+    return path in hidden or path == '.mise' or path.startswith('.mise/')
+
+
+steps = plan.get('steps') or []
+for step in steps:
+    sources = [command['src'] for command in step.get('commands') or [] if 'src' in command]
+    sources += [
+        path
+        for layer in step.get('inputs') or []
+        if layer.get('local')
+        for path in layer.get('include') or []
+    ]
+    problems += [f"step {step.get('name')} copies {path}" for path in sources if mise_config(path)]
+mise_steps = [step for step in steps if step.get('name') == 'packages:mise']
+if len(mise_steps) == 1:
+    [mise_step] = mise_steps
+    copied = [command['src'] for command in mise_step.get('commands') or [] if 'src' in command]
+    if copied != ['.nvmrc']:
+        problems.append(f'the mise step copies {copied}, not only .nvmrc')
+    try:
+        tools = tomllib.loads(mise_step['assets']['generated-mise-toml']).get('tools')
+    except (KeyError, TypeError, tomllib.TOMLDecodeError) as error:
+        tools = f'an unreadable config ({error!r})'
+    if tools != {'node': node}:
+        problems.append(f'the generated mise config installs {tools}, not only node {node} from .nvmrc')
+    # scripts/railway-start.sh runs Node from this directory; a Railpack that moves it breaks the start.
+    moved = (mise_step.get('variables') or {}).get('MISE_INSTALLS_DIR')
+    if len(installs) != 1:
+        problems.append(f'scripts/railway-start.sh sets installs= {len(installs)} times, not once')
+    elif moved != installs[0]:
+        problems.append(
+            f'the mise step installs into {moved!r}, not {installs[0]!r} where scripts/railway-start.sh runs Node'
+        )
+else:
+    problems.append(f'the plan has {len(mise_steps)} packages:mise steps, not one')
+deployed = (plan.get('deploy') or {}).get('startCommand')
+if deployed != start_command:
+    problems.append(f'the deploy starts {deployed!r}, not {start_command!r}')
+for problem in problems:
+    print(f'✗ Railpack plan: {problem}', file=sys.stderr)
+sys.exit(1 if problems else 0)
+PLAN
+  fail "Railpack $RAILPACK_VERSION planned a build that reads the repository's mise config, installs Node where scripts/railway-start.sh does not look, or does not start with START_COMMAND (see above)"
 
 # Registering the builder starts nothing and succeeds only when the name is free,
 # so from then on it is this run's to remove. Bash runs a signal's trap only once
@@ -155,5 +227,5 @@ docker buildx build --builder "$builder" \
   --output type=cacheonly \
   --progress plain \
   "$app" ||
-  fail "Railpack $RAILPACK_VERSION could not build this checkout. When the first failing step above is a Railpack build step, Railway's production server deploy fails the same way; a tool-version change (.mise.toml, mise.lock, .nvmrc) usually fails 'install mise packages' (mise install)."
+  fail "Railpack $RAILPACK_VERSION could not build this checkout. When the first failing step above is a Railpack build step, Railway's production server deploy fails the same way; a Node version change (.nvmrc) usually fails 'install mise packages' (mise install)."
 echo "✓ Railpack $RAILPACK_VERSION built this checkout through every Railway build step"

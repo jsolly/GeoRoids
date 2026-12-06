@@ -29,6 +29,67 @@ with the pin; when Railway has moved to a newer release, move the pin in a
 reviewed pull request. Take the release archive's SHA-256 from that release's
 `checksums.txt` and the `railpack-frontend` image's index digest from `ghcr.io`.
 
+## Node and the start command
+
+Railpack never reads the repository's mise configuration. `railpack.json`
+excludes `.mise.toml`, `mise.lock` and `.mise/` from the build context, so
+Railpack copies none of them and tells its `mise install` to ignore them. They
+pin local development tools only. Railpack then reads `.nvmrc` and installs
+only Node, at that exact version. Any `exclude` list replaces Railpack's default
+`node_modules` exclusion, so `railpack.json` lists `node_modules` too. Keep
+build exclusions there; a `.dockerignore` would merge into the same list.
+
+Railpack's runtime image puts mise's shims first on `PATH`, so a bare `node`
+start command runs mise at every container start. The start command is
+`bash scripts/railway-start.sh`. It reads `.nvmrc`, runs
+`/mise/installs/node/<version>/bin/node` (Railpack's install directory), checks
+that it resolves inside that version's install directory (a mise shim, a link
+to the mise binary, does not) and not into mise's shims, and that it reports
+that version, prints
+`node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
+never looks `node` up on `PATH` and never runs mise. Any problem fails the start
+loudly, and the deployment fails its healthcheck. The service mounts the
+`world-data` volume, and Railway never runs two deployments of a service with a
+volume attached: it stops the running one before the new one starts
+([Railway volumes](https://docs.railway.com/reference/volumes)). So a failed
+start leaves the game server down until John recovers it
+([Recovering from a failed start](#recovering-from-a-failed-start)). A Railpack release that moves its install
+directory fails the same way. Railway cannot be pinned
+([Railpack version](#railpack-version)), so such a release is caught at the
+first server deploy after Railway moves, as an outage. Moving the pin to it then
+fails the `railpack-build` lane, which refuses any plan whose mise step installs
+anywhere but the start script's `installs=` directory, until the start script
+follows. A deployment whose log shows `✗ railway-start:` is that outage.
+Bump `.nvmrc` only to a Node release at least 14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
+and the `railpack-build` lane would then fail first.
+
+John sets the start command by hand in the `Georoids` service's Deploy
+settings, in production and in `preview`. Until then Railway runs the previous
+`node --import tsx server.ts`, which still works because the image keeps mise's
+shims. To go back, set that command again; a deployment rollback alone keeps
+the new start command, which the next merge then uses.
+
+### Recovering from a failed start
+
+A deployment whose log shows `✗ railway-start:` has left production down. The
+recovery has to outlast later merges: Railway auto-deploys every push to
+`main`, and each deploy uses the service's current start command, so a rollback
+alone is undone by the next merge of any pull request.
+
+1. John sets the `Georoids` service's Settings, Deploy, Custom Start Command to
+   `node --import tsx server.ts`, which starts through mise's shims and still
+   works, and deploys it from the staged-changes banner when the banner lists
+   that change alone. Every later deploy, of any merge, then starts the same
+   way until step 3. If the banner lists anything else, John does not deploy
+   it to bring play back: he settles that work with its owner first (each
+   staged change can be discarded on its own), and production stays down
+   until the start command deploys alone.
+2. An agent lands the fix to `scripts/railway-start.sh` through a reviewed
+   pull request.
+3. Once that fix has deployed, John restores `bash scripts/railway-start.sh`
+   the same way and checks that the next deployment logs
+   `node v<version> from /mise/installs/…`.
+
 ## Human-owned world configuration
 
 The `world-data` volume mounts at `/data` on one `iad` replica, and

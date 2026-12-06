@@ -41,7 +41,9 @@ async function productionService(): Promise<ServiceNode> {
 
 test('production planning preserves the intentionally configured report-delivery token', async () => {
   const service = await productionService();
-  assert.deepEqual(service.variables?.['TODOIST_API_TOKEN'], { type: 'preserve' });
+  assert.deepEqual(service.variables?.['TODOIST_API_TOKEN'], {
+    type: 'preserve',
+  });
 });
 
 test('CI builds with the Railpack release and start command Railway production uses', async () => {
@@ -57,6 +59,8 @@ test('CI builds with the Railpack release and start command Railway production u
     'scripts/railpack-build.sh RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts'
   );
   assert.equal(scriptSetting(script, 'START_COMMAND'), service.deploy?.startCommand);
+  // Railway starts the server through the script that never runs mise (scripts/railway-start.test.ts).
+  assert.equal(service.deploy?.startCommand, 'bash scripts/railway-start.sh');
   assert.equal(service.build?.builder, 'RAILPACK');
 
   // Every download is that release, verified before use: the archive by SHA-256, the images by digest.
@@ -91,6 +95,7 @@ test('CI builds with the Railpack release and start command Railway production u
   const lines = script.split('\n');
   for (const use of [
     '  --start-cmd "$START_COMMAND" ||',
+    `python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" "$app/scripts/railway-start.sh" <<'PLAN' ||`,
     '  --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||',
     '  --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \\',
   ]) {
@@ -110,7 +115,95 @@ test('CI builds with the Railpack release and start command Railway production u
   assert.ok(ci.jobs.ci.needs.includes('railpack-build'));
 });
 
-type BuildRun = { status: number | null; stdout: string; stderr: string; docker: string[] };
+test('railpack.json keeps the mise config and node_modules out of the Railway build context', () => {
+  // Railpack copies no excluded mise config and tells mise to ignore it, so Railway installs only
+  // .nvmrc's Node. Any exclude list replaces Railpack's default node_modules exclusion, so it is
+  // listed again. A .dockerignore would merge into this list and could negate it.
+  assert.deepEqual(JSON.parse(read('railpack.json')), {
+    $schema: 'https://schema.railpack.com',
+    exclude: ['.mise.toml', 'mise.lock', '.mise', 'node_modules'],
+  });
+});
+
+type BuildRun = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  docker: string[];
+};
+
+type PlanCommand = {
+  src?: string;
+  dest?: string;
+  cmd?: string;
+  path?: string;
+  name?: string;
+};
+type PlanStep = {
+  name: string;
+  inputs: {
+    step?: string;
+    image?: string;
+    local?: boolean;
+    include?: string[];
+  }[];
+  commands: PlanCommand[];
+  assets?: Record<string, string>;
+  variables?: Record<string, string>;
+};
+type RailpackPlan = {
+  steps: PlanStep[];
+  deploy: { startCommand?: string };
+  exclude?: string[];
+};
+
+/** The plan Railpack 0.45.0 makes of this repository, trimmed to what the build script checks. */
+function railwayPlan(): RailpackPlan {
+  return {
+    steps: [
+      {
+        name: 'packages:mise',
+        inputs: [{ image: 'ghcr.io/railwayapp/railpack-builder:mise-2026.11.12' }],
+        commands: [
+          { path: '/mise/shims' },
+          { src: '.nvmrc', dest: '.nvmrc' },
+          { path: '/etc/mise/config.toml', name: 'generated-mise-toml' },
+          { cmd: 'mise install' },
+        ],
+        variables: {
+          MISE_DATA_DIR: '/mise',
+          MISE_INSTALLS_DIR: '/mise/installs',
+        },
+        assets: {
+          'generated-mise-toml':
+            '[tools]\n  node = "26.14.0"\n\n[settings]\n  minimum_release_age = "14d"\n',
+        },
+      },
+      {
+        name: 'install',
+        inputs: [{ step: 'packages:mise' }],
+        commands: [
+          { src: '.nvmrc', dest: '.nvmrc' },
+          { src: 'package.json', dest: 'package.json' },
+          { cmd: 'npm install' },
+        ],
+      },
+      {
+        name: 'build',
+        inputs: [{ step: 'install' }, { local: true, include: ['.'] }],
+        commands: [{ cmd: 'npm run build' }],
+      },
+    ],
+    deploy: { startCommand: 'bash scripts/railway-start.sh' },
+    exclude: ['.mise.toml', 'mise.lock', '.mise', 'node_modules'],
+  };
+}
+
+function planStep(plan: RailpackPlan, name: string): PlanStep {
+  const found = plan.steps.find((candidate) => candidate.name === name);
+  assert.ok(found, name);
+  return found;
+}
 
 /**
  * Stand-ins for the release download, Railpack and Docker, so the builder lifecycle is
@@ -122,24 +215,45 @@ type BuildRun = { status: number | null; stdout: string; stderr: string; docker:
 function buildFixture(
   scratch: string,
   failing: readonly string[],
-  hanging: readonly string[] = []
+  hanging: readonly string[] = [],
+  plan: RailpackPlan = railwayPlan(),
+  nvmrc = '26.14.0\n',
+  startScript = read('scripts/railway-start.sh')
 ) {
   const bin = join(scratch, 'bin');
   const temporary = join(scratch, 'tmp');
   const pids = join(scratch, 'pids');
   const dockerLog = join(scratch, 'docker.log');
+  const planFile = join(scratch, 'plan.json');
+  const railpack = join(scratch, 'railpack');
   mkdirSync(bin);
   mkdirSync(temporary);
   mkdirSync(pids);
+  // The scratch directory is the checkout: its .nvmrc, its start script (whose installs= line the
+  // plan check reads), and the plan Railpack makes of it.
+  writeFileSync(join(scratch, '.nvmrc'), nvmrc);
+  mkdirSync(join(scratch, 'scripts'));
+  writeFileSync(join(scratch, 'scripts', 'railway-start.sh'), startScript);
+  writeFileSync(planFile, JSON.stringify(plan));
   const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
+  writeFileSync(
+    railpack,
+    `#!/bin/sh
+[ "$1" = --version ] && echo "railpack version ${version}"
+if [ "$1" = prepare ]; then
+  while [ $# -gt 0 ]; do [ "$1" = --plan-out ] && cp '${planFile}' "$2"; shift; done
+fi
+exit 0
+`,
+    { mode: 0o755 }
+  );
   const tools: Record<string, string> = {
     uname: 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
     // Writes the requested output; the archive check and extraction are stand-ins too.
     curl: 'while [ $# -gt 0 ]; do [ "$1" = --output ] && printf archive > "$2"; shift; done\n',
     sha256sum: 'cat >/dev/null\n',
     tar: `while [ $# -gt 0 ]; do [ "$1" = -C ] && dir="$2"; shift; done
-printf '#!/bin/sh\\n[ "$1" = --version ] && echo "railpack version ${version}"\\nexit 0\\n' > "$dir/railpack"
-chmod +x "$dir/railpack"
+cp '${railpack}' "$dir/railpack"
 `,
     // Records the bound, then runs the bounded command.
     timeout: 'echo "timeout $1 $2" >> "$DOCKER_LOG"\nshift 2\nexec "$@"\n',
@@ -195,11 +309,19 @@ function dockerCalls(log: string): string[] {
 }
 
 /** Runs the build script to completion against the stand-ins. */
-function runBuild(failing: readonly string[]): BuildRun {
+function runBuild(
+  failing: readonly string[],
+  plan: RailpackPlan = railwayPlan(),
+  nvmrc = '26.14.0\n',
+  startScript?: string
+): BuildRun {
   const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
   try {
-    const fixture = buildFixture(scratch, failing);
-    const result = spawnSync('bash', fixture.args, { encoding: 'utf8', env: fixture.env });
+    const fixture = buildFixture(scratch, failing, [], plan, nvmrc, startScript);
+    const result = spawnSync('bash', fixture.args, {
+      encoding: 'utf8',
+      env: fixture.env,
+    });
     assert.deepEqual(
       readdirSync(fixture.temporary),
       [],
@@ -249,7 +371,12 @@ function startBuild(fixture: ReturnType<typeof buildFixture>, ignoreInt = false)
   child.once('close', () => {
     closed = true;
   });
-  return { child, stdout: () => stdout, stderr: () => stderr, closed: () => closed };
+  return {
+    child,
+    stdout: () => stdout,
+    stderr: () => stderr,
+    closed: () => closed,
+  };
 }
 
 /** Kills whatever is left of a process group this test started; a group already gone is fine. */
@@ -285,6 +412,165 @@ test('a build bootstraps BuildKit within its bound and removes the builder it re
   ]);
   assert.deepEqual(removals(run), [`buildx rm --force ${builder}`]);
 });
+
+const generatedTools = (plan: RailpackPlan, tools: string) => {
+  const assets = planStep(plan, 'packages:mise').assets ?? {};
+  assets['generated-mise-toml'] = `[tools]\n${tools}\n[settings]\n  minimum_release_age = "14d"\n`;
+};
+
+for (const [problem, change, reason, nvmrc] of [
+  [
+    'a context that keeps .mise.toml',
+    (plan: RailpackPlan) => {
+      plan.exclude = ['mise.lock', '.mise', 'node_modules'];
+    },
+    /the build context does not exclude \.mise\.toml;/u,
+  ],
+  [
+    'a context that keeps mise.lock',
+    (plan: RailpackPlan) => {
+      plan.exclude = ['.mise.toml', '.mise', 'node_modules'];
+    },
+    /the build context does not exclude mise\.lock;/u,
+  ],
+  [
+    'a mise step that copies .mise.toml',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'packages:mise').commands.splice(1, 0, {
+        src: '.mise.toml',
+        dest: '.mise.toml',
+      });
+    },
+    /step packages:mise copies \.mise\.toml\n.*the mise step copies \['\.mise\.toml', '\.nvmrc'\], not only \.nvmrc/su,
+  ],
+  [
+    'a mise step that copies another mise config',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'packages:mise').commands.splice(1, 0, {
+        src: '.tool-versions',
+        dest: '.tool-versions',
+      });
+    },
+    /the mise step copies \['\.tool-versions', '\.nvmrc'\], not only \.nvmrc/u,
+  ],
+  [
+    'a step that copies mise.lock',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'install').commands.unshift({
+        src: './mise.lock',
+        dest: 'mise.lock',
+      });
+    },
+    /step install copies \.\/mise\.lock/u,
+  ],
+  [
+    'a local input that includes the mise directory',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'build').inputs.push({
+        local: true,
+        include: ['.mise/locks/'],
+      });
+    },
+    /step build copies \.mise\/locks\//u,
+  ],
+  [
+    'a mise config that installs another tool',
+    (plan: RailpackPlan) => {
+      generatedTools(plan, '  gitleaks = "8.24.2"\n  node = "26.14.0"\n');
+    },
+    /installs \{'gitleaks': '8\.24\.2', 'node': '26\.14\.0'\}, not only node 26\.14\.0 from \.nvmrc/u,
+  ],
+  [
+    'a mise config that installs another Node',
+    (plan: RailpackPlan) => {
+      generatedTools(plan, '  node = "26.13.1"\n');
+    },
+    /installs \{'node': '26\.13\.1'\}, not only node 26\.14\.0 from \.nvmrc/u,
+  ],
+  [
+    'an .nvmrc that pins no exact Node',
+    () => undefined,
+    /installs \{'node': '26\.14\.0'\}, not only node 26 from \.nvmrc/u,
+    '26\n',
+  ],
+  [
+    'no mise step',
+    (plan: RailpackPlan) => {
+      plan.steps = plan.steps.filter((candidate) => candidate.name !== 'packages:mise');
+    },
+    /the plan has 0 packages:mise steps, not one/u,
+  ],
+  [
+    'a mise step without its generated config',
+    (plan: RailpackPlan) => {
+      delete planStep(plan, 'packages:mise').assets;
+    },
+    /the generated mise config installs an unreadable config \(KeyError\('assets'\)\), not only node/u,
+  ],
+  [
+    'a mise step that installs Node outside the directory the start script runs it from',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'packages:mise').variables = {
+        MISE_INSTALLS_DIR: '/mise/data/installs',
+      };
+    },
+    /the mise step installs into '\/mise\/data\/installs', not '\/mise\/installs' where scripts\/railway-start\.sh runs Node/u,
+  ],
+  [
+    'a mise step that does not name its install directory',
+    (plan: RailpackPlan) => {
+      delete planStep(plan, 'packages:mise').variables;
+    },
+    /the mise step installs into None, not '\/mise\/installs'/u,
+  ],
+  [
+    'a deploy that starts Node through mise',
+    (plan: RailpackPlan) => {
+      plan.deploy.startCommand = 'node --import tsx server.ts';
+    },
+    /the deploy starts 'node --import tsx server\.ts', not 'bash scripts\/railway-start\.sh'/u,
+  ],
+] as const) {
+  test(`a plan with ${problem} fails before BuildKit starts`, () => {
+    const plan = railwayPlan();
+    change(plan);
+    const run = runBuild([], plan, nvmrc);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /✗ Railpack plan: /u);
+    assert.match(run.stderr, reason);
+    assert.match(
+      run.stderr,
+      /✗ Railpack [\d.]+ planned a build that reads the repository's mise config, installs Node where scripts\/railway-start\.sh does not look, or does not start with START_COMMAND/u
+    );
+    assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
+  });
+}
+
+for (const [count, startScript] of [
+  [0, read('scripts/railway-start.sh').replace('\ninstalls=/mise/installs\n', '\n')],
+  [
+    2,
+    read('scripts/railway-start.sh').replace(
+      '\ninstalls=/mise/installs\n',
+      '\ninstalls=/mise/installs\ninstalls=/elsewhere\n'
+    ),
+  ],
+] as const) {
+  test(`a start script that sets installs= ${count} times fails the plan check before BuildKit starts`, () => {
+    // The plan check compares the mise step's install directory with the one installs= line;
+    // with none or several it cannot know where the start script looks.
+    const run = runBuild([], railwayPlan(), '26.14.0\n', startScript);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(
+      run.stderr,
+      new RegExp(
+        `✗ Railpack plan: scripts/railway-start\\.sh sets installs= ${count} times, not once`,
+        'u'
+      )
+    );
+    assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
+  });
+}
 
 test('a builder this run could not register is never removed', () => {
   // Registration fails when the name is taken: that builder belongs to someone else.

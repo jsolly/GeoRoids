@@ -1,6 +1,6 @@
-# No mise.lock here. Railway's Railpack build copies .mise.toml and mise.lock (but not
-# .mise/locks/) and runs `mise install` with its own, newer mise, which then fails on the locked
-# Semgrep and osv-scanner entries, so the production server build fails (seen 2026-11-12).
+# Local development tools only. Railway never reads this file: railpack.json keeps it and any
+# mise.lock out of the build context, and Railway installs only .nvmrc's Node. The lock that pins
+# these tools comes with the install-only mise change that follows.
 [tools]
 node = "26"
 gitleaks = "8.24.2"

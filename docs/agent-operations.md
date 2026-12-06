@@ -6,7 +6,7 @@ Read root `AGENTS.md` for controls. This guide owns commands, deployment procedu
 
 Run the complete gate before publication and after review fixes; [CI and local review](ci-and-local-review.md#local-review) owns its stages and evidence requirements.
 
-After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Read that deployment's build log line `using build driver railpack-v…`: when it names a release other than `.railway/railway.ts`'s `railpackVersion`, Railway has moved, so open a pull request that moves the pin ([Railpack version](../.railway/README.md#railpack-version)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
+After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Read that deployment's build log line `using build driver railpack-v…`: when it names a release other than `.railway/railway.ts`'s `railpackVersion`, Railway has moved, so open a pull request that moves the pin ([Railpack version](../.railway/README.md#railpack-version)). If the deployment's log shows `✗ railway-start:`, production is down (the world volume means Railway stopped the previous deployment first): ask John to recover it at once with the fallback start command, then land the fix forward ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
 
 Follow the repository-owned Production smoke workflow and inspect its exact-release receipt; optional personal release helpers are not prerequisites. The Production smoke receipt uses `releaseSha` and `requestId` to identify the checked-out scenario and verification request. The runner checks the build-generated `client-assets.json` module graph, gameplay entry reachability, declared asset availability, HTTP health and a genuine current-protocol WebSocket pilot. Preserve healthy persistent-worker state, zero game-loop stalls, protocol admission, authoritative snapshots, movement and a correlated accepted-shot acknowledgement. It does not compare client/server release metadata or certify browser rendering, keyboard/touch controls, graphics or audio.
 
@@ -140,15 +140,20 @@ Local dev: `npm run dev` sets an empty `VITE_WEBSOCKET_URL` so `ConnectionManage
 
 | | |
 | --- | --- |
-| **Config** | `.railway/railway.ts` (Railpack, `node --import tsx server.ts`, healthcheck `/health`) |
+| **Config** | `.railway/railway.ts` (Railpack 0.45.0, start `bash scripts/railway-start.sh`, healthcheck `/health`) and `railpack.json` |
 | **Public URL** | `https://georoids-production-2403.up.railway.app` (WebSocket: `wss://georoids-production-2403.up.railway.app/ws`) |
 | **Deploy** | GitHub auto-deploy from `main` is enabled (API verified 2026-09-24; #704 deployed automatically). Confirm the production Git deployment succeeded. If no deployment arrives, inspect the trigger and use a pinned `commitSha` fallback only when it does not apply unrelated staged patches. |
 | **Server release verification** | Use `scripts/server-release-inputs.mjs` to classify changes to `server/`, `shared/`, `setup/`, `.railway/`, `server.ts`, `shared-types.ts` and runtime/build manifests. It fails when any of those modules imports `src/`, so client-only changes never need a server release. |
 
-Railpack installs dependencies and runs `npm run build` during the build. The
-tracked [`.railway/railway.ts`](../.railway/railway.ts) keeps the explicit
-`startCommand` on Node with the installed `tsx` loader so the server owns
-shutdown signals; restarts do not install packages or start the Astro development client.
+Railpack installs Node at `.nvmrc`'s exact version, installs dependencies and
+runs `npm run build` during the build. `railpack.json` keeps `.mise.toml` and
+`mise.lock` out of its build context, so Railway never reads the local tool
+pins. The tracked [`.railway/railway.ts`](../.railway/railway.ts) start command,
+`bash scripts/railway-start.sh`, runs `node --import tsx server.ts` on that
+installed Node by its path, never through mise's shims, and `exec`s it so the
+server owns shutdown signals; restarts do not install packages or start the
+Astro development client. John sets the start command by hand in production and
+`preview` ([Railway IaC](../.railway/README.md#node-and-the-start-command)).
 The IaC package is a development-only dependency and the CLI must be at least
 5.42.1. `build.railpackVersion` records the Railpack release production's
 build log last named, and CI's `railpack-build` lane builds every PR with it, so
@@ -499,7 +504,7 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 - **Validation admission:** testing concurrency, ownership and cleanup rules live in [tests/AGENTS.md](../tests/AGENTS.md#run-and-report).
 - **Manual measurement queue:** browser benchmark runner modes and direct frame measurements use one heavyweight FIFO slot in the common Git directory. Queue waits are visible and cancellable and precede execution deadlines. Failed ownership inspection preserves evidence; never delete a live allocator's lock.
 - **Ports:** manual benchmark harnesses select distinct Astro client, server and proxy ports and support diagnostic `GEOROIDS_TEST_VITE_PORT`, `GEOROIDS_TEST_SERVER_PORT` and `GEOROIDS_TEST_PROXY_PORT` overrides. Their startup checks listener ownership and refuses occupied ports. Interactive development retains its defaults.
-- **Node:** `package.json` requires `^26.0.0` (jsdom accepts Node 26 from 26.0.0); `.nvmrc` is `26`.
+- **Node:** `package.json` requires `^26.0.0` (jsdom accepts Node 26 from 26.0.0); `.nvmrc` is `26.14.0`, the exact Node Railway installs and runs. Local setup and the gate accept any Node 26.
 - **TypeScript:** code checks and server release classification use `scripts/typescript-cli.mjs` to select the TypeScript 7 native CLI. Astro, Svelte and unused-export tooling import the supported TypeScript 6 API through the `typescript` compatibility alias. Use the package scripts: both compiler packages expose `tsc`, so `node_modules/.bin/tsc` does not identify which compiler runs.
 - **Environment:** `npm run dev` copies `config/app/.env.example` to `.env.local` when missing; the server loads it with `--env-file=.env.local`. A missing or unreadable example fails startup.
 - **Canvas backends:** jsdom draws `<canvas>` for unit tests with `@napi-rs/canvas`, whose prebuilt binaries need no system libraries. Only Wiki media uses the native `canvas` package; it needs Cairo, Pango, libjpeg, libgif and librsvg dev headers only when npm finds no prebuilt binary and builds it from source. Linux setup installs those headers with APT, or, without root or noninteractive sudo whose policy permits its exact APT command lines, stops before any package or tool step and names them, with the reason sudo refused each command line ([development](development.md)).

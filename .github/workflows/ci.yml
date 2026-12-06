@@ -398,8 +398,9 @@ jobs:
   railpack-build:
     name: railpack-build
     # Railway builds the production server on x64. scripts/railpack-build.sh runs the plan of the
-    # Railpack release pinned in .railway/railway.ts with BuildKit; Railway builds with that pin
-    # once it is set by hand in the service's Build settings (.railway/README.md).
+    # Railpack release pinned in .railway/railway.ts with BuildKit. Railway cannot be pinned and
+    # builds with its current release; the pin follows the release production's build log last
+    # named (.railway/README.md).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

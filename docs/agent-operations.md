@@ -310,12 +310,16 @@ the live file can tear mid-checkpoint, and the lock blocks SQLite's backup API.
 Do not restore a Railway volume backup to inspect reports: a restore mounts
 onto the production service and rolls back `world.sqlite` on the same volume.
 The ways to reach the report database safely are to stop the service, or to
-redeploy with `GEOROIDS_DEBUG_REPORTS_ENABLED=0` so the worker never opens the
-store. The Railway CLI is not available, and the dashboard's Console tab needs
-a running container, so only the redeploy leaves a way to copy the file: its
-file browser can download it, together with its `-wal` file when one is
-present, because a stop that was not clean leaves committed reports there. This
-download procedure has not been verified. Restoring, stopping and
+deploy `GEOROIDS_DEBUG_REPORTS_ENABLED=0` so the worker never opens the store.
+The Railway CLI is not available, and the dashboard's Console tab works through
+a running instance, so only the second leaves a way to copy the file. Deploy
+that variable change from the staged-changes banner only when it is the only
+staged change; a deployment's Redeploy reuses its old variables. In the new
+deployment's Console, confirm `echo "$GEOROIDS_DEBUG_REPORTS_ENABLED"` prints
+`0`, then download the file from the Console's file browser, together with its
+`-wal` file when one is present, because a stop that was not clean leaves
+committed reports there. This download procedure has not been verified.
+Restoring, stopping and
 redeploying remain human-owned production steps; see
 [persistent world operations](persistent-world.md#railway-deployment-and-recovery).
 

@@ -17,7 +17,10 @@ export function readServerConfiguration(env: NodeJS.ProcessEnv = process.env): {
   const nodeEnv = env['NODE_ENV'] || 'production';
   const previewClient = env['GEOROIDS_PREVIEW_CLIENT'] === '1';
   // Fail closed: a preview flag copied into any other environment stops startup,
-  // so the healthcheck fails and Railway keeps the previous deployment.
+  // so the healthcheck fails. With the world volume attached Railway has already
+  // stopped the previous deployment, so that is an outage. The fallback start
+  // command alone does not help here: recover by removing GEOROIDS_PREVIEW_CLIENT
+  // from that environment (.railway/README.md, Recovering from a failed start).
   if (previewClient && env['RAILWAY_ENVIRONMENT_NAME'] !== PREVIEW_ENVIRONMENT) {
     throw new Error(
       `GEOROIDS_PREVIEW_CLIENT requires RAILWAY_ENVIRONMENT_NAME=${PREVIEW_ENVIRONMENT}`

@@ -61,20 +61,21 @@ mount the volume during pre-deploy. Take the steps below in order.
    stop before gameplay goes down. Turning on a Railway feature flag is John's
    choice.
 2. Establish the maintenance window and stop live play.
-3. John sets the start command in the dashboard: the Georoids service's
-   Settings, Deploy, Custom Start Command, confirming that the field saves.
-   Railway stages the change, and the staged-changes banner deploys everything
-   staged in the environment, so deploy from it only when it lists this start
-   command alone. If anything unrelated is staged, stop: preserve it and ask
-   John.
+3. Confirm the dashboard shows no staged changes. John then sets the start
+   command in the Georoids service's Settings, Deploy, Custom Start Command,
+   confirming that the field saves. Railway stages the change, and the
+   staged-changes banner deploys everything staged in the environment, so
+   deploy from it only when it lists this start command alone. If anything
+   unrelated is staged, set the field back to `node --import tsx server.ts` so
+   the next deploy of that work cannot enter maintenance, preserve the
+   unrelated work, reopen live play and ask John.
 
-Verify the previous game
-instance completed its graceful final checkpoint, released its writer and
-terminated before accepting the new maintenance instance as exclusive access.
-A failed/skipped final flush is a stop condition. Railway's attached-volume
-deployment exclusivity helps prevent overlapping instances, but neither a
-zero-player pause nor a successful health check proves the old writer closed.
-Do not suspend or kill a live writer as a shortcut.
+Verify the previous game instance completed its graceful final checkpoint,
+released its writer and terminated before accepting the new maintenance instance
+as exclusive access. A failed/skipped final flush is a stop condition. Railway's
+attached-volume deployment exclusivity helps prevent overlapping instances, but
+neither a zero-player pause nor a successful health check proves the old writer
+closed. Do not suspend or kill a live writer as a shortcut.
 
 `GET /health` and `HEAD /health` return 200 for container readiness. The JSON body
 explicitly says `status: "maintenance"`, `gameplayAvailable: false` and
@@ -124,9 +125,13 @@ output as unlogged and a disconnect as losing what was on screen. So each
 command below writes its receipt to a file under `/data` and its exit status to
 a matching `.exit` file; download both from the Console's file browser rather
 than copying them from the screen. If the Console disconnects during a command,
-do not rerun it. Reconnect, repeat the deployment and environment checks, read
-the `.exit` file, and run the `inspect` command without its redirect to see the
-world's state.
+do not rerun it. Reconnect and repeat the deployment and environment checks.
+Check that no migration process is still running: `grep -sl
+'migrate-cooperative-[w]orld' /proc/[0-9]*/cmdline` must print nothing. Then
+read that step's `.exit` file; a missing one means the outcome is unknown.
+Read the world's state with
+`node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite; echo "exit=$?"`,
+which writes no file, then stop and decide the next step with John.
 
 In that Console, this read-only preflight prints the actual working directory
 and refuses a service other than production's Georoids, missing release files

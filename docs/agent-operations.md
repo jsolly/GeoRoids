@@ -314,7 +314,7 @@ deploy `GEOROIDS_DEBUG_REPORTS_ENABLED=0` so the worker never opens the store.
 The Railway CLI is not available, and the dashboard's Console tab works through
 a running instance, so only the second leaves a way to copy the file. Deploy
 that variable change from the staged-changes banner only when it is the only
-staged change; a deployment's Redeploy reuses its old variables. In the new
+staged change; a Redeploy does not apply staged changes. In the new
 deployment's Console, confirm `echo "$GEOROIDS_DEBUG_REPORTS_ENABLED"` prints
 `0`, then download the file from the Console's file browser, together with its
 `-wal` file when one is present, because a stop that was not clean leaves

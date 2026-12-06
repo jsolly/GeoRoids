@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed server/configuration.ts: only the comment on the refused preview flag changed, to say a refused start is an outage once Railway has stopped the volume-holding deployment and to point at .railway/README.md's recovery. Startup behavior, gameplay rules, player interfaces and demonstrations are unchanged; no field-manual article or GIF needs an update.",
+  "sources": {
+    "server/configuration.ts": {
+      "reviewed": "sha256:aba07890f708deb9668cc45ac251960cb972fb8706d225bc845ba37429014ac2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/configuration.ts": "field-manual"
+  }
+}

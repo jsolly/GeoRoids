@@ -46,7 +46,11 @@ start command runs mise at every container start. The start command is
 that it resolves inside that version's install directory (a mise shim, a link
 to the mise binary, does not) and not into mise's shims, and that it reports
 that version, prints
-`node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
+`node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. Its
+one optional argument names another entry: the maintenance deployment starts
+with `bash scripts/railway-start.sh server/maintenance.ts`
+([cooperative migration](../docs/cooperative-migration.md#keep-the-container-available-without-starting-gameplay)),
+and any entry but `server.ts` or `server/maintenance.ts` fails the start. It
 never looks `node` up on `PATH` and never runs mise. Any problem fails the start
 loudly, and the deployment fails its healthcheck. The service mounts the
 `world-data` volume, and Railway never runs two deployments of a service with a

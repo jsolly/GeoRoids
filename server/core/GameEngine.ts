@@ -29,6 +29,7 @@ import type { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import { CooperativeCampaign } from '../world/CooperativeCampaign';
 import { MapAssets } from '../world/MapAssets';
 import { RegionalAsteroidField } from '../world/RegionalAsteroidField';
+import { readSavedWorld } from '../world/readSavedWorld';
 import { WorldRemains } from '../world/WorldRemains';
 import type { WorldPersistence, WorldPersistenceDiagnostics } from '../world/worldPersistence';
 import { AsteroidField } from './AsteroidField';
@@ -230,17 +231,7 @@ export class GameEngine {
     private readonly persistence?: WorldPersistence,
     private readonly localPlayground = false
   ) {
-    // The saved world is read exactly once, here, before the loop starts.
-    let loaded = persistence?.load();
-    const saved = loaded?.world;
-    if (persistence && saved && saved.generation !== WORLD.generation) {
-      logger.warn('WORLD', 'Saved world generation does not match; resetting world', {
-        savedGeneration: saved.generation,
-        currentGeneration: WORLD.generation,
-      });
-      persistence.reset();
-      loaded = undefined;
-    }
+    const loaded = readSavedWorld(persistence);
     this.settlementLedger = new SettlementLedger(
       loaded?.world ? loaded.economy?.settlement : undefined
     );

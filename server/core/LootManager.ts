@@ -414,11 +414,7 @@ export class LootManager {
       }
       const winner = collectors.find((entity) => {
         // Prior drops in this same collection pass may have filled this pilot.
-        if (
-          !canCollectLoot(entity) ||
-          entity.botRole === 'raider' ||
-          (entity.botRole === 'worker' && drop.kind !== 'points')
-        ) {
+        if (!canCollectLoot(entity) || (entity.botRole === 'worker' && drop.kind !== 'points')) {
           return false;
         }
         if (
@@ -524,11 +520,7 @@ export class LootManager {
       } else {
         addLootMagnetPull(
           drop,
-          drop.kind === 'points'
-            ? liveCollectors
-                .filter((entity) => entity.botRole !== 'raider')
-                .map((entity) => entity.position)
-            : magnetPositions
+          drop.kind === 'points' ? liveCollectors.map((entity) => entity.position) : magnetPositions
         );
       }
       drop.position.x += drop.velocity.x;

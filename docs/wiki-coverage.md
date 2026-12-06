@@ -55,7 +55,7 @@ while the surviving deterministic cases define the automated proof.
 | What happens when towed cargo hits another rock or ship? | hauler, asteroids, combat-survival | server/core/CollisionAuthority.ts, ContactCombat.ts, AsteroidHitFeedback.ts delivery, authoritative combat tests |
 | Which satellite am I facing and what does a pickup do? | satellites | shared/eoSatellites.ts, pickup manager, pickup collision tests |
 | How do contours give my ship a speed bonus? | terrain | shared/heightfield.ts, shared/terrainTravel.ts, src/physics/terrain/, terrain and contour tests |
-| How do friendly workers help, and how do I fight raiders? | teamwork, combat-survival | shared/aiShips.ts, BotFleet.ts, WorldPause.ts human count, GameEngine.ts pause steps and fleet-only AI removal, bot scenario tests |
+| How does the friendly AI worker help? | teamwork | shared/aiShips.ts, BotFleet.ts, WorldPause.ts human count, GameEngine.ts pause steps and fleet-only AI removal, bot scenario tests |
 | What damages me, protects me, and resets on respawn? | combat-survival, teamwork | shared/combat.ts, EntityManager.ts respawn and repair, ShipDamage.ts, ContactCombat.ts, SpiderField.ts bites, combat tests |
 | How do harvested fields regrow while the shared field continues? | teamwork, hud-network | shared/exploration.ts, shared/world.ts, shared/player.ts, AsteroidField.ts regional admission and regrowth, RegionalAsteroidField.ts, WorldCheckpointer.ts |
 | How does the crew chart shared ground and discover distant cargo? | field-manual, scout, teamwork, hud-network | WorldDiscovery.ts reveal/discovery transaction, shared/exploration.ts, LootManager.ts local cell queries, MapAssets.ts observed knowledge; crew map and survey scenarios |

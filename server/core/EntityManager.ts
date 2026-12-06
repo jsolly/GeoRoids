@@ -227,16 +227,10 @@ export class EntityManager {
     return entity;
   }
 
-  public addBot(id: string, role: BotRole, position: Position): GameEntity {
-    const actor = this.addPlayer(
-      id,
-      role === 'worker' ? 'AI Worker' : 'AI Raider',
-      undefined,
-      position,
-      role === 'worker' ? 'hauler' : 'scout'
-    );
-    actor.botRole = role;
-    actor.color = role === 'worker' ? '#65d6a4' : '#ff615c';
+  public addBot(id: string, position: Position): GameEntity {
+    const actor = this.addPlayer(id, 'AI Worker', undefined, position, 'hauler');
+    actor.botRole = 'worker';
+    actor.color = '#65d6a4';
     return actor;
   }
 
@@ -390,7 +384,7 @@ export class EntityManager {
     delete entity.explodeTime;
     delete entity.deathCause;
 
-    // BotFleet places revived bots beside a human, outside the town sanctuary.
+    // BotFleet places a revived worker beside a human.
     if (entity.botRole === undefined) {
       this.placeEntityInArena(entity);
     }

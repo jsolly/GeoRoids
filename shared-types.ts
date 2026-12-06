@@ -436,7 +436,7 @@ export interface RescueState {
   completesAt: number;
 }
 
-export type BotRole = 'worker' | 'raider';
+export type BotRole = 'worker';
 
 export interface ServerEntityData {
   /** Server-controlled hull; omitted for human pilots. */

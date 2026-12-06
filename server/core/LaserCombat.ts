@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { inBotSanctuary } from '../../shared/aiShips';
 import {
   ASTEROID_INTERACTIONS,
   advanceReflectionEnergy,
@@ -24,7 +23,6 @@ import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
 import type {
   AsteroidData,
-  BotRole,
   PlayerProjectileState,
   PlayerShotFired,
   Position,
@@ -36,7 +34,6 @@ import type { GameEntity } from './EntityManager';
 import type { AppliedAsteroidHit, LaserCombatInputs } from './types';
 
 export interface ServerLaser {
-  attackerRole?: BotRole;
   id: string;
   ownerId: string;
   miningDamage: number;
@@ -298,11 +295,9 @@ export class LaserCombat {
     }
 
     this.laserSeq += 1;
-    const attackerRole = this.inputs.actors.getEntity(ownerId)?.botRole;
     const laser: ServerLaser = {
       id: `server-laser-${this.laserNonce}-${ownerId}-${this.laserSeq}`,
       ownerId,
-      ...(attackerRole ? { attackerRole } : {}),
       miningDamage: this.inputs.mining.damageFor(ownerId),
       position: { x: position.x, y: position.y },
       prevPosition: { x: position.x, y: position.y },
@@ -428,12 +423,7 @@ export class LaserCombat {
       const owner = this.inputs.actors.getEntity(laser.ownerId);
       const hulls = this.inputs.actors
         .getAllEntities()
-        .filter(
-          (entity) =>
-            !isCombatantImmune(entity) &&
-            laserDamagesShips(laser.bounces, laser.attackerRole, entity.botRole) &&
-            !(laser.attackerRole === 'raider' && inBotSanctuary(entity.position))
-        )
+        .filter((entity) => !isCombatantImmune(entity) && laserDamagesShips(laser.bounces))
         .map((entity) => ({
           id: entity.id,
           position: entity.position,
@@ -538,12 +528,7 @@ export class LaserCombat {
         } else if (auxiliary.kind === 'surveyProbe') {
           this.inputs.probes.damage(auxiliary.hostId, DAMAGE.LASER_HIT * laser.energy);
         } else {
-          const cause =
-            laser.bounces > 0
-              ? 'ricochet'
-              : laser.attackerRole === 'raider'
-                ? 'raider'
-                : 'crew-fire';
+          const cause = laser.bounces > 0 ? 'ricochet' : 'crew-fire';
           const result = this.inputs.combat.directedHit(
             auxiliary.id,
             cause,

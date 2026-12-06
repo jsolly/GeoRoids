@@ -4,7 +4,7 @@ import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
-import { controlSources, notifyActionState } from './controlSources';
+import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
 import { pointerHeadingFromCenter, steeringTurn } from './pointerSteering';
 
@@ -254,11 +254,6 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       playerSpaceFire.set(player, press);
       break;
     }
-    case 'KeyE':
-      if (!ev.repeat) {
-        player.ship.activateAbility();
-      }
-      break;
     case 'ShiftLeft':
     case 'ShiftRight':
       if (!ev.repeat) {
@@ -267,10 +262,6 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       break;
     case 'KeyS':
     case 'ArrowDown':
-      if (!ev.repeat && controlSources.actionStatus.length > 0) {
-        controlSources.actionStatus = '';
-        notifyActionState();
-      }
       reconcilePlayerInput(player);
       break;
     case 'ArrowLeft':

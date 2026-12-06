@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TOWN_HEARTH } from '../../../../shared/furnaces';
 import { Player } from '../../../../src/entities/player/Player';
-import { publishHarpoonField } from '../../../../src/entities/ship/harpoonField';
 import { controlSources, resetControlSources } from '../../../../src/input/controlSources';
 import { keyDown, keyUp, reconcilePlayerInput } from '../../../../src/input/keybindings';
-
-import { setSelectedShipKitId } from '../../../../src/runtime/shipSelection';
 
 // Steering and combat remain independent of automatic propulsion and the held brake.
 
@@ -25,19 +22,11 @@ beforeEach(() => {
 afterEach(() => {
   resetControlSources();
   vi.restoreAllMocks();
-  setSelectedShipKitId('scout');
-  publishHarpoonField([]);
 });
 
-test('KeyE activates the ship kit ability', () => {
+test('E no longer uses the ship ability: right-click owns it on desktop', () => {
   const activateSpy = vi.spyOn(player.ship, 'activateAbility');
   press('KeyE');
-  expect(activateSpy).toHaveBeenCalledTimes(1);
-});
-
-test('held KeyE repeat does not re-fire the ability', () => {
-  const activateSpy = vi.spyOn(player.ship, 'activateAbility');
-  keyDown(new KeyboardEvent('keydown', { code: 'KeyE', repeat: true }), player);
   expect(activateSpy).not.toHaveBeenCalled();
 });
 
@@ -64,17 +53,6 @@ test('Shift toggles Contour Lock on and off without holding', () => {
   expect(player.ship.contourLocked).toBe(false);
   keyDown(new KeyboardEvent('keydown', { code: 'ShiftLeft', repeat: true }), player);
   expect(player.ship.contourLocked).toBe(false);
-});
-
-test('KeyE preserves the joined Scout when the title menu has a stale Hauler selection', () => {
-  setSelectedShipKitId('hauler');
-  publishHarpoonField([{ id: 'rock-1', position: { x: 80, y: 0 }, velocity: { x: 0, y: 0 } }]);
-  expect(player.ship.kitId).toBe('scout');
-  const health = player.ship.health;
-  press('KeyE');
-  expect(player.ship.kitId).toBe('scout');
-  expect(player.ship.health).toBe(health);
-  expect(player.ship.harpoonTargetId).toBeNull();
 });
 
 test.each(['scout', 'hauler'] as const)(

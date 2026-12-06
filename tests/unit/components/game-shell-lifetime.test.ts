@@ -58,10 +58,9 @@ const initialView: GamePresentation = {
   controls: {
     inPlay: false,
     touchMode: false,
-    status: '',
     braking: false,
     ability: {
-      label: 'E',
+      label: 'Ability',
       name: 'Ability',
       ready: false,
       active: false,

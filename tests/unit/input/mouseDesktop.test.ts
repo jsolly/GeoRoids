@@ -5,6 +5,7 @@ import { ensureTerrain } from '../../../shared/terrainField';
 import { LOCAL_STORAGE_KEYS } from '../../../src/constants/user-preferences';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
+import { publishHarpoonField } from '../../../src/entities/ship/harpoonField';
 import { controlSources, resetControlSources } from '../../../src/input/controlSources';
 import {
   keyDown,
@@ -20,17 +21,11 @@ import {
   preventContextMenu,
   resetDesktopMouse,
 } from '../../../src/input/mouse';
-import {
-  activateObjectMenuAction,
-  dismissObjectMenu,
-  disposeTouchControls,
-  initializeTouchControls,
-  readActionControls,
-  tickTouchControls,
-} from '../../../src/input/touchControls';
+import { disposeTouchControls, initializeTouchControls } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { closeGameOverlay, openGameOverlay } from '../../../src/runtime/overlayState';
+import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 
 let player: Player;
 let testCanvas: HTMLCanvasElement;
@@ -105,7 +100,8 @@ beforeEach(() => {
 
 afterEach(() => {
   closeGameOverlay('inventory');
-  dismissObjectMenu();
+  setSelectedShipKitId('scout');
+  publishHarpoonField([]);
   disposeTouchControls();
   resetDesktopMouse();
   canvasManager.destroy();
@@ -170,32 +166,43 @@ test('a left click fires one shot and a held left button charges and releases a 
   }
 });
 
-test('right click opens the object action menu and a left click outside dismisses it without firing', () => {
+test('right click activates the ship ability without firing or ending a held shot', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
-  player.ship.position = { x: 250, y: 0 };
+  const ability = vi.spyOn(player.ship, 'activateAbility').mockReturnValue(true);
+  const finish = vi.spyOn(player.ship, 'finishWeaponCharge');
   handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 150, clientY: 300 }),
+    mousePointer('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
     player
   );
-  const menu = readActionControls(player).menu;
-  expect(menu?.target.id).toBe('town-square');
-  expect(menu?.actions.map((a) => a.action)).toContain('enter');
+  const right = mousePointer('pointerdown', { button: 2, clientX: 460, clientY: 310 });
+  handleCanvasPointerDown(right, player);
+  expect(right.defaultPrevented).toBe(true);
+  expect(ability).toHaveBeenCalledOnce();
+  expect(controlSources.cursorClientPos).toEqual({ x: 460, y: 310 });
+  expect(finish).not.toHaveBeenCalled();
 
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 600, clientY: 300 }),
-    player
-  );
   handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 600, clientY: 300 }),
+    mousePointer('pointerup', { button: 0, clientX: 400, clientY: 300 }),
     player
   );
-  expect(readActionControls(player).menu).toBeNull();
-  expect(shoot).not.toHaveBeenCalled();
+  expect(shoot).toHaveBeenCalledOnce();
+});
+
+test('right click preserves the joined Scout when the title menu has a stale Hauler selection', () => {
+  setSelectedShipKitId('hauler');
+  publishHarpoonField([{ id: 'rock-1', position: { x: 80, y: 0 }, velocity: { x: 0, y: 0 } }]);
+  expect(player.ship.kitId).toBe('scout');
+  const health = player.ship.health;
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  expect(player.ship.kitId).toBe('scout');
+  expect(player.ship.health).toBe(health);
+  expect(player.ship.harpoonTargetId).toBeNull();
 });
 
 test.each(['dead', 'exploding', 'schematic'])(
-  'right click cannot open object actions while the pilot is %s',
+  'right click cannot use the ability while the pilot is %s',
   (state) => {
+    const ability = vi.spyOn(player.ship, 'activateAbility');
     if (state === 'dead') {
       player.ship.health = 0;
     }
@@ -206,17 +213,18 @@ test.each(['dead', 'exploding', 'schematic'])(
       openGameOverlay('inventory');
     }
     handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
-    expect(readActionControls(player).menu).toBeNull();
+    expect(ability).not.toHaveBeenCalled();
   }
 );
 
 test('synthetic touch-mouse and touch pointer events do not trigger desktop bindings', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
+  const ability = vi.spyOn(player.ship, 'activateAbility');
   handleCanvasPointerDown(
     mousePointer('pointerdown', { button: 2, firesTouchEvents: true }),
     player
   );
-  expect(readActionControls(player).menu).toBeNull();
+  expect(ability).not.toHaveBeenCalled();
 
   handleCanvasPointerDown(mousePointer('pointerdown', { button: 0, pointerType: 'touch' }), player);
   handleCanvasPointerUp(mousePointer('pointerup', { button: 0, pointerType: 'touch' }), player);
@@ -319,71 +327,4 @@ test('preventContextMenu prevents default on right click', () => {
   ev.preventDefault = preventDefault;
   preventContextMenu(ev);
   expect(preventDefault).toHaveBeenCalled();
-});
-
-test('desktop inspect status clears on left click, S brake, and ship death reset', () => {
-  player.ship.position = { x: 0, y: 0 };
-
-  // Right-click Town Square to open the object menu; Inspect sets a transient status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  expect(readActionControls(player).menu?.target.name).toBe('Town Square');
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-
-  // A left click clears the stale inspect status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 560, clientY: 300 }),
-    player
-  );
-  expect(readActionControls(player).status).toBe('');
-  handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 560, clientY: 300 }),
-    player
-  );
-
-  // Inspect again, then press S to clear the readout cleanly.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-  keyDown(new KeyboardEvent('keydown', { code: 'KeyS' }), player);
-  expect(readActionControls(player).status).toBe('');
-
-  // Inspect again, then die: reset clears the status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-  player.ship.health = 0;
-  tickTouchControls(player);
-  expect(readActionControls(player).status).toBe('');
-});
-
-test('chorded right-click cancels a held left button before opening the object menu', () => {
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
-    player
-  );
-
-  // The right-click opens the menu instead of firing when the left button lifts.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 460, clientY: 310 }),
-    player
-  );
-  expect(controlSources.cursorClientPos).toEqual({ x: 460, y: 310 });
-  expect(readActionControls(player).menu).not.toBeNull();
-
-  handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 500, clientY: 360 }),
-    player
-  );
-  expect(shoot).not.toHaveBeenCalled();
 });

@@ -147,7 +147,7 @@ describe('a mounted universe chart', () => {
     expect(latest.centered).toBe(false);
     key('Home');
     expect(latest.centered).toBe(true);
-    for (const code of ['Space', 'KeyE', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight']) {
+    for (const code of ['Space', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight']) {
       expect(key(code).defaultPrevented).toBe(true);
     }
     scale.mockClear();

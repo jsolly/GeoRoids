@@ -11,7 +11,7 @@ let field: readonly AbilityBody[] = [];
 let holdEmptyField = false;
 let fieldSource: (() => readonly AbilityBody[]) | null = null;
 
-/** KeyE can refresh the live asteroid field before the next render tick. */
+/** The ability input can refresh the live asteroid field before the next render tick. */
 export function bindHarpoonFieldSource(source: (() => readonly AbilityBody[]) | null): void {
   fieldSource = source;
 }

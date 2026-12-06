@@ -174,14 +174,13 @@ test('dragging the steering finger redirects the ship', () => {
   expect(player.ship.angle).toBeCloseTo(Math.PI / 2);
 });
 
-test('a playfield tap neither fires nor opens object actions', () => {
+test('a playfield tap steers without firing', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   vi.useFakeTimers();
   pointer('pointerdown', 1, 0);
   vi.advanceTimersByTime(600);
   pointer('pointerup', 1, 600);
   expect(shoot).not.toHaveBeenCalled();
-  expect(readActionControls(player).menu).toBeNull();
 });
 
 test('holding Brake slows the ship to rest and releasing it resumes cruise', () => {

@@ -200,8 +200,6 @@ class CanvasManager {
     return Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   }
 
-  private touchLayout = false;
-
   private applyViewportSize(): boolean {
     if (!this.canvas) {
       return false;
@@ -209,7 +207,6 @@ class CanvasManager {
     const { width, height } = this.viewportSize();
     const deviceDpr = this.currentDevicePixelRatio();
     const touchControls = shouldUseTouchControls();
-    this.touchLayout = touchControls;
     const quality = configureRenderQuality(
       window.location.search,
       qualityAudience(this.deviceCategory, touchControls)
@@ -467,11 +464,6 @@ class CanvasManager {
 
   getContext(): CanvasRenderingContext2D | null {
     return this.context;
-  }
-
-  /** The touch-or-desktop layout resolved at the last resize, so per-frame painters need no media query. */
-  usesTouchControls(): boolean {
-    return this.touchLayout;
   }
 
   getViewportSize(): Readonly<PlayfieldSize> {

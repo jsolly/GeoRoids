@@ -14,11 +14,9 @@ import {
   initializeTouchControls,
   mountTouchActionControls,
   readActionControls,
-  tickTouchControls,
 } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
-import { resetWorldExploration, setWorldMapAssets } from '../../../src/network/worldExploration';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
+import { resetWorldExploration } from '../../../src/network/worldExploration';
 import { setPlayView } from '../../../src/ui/uiUtils';
 import { accessibleName } from '../../support/accessibleName';
 
@@ -101,55 +99,6 @@ function contour(): HTMLButtonElement {
   return button;
 }
 
-test('O opens visible-object actions on desktop, cycles targets and returns keyboard focus', () => {
-  const { player } = start(false);
-  const canvas = target.querySelector('canvas');
-  if (!canvas) {
-    throw new Error('Missing playfield');
-  }
-  canvas.tabIndex = 0;
-  canvas.focus();
-  player.ship.position = { x: 300, y: 0 };
-  vi.spyOn(canvasManager, 'getCanvas').mockReturnValue(canvas);
-  vi.spyOn(canvasManager, 'getViewportSize').mockReturnValue({ width: 800, height: 600 });
-  vi.spyOn(canvasManager, 'readInputScale').mockReturnValue(1);
-  setWorldMapAssets([
-    {
-      id: 'furnace:street-1-0',
-      kind: 'foundation',
-      name: 'Test foundation',
-      position: { x: 320, y: 0 },
-    },
-  ]);
-  const open = () => {
-    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }));
-    tickTouchControls(player);
-    flushSync();
-  };
-  open();
-  const menu = target.querySelector('.object-menu');
-  expect(menu).not.toBeNull();
-  expect(menu?.contains(document.activeElement)).toBe(true);
-  const initial = menu?.getAttribute('aria-label');
-  const next = menu?.querySelector('button');
-  next?.click();
-  flushSync();
-  expect(menu?.getAttribute('aria-label')).not.toBe(initial);
-  const inspect = target.querySelector<HTMLButtonElement>('[data-object-action="inspect"]');
-  expect(inspect).not.toBeNull();
-  inspect?.click();
-  flushSync();
-  expect(target.querySelector('.travel-status')?.textContent).toContain('Town Square');
-  expect(document.activeElement).toBe(canvas);
-  open();
-  document.activeElement?.dispatchEvent(
-    new KeyboardEvent('keydown', { code: 'Escape', bubbles: true })
-  );
-  flushSync();
-  expect(target.querySelector('.object-menu')).toBeNull();
-  expect(document.activeElement).toBe(canvas);
-});
-
 test('setPlayView announces play chrome so the overlay can appear', () => {
   const on = vi.fn();
   const off = vi.fn();
@@ -173,7 +122,10 @@ test.each([true, false])(
     expect(ability().type).toBe('button');
     expect(ability().textContent).toContain('SCAN');
     expect(accessibleName(ability(), target)).toMatch(/^SCAN/u);
-    expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
+    expect(ability().getAttribute('aria-keyshortcuts')).toBeNull();
+    expect(ability().querySelector('.dock-kbd')?.textContent ?? null).toBe(
+      touchMode ? null : 'Right-click'
+    );
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
     expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
@@ -183,7 +135,6 @@ test.each([true, false])(
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.textContent).toContain('BRAKE');
     if (!touchMode) {
-      expect(target.querySelector('.desktop-flight-help')).not.toBeNull();
       player.ship.equipment = ['survey_probe'];
       refresh();
       expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
@@ -304,9 +255,8 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, an activated shield names its countdown, and desktop help dismissal persists', () => {
+test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, and an activated shield names its countdown', () => {
   const onselecttool = vi.fn();
-  localStorage.removeItem('desktopFlightHelpDismissed');
   const { player, refresh } = start(false, onselecttool);
   player.ship.equipment = ['survey_probe'];
   refresh();
@@ -352,12 +302,4 @@ test('desktop dock chips switch tools without stealing focus, dock buttons ignor
   expect(shieldSpy).toHaveBeenCalledOnce();
   refresh();
   expect(accessibleName(shieldButton, target)).toMatch(/SHIELDED\s+2/u);
-
-  // Dismissing the one-time desktop help card hides it and saves preference.
-  const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');
-  expect(dismiss).not.toBeNull();
-  dismiss?.click();
-  flushSync();
-  expect(target.querySelector('.desktop-flight-help')).toBeNull();
-  expect(localStorage.getItem('desktopFlightHelpDismissed')).toBe('true');
 });

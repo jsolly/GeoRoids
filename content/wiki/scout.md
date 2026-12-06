@@ -15,13 +15,13 @@ media:
 
 ## Mineral scan
 
-Scout starts with Mineral Scan and shares Hauler's acceleration, cruise speed, and turn rate. Select Mineral Scan in Inventory, then press E or Scan to send one pulse that shares nearby mineral classification and earns banked credit whenever a scanned rock is delivered (barren rocks pay only a token amount). The pulse also reveals the chart across its whole range and repels spiders in range while it lasts, then the scan must recharge before it can fire again.
+Scout starts with Mineral Scan and shares Hauler's acceleration, cruise speed, and turn rate. Select Mineral Scan in Inventory, then right-click or use Scan to send one pulse that shares nearby mineral classification and earns banked credit whenever a scanned rock is delivered (barren rocks pay only a token amount). The pulse also reveals the chart across its whole range and repels spiders in range while it lasts, then the scan must recharge before it can fire again.
 
 On supported low-end devices, Scan uses a simpler wide view with coarse distant terrain and clear mineral symbols. Hazards, ships, shots and controls stay live, and detailed scenery returns as the camera comes back to flight.
 
 ## Survey probe
 
-Find Survey Probe as a rare equipment drop, usually in a spider nest, then switch to it live with the scroll wheel, keys 1–2, the action bar, or Inventory (V), and aim at a rock or spider and press E to shoot a beacon that attaches on contact. Missed probes disintegrate and still use the shared Scan recharge. An attached beacon scans along its host's route and earns delivery credit, but can be shot off, expires, and is lost on a server restart; probes do not repel spiders.
+Find Survey Probe as a rare equipment drop, usually in a spider nest, then switch to it live with the scroll wheel, keys 1–2, the action bar, or Inventory (V), and aim at a rock or spider and right-click to shoot a beacon that attaches on contact. Missed probes disintegrate and still use the shared Scan recharge. An attached beacon scans along its host's route and earns delivery credit, but can be shot off, expires, and is lost on a server restart; probes do not repel spiders.
 
 ## Probe limits
 

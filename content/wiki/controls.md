@@ -2,8 +2,8 @@
 title: Controls
 category: Start here
 summary: Thrust is automatic. Steer with the pointer, a finger or A/D, hold the brake to
-  stop, right-click objects for actions, and use your scroll wheel or keyboard for tools,
-  mining beams, Shield, and Contour Lock.
+  stop, right-click for your ship tool, and use your scroll wheel or keyboard for tool
+  switching, mining beams, Shield, and Contour Lock.
 order: 20
 related:
   - content/wiki/field-manual.md
@@ -20,21 +20,17 @@ The viewport and maps keep north at the top while your ship turns toward the poi
 
 ## Keyboard
 
-Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, and press E for your equipped tool, Q for Shield, and 1–3 to switch owned tools live in flight. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
+Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, press Q for Shield, and 1–3 to switch owned tools live in flight; your equipped tool is on right-click, or Tab to its action bar button. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
 
 ## Mouse
 
-Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Right-click any visible object or open spot for its actions (Inspect, Signal crew, Enter/Travel or Build); a left click outside an open menu dismisses it without firing. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
+Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Right-click to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
 
 ## Touch
 
 Hold or drag one finger anywhere on the playfield to steer toward it; lift to keep your heading. Hold Brake to slow to a stop. Leaving the tab or app releases every held control.
 
 Tap Fire for one shot; hold to charge and release for a beam, while another finger keeps steering. Two fingers on the playfield activate a two-second shield with a twelve-second cooldown; Fire-button touches do not count toward this gesture. Tap your tool indicator to use your equipped ability.
-
-## Object actions
-
-On desktop, right-click a visible object or press O to open its actions; a faint glow marks objects that have them. Inspect reports an asteroid's hull, crew-surveyed deposit and visible anomalies, including empty readings, and Signal crew works within signalling range on campaign servers. Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim; touch pilots use the furnace pop-up instead.
 
 ## Contour Lock
 
@@ -54,7 +50,7 @@ V or Inventory opens your ship schematic to choose [owned tools](/wiki/#loot-gro
 
 ## Furnace travel and store
 
-At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (E always stays on your equipped ship tool, even on a lit furnace). The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
+At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (right-click always stays on your equipped ship tool, even on a lit furnace). Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim. The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
 
 Pinch the destination map to zoom in or out, and drag to explore. Keyboard users can focus the map and use +/− to zoom. Choose another lit furnace for a free ride along the pipes in your equipped ship; dark foundations are not destinations. Boarding releases your tow or armed coupling, and you cannot steer, fire, change tools, collect loot, or take damage during the ride.
 
@@ -67,8 +63,6 @@ The shared chart fills in after joining or reconnecting. "Chart syncing" means m
 M or Map opens the shared universe chart centred on your ship. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
 
 ## Keyboard access and motion
-
-Press O in flight to open visible-object actions. Next visible object cycles the selection; Tab reaches its actions, including Inspect. Escape closes the actions and restores focus.
 
 Tab reaches menu controls and the action bar buttons (tool, tool slots, Contour Lock, Brake, and Shield); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 

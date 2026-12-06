@@ -5,12 +5,11 @@ import type { Player } from '../entities/player/Player';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
-import { controlSources, notifyActionState } from './controlSources';
+import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { cycleOwnedTool } from './toolSwitching';
-import { dismissObjectMenu, hasOpenObjectMenu, openObjectMenuAt } from './touchControls';
 
 const WHEEL_STEP_THRESHOLD = 40;
 const WHEEL_RESET_MS = 180;
@@ -108,25 +107,15 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
 
+  // Right-click is the ship's ability, as E once was: it neither starts nor ends a left-button shot.
   if (ev.button === 2) {
     ev.preventDefault();
-    endLeftFire(player, false);
-    openObjectMenuAt(player, ev.clientX, ev.clientY);
+    player.ship.activateAbility();
     return;
   }
 
   if (ev.button !== 0 || leftFire !== null) {
     return;
-  }
-
-  if (hasOpenObjectMenu()) {
-    dismissObjectMenu();
-    return;
-  }
-
-  if (controlSources.actionStatus.length > 0) {
-    controlSources.actionStatus = '';
-    notifyActionState();
   }
 
   const id = pointerIdOf(ev);

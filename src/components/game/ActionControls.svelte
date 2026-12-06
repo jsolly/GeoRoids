@@ -1,13 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { LOCAL_STORAGE_KEYS } from '../../constants/user-preferences';
   import type { ActionControlsView, TouchActionElements } from '../../input/touchControls';
-  import {
-    activateObjectMenuAction,
-    cycleObjectMenuTarget,
-    dismissObjectMenu,
-  } from '../../input/touchControls';
-  import { getStoredItem, setStoredItem } from '../../utils/safeStorage';
   import Button from '../ui/button/button.svelte';
 
   let {
@@ -19,32 +12,12 @@
     mountActions: (elements: TouchActionElements) => () => void;
     onselecttool?: (slotIndex: number) => void;
   } = $props();
-  let showHelp = $state(getStoredItem(LOCAL_STORAGE_KEYS.mobileFlightHelpDismissed) !== 'true');
-  let showDesktopHelp = $state(
-    getStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed) !== 'true'
-  );
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
 
   let fire = $state<HTMLButtonElement | null>(null);
   let brake = $state<HTMLButtonElement | null>(null);
   let shield = $state<HTMLButtonElement | null>(null);
-  let objectMenuElement = $state<HTMLDivElement | null>(null);
-
-  $effect(() => {
-    const element = objectMenuElement;
-    if (!element) {
-      return;
-    }
-    const previous = document.activeElement;
-    element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-    return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
-    };
-  });
-
   $effect(() => {
     const elements =
       ability && contourLock && fire && brake && shield
@@ -56,8 +29,6 @@
     }
     return undefined;
   });
-
-  const statusText = $derived(view.status);
 </script>
 
 <div
@@ -108,11 +79,10 @@
           'is-unavailable': view.ability.unavailable,
         },
       ]}
-      aria-keyshortcuts={view.touchMode ? undefined : 'E'}
       aria-disabled={view.ability.disabled}
-      title={view.touchMode ? view.ability.name : `${view.ability.name} (E)`}
+      title={view.touchMode ? view.ability.name : `${view.ability.name} (right-click)`}
       style={`--action-cool: ${view.ability.cooldownRatio}`}
-      >{view.ability.label}{#if !view.touchMode}<kbd class="dock-kbd">E</kbd>{/if}</Button
+      >{view.ability.label}{#if !view.touchMode}<kbd class="dock-kbd">Right-click</kbd>{/if}</Button
     >
     <Button
       bind:ref={contourLock}
@@ -160,66 +130,7 @@
       {view.shield?.active ? 'SHIELDED' : 'SHIELD'}
       {view.shield?.seconds || ''}{#if !view.touchMode}<kbd class="dock-kbd">Q</kbd>{/if}
     </Button>
-    {#if view.touchMode && showHelp}
-      <div class="flight-help" role="group" aria-label="Mobile flight controls">
-        <p>
-          Your ship always flies forward. Hold or drag a finger to steer toward it; hold Brake to
-          stop. Tap Fire to shoot; hold to charge. Two fingers activate Shield. Tap your tool
-          indicator to use it.
-        </p>
-        <Button
-          onclick={() => {
-            showHelp = false;
-            setStoredItem(LOCAL_STORAGE_KEYS.mobileFlightHelpDismissed, 'true');
-          }}>Got it</Button
-        >
-      </div>
-    {:else if !view.touchMode && showDesktopHelp}
-      <div
-        class="flight-help desktop-flight-help"
-        role="group"
-        aria-label="Desktop flight controls"
-      >
-        <p>
-          Your ship always flies forward and turns toward the pointer. Click to fire; hold to charge
-          your mining beam. Hold S to brake. Right-click objects to inspect, enter, or build. Scroll
-          wheel swaps tools — or climbs contours while locked (Shift). E for your tool, Q for
-          shield, A/D to steer by key.
-        </p>
-        <Button
-          onpointerdown={(event) => event.stopPropagation()}
-          onclick={(event) => {
-            event.stopPropagation();
-            showDesktopHelp = false;
-            setStoredItem(LOCAL_STORAGE_KEYS.desktopFlightHelpDismissed, 'true');
-          }}>Got it</Button
-        >
-      </div>
-    {/if}
-    <p class={['travel-status', { 'has-status': statusText.length > 0 }]} aria-live="polite">
-      {statusText}
-    </p>
   </div>
-  {#if view.menu}
-    <div
-      bind:this={objectMenuElement}
-      class="object-menu"
-      role="group"
-      aria-label={`${view.menu.target.name} actions`}
-      style={`left: clamp(8px, ${view.menu.x + 20}px, calc(100% - 208px)); --object-menu-top: clamp(8px, ${view.menu.y - 80}px, calc(100% - 320px))`}
-    >
-      <span>{view.menu.target.name}</span>
-      <Button onclick={cycleObjectMenuTarget}>Next visible object</Button>
-      {#each view.menu.actions as item}
-        <Button
-          data-object-action={item.action}
-          disabled={item.disabled}
-          onclick={() => activateObjectMenuAction(item.action)}>{item.label}</Button
-        >
-      {/each}
-      <Button onclick={dismissObjectMenu}>Cancel</Button>
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -308,80 +219,6 @@
     left: 16px;
     bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 108px));
     background: conic-gradient(var(--accent) calc(var(--shield-cool) * 360deg), var(--card) 0);
-  }
-  .flight-help {
-    position: absolute;
-    top: 20%;
-    left: 10%;
-    width: 80%;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--card);
-    color: var(--foreground);
-    pointer-events: auto;
-    font-size: 13px;
-  }
-  .desktop-flight-help {
-    /* Rides above the dock and its status line, clear of the top-center crew controls. */
-    top: auto;
-    bottom: calc(100% + 48px);
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(520px, calc(100vw - 48px));
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    border: 1px solid var(--border);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
-  }
-  .desktop-flight-help p {
-    margin: 0;
-    line-height: 1.45;
-  }
-  .travel-status {
-    position: absolute;
-    bottom: 170px;
-    left: 16px;
-    max-width: 65%;
-    font-size: 12px;
-    color: var(--foreground);
-  }
-  .is-desktop .travel-status {
-    left: 50%;
-    bottom: calc(100% + 8px);
-    transform: translateX(-50%);
-    width: max-content;
-    max-width: min(560px, 80vw);
-    text-align: center;
-    margin: 0;
-  }
-  .is-desktop .travel-status.has-status {
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border);
-  }
-  .object-menu {
-    position: absolute;
-    top: var(--object-menu-top);
-    z-index: 30;
-    width: 200px;
-    max-height: calc(100% - var(--object-menu-top) - 8px);
-    overflow-y: auto;
-    display: grid;
-    gap: 4px;
-    padding: 8px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    pointer-events: auto;
-  }
-  .is-desktop .object-menu {
-    top: min(var(--object-menu-top), max(8px, calc(100% - 448px)));
-    max-height: calc(100% - min(var(--object-menu-top), max(8px, calc(100% - 448px))) - 76px);
-  }
-  .object-menu :global(button) {
-    min-height: 44px;
   }
   .touch-controls {
     position: absolute;

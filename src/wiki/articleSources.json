@@ -41,7 +41,7 @@
     "src/input/mouse.ts",
     "src/input/toolSwitching.ts",
     "src/input/touchControls.ts",
-    "src/input/objectActions.ts",
+    "src/input/furnaceActions.ts",
     "tests/unit/entities/auto-thrust-cruises-until-the-pilot-brakes.test.ts",
     "src/rendering/objectHighlights.ts",
     "shared/playerShield.ts",

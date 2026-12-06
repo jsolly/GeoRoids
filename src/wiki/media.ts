@@ -14,7 +14,7 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'Scout shared mineral scan',
     alt: 'A Scout sends one mineral-scan pulse. A teammate radar receives ice, metal, and rubble marks, and those marks remain after the pulse ends.',
     caption:
-      'Press E to send one pulse that classifies nearby rocks on every teammate radar. The tag stays after the pulse ends and records the Scout for a later furnace delivery.',
+      'Right-click to send one pulse that classifies nearby rocks on every teammate radar. The tag stays after the pulse ends and records the Scout for a later furnace delivery.',
     sources: [
       'shared/shipAbilities.ts',
       'shared/surveyScan.ts',

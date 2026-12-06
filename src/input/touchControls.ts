@@ -12,14 +12,6 @@ import {
 } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
-import {
-  actionsForTarget,
-  chooseObjectAction,
-  interactionTargets,
-  type ObjectAction,
-  type ObjectMenu,
-  objectMenuAt,
-} from './objectActions';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { type OwnedToolSlot, readOwnedToolSlots } from './toolSwitching';
 import { readAbilityChrome } from './touchAbility';
@@ -49,10 +41,8 @@ export type ActionControlsView = {
     disabled: boolean;
     pressed: boolean;
   };
-  status: string;
   braking: boolean;
   shield?: { active: boolean; ratio: number; disabled: boolean; seconds: number };
-  menu?: ObjectMenu | null;
 };
 export type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -78,7 +68,6 @@ let actionsScope: AbortController | null = null;
 let unsubscribe: (() => void) | null = null;
 let gesture: Gesture | null = null;
 let firing: { id: number; press: FirePress } | null = null;
-let menu: ObjectMenu | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
 let contourPressed = false;
@@ -112,7 +101,6 @@ function reset(): void {
   player()?.ship.finishWeaponCharge(false);
   gesture = null;
   firing = null;
-  menu = null;
   live.clear();
   abilityPressed = false;
   contourPressed = false;
@@ -203,7 +191,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
         !alive || getOpenGameOverlay() !== null || !(locked || (p?.ship.canLockContour() ?? false)),
       pressed: contourPressed,
     },
-    status: controlSources.actionStatus,
     braking: controlSources.brakeHeld,
     shield: {
       active: (p?.ship.shieldFrames ?? 0) > 0,
@@ -215,66 +202,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       ratio: (p?.ship.shieldCooldownFrames ?? 0) / PLAYER_SHIELD.cooldownFrames,
       disabled: !actionsLive || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
     },
-    menu,
   };
-}
-export function activateObjectMenuAction(action: ObjectAction): void {
-  const p = player();
-  const selected = menu;
-  if (!p || !selected?.actions.some((a) => a.action === action && !a.disabled)) {
-    return;
-  }
-  controlSources.actionStatus = chooseObjectAction(p, selected.target, action);
-  menu = null;
-  notify();
-}
-export function openObjectMenuAt(p: Player, clientX: number, clientY: number): boolean {
-  if (getOpenGameOverlay() !== null || p.ship.health <= 0 || p.ship.exploding) {
-    return false;
-  }
-  controlSources.actionStatus = '';
-  menu = objectMenuAt(p, clientX, clientY);
-  notify();
-  return true;
-}
-export function hasOpenObjectMenu(): boolean {
-  return menu !== null;
-}
-export function dismissObjectMenu(): void {
-  if (menu === null) {
-    return;
-  }
-  menu = null;
-  notify();
-}
-/** Keyboard pilots can inspect and cycle the same visible targets as a desktop right-click. */
-export function cycleObjectMenuTarget(): void {
-  const p = player();
-  if (
-    !p ||
-    p.ship.health <= 0 ||
-    p.ship.exploding ||
-    !host?.readInPlay() ||
-    getOpenGameOverlay() !== null
-  ) {
-    return;
-  }
-  const targets = interactionTargets(p);
-  const index = targets.findIndex((candidate) => candidate.id === menu?.target.id);
-  const target = targets[index + 1] ?? targets[0];
-  if (!target) {
-    controlSources.actionStatus = 'No visible objects';
-    menu = null;
-  } else {
-    const rect = host.canvas.getBoundingClientRect();
-    menu = {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-      target,
-      actions: actionsForTarget(p, target),
-    };
-  }
-  notify();
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
   if (!host) {
@@ -308,7 +236,6 @@ function down(ev: PointerEvent): void {
     notify();
     return;
   }
-  controlSources.actionStatus = '';
   gesture = {
     kind: 'steer',
     id: ev.pointerId,
@@ -402,29 +329,6 @@ export function initializeTouchControls(input: TouchInputHost): void {
   setActionStateListener(input.onActionState);
   scope = new AbortController();
   const signal = scope.signal;
-  document.addEventListener(
-    'keydown',
-    (ev) => {
-      if (!host?.readInPlay() || getOpenGameOverlay() !== null) {
-        return;
-      }
-      if (ev.code === 'Escape' && menu) {
-        ev.preventDefault();
-        dismissObjectMenu();
-      } else if (
-        ev.code === 'KeyO' &&
-        !ev.repeat &&
-        !(
-          ev.target instanceof Element &&
-          ev.target.closest('input, textarea, select, button, summary, a[href], [contenteditable]')
-        )
-      ) {
-        ev.preventDefault();
-        cycleObjectMenuTarget();
-      }
-    },
-    { signal }
-  );
   document.addEventListener('pointerdown', down, { capture: true, passive: false, signal });
   document.addEventListener('pointermove', move, { passive: false, signal });
   document.addEventListener('pointerup', up, { signal });
@@ -582,9 +486,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
   // Brake holds only while pressed: auto-thrust resumes the moment it is released.
   bindButton(
     elements.brake,
-    () => {
-      controlSources.actionStatus = '';
-    },
+    () => {},
     (v) => {
       controlSources.brakeHeld = v;
       const p = player();
@@ -648,8 +550,4 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       actionsScope = null;
     }
   };
-}
-
-export function selectedObjectId(): string | null {
-  return menu?.target.id ?? null;
 }

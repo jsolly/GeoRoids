@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-06
+
+- Moved the Vercel config types package `@vercel/config` from 0.14.1 to 0.15.1. It now installs zod 4.6.7 instead of zod 3.25.76, which had a High advisory (GHSA-mrhx-c7xc-m3w5) fixed only in zod 4. So osv-scanner no longer needs to skip that advisory. `vercel.ts` imports only the `VercelConfig` type, and the package's own compiler prints the same config before and after.
+
 ## 2026-12-05
 
 - CI's zizmor audit now runs online with the job's read-only token. It fails a pinned action commit that is not in the action's own repository (an impostor from a fork), a release comment that does not name its commit, and an action version with a known advisory. The zizmor job runs no action and fetches the pull request with git, so an `actions/checkout` pinned to an impostor commit cannot run in the job that audits it or change its verdict. The audit collects every workflow, even one a `.gitignore` entry names, and asks only github.com. Without a token, the scan fails rather than quietly auditing offline. Pre-commit keeps the offline audit. The CI contract test fails if zizmor's config disables or ignores these online audits; if a file under `.github` carries an inline `zizmor: ignore` comment, matches an ignore rule, is a symlink, has a name zizmor would skip (`x.YML`, a bare `.yml`) or uses anything but ASCII letters, digits, `.`, `_` and `-` in its name; if an `actions.lock` file would make zizmor skip the release-comment check; or if the zizmor job or workflow gains settings that could change what the audit reads or which server it asks. The test reads each file by its path, so it checks the same file zizmor audits. Review still owns a hand-edited pin's choice of release, because the audit accepts any genuine release's current commit, including an older one or a tag upstream has just moved.

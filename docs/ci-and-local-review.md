@@ -21,15 +21,21 @@ the committed demonstration baseline on `ubuntu-24.04`, the x64 platform that ow
 it, and uploads a regenerated candidate when it is stale
 ([Wiki maintenance](wiki-maintenance.md#generate-or-verify-gifs)). Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
-as `railpackVersion` in `.railway/railway.ts` plans the checkout, and a
-digest-pinned BuildKit runs that plan through the release's digest-pinned
-frontend, from `mise install` through `npm run build`, as Railway's production
-build does while Railway's current release matches that pin; Railway itself
-cannot be pinned ([Railpack version](../.railway/README.md#railpack-version)). It uses no Railway credential and exports
+as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
+then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
+no step copies either, Railpack's mise step copies only `.nvmrc`, installs
+only Node at its exact version and installs it into the directory
+`scripts/railway-start.sh`'s `installs=` line names, and the deploy runs
+`.railway/railway.ts`'s start command. A digest-pinned BuildKit then runs that
+plan through the release's digest-pinned frontend, from `mise install` through
+`npm run build`, as Railway's production build does while Railway's current
+release matches that pin; Railway itself cannot be pinned
+([Railpack version](../.railway/README.md#railpack-version)). It uses no Railway credential and exports
 no image. It does not reproduce Railway's BuildKit daemon, service variables or
 build secrets, and the plan's builder and runtime images come by tag, as on
 Railway. `scripts/railpack-build.test.ts` fails when the script's release or start
-command differs from `.railway/railway.ts`. The lane downloads Railpack, pulls
+command differs from `.railway/railway.ts`, and drives each plan check with a
+plan that breaks it. The lane downloads Railpack, pulls
 BuildKit and Railpack's images, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs

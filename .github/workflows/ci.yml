@@ -421,7 +421,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-verified-tree.sh
       # No Railway credential: this rebuilds what Railway builds, it deploys nothing.
-      - name: Build the server with Railway's pinned Railpack
+      - name: Build the server with the Railpack release production last used
         if: steps.verified-tree.outputs.run_full != 'false'
         run: bash scripts/railpack-build.sh
       - name: Record validated PR tree

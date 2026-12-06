@@ -41,6 +41,9 @@ test('shared modules and manifests require a server release; client sources do n
       'src/render.ts',
       'shared/state.ts',
       '.mise.toml',
+      'railpack.json',
+      '.dockerignore',
+      'scripts/railway-start.sh',
       'config'
     );
     git('commit', '-qm', message);
@@ -54,6 +57,9 @@ test('shared modules and manifests require a server release; client sources do n
     mkdirSync(join(cwd, 'shared'));
     write('package.json', '{"private":true}');
     write('.mise.toml', '[tools]\nnode = "26"\n');
+    write('railpack.json', '{"exclude":[".mise.toml","mise.lock",".mise","node_modules"]}');
+    write('.dockerignore', 'node_modules\n');
+    write('scripts/railway-start.sh', 'exec node --import tsx server.ts\n');
     write('astro.config.mjs', 'export default {};');
     // Retired owners model historical diffs; the current native owner is checked too.
     write('tsconfig.json', '{"extends":"./config/typescript/project.json"}');
@@ -100,7 +106,9 @@ test('shared modules and manifests require a server release; client sources do n
     assert.equal(requiresServerDeployment(runtime, config, cwd), true);
     let previous = config;
     for (const path of [
-      '.mise.toml',
+      'railpack.json',
+      '.dockerignore',
+      'scripts/railway-start.sh',
       'config/typescript/project.json',
       'config/typescript/tsconfig.json',
       'config/typescript/build.json',
@@ -119,16 +127,16 @@ test('shared modules and manifests require a server release; client sources do n
     write('config/quality/prettier.json', '{"singleQuote":true}');
     const quality = commit('quality settings only');
     assert.equal(requiresServerDeployment(previous, quality, cwd), false);
-    // Adding or removing a mise lock changes what Railpack installs, as #929 and #930 did.
+    // railpack.json keeps the mise config out of Railway's build context, so local tool pins and
+    // their lock never need a server release.
+    for (const path of ['.mise.toml', 'mise.lock']) {
+      assert.ok(!serverReleaseInputs(cwd).includes(path), path);
+    }
+    write('.mise.toml', '[tools]\nnode = "26"\ngitleaks = "8.24.2"\n');
     write('mise.lock', '');
     git('add', 'mise.lock');
-    git('commit', '-qm', 'lock mise tools');
-    const locked = git('rev-parse', 'HEAD');
-    assert.ok(serverReleaseInputs(cwd).includes('mise.lock'));
-    assert.equal(requiresServerDeployment(quality, locked, cwd), true);
-    git('rm', '-q', 'mise.lock');
-    git('commit', '-qm', 'unlock mise tools');
-    assert.equal(requiresServerDeployment(locked, git('rev-parse', 'HEAD'), cwd), true);
+    const tools = commit('local tool pins and lock');
+    assert.equal(requiresServerDeployment(quality, tools, cwd), false);
     assert.throws(() => requiresServerDeployment(initial, ui, cwd), /target commit checkout/u);
     assert.throws(
       () => requiresServerDeployment('--all', config, cwd),
@@ -143,22 +151,20 @@ test('shared modules and manifests require a server release; client sources do n
   }
 });
 
-test('the Railway server build is given no mise lock', () => {
-  const tracked = execFileSync('git', ['ls-files', '-z', '--', 'mise.lock', '.mise/locks'], {
+test("Railway's build context excludes .mise.toml and mise.lock", () => {
+  // .mise.toml and mise.lock pin local development tools. Railpack copies no excluded mise config
+  // and tells mise to ignore it, so Railway installs only .nvmrc's Node (#929 broke production
+  // when Railpack read a lock). scripts/railpack-build.sh checks the plan Railpack makes of this.
+  const { exclude } = JSON.parse(readFileSync(join(repositoryRoot, 'railpack.json'), 'utf8'));
+  for (const path of ['.mise.toml', 'mise.lock']) {
+    assert.ok(exclude.includes(path), `railpack.json must exclude ${path}`);
+  }
+  // Railpack merges .dockerignore patterns into the same list, where they can negate these.
+  const dockerignore = execFileSync('git', ['ls-files', '--', '.dockerignore'], {
     cwd: repositoryRoot,
     encoding: 'utf8',
-  })
-    .split('\0')
-    .filter(Boolean);
-  assert.deepEqual(
-    tracked,
-    [],
-    'Do not track mise.lock or .mise/locks/. Railpack copies .mise.toml and mise.lock, but not ' +
-      'the .mise/locks/ sidecars, into the Railway image and runs `mise install` with its own ' +
-      'mise, which then fails and stops the Railway server build (#929 broke production; #930 ' +
-      'removed the lock). Lift this only for a lock form that the mise bundled in Railpack on ' +
-      'Railway accepts, proven by a successful Railway build of that commit.'
-  );
+  });
+  assert.equal(dockerignore, '', 'Keep Railway build exclusions in railpack.json only');
 });
 
 test('the GeoRoids server graph loads no client sources', () => {

@@ -343,7 +343,7 @@ export async function startFixtureControl(
           }
           assert(clearsHulls(), 'Fixture asteroid overlaps a hull');
         }
-        const state = engine.getGameState();
+        const state = engine.snapshots.wholeWorld();
         const counts = {
           players: players.length,
           asteroids: engine.getAsteroidCount(),

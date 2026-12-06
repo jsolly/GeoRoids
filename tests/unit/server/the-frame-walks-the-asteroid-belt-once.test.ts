@@ -126,7 +126,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     const cost = frameCost();
 
     expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
-    expect(world.engine.getGameState().settlement.resources.metal).toBeGreaterThan(0);
+    expect(world.engine.snapshots.wholeWorld().settlement.resources.metal).toBeGreaterThan(0);
     expect(cost.beltPasses).toBe(BELT_PASSES_PER_FRAME);
     expect(cost.beltCopies).toBe(0);
   });
@@ -176,7 +176,7 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     frameCost();
 
     expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
-    expect(world.engine.getGameState().settlement.resources.metal).toBeGreaterThan(0);
+    expect(world.engine.snapshots.wholeWorld().settlement.resources.metal).toBeGreaterThan(0);
   });
 
   test('a belt crawler advances on its native slot without a belt walk', () => {

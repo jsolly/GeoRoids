@@ -97,7 +97,7 @@ describe('Satellite pickups', () => {
 
   test('pickups appear with authoritative health in the game state when a player joins', () => {
     addPilot();
-    const state = gameEngine.getGameState();
+    const state = gameEngine.snapshots.wholeWorld();
 
     expect(state.satellitePickups).toHaveLength(6);
     expect(state.satellitePickups?.[0]?.id).toMatch(SERVER_PICKUP_ID_PREFIX_PATTERN);
@@ -630,7 +630,7 @@ describe('Satellite pickups', () => {
     expect(gameEngine.getSatellitePickupCount()).toBeGreaterThan(0);
     gameEngine.resetForTesting();
     expect(gameEngine.getSatellitePickupCount()).toBe(0);
-    expect(gameEngine.getGameState().satellitePickups).toEqual([]);
+    expect(gameEngine.snapshots.wholeWorld().satellitePickups).toEqual([]);
   });
 });
 

@@ -75,7 +75,7 @@ test.each(['mineral_scan', 'survey_probe'] as const)(
     expect(far.surveyedBy).toBeUndefined();
     const cell = explorationCellAt(near.position);
     assert(cell !== null);
-    expect(isCellExplored(engine.getGameState().exploration, cell)).toBe(true);
+    expect(isCellExplored(engine.snapshots.wholeWorld().exploration, cell)).toBe(true);
   }
 );
 
@@ -105,7 +105,7 @@ test('a satellite widens Hauler exploration with one reveal and base Scout disco
   expect(far.surveyedBy).toBeUndefined();
   const cell = explorationCellAt(near.position);
   assert(cell !== null);
-  expect(isCellExplored(engine.getGameState().exploration, cell)).toBe(true);
+  expect(isCellExplored(engine.snapshots.wholeWorld().exploration, cell)).toBe(true);
 });
 
 test('a Scout identifies cargo and both pilots receive the full furnace reward exactly once', () => {
@@ -169,7 +169,7 @@ test('a Scout identifies cargo and both pilots receive the full furnace reward e
   expect(deliveries[0]?.rewards.map((reward) => reward.playerId)).toEqual(['hauler', 'scout']);
   expect(deliveries[0]?.position).toEqual(furnace.position);
   expect(deliveries[0]?.position).not.toBe(furnace.position);
-  expect(engine.getGameState().settlement.resources).toEqual({
+  expect(engine.snapshots.wholeWorld().settlement.resources).toEqual({
     ice: 0,
     metal: 10,
     rubble: 0,
@@ -232,7 +232,7 @@ test('a towed burning rock pays the tow crew once instead of substituting its di
   expect(hauler.score).toBe(300);
   expect(actor('scout').score).toBe(300);
   expect(launcher.score).toBe(0);
-  expect(engine.getGameState().settlement.resources.metal).toBe(10);
+  expect(engine.snapshots.wholeWorld().settlement.resources.metal).toBe(10);
   expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([
     expect.objectContaining({
       asteroidId: rock.id,
@@ -370,8 +370,8 @@ test('scans retain map discoveries after expiry without crediting distant Scouts
   expect(far.surveyedBy).toBeUndefined();
   const cell = explorationCellAt({ x: 900, y: 0 });
   assert(cell !== null);
-  expect(isCellExplored(engine.getGameState().exploration, cell)).toBe(true);
-  const state = engine.getGameState();
+  expect(isCellExplored(engine.snapshots.wholeWorld().exploration, cell)).toBe(true);
+  const state = engine.snapshots.wholeWorld();
   const snapshot = captureSnapshot({ ...state, playerProjectiles: [] });
   expect(snapshot.asteroids.find((item) => item.id === rock.id)?.surveyedBy).toEqual(['scout']);
   expect(snapshot.exploration).toEqual(state.exploration);

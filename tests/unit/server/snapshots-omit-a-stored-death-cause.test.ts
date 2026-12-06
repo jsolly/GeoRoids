@@ -13,14 +13,16 @@ test('a published snapshot omits a death cause the server still stores on the pi
   try {
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     pilot.deathCause = 'asteroid';
-    const published = engine.getGameState().entities.find((entity) => entity.id === pilot.id);
+    const published = engine.snapshots
+      .wholeWorld()
+      .entities.find((entity) => entity.id === pilot.id);
     assert.ok(published);
     expect(published).not.toHaveProperty('deathCause');
     expect(pilot.deathCause).toBe('asteroid');
     expect(
       JSON.stringify(
         new SnapshotEncoder({
-          ...engine.getGameState(),
+          ...engine.snapshots.wholeWorld(),
           playerProjectiles: engine.laserCombat.projectiles(),
         }).encode(1)
       )

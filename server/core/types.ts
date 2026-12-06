@@ -1,7 +1,13 @@
 import type { WebSocket } from 'ws';
 import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
-import type { AsteroidData, CrewAction, Position, ShipKitId } from '../../shared-types';
+import type {
+  AsteroidData,
+  CrewAction,
+  Position,
+  ServerGameState,
+  ShipKitId,
+} from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { MapAssets } from '../world/MapAssets';
 import type { RegionalAsteroidField } from '../world/RegionalAsteroidField';
@@ -16,6 +22,7 @@ import type { BeltCrawlerManager } from './BeltCrawlerManager';
 import type { ChargedWeaponManager } from './ChargedWeaponManager';
 import type { CollisionAuthority } from './CollisionAuthority';
 import type { ContactCombat } from './ContactCombat';
+import type { CooperativeContourBridges } from './CooperativeContourBridges';
 import type { CooperativeSupplyRestoration } from './CooperativeSupplyRestoration';
 import type { CrewRescueManager } from './CrewRescueManager';
 import type { EntityManager, GameEntity } from './EntityManager';
@@ -28,6 +35,7 @@ import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
 import type { PlayerMotionService } from './PlayerMotionService';
 import type { RNGService } from './RNGService';
+import type { RolyPolyManager } from './RolyPolyManager';
 import type { SatellitePickupManager } from './SatellitePickupManager';
 import type { SettlementLedger } from './SettlementLedger';
 import type { ShipAbilityManager } from './ShipAbilityManager';
@@ -37,6 +45,8 @@ import type { SpiderPopulationBudget } from './SpiderPopulationBudget';
 import type { SurgeRings } from './SurgeRings';
 import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
+import type { WorldHazards } from './WorldHazards';
+import type { WorldPause } from './WorldPause';
 
 export type RescueAction = Exclude<CrewAction, { kind: 'withdraw-supply' }>;
 
@@ -306,4 +316,29 @@ export type CivicTransactionsInputs = {
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly furnaces: Pick<FurnaceField, 'isLit' | 'displayName' | 'light'>;
   readonly paused: () => boolean;
+};
+
+export type SnapshotProjectionInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities' | 'getHumanPlayers'>;
+  readonly pickups: Pick<SatellitePickupManager, 'getAllPickups'>;
+  readonly furnaces: Pick<FurnaceField, 'litModules' | 'displayName' | 'nearby'>;
+  readonly campaign: Pick<CooperativeCampaign, 'activated' | 'get'>;
+  readonly hives: Pick<HiveEncounters, 'snapshot' | 'clearedIds'>;
+  readonly supply: Pick<CooperativeSupplyRestoration, 'commissionedIds' | 'furnaceMapAssets'>;
+  readonly hazards: Pick<WorldHazards, 'snapshot'>;
+  readonly rolyPolys: Pick<RolyPolyManager, 'snapshot'>;
+  readonly bridges: Pick<CooperativeContourBridges, 'snapshot'>;
+  readonly settlement: Pick<SettlementLedger, 'current'>;
+  readonly assets: Pick<MapAssets, 'snapshot'>;
+  readonly remains: Pick<WorldRemains, 'snapshot'>;
+  readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'chargeFrames'>;
+  readonly regional: Pick<RegionalAsteroidField, 'recoveryWarnings'>;
+  readonly exploration: Pick<ExplorationMap, 'snapshot' | 'atlasIdentity' | 'nextAtlasTile'>;
+  /** Read only by the O(world) `wholeWorld()`; never by the broadcast rows. */
+  readonly rocks: Pick<AsteroidManager, 'getAllAsteroids'>;
+  readonly loot: Pick<LootManager, 'getAll' | 'queryNearby'>;
+  readonly pause: Pick<WorldPause, 'paused'>;
+  readonly spiders: () => ServerGameState['spiderField'];
+  readonly now: () => number;
+  readonly frame: () => number;
 };

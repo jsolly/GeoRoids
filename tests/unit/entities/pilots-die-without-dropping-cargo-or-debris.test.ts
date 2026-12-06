@@ -38,8 +38,8 @@ describe('death, shared pickups and saved mass', () => {
         .reduce((sum, drop) => sum + (drop.points ?? 0), 0)
     ).toBe(400);
     expect(victim.health).toBe(0);
-    const first = engine.getGameState();
-    const second = engine.getGameState();
+    const first = engine.snapshots.wholeWorld();
+    const second = engine.snapshots.wholeWorld();
     expect(first.loot).toEqual(after);
     expect(second.loot).toEqual(first.loot);
   });

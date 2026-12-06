@@ -117,7 +117,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
     engine.furnaceDeliveries.advance();
     engine.furnaceDeliveries.advance();
   }
-  expect(engine.getGameState().campaign?.projectValue).toBe(10_000);
+  expect(engine.snapshots.wholeWorld().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
   engine.checkpointer.checkpoint();
   expect(store.load().cooperative?.records).toContainEqual({
@@ -145,7 +145,7 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   supply.position = { x: 0, y: 0 };
   engine.furnaceDeliveries.advance();
   expect(engine.getAsteroid(supply.id)).toBeDefined();
-  expect(engine.getGameState().campaign?.projectValue).toBe(10_000);
+  expect(engine.snapshots.wholeWorld().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
 });
 
@@ -178,7 +178,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   if (atlasCell === null) {
     throw new Error('Commissioning atlas cell is outside the world');
   }
-  expect(isCellExplored(engine.getGameState().exploration ?? [], atlasCell)).toBe(false);
+  expect(isCellExplored(engine.snapshots.wholeWorld().exploration ?? [], atlasCell)).toBe(false);
   rock.position = { ...site.position };
   rock.velocity = { x: 0, y: 0 };
   pilot.harpoonTargetId = id;
@@ -186,7 +186,7 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   expect(engine.getAsteroid(id)).toBeUndefined();
   engine.furnaceDeliveries.advance();
   expect(engine.getAsteroid(id)).toBeUndefined();
-  const state = engine.getGameState();
+  const state = engine.snapshots.wholeWorld();
   expect(state.campaign?.commissioned).toEqual([site.id]);
   expect(isCellExplored(state.exploration ?? [], explorationCellAt(site.position) ?? -1)).toBe(
     true
@@ -247,8 +247,8 @@ test('inward physical supply commissions once, accounts overflow and restores ev
     new InlineWorldPersistence(store)
   );
   cleanups.push(() => restarted.stopGameLoop());
-  expect(restarted.getGameState().campaign?.commissioned).toEqual([site.id]);
-  expect(restarted.getGameState().mapAssets).toContainEqual({
+  expect(restarted.snapshots.wholeWorld().campaign?.commissioned).toEqual([site.id]);
+  expect(restarted.snapshots.wholeWorld().mapAssets).toContainEqual({
     id: site.id,
     kind: 'furnace',
     name: site.name,
@@ -270,11 +270,15 @@ test('inward physical supply commissions once, accounts overflow and restores ev
   expect(restarted.getAsteroid(resumedOre.id)).toBeUndefined();
   expect(returning.score).toBe(300);
   restarted.prepareDiagnosticWorld('traversal');
-  expect(restarted.getGameState().campaign?.commissioned).toEqual([site.id]);
-  expect(restarted.getGameState().mapAssets.some((asset) => asset.id === site.id)).toBe(true);
+  expect(restarted.snapshots.wholeWorld().campaign?.commissioned).toEqual([site.id]);
+  expect(restarted.snapshots.wholeWorld().mapAssets.some((asset) => asset.id === site.id)).toBe(
+    true
+  );
   restarted.resetForTesting();
-  expect(restarted.getGameState().campaign).toBeUndefined();
-  expect(restarted.getGameState().mapAssets.some((asset) => asset.id === site.id)).toBe(false);
+  expect(restarted.snapshots.wholeWorld().campaign).toBeUndefined();
+  expect(restarted.snapshots.wholeWorld().mapAssets.some((asset) => asset.id === site.id)).toBe(
+    false
+  );
   const freshPilot = restarted.addPlayer(
     'fresh',
     'Fresh',
@@ -321,7 +325,9 @@ test('physical supply rejects dark, equal-radius, inward and same-site sources w
     expect(engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
   }
   expect(pilot.score).toBe(beforeScore);
-  expect(engine.getGameState().campaign?.commissioned).toEqual(commissioned.map((h) => h.id));
+  expect(engine.snapshots.wholeWorld().campaign?.commissioned).toEqual(
+    commissioned.map((h) => h.id)
+  );
   const valid = ore('outward-town-supply');
   valid.position = { ...destination.position };
   valid.ore = null;
@@ -422,7 +428,7 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
-  const before = engine.getGameState().campaign?.hives.find((h) => h.id === site.id);
+  const before = engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id);
   expect(before?.queenHealth).toBe(500);
   const shot = engine.laserCombat.spawn(
     pilot.id,
@@ -433,16 +439,16 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
     throw new Error('Shot missing');
   }
   engine.laserCombat.resolveSpawned(shot.id);
-  expect(engine.getGameState().campaign?.hives.find((h) => h.id === site.id)?.queenHealth).toBe(
-    500
-  );
+  expect(
+    engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id)?.queenHealth
+  ).toBe(500);
   expect(engine.abilities.use(pilot.id)).toBe(true);
   resolveToolFlights(engine);
   expect(pilot.harpoonTargetId).toBe(site.id);
   engine.advanceOneFrame();
-  expect(engine.getGameState().campaign?.hives.find((h) => h.id === site.id)?.shieldOpen).toBe(
-    true
-  );
+  expect(
+    engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id)?.shieldOpen
+  ).toBe(true);
   const exposed = engine.laserCombat.spawn(
     pilot.id,
     { x: site.position.x + 60, y: site.position.y },
@@ -452,9 +458,9 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
     throw new Error('Shot missing');
   }
   engine.laserCombat.resolveSpawned(exposed.id);
-  expect(engine.getGameState().campaign?.hives.find((h) => h.id === site.id)?.queenHealth).toBe(
-    500 - DAMAGE.LASER_HIT
-  );
+  expect(
+    engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id)?.queenHealth
+  ).toBe(500 - DAMAGE.LASER_HIT);
 });
 
 test('actual hive state reaches only nearby snapshot recipients and carries shield and damage changes', () => {
@@ -481,7 +487,7 @@ test('actual hive state reaches only nearby snapshot recipients and carries shie
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
-  expect(engine.getSnapshotState().campaign?.hives.map((hive) => hive.id)).toEqual(
+  expect(engine.snapshots.state().campaign?.hives.map((hive) => hive.id)).toEqual(
     expect.arrayContaining([near.id, far.id])
   );
   const broadcaster = new GameStateBroadcaster(engine);

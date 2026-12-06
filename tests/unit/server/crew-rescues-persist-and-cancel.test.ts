@@ -169,7 +169,7 @@ test('a downed pilot who opens and closes the map stays a wreck without a respaw
   const { engine, downed, rescuer, socket, tick } = scenario();
   const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
   const blink = () =>
-    engine.getSnapshotState().entities.find((row) => row.id === downed.id)?.spawnProtectionTimer ??
+    engine.snapshots.state().entities.find((row) => row.id === downed.id)?.spawnProtectionTimer ??
     0;
   expect(blink()).toBe(0);
   for (const overlayHold of [true, false]) {
@@ -446,7 +446,7 @@ test('a saved downed pilot expiring offline finalizes on resume and stays finali
   expect(restored.actor.downedUntil).toBeUndefined();
   expect(restored.actor.cargo).toBe(0);
   expect(
-    again.getSnapshotState().mapAssets.filter((asset) => asset.kind === 'ship-remains')
+    again.snapshots.state().mapAssets.filter((asset) => asset.kind === 'ship-remains')
   ).toEqual([]);
   again.checkpointer.checkpoint();
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);

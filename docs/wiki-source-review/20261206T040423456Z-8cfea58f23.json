@@ -1,0 +1,140 @@
+{
+  "note": "Owner 45, move only. The snapshot rows every recipient shares (the entity allow-list, campaign, map assets, satellite pickups, spiders and belt recovery), the exploration snapshot, the O(world) whole-world read, the local loot query and the atlas source move from GameEngine (getBroadcastState, getSnapshotState, getGameState, getNearbyLoot, getExplorationSource) into server/core/SnapshotProjection.ts as engine.snapshots common(), state(), wholeWorld(), nearbyLoot() and atlasSource(); bodies verbatim, same reads and key order. Per-recipient interest and privacy filtering stays in GameStateBroadcaster. Callers in tests, benchmarks and scripts/wiki-media.ts are 1:1 renames. articleSources.json now cites SnapshotProjection.ts in hud-network and teamwork (beside GameStateBroadcaster: radar interest, shared chart, map assets) and satellites (pickup rows, own stored inventory always ships, others' stored inventory never does). combat-survival, controls, loot-growth, scout and hauler are not given the citation: the projection only copies charge frames, mass and utility rows that ChargedWeaponManager, shipGrowth and shipUtilities already own and those topics already cite. Re-read hud-network, teamwork, satellites and scout, and the other GameEngine-cited topics and the cargo, hauler and scout demonstrations: no rule changes. Articles and media unchanged.",
+  "sources": {
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:1edd6375e586cae3d1826b4f237098a577be0683e508f42f873a20ea6a8e6362",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:4eea9d71c41f5effdc4d8fc5c848c172da6c3d3710bd22af45289ce514dde586",
+      "replaces": ["20261206T030922000Z-3d38e7d10d.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:d66d9256ab51fea360586ec6700df3589c5527dbc142964cd70374f218314d77",
+      "replaces": []
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:b2efe0079d79ac46da45366d926ba3bf953a154d5877161c3956716a2323306b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:373d1b0ee89488b7523d5955d20fb58fccdd91400f6a25d910e640a22b7cabc7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:9f558cccf20d578a814a69c8f4b67f7c3264b1571a698864c8c1f42f0a263dcb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:f86d2ed210327ecfcb05f972e55751a9782f093416c10ef1f461043ad2cf9aa3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts": {
+      "reviewed": "sha256:8dcc067e15e1012d67152d49ddc98c9834fc4459424d3835a9fc25e9addb5628",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:8dae5096f82de5928dfb98c1f64452ee4901029d025637bfbef9dd3338430ad8",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts": {
+      "reviewed": "sha256:7819133cd70442f5fc3e2aef815a42dfabdfbab2def881cab72e71e428e56e10",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/contour-lock-keeps-pilots-on-the-selected-rail.test.ts": {
+      "reviewed": "sha256:64282f140a3e7bfec82822ed6c2796e7fb81f0ae042b39271e68e6b1571874db",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts": {
+      "reviewed": "sha256:5d0e1a89d4587ef6af744ab30ff497dfde627058a90ff1fd1e591087472896a5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts": {
+      "reviewed": "sha256:233673970951726bd7d66d3d514439f24ee804d7d09bd021c5809d79d6c3df12",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:8fe637e88474f46b63f4996f387f7021d0ef555431094a6a27a3070e55929b56",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:9bb3c5cb9be58cc6c1183ff10669fac014ecf59c0d5435696cb918211e4d4268",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:322cd32d558bafa211b5b622604ead4f82dfd802ba8fe5c2faa1022356e52974",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts": {
+      "reviewed": "sha256:d5ba642e4f20681d1f3800b4909397b66ded8f7b87712b7802cdab8c7c22b3e2",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:5d97f150b212857968ad1e8d7672ca4f184c7decb47be66a570723ef2f87f63c",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:5552b495606feaf74a5ca54096f277a82fc04e5a21d3e3ea8be915d633ea4098",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/material-salvage-grants-bounded-navigation-and-repairs.test.ts": {
+      "reviewed": "sha256:09ff00c5d846b070991706e52bc5d647ea23f1095333de163130fdcb2961eaf9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:8f3718dab0b12f261f1fb5cf23dc7206e36fd686f3391b893e60946c3a0a476b",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:65880baf71ac050a4b50286725a6f53167368d4b19529ac38790cfb702ae596d",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": {
+      "reviewed": "sha256:976d83a4e0221e62c14bcaac69d36613d1c88aebb821bce435261a4e195b0700",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts": {
+      "reviewed": "sha256:08f5d9c3de7f0ec7fd62d4123e643eaec3a4c41ea716d74d65ba4b406e99ce30",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts": {
+      "reviewed": "sha256:9bf880a768fe5982af8d894847e114ea60c4bdfc0e25649fbcba12457808bca9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/remains-stay-local-and-expire-without-awarding-loot.test.ts": {
+      "reviewed": "sha256:fa90feb662851b6abde34f91d51a3ac324457b28e5ffd374fada65677a5f9f79",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:576b52f2cf289a4e8949d3517236cbf097188aee4465ba656a885e03039517da",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts": {
+      "reviewed": "sha256:99b0a685c910ae955fcf907157a61b312915402616876d4d884ae8ada9096b8b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/systems/isoContourTerrain.test.ts": {
+      "reviewed": "sha256:a36ce17cdee9d4cc08087c63cce62b3b1c133cfd11e6860a672d262ce50aaf0d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/SnapshotProjection.ts": "hud-network",
+    "scripts/wiki-media.ts": "field-manual",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

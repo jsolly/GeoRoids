@@ -46,7 +46,7 @@ test('a UTC month boundary keeps scores, exploration, and the live ship', () => 
     engine.discovery.revealArea({ x: 40_000, y: 24_000 }, WORLD.sectorSize);
     const distantCell = explorationCellAt({ x: 40_000, y: 24_000 });
     assert(distantCell !== null);
-    expect(isCellExplored(engine.getGameState().exploration, distantCell)).toBe(true);
+    expect(isCellExplored(engine.snapshots.wholeWorld().exploration, distantCell)).toBe(true);
     engine.checkpointer.checkpoint();
 
     const placement = { ...actor.position };
@@ -58,7 +58,7 @@ test('a UTC month boundary keeps scores, exploration, and the live ship', () => 
     expect(engine.getPlayer('pilot')).toBe(actor);
     expect(actor.score).toBe(880);
     expect(actor.position).toEqual(placement);
-    expect(isCellExplored(engine.getGameState().exploration, distantCell)).toBe(true);
+    expect(isCellExplored(engine.snapshots.wholeWorld().exploration, distantCell)).toBe(true);
     expect(store.loadPilots().find((pilot) => pilot.id === 'pilot')?.score).toBe(880);
     engine.stopGameLoop();
   } finally {

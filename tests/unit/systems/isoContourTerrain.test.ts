@@ -54,7 +54,7 @@ describe('seeded heightfield is shared', () => {
 
   test('gameState carries the room seed so late joiners match', () => {
     const engine = new GameEngine(1);
-    const state = engine.getGameState();
+    const state = engine.snapshots.wholeWorld();
     expect(state.terrainSeed).toBe(1);
     expect(engine.getTerrainSeed()).toBe(getTerrainSeed());
     applyTerrainSeed(state.terrainSeed);

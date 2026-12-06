@@ -130,7 +130,7 @@ test('a charge abandoned during transport loss cannot block the resumed pilot fr
       .ok
   ).toBe(true);
   expect(
-    engine.getSnapshotState().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
+    engine.snapshots.state().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
   ).toBe(0);
   expect(
     engine.laserCombat.spawnPlayer(pilot.id, { x: 20, y: 0 }, { x: LASER.SPEED / GAME.FPS, y: 0 })
@@ -150,7 +150,7 @@ test('a replacement socket cancels abandoned charge while repeated joins on the 
     true
   );
   expect(
-    engine.getSnapshotState().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
+    engine.snapshots.state().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
   ).toBe(61);
   const replacement = new RecordingSocket();
   const resumed = engine.pilotSessions.resume({
@@ -160,7 +160,7 @@ test('a replacement socket cancels abandoned charge while repeated joins on the 
   expect(resumed.ok).toBe(true);
   expect(engine.pilotSessions.transportClosed(socket)).toBe(false);
   expect(
-    engine.getSnapshotState().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
+    engine.snapshots.state().entities.find((row) => row.id === pilot.id)?.weaponChargeFrames
   ).toBe(0);
   expect(
     engine.laserCombat.spawnPlayer(pilot.id, { x: 20, y: 0 }, { x: LASER.SPEED / GAME.FPS, y: 0 })

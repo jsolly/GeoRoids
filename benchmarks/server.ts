@@ -66,7 +66,7 @@ function seededMathRandom(seed: number): () => number {
 }
 
 function stateSnapshot(engine: GameEngine): ServerGameState {
-  return structuredClone(engine.getGameState());
+  return structuredClone(engine.snapshots.wholeWorld());
 }
 
 /** Preserve JSON wire values and references; only opaque UUID substrings receive stable aliases. */

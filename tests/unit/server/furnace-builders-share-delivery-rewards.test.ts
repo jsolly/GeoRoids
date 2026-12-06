@@ -67,7 +67,7 @@ test('building multiple named furnaces keeps delivery payouts equal for all cont
   scout.abilityCooldownFrames = 0;
   scout.score = furnace.cost;
   expect(engine.abilities.use(scout.id)).toBe(true);
-  expect(engine.getGameState().civicModules).toEqual([
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([
     { id: furnace.id, builderName: 'scout', builderId: scout.id },
   ]);
   hauler.score = 0;
@@ -91,7 +91,7 @@ test('building multiple named furnaces keeps delivery payouts equal for all cont
   const renamed = deliver(engine, 'renamed-haul', hauler.id, scout.id);
   expect(renamed).toBe(300);
   expect(scout.score - (before.scout + 300)).toBe(300);
-  expect(engine.getGameState().civicModules?.[0]?.builderName).toBe('scout');
+  expect(engine.snapshots.wholeWorld().civicModules?.[0]?.builderName).toBe('scout');
 
   const offlineScore = scout.score;
   engine.removePlayer(scout.id);
@@ -112,7 +112,7 @@ test('building multiple named furnaces keeps delivery payouts equal for all cont
   assert(resumed.ok);
   expect(resumed.actor.score).toBe(offlineScore + offlineReward);
   expect(offlineReward).toBe(300);
-  expect(engine.getGameState().civicModules).toHaveLength(2);
+  expect(engine.snapshots.wholeWorld().civicModules).toHaveLength(2);
 });
 
 test('a saved unnamed furnace still pays every contributor the material reward', () => {

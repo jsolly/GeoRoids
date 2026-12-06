@@ -229,7 +229,7 @@ describe('current pilots share the production handler and broadcaster', () => {
     const expectedWorld = (id = 'a') => {
       const viewer = engine.getPlayer(id);
       assert(viewer);
-      const state = engine.getGameState();
+      const state = engine.snapshots.wholeWorld();
       const nearby = <T extends { position: { x: number; y: number } }>(rows: T[]) =>
         rows.filter(
           (row) =>
@@ -506,9 +506,9 @@ describe('current pilots share the production handler and broadcaster', () => {
     joinPilot(handler, second.ws, 'second');
     applySnapshots(first, handler);
     applySnapshots(second, handler);
-    const broken = engine.getBroadcastState();
+    const broken = engine.snapshots.common();
     Object.assign(broken, { badField: broken });
-    vi.spyOn(engine, 'getBroadcastState').mockReturnValue(broken);
+    vi.spyOn(engine.snapshots, 'common').mockReturnValue(broken);
     first.close.mockImplementation(() => {
       throw new Error('close failure');
     });

@@ -35,7 +35,7 @@ export function captureRegionalManifest(engine: GameEngine, seed: number) {
   const status = engine.getAsteroidFieldStatus();
   assert.equal(status.mode, 'regional', 'Regional benchmark field was replaced by a fixture');
   assert(status.activeSectors > 0 && status.asteroids > 0, 'Natural regional field has not woken');
-  const state = engine.getSnapshotState();
+  const state = engine.snapshots.state();
   const asteroids = regionalAsteroidEvidence(engine.getAllAsteroids());
   assert.equal(asteroids.count, status.asteroids, 'Regional manifest count changed during capture');
   return {

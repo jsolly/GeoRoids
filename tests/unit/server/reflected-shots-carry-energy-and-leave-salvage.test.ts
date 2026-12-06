@@ -41,7 +41,7 @@ function arena() {
 
 function snapshot(engine: GameEngine) {
   return captureSnapshot({
-    ...engine.getGameState(),
+    ...engine.snapshots.wholeWorld(),
     playerProjectiles: engine.laserCombat.projectiles(),
   });
 }

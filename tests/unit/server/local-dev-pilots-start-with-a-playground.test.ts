@@ -79,7 +79,7 @@ test('a local restart preserves builder ownership and larger balances while live
     first.removePlayer(rich.id);
     first.stopGameLoop();
     const restored = new GameEngine(99, undefined, new InlineWorldPersistence(store), true);
-    expect(restored.getGameState().civicModules).toContainEqual({
+    expect(restored.snapshots.wholeWorld().civicModules).toContainEqual({
       id: lot.id,
       builderName: 'Ada',
       builderId: 'builder',

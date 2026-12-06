@@ -23,6 +23,7 @@ import type { AsteroidData, AsteroidHitEvent, SatellitePickupCollected } from '.
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { LaserCombat } from '../core/LaserCombat';
+import type { SnapshotProjection } from '../core/SnapshotProjection';
 import type { CombatBroadcast } from '../core/types';
 import { type OutboundOutcome, serverPerformanceMetrics } from '../performanceMetrics';
 
@@ -196,7 +197,7 @@ export class GameStateBroadcaster {
         this.broadcastToAll(message);
       }
     }
-    let gameState: ReturnType<GameEngine['getBroadcastState']> | undefined;
+    let gameState: ReturnType<SnapshotProjection['common']> | undefined;
     let capture: SnapshotBroadcastCapture | undefined;
     // Snapshot rows are the engine's live rows, so the engine's frame index covers them.
     const asteroidIndex = this.gameEngine.getAsteroidSpatialIndex();
@@ -230,7 +231,7 @@ export class GameStateBroadcaster {
       try {
         // Prepare common rows only once, after a recipient can accept this broadcast.
         capture ??= new SnapshotBroadcastCapture('live');
-        gameState ??= this.gameEngine.getBroadcastState();
+        gameState ??= this.gameEngine.snapshots.common();
         playerProjectiles ??= this.gameEngine.laserCombat.projectiles();
         const scanning = isActiveScanner(player);
         const reach = asteroidReach(scanning);
@@ -293,8 +294,8 @@ export class GameStateBroadcaster {
                   : { ...entity, utilityFlight: null }
               ),
             asteroids,
-            loot: this.gameEngine
-              .getNearbyLoot(player.position)
+            loot: this.gameEngine.snapshots
+              .nearbyLoot(player.position)
               .filter(
                 (drop) => !isEquipmentId(drop.kind) || canCollectEquipment(player, drop.kind)
               ),
@@ -317,7 +318,7 @@ export class GameStateBroadcaster {
         // and explicit recovery require full worlds; the encoder also chooses
         // full when its actual envelope is no larger than the delta.
         const atlas = offerAtlas(
-          this.gameEngine.getExplorationSource(),
+          this.gameEngine.snapshots.atlasSource(),
           recipient.atlasOffered,
           recipient.atlasTransfer
         );

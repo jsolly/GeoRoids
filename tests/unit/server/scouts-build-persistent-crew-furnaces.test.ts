@@ -94,7 +94,7 @@ test('a furnace delivery pays each contributor', () => {
   const reward = furnaceReward(rock);
   expect(hauler.score).toBe(reward);
   expect(scout.actor.score).toBe(reward);
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   engine.furnaceDeliveries.advance();
   expect(engine.furnaceDeliveries.drainDeliveries()).toHaveLength(1);
   expect(hauler.score).toBe(reward);
@@ -124,7 +124,7 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
     y: furnace.position.y,
   };
   expect(engine.abilities.use(scout.actor.id)).toBe(true);
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(engine.civicTransactions.buildIssue(scout.actor.id)).toBe(FURNACE_BUILD.ISSUE.STAND);
   expect(scout.actor.score).toBe(furnace.cost);
   scout.actor.abilityCooldownFrames = 0;
@@ -136,10 +136,10 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
   expect(engine.civicTransactions.buildNotice()).toBe(`${builtName} is burning`);
   expect(scout.actor.score).toBe(0);
   expect(bystander.score).toBe(furnace.cost * 2);
-  expect(engine.getGameState().civicModules).toEqual([
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([
     { id: furnace.id, builderName: 'scout', builderId: 'scout' },
   ]);
-  expect(engine.getGameState().mapAssets).toContainEqual({
+  expect(engine.snapshots.wholeWorld().mapAssets).toContainEqual({
     id: `furnace:${furnace.id}`,
     name: builtName,
     kind: 'furnace',
@@ -152,7 +152,7 @@ test('a Scout builds only the furnace foundation they are standing in and pays w
   expect(engine.abilities.use(scout.actor.id)).toBe(true);
   expect(scout.actor.abilityActiveFrames).toBeGreaterThan(0);
   expect(scout.actor.score).toBe(0);
-  validateSnapshotDto({ ...engine.getGameState(), playerProjectiles: [] });
+  validateSnapshotDto({ ...engine.snapshots.wholeWorld(), playerProjectiles: [] });
 });
 
 test('a dead ship and the wrong kit spend neither score nor a furnace', () => {
@@ -167,7 +167,7 @@ test('a dead ship and the wrong kit spend neither score nor a furnace', () => {
   hauler.score = furnace.cost;
   hauler.abilityCooldownFrames = 0;
   engine.abilities.use(hauler.id);
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(hauler.score).toBe(furnace.cost);
   expect(actor.score).toBe(furnace.cost);
   expect(engine.abilities.setScoutUtility(hauler.id, 'mineral_scan')).toBe(false);
@@ -183,7 +183,7 @@ test('a named furnace and the builder leftover score survive a SQLite restart', 
     const leftover = 40;
     actor.score = furnace.cost + leftover;
     expect(engine.abilities.use(actor.id)).toBe(true);
-    const lit = engine.getGameState().civicModules;
+    const lit = engine.snapshots.wholeWorld().civicModules;
     expect(actor.score).toBe(leftover);
     expect(lit).toEqual([{ id: furnace.id, builderName: 'scout', builderId: 'scout' }]);
     engine.removePlayer(actor.id);
@@ -200,8 +200,8 @@ test('a named furnace and the builder leftover score survive a SQLite restart', 
       });
       assert(resumed.ok);
       expect(resumed.actor.score).toBe(leftover);
-      expect(restarted.getGameState().civicModules).toEqual(lit);
-      expect(restarted.getGameState().mapAssets).toContainEqual(
+      expect(restarted.snapshots.wholeWorld().civicModules).toEqual(lit);
+      expect(restarted.snapshots.wholeWorld().mapAssets).toContainEqual(
         expect.objectContaining({
           id: `furnace:${furnace.id}`,
           name: civicModuleName('scout', furnace.name),
@@ -262,7 +262,7 @@ test('an obsolete personal-furnace save does not restore hearths, and a broken m
     try {
       expect(loaded.loadWorld()?.civicModules).toEqual([]);
       const engine = new GameEngine(42, undefined, new InlineWorldPersistence(loaded));
-      expect(engine.getGameState().civicModules).toEqual([]);
+      expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
       expect(engine.civicTransactions.buildNotice()).toBe('');
       engine.checkpointer.checkpoint();
       const rewrittenDb = new DatabaseSync(path);
@@ -326,7 +326,7 @@ test('a Scout beside the grate scans instead of being told a build failed', () =
   const handler = new MessageHandler(engine, broadcaster);
   handler.handleMessage({ type: 'useAbility', id: scout.actor.id }, socket);
   expect(socket.received('furnaceBuildResult')).toEqual([]);
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(scout.actor.score).toBe(furnace.cost);
   expect(scout.actor.abilityCooldownFrames).toBeGreaterThan(0);
   broadcaster.stopPeriodicBroadcast();
@@ -344,7 +344,7 @@ test('a raised furnace toasts the Scout with the lot name', () => {
   expect(socket.lastReceived('furnaceBuildResult')?.data).toBe(
     `${civicModuleName('scout', furnace.name)} is burning`
   );
-  expect(engine.getGameState().civicModules).toEqual([
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([
     { id: furnace.id, builderName: 'scout', builderId: 'scout' },
   ]);
   expect(socket.inbox.map((message) => message.type)).toEqual([
@@ -463,13 +463,13 @@ test('the last successful furnace notice survives a failed build, pauses and wor
   );
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   engine.prepareDiagnosticWorld('traversal');
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   engine.removePlayer(actor.id);
   expect(engine.pause.paused()).toBe(true);
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   engine.resetForTesting();
-  expect(engine.getGameState().civicModules).toEqual([]);
+  expect(engine.snapshots.wholeWorld().civicModules).toEqual([]);
   expect(engine.civicTransactions.buildNotice()).toBe(notice);
   const replacement = addScout(engine, 'replacement');
   replacement.actor.score = furnace.cost;
@@ -501,7 +501,7 @@ test.each(['capture', 'light'])(
     try {
       expect(() => engine.abilities.use(actor.id)).toThrow(failure);
       expect(actor.score).toBe(37);
-      expect(engine.getGameState().civicModules).toEqual([
+      expect(engine.snapshots.wholeWorld().civicModules).toEqual([
         { id: furnace.id, builderName: 'scout', builderId: actor.id },
       ]);
       expect(engine.pilotLedger.saved(actor.id)?.score).toBe(

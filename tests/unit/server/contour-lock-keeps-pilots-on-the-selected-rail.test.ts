@@ -611,7 +611,7 @@ test.each(['constructor', '__proto__', 'unexpected'])(
     expect(
       () =>
         new SnapshotEncoder({
-          ...world.engine.getGameState(),
+          ...world.engine.snapshots.wholeWorld(),
           playerProjectiles: [],
         })
     ).not.toThrow();
@@ -859,7 +859,7 @@ function crewBridge() {
       expect(pose(elapsed, ship.contourLock, ship.position, ship.velocity).ok).toBe(true);
     }
   }
-  const bridges = world.engine.getSnapshotState().contourBridges ?? [];
+  const bridges = world.engine.snapshots.state().contourBridges ?? [];
   expect(bridges).toHaveLength(3);
   const charged = bridges.find((bridge) => bridge.charged);
   if (!charged) {
@@ -891,7 +891,7 @@ test('three accepted adjacent hops charge one crew bridge, followers glide acros
     direction: 1 as const,
   };
   expect(pose(elapsed + 1, forbidden, ship.position, ship.velocity).ok).toBe(false);
-  expect(world.engine.getSnapshotState().contourBridges).toHaveLength(3);
+  expect(world.engine.snapshots.state().contourBridges).toHaveLength(3);
 
   const follower = world.join('Following pilot', { x: 0, y: 0 });
   const followerActor = world.entity(follower);
@@ -1072,7 +1072,7 @@ test('opening the map mid bridge glide parks the hull where it is', () => {
       motionSequence: motion.ack + 1,
     },
   });
-  const row = () => world.engine.getSnapshotState().entities.find(({ id }) => id === actor.id);
+  const row = () => world.engine.snapshots.state().entities.find(({ id }) => id === actor.id);
   expect(actor.overlayHold).toBe(true);
   expect(row()?.velocity).toEqual({ x: 0, y: 0 });
 
@@ -1124,7 +1124,7 @@ test('opening the map as a bridge glide lands drops the rail and the thrust flam
       motionSequence: 1,
     },
   });
-  const row = world.engine.getSnapshotState().entities.find(({ id }) => id === actor.id);
+  const row = world.engine.snapshots.state().entities.find(({ id }) => id === actor.id);
   expect(actor.overlayHold).toBe(true);
   expect(row?.contourLock ?? null).toBeNull();
   expect(row?.thrusting).toBe(false);

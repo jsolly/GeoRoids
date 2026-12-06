@@ -70,7 +70,7 @@ test.each(['none', 'deflate-level1-no-context-8k'] as const)(
     });
     let closeControl: (() => Promise<void>) | undefined;
     const clock = vi.spyOn(server.gameEngine, 'getSimulationClock');
-    const snapshot = vi.spyOn(server.gameEngine, 'getSnapshotState');
+    const snapshot = vi.spyOn(server.gameEngine.snapshots, 'state');
     const asteroids = vi.spyOn(server.gameEngine, 'getAllAsteroids');
     try {
       await server.listening;

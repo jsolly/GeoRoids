@@ -26,7 +26,7 @@ test('the independent recipient oracle keeps nearby wildlife and excludes anothe
     engine.addPlayer('local', 'Local', new RecordingSocket(), { x: 0, y: 0 });
     engine.addPlayer('distant', 'Distant', new RecordingSocket(), { x: 10_000, y: 0 });
     engine.advanceOneFrame();
-    const allIds = engine.getSnapshotState().rolyPolys?.map((animal) => animal.id);
+    const allIds = engine.snapshots.state().rolyPolys?.map((animal) => animal.id);
     expect(allIds).toContain('roly-poly:0,0');
     expect(allIds).toContain('roly-poly:8,0');
     const recipientIds = recipientSnapshotOracle(engine, 'local').rolyPolys?.map(

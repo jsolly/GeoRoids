@@ -11,7 +11,7 @@ import type { ServerGameSnapshot } from '../shared-types';
 export function recipientSnapshotOracle(engine: GameEngine, id: string): ServerGameSnapshot {
   const player = engine.getPlayer(id);
   assert(player, 'Oracle pilot is missing');
-  const common = engine.getSnapshotState();
+  const common = engine.snapshots.state();
   const source = {
     ...common,
     rolyPolys: nearbyWorldRows(common.rolyPolys ?? [], player.position),

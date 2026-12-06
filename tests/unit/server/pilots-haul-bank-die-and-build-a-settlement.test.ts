@@ -58,7 +58,7 @@ test('death repeatedly discards cargo, preserves the bank, and always respawns',
   actor.score = outerFurnace.cost + 731;
   actor.abilityCooldownFrames = 0;
   expect(engine.abilities.use(actor.id)).toBe(true);
-  expect(engine.getGameState().civicModules).toContainEqual({
+  expect(engine.snapshots.wholeWorld().civicModules).toContainEqual({
     id: outerFurnace.id,
     builderName: actor.name,
     builderId: actor.id,
@@ -128,7 +128,7 @@ test.each(['scout', 'hauler'] as const)(
     engine.cargoOffload.advance();
     expect(actor.score).toBe(400);
     expect(actor.cargo).toBe(0);
-    expect(engine.getGameState().settlement.points).toBe(400);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(400);
     actor.cargo = 30;
     actor.health = 0;
     for (let frame = 0; frame < 60; frame++) {
@@ -187,7 +187,7 @@ test('offload waits for a fresh full pulse after interruption and rejects inacti
   }
   expect(actor.cargo).toBe(0);
   expect(actor.bankedCargo).toBe(28);
-  expect(engine.getGameState().settlement.points).toBe(28);
+  expect(engine.snapshots.wholeWorld().settlement.points).toBe(28);
 });
 
 test('full frames bank exact pulses while the smaller combat-only frame leaves the cadence alone', () => {
@@ -207,19 +207,19 @@ test('full frames bank exact pulses while the smaller combat-only frame leaves t
     }
     expect(actor.cargo).toBe(28);
     expect(actor.bankedCargo ?? 0).toBe(0);
-    expect(engine.getGameState().settlement.points).toBe(0);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(0);
     engine.advanceOneFrame();
     expect(actor.cargo).toBe(3);
     expect(actor.score).toBe(25);
     expect(actor.bankedCargo).toBe(25);
-    expect(engine.getGameState().settlement.points).toBe(25);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(25);
     for (let frame = 0; frame < 12; frame++) {
       engine.advanceOneFrame();
     }
     expect(actor.cargo).toBe(0);
     expect(actor.score).toBe(28);
     expect(actor.bankedCargo).toBe(28);
-    expect(engine.getGameState().settlement.points).toBe(28);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(28);
   } finally {
     engine.stopGameLoop();
   }
@@ -250,7 +250,7 @@ test.each(['death', 'separation'] as const)(
 
       expect(actor.score).toBe(0);
       expect(actor.bankedCargo ?? 0).toBe(0);
-      expect(engine.getGameState().settlement.points).toBe(0);
+      expect(engine.snapshots.wholeWorld().settlement.points).toBe(0);
       if (outcome === 'death') {
         expect(actor.health).toBe(0);
         expect(actor.cargo).toBe(0);
@@ -330,7 +330,7 @@ test.each(['health', 'explosion', 'respawn', 'empty', 'transit', 'outside'] as c
       expect(actor.cargo).toBe(3);
       expect(actor.score).toBe(25);
       expect(actor.bankedCargo).toBe(25);
-      expect(engine.getGameState().settlement.points).toBe(25);
+      expect(engine.snapshots.wholeWorld().settlement.points).toBe(25);
     } finally {
       engine.stopGameLoop();
     }
@@ -364,7 +364,7 @@ test('moving between two lit furnaces begins a fresh cargo pulse', () => {
     expect(actor.cargo).toBe(3);
     expect(actor.score).toBe(25);
     expect(actor.bankedCargo).toBe(25);
-    expect(engine.getGameState().settlement.points).toBe(25);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(25);
   } finally {
     engine.stopGameLoop();
   }
@@ -403,7 +403,7 @@ test('diagnostic clearing keeps retained-actor cadence while full replacement ca
     expect(replacement.cargo).toBe(3);
     expect(replacement.score).toBe(25);
     expect(replacement.bankedCargo).toBe(25);
-    expect(engine.getGameState().settlement.points).toBe(25);
+    expect(engine.snapshots.wholeWorld().settlement.points).toBe(25);
   } finally {
     engine.stopGameLoop();
   }
@@ -445,15 +445,15 @@ test('refining counts ore once and banks both the hauler and scout rewards', () 
   engine.asteroidLifecycle.insert(ore);
   engine.furnaceDeliveries.advance();
   engine.furnaceDeliveries.advance();
-  expect(engine.getGameState().settlement.resources.crystal).toBe(10);
+  expect(engine.snapshots.wholeWorld().settlement.resources.crystal).toBe(10);
   expect(hauler.score).toBe(600);
   expect(scout.score).toBe(600);
-  expect(engine.getGameState().settlement.points).toBe(1200);
+  expect(engine.snapshots.wholeWorld().settlement.points).toBe(1200);
   const barren = rock('barren', null);
   barren.boost = { phase: 'burning', ownerId: hauler.id, angle: 0 };
   engine.asteroidLifecycle.insert(barren);
   engine.furnaceDeliveries.advance();
-  expect(engine.getGameState().settlement.resources).toEqual({
+  expect(engine.snapshots.wholeWorld().settlement.resources).toEqual({
     ice: 0,
     metal: 0,
     rubble: 0,
@@ -482,7 +482,7 @@ test('most old rocks are barren and breaking mineral rocks sacrifices harvest wh
   expect(result.newAsteroids.reduce((sum, fragment) => sum + oreYield(fragment), 0)).toBeLessThan(
     oreYield(ore)
   );
-  expect(engine.getGameState().settlement.resources.metal).toBe(0);
+  expect(engine.snapshots.wholeWorld().settlement.resources.metal).toBe(0);
 });
 
 test('mined cargo pickups survive disposable-loot pressure and expire by elapsed time', () => {
@@ -548,7 +548,7 @@ test('dummy purchases enforce bank, level, proximity and socket ownership withou
   expect(actor.purchases).toEqual(['placeholder-1']);
   expect(engine.getPlayer(actor.id)).toBe(actor);
   expect(actor).toMatchObject(before);
-  expect(engine.getGameState().settlement.points).toBe(0);
+  expect(engine.snapshots.wholeWorld().settlement.points).toBe(0);
 });
 
 test('a long absence and a smaller kit preserve cargo at its field position with excess discarded', () => {

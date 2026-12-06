@@ -73,7 +73,7 @@ describe('Colossal asteroids need a crew', () => {
 
   function activate(pilot: Pilot, targetId?: string): void {
     const actor = world.entity(pilot);
-    const target = world.engine
+    const target = world.engine.asteroidManager
       .getAllAsteroids()
       .find((rock) =>
         targetId != null && targetId !== '' ? rock.id === targetId : rock.id.startsWith('colossal')
@@ -240,7 +240,7 @@ describe('Colossal asteroids need a crew', () => {
   test('a Scout needs many laser hits to fragment a colossal deposit', () => {
     const engine = new GameEngine();
     engine.addPlayer('p1', 'One', {} as never, { x: 0, y: 0 });
-    for (const existing of engine.getAllAsteroids()) {
+    for (const existing of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(existing.id);
     }
     const rock = colossalRock('colossal-mine', { x: 400, y: 300 });
@@ -249,9 +249,9 @@ describe('Colossal asteroids need a crew', () => {
     for (let shot = 0; shot < hits - 1; shot++) {
       const damaged = engine.asteroidMining.apply(rock.id, 'p1');
       expect(damaged.outcome).toBe('damaged');
-      expect(engine.getAsteroid(rock.id)).toBeDefined();
+      expect(engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
     }
-    expect(engine.getAsteroid(rock.id)).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
     const last = engine.asteroidMining.apply(rock.id, 'p1');
     expect(last.outcome).toBe('destroyed');
     expect(last.newAsteroids).toHaveLength(2);
@@ -264,7 +264,7 @@ describe('Colossal asteroids need a crew', () => {
   test('a Hauler fragments a colossal deposit in half as many hits', () => {
     const engine = new GameEngine();
     engine.addPlayer('h1', 'Haul', {} as never, { x: 0, y: 0 }, 'hauler');
-    for (const existing of engine.getAllAsteroids()) {
+    for (const existing of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(existing.id);
     }
     const rock = colossalRock('colossal-hauler-mine', { x: 400, y: 300 });
@@ -288,7 +288,7 @@ describe('Colossal asteroids need a crew', () => {
     const overlap = { ...actor.position };
     const epoch = actor.playerMotion?.epoch ?? 0;
     world.engine.contactCombat.advance();
-    expect(world.engine.getAsteroid(rock.id)).toBeDefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
     expect(world.entity(alice).health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
     const distance = Math.hypot(
       world.entity(alice).position.x - rock.position.x,
@@ -314,7 +314,7 @@ describe('Colossal asteroids need a crew', () => {
     const healthAfter = world.entity(alice).health;
     world.engine.contactCombat.advance();
     expect(world.entity(alice).health).toBe(healthAfter);
-    expect(world.engine.getAsteroid(rock.id)).toBeDefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
   });
 
   test('towing a colossal deposit into another rock breaks the other rock only', () => {
@@ -351,8 +351,8 @@ describe('Colossal asteroids need a crew', () => {
     world.engine.contactCombat.advance();
     expect(world.entity(alice).health).toBe(healthBefore);
     expect(world.entity(alice).harpoonTargetId).toBe(rock.id);
-    expect(world.engine.getAsteroid(rock.id)).toBeDefined();
-    expect(world.engine.getAsteroid('field-rock')).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
+    expect(world.engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
     expect(feedback.map((hit) => [hit.asteroidId, hit.playerId])).toEqual([
       ['field-rock', alice.id],
     ]);

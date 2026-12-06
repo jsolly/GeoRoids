@@ -51,7 +51,7 @@ function world(persistence: WorldPersistence) {
   const socket = new RecordingSocket();
   const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
   assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const frame = () => {
@@ -251,7 +251,7 @@ test('settlement transitions replace queued state and checkpoint neutral intake 
   barren.boost = { phase: 'burning', ownerId: 'absent-pilot', angle: 0 };
   engine.asteroidLifecycle.insert(barren);
   engine.furnaceDeliveries.advance();
-  expect(engine.getAsteroid(barren.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(barren.id)).toBeUndefined();
   const neutral = engine.snapshots.wholeWorld().settlement;
   expect(neutral).toEqual(delivered);
   expect(neutral).not.toBe(delivered);
@@ -422,7 +422,7 @@ test('a persistence flush never parks a custom diagnostic belt in dormant region
   cleanups.push(() => store.close());
   const { engine, miner, frame } = world(new InlineWorldPersistence(store));
   engine.prepareDiagnosticWorld('traversal');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const target = metalDeposit('diagnostic-nest-deposit', { x: 15_000, y: 5_000 });
@@ -432,13 +432,13 @@ test('a persistence flush never parks a custom diagnostic belt in dormant region
   ).toBe(true);
   miner.score = 321;
   engine.checkpointer.checkpoint();
-  expect(engine.getAllAsteroids()).toContainEqual(target);
+  expect(engine.asteroidManager.getAllAsteroids()).toContainEqual(target);
   expect(store.loadSector('7,2')).toBeUndefined();
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(321);
   for (let tick = 0; tick < GAME.FPS * 2; tick++) {
     frame();
   }
-  expect(engine.getAllAsteroids()).toContainEqual(target);
+  expect(engine.asteroidManager.getAllAsteroids()).toContainEqual(target);
   expect(engine.getSpiderField().nests).toContainEqual(
     expect.objectContaining({
       resourceId: target.id,

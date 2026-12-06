@@ -39,7 +39,7 @@ function cargo(id: string): AsteroidData {
 }
 
 function deliver(engine: GameEngine, id: string, haulerId: string, scoutId: string): number {
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   const rock = cargo(id);

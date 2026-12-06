@@ -1,0 +1,206 @@
+{
+  "note": "Reviewed the retirement of GameEngine's seven asteroid delegates: callers now read asteroidManager (getAsteroid, getAllAsteroids, spatialIndex, getAsteroidCount) and asteroidField (ensure, status, createFixtures) directly on the engine's owner fields, with no change to which rocks are admitted, queried or snapshotted. Checked every article and the scout, hauler and cargo demonstrations that cite GameEngine.ts, MessageHandler.ts, GameStateBroadcaster.ts and the renamed tests; no player rule, article text or demonstration changed. Type checks, the class-member check, the 60 Hz, belt-pass, nearby-query, CPU-probe and snapshot guards, and wiki:media:check (11 GIFs and posters verified with Pillow 12.3.0) passed.",
+  "sources": {
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:f4acc3d750528ffc9557aaf4d2c7e494baf5f51b7c92bc09de435080d6777206",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:a1b27e1f4fbe052fa19199aa132231b6d796164fa0b126e4b98ca195623dd65f",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:d6955e10bf55aff5b7e0e32eda194610512cd41d34584e654d889a1e2f7869e9",
+      "replaces": ["20261206T054731462Z-38c5d48dea.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:23a520291b6901f1f94b2fe089ec6e9b208026968be18c23f676c922f664bff9",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/integration/server/pilots-observe-first-hit-asteroid-destruction.test.ts": {
+      "reviewed": "sha256:acc6677f7d41d927a9424e3541da604212edf71692409ac20d9c4e8cdc8280b3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/entities/launched-tools-hit-or-return.test.ts": {
+      "reviewed": "sha256:95f77c509169ae27fafd42e09d7ef017a6276cd7fb786352448880463af80926",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/entities/mineral-asteroids-break-with-distinct-rewards.test.ts": {
+      "reviewed": "sha256:f3af2f5f7c6c54e700e4a921721638cd042d08ac5ec9178177d44b288b138e27",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:195b640836d338a105b0031f7624f1a0baaf945e1c93cba531c446c7fb1a7fab",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/scenarios/combat/hauler-harpoons-a-nearby-asteroid.test.ts": {
+      "reviewed": "sha256:1fe25b82120a5de8cbced8590cb065401148e76f9c2b80bae3b0d24f6feb0de3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/authoritative-boundaries.test.ts": {
+      "reviewed": "sha256:09eefdfdcf11e3e78cae03542acaad0d0a8f7244b8011f2170544ef989eeaf7e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:659f2d05ee4e3ecfad28c02fc02c3725aaaaeb25b18b1c3f4a72857538844c95",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/bounced-lasers-damage-crew-hulls.test.ts": {
+      "reviewed": "sha256:8d510c4e535b5c290ebc89a7c91c0fa568e69301635b30f1efbb8d90536556c7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:f7c458d8aa35a5151f8f2a3e3e6518df8f082a3f0104fadeab37f9fd603e031f",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/cargo-spills-protect-hulls-without-losing-points.test.ts": {
+      "reviewed": "sha256:6448033d9a724187bd77501acd3eaa4d7af0d4075af5e922f70bb2651e5deffa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts": {
+      "reviewed": "sha256:6b9e886ecac10f20d9236bb514108a0dd058a031c67e907f6bb3705019a866ce",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": {
+      "reviewed": "sha256:24a42b9205b8f61f613a7e05c5a6582d92a11ff740c9248395115022f4fa1876",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts": {
+      "reviewed": "sha256:159ad638d2a0660db4aae32feca275d581d4ef7d970d0d3bc1c6aa8b8dc9f99d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-maps-revealed-landmarks-beyond-local-snapshots.test.ts": {
+      "reviewed": "sha256:4dcbe7b08b0b27ce3fdf9dd54c924d9df1245a04c87716daac673bc03a9a1d51",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:5eed89471ec425c870634155f696bfaa33c95bbd4019b7c97d178c73bbb3b093",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:b75a79ad506f26eb79567afd7d7b152102c83a3335acec4ea3e6c43b76cfa306",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/crew-shots-bounce-at-world-edge.test.ts": {
+      "reviewed": "sha256:2751a31b70ad19c50397e4e74cb6ef6452475b59dac00cdcc489061005c135ec",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:79272f11e4fb92c4e7dd02a51141d12df27a32b672e705d2577ac32e2d06d0a8",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/destroy-drop-loot.test.ts": {
+      "reviewed": "sha256:33cd223bd72bae93c3a722f37782e90a87e5c22faed8831ce0162745fa90759c",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:2b91664522f4199d47a4bfdd66818f5bf6a2f51bb249860bb876cdbc32dc0f2f",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts": {
+      "reviewed": "sha256:c03a35be0ddeac343da33d5d352e693ac420f9b5331708ed6574e874b45b48a2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": {
+      "reviewed": "sha256:dbe85c058e24db522769e933afb469552664b81d9b548ba63a4d5d69a9906ff1",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/harvested-ground-stays-flyable.test.ts": {
+      "reviewed": "sha256:a13be92dcb976e0b1ace446b4a43135c8fcd8360e8c77ea3b5c2ea6e7e774e74",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "tests/unit/server/hauler-arms-and-ignites-an-asteroid.test.ts": {
+      "reviewed": "sha256:052ee1026d78ef13c792c8c6d03d896b5c6c33463098aad5baab587016fe6ce1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/haulers-mine-metal-faster-and-leave-crew-unharmed.test.ts": {
+      "reviewed": "sha256:08f52ad4ff5993b72db56c15efb957bfa494133995b77565fef43cbd2cc43dea",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/laser-asteroid-authority.test.ts": {
+      "reviewed": "sha256:14ed94503e1e9a2967f65c730b3155fa0536819af11d0ac9966ca92e144cfa86",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/material-salvage-grants-bounded-navigation-and-repairs.test.ts": {
+      "reviewed": "sha256:33b237ba5a6d97dfcb41d79b93d12f4f8302b474cd3b65718009184abc74a05d",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:b5141ea62a6901eb2bb817ae7fb201c71f721d99da1776649385b964541de35b",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:4d5b8ae67daf56eae837b6ec9974c532c9d55ccc3be2c366572dd0d7fca590bf",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/pilots-bank-shots-at-the-central-court.test.ts": {
+      "reviewed": "sha256:7e8ecbb4793c9b206ef09fd58b4d71c8cfa2cfaeb6abb50a226f3c74f27e2d68",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-can-fire-only-from-owned-muzzles.test.ts": {
+      "reviewed": "sha256:c5a41bb3f1a9624450bad7539878b56b0a5d3c2d056251dcd6f3a61e0d459ae2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": {
+      "reviewed": "sha256:eb05f31cc4dfac336a6a7583ce09a0a40d857011ae5dda1d23ccb781dcb15829",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts": {
+      "reviewed": "sha256:2ccef29d35acc9447e40b2545110a98789affac482147c8be3b5a3f8d45038d4",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:6a4f13087c74cf66045e03e3da0c2325026cc6b306f75cc812ae9cd802f49940",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/reflected-shots-carry-energy-and-leave-salvage.test.ts": {
+      "reviewed": "sha256:149ca71f4dd91f9944b48a79283cac1730f8361d2cf86d59d3401032994ee52d",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/regional-asteroid-density.test.ts": {
+      "reviewed": "sha256:677374c7a93e4ced881c7c739c21fcfffc377fd803bacecfe7157faf656deb5c",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/resource-nests-survive-the-last-pilot-disconnecting.test.ts": {
+      "reviewed": "sha256:207b41927eb50a4ef544d63565c4d4a0633f357d2af93b3175b24a8787c48208",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:ee20da0cbf61443f3e007332048cf07c7d37ab4d7675855d99eea873a66deaac",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/scouts-launch-shared-beacons-on-moving-asteroids.test.ts": {
+      "reviewed": "sha256:ad3367546b644d4f5f01bdd8e1eca54b565074878ab3bbfca71cfc8207a27fb7",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts": {
+      "reviewed": "sha256:2b074027182d1903835da5aa39de8babe90dafd20c6148a15a3198a1a35dde75",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:8bed0450308c92e7842a7cd8768028c8e83f4fc988e1a335da50e19e3fe9ea4b",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/survey-probes-follow-spiders-to-guarded-resources.test.ts": {
+      "reviewed": "sha256:e43d7d1636d30f25ccad82b17f656db7ce5f6a69709f6ac38ba40f540c24fddf",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual"
+  }
+}

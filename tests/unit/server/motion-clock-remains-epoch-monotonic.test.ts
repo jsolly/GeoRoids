@@ -60,7 +60,7 @@ describe('server motion clock', () => {
   test('player laser expiry follows elapsed time after a wall rollback', () => {
     const socket = {} as WebSocket;
     const pilot = engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 });
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
 

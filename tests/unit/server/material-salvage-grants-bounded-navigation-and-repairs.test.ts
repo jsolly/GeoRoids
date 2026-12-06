@@ -80,7 +80,7 @@ for (const material of ['ice', 'metal', 'rubble', 'crystal'] as const) {
             ?.navigationAssistFrames
         ).toBe(NAVIGATION_SALVAGE.frames - 2);
       }
-      expect(world.engine.getAsteroid('tap-material')?.health).toBe(100);
+      expect(world.engine.asteroidManager.getAsteroid('tap-material')?.health).toBe(100);
     } finally {
       world.dispose();
     }

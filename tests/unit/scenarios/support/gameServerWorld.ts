@@ -400,7 +400,7 @@ export class GameServerWorld {
 
   /** Remove the production-seeded belt when a scenario isolates ship combat. */
   clearAsteroids(): void {
-    for (const asteroid of this.engine.getAllAsteroids()) {
+    for (const asteroid of this.engine.asteroidManager.getAllAsteroids()) {
       this.engine.asteroidLifecycle.remove(asteroid.id);
     }
     this.engine.asteroidLifecycle.insert(

@@ -35,7 +35,7 @@ function readSet(owner: object, key: string): Set<string> {
 export function instrumentBeltTraversals(engine: GameEngine) {
   const counts = { beltPasses: 0, rowsVisited: 0, beltCopies: 0, trackedRows: 0 };
   const restorations: (() => void)[] = [];
-  const manager = readObject(engine, 'asteroidManager');
+  const manager = engine.asteroidManager;
   const rows = readMap(manager, 'asteroids');
 
   function replace(target: object, key: PropertyKey, replacement: unknown): void {

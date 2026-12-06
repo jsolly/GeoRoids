@@ -87,7 +87,7 @@ test.each([
   '$kit cargo absorbs $damage damage and ejects every point in recoverable outward drops',
   ({ kit, cargo, damage, points, offset, position, angle, directions }) => {
     const engine = new GameEngine(42);
-    engine.createAsteroids(0);
+    engine.asteroidField.createFixtures(0);
     const actor = engine.addPlayer('shielded', 'Shielded', new RecordingSocket(), position, kit);
     actor.spawnProtectionTimer = 0;
     actor.angle = angle;

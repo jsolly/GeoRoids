@@ -131,7 +131,7 @@ test('an explored world with hundreds of saved sectors keeps each simulation fra
   expect(pilot.position).toEqual({ x: 7_000, y: 9_000 });
   expect(pilot.health).toBeGreaterThan(0);
   expect(
-    engine
+    engine.asteroidManager
       .getAllAsteroids()
       .some(
         (rock) =>

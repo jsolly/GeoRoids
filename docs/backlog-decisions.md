@@ -71,7 +71,7 @@ Railway preview capability and its live setup acceptance.
 
 | Maintenance item | Result and retained contract |
 | --- | --- |
-| Fixture phenomena | Seed unmanaged fields once through `ensureAsteroidField`; keep regional seeding and make its helper private. |
+| Fixture phenomena | Seed unmanaged fields once through `AsteroidField.ensure`; keep regional seeding and make its helper private. |
 | Complete snapshots | Require the four always-emitted world fields in types and decoder; reject missing fields and delta clears, preserving immutable cached spider data. |
 | Spider boundaries | Require the four existing callbacks; isolated tests supply explicit resolvers without adding production resource scans. |
 | Build identity | Derive the short label, diagnostic logs and performance receipts from the validated full identity; retain complete provenance and archive tokens. |

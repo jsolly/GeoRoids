@@ -83,7 +83,7 @@ describe('server authority boundaries', () => {
     engine = new GameEngine(43);
     const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     delete pilot.spawnProtectionTimer;
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     const rubble = addRubble(engine);
@@ -104,7 +104,7 @@ function twoPilotsRamSeparateRocks(engine: GameEngine) {
   second.spawnProtectionTimer = 0;
   first.health = 83;
   second.health = 97;
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   engine.parkSatellitePickups();
@@ -118,7 +118,7 @@ function twoPilotsRamSeparateRocks(engine: GameEngine) {
     health: 40,
     maxHealth: 40,
   });
-  const firstRock = engine.getAsteroid('first-rock');
+  const firstRock = engine.asteroidManager.getAsteroid('first-rock');
   assert.ok(firstRock);
   return { first, second, firstRock, firstHealth: first.health, secondHealth: second.health };
 }
@@ -144,7 +144,7 @@ describe('contact result delivery', () => {
       expect(first.health).toBe(0);
       expect(first.exploding).toBe(true);
       expect(second.health).toBe(secondHealth - DAMAGE.ASTEROID_COLLISION);
-      expect(engine.getAsteroid('second-rock')).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid('second-rock')).toBeUndefined();
       deliveries.push(result);
     });
 
@@ -167,8 +167,8 @@ describe('contact result delivery', () => {
     engine.contactCombat.setSink((result) => {
       expect(first.health).toBe(firstHealth - DAMAGE.ASTEROID_COLLISION);
       expect(second.health).toBe(secondHealth - DAMAGE.ASTEROID_COLLISION);
-      expect(engine.getAsteroid('first-rock')).toBeUndefined();
-      expect(engine.getAsteroid('second-rock')).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid('first-rock')).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid('second-rock')).toBeUndefined();
       deliveries.push({ sink: 'first', result });
       engine.contactCombat.setSink((next) =>
         deliveries.push({ sink: 'replacement', result: next })
@@ -209,8 +209,8 @@ describe('contact result delivery', () => {
     expect(deliveries[0]).toBe(results[0]);
     expect(first.health).toBe(firstHealth - DAMAGE.ASTEROID_COLLISION);
     expect(second.health).toBe(secondHealth - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('first-rock')).toBeUndefined();
-    expect(engine.getAsteroid('second-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('first-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('second-rock')).toBeUndefined();
   });
 
   test('a throwing sink stops delivery while retaining both completed ram consequences', () => {
@@ -230,7 +230,7 @@ describe('contact result delivery', () => {
     expect(deliveries.map((result) => result.targetId)).toEqual(['first']);
     expect(first.health).toBe(firstHealth - DAMAGE.ASTEROID_COLLISION);
     expect(second.health).toBe(secondHealth - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('first-rock')).toBeUndefined();
-    expect(engine.getAsteroid('second-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('first-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('second-rock')).toBeUndefined();
   });
 });

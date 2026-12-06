@@ -106,7 +106,7 @@ test('an old completed-sector list neither walls harvested ground nor refills it
     );
     expect(crossed.ok).toBe(true);
     expect(pilot.position).toEqual({ x: 2_020, y: 800 });
-    engine.ensureAsteroidField();
+    engine.asteroidField.ensure();
     const shot = engine.laserCombat.spawn('pilot', { x: 1_980, y: 1_400 }, { x: 50, y: 0 });
     expect(shot).not.toBeNull();
     engine.laserCombat.advance(joinedAt);
@@ -120,9 +120,11 @@ test('an old completed-sector list neither walls harvested ground nor refills it
     expect(pilot.position).toEqual({ x: 2_020, y: 800 });
     expect(pilot.health).toBeGreaterThan(0);
     expect(
-      engine.getAllAsteroids().some((rock) => rock.id.startsWith(`deposit-${seed}-1-0-`))
+      engine.asteroidManager
+        .getAllAsteroids()
+        .some((rock) => rock.id.startsWith(`deposit-${seed}-1-0-`))
     ).toBe(false);
-    expect(engine.getAsteroid(`deposit-${seed}-0-0-0`)).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid(`deposit-${seed}-0-0-0`)).toBeDefined();
     engine.discovery.revealArea({ x: 2_500, y: 200 }, 100);
     engine.checkpointer.checkpoint();
     // Only the additive belt rollout may populate this old harvest tombstone.

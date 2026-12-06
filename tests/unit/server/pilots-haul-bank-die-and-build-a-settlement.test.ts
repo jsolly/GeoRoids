@@ -194,7 +194,7 @@ test('full frames bank exact pulses while the smaller combat-only frame leaves t
   const engine = new GameEngine(42);
   try {
     const { actor } = pilot(engine);
-    engine.createAsteroids(0);
+    engine.asteroidField.createFixtures(0);
     actor.position = { ...TOWN_HEARTH.position };
     actor.cargo = 28;
     for (let frame = 0; frame < 11; frame++) {
@@ -231,7 +231,7 @@ test.each(['death', 'separation'] as const)(
     const engine = new GameEngine(42);
     try {
       const { actor } = pilot(engine);
-      engine.createAsteroids(0);
+      engine.asteroidField.createFixtures(0);
       const rim = TOWN_HEARTH.radius + hullRadiusForKit(actor.kitId);
       actor.position = { x: rim - 1, y: 0 };
       actor.velocity = { x: 0, y: 0 };
@@ -255,7 +255,7 @@ test.each(['death', 'separation'] as const)(
         expect(actor.health).toBe(0);
         expect(actor.cargo).toBe(0);
       } else {
-        expect(engine.getAsteroid(impact.id)).toBeDefined();
+        expect(engine.asteroidManager.getAsteroid(impact.id)).toBeDefined();
         expect(actor.health).toBe(actor.maxHealth);
         expect(actor.position.x).toBeGreaterThan(rim);
         expect(actor.cargo).toBe(400 - DAMAGE.ASTEROID_COLLISION * ECONOMY.cargoPointsPerHp);

@@ -24,7 +24,7 @@ beforeEach(() => {
   handler = new MessageHandler(engine, broadcaster);
   socket = new RecordingSocket();
   engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 }, 'scout');
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
 });
@@ -53,7 +53,7 @@ function deposit(id: string): AsteroidData {
 }
 
 function chip(asteroidId: string): AppliedAsteroidHit {
-  const target = engine.getAsteroid(asteroidId);
+  const target = engine.asteroidManager.getAsteroid(asteroidId);
   const hit = engine.asteroidMining.apply(asteroidId, 'pilot');
   handler.broadcastAppliedAsteroidHits([hit]);
   if (hit.applied) {
@@ -193,7 +193,7 @@ test('installing the listener precedes queued delivery so reentrant chips arrive
 
   expect(order).toEqual(['start-1', 'start-2', 'inner-end', 'outer-end']);
   expect(batches.map((hits) => hits.map((hit) => hit.outcome))).toEqual([['damaged'], ['damaged']]);
-  expect(engine.getAsteroid('ore')?.health).toBe(25);
+  expect(engine.asteroidManager.getAsteroid('ore')?.health).toBe(25);
 });
 
 test('a queued chip is drained before its listener throws and replacement never replays it', () => {
@@ -242,14 +242,14 @@ test('a live listener failure escapes after mining and leaves the same listener 
     () => engine.asteroidHitFeedback.emit([first]),
     (error) => error === failure
   );
-  expect(engine.getAsteroid('ore')?.health).toBe(50);
+  expect(engine.asteroidManager.getAsteroid('ore')?.health).toBe(50);
   const second = engine.asteroidMining.apply('ore', 'pilot');
   assert.throws(
     () => engine.asteroidHitFeedback.emit([second]),
     (error) => error === failure
   );
   expect(delivered).toEqual([first, second]);
-  expect(engine.getAsteroid('ore')?.health).toBe(25);
+  expect(engine.asteroidManager.getAsteroid('ore')?.health).toBe(25);
 });
 
 test('the last pilot leaving preserves queued asteroid feedback until a listener arrives', () => {
@@ -284,5 +284,5 @@ test('world reset discards old queued chips and retains the listener for the rep
   engine.asteroidHitFeedback.emit([fresh]);
   expect(delivered).toEqual([fresh]);
   expect(delivered[0]).toBe(fresh);
-  expect(engine.getAsteroid('old-ore')).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid('old-ore')).toBeUndefined();
 });

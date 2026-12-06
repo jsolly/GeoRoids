@@ -153,7 +153,7 @@ test('a rejected pose rebases the pilot once, then movement, shooting and astero
   expect(
     f.engine.laserCombat.spawnPlayer(f.actor.id, laser.position, laser.velocity, f.clock.now())
   ).not.toBeNull();
-  for (const rock of f.engine.getAllAsteroids()) {
+  for (const rock of f.engine.asteroidManager.getAllAsteroids()) {
     f.engine.asteroidLifecycle.remove(rock.id);
   }
   f.engine.asteroidLifecycle.insert({
@@ -172,7 +172,7 @@ test('a rejected pose rebases the pilot once, then movement, shooting and astero
   const health = f.actor.health;
   f.engine.contactCombat.advance();
   expect(f.actor.health).toBeLessThan(health);
-  expect(f.engine.getAsteroid('impact-rock')).toBeUndefined();
+  expect(f.engine.asteroidManager.getAsteroid('impact-rock')).toBeUndefined();
 });
 
 test('repeated invalid poses cannot refill spent movement credit', () => {
@@ -229,7 +229,7 @@ test.each([200, 400, 900])(
 
 /** Ambient rocks must not hit the pilot while the clock replays a blocked second. */
 function clearAmbientField(f: ReturnType<typeof flight>): void {
-  for (const rock of f.engine.getAllAsteroids()) {
+  for (const rock of f.engine.asteroidManager.getAllAsteroids()) {
     f.engine.asteroidLifecycle.remove(rock.id);
   }
 }

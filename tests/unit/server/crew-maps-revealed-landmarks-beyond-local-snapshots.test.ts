@@ -77,7 +77,7 @@ test('the global map shares the furnace plan while each pilot receives only near
     ).size
   ).toBe(0);
   scout.position = { x: 0, y: 0 };
-  engine.ensureAsteroidField();
+  engine.asteroidField.ensure();
   expect(
     engine.snapshots.wholeWorld().mapAssets.filter((asset) => asset.kind === 'foundation')
   ).toHaveLength(CIVIC_LOTS.length);

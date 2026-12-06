@@ -22,7 +22,7 @@ function crew() {
   );
   shooter.spawnProtectionTimer = 0;
   teammate.spawnProtectionTimer = 0;
-  for (const fieldRock of engine.getAllAsteroids()) {
+  for (const fieldRock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(fieldRock.id);
   }
   return { engine, shooter, teammate };
@@ -156,7 +156,7 @@ test('a reflected crew shot mines the asteroid on its returning path exactly onc
   const hits = engine.laserCombat.advance();
   expect(hits).toHaveLength(1);
   expect(hits[0]?.asteroidId).toBe(target.id);
-  expect(engine.getAsteroid(target.id)).toBeUndefined();
+  expect(engine.asteroidManager.getAsteroid(target.id)).toBeUndefined();
   expect(engine.laserCombat.shots()).toHaveLength(0);
   const score = shooter.score;
   expect(score).toBe(0);

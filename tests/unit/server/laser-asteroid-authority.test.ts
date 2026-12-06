@@ -29,7 +29,7 @@ function asteroidAt(
 }
 
 function isolateAsteroid(engine: GameEngine, asteroid: AsteroidData): void {
-  for (const existing of engine.getAllAsteroids()) {
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
   engine.asteroidLifecycle.insert(asteroid);
@@ -47,7 +47,7 @@ describe('Server laser↔asteroid authority', () => {
   test('breaks a medium asteroid once and ignores a second apply of the same hit', () => {
     const engine = new GameEngine();
     engine.addPlayer('p1', 'One', {} as never, { x: 0, y: 0 });
-    for (const asteroid of engine.getAllAsteroids()) {
+    for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
     engine.asteroidLifecycle.insert(mediumAsteroid('roid-once'));
@@ -65,8 +65,8 @@ describe('Server laser↔asteroid authority', () => {
     expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(
       ROID.POINTS_MEDIUM
     );
-    expect(engine.getAsteroid('roid-once')).toBeUndefined();
-    expect(engine.getAsteroidCount()).toBe(0);
+    expect(engine.asteroidManager.getAsteroid('roid-once')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroidCount()).toBe(0);
   });
 
   test('large-rock destruction leaves points in space without banking them for contributors', () => {
@@ -75,7 +75,7 @@ describe('Server laser↔asteroid authority', () => {
     engine.addPlayer('miner-b', 'Miner B', {} as never, { x: 10, y: 0 });
     engine.addPlayer('scout', 'Scout', {} as never, { x: 20, y: 0 });
     engine.asteroidLifecycle.insert(largeAsteroid('roid-reward-contributors', { x: 400, y: 300 }));
-    const target = engine.getAsteroid('roid-reward-contributors');
+    const target = engine.asteroidManager.getAsteroid('roid-reward-contributors');
     assert.ok(target);
     target.surveyedBy = ['scout', 'miner-a', 'scout'];
 
@@ -98,7 +98,7 @@ describe('Server laser↔asteroid authority', () => {
     expect(hits).toHaveLength(1);
     expect(hits[0]?.applied).toBe(true);
     expect(hits[0]?.asteroidId).toBe('roid-tick');
-    expect(engine.getAsteroid('roid-tick')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('roid-tick')).toBeUndefined();
 
     const again = engine.laserCombat.advance();
     expect(again).toHaveLength(0);
@@ -115,7 +115,7 @@ describe('Server laser↔asteroid authority', () => {
 
     expect(hits).toHaveLength(1);
     expect(hits[0]?.outcome).toBe('destroyed');
-    expect(engine.getAsteroid('roid-tag')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('roid-tag')).toBeUndefined();
     expect(engine.getPlayer('p1')?.score).toBe(0);
     expect(engine.laserCombat.shots()).toHaveLength(0);
   });
@@ -132,7 +132,7 @@ describe('Server laser↔asteroid authority', () => {
     expect(engine.laserCombat.spawn('p2', { x: 160, y: 100 }, { x: -80, y: 0 })).not.toBeNull();
     const hits = engine.laserCombat.advance();
     expect(hits.filter((hit) => hit.outcome === 'destroyed')).toHaveLength(1);
-    expect(engine.getAsteroid('competing-target')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('competing-target')).toBeUndefined();
     expect(engine.getLoot().filter((drop) => drop.kind === 'points')).toHaveLength(1);
     expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(ROID.POINTS_LARGE);
   });
@@ -168,8 +168,8 @@ describe('Server laser↔asteroid authority', () => {
       expect(hits.map((hit) => hit.asteroidId)).toEqual([secondRock.id, firstRock.id]);
       expect(hits.map((hit) => hit.outcome)).toEqual(['destroyed', 'destroyed']);
       expect(engine.laserCombat.shots()).toEqual([]);
-      expect(engine.getAsteroid(firstRock.id)).toBeUndefined();
-      expect(engine.getAsteroid(secondRock.id)).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid(firstRock.id)).toBeUndefined();
+      expect(engine.asteroidManager.getAsteroid(secondRock.id)).toBeUndefined();
       const rewards = engine.getLoot().filter((drop) => drop.kind === 'points');
       expect(rewards.map((drop) => drop.points)).toEqual([ROID.POINTS_MEDIUM, ROID.POINTS_MEDIUM]);
       expect(engine.laserCombat.advance()).toEqual([]);

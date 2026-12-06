@@ -33,7 +33,7 @@ function asteroidAt(
 }
 
 function isolateAsteroid(engine: GameEngine, asteroid: AsteroidData): void {
-  for (const existing of engine.getAllAsteroids()) {
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
   engine.asteroidLifecycle.insert(asteroid);
@@ -175,9 +175,9 @@ describe('Asteroid destruction over real sockets', () => {
         expect(states.at(-1)?.entities.find((entity) => entity.id === pilot.id)?.score).toBe(
           scoreBefore
         );
-        expect(server.gameEngine.getAllAsteroids().map((asteroid) => asteroid.id)).toEqual([
-          untouched.id,
-        ]);
+        expect(
+          server.gameEngine.asteroidManager.getAllAsteroids().map((asteroid) => asteroid.id)
+        ).toEqual([untouched.id]);
         expect(pilot.score).toBe(scoreBefore);
         expect(server.gameEngine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(
           points

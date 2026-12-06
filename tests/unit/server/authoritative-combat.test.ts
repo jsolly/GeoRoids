@@ -36,7 +36,7 @@ function clearProtection(engine: GameEngine, id: string): void {
 }
 
 function clearAsteroidField(engine: GameEngine): void {
-  for (const asteroid of engine.getAllAsteroids()) {
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
 }
@@ -85,12 +85,12 @@ describe('server-authoritative combat', () => {
 
     expect(engine.contactCombat.advance()).toEqual([]);
     expect(pilot.health).toBe(healthBefore);
-    expect(engine.getAsteroid('paused-rock')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('paused-rock')).toBeDefined();
     engine.pause.evaluate();
     expect(engine.pause.paused()).toBe(false);
     expect(engine.contactCombat.advance().map((result) => result.targetId)).toEqual([pilot.id]);
     expect(pilot.health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('paused-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('paused-rock')).toBeUndefined();
   });
 
   test('overlapping player and asteroid apply one ram and destroy the roid', () => {
@@ -105,7 +105,7 @@ describe('server-authoritative combat', () => {
     expect(results).toHaveLength(1);
     expect(results[0]?.attackerId).toBe('asteroid');
     expect(player?.health).toBe(SHIP.MAX_HEALTH - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('server-asteroid-0')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('server-asteroid-0')).toBeUndefined();
   });
 
   test('an active Hauler harpoon protects its owner from the attached asteroid', () => {
@@ -123,7 +123,7 @@ describe('server-authoritative combat', () => {
     engine.contactCombat.advance();
 
     expect(hauler.health).toBe(healthBefore);
-    expect(engine.getAsteroid('attached')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeDefined();
   });
 
   test('an active Hauler harpoon does not protect its owner from another asteroid', () => {
@@ -141,8 +141,8 @@ describe('server-authoritative combat', () => {
     engine.contactCombat.advance();
 
     expect(hauler.health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('attached')).toBeDefined();
-    expect(engine.getAsteroid('unrelated')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('unrelated')).toBeUndefined();
   });
 
   test('an attached overlapping rock does not mask a second overlapping rock', () => {
@@ -161,8 +161,8 @@ describe('server-authoritative combat', () => {
 
     expect(hauler.health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
     expect(hauler.harpoonTargetId).toBe('attached');
-    expect(engine.getAsteroid('attached')).toBeDefined();
-    expect(engine.getAsteroid('unrelated')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('unrelated')).toBeUndefined();
   });
 
   test('towed cargo that overlaps another asteroid breaks both rocks and drops the cable', () => {
@@ -182,8 +182,8 @@ describe('server-authoritative combat', () => {
 
     expect(hauler.health).toBe(healthBefore);
     expect(hauler.harpoonTargetId).toBeNull();
-    expect(engine.getAsteroid('attached')).toBeUndefined();
-    expect(engine.getAsteroid('field-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
   });
 
   test('a stale burning tow still shields its Hauler while its ordinary neighbour breaks', () => {
@@ -203,7 +203,7 @@ describe('server-authoritative combat', () => {
       testAsteroid({ id: 'ordinary-neighbour', position: { x: 0, y: 0 } })
     );
     attachTowForScenario(engine, hauler.id, 'burning-cargo');
-    const cargo = engine.getAsteroid('burning-cargo');
+    const cargo = engine.asteroidManager.getAsteroid('burning-cargo');
     assert.ok(cargo);
     cargo.boost = { phase: 'burning', ownerId: hauler.id, angle: 0 };
     engine.asteroidLifecycle.insert(cargo);
@@ -216,9 +216,9 @@ describe('server-authoritative combat', () => {
     expect(contacts).toEqual([]);
     expect(hauler.health).toBe(healthBefore);
     expect(hauler.harpoonTargetId).toBe(cargo.id);
-    expect(engine.getAsteroid(cargo.id)).toBe(cargo);
+    expect(engine.asteroidManager.getAsteroid(cargo.id)).toBe(cargo);
     expect(cargo.boost.phase).toBe('burning');
-    expect(engine.getAsteroid('ordinary-neighbour')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('ordinary-neighbour')).toBeUndefined();
     expect(breaks.map((hit) => [hit.asteroidId, hit.playerId])).toEqual([
       ['ordinary-neighbour', hauler.id],
     ]);
@@ -240,8 +240,8 @@ describe('server-authoritative combat', () => {
 
     expect(hauler.health).toBe(healthBefore);
     expect(hauler.harpoonTargetId).toBeNull();
-    expect(engine.getAsteroid('attached')).toBeUndefined();
-    expect(engine.getAsteroid('field-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
   });
 
   test('towed cargo that hits another rock and another ship still damages that ship', () => {
@@ -266,8 +266,8 @@ describe('server-authoritative combat', () => {
     expect(hauler.health).toBe(haulerHealth);
     expect(hauler.harpoonTargetId).toBeNull();
     expect(pilot.health).toBe(pilotHealth - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('attached')).toBeUndefined();
-    expect(engine.getAsteroid('field-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
   });
 
   test('two Haulers whose cargo overlaps break both rocks and drop both cables', () => {
@@ -298,8 +298,8 @@ describe('server-authoritative combat', () => {
     expect(partner.health).toBe(partnerHealth);
     expect(hauler.harpoonTargetId).toBeNull();
     expect(partner.harpoonTargetId).toBeNull();
-    expect(engine.getAsteroid('attached')).toBeUndefined();
-    expect(engine.getAsteroid('other-cargo')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('other-cargo')).toBeUndefined();
     expect(breaks.map((hit) => [hit.asteroidId, hit.playerId])).toEqual([
       ['attached', hauler.id],
       ['other-cargo', hauler.id],
@@ -315,8 +315,8 @@ describe('server-authoritative combat', () => {
 
     engine.contactCombat.advance();
 
-    expect(engine.getAsteroid('loose-a')).toBeDefined();
-    expect(engine.getAsteroid('loose-b')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('loose-a')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('loose-b')).toBeDefined();
   });
 
   test('an attached asteroid still damages and breaks for another overlapping pilot', () => {
@@ -340,7 +340,7 @@ describe('server-authoritative combat', () => {
     expect(hauler.health).toBe(haulerHealth);
     expect(hauler.harpoonTargetId).toBeNull();
     expect(pilot.health).toBe(pilotHealth - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('attached')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
   });
 
   test('two players share the same asteroid ram path', () => {
@@ -354,7 +354,7 @@ describe('server-authoritative combat', () => {
 
     engine.contactCombat.advance();
     expect(engine.getPlayer('p2')?.health).toBe(SHIP.MAX_HEALTH - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.getAsteroid('server-asteroid-partner')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('server-asteroid-partner')).toBeUndefined();
   });
 
   test('spawn protection blocks server ram for players', () => {
@@ -363,7 +363,7 @@ describe('server-authoritative combat', () => {
 
     engine.contactCombat.advance();
     expect(engine.getPlayer('p1')?.health).toBe(SHIP.MAX_HEALTH);
-    expect(engine.getAsteroid('server-asteroid-0')).toBeDefined();
+    expect(engine.asteroidManager.getAsteroid('server-asteroid-0')).toBeDefined();
   });
 
   test('authoritative damage is sampled while death and respawn are always recorded', () => {
@@ -453,7 +453,7 @@ describe('server-authoritative combat', () => {
   });
 
   test('every client collision report is inert, including a pilot reporting its own wall hit', () => {
-    engine.createAsteroids(0);
+    engine.asteroidField.createFixtures(0);
     const wsCore = new WebSocketCore(engine);
     const novaWs = new RecordingSocket();
     const retroWs = new RecordingSocket();
@@ -525,7 +525,7 @@ describe('server-authoritative combat', () => {
 
     expect(engine.getPlayer('nova')?.health).toBe(SHIP.MAX_HEALTH);
     expect(engine.getPlayer('retro')?.health).toBe(SHIP.MAX_HEALTH);
-    expect(engine.getAsteroid(serverOwnedAsteroid.id)).toMatchObject({
+    expect(engine.asteroidManager.getAsteroid(serverOwnedAsteroid.id)).toMatchObject({
       health: expectedServerOwnedHealth,
       position: expectedServerOwnedPosition,
     });

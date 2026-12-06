@@ -21,13 +21,13 @@ test('a departed pilot leaves the diagnostic world untouched until it rejoins', 
     );
     const socket = join(directory, 'fixture.sock');
     closeControl = await startFixtureControl(server, socket, 42);
-    const before = JSON.stringify(server.gameEngine.getAllAsteroids());
+    const before = JSON.stringify(server.gameEngine.asteroidManager.getAllAsteroids());
     const pending = await prepareFixture(socket, {
       scenario: 'traversal',
       participants: ['departed-pilot'],
     });
     expect(pending).toEqual({ kind: 'pending', missing: ['departed-pilot'] });
-    expect(JSON.stringify(server.gameEngine.getAllAsteroids())).toBe(before);
+    expect(JSON.stringify(server.gameEngine.asteroidManager.getAllAsteroids())).toBe(before);
     expect(server.gameEngine.getAllPlayers()).toHaveLength(0);
   } finally {
     await closeControl?.();
@@ -49,7 +49,7 @@ test('a retained pilot with a closed transport leaves the diagnostic world untou
     transport.close();
     const socket = join(directory, 'fixture.sock');
     closeControl = await startFixtureControl(server, socket, 42);
-    const before = JSON.stringify(server.gameEngine.getAllAsteroids());
+    const before = JSON.stringify(server.gameEngine.asteroidManager.getAllAsteroids());
     expect(
       await prepareFixture(socket, {
         scenario: 'traversal',
@@ -57,7 +57,7 @@ test('a retained pilot with a closed transport leaves the diagnostic world untou
       })
     ).toEqual({ kind: 'pending', missing: ['retained-pilot'] });
     expect(server.gameEngine.getPlayer(retained.id)).toBe(retained);
-    expect(JSON.stringify(server.gameEngine.getAllAsteroids())).toBe(before);
+    expect(JSON.stringify(server.gameEngine.asteroidManager.getAllAsteroids())).toBe(before);
   } finally {
     await closeControl?.();
     await server.close();

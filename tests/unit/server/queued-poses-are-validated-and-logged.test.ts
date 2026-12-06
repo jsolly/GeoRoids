@@ -126,7 +126,7 @@ test('a pose credited a blocked server second lands where the pilot flew and is 
   if (!pilot) {
     throw new Error('Expected the enhanced pilot to join');
   }
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   expect(engine.stepClock()).toBe(0);

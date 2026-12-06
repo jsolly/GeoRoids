@@ -45,10 +45,10 @@ test('overlapping Scout and Hauler broadcasts share captured rocks while retaini
     return result;
   });
   try {
-    engine.createAsteroids(2, { radius: 500 });
+    engine.asteroidField.createFixtures(2, { radius: 500 });
     engine.addPlayer('capture-scout', 'Scout', scoutSocket, { x: 0, y: 0 }, 'scout');
     engine.addPlayer('capture-hauler', 'Hauler', haulerSocket, { x: 20, y: 0 }, 'hauler');
-    engine.ensureAsteroidField();
+    engine.asteroidField.ensure();
     broadcaster.negotiateSnapshot(scoutSocket);
     broadcaster.negotiateSnapshot(haulerSocket);
     const probe = engine.dropEquipmentAt({ x: 10, y: 10 }, 'survey_probe');

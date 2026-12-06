@@ -687,7 +687,7 @@ export async function runWireLedgerSample(
         },
         'scout'
       );
-      engine.ensureAsteroidField();
+      engine.asteroidField.ensure();
       const registered: ReturnType<GameEngine['pilotSessions']['register']> =
         engine.pilotSessions.register({ actor: actor, socket: peer });
       assert(registered.ok, 'Motion fixture registration failed');

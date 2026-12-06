@@ -167,8 +167,8 @@ test('the last miner leaving immediately after mining preserves the offline reco
     first = new GameEngine(SEED, clock(), new InlineWorldPersistence(store));
     const pilot = first.addPlayer('miner', 'Miner', new RecordingSocket(), HOME.position);
     pilot.position = { ...HOME.position };
-    first.ensureAsteroidField();
-    expect(first.getAsteroid(HOME.id)).toBeDefined();
+    first.asteroidField.ensure();
+    expect(first.asteroidManager.getAsteroid(HOME.id)).toBeDefined();
     first.asteroidLifecycle.remove(HOME.id);
     first.removePlayer(pilot.id);
     expect(store.loadWorld()?.asteroidBelt?.find((entry) => entry.slot === 60)?.recoverAt).toBe(
@@ -183,8 +183,8 @@ test('the last miner leaving immediately after mining preserves the offline reco
       HOME.position
     );
     returning.position = { ...HOME.position };
-    second.ensureAsteroidField();
-    expect(second.getAsteroid(beltAsteroid(SEED, 60, 1).id)).toBeDefined();
+    second.asteroidField.ensure();
+    expect(second.asteroidManager.getAsteroid(beltAsteroid(SEED, 60, 1).id)).toBeDefined();
   } finally {
     first?.stopGameLoop();
     second?.stopGameLoop();

@@ -44,7 +44,7 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     });
     resolveToolFlights(world.engine);
 
-    const rock = world.engine.getAsteroid('haul-rock');
+    const rock = world.engine.asteroidManager.getAsteroid('haul-rock');
     expect(rock).toBeDefined();
     expect(world.entity(alice).kitId).toBe('hauler');
     expect(world.entity(alice).harpoonTargetId).toBe('haul-rock');
@@ -69,7 +69,7 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
       data: {},
     });
     resolveToolFlights(world.engine);
-    const rock = world.engine.getAsteroid('haul-rock');
+    const rock = world.engine.asteroidManager.getAsteroid('haul-rock');
     expect(rock).toBeDefined();
     expect(world.entity(alice).harpoonTargetId).toBe('haul-rock');
     expect(rock?.velocity).toEqual({ x: 0.06, y: 0.02 });
@@ -116,8 +116,8 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
 
     expect(world.entity(alice).health).toBe(healthBefore);
     expect(world.entity(alice).harpoonTargetId).toBeNull();
-    expect(world.engine.getAsteroid('haul-rock')).toBeUndefined();
-    expect(world.engine.getAsteroid('field-rock')).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid('haul-rock')).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
   });
 
   test('towing a rock into another ship damages that hull, breaks the cargo, and drops the cable', () => {
@@ -142,7 +142,7 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     expect(world.entity(alice).health).toBe(aliceHealth);
     expect(world.entity(alice).harpoonTargetId).toBeNull();
     expect(world.entity(bob).health).toBe(bobHealth - DAMAGE.ASTEROID_COLLISION);
-    expect(world.engine.getAsteroid('haul-rock')).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid('haul-rock')).toBeUndefined();
   });
 
   test('a Scout cannot attach the Hauler tow to the same asteroid', () => {
@@ -156,6 +156,6 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     resolveToolFlights(world.engine);
 
     expect(world.entity(alice).harpoonTargetId).toBeNull();
-    expect(world.engine.getAsteroid('haul-rock')?.velocity).toEqual({ x: 0, y: 0 });
+    expect(world.engine.asteroidManager.getAsteroid('haul-rock')?.velocity).toEqual({ x: 0, y: 0 });
   });
 });

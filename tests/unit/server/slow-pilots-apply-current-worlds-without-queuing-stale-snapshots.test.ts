@@ -46,7 +46,7 @@ function applyReceived(acknowledge = true) {
 beforeEach(() => {
   engine = new GameEngine(72);
   // The scenarios isolate application credit from changing terrain membership.
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   broadcaster = new GameStateBroadcaster(engine);

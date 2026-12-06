@@ -39,10 +39,10 @@ test('furnace intake tells every client the rock was consumed so they play the r
     hauler.socket.clear();
     observer.socket.clear();
     world.engine.advanceCombatFrame();
-    expect(world.engine.getAsteroid(rock.id)).toBe(rock);
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBe(rock);
     expect(actor.score).toBe(scoreBefore);
     world.engine.advanceOneFrame();
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(actor.harpoonTargetId).toBeNull();
     world.broadcastGameState();
     for (const recipient of [hauler.socket, observer.socket]) {
@@ -108,7 +108,7 @@ test.each(['pause', 'diagnostic', 'reset'] as const)(
         world.engine.asteroidLifecycle.insert(rock);
         actor.harpoonTargetId = rock.id;
         world.engine.furnaceDeliveries.advance();
-        expect(world.engine.getAsteroid(id)).toBeUndefined();
+        expect(world.engine.asteroidManager.getAsteroid(id)).toBeUndefined();
         if (id === 'observed-delivery') {
           expect(world.engine.furnaceDeliveries.drainDeliveries()).toContainEqual(
             expect.objectContaining({ asteroidId: id })
@@ -161,7 +161,7 @@ test('a busy intake keeps every delivery and draining retires all identified fee
     ).toEqual(ids);
     expect(actor.score).toBe(40 * 300);
     for (const id of ids) {
-      expect(world.engine.getAsteroid(id)).toBeUndefined();
+      expect(world.engine.asteroidManager.getAsteroid(id)).toBeUndefined();
     }
     world.engine.furnaceDeliveries.advance();
     expect(world.engine.furnaceDeliveries.drainDeliveries()).toEqual([]);
@@ -193,7 +193,7 @@ test('a due intake consumes the identified collision threat before authoritative
 
     world.engine.advanceOneFrame();
 
-    expect(world.engine.getAsteroid(rock.id)).toBeUndefined();
+    expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
     expect(victim.health).toBe(1);
     expect(victim.exploding).toBe(false);
     expect(actor.score).toBe(300);

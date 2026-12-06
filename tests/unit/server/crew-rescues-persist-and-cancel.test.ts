@@ -107,7 +107,7 @@ test('a Hauler downed with its coupling armed frees the rock at once', () => {
   };
   const alice = hauler('alice', { x: 2200, y: 2200 });
   const bob = hauler('bob', { x: 2200, y: 2400 });
-  for (const asteroid of engine.getAllAsteroids()) {
+  for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(asteroid.id);
   }
   const rock: AsteroidData = {
@@ -385,10 +385,10 @@ test('bleed-out wins when a revive would complete exactly at the downed deadline
 test('bleed-out remains connected through the real frame stale-pilot sweep and respawns', () => {
   const { engine, downed, setElapsed } = scenario();
   // A downed browser sends no movement poses for the full thirty-second rescue window.
-  for (const rock of engine.getAllAsteroids()) {
+  for (const rock of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(rock.id);
   }
-  engine.createAsteroids(0);
+  engine.asteroidField.createFixtures(0);
   setElapsed(30_001);
   engine.advanceOneFrame();
   expect(engine.getPlayer(downed.id)).toBe(downed);

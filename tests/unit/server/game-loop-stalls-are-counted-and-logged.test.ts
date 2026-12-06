@@ -45,7 +45,7 @@ test('a clock step that arrives seconds late is counted on /health and logged on
   const engine = new GameEngine(17, clock);
   try {
     engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
-    for (const rock of engine.getAllAsteroids()) {
+    for (const rock of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(rock.id);
     }
     expect(engine.stepClock()).toBe(0);

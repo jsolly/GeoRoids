@@ -339,7 +339,7 @@ test('a ring in flight does not survive a restart, while the surge rock itself i
     const pilot = engine.addPlayer('pilot', 'Pilot', socket, waiting);
     engine.pilotSessions.register({ actor: pilot, socket });
     pilot.position = { ...waiting };
-    for (const row of engine.getAllAsteroids()) {
+    for (const row of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(row.id);
     }
     engine.asteroidLifecycle.insert(rock('surge-broken', origin, true));
@@ -360,8 +360,8 @@ test('a ring in flight does not survive a restart, while the surge rock itself i
     resumed.position = { ...waiting };
     resumed.velocity = { x: 0, y: 0 };
     const before = epoch(resumed);
-    expect(restored.getAsteroid('surge-kept')?.surge).toBe(true);
-    expect(restored.getAsteroid('surge-broken')).toBeUndefined();
+    expect(restored.asteroidManager.getAsteroid('surge-kept')?.surge).toBe(true);
+    expect(restored.asteroidManager.getAsteroid('surge-broken')).toBeUndefined();
 
     for (let frame = 0; frame < SURGE_LIFETIME_FRAMES; frame++) {
       restored.advanceOneFrame();

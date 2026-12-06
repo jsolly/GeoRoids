@@ -523,7 +523,9 @@ gate__locked_version() { # <root> <tool> [<hint>]: <hint> ends the refusal (defa
     inside && /^version = "[^"]+"$/ { sub(/^version = "/, ""); sub(/"$/, ""); print; inside = 0 }
   ' "$1/mise.lock")" || return 1
   if [[ -z "$versions" || "$versions" == *$'\n'* ]]; then
-    echo "✗ pinned tools: mise.lock must hold exactly one entry for $2 (found: ${versions:-none}). $hint" >&2
+    # The tool comes from .mise.toml and what it found from mise.lock, both of which a pull request
+    # can change, so each prints escaped.
+    printf '✗ pinned tools: mise.lock must hold exactly one entry for %q (found: %q). %s\n' "$2" "${versions:-none}" "$hint" >&2
     return 1
   fi
   printf '%s' "$versions"
@@ -539,7 +541,8 @@ gate__reported_version() { # <tool> <bin> [<hint>]: <hint> ends the refusals (de
     gitleaks) args=(version); pattern='^v?([0-9][0-9.]*)$' ;;
     zizmor) pattern='^zizmor ([0-9][0-9.]*)$' ;;
     osv-scanner) pattern='^osv-scanner version: ([0-9][0-9.]*)' ;;
-    *) echo "✗ pinned tools: no version check for $1. Fix: add a pattern for $1 to gate__reported_version in gate/gate-lib.sh" >&2; return 1 ;;
+    # The tool comes from .mise.toml in setup, which a pull request can change, so it prints escaped.
+    *) printf '✗ pinned tools: no version check for %q. Fix: add a pattern for %q to gate__reported_version in gate/gate-lib.sh\n' "$1" "$1" >&2; return 1 ;;
   esac
   out="$("$2" "${args[@]}")" || { printf '✗ pinned tools: %q %s failed. %s\n' "$2" "${args[*]}" "$hint" >&2; return 1; }
   # A multi-line report (OSV-Scanner's) is read as one line.
@@ -577,7 +580,8 @@ gate__require_nvmrc_pin() { # <root> <locked node version>
   local nvmrc=""
   [[ -f "$1/.nvmrc" ]] && nvmrc="$(<"$1/.nvmrc")"
   [[ "$nvmrc" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$nvmrc" == "$2" ]] || {
-    printf "✗ pinned tools: .nvmrc, Railway's exact Node pin, holds %q, but mise.lock pins node %s. Fix: write %s to .nvmrc, or bump node in .mise.toml, .nvmrc and mise.lock together\n" "$nvmrc" "$2" "$2" >&2
+    # The locked version comes from mise.lock, which a pull request can change, so it prints escaped.
+    printf "✗ pinned tools: .nvmrc, Railway's exact Node pin, holds %q, but mise.lock pins node %q. Fix: write %q to .nvmrc, or bump node in .mise.toml, .nvmrc and mise.lock together\n" "$nvmrc" "$2" "$2" >&2
     return 1
   }
 }
@@ -593,7 +597,9 @@ gate__require_locked_version() { # <root> <tool> <bin> [<hint>]: <hint> ends the
   if [[ "$2" == gitleaks ]]; then gate__verify_gitleaks_bin "$3" "${4:-}" || return 1; fi
   have="$(gate__reported_version "$2" "$3" "${4:-}")" || return 1
   [[ "$have" == "$want" ]] || {
-    printf '✗ pinned tools: %q reports %s %s, but mise.lock pins %s %s. %s\n' "$3" "$2" "$have" "$2" "$want" "$hint" >&2
+    # The locked version comes from mise.lock, which a pull request can change, so it prints escaped;
+    # the reported one is digits and dots (gate__reported_version's patterns).
+    printf '✗ pinned tools: %q reports %s %s, but mise.lock pins %s %q. %s\n' "$3" "$2" "$have" "$2" "$want" "$hint" >&2
     return 1
   }
   if [[ "$2" == uv && ! (-f "${3%/*}/uvx" && -x "${3%/*}/uvx") ]]; then

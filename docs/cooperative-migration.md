@@ -70,8 +70,9 @@ mount the volume during pre-deploy. Take the steps below in order.
    decides whether to expand the volume or delete an older backup, and a
    manual backup he kept without an expiry is never deleted
    ([volume backups](persistent-world.md#volume-backups)).
-4. Confirm the dashboard shows no staged changes. John then sets the start
-   command in the Georoids service's Settings, Deploy, Custom Start Command,
+4. Confirm the dashboard shows no staged changes. John notes the Custom Start
+   Command's current value (it may be empty); both set-back steps below restore
+   exactly that value. John then sets the start command in the Georoids service's Settings, Deploy, Custom Start Command,
    confirming that the field saves. Railway stages the change, and the
    staged-changes banner deploys everything staged in the environment, so
    John deploys from it only when it lists this start command alone. An agent

@@ -9,8 +9,8 @@
 #
 # Any problem fails the start loudly and the new deployment fails its healthcheck. The service
 # mounts the world volume, so Railway stops the running deployment before this one starts: a
-# failed start leaves the game server down until John rolls back to the previous deployment
-# (.railway/README.md). installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR in
+# failed start leaves the game server down until John recovers it (.railway/README.md, Recovering
+# from a failed start). installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR in
 # its mise step). Railway cannot be pinned, so a Railway release that moves it fails here; CI's
 # railpack-build lane fails a plan whose MISE_INSTALLS_DIR is not this line's value, so moving
 # .railway/railway.ts's pin to that release fails CI until this line follows.

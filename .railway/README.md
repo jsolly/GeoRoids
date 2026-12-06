@@ -52,15 +52,14 @@ loudly, and the deployment fails its healthcheck. The service mounts the
 `world-data` volume, and Railway never runs two deployments of a service with a
 volume attached: it stops the running one before the new one starts
 ([Railway volumes](https://docs.railway.com/reference/volumes)). So a failed
-start leaves the game server down until John rolls back to the previous
-deployment in the dashboard. A Railpack release that moves its install
+start leaves the game server down until John recovers it
+([Recovering from a failed start](#recovering-from-a-failed-start)). A Railpack release that moves its install
 directory fails the same way. Railway cannot be pinned
 ([Railpack version](#railpack-version)), so such a release is caught at the
 first server deploy after Railway moves, as an outage. Moving the pin to it then
 fails the `railpack-build` lane, which refuses any plan whose mise step installs
 anywhere but the start script's `installs=` directory, until the start script
-follows. A deployment whose log shows `✗ railway-start:` is that outage:
-roll back first, then fix forward.
+follows. A deployment whose log shows `✗ railway-start:` is that outage.
 Bump `.nvmrc` only to a Node release at least 14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
 and the `railpack-build` lane would then fail first.
 
@@ -68,6 +67,26 @@ John sets the start command by hand in the `Georoids` service's Deploy
 settings, in production and in `preview`. Until then Railway runs the previous
 `node --import tsx server.ts`, which still works because the image keeps mise's
 shims. To roll back, set that command again or roll back the deployment.
+
+### Recovering from a failed start
+
+A deployment whose log shows `✗ railway-start:` has left production down. John
+recovers it in the dashboard, then the fix lands:
+
+1. In the `Georoids` service's Deployments tab, open the last good
+   deployment's menu and roll back to it. Railway offers this only for
+   deployments inside the plan's image retention
+   ([Railway deployments](https://docs.railway.com/reference/deployments)), so
+   after a few quiet days it may be missing.
+2. If it is missing, set Settings, Deploy, Custom Start Command to
+   `node --import tsx server.ts`, which starts through mise's shims and still
+   works, and deploy it from the staged-changes banner when the banner lists
+   that change alone. Restore `bash scripts/railway-start.sh` once the fix has
+   deployed.
+3. Railway auto-deploys every push to `main`, so after a rollback the next
+   merge of any pull request rebuilds and fails the same way. The fix-forward
+   pull request is the next merge: agents disarm auto-merge on their other
+   open pull requests until it has deployed.
 
 ## Human-owned world configuration
 

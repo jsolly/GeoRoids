@@ -46,6 +46,8 @@ type Fixture = {
    */
   link?: 'shim' | 'shim-to-mise' | 'elsewhere' | 'version-directory' | 'cycle';
   executable?: boolean;
+  /** The start command's arguments after the script, none for Railway's ordinary start. */
+  entryArgs?: string[];
 };
 
 const marker = (directory: string, name: string) =>
@@ -63,6 +65,7 @@ function launch({
   reports = 'v26.14.0',
   link,
   executable = true,
+  entryArgs = [],
 }: Fixture = {}): Launch {
   const scratch = mkdtempSync(join(tmpdir(), 'georoids-railway-start-'));
   try {
@@ -85,6 +88,9 @@ function launch({
       script.replace(pinnedInstalls, `\ninstalls='${installs}'\n`)
     );
     writeFileSync(join(app, 'server.ts'), '');
+    mkdirSync(join(app, 'server'));
+    writeFileSync(join(app, 'server', 'maintenance.ts'), '');
+    writeFileSync(join(app, 'other.ts'), '');
     if (nvmrc !== null) {
       writeFileSync(join(app, '.nvmrc'), nvmrc);
     }
@@ -133,7 +139,7 @@ printf '%s\\n' "$$" "$PWD" "$*" > '${record}'
         }
       }
     }
-    const result = spawnSync('bash', ['scripts/railway-start.sh'], {
+    const result = spawnSync('bash', ['scripts/railway-start.sh', ...entryArgs], {
       cwd: app,
       encoding: 'utf8',
       env: {
@@ -190,6 +196,40 @@ test('the start runs the installed Node in place of the script, never a node or 
   assert.equal(run.launched.args, '--import tsx server.ts');
   assert.match(run.launched.cwd, /\/app$/u);
   assert.deepEqual(run.markers, []);
+});
+
+test('the maintenance start runs its entry on the installed Node in place of the script', () => {
+  const run = launch({ entryArgs: ['server/maintenance.ts'] });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  assert.equal(run.stdout, `node v26.14.0 from ${run.node}\n`);
+  assert.ok(run.launched, 'the installed Node must start the maintenance entry');
+  assert.equal(run.launched.pid, run.pid, 'the maintenance server must replace the start script');
+  assert.equal(run.launched.args, '--import tsx server/maintenance.ts');
+  assert.deepEqual(run.markers, []);
+});
+
+test('an explicit server.ts entry starts the game server as the default does', () => {
+  const run = launch({ entryArgs: ['server.ts'] });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.launched?.args, '--import tsx server.ts');
+  assert.deepEqual(run.markers, []);
+});
+
+for (const entry of ['other.ts', './server.ts', 'server/maintenance', '', '--eval=1']) {
+  test(`an entry outside the allow-list (${JSON.stringify(entry)}) fails the start`, () => {
+    assertRefused(
+      launch({ entryArgs: [entry] }),
+      /unknown entry '.*'; Railway starts only server\.ts \(the default\) or server\/maintenance\.ts/u
+    );
+  });
+}
+
+test('more than one argument fails the start', () => {
+  assertRefused(
+    launch({ entryArgs: ['server/maintenance.ts', 'server.ts'] }),
+    /takes at most one argument, the entry file; it was given 2/u
+  );
 });
 
 test('a missing Node install fails the start', () => {

@@ -44,8 +44,19 @@ approve a maintenance deployment on the existing production service and volume.
 Its exact start command is:
 
 ```sh
-node --import tsx server/maintenance.ts
+bash scripts/railway-start.sh server/maintenance.ts
 ```
+
+That is the game server's own start script given the maintenance entry. It runs
+`node --import tsx server/maintenance.ts` on the Node that Railpack installed for
+`.nvmrc`, `/mise/installs/node/<version>/bin/node`, never through mise's shims,
+and `exec`s it, so its log starts with `node v<version> from /mise/installs/…`.
+The script accepts only `server.ts` and `server/maintenance.ts`; any other
+argument fails the start loudly. A failed start is an outage, not a kept
+previous deployment. During the window, the fallback for a failed maintenance
+start is the previous `node --import tsx server/maintenance.ts`; the README's
+[Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)
+restarts gameplay instead, which ends the window.
 
 This is a proposed production configuration handoff, not a command to run beside
 the existing game process. Keep one replica and the existing `/data` mount and
@@ -135,7 +146,10 @@ The Railway CLI is not available, so the shell is the dashboard's
 [Console tab](https://railway.com/changelog/2026-05-29-cli-volumes) on that
 production service, never `railway ssh`. Confirm the Console reached the
 maintenance deployment: `$RAILWAY_DEPLOYMENT_ID` matches production's Active
-deployment and `/proc/1/cmdline` names `server/maintenance.ts`. Then put that
+deployment and `/proc/1/cmdline` names `server/maintenance.ts` (the start
+script `exec`s Node, so PID 1 is
+`/mise/installs/node/<version>/bin/node --import tsx server/maintenance.ts`).
+Then put that
 process's `node` first on this shell's PATH. This must print `node:` and a
 path; `STOP` means PID 1 is not `node` or cannot be read, so stop:
 

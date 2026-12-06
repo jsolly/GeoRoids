@@ -7,6 +7,10 @@
 # looks node up on PATH and never runs mise. `exec` hands the process Railway started to Node, which
 # then receives Railway's shutdown signals, as with the plain `node --import tsx server.ts`.
 #
+# Its one optional argument is the entry file, server.ts by default. The maintenance deployment
+# (docs/cooperative-migration.md) starts with `bash scripts/railway-start.sh server/maintenance.ts`.
+# Only those two entries are accepted, so the start command cannot run any other file.
+#
 # Any problem fails the start loudly and the new deployment fails its healthcheck. The service
 # mounts the world volume, so Railway stops the running deployment before this one starts: a
 # failed start leaves the game server down until John recovers it (.railway/README.md, Recovering
@@ -22,6 +26,13 @@ fail() {
   echo "✗ railway-start: $1" >&2
   exit 1
 }
+
+(($# <= 1)) || fail "takes at most one argument, the entry file; it was given $#"
+entry=${1-server.ts}
+case "$entry" in
+  server.ts | server/maintenance.ts) ;;
+  *) fail "unknown entry '$entry'; Railway starts only server.ts (the default) or server/maintenance.ts" ;;
+esac
 
 [[ -f .nvmrc ]] || fail "no .nvmrc in $PWD; Railway's start command runs in the app directory, which holds the repository's .nvmrc"
 version=$(<.nvmrc)
@@ -48,4 +59,4 @@ reported=$("$node" --version) || fail "$node --version failed"
 [[ "$reported" == "v$version" ]] || fail "$node reports $reported, not v$version from .nvmrc"
 
 echo "node v$version from $node"
-exec "$node" --import tsx server.ts
+exec "$node" --import tsx "$entry"

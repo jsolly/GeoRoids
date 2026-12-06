@@ -35,7 +35,7 @@ no image. It does not reproduce Railway's BuildKit daemon, service variables or
 build secrets, and the plan's builder and runtime images come by tag, as on
 Railway. `scripts/railpack-build.test.ts` fails when the script's release or start
 command differs from `.railway/railway.ts`, and drives each plan check with a
-plan that breaks it. The lane downloads Railpack, pulls
+plan or a start script that breaks it. The lane downloads Railpack, pulls
 BuildKit and Railpack's images, and installs tools and packages, so a network or
 registry failure there is handled by re-running the failed jobs. A failure caused
 by a new third-party image or tool release, such as a re-pushed builder tag, needs

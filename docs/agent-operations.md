@@ -151,8 +151,10 @@ runs `npm run build` during the build. `railpack.json` keeps `.mise.toml` and
 pins. The tracked [`.railway/railway.ts`](../.railway/railway.ts) start command,
 `bash scripts/railway-start.sh`, runs `node --import tsx server.ts` on that
 installed Node by its path, never through mise's shims, and `exec`s it so the
-server owns shutdown signals; restarts do not install packages or start the
-Astro development client. John sets the start command by hand in production and
+server owns shutdown signals. The maintenance deployment passes
+`server/maintenance.ts` to the same script
+([cooperative migration](cooperative-migration.md#keep-the-container-available-without-starting-gameplay)).
+Restarts do not install packages or start the Astro development client. John sets the start command by hand in production and
 `preview` ([Railway IaC](../.railway/README.md#node-and-the-start-command)).
 The IaC package is a development-only dependency and the CLI must be at least
 5.42.1. `build.railpackVersion` records the Railpack release production's

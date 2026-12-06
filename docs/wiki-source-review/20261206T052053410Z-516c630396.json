@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed server/configuration.ts: the refused-preview-flag comment now also says the fallback start command alone does not recover it and names removing GEOROIDS_PREVIEW_CLIENT as the recovery. Comment-only; startup behavior, gameplay rules, player interfaces and demonstrations are unchanged; no field-manual article or GIF needs an update.",
+  "sources": {
+    "server/configuration.ts": {
+      "reviewed": "sha256:ac8f1f968741464c26d8578751e1cda94076944460b299c07539e99b8d0f8643",
+      "replaces": ["20261206T050057078Z-4dc4a5dd8e.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "server/configuration.ts": "field-manual"
+  }
+}

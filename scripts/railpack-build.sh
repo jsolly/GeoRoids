@@ -9,7 +9,8 @@
 #
 # Before building, the plan itself is checked: railpack.json keeps .mise.toml and mise.lock
 # out of the build context, so no step copies either and Railpack's mise step installs only
-# Node, at .nvmrc's exact version, and the deploy runs START_COMMAND. The repository's
+# Node, at .nvmrc's exact version, into the installs directory scripts/railway-start.sh runs
+# it from, and the deploy runs START_COMMAND. The repository's
 # .mise.toml pins local development tools only; Railway must never read it.
 #
 # RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts, and
@@ -108,16 +109,19 @@ version=$("$work/railpack" --version)
   --info-out "$work/railpack-info.json" \
   --start-cmd "$START_COMMAND" ||
   fail "Railpack $RAILPACK_VERSION could not plan this checkout (see its output above)"
-python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" <<'PLAN' ||
+python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" "$app/scripts/railway-start.sh" <<'PLAN' ||
 import json
+import re
 import sys
 import tomllib
 
-plan_file, nvmrc_file, start_command = sys.argv[1:]
+plan_file, nvmrc_file, start_command, start_script = sys.argv[1:]
 with open(plan_file, encoding='utf-8') as handle:
     plan = json.load(handle)
 with open(nvmrc_file, encoding='utf-8') as handle:
     node = handle.read().strip()
+with open(start_script, encoding='utf-8') as handle:
+    installs = re.findall(r'^installs=(\S+)$', handle.read(), re.MULTILINE)
 hidden = ('.mise.toml', 'mise.lock')
 problems = [
     f'the build context does not exclude {name}; list it in railpack.json "exclude"'
@@ -153,6 +157,14 @@ if len(mise_steps) == 1:
         tools = f'an unreadable config ({error!r})'
     if tools != {'node': node}:
         problems.append(f'the generated mise config installs {tools}, not only node {node} from .nvmrc')
+    # scripts/railway-start.sh runs Node from this directory; a Railpack that moves it breaks the start.
+    moved = (mise_step.get('variables') or {}).get('MISE_INSTALLS_DIR')
+    if len(installs) != 1:
+        problems.append(f'scripts/railway-start.sh sets installs= {len(installs)} times, not once')
+    elif moved != installs[0]:
+        problems.append(
+            f'the mise step installs into {moved!r}, not {installs[0]!r} where scripts/railway-start.sh runs Node'
+        )
 else:
     problems.append(f'the plan has {len(mise_steps)} packages:mise steps, not one')
 deployed = (plan.get('deploy') or {}).get('startCommand')
@@ -162,7 +174,7 @@ for problem in problems:
     print(f'✗ Railpack plan: {problem}', file=sys.stderr)
 sys.exit(1 if problems else 0)
 PLAN
-  fail "Railpack $RAILPACK_VERSION planned a build that reads the repository's mise config or does not start with START_COMMAND (see above)"
+  fail "Railpack $RAILPACK_VERSION planned a build that reads the repository's mise config, installs Node where scripts/railway-start.sh does not look, or does not start with START_COMMAND (see above)"
 
 # Registering the builder starts nothing and succeeds only when the name is free,
 # so from then on it is this run's to remove. Bash runs a signal's trap only once

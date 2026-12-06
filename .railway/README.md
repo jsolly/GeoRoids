@@ -40,10 +40,11 @@ that it reports that version and is no link into mise's shims, prints
 `node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
 never looks `node` up on `PATH` and never runs mise. Any problem fails the start,
 so the deployment fails its healthcheck and the previous one stays live. A
-Railpack release that moves its install directory fails the same way, which is
-one reason the version is pinned. Bump `.nvmrc` only to a Node release at least
-14 days old: Railpack's mise refuses younger releases (`minimum_release_age`),
-and the `railpack-build` lane fails first.
+Railpack release that moves its install directory would fail the same way, so
+the version is pinned and the `railpack-build` lane fails any plan whose mise
+step installs anywhere but the start script's `installs=` directory. Bump `.nvmrc` only to a Node release at least
+14 days old: Railpack's mise may refuse younger releases (`minimum_release_age`),
+and the `railpack-build` lane would then fail first.
 
 John sets the start command by hand in the `Georoids` service's Deploy
 settings, in production and in `preview`. Until then Railway runs the previous

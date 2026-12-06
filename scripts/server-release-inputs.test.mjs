@@ -109,7 +109,6 @@ test('shared modules and manifests require a server release; client sources do n
       'railpack.json',
       '.dockerignore',
       'scripts/railway-start.sh',
-      '.mise.toml',
       'config/typescript/project.json',
       'config/typescript/tsconfig.json',
       'config/typescript/build.json',
@@ -128,17 +127,16 @@ test('shared modules and manifests require a server release; client sources do n
     write('config/quality/prettier.json', '{"singleQuote":true}');
     const quality = commit('quality settings only');
     assert.equal(requiresServerDeployment(previous, quality, cwd), false);
-    // Adding or removing a mise lock changed what Railpack installed (#929, #930) until
-    // railpack.json excluded it; diffs across those releases still need a server release.
+    // railpack.json keeps the mise config out of Railway's build context, so local tool pins and
+    // their lock never need a server release.
+    for (const path of ['.mise.toml', 'mise.lock']) {
+      assert.ok(!serverReleaseInputs(cwd).includes(path), path);
+    }
+    write('.mise.toml', '[tools]\nnode = "26"\ngitleaks = "8.24.2"\n');
     write('mise.lock', '');
     git('add', 'mise.lock');
-    git('commit', '-qm', 'lock mise tools');
-    const locked = git('rev-parse', 'HEAD');
-    assert.ok(serverReleaseInputs(cwd).includes('mise.lock'));
-    assert.equal(requiresServerDeployment(quality, locked, cwd), true);
-    git('rm', '-q', 'mise.lock');
-    git('commit', '-qm', 'unlock mise tools');
-    assert.equal(requiresServerDeployment(locked, git('rev-parse', 'HEAD'), cwd), true);
+    const tools = commit('local tool pins and lock');
+    assert.equal(requiresServerDeployment(quality, tools, cwd), false);
     assert.throws(() => requiresServerDeployment(initial, ui, cwd), /target commit checkout/u);
     assert.throws(
       () => requiresServerDeployment('--all', config, cwd),

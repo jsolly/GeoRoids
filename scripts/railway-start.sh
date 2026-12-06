@@ -9,8 +9,9 @@
 #
 # Any problem fails the start loudly: the new deployment then fails its healthcheck and Railway
 # keeps the previous one live. installs is Railpack's fixed mise install directory (MISE_INSTALLS_DIR
-# in its mise step); a Railpack release that moves it fails here, which is why .railway/railway.ts
-# pins the Railpack version and CI's railpack-build lane builds with that release.
+# in its mise step). .railway/railway.ts pins the Railpack version, and CI's railpack-build lane
+# fails a plan whose MISE_INSTALLS_DIR is not this line's value, so a Railpack bump that moves it
+# fails CI before it reaches Railway.
 set -euo pipefail
 
 installs=/mise/installs
@@ -27,29 +28,18 @@ version=$(<.nvmrc)
 node="$installs/node/$version/bin/node"
 home="$installs/node/$version"
 
-# Walk the link chain by hand: a mise shim is itself a link to the mise binary, so the resolved path
-# alone would not show that the chain passed through the shims directory.
-hop=$node
-for ((hops = 0; ; hops++)); do
-  case "$hop" in
-    */mise/shims | */mise/shims/*) fail "$node leads to $hop, in mise's shims directory; the server must run Node from its install, never through mise" ;;
-  esac
-  [[ -L "$hop" ]] || break
-  ((hops < 40)) || fail "$node is a chain of more than 40 links"
-  target=$(readlink -- "$hop")
-  [[ "$target" == /* ]] || target="$(cd -P -- "$(dirname -- "$hop")" && pwd)/$target"
-  hop=$(realpath -ms -- "$target")
-done
-[[ -e "$node" ]] ||
+[[ -e "$node" || -L "$node" ]] ||
   fail "Node $version is not installed at $node; Railpack installs .nvmrc's Node there (check the build log's 'install mise packages: node' step and the pinned Railpack version)"
-real=$(realpath -e -- "$node")
+# Resolve every link. A mise shim is a link to the mise binary, so a node reached through mise's
+# shims resolves outside Node's install directory and is refused below; a link cycle fails here.
+real=$(realpath -e -- "$node") || fail "$node cannot be resolved (a broken link or a link cycle)"
 case "$real" in
-  */mise/shims/*) fail "$node resolves to $real, in mise's shims directory" ;;
+  */mise/shims/*) fail "$node resolves to $real, in mise's shims directory; the server must run Node from its install, never through mise" ;;
 esac
-real_home=$(realpath -e -- "$home")
+real_home=$(realpath -e -- "$home") || fail "Node $version's install directory $home cannot be resolved"
 case "$real" in
   "$real_home"/*) ;;
-  *) fail "$node resolves to $real, outside Node $version's install directory $real_home" ;;
+  *) fail "$node resolves to $real, outside Node $version's install directory $real_home (a mise shim resolves to the mise binary)" ;;
 esac
 [[ -f "$real" && -x "$real" ]] || fail "$node is not executable"
 reported=$("$node" --version) || fail "$node --version failed"

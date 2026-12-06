@@ -41,7 +41,9 @@ async function productionService(): Promise<ServiceNode> {
 
 test('production planning preserves the intentionally configured report-delivery token', async () => {
   const service = await productionService();
-  assert.deepEqual(service.variables?.['TODOIST_API_TOKEN'], { type: 'preserve' });
+  assert.deepEqual(service.variables?.['TODOIST_API_TOKEN'], {
+    type: 'preserve',
+  });
 });
 
 test('CI builds with the Railpack release and start command Railway production uses', async () => {
@@ -93,7 +95,7 @@ test('CI builds with the Railpack release and start command Railway production u
   const lines = script.split('\n');
   for (const use of [
     '  --start-cmd "$START_COMMAND" ||',
-    `python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" <<'PLAN' ||`,
+    `python3 -I - "$work/railpack-plan.json" "$app/.nvmrc" "$START_COMMAND" "$app/scripts/railway-start.sh" <<'PLAN' ||`,
     '  --driver-opt "image=$BUILDKIT_IMAGE" >/dev/null ||',
     '  --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \\',
   ]) {
@@ -123,16 +125,37 @@ test('railpack.json keeps the mise config and node_modules out of the Railway bu
   });
 });
 
-type BuildRun = { status: number | null; stdout: string; stderr: string; docker: string[] };
+type BuildRun = {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  docker: string[];
+};
 
-type PlanCommand = { src?: string; dest?: string; cmd?: string; path?: string; name?: string };
+type PlanCommand = {
+  src?: string;
+  dest?: string;
+  cmd?: string;
+  path?: string;
+  name?: string;
+};
 type PlanStep = {
   name: string;
-  inputs: { step?: string; image?: string; local?: boolean; include?: string[] }[];
+  inputs: {
+    step?: string;
+    image?: string;
+    local?: boolean;
+    include?: string[];
+  }[];
   commands: PlanCommand[];
   assets?: Record<string, string>;
+  variables?: Record<string, string>;
 };
-type RailpackPlan = { steps: PlanStep[]; deploy: { startCommand?: string }; exclude?: string[] };
+type RailpackPlan = {
+  steps: PlanStep[];
+  deploy: { startCommand?: string };
+  exclude?: string[];
+};
 
 /** The plan Railpack 0.45.0 makes of this repository, trimmed to what the build script checks. */
 function railwayPlan(): RailpackPlan {
@@ -147,6 +170,10 @@ function railwayPlan(): RailpackPlan {
           { path: '/etc/mise/config.toml', name: 'generated-mise-toml' },
           { cmd: 'mise install' },
         ],
+        variables: {
+          MISE_DATA_DIR: '/mise',
+          MISE_INSTALLS_DIR: '/mise/installs',
+        },
         assets: {
           'generated-mise-toml':
             '[tools]\n  node = "26.14.0"\n\n[settings]\n  minimum_release_age = "14d"\n',
@@ -201,8 +228,11 @@ function buildFixture(
   mkdirSync(bin);
   mkdirSync(temporary);
   mkdirSync(pids);
-  // The scratch directory is the checkout: its .nvmrc, and the plan Railpack makes of it.
+  // The scratch directory is the checkout: its .nvmrc, its start script (whose installs= line the
+  // plan check reads), and the plan Railpack makes of it.
   writeFileSync(join(scratch, '.nvmrc'), nvmrc);
+  mkdirSync(join(scratch, 'scripts'));
+  writeFileSync(join(scratch, 'scripts', 'railway-start.sh'), read('scripts/railway-start.sh'));
   writeFileSync(planFile, JSON.stringify(plan));
   const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
   writeFileSync(
@@ -286,7 +316,10 @@ function runBuild(
   const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
   try {
     const fixture = buildFixture(scratch, failing, [], plan, nvmrc);
-    const result = spawnSync('bash', fixture.args, { encoding: 'utf8', env: fixture.env });
+    const result = spawnSync('bash', fixture.args, {
+      encoding: 'utf8',
+      env: fixture.env,
+    });
     assert.deepEqual(
       readdirSync(fixture.temporary),
       [],
@@ -336,7 +369,12 @@ function startBuild(fixture: ReturnType<typeof buildFixture>, ignoreInt = false)
   child.once('close', () => {
     closed = true;
   });
-  return { child, stdout: () => stdout, stderr: () => stderr, closed: () => closed };
+  return {
+    child,
+    stdout: () => stdout,
+    stderr: () => stderr,
+    closed: () => closed,
+  };
 }
 
 /** Kills whatever is left of a process group this test started; a group already gone is fine. */
@@ -416,14 +454,20 @@ for (const [problem, change, reason, nvmrc] of [
   [
     'a step that copies mise.lock',
     (plan: RailpackPlan) => {
-      planStep(plan, 'install').commands.unshift({ src: './mise.lock', dest: 'mise.lock' });
+      planStep(plan, 'install').commands.unshift({
+        src: './mise.lock',
+        dest: 'mise.lock',
+      });
     },
     /step install copies \.\/mise\.lock/u,
   ],
   [
     'a local input that includes the mise directory',
     (plan: RailpackPlan) => {
-      planStep(plan, 'build').inputs.push({ local: true, include: ['.mise/locks/'] });
+      planStep(plan, 'build').inputs.push({
+        local: true,
+        include: ['.mise/locks/'],
+      });
     },
     /step build copies \.mise\/locks\//u,
   ],
@@ -462,6 +506,22 @@ for (const [problem, change, reason, nvmrc] of [
     /the generated mise config installs an unreadable config \(KeyError\('assets'\)\), not only node/u,
   ],
   [
+    'a mise step that installs Node outside the directory the start script runs it from',
+    (plan: RailpackPlan) => {
+      planStep(plan, 'packages:mise').variables = {
+        MISE_INSTALLS_DIR: '/mise/data/installs',
+      };
+    },
+    /the mise step installs into '\/mise\/data\/installs', not '\/mise\/installs' where scripts\/railway-start\.sh runs Node/u,
+  ],
+  [
+    'a mise step that does not name its install directory',
+    (plan: RailpackPlan) => {
+      delete planStep(plan, 'packages:mise').variables;
+    },
+    /the mise step installs into None, not '\/mise\/installs'/u,
+  ],
+  [
     'a deploy that starts Node through mise',
     (plan: RailpackPlan) => {
       plan.deploy.startCommand = 'node --import tsx server.ts';
@@ -478,7 +538,7 @@ for (const [problem, change, reason, nvmrc] of [
     assert.match(run.stderr, reason);
     assert.match(
       run.stderr,
-      /✗ Railpack [\d.]+ planned a build that reads the repository's mise config or does not start with START_COMMAND/u
+      /✗ Railpack [\d.]+ planned a build that reads the repository's mise config, installs Node where scripts\/railway-start\.sh does not look, or does not start with START_COMMAND/u
     );
     assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
   });

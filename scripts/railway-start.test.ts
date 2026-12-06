@@ -38,8 +38,8 @@ type Fixture = {
   nvmrc?: string | null;
   /** The version directory Node is installed under, or null for no install. */
   installed?: string | null;
-  /** What the installed Node reports for --version. */
-  reports?: string;
+  /** What the installed Node reports for --version; null makes --version exit non-zero. */
+  reports?: string | null;
   /**
    * Replace the installed Node with a link: to a shim, to a shim that links to mise, or to the
    * node on PATH, or to itself; or make the whole version directory a link into the shims directory.
@@ -88,14 +88,22 @@ function launch({
     if (nvmrc !== null) {
       writeFileSync(join(app, '.nvmrc'), nvmrc);
     }
-    writeFileSync(join(onPath, 'node'), marker(markers, 'path-node'), { mode: 0o755 });
-    writeFileSync(join(onPath, 'mise'), marker(markers, 'path-mise'), { mode: 0o755 });
-    writeFileSync(join(shims, 'mise'), marker(markers, 'shims-mise'), { mode: 0o755 });
+    writeFileSync(join(onPath, 'node'), marker(markers, 'path-node'), {
+      mode: 0o755,
+    });
+    writeFileSync(join(onPath, 'mise'), marker(markers, 'path-mise'), {
+      mode: 0o755,
+    });
+    writeFileSync(join(shims, 'mise'), marker(markers, 'shims-mise'), {
+      mode: 0o755,
+    });
     if (link === 'shim-to-mise') {
       // mise's real shims are links to the mise binary.
       symlinkSync(join(onPath, 'mise'), join(shims, 'node'));
     } else {
-      writeFileSync(join(shims, 'node'), marker(markers, 'shims-node'), { mode: 0o755 });
+      writeFileSync(join(shims, 'node'), marker(markers, 'shims-node'), {
+        mode: 0o755,
+      });
     }
     const node = join(installs, 'node', installed ?? '26.14.0', 'bin', 'node');
     if (installed !== null && link === 'version-directory') {
@@ -115,7 +123,7 @@ function launch({
         writeFileSync(
           node,
           `#!/bin/sh
-if [ "$1" = --version ]; then echo '${reports}'; exit 0; fi
+if [ "$1" = --version ]; then ${reports === null ? 'exit 3' : `echo '${reports}'; exit 0`}; fi
 printf '%s\\n' "$$" "$PWD" "$*" > '${record}'
 `,
           { mode: 0o755 }
@@ -128,9 +136,19 @@ printf '%s\\n' "$$" "$PWD" "$*" > '${record}'
     const result = spawnSync('bash', ['scripts/railway-start.sh'], {
       cwd: app,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${onPath}:${shims}:${process.env['PATH'] ?? ''}` },
+      env: {
+        ...process.env,
+        PATH: `${onPath}:${shims}:${process.env['PATH'] ?? ''}`,
+      },
+      timeout: 10_000,
+      killSignal: 'SIGKILL',
     });
     assert.equal(result.error, undefined);
+    assert.equal(
+      result.signal,
+      null,
+      'the start script must finish on its own, not by the test timeout'
+    );
     let launched: Launch['launched'];
     if (existsSync(record)) {
       const [pid, cwd, args] = readFileSync(record, 'utf8').split('\n');
@@ -153,7 +171,8 @@ printf '%s\\n' "$$" "$PWD" "$*" > '${record}'
 /** A start that failed loudly before running anything. */
 function assertRefused(run: Launch, reason: RegExp): void {
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  assert.match(run.stderr, /^✗ railway-start: /u);
+  // The refusal is the last line; a failed realpath prints its own reason first.
+  assert.match(run.stderr, /(?:^|\n)✗ railway-start: [^\n]+\n$/u);
   assert.match(run.stderr, reason);
   assert.equal(run.stdout, '');
   assert.equal(run.launched, undefined, 'a refused start must not run the server');
@@ -184,6 +203,10 @@ test('a Node install that cannot run fails the start', () => {
   assertRefused(launch({ executable: false }), /is not executable/u);
 });
 
+test('a Node whose --version fails fails the start', () => {
+  assertRefused(launch({ reports: null }), /--version failed/u);
+});
+
 test('a Node that reports another version fails the start', () => {
   assertRefused(launch({ reports: 'v26.13.1' }), /reports v26\.13\.1, not v26\.14\.0/u);
 });
@@ -198,11 +221,18 @@ test('a missing .nvmrc fails the start', () => {
   assertRefused(launch({ nvmrc: null }), /no \.nvmrc/u);
 });
 
-for (const link of ['shim', 'shim-to-mise', 'version-directory'] as const) {
+for (const link of ['shim', 'version-directory'] as const) {
   test(`an install that links into mise's shims (${link}) fails the start`, () => {
     assertRefused(launch({ link }), /in mise's shims directory/u);
   });
 }
+
+test('an install that links to a mise shim, itself a link to mise, fails the start', () => {
+  assertRefused(
+    launch({ link: 'shim-to-mise' }),
+    /resolves to .*\/path\/mise, outside Node 26\.14\.0's install directory/u
+  );
+});
 
 test('an install that links to a Node outside its install directory fails the start', () => {
   assertRefused(
@@ -212,7 +242,7 @@ test('an install that links to a Node outside its install directory fails the st
 });
 
 test('an install that is a link cycle fails the start', () => {
-  assertRefused(launch({ link: 'cycle' }), /is a chain of more than 40 links/u);
+  assertRefused(launch({ link: 'cycle' }), /cannot be resolved \(a broken link or a link cycle\)/u);
 });
 
 test("the repository's .nvmrc names the exact Node version Railway runs", () => {

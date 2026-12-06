@@ -217,7 +217,8 @@ function buildFixture(
   failing: readonly string[],
   hanging: readonly string[] = [],
   plan: RailpackPlan = railwayPlan(),
-  nvmrc = '26.14.0\n'
+  nvmrc = '26.14.0\n',
+  startScript = read('scripts/railway-start.sh')
 ) {
   const bin = join(scratch, 'bin');
   const temporary = join(scratch, 'tmp');
@@ -232,7 +233,7 @@ function buildFixture(
   // plan check reads), and the plan Railpack makes of it.
   writeFileSync(join(scratch, '.nvmrc'), nvmrc);
   mkdirSync(join(scratch, 'scripts'));
-  writeFileSync(join(scratch, 'scripts', 'railway-start.sh'), read('scripts/railway-start.sh'));
+  writeFileSync(join(scratch, 'scripts', 'railway-start.sh'), startScript);
   writeFileSync(planFile, JSON.stringify(plan));
   const version = scriptSetting(read('scripts/railpack-build.sh'), 'RAILPACK_VERSION');
   writeFileSync(
@@ -311,11 +312,12 @@ function dockerCalls(log: string): string[] {
 function runBuild(
   failing: readonly string[],
   plan: RailpackPlan = railwayPlan(),
-  nvmrc = '26.14.0\n'
+  nvmrc = '26.14.0\n',
+  startScript?: string
 ): BuildRun {
   const scratch = mkdtempSync(join(tmpdir(), 'georoids-railpack-build-'));
   try {
-    const fixture = buildFixture(scratch, failing, [], plan, nvmrc);
+    const fixture = buildFixture(scratch, failing, [], plan, nvmrc, startScript);
     const result = spawnSync('bash', fixture.args, {
       encoding: 'utf8',
       env: fixture.env,
@@ -539,6 +541,32 @@ for (const [problem, change, reason, nvmrc] of [
     assert.match(
       run.stderr,
       /✗ Railpack [\d.]+ planned a build that reads the repository's mise config, installs Node where scripts\/railway-start\.sh does not look, or does not start with START_COMMAND/u
+    );
+    assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
+  });
+}
+
+for (const [count, startScript] of [
+  [0, read('scripts/railway-start.sh').replace('\ninstalls=/mise/installs\n', '\n')],
+  [
+    2,
+    read('scripts/railway-start.sh').replace(
+      '\ninstalls=/mise/installs\n',
+      '\ninstalls=/mise/installs\ninstalls=/elsewhere\n'
+    ),
+  ],
+] as const) {
+  test(`a start script that sets installs= ${count} times fails the plan check before BuildKit starts`, () => {
+    // The plan check compares the mise step's install directory with the one installs= line;
+    // with none or several it cannot know where the start script looks.
+    const run = runBuild([], railwayPlan(), '26.14.0\n', startScript);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(
+      run.stderr,
+      new RegExp(
+        `✗ Railpack plan: scripts/railway-start\\.sh sets installs= ${count} times, not once`,
+        'u'
+      )
     );
     assert.deepEqual(run.docker, [], 'no builder may be registered for a refused plan');
   });

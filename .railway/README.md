@@ -36,7 +36,9 @@ Railpack's runtime image puts mise's shims first on `PATH`, so a bare `node`
 start command runs mise at every container start. The start command is
 `bash scripts/railway-start.sh`. It reads `.nvmrc`, runs
 `/mise/installs/node/<version>/bin/node` (Railpack's install directory), checks
-that it reports that version and is no link into mise's shims, prints
+that it resolves inside that version's install directory (a mise shim, a link
+to the mise binary, does not) and not into mise's shims, and that it reports
+that version, prints
 `node v<version> from <path>`, and `exec`s `node --import tsx server.ts`. It
 never looks `node` up on `PATH` and never runs mise. Any problem fails the start,
 so the deployment fails its healthcheck and the previous one stays live. A

@@ -23,9 +23,10 @@ it, and uploads a regenerated candidate when it is stale
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
 then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
-no step copies either, Railpack's mise step copies only `.nvmrc` and installs
-only Node at its exact version, and the deploy runs `.railway/railway.ts`'s start
-command. A digest-pinned BuildKit then runs that plan through the release's
+no step copies either, Railpack's mise step copies only `.nvmrc`, installs
+only Node at its exact version and installs it into the directory
+`scripts/railway-start.sh`'s `installs=` line names, and the deploy runs
+`.railway/railway.ts`'s start command. A digest-pinned BuildKit then runs that plan through the release's
 digest-pinned frontend, from `mise install` through `npm run build`, as Railway's
 production build does once that pin is set in the service's Build settings
 ([Railway IaC](../.railway/README.md)). It uses no Railway credential and exports

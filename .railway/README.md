@@ -70,23 +70,21 @@ shims. To roll back, set that command again or roll back the deployment.
 
 ### Recovering from a failed start
 
-A deployment whose log shows `✗ railway-start:` has left production down. John
-recovers it in the dashboard, then the fix lands:
+A deployment whose log shows `✗ railway-start:` has left production down. The
+recovery has to outlast later merges: Railway auto-deploys every push to
+`main`, and each deploy uses the service's current start command, so a rollback
+alone is undone by the next merge of any pull request.
 
-1. In the `Georoids` service's Deployments tab, open the last good
-   deployment's menu and roll back to it. Railway offers this only for
-   deployments inside the plan's image retention
-   ([Railway deployments](https://docs.railway.com/reference/deployments)), so
-   after a few quiet days it may be missing.
-2. If it is missing, set Settings, Deploy, Custom Start Command to
+1. John sets the `Georoids` service's Settings, Deploy, Custom Start Command to
    `node --import tsx server.ts`, which starts through mise's shims and still
-   works, and deploy it from the staged-changes banner when the banner lists
-   that change alone. Restore `bash scripts/railway-start.sh` once the fix has
-   deployed.
-3. Railway auto-deploys every push to `main`, so after a rollback the next
-   merge of any pull request rebuilds and fails the same way. The fix-forward
-   pull request is the next merge: agents disarm auto-merge on their other
-   open pull requests until it has deployed.
+   works, and deploys it from the staged-changes banner when the banner lists
+   that change alone. Every later deploy, of any merge, then starts the same
+   way until step 3.
+2. An agent lands the fix to `scripts/railway-start.sh` through a reviewed
+   pull request.
+3. Once that fix has deployed, John restores `bash scripts/railway-start.sh`
+   the same way and checks that the next deployment logs
+   `node v<version> from /mise/installs/…`.
 
 ## Human-owned world configuration
 

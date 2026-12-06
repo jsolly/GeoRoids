@@ -400,7 +400,7 @@ test('the last pilot leaving writes chip damage that periodic flushes defer', ()
     const socket = new RecordingSocket();
     engine.addPlayer('miner', 'Miner', socket, { x: 900, y: 900 }, 'scout');
     engine.ensureAsteroidField();
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     const chipped = engine
       .getAllAsteroids()
       .find((rock) => rock.material === 'metal' && !rock.phenomenon && rock.health > 25);
@@ -410,7 +410,7 @@ test('the last pilot leaving writes chip damage that periodic flushes defer', ()
     const home = sectorAt(chipped.position).id;
     engine.asteroidLifecycle.update(chipped.id, { health: chipped.health - 25 });
     // The next periodic flush is not a drift flush, so the chip would wait.
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     expect(store.loadSector(home)?.find((rock) => rock.id === chipped.id)?.health).toBe(
       chipped.health + 25
     );

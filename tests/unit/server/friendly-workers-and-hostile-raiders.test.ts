@@ -175,7 +175,7 @@ test('a worker banks recovered points in the shared settlement and leaves equipm
   expect(worker.score).toBe(0);
   expect(worker.equipment ?? []).toEqual([]);
   expect(engine.getLoot().some((drop) => drop.id === gear.id)).toBe(true);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.loadPilots().map((entry) => entry.id)).toEqual(['pilot']);
   const restored = restart();
   expect(restored.getSnapshotState().settlement.points).toBe(
@@ -286,7 +286,7 @@ test('bot death respawns outside town, and final human removal spills holds befo
   expect(inBotSanctuary(raider.position)).toBe(false);
   const worker = bot('worker');
   worker.cargo = 42;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const crashRecovery = restart();
   expect(crashRecovery.getLoot().filter((drop) => drop.points === 42)).toHaveLength(1);
   expect(crashRecovery.getSnapshotState().entities).toEqual([]);
@@ -328,7 +328,7 @@ test('worker hold checkpoints refresh only recovery deadlines on the engine cloc
   const worker = bot('worker');
   worker.cargo = 42;
   const checkpointNow = clock.now();
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const first = store
     .load()
     .economy?.pointLoot.find((drop) => drop.id === `bot-cargo-${worker.id}`);
@@ -341,14 +341,14 @@ test('worker hold checkpoints refresh only recovery deadlines on the engine cloc
   pilot.lastUpdate = clock.now();
   engine.advanceOneFrame(clock.now());
   expect(worker.cargo).toBe(42);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const refreshed = store.load().economy?.pointLoot.find((drop) => drop.id === first.id);
   assert(refreshed);
   expect(refreshed.expiresAt).toBe(first.expiresAt + 120_001);
   expect(refreshed.points).toBe(42);
   wall.mockReturnValue(1);
   elapse(1);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const final = store.load().economy?.pointLoot.find((drop) => drop.id === first.id);
   assert(final);
   expect(final.expiresAt).toBe(refreshed.expiresAt + 1);

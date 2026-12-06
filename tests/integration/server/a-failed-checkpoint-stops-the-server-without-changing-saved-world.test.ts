@@ -55,8 +55,8 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     };
     delete target.phenomenon;
     engine.asteroidLifecycle.insert(target);
-    engine.checkpointWorld();
-    await engine.whenPersistenceIdle();
+    engine.checkpointer.checkpoint();
+    await engine.checkpointer.whenIdle();
     const read = () => ({
       world: db.prepare('SELECT * FROM world ORDER BY id').all(),
       sectors: db.prepare('SELECT * FROM sectors ORDER BY id').all(),
@@ -71,10 +71,10 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     // worker, whose failed transaction rolls the whole batch back together.
     const errorLog = vi.spyOn(logger, 'error');
     expect(engine.asteroidMining.apply(target.id, miner.id).outcome).toBe('destroyed');
-    engine.checkpointWorld();
-    await engine.whenPersistenceIdle();
+    engine.checkpointer.checkpoint();
+    await engine.checkpointer.whenIdle();
     expect(read()).toEqual(before);
-    expect(engine.isPersistenceHealthy()).toBe(false);
+    expect(engine.checkpointer.healthy()).toBe(false);
     // The operator gets the store's own reason once, not only the wrapper.
     const failures = errorLog.mock.calls.filter(
       ([category, event]) => category === 'WORLD' && event === 'world_persistence_failed'
@@ -140,7 +140,7 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
   } finally {
     db.close();
     try {
-      if (server.gameEngine.isPersistenceHealthy()) {
+      if (server.gameEngine.checkpointer.healthy()) {
         await server.close();
       } else {
         await expect(server.close()).rejects.toThrow('Persistent world checkpoint failed');

@@ -149,7 +149,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
   const target = rock();
   target.glowtoy = { charge: 0.95, cachePosition: { x: 400, y: 0 }, cacheRevealed: false };
   engine.asteroidLifecycle.insert(target);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const commits = vi.spyOn(store, 'checkpoint');
   let restored: GameEngine | undefined;
   try {
@@ -163,7 +163,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
     expect(target.glowtoy.charge).toBe(0.95 + GLOWTOY.chargePerTick);
     expect(target.glowtoy.cacheRevealed).toBe(true);
     expect(commits).not.toHaveBeenCalled();
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     const saved = store.loadSector('0,0')?.find((row) => row.id === target.id);
     expect(saved?.glowtoy?.cacheRevealed).toBe(true);
     const rewards = engine.getLoot().filter((drop) => drop.kind === 'points');
@@ -198,7 +198,7 @@ test('cache reveal and cargo persist in the same next-second batch, even between
         .filter((drop) => drop.kind === 'points')
         .map((drop) => drop.id)
     ).toEqual([reward.id]);
-    restored.checkpointWorld();
+    restored.checkpointer.checkpoint();
     expect(store.load().economy?.pointLoot.map((drop) => drop.id)).toEqual([reward.id]);
   } finally {
     commits.mockRestore();

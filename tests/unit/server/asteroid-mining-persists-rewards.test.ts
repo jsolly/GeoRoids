@@ -110,7 +110,7 @@ test('a flush that cannot save every delivered score rolls the whole batch back 
     hauler.harpoonTargetId = cargo.id;
     return cargo;
   });
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const db = new DatabaseSync(path);
   try {
     db.exec(
@@ -119,8 +119,8 @@ test('a flush that cannot save every delivered score rolls the whole batch back 
     // The deliveries land in memory; the failing flush is what stops the world.
     engine.furnaceDeliveries.advance();
     expect(engine.furnaceDeliveries.drainDeliveries()).toHaveLength(2);
-    expect(() => engine.checkpointWorld()).toThrow('Persistent world checkpoint failed');
-    expect(engine.isPersistenceHealthy()).toBe(false);
+    expect(() => engine.checkpointer.checkpoint()).toThrow('Persistent world checkpoint failed');
+    expect(engine.checkpointer.healthy()).toBe(false);
     expect(() => engine.advanceOneFrame()).toThrow('Persistent world checkpoint failed');
     expect(
       worldStore
@@ -151,7 +151,7 @@ test('an ordinary laser break saves collectible point loot by the next flush', (
   expect(engine.getLoot().find((drop) => drop.kind === 'points')?.points).toBe(ROID.POINTS_LARGE);
   expect(firstMiner.score).toBe(0);
   expect(secondMiner.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const saved = worldStore.loadPilots();
   expect(saved.find((savedPilot) => savedPilot.id === firstMiner.id)?.score).toBe(0);
   expect(saved.find((savedPilot) => savedPilot.id === secondMiner.id)?.score).toBe(0);
@@ -175,7 +175,7 @@ test('a durable metal rock leaves collectible points instead of paying an offlin
   expect(engine.asteroidMining.hit(target.id, terminalMiner.id).outcome).toBe('destroyed');
 
   expect(terminalMiner.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === firstMiner.id)?.score).toBe(
     0
   );
@@ -207,7 +207,7 @@ test('a regional unload and reload keeps partial mining contributors on the rock
 
   expect(engine.asteroidMining.hit(reloaded.id, terminalMiner.id).outcome).toBe('destroyed');
   expect(terminalMiner.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === firstMiner.id)?.score).toBe(
     0
   );
@@ -228,7 +228,7 @@ test('a metal chip leaves collectible points instead of paying an offline first 
   expect(engine.asteroidMining.hit(target.id, terminalMiner.id, 'laser').outcome).toBe('destroyed');
 
   expect(terminalMiner.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === firstMiner.id)?.score).toBe(
     0
   );
@@ -248,7 +248,7 @@ test('a partially mined durable metal rock keeps its offline contributor after r
 
   expect(firstEngine.asteroidMining.hit(target.id, firstMiner.id).outcome).toBe('damaged');
   expect(target.miningContributors).toEqual([firstMiner.id]);
-  firstEngine.checkpointWorld();
+  firstEngine.checkpointer.checkpoint();
   closeStore(firstStore);
 
   const resumedStore = fileStore(path);
@@ -263,7 +263,7 @@ test('a partially mined durable metal rock keeps its offline contributor after r
     'destroyed'
   );
   expect(terminalMiner.score).toBe(0);
-  resumedEngine.checkpointWorld();
+  resumedEngine.checkpointer.checkpoint();
   expect(
     resumedStore.loadPilots().find((savedPilot) => savedPilot.id === firstMiner.id)?.score
   ).toBe(0);
@@ -284,7 +284,7 @@ test('a partially mined metal deposit keeps its offline contributor after restar
   expect(firstEngine.asteroidMining.hit(target.id, firstMiner.id, 'laser').outcome).toBe('damaged');
   expect(target.health).toBe(25);
   expect(target.miningContributors).toEqual([firstMiner.id]);
-  firstEngine.checkpointWorld();
+  firstEngine.checkpointer.checkpoint();
   closeStore(firstStore);
 
   const resumedStore = fileStore(path);
@@ -299,7 +299,7 @@ test('a partially mined metal deposit keeps its offline contributor after restar
     resumedEngine.asteroidMining.hit(resumedTarget.id, terminalMiner.id, 'laser').outcome
   ).toBe('destroyed');
   expect(terminalMiner.score).toBe(0);
-  resumedEngine.checkpointWorld();
+  resumedEngine.checkpointer.checkpoint();
   expect(
     resumedStore.loadPilots().find((savedPilot) => savedPilot.id === firstMiner.id)?.score
   ).toBe(0);
@@ -325,7 +325,7 @@ test('an accidental hull break leaves points without banking credit for an offli
   expect(result.outcome).toBe('destroyed');
   expect(result.newAsteroids).toHaveLength(0);
   expect(rammer.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   for (const id of [miner.id, scout.id]) {
     expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === id)?.score).toBe(0);
   }
@@ -363,7 +363,7 @@ test('a terminal reflected shot credits the offline pilot who first charged the 
 
   expect(engine.getAsteroid(target.id)).toBeUndefined();
   expect(second.score).toBe(0);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(worldStore.loadPilots().find((savedPilot) => savedPilot.id === first.id)?.score).toBe(0);
   expect(engine.getLoot().filter((drop) => drop.kind === 'shard')).toHaveLength(1);
   expect(worldStore.loadSector('0,0')?.some((sectorRock) => sectorRock.id === target.id)).toBe(
@@ -388,12 +388,12 @@ test.each(['ice', 'rubble'] as const)(
     secondMiner.position = { x: WORLD.radius - 120, y: 0 };
     engine.ensureAsteroidField();
     engine.asteroidLifecycle.insert(target);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
 
     const result = engine.asteroidMining.apply(target.id, secondMiner.id, 'laser');
     expect(result.outcome).toBe('destroyed');
     expect(result.newAsteroids).toHaveLength(material === 'rubble' ? 3 : 0);
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     for (const fragment of result.newAsteroids) {
       expect(Math.hypot(fragment.position.x, fragment.position.y)).toBeLessThanOrEqual(
         WORLD.radius

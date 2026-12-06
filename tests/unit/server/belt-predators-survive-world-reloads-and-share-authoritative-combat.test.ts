@@ -43,7 +43,7 @@ test('a natural belt shares valid snapshots with roaming spiders and retains cra
         playerProjectiles: engine.laserCombat.projectiles(),
       })
     ).not.toThrow();
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     engine.stopGameLoop();
     restarted = new GameEngine(99, undefined, new InlineWorldPersistence(store));
     addPilot(restarted);
@@ -228,7 +228,7 @@ test('mining a host transfers a wounded crawler and a database reload preserves 
       health: BELT_CRAWLER.MAX_HEALTH,
       crawler: { phase: 'escaping', hostId: destination.id },
     });
-    engine.checkpointWorld();
+    engine.checkpointer.checkpoint();
     engine.stopGameLoop();
     restarted = new GameEngine(99, undefined, new InlineWorldPersistence(store));
     addPilot(restarted);

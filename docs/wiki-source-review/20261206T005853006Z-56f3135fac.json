@@ -1,0 +1,94 @@
+{
+  "note": "Owner 42, move only. New server/core/WorldCheckpointer owns world capture and submission (belt reconcile, pilot capture, economy and world rows, sectors, submitted marks), the commit-failure latch, the coalesced flush, the idle wait and the shutdown flush, in the original order: reconcile, latched throw, no-persistence return, coalesce, submit. GameEngine keeps the once-a-second cadence, the frame-start failure check and the pause checkpoint call. Callers in server/health.ts, createServer.ts, MessageHandler.ts, the atlas-resync benchmark and the listed tests now call engine.checkpointer directly; no assertion changed. Re-read field-manual (persistent world), hud-network (connection interruptions, server update, disconnect banner) and the other GameEngine-cited topics and the cargo, hauler and scout demonstrations; none describes the checkpoint internals and every rule still holds. Articles and media unchanged. 107 server unit files, 937 cases pass; removing the frame-start failure check fails the batch-rollback case.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:4a1569fb2b50dccc92e7fab424d540a283fd1c4fa2f73f3ecf2100cab4dd51f7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:a8b67337d8632afbea5367a28b2901c7e45efc35c376f8ddb3a4c4f731f74c8a",
+      "replaces": ["20261206T003445988Z-b0a500f199.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:f899b273a6b763963d6b3c6af1e19628d7f0148452e4754ffc34d71342b13ea5",
+      "replaces": []
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:a012ea0241e85879c26de28a997a88bc2b3c7672bb28a6a0bcbc1823825d9edd",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/integration/server/a-failed-checkpoint-stops-the-server-without-changing-saved-world.test.ts": {
+      "reviewed": "sha256:5c092521913b864eaadfffd1c6d42a949573cab964ee10a22e7b14bb155b9370",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/a-new-utc-month-keeps-the-world-and-scores.test.ts": {
+      "reviewed": "sha256:784805a069ff95bd45210852d53086a3c0db031023bad69092faaa6057042ebc",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:2f8c92f423e82df77953a4437c0dc77b3a1e4a46bb66aa0aef34f2643c5416e7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:27b7735bb96dabc44ff31fe8ff6cf6c7c623cae25a614c369c0547bb1349a65b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/dead-pilots-start-a-new-run-without-resetting-the-world.test.ts": {
+      "reviewed": "sha256:a0a091e527dca01227a61c643df49cea9c6422a6262a9267183e41255fb35bdb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/friendly-workers-and-hostile-raiders.test.ts": {
+      "reviewed": "sha256:f7684186eac7a5e8e1d210bbd61ff51b3fa6b3ab0cbe0aeb94f56897cfd161d0",
+      "replaces": ["20261206T003650518Z-745fa4d21d.json"]
+    },
+    "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts": {
+      "reviewed": "sha256:c83ff906b47e0e01623d380d44556fa65de652cb8babf79a7e6fde38fe9aa579",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/harvested-ground-stays-flyable.test.ts": {
+      "reviewed": "sha256:51dde7a13c1ed4ea94df300ab73724963efbcc2116af438336ac08292145f18b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:6844cb3b8a62b1677aeec7d8f578ed3c628d518ebab6f138a93a5946b9814663",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:c08c62372827ba9532068adfa14561232cd91d30edbde36b762de9f83feff940",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-salvage-tools-from-guarded-nests.test.ts": {
+      "reviewed": "sha256:dd9922ccc4302e81eeda1c5e352bb2b5286b5578a09d9ae41a29ae07bb5e960b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/regional-asteroid-density.test.ts": {
+      "reviewed": "sha256:e4ddf61ad7e5530dbf1ba8f48c5d360315f55ad8359cc4337cf9a1fc8a48d95b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/scouts-build-persistent-crew-furnaces.test.ts": {
+      "reviewed": "sha256:514d54ad1783d8d58a911fbf64d2947395d25221738628ba84a0ff7722e3286e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:2d0aab6ec5bd21c3f31d4d8e73220503fe9a2a3d755b645b76414862d3ec5eca",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/WorldCheckpointer.ts": "field-manual"
+  }
+}

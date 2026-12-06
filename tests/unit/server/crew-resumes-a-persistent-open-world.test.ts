@@ -237,7 +237,7 @@ test('checkpoints store the saved score and a recent flight', () => {
   const engine = new GameEngine(82, undefined, new InlineWorldPersistence(store));
   const original = pilot(engine, 'scout', 'scout', { x: 200, y: 300 });
   original.actor.score = 450;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const saved = store.loadPilots()[0];
   assert(saved);
   expect(saved).toMatchObject({
@@ -301,7 +301,7 @@ test('a restart preserves the damaged pilot recovery wait across saved flight re
   original.actor.shieldFrames = 120;
   original.actor.shieldCooldownFrames = 600;
   first.removePlayer(original.actor.id);
-  first.checkpointWorld();
+  first.checkpointer.checkpoint();
   firstStore.close();
   stores.splice(stores.indexOf(firstStore), 1);
   const second = new GameEngine(82, undefined, new InlineWorldPersistence(database(path)));
@@ -328,7 +328,7 @@ test('diagnostic rearrangement and last departure preserve saved identity while 
   const engine = new GameEngine(82, undefined, new InlineWorldPersistence(store));
   const original = pilot(engine, 'persistent', 'scout', { x: 200, y: 300 });
   original.actor.score = 450;
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   const provenance = engine.pilotLedger.provenance(original.actor.id);
   expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
   expect(engine.pilotLedger.has(original.actor.id)).toBe(true);
@@ -350,7 +350,7 @@ test('diagnostic rearrangement and last departure preserve saved identity while 
   const registered = engine.pilotSessions.register({ actor: replacement, socket: socket });
   assert(registered.ok);
   expect(registered.resumeToken).not.toBe(original.token);
-  engine.checkpointWorld();
+  engine.checkpointer.checkpoint();
   expect(store.loadPilots()).toHaveLength(1);
   expect(store.loadPilots()[0]?.name).toBe('Replacement');
   engine.stopGameLoop();

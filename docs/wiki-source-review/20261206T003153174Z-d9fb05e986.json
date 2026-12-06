@@ -1,0 +1,28 @@
+{
+  "note": "Owner 41, move only. BotFleet now spills an AI ship's hold as loose points at its position before asking the engine to remove it (tether departure and the fleet clear on pause); the engine's dead bots.forget call, BotFleet.forget and the engine's bot-cargo branch in removePlayer are deleted. World reset still discards holds without drops. Re-read teamwork AI Workers, combat-survival AI Raiders and docs/persistent-world.md's AI ship paragraph: workers still return their hold on departure and before the final checkpoint. The other GameEngine topics and the scout, hauler and cargo demonstrations show no AI ship departure and no changed rule. Articles and media unchanged; friendly-workers-and-hostile-raiders passes 18/18 and fails 3 cases when the spill is deleted.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:27fa43d3048835f00eefcc19dabfeada3d2a21a39ebf7562ff28cff8d5165c63",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:0998577bf6692f47bd93acbb474712e37248f67b4b93554c1e0ee3d6c81ed9a3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

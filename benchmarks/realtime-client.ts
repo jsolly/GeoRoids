@@ -2059,7 +2059,7 @@ try {
         if (scenario.hasTouch && values.browser === 'chromium') {
           touchSession ??= await context.newCDPSession(page);
           const playfield = await page.locator('#gameCanvas').boundingBox();
-          // Phones use the equipped tool with a one-finger flick; the Equipment menu names it.
+          // Phones use the equipped tool by tapping their own ship; the Equipment menu names it.
           const wantsAbility = regionalWorkload || inputSteps % 20 === 0;
           const uiLabel = regionalWorkload
             ? await page.locator('#equipment-select option:checked').textContent()
@@ -2074,7 +2074,6 @@ try {
                   ship.health > 0 &&
                   !ship.exploding &&
                   !ship.furnaceTransit &&
-                  !ship.contourLocked &&
                   ship.abilityCooldownFrames <= 0
               );
             }));
@@ -2087,14 +2086,12 @@ try {
           const fireX = playfield.x + playfield.width * (inputSteps % 2 ? 0.2 : 0.8);
           const touchY = playfield.y + playfield.height * 0.5;
           if (abilityReady && dispatchAbility) {
-            const flickX = playfield.x + playfield.width * 0.4;
+            // The pilot's own ship sits at the playfield's centre.
+            const shipX = playfield.x + playfield.width / 2;
+            const shipY = playfield.y + playfield.height / 2;
             await touchSession.send('Input.dispatchTouchEvent', {
               type: 'touchStart',
-              touchPoints: [{ x: flickX, y: touchY, id: 3 }],
-            });
-            await touchSession.send('Input.dispatchTouchEvent', {
-              type: 'touchMove',
-              touchPoints: [{ x: flickX + playfield.width * 0.2, y: touchY, id: 3 }],
+              touchPoints: [{ x: shipX, y: shipY, id: 3 }],
             });
             await touchSession.send('Input.dispatchTouchEvent', {
               type: 'touchEnd',

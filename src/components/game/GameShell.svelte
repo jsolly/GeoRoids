@@ -166,13 +166,22 @@
       x: event.clientX,
       y: event.clientY,
       timer: setTimeout(() => {
-        if (radarPress?.id === id) {
+        if (radarPress?.id === id && view.inPlay) {
           radarPress = null;
           openMapFromRadar();
         }
       }, RADAR_HOLD_MS),
     };
   }
+  // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
+  // only when play starts or ends, so ordinary view updates leave a hold alone.
+  const radarInPlay = $derived(view.inPlay);
+  $effect(() => {
+    if (!radarInPlay) {
+      cancelRadarPress();
+    }
+    return cancelRadarPress;
+  });
   function moveRadarPress(event: PointerEvent): void {
     if (
       radarPress?.id === event.pointerId &&

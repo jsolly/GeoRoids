@@ -38,6 +38,7 @@ function mousePointer(
   type: string,
   options: {
     button?: number;
+    buttons?: number;
     clientX?: number;
     clientY?: number;
     pointerId?: number;
@@ -49,7 +50,9 @@ function mousePointer(
   const ev = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
-    button: options.button ?? 0,
+    // A browser's plain pointermove names no button (-1); one that names a button is a chord.
+    button: options.button ?? (type === 'pointermove' ? -1 : 0),
+    buttons: options.buttons ?? 0,
     clientX: options.clientX ?? 400,
     clientY: options.clientY ?? 300,
   });
@@ -183,8 +186,14 @@ test('middle click activates the ship ability without firing, ending a held shot
   );
   // A partial wheel step before the press must not complete into a tool switch afterwards.
   handleCanvasWheel(new WheelEvent('wheel', { deltaY: 30, cancelable: true }), player);
-  const middle = mousePointer('pointerdown', { button: 1, clientX: 460, clientY: 310 });
-  handleCanvasPointerDown(middle, player);
+  // The left button is already down, so the browser reports the wheel press as a pointermove.
+  const middle = mousePointer('pointermove', {
+    button: 1,
+    buttons: 5,
+    clientX: 460,
+    clientY: 310,
+  });
+  handleCanvasPointerMove(middle, player);
   expect(middle.defaultPrevented).toBe(true);
   expect(ability).toHaveBeenCalledOnce();
   expect(toggle).not.toHaveBeenCalled();
@@ -194,6 +203,8 @@ test('middle click activates the ship ability without firing, ending a held shot
   expect(scoutUtilityOf(player.ship)).toBe('mineral_scan');
   handleCanvasWheel(new WheelEvent('wheel', { deltaY: 30, cancelable: true }), player);
   expect(scoutUtilityOf(player.ship)).toBe('survey_probe');
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 1, buttons: 1 }), player);
+  expect(ability).toHaveBeenCalledOnce();
 
   handleCanvasPointerUp(
     mousePointer('pointerup', { button: 0, clientX: 400, clientY: 300 }),
@@ -298,13 +309,31 @@ test('holding right click and dragging surfs: it locks on, then each drag step h
   expect(hop).toHaveBeenCalledTimes(2);
 });
 
-test('lifting the right button does not end a held left-button charge', () => {
+test('a right click during a held left shot toggles Contour Lock and keeps the shot', () => {
+  besideALockableContour();
   const fire = vi.spyOn(player.ship, 'shoot');
+  const release = vi.spyOn(testCanvas, 'releasePointerCapture');
+  testCanvas.hasPointerCapture = () => true;
   handleCanvasPointerDown(mousePointer('pointerdown', { button: 0 }), player);
-  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
+  // Browsers report a second button's press and release as pointermoves naming it.
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 2, buttons: 3 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 2, buttons: 1 }), player);
+  expect(player.ship.contourLocked).toBe(true);
+  // The mouse keeps its capture while the left button is still down.
+  expect(release).not.toHaveBeenCalled();
   expect(fire).not.toHaveBeenCalled();
   handleCanvasPointerUp(mousePointer('pointerup', { button: 0 }), player);
   expect(fire).toHaveBeenCalledTimes(1);
+  expect(release).toHaveBeenCalledOnce();
+});
+
+test('a left click while the right button is held for a surf still fires', () => {
+  const fire = vi.spyOn(player.ship, 'shoot');
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 0, buttons: 3 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 0, buttons: 2 }), player);
+  expect(fire).toHaveBeenCalledTimes(1);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
 });
 
 test('the wheel button never starts autoscroll or a selection paste on the playfield', () => {

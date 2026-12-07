@@ -42,7 +42,7 @@
   aria-hidden={!view.inPlay}
 >
   {#if view.touchMode && view.tools.length > 0}
-    <!-- Phones fire by tapping and use the tool by flicking; this menu picks the tool. -->
+    <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this menu picks the tool. -->
     <label class="equipment-menu">
       <span class="equipment-label">Equipment</span>
       <select

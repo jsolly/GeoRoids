@@ -526,9 +526,22 @@ test('on a phone a press and hold on the radar opens the universe map, and a tap
   await vi.advanceTimersByTimeAsync(1_000);
   expect(runtime.commands.openUniverseMap).not.toHaveBeenCalled();
   touch('pointerup', 340, 690);
-  // Holding still opens it once.
+  // Leaving play mid-hold drops the hold.
   touch('pointerdown');
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.advanceTimersByTimeAsync(200);
+  publish({ ...initialView, inPlay: false });
+  await settle();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(runtime.commands.openUniverseMap).not.toHaveBeenCalled();
+  touch('pointerup');
+  publish({ ...initialView, inPlay: true });
+  await settle();
+  // Holding still opens it once, even while the flight view keeps updating.
+  touch('pointerdown');
+  await vi.advanceTimersByTimeAsync(200);
+  publish({ ...initialView, inPlay: true, failureNotice: null });
+  await settle();
+  await vi.advanceTimersByTimeAsync(300);
   expect(runtime.commands.openUniverseMap).toHaveBeenCalledOnce();
   touch('pointerup');
   // Keyboard and assistive activation still open it directly.

@@ -1,0 +1,43 @@
+{
+  "note": "Review fixes: phones tap their own ship to use the equipped tool (a flick now only hops contours while locked); middle- and right-click work while another mouse button is held; the radar hold cancels on leaving play; HUD touch sentence now names the Equipment menu; protocol doc states the two-way deploy break. Controls, HUD, Scout and Hauler pages and the Scout GIF caption updated; no GIF shows these gestures, so media are unchanged.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:5338248e988299f4404c6425fa9234cde2fa76cfa3f39bc7ca43ba6e7ff0d015",
+      "replaces": ["20261207T114715535Z-0cbd60f1c0.json"]
+    },
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:1e7064c90a4593d68d1f0a15a64da757e3a37dcf4ebd312166baaa0851318319",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:f0e42123c2d17180a2c79a24d3147e84ddaab51a66fb6dd58d41950376e32981",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:2bf7aab6c9ae47b83697fdaebb02f758830ad220c9ad4d73fbc93be0e6795088",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:aef23a2d3495672f4f86dfde90a3824dee22d8304cb4fb6e53d81f2828a1d2ed",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:ced30c51936726460a007cefbdd19382edb286e778d36a7a191eae5b236b00da",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:378c7a398e7c751693d5a27ddb462129dd91b58a59b4da8b46808547943c0590",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "tests/unit/input/mouseDesktop.test.ts": {
+      "reviewed": "sha256:8e266b8e765f949c828bda6da0d79b083f05851cbcd8c72baa9a25bf1aeb0ae5",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    }
+  },
+  "topics": ["controls", "hauler", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "docs/protocol/snapshot-v3.md": "hud-network",
+    "src/wiki/media.ts": "scout"
+  }
+}

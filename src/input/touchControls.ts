@@ -55,9 +55,10 @@ export type TouchControlDiagnostics = {
   liveTouches: number | null;
 };
 /**
- * One finger steers the ship toward it. Lifted quickly where it landed, it is a tap that fires
- * one shot; flicked, it uses the equipped ability in free flight or hops lines while Contour
- * Locked. A second finger turns the press into a charge that fires the big beam on release.
+ * One finger steers the ship toward it. Lifted quickly where it landed, it is a tap: on the
+ * pilot's own ship it uses the equipped tool, anywhere else it fires one shot. While Contour
+ * Locked a flick hops lines. A second finger turns the press into a charge that fires the big
+ * beam on release.
  */
 type Gesture = {
   id: number;
@@ -68,11 +69,13 @@ type Gesture = {
   steeringEpoch: number;
   /** A second finger joined, so lifting this one is neither a tap nor a flick. */
   twoFinger: boolean;
+  /** The finger landed on the pilot's own ship, so a tap uses the tool instead of firing. */
+  onShip: boolean;
 };
 /** A finger lifted within this long, and within TAP_SLOP_PX of where it landed, fires one shot. */
 const TAP_MAX_MS = 250;
 const TAP_SLOP_PX = 12;
-/** A flick: quick, far enough and fast enough. */
+/** A flick, which hops lines while Contour Locked: quick, far enough and fast enough. */
 const FLICK_MAX_MS = 220;
 const FLICK_MIN_PX = 24;
 const FLICK_MIN_PX_PER_MS = 0.25;
@@ -275,6 +278,7 @@ function down(ev: PointerEvent): void {
     lockVersion: p.ship.contourLockInputVersion,
     steeringEpoch: controlSources.steeringEpoch,
     twoFinger: false,
+    onShip: onOwnShip(p, ev.clientX, ev.clientY),
   };
   steerToward(p, ev.clientX, ev.clientY);
   armShipLongPress(p, ev);
@@ -390,10 +394,12 @@ function up(ev: PointerEvent): void {
       const hopped = p.ship.hopContour({ x: dx, y: dy });
       playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
     }
-  } else if (flicked) {
-    triggerTouchAbility(p);
-  } else if (duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
-    shootIfFlying();
+  } else if (!flicked && duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
+    if (g.onShip) {
+      triggerTouchAbility(p);
+    } else {
+      shootIfFlying();
+    }
   }
   notify();
 }

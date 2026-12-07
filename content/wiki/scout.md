@@ -15,7 +15,7 @@ media:
 
 ## Mineral scan
 
-Scout starts with Mineral Scan and shares Hauler's acceleration, cruise speed, and turn rate. With Mineral Scan selected, middle-click, press E or flick a finger on a phone to send one pulse that shares nearby mineral classification and earns banked credit whenever a scanned rock is delivered (barren rocks pay only a token amount). The pulse also reveals the chart across its whole range and repels spiders in range while it lasts, then the scan must recharge before it can fire again.
+Scout starts with Mineral Scan and shares Hauler's acceleration, cruise speed, and turn rate. With Mineral Scan selected, middle-click, press E or tap your ship on a phone to send one pulse that shares nearby mineral classification and earns banked credit whenever a scanned rock is delivered (barren rocks pay only a token amount). The pulse also reveals the chart across its whole range and repels spiders in range while it lasts, then the scan must recharge before it can fire again.
 
 On supported low-end devices, Scan uses a simpler wide view with coarse distant terrain and clear mineral symbols. Hazards, ships, shots and controls stay live, and detailed scenery returns as the camera comes back to flight.
 

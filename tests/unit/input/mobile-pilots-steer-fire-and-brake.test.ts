@@ -277,13 +277,22 @@ test('a contour flick hops lines and a locked finger does not steer', () => {
   expect(ability).not.toHaveBeenCalled();
 });
 
-test('a free-flight flick uses the equipped ability without firing', () => {
+test('a quick tap on your own ship uses the equipped tool instead of firing', () => {
   const ability = vi.spyOn(player.ship, 'activateAbility').mockReturnValue(true);
+  const shoot = vi.spyOn(player.ship, 'shoot');
+  pointer('pointerdown', 1, 0, 195, 422);
+  pointer('pointerup', 1, 120, 195, 422);
+  expect(ability).toHaveBeenCalledOnce();
+  expect(shoot).not.toHaveBeenCalled();
+});
+
+test('a free-flight flick only steers: it neither fires nor uses the tool', () => {
+  const ability = vi.spyOn(player.ship, 'activateAbility');
   const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0);
   pointer('pointermove', 1, 70, 140, 300);
   pointer('pointerup', 1, 100, 140, 300);
-  expect(ability).toHaveBeenCalledOnce();
+  expect(ability).not.toHaveBeenCalled();
   expect(shoot).not.toHaveBeenCalled();
 });
 

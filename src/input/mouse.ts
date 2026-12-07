@@ -81,11 +81,21 @@ function pointerIdOf(ev: MouseEvent | PointerEvent): number {
   return 'pointerId' in ev && typeof ev.pointerId === 'number' ? ev.pointerId : 0;
 }
 
+/**
+ * A mouse is one pointer however many buttons it holds, so its capture is released only once no
+ * press still uses it: releasing it under a held button would cancel that press.
+ */
 function releaseCapture(canvas: HTMLCanvasElement, id: number): void {
+  if (leftFire?.id === id || rightPress?.id === id) {
+    return;
+  }
   if (canvas.hasPointerCapture?.(id)) {
     canvas.releasePointerCapture(id);
   }
 }
+
+/** The `buttons` bit for each `button` value: left 1, right 2, middle 4. */
+const BUTTON_BITS: Record<number, number> = { 0: 1, 1: 4, 2: 2 };
 
 function endLeftFire(player: Player | null | undefined, fire: boolean): void {
   const active = leftFire;
@@ -142,6 +152,14 @@ export function resetDesktopMouse(player?: Player | null): void {
 }
 
 export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void {
+  pressButton(ev, player, ev.button);
+}
+
+/**
+ * One mouse button going down. The first button arrives as a pointerdown; a button pressed while
+ * another is held arrives as a pointermove naming it, so both routes land here.
+ */
+function pressButton(ev: PointerEvent, player: Player, button: number): void {
   if (isTouchPointer(ev) || !desktopMouseAllowed(player)) {
     return;
   }
@@ -154,7 +172,7 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   // A quick right-click toggles Contour Lock exactly as Shift does, on release; holding it
   // and dragging surfs between lines. Middle-click (the wheel button) is the ship's ability.
   // Neither starts nor ends a left-button shot.
-  if (ev.button === 2) {
+  if (button === 2) {
     ev.preventDefault();
     endRightPress();
     const id = pointerIdOf(ev);
@@ -162,7 +180,7 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
     canvas.setPointerCapture?.(id);
     return;
   }
-  if (ev.button === 1) {
+  if (button === 1) {
     ev.preventDefault();
     // A wheel press is not a scroll: drop any partial wheel step it interrupted.
     wheelAccum = 0;
@@ -171,7 +189,7 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
     return;
   }
 
-  if (ev.button !== 0 || leftFire !== null) {
+  if (button !== 0 || leftFire !== null) {
     return;
   }
 
@@ -188,6 +206,23 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   canvas.setPointerCapture?.(id);
 }
 
+/** One mouse button lifting: the last one arrives as a pointerup, earlier ones as pointermoves. */
+function releaseButton(ev: PointerEvent, player: Player, button: number): void {
+  const id = pointerIdOf(ev);
+  if (button === 2) {
+    if (rightPress?.id === id) {
+      const press = endRightPress();
+      if (press && !press.surfed && desktopMouseAllowed(player)) {
+        togglePlayerContourLock(player);
+      }
+    }
+    return;
+  }
+  if (button === 0 && leftFire?.id === id) {
+    endLeftFire(player, desktopMouseAllowed(player));
+  }
+}
+
 /** The ship turns toward the pointer, as on touch; A/D steering holds until the pointer moves again. */
 export function handleCanvasPointerMove(ev: PointerEvent, player: Player): void {
   if (isTouchPointer(ev)) {
@@ -200,6 +235,15 @@ export function handleCanvasPointerMove(ev: PointerEvent, player: Player): void 
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
+  // A move that names a button is a chorded press or release of that button.
+  const bit = BUTTON_BITS[ev.button];
+  if (bit !== undefined) {
+    if ((ev.buttons & bit) !== 0) {
+      pressButton(ev, player, ev.button);
+    } else {
+      releaseButton(ev, player, ev.button);
+    }
+  }
   if (rightPress && rightPress.id === pointerIdOf(ev)) {
     surfStep(ev, player, rightPress);
   }
@@ -223,18 +267,19 @@ export function handleCanvasPointerUp(ev: PointerEvent, player: Player): void {
   if (isTouchPointer(ev)) {
     return;
   }
-  const released = ev.type === 'pointerup';
-  // A pointerup names the button that lifted; a cancel or lost capture ends every press.
-  if (rightPress?.id === pointerIdOf(ev) && (!released || ev.button === 2)) {
-    const press = endRightPress();
-    if (released && press && !press.surfed && desktopMouseAllowed(player)) {
-      togglePlayerContourLock(player);
-    }
-  }
-  if (leftFire?.id !== pointerIdOf(ev) || (released && ev.button === 2)) {
+  if (ev.type === 'pointerup') {
+    // A pointerup names the last button that lifted.
+    releaseButton(ev, player, ev.button);
     return;
   }
-  endLeftFire(player, released && desktopMouseAllowed(player));
+  // A cancel or lost capture ends every press of that pointer without acting.
+  const id = pointerIdOf(ev);
+  if (rightPress?.id === id) {
+    endRightPress();
+  }
+  if (leftFire?.id === id) {
+    endLeftFire(player, false);
+  }
 }
 
 export function handleCanvasPointerLeave(): void {

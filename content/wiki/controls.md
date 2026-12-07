@@ -32,7 +32,7 @@ While your tool recharges, a ring around the ability button closes clockwise and
 
 Hold or drag one finger anywhere on the playfield to steer toward it; lift to keep your heading. Hold Brake to slow to a stop. Leaving the tab or app releases every held control.
 
-Tap the playfield for one shot. For a charged beam, hold two fingers down and lift either one to fire. In free flight, flick one finger to use your equipped tool.
+Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
 Pick a tool from the Equipment menu in the top corner; locked tools stay greyed out. You can also hold a finger still on your own ship for half a second to open the tool picker, which shows where to find locked tools.
 

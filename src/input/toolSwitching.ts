@@ -14,7 +14,7 @@ import { getOpenGameOverlay } from '../runtime/overlayState';
 import { equipShipTool } from '../runtime/shipTools';
 import { notifyActionState } from './controlSources';
 
-export type OwnedToolSlot = {
+type OwnedToolSlot = {
   readonly id: HaulerUtilityId | ScoutUtilityId;
   readonly name: string;
   readonly selected: boolean;
@@ -28,7 +28,7 @@ function canSwitchTools(player: Player): boolean {
 }
 
 /** Ordered list of tools the pilot currently owns and can equip live in flight. */
-export function readOwnedToolSlots(
+function readOwnedToolSlots(
   ship: Pick<Ship, 'kitId' | 'equipment' | 'haulerUtility' | 'scoutUtility'> | null | undefined
 ): readonly OwnedToolSlot[] {
   if (!ship) {

@@ -10,28 +10,6 @@
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
   } = $props();
-  let tools = $derived(view.tools ?? []);
-  let selectedIndex = $derived(tools.findIndex((tool) => tool.selected));
-  let toolName = $derived(tools[selectedIndex]?.name ?? view.ability.name);
-  let nextTool = $derived(
-    tools.length > 1 ? tools[(Math.max(selectedIndex, 0) + 1) % tools.length] : undefined
-  );
-  let previousTool = $derived(
-    tools.length > 2
-      ? tools[(Math.max(selectedIndex, 0) - 1 + tools.length) % tools.length]
-      : undefined
-  );
-  let abilityStatus = $derived(
-    view.ability.unavailable
-      ? 'Unavailable'
-      : view.ability.contextual
-        ? view.ability.name
-        : view.ability.active
-          ? 'Active'
-          : view.ability.cooling
-            ? 'Recharging'
-            : 'Ready'
-  );
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
 
@@ -70,9 +48,13 @@
         },
       ]}
       aria-disabled={view.ability.disabled}
-      hidden={!view.touchMode}
-      title={view.ability.name}
-      style={`--action-cool: ${view.ability.cooldownRatio}`}>{view.ability.label}</Button
+      aria-keyshortcuts={view.touchMode ? undefined : 'E'}
+      title={view.touchMode
+        ? view.ability.name
+        : `${view.ability.name} (E). Scroll to switch tools.`}
+      style={`--action-cool: ${view.ability.cooldownRatio}`}
+      >{#if view.touchMode}{view.ability.label}{:else}USE ABILITY<kbd class="dock-kbd">E</kbd
+        >{/if}</Button
     >
     <Button
       bind:ref={contourLock}
@@ -86,15 +68,11 @@
           'is-unavailable': view.contourLock.disabled,
         },
       ]}
-      aria-keyshortcuts={view.touchMode ? undefined : 'Shift'}
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       disabled={view.contourLock.disabled}
-      title={view.touchMode
-        ? view.contourLock.name
-        : `${view.contourLock.name} (right-click or Shift)`}
-      >{view.contourLock.label}{#if !view.touchMode}<kbd class="dock-kbd">Right-click</kbd
-        >{/if}</Button
+      hidden={!view.touchMode}
+      title={view.contourLock.name}>{view.contourLock.label}</Button
     >
     <Button
       bind:ref={fire}
@@ -112,44 +90,6 @@
       >BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
   </div>
-  {#if !view.touchMode}
-    <div
-      class={[
-        'ability-bar',
-        {
-          'is-active': view.ability.active,
-          'is-cooling': view.ability.cooling && !view.ability.active,
-          'is-unavailable': view.ability.unavailable,
-        },
-      ]}
-      role="group"
-      aria-label="Ship ability"
-    >
-      <div class="ability-bar-head">
-        <span class="ability-bar-name">{toolName}</span>
-        <kbd class="dock-kbd">Middle-click</kbd>
-        <span class="ability-bar-status">{abilityStatus}</span>
-      </div>
-      <div
-        class="ability-bar-track"
-        role="meter"
-        aria-label={`${toolName} charge`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(view.ability.energy * 100)}
-        aria-valuetext={abilityStatus}
-      >
-        <div class="ability-bar-fill" style={`--ability-energy: ${view.ability.energy}`}></div>
-      </div>
-      {#if nextTool}
-        <p class="ability-bar-tools">
-          Scroll{#if previousTool}<span>▴ {previousTool.name}</span>{/if}<span
-            >▾ {nextTool.name}</span
-          >
-        </p>
-      {/if}
-    </div>
-  {/if}
 </div>
 
 <style>
@@ -172,75 +112,6 @@
     box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
     pointer-events: auto;
     flex-wrap: nowrap;
-  }
-  /* Desktop ability charge: under the cargo and settlement card, clear of the
-     top-centre notices and the top-right scoreboard. */
-  .ability-bar {
-    position: absolute;
-    left: var(--ability-bar-left, 16px);
-    top: var(--ability-bar-top, 120px);
-    box-sizing: border-box;
-    width: 326px;
-    display: grid;
-    gap: 6px;
-    padding: 8px 12px 9px;
-    border-radius: 10px;
-    background: rgb(11 18 32 / 62%);
-    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    color: var(--foreground);
-    font-family: var(--font-sans, system-ui, sans-serif);
-    pointer-events: none;
-    user-select: none;
-  }
-  .ability-bar-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    font-size: 12px;
-    line-height: 1.2;
-  }
-  .ability-bar-head .dock-kbd {
-    margin-left: 0;
-  }
-  .ability-bar-name {
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .ability-bar-status {
-    margin-left: auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11px;
-    color: var(--muted-foreground);
-  }
-  .is-active .ability-bar-status {
-    color: var(--primary);
-  }
-  .ability-bar-track {
-    height: 5px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--foreground) 14%, transparent);
-  }
-  .ability-bar-fill {
-    height: 100%;
-    width: calc(var(--ability-energy) * 100%);
-    border-radius: inherit;
-    background: var(--primary);
-  }
-  .is-cooling .ability-bar-fill {
-    background: color-mix(in srgb, var(--primary) 55%, var(--muted-foreground));
-  }
-  .ability-bar-tools {
-    display: flex;
-    gap: 10px;
-    margin: 0;
-    font-size: 10.5px;
-    color: var(--muted-foreground);
-    white-space: nowrap;
-    overflow: hidden;
   }
   .dock-kbd {
     display: inline-block;
@@ -325,7 +196,7 @@
     font-size: 0.62rem;
     z-index: 1;
   }
-  .is-desktop :global(.touch-contour-lock),
+  .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-brake) {
     --action-cool: 0;
     position: static;
@@ -344,6 +215,10 @@
     color: var(--foreground);
     background: color-mix(in srgb, var(--card) 95%, transparent);
     border: 1px solid var(--border);
+  }
+  .is-desktop :global(.touch-ability.is-cooling),
+  .is-desktop :global(.touch-ability[aria-disabled='true']) {
+    opacity: 0.5;
   }
   .touch-controls :global(.touch-contour-lock.is-active) {
     border-color: var(--primary);

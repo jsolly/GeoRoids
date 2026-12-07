@@ -234,31 +234,77 @@ test.each(['dead', 'exploding', 'on the map'])(
   }
 );
 
-test('right click locks onto a nearby contour like Shift, and a second right click releases it', () => {
+function besideALockableContour(): void {
   ensureTerrain(TERRAIN.DEFAULT_SEED, { cx: 0, cy: 0, radius: WORLD.radius });
   player.ship.position = { x: 1680, y: 3600 };
   while (!player.ship.canLockContour() && player.ship.position.x < 1720) {
     player.ship.position.x += 4;
   }
   expect(player.ship.canLockContour()).toBe(true);
+}
+
+test('a quick right click locks onto a nearby contour like Shift, and a second one releases it', () => {
+  besideALockableContour();
   const ability = vi.spyOn(player.ship, 'activateAbility');
   const shoot = vi.spyOn(player.ship, 'shoot');
   controlSources.pointerHeading = 1;
 
-  const lock = mousePointer('pointerdown', { button: 2 });
-  handleCanvasPointerDown(lock, player);
-  expect(lock.defaultPrevented).toBe(true);
+  const press = mousePointer('pointerdown', { button: 2 });
+  handleCanvasPointerDown(press, player);
+  expect(press.defaultPrevented).toBe(true);
+  // The toggle waits for the release, because a held right button may become a surf.
+  expect(player.ship.contourLocked).toBe(false);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
   expect(player.ship.contourLocked).toBe(true);
   // Locking retires pointer steering, exactly as the Shift toggle does.
   expect(controlSources.pointerHeading).toBeNull();
-  // The button's release is not a second toggle.
-  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
-  expect(player.ship.contourLocked).toBe(true);
 
   handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 410, clientY: 305 }), player);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2, clientX: 410 }), player);
   expect(player.ship.contourLocked).toBe(false);
   expect(ability).not.toHaveBeenCalled();
   expect(shoot).not.toHaveBeenCalled();
+});
+
+test('holding right click and dragging surfs: it locks on, then each drag step hops toward the drag', () => {
+  besideALockableContour();
+  const hop = vi.spyOn(player.ship, 'hopContour');
+
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  // The first full step from a free flight catches the nearest line.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 400, clientY: 250 }), player);
+  expect(player.ship.contourLocked).toBe(true);
+  expect(hop).not.toHaveBeenCalled();
+  // Short wiggles are not steps.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 420, clientY: 250 }), player);
+  expect(hop).not.toHaveBeenCalled();
+  // Each later step asks for one hop in the drag's screen direction.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 470, clientY: 250 }), player);
+  expect(hop).toHaveBeenCalledTimes(1);
+  expect(hop).toHaveBeenLastCalledWith({ x: 70, y: 0 });
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 470, clientY: 200 }), player);
+  expect(hop).toHaveBeenCalledTimes(2);
+  expect(hop).toHaveBeenLastCalledWith({ x: 0, y: -50 });
+
+  // Letting go after a surf keeps the lock instead of toggling it off.
+  handleCanvasPointerUp(
+    mousePointer('pointerup', { button: 2, clientX: 470, clientY: 200 }),
+    player
+  );
+  expect(player.ship.contourLocked).toBe(true);
+  // Once released, moving the mouse no longer surfs.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 600, clientY: 200 }), player);
+  expect(hop).toHaveBeenCalledTimes(2);
+});
+
+test('lifting the right button does not end a held left-button charge', () => {
+  const fire = vi.spyOn(player.ship, 'shoot');
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 0 }), player);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
+  expect(fire).not.toHaveBeenCalled();
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 0 }), player);
+  expect(fire).toHaveBeenCalledTimes(1);
 });
 
 test('the wheel button never starts autoscroll or a selection paste on the playfield', () => {

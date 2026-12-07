@@ -21,7 +21,24 @@ type LeftFire = {
   canvas: HTMLCanvasElement;
 };
 
+/**
+ * A held right button. A release that never travelled a surf step toggles Contour Lock;
+ * dragging while held surfs instead: each step locks on if free, or hops one line toward
+ * the drag, the way a phone pilot flicks.
+ */
+type RightPress = {
+  id: number;
+  canvas: HTMLCanvasElement;
+  x: number;
+  y: number;
+  surfed: boolean;
+};
+
+/** Screen pixels of right-button drag that make one surf step. */
+const SURF_STEP_PX = 40;
+
 let leftFire: LeftFire | null = null;
+let rightPress: RightPress | null = null;
 let wheelAccum = 0;
 let lastWheelAt = -Infinity;
 
@@ -86,8 +103,35 @@ function endLeftFire(player: Player | null | undefined, fire: boolean): void {
   }
 }
 
+function endRightPress(): RightPress | null {
+  const active = rightPress;
+  rightPress = null;
+  if (active) {
+    releaseCapture(active.canvas, active.id);
+  }
+  return active;
+}
+
+function surfStep(ev: PointerEvent, player: Player, press: RightPress): void {
+  const dx = ev.clientX - press.x;
+  const dy = ev.clientY - press.y;
+  if (Math.hypot(dx, dy) < SURF_STEP_PX) {
+    return;
+  }
+  press.x = ev.clientX;
+  press.y = ev.clientY;
+  press.surfed = true;
+  if (!player.ship.contourLocked) {
+    togglePlayerContourLock(player);
+    return;
+  }
+  const hopped = player.ship.hopContour({ x: dx, y: dy });
+  playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+}
+
 export function resetDesktopMouse(player?: Player | null): void {
   endLeftFire(player, false);
+  endRightPress();
   wheelAccum = 0;
   lastWheelAt = -Infinity;
   controlSources.cursorClientPos = null;
@@ -107,11 +151,15 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
 
-  // Right-click toggles Contour Lock exactly as Shift does; middle-click (the wheel button)
-  // is the ship's ability. Neither starts nor ends a left-button shot.
+  // A quick right-click toggles Contour Lock exactly as Shift does, on release; holding it
+  // and dragging surfs between lines. Middle-click (the wheel button) is the ship's ability.
+  // Neither starts nor ends a left-button shot.
   if (ev.button === 2) {
     ev.preventDefault();
-    togglePlayerContourLock(player);
+    endRightPress();
+    const id = pointerIdOf(ev);
+    rightPress = { id, canvas, x: ev.clientX, y: ev.clientY, surfed: false };
+    canvas.setPointerCapture?.(id);
     return;
   }
   if (ev.button === 1) {
@@ -152,6 +200,9 @@ export function handleCanvasPointerMove(ev: PointerEvent, player: Player): void 
     return;
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
+  if (rightPress && rightPress.id === pointerIdOf(ev)) {
+    surfStep(ev, player, rightPress);
+  }
   if (player.ship.contourLocked) {
     return;
   }
@@ -169,10 +220,21 @@ export function handleCanvasPointerMove(ev: PointerEvent, player: Player): void 
 }
 
 export function handleCanvasPointerUp(ev: PointerEvent, player: Player): void {
-  if (isTouchPointer(ev) || leftFire === null || leftFire.id !== pointerIdOf(ev)) {
+  if (isTouchPointer(ev)) {
     return;
   }
-  endLeftFire(player, ev.type === 'pointerup' && desktopMouseAllowed(player));
+  const released = ev.type === 'pointerup';
+  // A pointerup names the button that lifted; a cancel or lost capture ends every press.
+  if (rightPress?.id === pointerIdOf(ev) && (!released || ev.button === 2)) {
+    const press = endRightPress();
+    if (released && press && !press.surfed && desktopMouseAllowed(player)) {
+      togglePlayerContourLock(player);
+    }
+  }
+  if (leftFire?.id !== pointerIdOf(ev) || (released && ev.button === 2)) {
+    return;
+  }
+  endLeftFire(player, released && desktopMouseAllowed(player));
 }
 
 export function handleCanvasPointerLeave(): void {

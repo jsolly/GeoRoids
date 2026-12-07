@@ -64,7 +64,6 @@
         pressed: false,
         disabled: true,
       },
-      tools: [],
       contourLock: {
         label: 'CONTOUR LOCK',
         name: 'Contour Lock',
@@ -248,8 +247,6 @@
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
-              wrapper.style.setProperty('--ability-bar-left', `${geometry.abilityBarX}px`);
-              wrapper.style.setProperty('--ability-bar-top', `${geometry.abilityBarY}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
               syncBody();

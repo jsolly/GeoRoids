@@ -8,6 +8,7 @@ import { haulerUtilityOf, isResourceTapUtility } from '../../../shared/shipUtili
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import type { HaulerUtilityId, Position, ShipKitId, Velocity } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
+import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import { drawContourSpeedLines } from '../../rendering/contourSpeedLines';
 import type { DrawingContext } from '../../rendering/drawingContext';
@@ -749,6 +750,7 @@ export function drawShipAtPosition(
   }
   drawFloatingHealthCapsule(ctx, ship, screenX, screenY, shipR);
   drawFloatingCargoCapsule(ctx, ship, screenX, screenY, shipR);
+  drawAbilityRecharge(ctx, ship, screenX, screenY, shipR);
 
   if (ship.furnaceTransit) {
     ctx.save();
@@ -1109,6 +1111,42 @@ function drawFloatingCargoCapsule(
   ctx.moveTo(barX, barY);
   ctx.lineTo(barX + fill, barY);
   ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * The local pilot's ship ability refilling, as a hairline ring around the hull
+ * that closes clockwise from the top. Shown only while it recharges.
+ */
+function drawAbilityRecharge(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  if (!ship.isLocalPlayer) {
+    return;
+  }
+  const chrome = readAbilityChrome(ship);
+  if (!chrome.cooling || chrome.active || chrome.unavailable) {
+    return;
+  }
+  const radius = shipR * 1.3;
+  const start = -Math.PI / 2;
+  ctx.save();
+  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.3);
+  ctx.beginPath();
+  ctx.arc(screenX, screenY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  if (chrome.energy > 0) {
+    ctx.strokeStyle = hexToRgba(PALETTE.LOCAL, 0.85);
+    ctx.beginPath();
+    ctx.arc(screenX, screenY, radius, start, start + chrome.energy * Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

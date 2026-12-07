@@ -2,8 +2,8 @@
 title: Controls
 category: Start here
 summary: Thrust is automatic. Steer with the pointer, a finger or A/D, hold the brake to
-  stop, middle-click for your ship tool, right-click for Contour Lock, and use your scroll
-  wheel or keyboard for tool switching and mining beams.
+  stop, press E for your ship tool, right-click for Contour Lock (hold and drag to surf),
+  and use your scroll wheel or keyboard for tool switching and mining beams.
 order: 20
 related:
   - content/wiki/field-manual.md
@@ -24,9 +24,9 @@ Steer with A/D or Left/Right; keyboard steering takes over until you move the po
 
 ## Mouse
 
-Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Middle-click (press the scroll wheel) to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. Right-click toggles Contour Lock. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
+Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Press E, middle-click (press the scroll wheel) or click Use Ability to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. A quick right-click toggles Contour Lock; hold the right button and drag to surf between lines. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
 
-The ability bar under the top-left cargo card names your tool. It is full when ready, drains while the tool is active, and refills over its recharge.
+While your tool recharges, a thin ring around your ship closes clockwise and disappears once it is ready again.
 
 ## Touch
 
@@ -38,11 +38,11 @@ Hold a finger still on your own ship for half a second to open the tool picker, 
 
 ## Contour Lock
 
-Near a visible contour, press Shift, right-click, or click Contour Lock to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but the button needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
+Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
 
 ## Contour hopping
 
-While settled in Contour Lock, hop to an adjacent contour or reverse direction along your current line. On desktop, press A/D (or Left/Right) to hop left or right, S (or Down) to reverse, or scroll up or down to climb or descend elevation bands. On mobile, flick one finger at least 24 screen pixels within 220 milliseconds and release briskly; a diagonal flick chooses your new travel direction. Make at most three adjacent hops without a two-second pause; the third leaves a [crew bridge](/wiki/#terrain). A rising chime confirms a successful change and a softer falling chime marks a blocked attempt; hops reach a little farther than ordinary lock pickup, but unreachable lines and hops made while still joining a line leave your route unchanged.
+While settled in Contour Lock, hop to an adjacent contour or reverse direction along your current line. On desktop, press A/D (or Left/Right) to hop left or right, S (or Down) to reverse, or scroll up or down to climb or descend elevation bands. To surf with the mouse, hold the right button and drag: each drag of about 40 screen pixels catches a line if you are free, or hops one line toward the drag; letting go keeps the lock. On mobile, flick one finger at least 24 screen pixels within 220 milliseconds and release briskly; a diagonal flick chooses your new travel direction. Make at most three adjacent hops without a two-second pause; the third leaves a [crew bridge](/wiki/#terrain). A rising chime confirms a successful change and a softer falling chime marks a blocked attempt; hops reach a little farther than ordinary lock pickup, but unreachable lines and hops made while still joining a line leave your route unchanged.
 
 ## Contour travel
 
@@ -68,7 +68,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 ## Keyboard access and motion
 
-Tab reaches menu controls and the action bar buttons (Contour Lock and Brake); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
+Tab reaches menu controls and the action bar buttons (Use Ability and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
 Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 

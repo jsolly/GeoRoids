@@ -323,8 +323,6 @@ test('play and geometry update body classes synchronously and preserve shell can
     touchControls: true,
     mobileControlsTop: 120,
     mapX: 300,
-    abilityBarX: 16,
-    abilityBarY: 120,
     radarY: 600,
     radarSize: 80,
   });
@@ -346,8 +344,6 @@ test('play and geometry update body classes synchronously and preserve shell can
   const wrapper = element('#gameWrapper', HTMLElement);
   expect(wrapper.style.getPropertyValue('--mobile-controls-top')).toBe('120px');
   expect(wrapper.style.getPropertyValue('--map-toggle-x')).toBe('300px');
-  expect(wrapper.style.getPropertyValue('--ability-bar-left')).toBe('16px');
-  expect(wrapper.style.getPropertyValue('--ability-bar-top')).toBe('120px');
   expect(element('#start-screen', HTMLDivElement).hidden).toBe(true);
   publish({ ...initialView, failureNotice: 'Restart your flight.' });
   expect(document.body.classList.contains('in-play')).toBe(false);
@@ -370,8 +366,6 @@ test('play and geometry update body classes synchronously and preserve shell can
     touchControls: false,
     mobileControlsTop: 0,
     mapX: 0,
-    abilityBarX: 0,
-    abilityBarY: 0,
     radarY: 0,
     radarSize: 0,
   });
@@ -763,8 +757,6 @@ test('a report draft keeps its focused textarea across flight publications and k
     touchControls: true,
     mobileControlsTop: 80,
     mapX: 0,
-    abilityBarX: 0,
-    abilityBarY: 0,
     radarY: 0,
     radarSize: 0,
   };

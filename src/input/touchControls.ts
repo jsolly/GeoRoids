@@ -13,7 +13,6 @@ import {
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
-import { type OwnedToolSlot, readOwnedToolSlots } from './toolSwitching';
 import { readAbilityChrome } from './touchAbility';
 
 export type TouchInputHost = {
@@ -34,7 +33,6 @@ export type ActionControlsView = {
   inPlay: boolean;
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
-  tools?: readonly OwnedToolSlot[];
   contourLock: {
     label: string;
     name: string;
@@ -193,7 +191,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
       pressed: abilityPressed,
       disabled: !actionsLive || !ability.ready,
     },
-    tools: readOwnedToolSlots(p?.ship),
     contourLock: {
       label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
       name: locked

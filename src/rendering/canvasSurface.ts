@@ -32,9 +32,6 @@ export interface PlayfieldGeometry {
   readonly touchControls: boolean;
   readonly mobileControlsTop: number;
   readonly mapX: number;
-  /** Desktop ability bar: left-aligned under the cargo and settlement card. */
-  readonly abilityBarX: number;
-  readonly abilityBarY: number;
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
   readonly radarSize: number;
@@ -291,8 +288,6 @@ class CanvasManager {
       mapX: miniMap.x,
       radarY: miniMap.y,
       radarSize: miniMap.size,
-      abilityBarX: hud.balance.x,
-      abilityBarY: hud.economyBottomY + 10,
     });
   }
 

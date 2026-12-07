@@ -17,13 +17,13 @@ export default defineConfig({
       : {}),
     environment: 'jsdom',
     setupFiles: ['tests/viteSetup.ts'],
-    // `--changed` reruns everything when one of these changes. Vitest's defaults only know
-    // conventional config names, so name this config, its siblings and the setup file too.
+    // `--changed` reruns everything when one of these changes. Vitest matches absolute paths,
+    // so each pattern starts with `**/`. It already follows this config and the setup file; the
+    // sibling test configs and the Svelte compiler config are not in any test's import graph.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
-      'config/testing/**',
-      'config/app/svelte.ts',
-      'tests/viteSetup.ts',
+      '**/config/testing/**',
+      '**/config/app/svelte.ts',
     ],
     globals: true,
     includeTaskLocation: true,

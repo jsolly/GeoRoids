@@ -182,7 +182,7 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * Map/schematic hold: freeze this hull, skip collisions, and blink when the
+   * Map/tool-picker hold: freeze this hull, skip collisions, and blink when the
    * overlay closes. Session-only; not written to the world database.
    */
   setOverlayHold(id: string, held: boolean): void {

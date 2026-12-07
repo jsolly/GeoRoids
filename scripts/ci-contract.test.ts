@@ -423,7 +423,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   // Moving a check between lanes must neither remove nor duplicate a validation.
   const commandsByLane = {
     'static-checks': [
-      'npm run check:repo-hooks',
+      'npm run check:repo-setup',
       'npm run check:python',
       'npm run check:lint-policy',
       'npm run check:lint',
@@ -573,7 +573,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     'vitest run --config config/testing/tooling.ts --project smoke'
   );
   assert.equal(
-    manifest.scripts['check:repo-hooks'],
+    manifest.scripts['check:repo-setup'],
     'bash gate/run-pinned.sh uv -- uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.'
   );
   // Deployment builders provide Node; Python analysis belongs to provisioned CI/gates.

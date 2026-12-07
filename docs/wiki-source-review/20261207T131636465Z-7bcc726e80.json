@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed package.json for the hook-pinning removal: only the check:repo-hooks script is renamed check:repo-setup, pointing at the same pinned pytest run of the renamed setup suite. No dependency, engine or runtime field, player rule, control, Wiki text or demonstration changed.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:84ff9a470e9a714f55a4b41a301a67529e8e3b9ad64a2f01fbe1ee798d668fad",
+      "replaces": ["20261206T073552875Z-71da9bb18d.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

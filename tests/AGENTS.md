@@ -17,7 +17,7 @@ smoke](#basic-manual-browser-smoke).
 - `integration/server/`: server modules and owned loopback protocol interactions.
 - `scripts/*.test.mjs`: Node tooling contracts, orchestrated by Vitest with
   `config/testing/tooling.ts`. These use Node without jsdom or game setup.
-- `scripts/test-repo-hooks.py`: hook/bootstrap fixtures, discovered by pinned
+- `scripts/test-repo-setup.py`: setup and committing-tree fixtures, discovered by pinned
   pytest using `config/testing/pytest.ini`. Existing TestCase assertions and
   cleanup remain supported by pytest; there is no unittest runner entry point.
 
@@ -127,7 +127,7 @@ npm run test:integration:server     # server integration
 npm run test:coverage               # unit coverage, no percentage merge threshold
 npm run check:test-runner           # Vitest runner and tooling contracts
 npm run check:actions               # Vitest CI/gate/smoke contracts and action lint
-npm run check:repo-hooks            # pinned pytest, all hook/bootstrap cases
+npm run check:repo-setup            # pinned pytest, all setup and committing-tree cases
 ```
 
 Focused units use `npm run test -- tests/unit/<scenario>.test.ts`, preserving

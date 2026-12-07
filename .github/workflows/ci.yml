@@ -258,7 +258,7 @@ jobs:
         run: bash scripts/check-mise-installs.sh node uv
       - run: npm ci
         if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:repo-hooks
+      - run: npm run check:repo-setup
         if: steps.verified-tree.outputs.run_full != 'false'
       - run: npm run check:python
         if: steps.verified-tree.outputs.run_full != 'false'

@@ -94,7 +94,6 @@ const digestOf = (toml: string, lock: string): string =>
 const FIXTURE_FILES = [
   'gate/gate-lib.sh',
   'gate/run-pinned.sh',
-  'gate/hooks/pre-commit',
   'scripts/check-mise-installs.sh',
   'scripts/security-scan.sh',
   'scripts/cursor-gitleaks-gate.sh',
@@ -463,26 +462,25 @@ describe('pinned tools run without mise', () => {
         mode: 0o755,
       });
     }
-    const r = run(
-      f,
-      ['-c', 'source gate/gate-lib.sh && echo "loaded $GATE_HOOKS_DIR."', 'fixture'],
-      stubs
-    );
+    const r = run(f, ['-c', 'source gate/gate-lib.sh && echo "loaded."', 'fixture'], stubs);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, 'loaded .\n');
+    assert.equal(r.stdout, 'loaded.\n');
     // An unstubbed command fails too: its "command not found" would be on stderr.
     assert.equal(r.stderr, '');
     assert.equal(existsSync(log), false);
   });
 
-  it('an exported CDPATH with a decoy cannot move run-pinned.sh, check-mise-installs.sh or the installed pre-commit', () => {
+  it('an exported CDPATH with a decoy cannot move run-pinned.sh or check-mise-installs.sh', () => {
     const f = fixture();
     const decoy = join(f.root, 'decoy');
     const marker = join(f.root, 'decoy.log');
-    for (const dir of ['gate', 'scripts', 'bundle/hooks', 'bundle/scripts']) {
+    for (const dir of ['gate', 'scripts']) {
       mkdirSync(join(decoy, dir), { recursive: true });
     }
-    writeFileSync(join(decoy, 'bundle/scripts/repo-python.sh'), `echo decoy >> "${marker}"\n`);
+    // Each decoy script says so if anything reaches it.
+    for (const file of ['gate/run-pinned.sh', 'scripts/check-mise-installs.sh']) {
+      writeFileSync(join(decoy, file), `#!${BASH}\necho decoy >> "${marker}"\n`, { mode: 0o755 });
+    }
     const extra = { CDPATH: `${decoy}:.` };
     const pinned = runPinned(f, undefined, extra);
     assert.equal(pinned.status, 0, pinned.stderr);
@@ -494,16 +492,6 @@ describe('pinned tools run without mise', () => {
       { ...extra, MISE_DATA_DIR: f.root }
     );
     assert.equal(checked.status, 0, checked.stderr);
-    // The installed hook runs its own bundle's dispatcher, here by a relative path.
-    const bundle = join(f.repo, 'bundle');
-    mkdirSync(join(bundle, 'hooks'), { recursive: true });
-    mkdirSync(join(bundle, 'scripts'));
-    const dispatched = join(f.root, 'dispatch.log');
-    writeFileSync(join(bundle, 'scripts/repo-python.sh'), `echo "$*" >> "${dispatched}"\n`);
-    cpSync(join(f.repo, 'gate/hooks/pre-commit'), join(bundle, 'hooks/pre-commit'));
-    const hook = run(f, ['bundle/hooks/pre-commit'], undefined, extra);
-    assert.equal(hook.status, 0, hook.stderr);
-    assert.equal(readFileSync(dispatched, 'utf8'), `${bundle}/scripts/repo-hooks.py dispatch\n`);
     assert.equal(existsSync(marker), false);
     assert.deepEqual(readdirSync(f.state), []);
   });
@@ -786,7 +774,7 @@ describe('pinned tools run without mise', () => {
     assert.notEqual(plain.status, 0);
     assertIncludes(
       plain.stderr,
-      'release binary. Fix: run reviewed scripts/setup-agent-environment.sh to install repo-pinned gitleaks, then put the export PATH line it prints first on PATH\n'
+      'release binary. Fix: run scripts/setup-agent-environment.sh to install repo-pinned gitleaks, then put the export PATH line it prints first on PATH\n'
     );
   });
 
@@ -1541,10 +1529,10 @@ const EXCLUDED: { pattern: RegExp; label: string; reason: string }[] = [
       'Vitest suites, which plant mise stubs, shims paths and Railpack plans on purpose; their helpers and fixtures are scanned',
   },
   {
-    pattern: /^scripts\/test-repo-hooks\.py$/u,
-    label: 'scripts/test-repo-hooks.py',
+    pattern: /^scripts\/test-repo-setup\.py$/u,
+    label: 'scripts/test-repo-setup.py',
     reason:
-      'the repo-hooks and setup unittest suite, which plants mise stubs and shims paths on purpose',
+      'the setup and committing-tree unittest suite, which plants mise stubs and shims paths on purpose',
   },
   {
     pattern: /\.md$/u,
@@ -1746,12 +1734,9 @@ describe('only repository setup names mise in tracked text', () => {
       '.git-hooks/pre-push',
       'gate/gate-lib.sh',
       'gate/run-pinned.sh',
-      'gate/hooks/pre-commit',
-      'gate/hooks/pre-push',
       'scripts/check-mise-installs.sh',
       'scripts/security-scan.sh',
       'scripts/cursor-gitleaks-gate.sh',
-      'scripts/repo-hooks.py',
       'scripts/repo-python.sh',
       'scripts/ci-verified-tree.sh',
       'scripts/railpack-build.sh',
@@ -2261,7 +2246,7 @@ describe('npm scripts', () => {
   it('run every pinned tool, and every check that runs one, through gate/run-pinned.sh', () => {
     const expected: Record<string, string> = {
       'check:yaml': 'uv',
-      'check:repo-hooks': 'uv',
+      'check:repo-setup': 'uv',
       'check:python': 'uv',
     };
     for (const [name, tools] of Object.entries(expected)) {

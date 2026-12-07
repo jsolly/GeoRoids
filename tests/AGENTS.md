@@ -171,7 +171,7 @@ checkout admits one gate, review or standalone harness at a time because builds
 and artifacts share ownership. Failed cleanup retains the admission barrier. Do not attach to an existing developer service.
 Cleanup failures fail the run. Report the commands actually run, skipped checks
 and removed coverage. Any skipped or quarantined case needs a reason and repair
-step; it never counts as a pass. `npm run gate` remains the complete pre-publication gate.
+step; it never counts as a pass. CI is the complete pre-merge gate; `npm run check:changed` is the local pre-push check and `npm run gate` reproduces CI's battery locally.
 All enabled lint findings are errors; do not add suppressions to get green.
 The one accepted Svelte suppression is `a11y_no_noninteractive_tabindex` on a
 named, focusable `role="region"` scroll container, with its reason inside the

@@ -123,7 +123,7 @@ Two separate production deploy targets — client and server do not share a host
 | **Project** | `georoids` (`jsollys-projects`) |
 | **Production URLs** | **Canonical:** <https://www.georoids.com>; **apex:** <https://georoids.com> (redirects to www); **Vercel default:** `https://georoids-jsollys-projects.vercel.app` |
 | **Build** | `npm run build` → `dist/` for local/Railway serving, plus `.vercel/output/` with static files, routes and the shared immutable manifest for Vercel. Astro manages Vite. |
-| **Trigger** | Merge to `main` after `npm run gate` and PR CI; Vercel GitHub integration. A pushed `preview/**` branch builds a Vercel Preview (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` only; Fork Protection on); its stable branch URL tracks the latest push. Agents push one only when John asks (`/preview-link`). Vercel reads that rule from the pushed commit, so it is a convention, not an access control; the boundary is GitHub write access plus Fork Protection, so never scope a secret to Preview. The production server refuses in-game debug reports from Preview origins (do not widen its allowlist to `*.vercel.app`); give Preview feedback through the Vercel Toolbar, which Vercel adds to every Preview page. The Preview is client-only and joins the production server and world, so a server or `shared/` change needs the [Railway preview](#railway-preview). |
+| **Trigger** | Merge to `main` after `npm run check:changed` and PR CI; Vercel GitHub integration. A pushed `preview/**` branch builds a Vercel Preview (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` only; Fork Protection on); its stable branch URL tracks the latest push. Agents push one only when John asks (`/preview-link`). Vercel reads that rule from the pushed commit, so it is a convention, not an access control; the boundary is GitHub write access plus Fork Protection, so never scope a secret to Preview. The production server refuses in-game debug reports from Preview origins (do not widen its allowlist to `*.vercel.app`); give Preview feedback through the Vercel Toolbar, which Vercel adds to every Preview page. The Preview is client-only and joins the production server and world, so a server or `shared/` change needs the [Railway preview](#railway-preview). |
 | **Local deploy** | None — no `npm run deploy` or CLI deploy step in the release process |
 
 **Required Vercel production env vars:**
@@ -431,7 +431,8 @@ npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + tsc + unit tests
 npm run check:wiki         # flag gameplay changes that need a Wiki review (runs in build)
-npm run gate               # complete battery; see docs/ci-and-local-review.md
+npm run check:changed      # pre-push checks the change reaches
+npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 
 # Diagnostics / performance
 npm run --silent logs -- --player <id>   # merged client/server timeline
@@ -521,7 +522,7 @@ Claude Code cloud containers start on an image Node and without dependencies. Th
 bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env
 export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints last
 node --version                               # .nvmrc's exact version
-npm run gate
+npm run check:changed
 ```
 
 Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line (or use `mise exec --`), then call `npm` directly ([development](development.md)).

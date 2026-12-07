@@ -99,11 +99,12 @@ The receipt detects install drift, not arbitrary changes to every package file;
 warm hooks also miss packages outside the installed lock or an invalid dependency
 graph until the next explicit setup.
 
-Automated code checks never launch or download browsers. Run the repo's documented quality gate
-from a shell that ran the `export PATH` line setup printed:
+Automated code checks never launch or download browsers. Before a push, run the checks the change
+reaches from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
+which `npm run gate` reproduces locally:
 
 ```bash
-npm run gate
+npm run check:changed
 ```
 
 Never run it through `mise exec`: that call would write mise's state and could try to install
@@ -137,9 +138,10 @@ commit, with nothing to approve or reinstall. The warm session hook sets the sam
 path.
 
 Pre-commit runs only fast checks, in about 15 seconds: the staged gitleaks scan, an offline
-zizmor audit, staged Markdown lint, the Bash floor and Biome lint. The complete battery is
-`npm run gate` (`gate/run.sh`), which runs before publication, and CI runs every one of its
-steps. Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and must
+zizmor audit, staged Markdown lint, the Bash floor and Biome lint. Before a push, run
+`npm run check:changed`: types, Astro/Svelte diagnostics, the Wiki review, unused-code checks
+and the unit tests affected since `origin/main`. CI runs every step of the complete battery,
+`npm run gate` (`gate/run.sh`), and is required to merge. Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and must
 pass before a pull request can merge; CI is the backstop for everything the hooks check.
 
 Never check out or execute third-party/fork PR code in a trusted clone; review its

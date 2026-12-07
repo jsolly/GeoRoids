@@ -15,4 +15,4 @@ gate_use_mise_tools node gitleaks zizmor
 gate_begin_commit "GeoRoids"    # staged secrets, offline workflow audit, staged Markdown lint
 run_step "bash floor" gate_check_bash_floor 'scripts/process-tree.sh' '.cursor/*'   # non-Cursor Bash entrypoints refuse Bash < 5
 run_step "lint" npm run --silent check:lint
-echo "✓ pre-commit checks passed; run npm run gate before publication."
+echo "✓ pre-commit checks passed; run npm run check:changed before publication."

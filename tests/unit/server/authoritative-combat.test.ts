@@ -914,7 +914,7 @@ describe('server-authoritative combat', () => {
     const overlapping = { x: rim.x + outward, y: 0 };
     expect(checkBoundaryCollision(overlapping, radius)).toBe(true);
 
-    // A pilot who opens the map, schematic or town store while already at the
+    // A pilot who opens the map, tool picker or town store while already at the
     // wall reports a frozen overlapping position on every pose, because the
     // client no longer withholds the report. Two independent layers cover it:
     // `handlePlayerUpdate` substitutes the server's own position before the

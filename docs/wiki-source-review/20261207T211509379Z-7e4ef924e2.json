@@ -1,0 +1,26 @@
+{
+  "note": "Rename only: the overlay-hold scenario is named for the map or tool picker instead of the removed schematic, and two test comments match. articleSources.json follows the rename. No player rule, Wiki text or demonstration changes.",
+  "sources": {
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:8b54be3723e058f13a99d6c3acc0af8c180fbe7e2659a75a29d1996ca4c2f025",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/scenarios/session/map-or-tool-picker-holds-the-ship-invulnerable-until-return.test.ts": {
+      "reviewed": "sha256:eea373db112dc5ae745cfa3543463c52a359099699145523070e47d75f4d9df1",
+      "replaces": []
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:c6a5aea092029238e6cc731fb7319a8c3560ede76dfa7d0a2d1cacd15d86ebbb",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:f6d1a73581435f4ee6fa5b7a5e504432111355fceb30589a94ca81f5cd5780e3",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    }
+  },
+  "topics": ["asteroids", "combat-survival", "controls", "field-manual", "hauler", "teamwork"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

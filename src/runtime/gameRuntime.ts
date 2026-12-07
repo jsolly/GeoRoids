@@ -11,9 +11,7 @@ import { GameController } from '../core/gameController';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { hapticsApiAvailable, hapticsPreferenceOn, setHaptics } from '../fx/haptics';
-import { selectOwnedToolSlot } from '../input/toolSwitching';
 import {
   disposeTouchControls,
   initializeTouchControls,
@@ -24,7 +22,6 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 
 import { readStoredResumeName, readStoredResumeToken } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
-import { mountShipSchematicCanvases } from '../rendering/shipSchematicCanvas';
 import { initTitleTerrain } from '../rendering/titleTerrain';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
 import {
@@ -35,7 +32,6 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { disposeSchematicEquipHint, initializeSchematicEquipHint } from '../ui/schematicEquipHint';
 import { mountSpawnFlyIn, stopSpawnFlyIn } from '../ui/spawnFlyIn';
 import { isPlayViewOn, resetPlayView } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
@@ -47,13 +43,6 @@ import { generatePilotNickname } from '../utils/pilotNickname';
 import { readCrewRescue, sendCrewAction } from './crewRescue';
 import { createDebugPresentation } from './debugPresentation';
 import {
-  equipInventorySatellite,
-  equipInventoryUtility,
-  readInventoryView,
-  readSchematicSelection,
-} from './inventory';
-import { mountInventoryShortcuts, openInventory } from './inventoryOverlay';
-import {
   closeGameOverlay,
   getOpenGameOverlay,
   isGameOverlayOpen,
@@ -62,6 +51,7 @@ import {
 } from './overlayState';
 import { createPresentation, type PresentationSubscription } from './presentation';
 import { getSelectedShipKitId, setSelectedShipKitId } from './shipSelection';
+import { equipShipTool, openShipTools, readShipToolsView } from './shipTools';
 import {
   closeTownStore,
   mountTownStore,
@@ -96,16 +86,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
   }
   let disposed = false;
   const cleanup: (() => void)[] = [resetPlayView];
-  const painters = new Set<() => void>();
   const mapControllers = new Set<UniverseMapController>();
   const actionBindings = new Set<() => void>();
   let spawnActive = false;
   let notifyPresentation = () => {};
   cleanup.push(() => {
-    for (const stop of painters) {
-      stop();
-    }
-    painters.clear();
     for (const map of mapControllers) {
       map.dispose();
     }
@@ -164,8 +149,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     );
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
-    cleanup.push(disposeSchematicEquipHint);
-    initializeSchematicEquipHint();
     cleanup.push(mountNetworkStatus());
     cleanup.push(initTitleTerrain(hosts.titleCanvas));
     cleanup.push(() => canvasManager.destroy());
@@ -180,7 +163,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     let joinError: string | null = null;
     let failureNotice: string | null = null;
 
-    let inventoryPage = 0;
     const debug = createDebugPresentation(() => notifyPresentation());
     cleanup.push(() => debug.dispose());
     const phone =
@@ -245,7 +227,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         joinError,
         failureNotice,
         overlay: getOpenGameOverlay(),
-        inventory: isGameOverlayOpen('inventory') ? readInventoryView(inventoryPage) : null,
+        shipTools: isGameOverlayOpen('ship-tools') ? readShipToolsView() : null,
         townStore,
         townTravel: townStore?.mode === 'travel' ? projectTravel() : null,
         debug: debug.read(isPlayViewOn()),
@@ -284,21 +266,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           }
           mapControllers.clear();
         }
-        if (next === 'inventory' && previous !== 'inventory') {
-          inventoryPage = 0;
-        }
         presentation.transition();
       })
     );
-    cleanup.push(
-      SatellitePickupManager.getInstance().subscribeInventory((owners) => {
-        const player = PlayerManager.getInstance().getLocalPlayer();
-        if (player && owners.has(player.id) && isGameOverlayOpen('inventory')) {
-          presentation.transition();
-        }
-      })
-    );
-    cleanup.push(mountInventoryShortcuts(() => isPlayViewOn()));
     cleanup.push(subscribeTownStore(() => presentation.transition()));
     cleanup.push(mountTownStore());
     const events = new AbortController();
@@ -327,6 +297,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       readInPlay: () => isPlayViewOn(),
       readTouchMode: shouldUseTouchControls,
       onActionState: notifyPresentation,
+      onShipLongPress: () => {
+        if (!disposed) {
+          openShipTools(isPlayViewOn());
+        }
+      },
     });
     const openMap = () => {
       if (!disposed && isPlayViewOn()) {
@@ -452,12 +427,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         actionBindings.add(retire);
         return retire;
       },
-      selectToolSlot(slotIndex) {
-        const player = PlayerManager.getInstance().getLocalPlayer();
-        if (!disposed && isPlayViewOn() && player) {
-          selectOwnedToolSlot(player, slotIndex);
-        }
-      },
       activateHint(id) {
         if (!disposed && isPlayViewOn() && getOpenGameOverlay() === null) {
           activateFieldHint(id);
@@ -509,56 +478,16 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       downloadPhoneCollection() {
         return disposed || !phone ? Promise.resolve(null) : phone.download();
       },
-      openInventory() {
+      closeShipTools() {
         if (!disposed) {
-          openInventory(isPlayViewOn());
+          closeGameOverlay('ship-tools');
         }
       },
-      closeInventory() {
-        if (!disposed) {
-          closeGameOverlay('inventory');
+      equipShipTool(id) {
+        if (!disposed && isGameOverlayOpen('ship-tools')) {
+          equipShipTool(id);
+          closeGameOverlay('ship-tools');
         }
-      },
-      inventoryPage(page) {
-        if (!disposed && isGameOverlayOpen('inventory')) {
-          inventoryPage = readInventoryView(page).page;
-          presentation.transition();
-        }
-      },
-      equipSatellite(id) {
-        if (!disposed && isGameOverlayOpen('inventory')) {
-          equipInventorySatellite(id);
-          presentation.transition();
-        }
-      },
-      equipUtility(id) {
-        if (!disposed && isGameOverlayOpen('inventory')) {
-          equipInventoryUtility(id);
-          presentation.transition();
-        }
-      },
-      drawInventory(hull, tool) {
-        if (disposed || !isGameOverlayOpen('inventory')) {
-          return { refresh() {}, dispose() {} };
-        }
-        const painter = mountShipSchematicCanvases(hull, tool, readSchematicSelection);
-        let active = true;
-        const disposePainter = () => {
-          if (active) {
-            active = false;
-            painters.delete(disposePainter);
-            painter.dispose();
-          }
-        };
-        painters.add(disposePainter);
-        return {
-          refresh: () => {
-            if (active && !disposed) {
-              painter.refresh();
-            }
-          },
-          dispose: disposePainter,
-        };
       },
       join(name) {
         if (disposed || joining) {

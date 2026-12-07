@@ -6,7 +6,7 @@ interface CombatantState {
   blinkCount?: number;
   spawnProtectionTimer?: number;
   respawnTimer?: number;
-  /** Map or schematic is open; the hull is frozen and must not collide. */
+  /** Map or tool picker is open; the hull is frozen and must not collide. */
   overlayHold?: boolean;
 }
 

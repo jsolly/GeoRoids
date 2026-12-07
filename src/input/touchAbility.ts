@@ -20,13 +20,6 @@ const HAULER_READY_LABEL: Record<HaulerUtilityId, string> = {
   tow_cable: 'HOOK',
 };
 
-/** Short phosphor label for an owned utility chip. */
-export function utilityShortLabel(id: HaulerUtilityId | ScoutUtilityId): string {
-  return id in SCOUT_ABILITY_LABEL
-    ? SCOUT_ABILITY_LABEL[id as ScoutUtilityId]
-    : HAULER_READY_LABEL[id as HaulerUtilityId];
-}
-
 type AbilityChromeHost = {
   kitId: ShipKitId | string;
   exploding: boolean;
@@ -49,6 +42,13 @@ type AbilityChromeState = {
   cooling: boolean;
   unavailable: boolean;
   cooldownRatio: number;
+  /** A tow, recall or furnace build replaces the tool's own action for now. */
+  contextual: boolean;
+  /**
+   * Charge left for the desktop bar: 1 when ready, the remaining share of an
+   * active window while one runs, then the share of the cooldown that has passed.
+   */
+  energy: number;
 };
 
 function scoutOffersBuild(host: AbilityChromeHost): boolean {
@@ -89,6 +89,37 @@ function abilityCooldownRatio(
   return Math.min(1, Math.max(0, cooldownFrames / maxFrames));
 }
 
+/** Presentation only: the cooldown and active frames the ship already keeps. */
+function abilityEnergy(
+  host: AbilityChromeHost,
+  kitId: ShipKitId,
+  contextual: boolean,
+  cooling: boolean
+): number {
+  if (contextual) {
+    return 1;
+  }
+  const scanning = kitId === 'scout' && scoutUtilityOf(host) === 'mineral_scan';
+  const activeWindow = scanning ? SHIP_ABILITY.SCAN_FRAMES : 0;
+  if (
+    activeWindow > 0 &&
+    Number.isFinite(host.abilityActiveFrames) &&
+    host.abilityActiveFrames > 0
+  ) {
+    return Math.min(1, Math.max(0, host.abilityActiveFrames / activeWindow));
+  }
+  if (!cooling) {
+    return 1;
+  }
+  const refillFrames =
+    (kitId === 'scout' ? abilityCooldownFramesFor(host) : SHIP_ABILITY.COOLDOWN_FRAMES[kitId]) -
+    activeWindow;
+  if (refillFrames <= 0) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, 1 - host.abilityCooldownFrames / refillFrames));
+}
+
 export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
   const kit = getShipKit(host.kitId);
   const alive =
@@ -111,6 +142,7 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
     towing ||
     recalling ||
     (Number.isFinite(host.abilityActiveFrames) && host.abilityActiveFrames > 0);
+  const contextual = towing || recalling || offeringBuild;
   return {
     label: recalling
       ? 'REEL'
@@ -140,13 +172,14 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
     active,
     cooling: offeringBuild ? false : cooling,
     unavailable,
-    cooldownRatio:
-      towing || recalling || offeringBuild
-        ? 0
-        : abilityCooldownRatio(
-            kit.id,
-            host.abilityCooldownFrames,
-            kit.id === 'scout' ? abilityCooldownFramesFor(host) : undefined
-          ),
+    contextual,
+    energy: abilityEnergy(host, kit.id, contextual, cooling),
+    cooldownRatio: contextual
+      ? 0
+      : abilityCooldownRatio(
+          kit.id,
+          host.abilityCooldownFrames,
+          kit.id === 'scout' ? abilityCooldownFramesFor(host) : undefined
+        ),
   };
 }

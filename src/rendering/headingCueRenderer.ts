@@ -3,7 +3,7 @@ import type { Ship } from '../entities/ship/Ship';
 import { PLAYFIELD_CLOSE_SCALE, type PlayfieldSize } from './playfieldCamera';
 
 /** Screen-pixel distance from ship center to the heading caret tip. */
-export function headingCueTipDistance(scaledShipRadius: number): number {
+function headingCueTipDistance(scaledShipRadius: number): number {
   return Math.max(STEERING.ARROW_DISTANCE_PX, scaledShipRadius + 32);
 }
 

@@ -6,12 +6,32 @@
   let {
     view,
     mountActions,
-    onselecttool,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
-    onselecttool?: (slotIndex: number) => void;
   } = $props();
+  let tools = $derived(view.tools ?? []);
+  let selectedIndex = $derived(tools.findIndex((tool) => tool.selected));
+  let toolName = $derived(tools[selectedIndex]?.name ?? view.ability.name);
+  let nextTool = $derived(
+    tools.length > 1 ? tools[(Math.max(selectedIndex, 0) + 1) % tools.length] : undefined
+  );
+  let previousTool = $derived(
+    tools.length > 2
+      ? tools[(Math.max(selectedIndex, 0) - 1 + tools.length) % tools.length]
+      : undefined
+  );
+  let abilityStatus = $derived(
+    view.ability.unavailable
+      ? 'Unavailable'
+      : view.ability.contextual
+        ? view.ability.name
+        : view.ability.active
+          ? 'Active'
+          : view.ability.cooling
+            ? 'Recharging'
+            : 'Ready'
+  );
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
 
@@ -35,33 +55,6 @@
   aria-hidden={!view.inPlay}
 >
   <div class="action-dock">
-    {#if !view.touchMode && (view.tools?.length ?? 0) > 1}
-      <div class="tool-slots" role="group" aria-label="Switch owned tools (Scroll wheel or 1–3)">
-        {#each view.tools ?? [] as tool (tool.id)}
-          <Button
-            variant="outline"
-            class={['tool-slot', { 'is-selected': tool.selected }]}
-            aria-keyshortcuts={String(tool.slot)}
-            aria-pressed={tool.selected}
-            title={`${tool.name} — Scroll wheel or press ${tool.slot}`}
-            onpointerdown={(event) => {
-              if (event.pointerType !== 'touch' && event.button !== 0) {
-                return;
-              }
-              event.preventDefault();
-              event.stopPropagation();
-              onselecttool?.(tool.slot - 1);
-            }}
-            onclick={(event) => {
-              event.stopPropagation();
-              if (event.detail === 0) {
-                onselecttool?.(tool.slot - 1);
-              }
-            }}><kbd class="dock-kbd">{tool.slot}</kbd><span>{tool.label}</span></Button
-          >
-        {/each}
-      </div>
-    {/if}
     <Button
       bind:ref={ability}
       id="touch-ability"
@@ -77,9 +70,9 @@
         },
       ]}
       aria-disabled={view.ability.disabled}
-      title={view.touchMode ? view.ability.name : `${view.ability.name} (right-click)`}
-      style={`--action-cool: ${view.ability.cooldownRatio}`}
-      >{view.ability.label}{#if !view.touchMode}<kbd class="dock-kbd">Right-click</kbd>{/if}</Button
+      hidden={!view.touchMode}
+      title={view.ability.name}
+      style={`--action-cool: ${view.ability.cooldownRatio}`}>{view.ability.label}</Button
     >
     <Button
       bind:ref={contourLock}
@@ -97,8 +90,11 @@
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       disabled={view.contourLock.disabled}
-      title={view.touchMode ? view.contourLock.name : `${view.contourLock.name} (Shift)`}
-      >{view.contourLock.label}{#if !view.touchMode}<kbd class="dock-kbd">Shift</kbd>{/if}</Button
+      title={view.touchMode
+        ? view.contourLock.name
+        : `${view.contourLock.name} (right-click or Shift)`}
+      >{view.contourLock.label}{#if !view.touchMode}<kbd class="dock-kbd">Right-click</kbd
+        >{/if}</Button
     >
     <Button
       bind:ref={fire}
@@ -116,6 +112,44 @@
       >BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
   </div>
+  {#if !view.touchMode}
+    <div
+      class={[
+        'ability-bar',
+        {
+          'is-active': view.ability.active,
+          'is-cooling': view.ability.cooling && !view.ability.active,
+          'is-unavailable': view.ability.unavailable,
+        },
+      ]}
+      role="group"
+      aria-label="Ship ability"
+    >
+      <div class="ability-bar-head">
+        <span class="ability-bar-name">{toolName}</span>
+        <kbd class="dock-kbd">Middle-click</kbd>
+        <span class="ability-bar-status">{abilityStatus}</span>
+      </div>
+      <div
+        class="ability-bar-track"
+        role="meter"
+        aria-label={`${toolName} charge`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(view.ability.energy * 100)}
+        aria-valuetext={abilityStatus}
+      >
+        <div class="ability-bar-fill" style={`--ability-energy: ${view.ability.energy}`}></div>
+      </div>
+      {#if nextTool}
+        <p class="ability-bar-tools">
+          Scroll{#if previousTool}<span>▴ {previousTool.name}</span>{/if}<span
+            >▾ {nextTool.name}</span
+          >
+        </p>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -137,30 +171,76 @@
     border: 1px solid var(--border);
     box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
     pointer-events: auto;
-    max-width: calc(100% - 260px);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
-  .tool-slots {
+  /* Desktop ability charge: under the cargo and settlement card, clear of the
+     top-centre notices and the top-right scoreboard. */
+  .ability-bar {
+    position: absolute;
+    left: var(--ability-bar-left, 16px);
+    top: var(--ability-bar-top, 120px);
+    box-sizing: border-box;
+    width: 326px;
+    display: grid;
+    gap: 6px;
+    padding: 8px 12px 9px;
+    border-radius: 10px;
+    background: rgb(11 18 32 / 62%);
+    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+    color: var(--foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    pointer-events: none;
+    user-select: none;
+  }
+  .ability-bar-head {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding-right: 6px;
-    border-right: 1px solid var(--border);
-  }
-  .touch-controls :global(.tool-slot) {
-    height: 36px;
+    gap: 6px;
     min-width: 0;
-    padding: 0 8px;
-    gap: 4px;
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    pointer-events: auto;
+    font-size: 12px;
+    line-height: 1.2;
   }
-  .touch-controls :global(.tool-slot.is-selected) {
-    border-color: var(--primary);
-    background: var(--accent);
-    color: var(--accent-foreground);
+  .ability-bar-head .dock-kbd {
+    margin-left: 0;
+  }
+  .ability-bar-name {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ability-bar-status {
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+  .is-active .ability-bar-status {
+    color: var(--primary);
+  }
+  .ability-bar-track {
+    height: 5px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+  .ability-bar-fill {
+    height: 100%;
+    width: calc(var(--ability-energy) * 100%);
+    border-radius: inherit;
+    background: var(--primary);
+  }
+  .is-cooling .ability-bar-fill {
+    background: color-mix(in srgb, var(--primary) 55%, var(--muted-foreground));
+  }
+  .ability-bar-tools {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    overflow: hidden;
   }
   .dock-kbd {
     display: inline-block;
@@ -175,11 +255,6 @@
     border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     background: color-mix(in srgb, currentColor 10%, transparent);
     opacity: 0.9;
-  }
-  .tool-slots .dock-kbd {
-    margin-left: 0;
-    padding: 0 4px;
-    font-size: 0.62rem;
   }
   .is-touch :global(.touch-fire),
   .is-touch :global(.touch-brake) {
@@ -250,7 +325,6 @@
     font-size: 0.62rem;
     z-index: 1;
   }
-  .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-contour-lock),
   .is-desktop :global(.touch-brake) {
     --action-cool: 0;
@@ -270,14 +344,6 @@
     color: var(--foreground);
     background: color-mix(in srgb, var(--card) 95%, transparent);
     border: 1px solid var(--border);
-  }
-  .is-desktop :global(.touch-ability.is-cooling) {
-    opacity: 0.7;
-    background: linear-gradient(
-      to right,
-      color-mix(in srgb, currentColor 25%, transparent) calc(var(--action-cool) * 100%),
-      color-mix(in srgb, var(--card) 95%, transparent) 0
-    );
   }
   .touch-controls :global(.touch-contour-lock.is-active) {
     border-color: var(--primary);

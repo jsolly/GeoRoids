@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed the real-socket collection test's new assertion that a collected satellite deploys into orbit at once; it matches the Satellites article's auto-deploy text, and no demonstration changes.",
+  "sources": {
+    "tests/integration/server/satellite-pickup-scoring.test.ts": {
+      "reviewed": "sha256:4026dc0b7bb8150f98109dcbae0c16f82a99bed635723230d73218b97eb7229b",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    }
+  },
+  "topics": ["satellites"],
+  "media": [],
+  "owners": {}
+}

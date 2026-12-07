@@ -11,8 +11,8 @@ import type { SatellitePickupManager } from './SatellitePickupManager';
 const MAX_PENDING_COLLECTIONS = 32;
 
 type SatelliteFieldInputs = Readonly<{
-  actors: Pick<EntityManager, 'getAllEntities' | 'getEntity'>;
-  pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equip'>;
+  actors: Pick<EntityManager, 'getAllEntities'>;
+  pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equipSpares'>;
   loot: Pick<LootManager, 'spawnPoints'>;
   ledger: Pick<PilotLedger, 'capture'>;
   paused: () => boolean;
@@ -20,8 +20,8 @@ type SatelliteFieldInputs = Readonly<{
 }>;
 
 /**
- * Owns the satellite equip command, advances human-owned hardware and resolves
- * automatic collection, its cargo bonus and feedback.
+ * Advances human-owned hardware, resolves automatic collection, its cargo bonus
+ * and feedback, and keeps one stored satellite deployed for each connected pilot.
  */
 export class SatellitePickupField {
   private pendingCollections: SatellitePickupCollected[] = [];
@@ -45,6 +45,29 @@ export class SatellitePickupField {
     }));
     this.inputs.pickups.update(owners);
     this.collect();
+    this.equipSpares();
+  }
+
+  /**
+   * A pickup, an expiry or a loss deploys the next stored satellite on the same
+   * frame. A pilot away in reconnect grace, in furnace transit or awaiting
+   * respawn keeps the spares stored until flight resumes.
+   */
+  private equipSpares(): void {
+    this.inputs.pickups.equipSpares(
+      this.humans()
+        .filter(
+          (entity) =>
+            entity.ws !== undefined && !entity.furnaceTransit && entity.respawnTimer === undefined
+        )
+        .map((entity) => ({
+          id: entity.id,
+          position: entity.position,
+          radius: hullRadiusForKit(entity.kitId),
+          health: entity.health,
+          exploding: entity.exploding,
+        }))
+    );
   }
 
   private collect(): void {
@@ -117,27 +140,6 @@ export class SatellitePickupField {
       this.pendingCollections.shift();
     }
     this.pendingCollections.push(event);
-  }
-
-  public equip(entityId: string, pickupId: string): boolean {
-    const owner = this.inputs.actors.getEntity(entityId);
-    if (
-      !owner ||
-      owner.furnaceTransit ||
-      owner.respawnTimer !== undefined ||
-      this.inputs.paused()
-    ) {
-      return false;
-    }
-    return (
-      this.inputs.pickups.equip(pickupId, {
-        id: owner.id,
-        position: owner.position,
-        radius: hullRadiusForKit(owner.kitId),
-        health: owner.health,
-        exploding: owner.exploding,
-      }) !== null
-    );
   }
 
   public drainCollections(): SatellitePickupCollected[] {

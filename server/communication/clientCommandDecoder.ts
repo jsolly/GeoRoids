@@ -48,7 +48,6 @@ export type ClientCommand =
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
-  | { type: 'equipSatellite'; id: string; pickupId: string }
   | { type: 'leave' }
   | { type: 'snapshotResync'; atlasReset: boolean }
   | ({ type: 'snapshotAck' } & SnapshotAcknowledgement)
@@ -325,12 +324,6 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         destinationId.length <= 128
         ? { ok: true, command: { type, id, destinationId } }
         : invalid(type, 'Invalid furnace travel request');
-    }
-    case 'equipSatellite': {
-      const pickupId = fields['pickupId'];
-      return id && typeof pickupId === 'string' && pickupId.length > 0 && pickupId.length <= 128
-        ? { ok: true, command: { type, id, pickupId } }
-        : invalid(type, 'Invalid satellite equipment request');
     }
     case 'setHaulerUtility': {
       if (!id) {

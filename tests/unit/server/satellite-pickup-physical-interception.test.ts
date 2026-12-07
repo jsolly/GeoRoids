@@ -54,8 +54,6 @@ describe('satellite pickups intercept physical damage', () => {
       position: { x: pickup.position.x + 110, y: pickup.position.y },
     });
     engine.satelliteField.advance();
-    expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)?.state).toBe('stored');
-    expect(engine.satelliteField.equip('owner', pickup.id)).toBe(true);
     expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)?.state).toBe('orbiting');
     engine.updatePlayer('owner', { position: { x: 0, y: 0 } });
     engine.satelliteField.advance();

@@ -45,7 +45,6 @@ export class Player {
   type: 'local' | 'remote';
   ship: Ship;
   score: number = 0;
-  silk = 0;
   get cargo(): number {
     return this.ship.cargo;
   }
@@ -128,7 +127,6 @@ export class Player {
     contourDraftFrames?: number;
     purchases?: string[];
     score?: number;
-    silk?: number;
     equipment?: EquipmentId[];
     furnaceTransit?: FurnaceTransit | null;
     downedUntil?: number | null;
@@ -188,9 +186,6 @@ export class Player {
       if (!canEquipUtility(this.ship, this.ship.scoutUtility)) {
         this.ship.scoutUtility = DEFAULT_SCOUT_UTILITY;
       }
-    }
-    if (data.silk !== undefined) {
-      this.silk = data.silk;
     }
     if (!this.observedAuthoritativePose && data.position && data.health !== undefined) {
       this.observedAuthoritativePose = true;

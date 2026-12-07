@@ -7,7 +7,7 @@ import { getOpenGameOverlay } from '../runtime/overlayState';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { controlSources } from './controlSources';
 import { FirePress } from './firePress';
-import { reconcilePlayerInput } from './keybindings';
+import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
 import { cycleOwnedTool } from './toolSwitching';
 
@@ -107,9 +107,18 @@ export function handleCanvasPointerDown(ev: PointerEvent, player: Player): void 
   }
   controlSources.cursorClientPos = { x: ev.clientX, y: ev.clientY };
 
-  // Right-click is the ship's ability, as E once was: it neither starts nor ends a left-button shot.
+  // Right-click toggles Contour Lock exactly as Shift does; middle-click (the wheel button)
+  // is the ship's ability. Neither starts nor ends a left-button shot.
   if (ev.button === 2) {
     ev.preventDefault();
+    togglePlayerContourLock(player);
+    return;
+  }
+  if (ev.button === 1) {
+    ev.preventDefault();
+    // A wheel press is not a scroll: drop any partial wheel step it interrupted.
+    wheelAccum = 0;
+    lastWheelAt = -Infinity;
     player.ship.activateAbility();
     return;
   }
@@ -210,4 +219,11 @@ export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
 
 export function preventContextMenu(ev: MouseEvent): void {
   ev.preventDefault();
+}
+
+/** The wheel button fires the ability; it must never start autoscroll or paste a selection. */
+export function preventMiddleClickDefault(ev: MouseEvent): void {
+  if (ev.button === 1) {
+    ev.preventDefault();
+  }
 }

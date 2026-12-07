@@ -84,7 +84,7 @@ export function syncFurnaceTravelPrompt(): void {
       withinDarkFurnaceReach(player.ship.position, (id) => worldFurnaces.isLit(id));
     const shortcut =
       !touchMode && withinBuildReach
-        ? 'right-click'
+        ? 'middle-click'
         : !touchMode && offer?.action !== 'build' && canBoard
           ? 'F'
           : null;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { StoredDebugReport } from '../../../src/diagnostics/debugReportStorage';
 import type { GameRuntime, GameRuntimeHosts } from '../../../src/runtime/gameRuntime';
 import type { TownStoreView } from '../../../src/runtime/townStore';
-import type { GamePresentation, InventoryView } from '../../../src/runtime/uiTypes';
+import type { GamePresentation, ShipToolsView } from '../../../src/runtime/uiTypes';
 import { accessibleName } from '../../support/accessibleName';
 import {
   FakeLogSocket,
@@ -47,7 +47,7 @@ const initialView: GamePresentation = {
   joinError: null,
   failureNotice: null,
   overlay: null,
-  inventory: null,
+  shipTools: null,
   townStore: null,
   townTravel: null,
   debug: null,
@@ -67,6 +67,8 @@ const initialView: GamePresentation = {
       cooling: false,
       unavailable: true,
       cooldownRatio: 0,
+      contextual: false,
+      energy: 0,
       pressed: false,
       disabled: true,
     },
@@ -125,12 +127,8 @@ beforeEach(async () => {
       join: vi.fn(),
       selectShip: vi.fn(),
       setPreference: vi.fn(),
-      openInventory: vi.fn(),
-      closeInventory: vi.fn(),
-      inventoryPage: vi.fn(),
-      equipSatellite: vi.fn(),
-      equipUtility: vi.fn(),
-      drawInventory: vi.fn(() => ({ refresh: vi.fn(), dispose: vi.fn() })),
+      closeShipTools: vi.fn(),
+      equipShipTool: vi.fn(),
       closeTownStore: vi.fn(),
       selectTownView: vi.fn(),
       purchaseTownOffer: vi.fn(),
@@ -139,7 +137,6 @@ beforeEach(async () => {
       closeUniverseMap: vi.fn(),
       mountUniverseMap: vi.fn(),
       mountTouchActions: vi.fn(() => () => {}),
-      selectToolSlot: vi.fn(),
       activateHint: vi.fn(),
       toggleDebugHud: vi.fn(),
       readDiagnostics: vi.fn(() => ''),
@@ -326,8 +323,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     touchControls: true,
     mobileControlsTop: 120,
     mapX: 300,
-    mapY: 200,
-    schematicY: 148,
+    abilityBarX: 16,
+    abilityBarY: 120,
     radarY: 600,
     radarSize: 80,
   });
@@ -349,8 +346,8 @@ test('play and geometry update body classes synchronously and preserve shell can
   const wrapper = element('#gameWrapper', HTMLElement);
   expect(wrapper.style.getPropertyValue('--mobile-controls-top')).toBe('120px');
   expect(wrapper.style.getPropertyValue('--map-toggle-x')).toBe('300px');
-  expect(wrapper.style.getPropertyValue('--map-toggle-y')).toBe('200px');
-  expect(wrapper.style.getPropertyValue('--schematic-toggle-y')).toBe('148px');
+  expect(wrapper.style.getPropertyValue('--ability-bar-left')).toBe('16px');
+  expect(wrapper.style.getPropertyValue('--ability-bar-top')).toBe('120px');
   expect(element('#start-screen', HTMLDivElement).hidden).toBe(true);
   publish({ ...initialView, failureNotice: 'Restart your flight.' });
   expect(document.body.classList.contains('in-play')).toBe(false);
@@ -373,8 +370,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     touchControls: false,
     mobileControlsTop: 0,
     mapX: 0,
-    mapY: 0,
-    schematicY: 0,
+    abilityBarX: 0,
+    abilityBarY: 0,
     radarY: 0,
     radarSize: 0,
   });
@@ -382,61 +379,81 @@ test('play and geometry update body classes synchronously and preserve shell can
   expect(document.body.className).toBe('existing touch-play game-overlay-open');
 });
 
-test('desktop inventory and map toggles carry their visible labels, inventory Return focuses the playfield and a later Escape restores the inventory opener', async () => {
+test('the desktop dock has no inventory opener, and the phone tool picker equips a tool or closes back to the playfield', async () => {
   await start();
   await vi.dynamicImportSettled();
   await settle();
   vi.useFakeTimers();
   const flight: GamePresentation = { ...initialView, inPlay: true };
-  const inventory: InventoryView = {
-    page: 0,
-    pages: 1,
-    total: 0,
-    silk: 0,
-    description: 'No stored satellites.',
-    canEquipSatellite: true,
-    kitName: 'Scout',
-    items: [],
-    tools: [],
+  const shipTools: ShipToolsView = {
+    kitName: 'Hauler',
+    tools: [
+      {
+        id: 'tow_cable',
+        name: 'Tow Cable',
+        copy: 'Fire a tow line.',
+        selected: true,
+        owned: true,
+        available: true,
+      },
+      {
+        id: 'resource_tap',
+        name: 'Resource Tap',
+        copy: 'Tap an asteroid.',
+        selected: false,
+        owned: true,
+        available: true,
+      },
+      {
+        id: 'boost_coupling',
+        name: 'Boost Coupling',
+        copy: 'Launch a delivery.',
+        selected: false,
+        owned: false,
+        available: false,
+      },
+    ],
   };
-  vi.mocked(runtime.commands.openInventory).mockImplementation(() => {
-    publish({ ...flight, overlay: 'inventory', inventory });
-  });
-  vi.mocked(runtime.commands.closeInventory).mockImplementation(() => publish(flight));
+  vi.mocked(runtime.commands.closeShipTools).mockImplementation(() => publish(flight));
+  vi.mocked(runtime.commands.equipShipTool).mockImplementation(() => publish(flight));
   publish(flight);
   await settle();
-  const opener = element('#ship-schematic-toggle', HTMLButtonElement);
-  expect(opener.getAttribute('aria-keyshortcuts')).toBe('V');
-  expect(opener.querySelector('kbd')?.textContent).toBe('V');
-  expect(accessibleName(opener)).toBe('Inventory V');
+  expect(document.querySelector('#ship-schematic-toggle')).toBeNull();
+  expect(document.body.textContent).not.toContain('Inventory');
   expect(accessibleName(element('#universe-map-toggle', HTMLButtonElement))).toBe(
     'Open universe map, M'
   );
-  opener.focus();
-  opener.click();
+  const canvas = element('#gameCanvas', HTMLCanvasElement);
+  canvas.focus();
+  publish({ ...flight, overlay: 'ship-tools', shipTools });
   await settle();
   await vi.runAllTimersAsync();
   await settle();
-  expect(runtime.commands.openInventory).toHaveBeenCalledTimes(1);
-  expect(runtime.commands.drawInventory).toHaveBeenCalledTimes(1);
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-  const returnButton = [...document.querySelectorAll('button')].find(
-    (button) => button.textContent?.trim() === 'Return to flight'
-  );
-  if (!returnButton) {
-    throw new Error('Missing return to flight');
-  }
-  returnButton.click();
+  const dialog = element('[role="dialog"]', HTMLDivElement);
+  expect(dialog.textContent).toContain('Ship tools');
+  const tool = (name: string) => {
+    const found = [...dialog.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes(name)
+    );
+    if (!found) {
+      throw new Error(`Missing ${name}`);
+    }
+    return found;
+  };
+  expect(tool('Tow Cable').getAttribute('aria-pressed')).toBe('true');
+  expect(tool('Tow Cable').textContent).toContain('Selected');
+  expect(tool('Boost Coupling').disabled).toBe(true);
+  expect(tool('Boost Coupling').textContent).toContain('Locked · Find in spider nests');
+  expect(tool('Resource Tap').textContent).not.toContain('Locked');
+  expect(dialog.textContent).toContain('Fire a tow line.');
+  tool('Resource Tap').click();
   await settle();
   await vi.runAllTimersAsync();
   await settle();
+  expect(runtime.commands.equipShipTool).toHaveBeenCalledExactlyOnceWith('resource_tap');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(document.activeElement).toBe(document.querySelector('#gameCanvas'));
-  expect(
-    vi.mocked(runtime.commands.drawInventory).mock.results[0]?.value.dispose
-  ).toHaveBeenCalledTimes(1);
-  opener.focus();
-  opener.click();
+  expect(document.activeElement).toBe(canvas);
+  publish({ ...flight, overlay: 'ship-tools', shipTools });
   await settle();
   await vi.runAllTimersAsync();
   await settle();
@@ -446,9 +463,9 @@ test('desktop inventory and map toggles carry their visible labels, inventory Re
   await settle();
   await vi.runAllTimersAsync();
   await settle();
-  expect(runtime.commands.closeInventory).toHaveBeenCalledTimes(2);
-  expect(document.activeElement).toBe(opener);
+  expect(runtime.commands.closeShipTools).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.activeElement).toBe(canvas);
 });
 
 test('on desktop the radar opens the universe map and a brief hint points to it until the pilot uses it', async () => {
@@ -536,12 +553,12 @@ test('Town Square mode and purchase actions reach the runtime and Return closes 
   await vi.runAllTimersAsync();
   await settle();
   expect(runtime.commands.closeTownStore).toHaveBeenCalledTimes(1);
-  expect(runtime.commands.closeInventory).not.toHaveBeenCalled();
+  expect(runtime.commands.closeShipTools).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(document.querySelector('#gameCanvas'));
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test.each(['inventory', 'town-store'] satisfies ('inventory' | 'town-store')[])(
+test.each(['ship-tools', 'town-store'] satisfies ('ship-tools' | 'town-store')[])(
   'a handoff from %s to the other overlay dismisses back to a connected flight control',
   async (first) => {
     await start();
@@ -549,16 +566,18 @@ test.each(['inventory', 'town-store'] satisfies ('inventory' | 'town-store')[])(
     await settle();
     vi.useFakeTimers();
     const flight: GamePresentation = { ...initialView, inPlay: true };
-    const inventory: InventoryView = {
-      page: 0,
-      pages: 1,
-      total: 0,
-      silk: 0,
-      description: 'No stored satellites.',
-      canEquipSatellite: true,
+    const shipTools: ShipToolsView = {
       kitName: 'Scout',
-      items: [],
-      tools: [],
+      tools: [
+        {
+          id: 'mineral_scan',
+          name: 'Mineral Scan',
+          copy: 'Pulse the radar.',
+          selected: true,
+          owned: true,
+          available: true,
+        },
+      ],
     };
     const townStore: TownStoreView = {
       mode: 'entry',
@@ -570,33 +589,33 @@ test.each(['inventory', 'town-store'] satisfies ('inventory' | 'town-store')[])(
       atTown: true,
       offers: [],
     };
-    vi.mocked(runtime.commands.closeInventory).mockImplementation(() => publish(flight));
+    vi.mocked(runtime.commands.closeShipTools).mockImplementation(() => publish(flight));
     vi.mocked(runtime.commands.closeTownStore).mockImplementation(() => publish(flight));
     publish(flight);
     await settle();
-    const launcher = element('#ship-schematic-toggle', HTMLButtonElement);
+    const launcher = element('#universe-map-toggle', HTMLButtonElement);
     launcher.focus();
     publish({
       ...flight,
       overlay: first,
-      inventory: first === 'inventory' ? inventory : null,
+      shipTools: first === 'ship-tools' ? shipTools : null,
       townStore: first === 'town-store' ? townStore : null,
     });
     await settle();
     await vi.runAllTimersAsync();
     await settle();
-    const oldControl = [...document.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Return to flight'
+    const oldControl = [...document.querySelectorAll('[role="dialog"] button')].find(
+      (button) => button instanceof HTMLButtonElement && !button.disabled
     );
-    if (!oldControl) {
+    if (!(oldControl instanceof HTMLButtonElement)) {
       throw new Error('Missing old overlay control');
     }
     oldControl.focus();
-    const second = first === 'inventory' ? 'town-store' : 'inventory';
+    const second = first === 'ship-tools' ? 'town-store' : 'ship-tools';
     publish({
       ...flight,
       overlay: second,
-      inventory: second === 'inventory' ? inventory : null,
+      shipTools: second === 'ship-tools' ? shipTools : null,
       townStore: second === 'town-store' ? townStore : null,
     });
     await settle();
@@ -744,8 +763,8 @@ test('a report draft keeps its focused textarea across flight publications and k
     touchControls: true,
     mobileControlsTop: 80,
     mapX: 0,
-    mapY: 0,
-    schematicY: 0,
+    abilityBarX: 0,
+    abilityBarY: 0,
     radarY: 0,
     radarSize: 0,
   };

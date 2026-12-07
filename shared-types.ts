@@ -102,7 +102,7 @@ export interface PlayerUpdate {
   angle: number;
   thrusting: boolean;
   contourLock?: ContourLockState | null;
-  /** True while the local map or schematic holds this hull still. */
+  /** True while the local map or tool picker holds this hull still. */
   overlayHold?: boolean;
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
@@ -524,7 +524,6 @@ export type ClientWireMessage =
   | { type: 'chargeWeapon'; id: string; data: { action: WeaponChargeAction } }
   | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
   | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
-  | { type: 'equipSatellite'; id: string; data: { pickupId: string } }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
   | PingMessage;
@@ -539,7 +538,6 @@ export type ClientGameplayMessage = Extract<
       | 'chargeWeapon'
       | 'setHaulerUtility'
       | 'setScoutUtility'
-      | 'equipSatellite'
       | 'buyStoreItem'
       | 'travelFurnace'
       | 'snapshotResync';

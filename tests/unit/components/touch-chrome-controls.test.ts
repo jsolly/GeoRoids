@@ -38,7 +38,7 @@ afterEach(async () => {
   document.body.classList.remove('in-play', 'touch-play');
 });
 
-function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
+function start(touchMode = true) {
   target = document.createElement('div');
   document.body.append(target);
   const player = new Player({
@@ -58,6 +58,7 @@ function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
     readInPlay: () => inPlay,
     readTouchMode: () => touchMode,
     onActionState: () => view.set(readActionControls(player)),
+    onShipLongPress: () => {},
   });
   panel = mount(ActionControls, {
     target,
@@ -66,7 +67,6 @@ function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
         return state.current;
       },
       mountActions: mountTouchActionControls,
-      ...(onselecttool ? { onselecttool } : {}),
     },
   });
   flushSync();
@@ -90,6 +90,13 @@ function ability(): HTMLButtonElement {
     throw new Error('Missing ability');
   }
   return button;
+}
+function abilityBar(): HTMLElement {
+  const bar = target.querySelector<HTMLElement>('[role="group"][aria-label="Ship ability"]');
+  if (!bar) {
+    throw new Error('Missing ability bar');
+  }
+  return bar;
 }
 function contour(): HTMLButtonElement {
   const button = target.querySelector<HTMLButtonElement>('#touch-contour-lock');
@@ -117,15 +124,17 @@ test.each([true, false])(
   (touchMode) => {
     const { player, refresh, leave } = start(touchMode);
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(false);
-    expect(ability().hidden).toBe(false);
+    expect(ability().hidden).toBe(!touchMode);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
     expect(ability().textContent).toContain('SCAN');
-    expect(accessibleName(ability(), target)).toMatch(/^SCAN/u);
+    expect(accessibleName(ability(), target)).toMatch(touchMode ? /^SCAN/u : /^$/u);
     expect(ability().getAttribute('aria-keyshortcuts')).toBeNull();
-    expect(ability().querySelector('.dock-kbd')?.textContent ?? null).toBe(
+    expect(ability().querySelector('.dock-kbd')).toBeNull();
+    expect(contour().querySelector('.dock-kbd')?.textContent ?? null).toBe(
       touchMode ? null : 'Right-click'
     );
+    expect(contour().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'Shift');
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
     expect(contour().hidden).toBe(false);
@@ -133,11 +142,10 @@ test.each([true, false])(
     expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.textContent).toContain('BRAKE');
-    if (!touchMode) {
-      player.ship.equipment = ['survey_probe'];
-      refresh();
-      expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
-    }
+    expect(target.querySelector('[aria-label="Ship ability"]') === null).toBe(touchMode);
+    player.ship.equipment = ['survey_probe'];
+    refresh();
+    expect(target.querySelectorAll('.tool-slot')).toHaveLength(0);
     leave();
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(true);
   }
@@ -148,7 +156,9 @@ test('a desktop pilot finds each dock control named by its visible label', async
   player.ship.equipment = ['survey_probe'];
   vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
   refresh();
-  expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
+  expect(target.querySelectorAll('.tool-slot')).toHaveLength(0);
+  expect(abilityBar().querySelector('kbd')?.textContent).toBe('Middle-click');
+  expect(accessibleName(contour(), target)).toMatch(/^CONTOUR LOCK\s*Right-click$/u);
   expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
   expect(contour().disabled).toBe(true);
   const { violations, incomplete } = await axe.run(target, {
@@ -252,23 +262,49 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, and dock buttons ignore right-click', () => {
-  const onselecttool = vi.fn();
-  const { player, refresh } = start(false, onselecttool);
+test('the desktop ability bar names the tool and drains and refills its charge with the ability', () => {
+  const { player, refresh } = start(false);
   player.ship.equipment = ['survey_probe'];
   refresh();
-
-  const slots = target.querySelectorAll<HTMLButtonElement>('.tool-slot');
-  expect(slots).toHaveLength(2);
-  const secondSlot = slots[1];
-  if (!secondSlot) {
-    throw new Error('Missing second tool slot');
+  const bar = abilityBar();
+  const meter = bar.querySelector<HTMLElement>('[role="meter"]');
+  if (!meter) {
+    throw new Error('Missing ability meter');
   }
-  // Right-click on a tool slot or Brake is ignored.
-  const rightSlot = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
-  Object.defineProperty(rightSlot, 'pointerType', { value: 'mouse' });
-  secondSlot.dispatchEvent(rightSlot);
-  expect(onselecttool).not.toHaveBeenCalled();
+  const reading = () => ({
+    name: bar.querySelector('.ability-bar-name')?.textContent,
+    status: meter.getAttribute('aria-valuetext'),
+    charge: Number(meter.getAttribute('aria-valuenow')),
+  });
+  expect(reading()).toEqual({ name: 'Mineral Scan', status: 'Ready', charge: 100 });
+  expect(bar.textContent).toContain('▾ Survey Probe');
+
+  player.ship.abilityActiveFrames = 1;
+  refresh();
+  const active = reading();
+  expect(active.status).toBe('Active');
+  expect(active.charge).toBeLessThan(100);
+
+  player.ship.abilityActiveFrames = 0;
+  player.ship.abilityCooldownFrames = 90;
+  refresh();
+  const cooling = reading();
+  expect(cooling.status).toBe('Recharging');
+  expect(cooling.charge).toBeGreaterThan(0);
+  expect(cooling.charge).toBeLessThan(100);
+  player.ship.abilityCooldownFrames = 30;
+  refresh();
+  expect(reading().charge).toBeGreaterThan(cooling.charge);
+
+  player.ship.abilityCooldownFrames = 0;
+  player.ship.health = 0;
+  refresh();
+  expect(reading().status).toBe('Unavailable');
+  expect(abilityBar()).toBe(bar);
+});
+
+test('desktop dock buttons ignore right-click and a primary press holds Brake', () => {
+  const { player } = start(false);
 
   const brakeButton = target.querySelector<HTMLButtonElement>('.touch-brake');
   if (!brakeButton) {
@@ -282,15 +318,6 @@ test('desktop dock chips switch tools without stealing focus, and dock buttons i
   brakeButton.dispatchEvent(rightBrake);
   expect(rightBrake.defaultPrevented).toBe(false);
   expect(readActionControls(player).braking).toBe(false);
-
-  // Primary click on tool slot prevents focus theft and invokes onselecttool once.
-  const leftSlot = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
-  Object.defineProperty(leftSlot, 'pointerType', { value: 'mouse' });
-  secondSlot.dispatchEvent(leftSlot);
-  expect(leftSlot.defaultPrevented).toBe(true);
-  expect(onselecttool).toHaveBeenCalledExactlyOnceWith(1);
-  secondSlot.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
-  expect(onselecttool).toHaveBeenCalledTimes(1);
 
   // A primary press holds Brake until the pointer lifts.
   const leftBrake = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });

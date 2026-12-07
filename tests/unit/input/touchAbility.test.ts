@@ -234,3 +234,38 @@ test('a launched tow keeps a ready recall button during cooldown', () => {
   expect(chrome.label).toBe('REEL');
   expect(chrome.ready).toBe(true);
 });
+
+test('the ability charge drains through a scan, refills over the cooldown and stays full for contextual actions', () => {
+  const pose = { exploding: false, health: 100, position: { x: 20_000, y: 0 } };
+  const scan = SHIP_ABILITY.SCAN_FRAMES;
+  const scoutCooldown = SHIP_ABILITY.COOLDOWN_FRAMES.scout;
+  const energy = (
+    kitId: 'scout' | 'hauler',
+    abilityActiveFrames: number,
+    abilityCooldownFrames: number,
+    extra: { harpoonTargetId?: string } = {}
+  ) =>
+    readAbilityChrome({
+      kitId,
+      ...pose,
+      ...extra,
+      abilityActiveFrames,
+      abilityCooldownFrames,
+    }).energy;
+  expect(energy('scout', 0, 0)).toBe(1);
+  expect(energy('scout', scan, scoutCooldown)).toBe(1);
+  expect(energy('scout', scan / 2, scoutCooldown - scan / 2)).toBe(0.5);
+  expect(energy('scout', 0, scoutCooldown - scan)).toBe(0);
+  expect(energy('scout', 0, (scoutCooldown - scan) / 2)).toBe(0.5);
+  const haulerCooldown = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
+  expect(energy('hauler', 0, haulerCooldown)).toBe(0);
+  expect(energy('hauler', 0, haulerCooldown / 4)).toBe(0.75);
+  const towing = readAbilityChrome({
+    kitId: 'hauler',
+    ...pose,
+    harpoonTargetId: 'rock',
+    abilityActiveFrames: 0,
+    abilityCooldownFrames: haulerCooldown,
+  });
+  expect(towing).toMatchObject({ contextual: true, energy: 1, cooldownRatio: 0 });
+});

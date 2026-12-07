@@ -800,7 +800,7 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
           SatellitePickupManager.getInstance().getAll(),
           []
         );
-        drawScoreOverlay(ctx, layout, viewport, local);
+        drawScoreOverlay(ctx, layout, viewport);
         const rival = createPlayer({
           id: 'benchmark-rival',
           name: 'Benchmark Rival',

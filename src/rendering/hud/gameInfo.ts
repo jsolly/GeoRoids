@@ -1,14 +1,8 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
-import {
-  cargoCapacity,
-  RESOURCES,
-  settlementProgress,
-  settlementRecipe,
-} from '../../../shared/economy';
+import { RESOURCES, settlementProgress, settlementRecipe } from '../../../shared/economy';
 import type { SettlementState } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import { GameStateManager } from '../../core/services/GameStateManager';
-import type { Player } from '../../entities/player/Player';
 import { getSettlement } from '../../network/worldExploration';
 import { hexToRgba } from '../../utils/colorUtils';
 import type { PlayfieldSize } from '../playfieldCamera';
@@ -65,18 +59,6 @@ function bar(
     roundRect(ctx, x, y, Math.max(h, filled), h, h / 2);
     ctx.fill();
   }
-}
-
-/** A cargo crate: a box with a lid line. */
-function crateIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
-  ctx.strokeStyle = POINTS_INK;
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, cx - s, cy - s * 0.8, s * 2, s * 1.6, 1.5);
-  ctx.moveTo(cx - s, cy - s * 0.25);
-  ctx.lineTo(cx + s, cy - s * 0.25);
-  ctx.moveTo(cx, cy - s * 0.8);
-  ctx.lineTo(cx, cy + s * 0.8);
-  ctx.stroke();
 }
 
 /** A four-point star for settlement points. */
@@ -291,30 +273,11 @@ function drawSettlementCard(
 export function drawScoreOverlay(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  viewport: PlayfieldSize,
-  pilot: Player
+  viewport: PlayfieldSize
 ): void {
   ctx.save();
-  const { x, y } = layout.balance;
-  const capacity = cargoCapacity(pilot.ship.kitId);
+  const { x } = layout.balance;
   const settlement = getSettlement();
-
-  // Cargo: crate, count and a bar that fills toward a full hold.
-  crateIcon(ctx, x + 6, y + 8, 5.5);
-  ctx.fillStyle = PALETTE.HUD;
-  ctx.font = `600 12px ${FONT}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  const cargoText = `Cargo ${pilot.cargo}/${capacity}`;
-  ctx.fillText(cargoText, x + 18, y + 8.5);
-  const cargoTextWidth = ctx.measureText(cargoText).width;
-  const cargoBarX = x + 18 + cargoTextWidth + 8;
-  bar(ctx, cargoBarX, y + 6, layout.compact ? 40 : 70, 5, pilot.cargo / capacity, POINTS_INK);
-  if (!layout.compact && pilot.cargo > 0) {
-    ctx.fillStyle = hexToRgba(PALETTE.HUD, 0.55);
-    ctx.font = `11px ${FONT}`;
-    ctx.fillText('Deliver to a furnace', cargoBarX + 78, y + 8.5);
-  }
 
   if (layout.compact) {
     const progress = settlementProgress(settlement);

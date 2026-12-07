@@ -68,7 +68,7 @@ export function computeHudLayout(
 
   if (!touch) {
     const balance = { x: VISUAL.HUD_INSET, y: VISUAL.HUD_INSET };
-    const settlementY = balance.y + 26;
+    const settlementY = balance.y;
     return {
       compact: false,
       padRight: 0,
@@ -101,7 +101,7 @@ export function computeHudLayout(
   const maxRows = 3;
   const miniMapSize = compactHeight ? 64 : 80;
   const balance = { x: padLeft, y: padTop };
-  const settlementY = balance.y + 20;
+  const settlementY = balance.y;
   const clusterClear = settlementY + Math.round(18 * hudTypeScale);
   const miniMap = compactHeight
     ? {

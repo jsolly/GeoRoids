@@ -32,7 +32,6 @@ import {
 } from '../../network/worldExploration';
 
 import { getSpiderField } from '../../physics/terrain/spiderSession';
-import { formatMapCoordinate } from '../../ui/mapCoordinates';
 import { hexToRgba } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
 import { strokeFurnaceFireTrail } from '../furnaceRenderer';
@@ -624,24 +623,6 @@ function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeomet
   ctx.restore();
 }
 
-function drawRadarReadout(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  const width = Math.min(geometry.size, 112);
-  const x = geometry.x + geometry.size / 2;
-  const outsideY = geometry.y - 29;
-  const y = outsideY >= 0 ? outsideY : geometry.y + 5;
-  ctx.save();
-  ctx.fillStyle = hexToRgba(PALETTE.BG, 0.72);
-  ctx.fillRect(x - width / 2, y - 3, width, 27);
-  ctx.fillStyle = hexToRgba(PALETTE.HUD, 0.9);
-  ctx.font = '8px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(`X ${formatMapCoordinate(geometry.center.x)}`, x, y);
-  ctx.fillStyle = hexToRgba(PALETTE.HUD_MUTED, 0.9);
-  ctx.fillText(`Y ${formatMapCoordinate(geometry.center.y)}`, x, y + 11);
-  ctx.restore();
-}
-
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
@@ -803,6 +784,4 @@ export function drawMiniMap(
   }
 
   ctx.restore();
-  // Keep the coordinate readout crisp and unclipped above the radar ring.
-  drawRadarReadout(ctx, geometry);
 }

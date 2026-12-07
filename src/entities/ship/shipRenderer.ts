@@ -1,5 +1,6 @@
 import { CHARGED_WEAPON } from '../../../shared/chargedWeapon';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { cargoCapacity } from '../../../shared/economy';
 import { planFurnaceRoute } from '../../../shared/furnaceTravel';
 import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
@@ -747,6 +748,7 @@ export function drawShipAtPosition(
     ctx.restore();
   }
   drawFloatingHealthCapsule(ctx, ship, screenX, screenY, shipR);
+  drawFloatingCargoCapsule(ctx, ship, screenX, screenY, shipR);
 
   if (ship.furnaceTransit) {
     ctx.save();
@@ -1071,6 +1073,42 @@ function drawFloatingHealthCapsule(
     ctx.stroke();
   }
 
+  ctx.restore();
+}
+
+/**
+ * The local pilot's hold, as a hairline just above the health line, filling
+ * toward a full hold. Hidden while the hold is empty.
+ */
+function drawFloatingCargoCapsule(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  if (!ship.isLocalPlayer || ship.cargo <= 0) {
+    return;
+  }
+  const capacity = cargoCapacity(ship.kitId);
+  const barWidth = shipR * 2.4;
+  const barY = screenY - shipR - 14;
+  const barX = screenX - barWidth / 2;
+  const fill = barWidth * Math.min(1, ship.cargo / capacity);
+
+  ctx.save();
+  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.35);
+  ctx.beginPath();
+  ctx.moveTo(barX, barY);
+  ctx.lineTo(barX + barWidth, barY);
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(PALETTE.LOOT, 0.85);
+  ctx.beginPath();
+  ctx.moveTo(barX, barY);
+  ctx.lineTo(barX + fill, barY);
+  ctx.stroke();
   ctx.restore();
 }
 

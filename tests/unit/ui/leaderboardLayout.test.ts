@@ -88,9 +88,10 @@ test('crew scores sort stably while current-player emphasis and compact row limi
     '90',
     '3.',
     'Pilot',
+    ' (you)',
     '80',
   ]);
-  const names = calls.filter((_, index) => index % 3 === 1);
+  const names = calls.filter((call) => ['Echo', 'Relay', 'Pilot'].includes(call.text));
   expect(names).toEqual(
     [
       ['Echo', 18, 'rgba(125, 211, 252, 0.78)'],
@@ -106,8 +107,19 @@ test('crew scores sort stably while current-player emphasis and compact row limi
     }))
   );
   expect(
-    calls.filter((_, index) => index % 3 === 2).map(({ x, textAlign }) => ({ x, textAlign }))
+    calls
+      .filter((call) => ['90', '80'].includes(call.text))
+      .map(({ x, textAlign }) => ({ x, textAlign }))
   ).toEqual(Array.from({ length: 3 }, () => ({ x: 828, textAlign: 'right' })));
+  // Only the current pilot's row says "(you)", muted, right after their name.
+  const you = calls.find((call) => call.text === ' (you)');
+  ctx.font = '11px Arial';
+  expect(you).toMatchObject({
+    x: 684 + ctx.measureText('Pilot').width,
+    y: 50,
+    fillStyle: normalizedColor(ctx, 'rgba(100, 116, 139, 0.6)'),
+  });
+  ctx.font = '18px serif';
   expect(strokes).toHaveLength(0);
   expect(ctx.textAlign).toBe('center');
   expect(ctx.font).toBe('18px serif');
@@ -140,6 +152,8 @@ test('long mobile leaderboard names fit before a wide right-aligned score', () =
   // Grouping widens the right column, and nameMaxWidth is derived from it, so
   // this is what proves the name still fits rather than overlapping the score.
   expect(nameWidth).toBeLessThanOrEqual(score.x - name.x - scoreWidth - 6);
+  // Too narrow for both: the name stays readable and "(you)" yields.
+  expect(calls.some((call) => call.text === ' (you)')).toBe(false);
   expect(name.text.length).toBeLessThan(longName.length);
 });
 

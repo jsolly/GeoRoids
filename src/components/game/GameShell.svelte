@@ -568,7 +568,7 @@
     position: fixed;
     z-index: 24;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 64px);
+    top: calc(var(--radar-y) - 40px);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;

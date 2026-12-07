@@ -17,12 +17,10 @@ if [ "${BASH_VERSINFO[0]:-0}" -lt "$GATE_BASH_MIN" ]; then
 fi
 
 # === Committing tree =============================================================
-    # Loading this library runs nothing found on PATH, so setup can refuse a shims directory right
-    # after sourcing it.
 # Setup sets core.hooksPath to the relative .git-hooks, so Git runs each checkout's own hooks. Claude
 # desktop, though, writes the primary's value, made absolute, into each linked worktree's config.worktree
 # on every rebind (anthropics/claude-code#88747), so a linked worktree's commit can run the primary's copy.
-# ROOT = cwd's git top level when the shim sits in a checkout (a hook, `npm run gate`, a hand run
+# ROOT = cwd's git top level when the shim sits in a checkout (a hook, or a hand run
 # from any checkout of the repo); otherwise the shim's tree (a non-git copy). When ROOT is another tree
 # than the shim's, this hands over to that tree's own hook of the same name; that hook sources its own
 # gate-lib and its shim is ROOT's, so it does not hand over again.
@@ -46,73 +44,25 @@ gate_enter_committing_tree() { # <shim path> [<hook arguments>…]: the hook is 
       GATE_COMMITTING_TREE="$ROOT"
     }
 
-    # === Pre-commit gate ============================================================
-# The gate fires at COMMIT time, not push time: every worktree commit runs the
-# full quality gate, and GitHub Actions CI is the server-side
-# backstop for anything a `git commit -n` bypass or a skipped merge/rebase lets past.
-# Secrets, markdown-lint-on-change, docs-only fast path, banner + failure trap are
-# keyed off `git diff --cached` (the staged index). DEFINITIONS ONLY — no side
-# effects on source.
+    # === Pre-commit checks ==========================================================
+# Commits run only the fast checks: the staged secrets scan, the offline workflow audit, Markdown lint
+# when Markdown is staged, the Bash floor and lint. The complete battery (`npm run gate`, gate/run.sh)
+# runs before publication, and GitHub Actions CI runs every one of its steps on each push. Secrets,
+# markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
+# DEFINITIONS ONLY — no side effects on source.
 
 gate__on_commit_err() {
-  echo "✗ pre-commit gate failed — commit aborted (use 'git commit -n' only to bypass a WIP commit; CI still gates the push)" >&2
+  echo "✗ pre-commit checks failed — commit aborted (use 'git commit -n' only to bypass a WIP commit; CI still gates the push)" >&2
 }
 
-# The gitleaks release this gate pins. CI installs gitleaks from the .mise.toml pin and its mise.lock
-# entries (the range scan in .github/workflows/ci.yml reads its archive URL and checksum there).
-# Releases differ in their default rules, so a scan on another release can pass here and fail in CI,
-# or the reverse. Update this release and the binary hashes, which verify the binary on PATH, together
-# with the .mise.toml gitleaks pin and its mise.lock entries.
-GATE_GITLEAKS_VERSION=8.24.2
-GATE_GITLEAKS_BIN_SHA256_DARWIN_ARM64=c75ea6f594e0a857efa1220fa08088b55e1465a32ab00cfc7aa2ec64cec031fe
-GATE_GITLEAKS_BIN_SHA256_LINUX_X64=64805175c8f88959587ba6afc58210401088206a27ba582cfbb98791137d6208
-GATE_GITLEAKS_BIN_SHA256_LINUX_ARM64=455494f14c34ee5394fa0eef6af986d0eebbabc16aca5be0bdc9bdd62518eb03
-# Semgrep is a Python distribution, not a pinned tool: scripts/security-scan.sh runs exactly this
-# release through the pinned uv's uvx.
+# Semgrep is a Python distribution, not a mise tool: scripts/security-scan.sh runs exactly this
+# release through uvx.
 # shellcheck disable=SC2034 # read by scripts/security-scan.sh, which sources this file
 GATE_SEMGREP_VERSION=1.185.0
 
-# Verify the bytes on PATH before returning a path that a scanner or installer will execute.
-# These are hashes of the binaries extracted from the checksum-verified official release archives.
-gate__verify_gitleaks_bin() { # <binary> [<hint>]: <hint> ends the mismatch refusal (default: the setup fix)
-  local platform expected actual uname
-  uname="$(gate__system_tool uname)" || return 1
-  platform="$("$uname" -s)/$("$uname" -m)"
-  case "$platform" in
-    Darwin/arm64) expected="$GATE_GITLEAKS_BIN_SHA256_DARWIN_ARM64" ;;
-    Linux/x86_64) expected="$GATE_GITLEAKS_BIN_SHA256_LINUX_X64" ;;
-    Linux/aarch64|Linux/arm64) expected="$GATE_GITLEAKS_BIN_SHA256_LINUX_ARM64" ;;
-    *) echo "✗ gitleaks binary verification is unsupported on $platform. Fix: run the gate on linux-x64, linux-arm64 or macos-arm64, the platforms GATE_GITLEAKS_BIN_SHA256_* and mise.lock cover" >&2; return 1 ;;
-  esac
-  if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "✗ gitleaks binary checksum is missing or invalid for $platform. Fix: set its GATE_GITLEAKS_BIN_SHA256_* in gate/gate-lib.sh to the SHA-256 of the gitleaks binary extracted from the checksum-verified official v$GATE_GITLEAKS_VERSION release archive, never of a binary already on this machine" >&2
-    return 1
-  fi
-  actual="$(gate__sha256_stdin <"$1")" || return 1
-  if [[ "$actual" != "$expected" ]]; then
-    printf '✗ gitleaks checksum mismatch for %q (%s): it is not the official %s release binary. %s\n' "$1" "$platform" "$GATE_GITLEAKS_VERSION" \
-      "${2:-Fix: $(gate__cli_hint gitleaks), then put the export PATH line it prints first on PATH}" >&2
-    return 1
-  fi
-}
-
-# Print the gitleaks on PATH once its bytes match the pinned GATE_GITLEAKS_VERSION release hash, before
-# it runs. Every caller runs gate_use_pinned_tools gitleaks first, which refuses shims and puts the
-# recorded mise.lock gitleaks first on PATH; the hash is the trust anchor on top of that. Anything
-# else is refused with the fix, never scanned with. This lookup never installs tools.
-gate_gitleaks_bin() {
-  local bin
-  bin="$(type -P gitleaks)" || {
-    echo "✗ gitleaks is not on PATH. Fix: call gate_use_pinned_tools gitleaks before gate_gitleaks_bin" >&2
-    return 1
-  }
-  gate__verify_gitleaks_bin "$bin" || return 1
-  printf '%s' "$bin"
-}
-
 # Staged secrets scan: gitleaks over the index (what the commit will capture), not a
 # ref range. `--pre-commit --staged` is gitleaks' documented pre-commit mode ("scan
-# staged commits"). Fail-loud if the pinned gitleaks is absent.
+# staged commits"). The caller puts mise.lock's gitleaks on PATH first (gate_use_mise_tools).
 # That mode runs `git diff --staged` itself and takes no git options, so a path .gitattributes marks
 # -diff, or one holding a NUL byte, reached it as "Binary files differ" and went unread. CI's range
 # scan passes --text; here git reads attributes from a tree whose only .gitattributes is `* diff`,
@@ -121,9 +71,8 @@ gate_gitleaks_bin() {
 # still show as binary refuses the commit rather than pass unread. Without --no-color, --verbose
 # also prints the text on either side of a redacted match.
 gate_secrets_scan_staged() {
-  local gl blob tree numstat added deleted path unread=""
+  local blob tree numstat added deleted path unread=""
   echo "• gitleaks (staged)"
-  gl="$(gate_gitleaks_bin)" || exit 1
   blob="$(printf '* diff\n' | git hash-object -w --stdin)" || exit 1
   tree="$(printf '100644 blob %s\t.gitattributes\n' "$blob" | git mktree)" || exit 1
   numstat="$(GIT_ATTR_SOURCE="$tree" git diff --cached --numstat --diff-filter=d)" || exit 1
@@ -135,26 +84,19 @@ gate_secrets_scan_staged() {
       "$unread" "$(git rev-parse --git-path info/attributes)" "$(git --version)" >&2
     exit 1
   fi
-  GIT_ATTR_SOURCE="$tree" "$gl" git --no-banner --no-color --redact --verbose --pre-commit --staged
+  GIT_ATTR_SOURCE="$tree" gitleaks git --no-banner --no-color --redact --verbose --pre-commit --staged
 }
 
-# Range scan used by pre-push and the security workflow. An empty argument scans all history.
-# A three-parent merge is refused only for an explicit range: remerge cannot show that merge's
-# unique diff, and full history already contains one historical merge whose tree was checked apart
-# from this helper. Flags match the lane scans in .github/workflows/ci.yml.
-gate_secrets_scan_log() { # [revision-range]
-  local gl range="${1-}" merges
-  gl="$(gate_gitleaks_bin)" || return 1
-  if [[ -n "$range" ]]; then
-    merges="$(git rev-list --min-parents=3 "$range")" || return 1
-    if [[ -n "$merges" ]]; then
-      printf '✗ gitleaks cannot read a merge with three or more parents in %s\n' "$range" >&2
-      return 1
-    fi
-    "$gl" git --no-banner --no-color --redact --verbose --log-opts="--root --text --diff-merges=remerge --no-color --no-textconv ${range}"
-    return
+# Range scan used by pre-push. remerge cannot show a three-parent merge's unique diff, so a range
+# holding one is refused. Flags match CI's range scan in .github/workflows/ci.yml.
+gate_secrets_scan_log() { # <revision-range>
+  local range="$1" merges
+  merges="$(git rev-list --min-parents=3 "$range")" || return 1
+  if [[ -n "$merges" ]]; then
+    printf '✗ gitleaks cannot read a merge with three or more parents in %s\n' "$range" >&2
+    return 1
   fi
-  "$gl" git --no-banner --no-color --redact --verbose --log-opts="--root --text --diff-merges=remerge --no-color --no-textconv"
+  gitleaks git --no-banner --no-color --redact --verbose --log-opts="--root --text --diff-merges=remerge --no-color --no-textconv ${range}"
 }
 
 # Markdown lint when any path on stdin (added/changed, one per line) is authored
@@ -181,43 +123,10 @@ gate_markdown_lint_staged() {
   gate__markdown_lint_paths < <(git diff --cached --name-only --diff-filter=ACMRT)
 }
 
-# Docs-only allow-list over newline-separated paths on stdin. Conservative: root
-# *.md, Markdown and images under docs/, .github/*.md, LICENSE. Code under docs/,
-# site content under src/ (in-app wiki pages, tuning constants), and nested Markdown
-# elsewhere stay on the full gate. Callers list paths with --no-renames so a rename
-# contributes its old path too (src/x.ts -> docs/x.md is a code deletion, not a docs change).
-gate__docs_only_paths() { # → 0 when every path is docs
-  local f
-  while IFS= read -r f; do
-    case "$f" in
-      docs/*.md | docs/*.mdx | docs/*.markdown | docs/*.png | docs/*.jpg | docs/*.jpeg | docs/*.gif | docs/*.svg | docs/*.webp) ;;
-      .github/*.md) ;;
-      *.md | *.mdx | *.markdown) [ "${f%/*}" = "$f" ] || return 1 ;;
-      LICENSE | LICENSE.*) ;;
-      *) return 1 ;;
-    esac
-  done
-  return 0
-}
-
-# Docs-only fast path over the STAGED set.
-# An empty staged diff is handled earlier in gate_begin_commit (a message-only
-# amend / empty commit), so here a non-empty list is assumed; `git diff --cached`
-# works on an unborn branch too (diffs vs the empty tree), so the initial commit
-# runs the full gate with no special-casing.
-# Force the full gate with:  FLEET_DOC_FAST=0 git commit
-gate__docs_only_staged() { # → 0 when the fast path applies
-  local files
-  [ "${FLEET_DOC_FAST:-1}" = "1" ] || return 1
-  files="$(git diff --cached --name-only --no-renames)" || return 1
-  [ -n "$files" ] || return 1
-  gate__docs_only_paths <<<"$files"
-}
-
-# gate_begin_commit: the pre-commit preamble in one call. Skips the full
-# battery on the two states where re-running it is wrong or wasteful, then runs the
-# staged secrets/markdown/docs-only steps and arms the failure trap; the shim runs its
-# repo-specific steps after. Calls `exit 0` itself on every skip path.
+# gate_begin_commit: the pre-commit preamble in one call. Skips on the two states where checking is
+# wrong or wasteful, then runs the staged secrets scan, the offline workflow audit and staged
+# Markdown lint and arms the failure trap; the hook runs its repo-specific steps after. Calls
+# `exit 0` itself on every skip path.
 gate_begin_commit() { # <repo-name>
   GATE_REPO="$1"
   local gitdir
@@ -225,27 +134,21 @@ gate_begin_commit() { # <repo-name>
     echo "✗ $GATE_REPO: .git-hooks/pre-commit must call gate_enter_committing_tree \"\${BASH_SOURCE[0]}\" right after sourcing gate-lib and must not reassign ROOT — otherwise a linked worktree commit can gate another checkout's tree (anthropics/claude-code#88747)" >&2
     exit 1
   fi
-  # FLEET_DOC_FAST=0 (set by this repository's `npm run gate`) is an explicit full working-tree
-  # check, including after commit when the index is empty. Ordinary Git hooks keep skips.
-  local FLEET_DOC_FAST="${FLEET_DOC_FAST:-1}"
   gitdir="$(git rev-parse --git-dir 2>/dev/null || echo .git)"
-  # (1) Merge / rebase / cherry-pick in progress: the commits being replayed were
-  # already gated on their original authoring; re-running the full battery N times per
-  # `--continue` is prohibitive and buys nothing. Conflict resolution CAN introduce a
-  # secret, so still run the cheap staged scan, then pass.
-  if [[ "$FLEET_DOC_FAST" != 0 ]] && { [ -e "$gitdir/MERGE_HEAD" ] || [ -e "$gitdir/CHERRY_PICK_HEAD" ] \
-     || [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]; }; then
+  # (1) Merge / rebase / cherry-pick in progress: the commits being replayed were already checked
+  # on their original authoring. Conflict resolution CAN introduce a secret, so still run the cheap
+  # staged scan, then pass.
+  if [ -e "$gitdir/MERGE_HEAD" ] || [ -e "$gitdir/CHERRY_PICK_HEAD" ] \
+     || [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]; then
     trap 'gate__on_commit_err' ERR
     gate_secrets_scan_staged
     bash "$ROOT/scripts/security-scan.sh" zizmor
-    echo "▶ merge/rebase in progress — skipping the full gate (replayed commits were already gated; CI validates the result)"
+    echo "▶ merge/rebase in progress — skipping the remaining checks (replayed commits were already checked; CI validates the result)"
     exit 0
   fi
-  # (2) Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new
-  # tree to validate. (A CONTENT amend has a non-empty staged diff and runs the full
-  # gate below, correctly — it produces a new tree.)
-  if [[ "$FLEET_DOC_FAST" != 0 ]] && git diff --cached --quiet 2>/dev/null; then
-    echo "▶ no staged changes vs HEAD — skipping the gate (message-only amend / empty commit)"
+  # (2) Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new tree to check.
+  if git diff --cached --quiet 2>/dev/null; then
+    echo "▶ no staged changes vs HEAD — skipping the checks (message-only amend / empty commit)"
     exit 0
   fi
   # Arm the failure trap BEFORE the first real check so a gitleaks / markdown-lint
@@ -254,18 +157,11 @@ gate_begin_commit() { # <repo-name>
   gate_secrets_scan_staged
   bash "$ROOT/scripts/security-scan.sh" zizmor
   gate_markdown_lint_staged
-  if gate__docs_only_staged; then
-    echo "▶ pre-commit ($GATE_REPO): docs-only change — skipping the full gate."
-    exit 0
-  fi
-  # The gate steps validate the WORKING TREE; the commit captures the STAGED content.
-  # For a whole-tree commit these are identical; when only part of the tree is staged
-  # they can diverge — warn (don't block: hard-blocking reinvents the clean-tree guard
-  # at the worst hook, and a stash dance is fragile). CI validates the exact commit.
+  # The checks read the WORKING TREE; the commit captures the STAGED content. CI validates the exact commit.
   if ! git diff --quiet 2>/dev/null; then
-    echo "⚠ unstaged changes present — the gate validates the WORKING TREE; the commit captures STAGED content. CI validates the exact commit."
+    echo "⚠ unstaged changes present — the checks read the WORKING TREE; the commit captures STAGED content. CI validates the exact commit."
   fi
-  echo "▶ pre-commit gate ($GATE_REPO)"
+  echo "▶ pre-commit checks ($GATE_REPO)"
 }
 
 # --- run_step: silent on green, full output on red ---------------------------
@@ -367,335 +263,28 @@ gate_check_bash_floor() { # [<exempt glob>…]
   ((bad == 0)) || { echo "  Fix: open each with #!/usr/bin/env bash, then the floor line as its first command." >&2; return 1; }
 }
 
-# === Pinned tools (install-only version manager) =================================
-# Every CLI/runtime a gate or deploy invokes must resolve to a REPO-SCOPED version, never the
-# machine-global one on $PATH. Project-local tools run from node_modules/.bin, and the committed
-# .npmrc sets `yes=false`, so any `npx <tool>` that is not installed locally fails closed instead of
-# fetching <tool>@latest. System CLIs, Node included, are pinned in .mise.toml and mise.lock. The
-# version manager runs only at install time: repository setup installs the locked tools once and
-# records each tool's install directory, one absolute directory per line, in
-# <git common dir>/pinned-tools/<digest> (gate_pinned_tools_record). Hooks, the gate, npm scripts and
-# CI scripts put those directories on PATH and never call the version manager or its shims: each of its
-# calls that loads a config, a shim included, writes $MISE_STATE_DIR/tracked-configs. Every linked
-# worktree of a clone shares the record. A pin change changes the digest, so the gate refuses until
-# setup runs again. Each refusal names its fix. Railway's Node is .nvmrc's, which must equal mise.lock's
-# node (gate__require_nvmrc_pin).
-
-# A system tool's absolute path, looked up only in the system directories, never on the caller's PATH:
-# gate_use_pinned_tools puts the recorded directories first on PATH, so a sha256sum, shasum or uname
-# planted beside a tool there would otherwise vouch for that tool's own bytes.
-gate__system_tool() { # <name> → absolute path
-  local bin
-  if ! bin="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v "$1")" || [[ "$bin" != /* ]]; then
-    echo "✗ $1 is not in /usr/bin, /bin, /usr/sbin or /sbin; the gate runs it only from there. Fix: install the system $1" >&2
-    return 1
-  fi
-  printf '%s' "$bin"
-}
-
-gate__sha256_stdin() { # → hex digest of stdin
-  local sum hasher
-  if hasher="$(gate__system_tool sha256sum 2>/dev/null)"; then
-    sum="$("$hasher")" || return 1
-  elif hasher="$(gate__system_tool shasum 2>/dev/null)"; then
-    sum="$("$hasher" -a 256)" || return 1
-  else
-    echo "✗ neither sha256sum nor shasum is in /usr/bin, /bin, /usr/sbin or /sbin, so no SHA-256 can be checked. Fix: install the system sha256sum (coreutils) or shasum (perl)" >&2
-    return 1
-  fi
-  printf '%s' "${sum%% *}"
-}
-
-# The record path for the current pins: <git common dir>/pinned-tools/<sha256 of .mise.toml + mise.lock>.
-gate_pinned_tools_record() { # [<root>]
-  local root="${1:-${ROOT:-$PWD}}" common digest file
-  for file in .mise.toml mise.lock; do
-    [[ -f "$root/$file" ]] || { printf '✗ pinned tools: %q is missing. Fix: git -C %q checkout -- %s\n' "$root/$file" "$root" "$file" >&2; return 1; }
-  done
-  common="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE \
-    git -C "$root" rev-parse --path-format=absolute --git-common-dir)" || {
-    printf '✗ pinned tools: %q is not a Git checkout, so it has no pinned-tools record. Fix: run this from a clone of the repository\n' "$root" >&2
-    return 1
-  }
-  digest="$(cat "$root/.mise.toml" "$root/mise.lock" | gate__sha256_stdin)" || return 1
-  printf '%s/pinned-tools/%s' "$common" "$digest"
-}
-
-# The fix a recorded directory's refusal names while setup or CI records it. Every caller has already
-# checked each directory with gate__check_pinned_dir and its own directory fix, so these checks are a
-# backstop: one that refuses means that caller skipped its own check.
-GATE__RECORDED_DIR_FIX="Fix: check each install directory with gate__check_pinned_dir and the caller's own fix before gate_record_pinned_tools records it"
-
-# Write the pinned-tools record for <root>: one checked install directory per line, at the digest
-# path, mode 0600, replaced atomically. Only gate_record_pinned_tools calls this, for setup and for CI's
-# check-mise-installs.sh, so the record has one format and one writer. Its directory check is the
-# backstop above.
-gate_write_pinned_tools_record() { # <root> <dir>…
-  local root record tmp="" dir
-  # Checked before any shift: a call missing its arguments must never record the root itself.
-  if (($# < 2)) || [[ -z "$1" ]]; then
-    echo "✗ pinned tools: nothing to record. Fix: call it as gate_write_pinned_tools_record <root> <dir>…, with at least one install directory" >&2
-    return 1
-  fi
-  root="$1"
-  shift
-  for dir in "$@"; do
-    gate__check_pinned_dir "$dir" "$GATE__RECORDED_DIR_FIX" || return 1
-  done
-  record="$(gate_pinned_tools_record "$root")" || return 1
-  if ! mkdir -p "${record%/*}" 2>/dev/null || ! tmp="$(mktemp "$record.XXXXXX" 2>/dev/null)" ||
-    ! printf '%s\n' "$@" >"$tmp" || ! mv -f "$tmp" "$record"; then
-    [[ -z "$tmp" ]] || rm -f -- "$tmp"
-    printf '✗ pinned tools: cannot write %q. Fix: make %q a writable directory, then rerun the command that printed this\n' "$record" "${record%/*}" >&2
-    return 1
-  fi
-}
-
-# Write the record for <root> (gate_write_pinned_tools_record), then check it as the gate will: with
-# the recorded directories first on PATH in their order, each <tool> must resolve inside them at its
-# mise.lock version. A record the gate would refuse is removed, so setup and CI refuse it too. <hint>
-# ends each of those tool refusals in place of the setup fix: setup and CI are where that fix already
-# runs, so each caller names its own.
-gate_record_pinned_tools() { # <root> <hint> <tool>… -- <dir>…
-  local root hint record usage="Fix: call it as gate_record_pinned_tools <root> <hint> <tool>… -- <dir>…, with a hint that holds the caller's Fix:, at least one tool and at least one install directory"
-  local -a tools=()
-  # Checked before any shift: a call missing its arguments, or the old form whose first tool would pass
-  # as the hint, must never record anything, the root included.
-  if (($# < 5)) || [[ -z "$1" || "$2" != *"Fix: "* || "$3" == -- ]]; then
-    echo "✗ pinned tools: gate_record_pinned_tools needs a root, a hint holding a Fix:, tools, -- and directories. $usage" >&2
-    return 1
-  fi
-  root="$1" hint="$2"
-  shift 2
-  while (($# > 0)) && [[ "$1" != -- ]]; do
-    tools+=("$1")
-    shift
-  done
-  (($# > 1)) || { echo "✗ pinned tools: gate_record_pinned_tools needs -- and at least one directory after its tools. $usage" >&2; return 1; }
-  shift
-  gate_write_pinned_tools_record "$root" "$@" || return 1
-  if ! (ROOT="$root" gate_use_pinned_tools --hint "$hint" "${tools[@]}"); then
-    record="$(gate_pinned_tools_record "$root")" && rm -f -- "$record"
-    echo "✗ pinned tools: removed the record the gate would refuse for the reason above. $hint" >&2
-    return 1
-  fi
-}
-
-# The exact version mise.lock pins for <tool>; exactly one lock entry must name it.
-gate__locked_version() { # <root> <tool> [<hint>]: <hint> ends the refusal (default: the local fix)
-  local versions hint="${3:-Fix: edit the pin in .mise.toml, run 'mise lock', then rerun repository setup}"
-  versions="$(awk -v plain="[[tools.$2]]" -v quoted="[[tools.\"$2\"]]" '
-    $0 == plain || $0 == quoted { inside = 1; next }
-    /^\[/ { inside = 0 }
-    inside && /^version = "[^"]+"$/ { sub(/^version = "/, ""); sub(/"$/, ""); print; inside = 0 }
-  ' "$1/mise.lock")" || return 1
-  if [[ -z "$versions" || "$versions" == *$'\n'* ]]; then
-    # The tool comes from .mise.toml and what it found from mise.lock, both of which a pull request
-    # can change, so each prints escaped.
-    printf '✗ pinned tools: mise.lock must hold exactly one entry for %q (found: %q). %s\n' "$2" "${versions:-none}" "$hint" >&2
-    return 1
-  fi
-  printf '%s' "$versions"
-}
-
-# The version <bin> reports for <tool>, read from its own version output.
-gate__reported_version() { # <tool> <bin> [<hint>]: <hint> ends the refusals (default: the setup fix)
-  local out pattern hint="${3:-Fix: bash scripts/setup-agent-environment.sh}"
-  local -a args=(--version)
-  case "$1" in
-    node) pattern='^v([0-9][0-9.]*)$' ;;
-    uv) pattern='^uv ([0-9][0-9.]*)( |$)' ;;
-    gitleaks) args=(version); pattern='^v?([0-9][0-9.]*)$' ;;
-    zizmor) pattern='^zizmor ([0-9][0-9.]*)$' ;;
-    osv-scanner) pattern='^osv-scanner version: ([0-9][0-9.]*)' ;;
-    # The tool comes from .mise.toml in setup, which a pull request can change, so it prints escaped.
-    *) printf '✗ pinned tools: no version check for %q. Fix: add a pattern for %q to gate__reported_version in gate/gate-lib.sh\n' "$1" "$1" >&2; return 1 ;;
-  esac
-  out="$("$2" "${args[@]}")" || { printf '✗ pinned tools: %q %s failed. %s\n' "$2" "${args[*]}" "$hint" >&2; return 1; }
-  # A multi-line report (OSV-Scanner's) is read as one line.
-  out="${out//$'\n'/ }"
-  [[ "$out" =~ $pattern ]] || { printf '✗ pinned tools: cannot read a version from %q %s: %q. %s\n' "$2" "${args[*]}" "$out" "$hint" >&2; return 1; }
-  printf '%s' "${BASH_REMATCH[1]}"
-}
-
-# A pinned-tool install directory must be absolute and exist, and hold no character PATH (:), the
-# export line setup prints (" $ ` \) or the one-directory-per-line record and GITHUB_PATH (any control
-# character: the runner splits GITHUB_PATH lines on a carriage return as well as a newline) cannot
-# carry: a ':' in a PATH entry splits it and puts an empty entry, the current directory, on PATH. It is
-# never a shims directory. Every caller checks a directory here before it runs anything from it, so a
-# name holding a control character is refused escaped before a failed exec could print it raw.
-gate__check_pinned_dir() { # <dir> [<hint>]: <hint> ends each refusal (default: the setup fix)
-  local why hint="${2:-Fix: bash scripts/setup-agent-environment.sh}"
-  if [[ "$1" != /* || ! -d "$1" ]]; then
-    why="is not an existing absolute directory"
-  elif gate__is_shims_dir "$1"; then
-    why="is a shims directory, whose tools run the version manager"
-  elif [[ "$1" == *[:\"\$\`\\]* || "$1" == *[[:cntrl:]]* ]]; then
-    why="holds a character PATH or the export line cannot carry"
-  else
-    return 0
-  fi
-  # The one refusal prints the name escaped (printf %q), so a control character in it cannot rewrite
-  # the line that refuses it.
-  printf '✗ pinned tools: install directory %q %s. %s\n' "$1" "$why" "$hint" >&2
-  return 1
-}
-
-# Railway installs .nvmrc's Node (railpack.json hides .mise.toml and mise.lock from it), so .nvmrc must
-# be exactly mise.lock's node: then the gate and CI test the Node production runs.
-gate__require_nvmrc_pin() { # <root> <locked node version>
-  local nvmrc=""
-  [[ -f "$1/.nvmrc" ]] && nvmrc="$(<"$1/.nvmrc")"
-  [[ "$nvmrc" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$nvmrc" == "$2" ]] || {
-    # The locked version comes from mise.lock, which a pull request can change, so it prints escaped.
-    printf "✗ pinned tools: .nvmrc, Railway's exact Node pin, holds %q, but mise.lock pins node %q. Fix: write %q to .nvmrc, or bump node in .mise.toml, .nvmrc and mise.lock together\n" "$nvmrc" "$2" "$2" >&2
-    return 1
-  }
-}
-
-# Require <bin> to be <tool> at exactly its mise.lock version. The secrets scanner's bytes are checked
-# against the pinned hash before it runs at all, its version report included. uv's install must also
-# hold its uvx, which semgrep and the npm scripts run. Callers check <bin>'s directory with
-# gate__check_pinned_dir first.
-gate__require_locked_version() { # <root> <tool> <bin> [<hint>]: <hint> ends the refusals (default: the setup fix)
-  local want have hint="${4:-Fix: bash scripts/setup-agent-environment.sh}"
-  want="$(gate__locked_version "$1" "$2")" || return 1
-  if [[ "$2" == node ]]; then gate__require_nvmrc_pin "$1" "$want" || return 1; fi
-  if [[ "$2" == gitleaks ]]; then gate__verify_gitleaks_bin "$3" "${4:-}" || return 1; fi
-  have="$(gate__reported_version "$2" "$3" "${4:-}")" || return 1
-  [[ "$have" == "$want" ]] || {
-    # The locked version comes from mise.lock, which a pull request can change, so it prints escaped;
-    # the reported one is digits and dots (gate__reported_version's patterns).
-    printf '✗ pinned tools: %q reports %s %s, but mise.lock pins %s %q. %s\n' "$3" "$2" "$have" "$2" "$want" "$hint" >&2
-    return 1
-  }
-  if [[ "$2" == uv && ! (-f "${3%/*}/uvx" && -x "${3%/*}/uvx") ]]; then
-    printf '✗ pinned tools: no executable uvx beside %q in its install directory. %s\n' "$3" "$hint" >&2
-    return 1
-  fi
-}
-
-# <path> with repeated slashes squeezed and trailing ones removed, so /a//b/ reads as /a/b.
-gate__trimmed_path() { # <path>
-  local path="$1"
-  while [[ "$path" == *//* ]]; do path="${path//\/\//\/}"; done
-  [[ "$path" == / ]] || path="${path%/}"
-  printf '%s' "$path"
-}
-
-# The physical directory <dir> names, links, . and .. followed (a relative <dir> from the working
-# directory); fails when it is not a directory. Builtins only.
-gate__physical_dir() { # <dir>
-  local dir="$1"
-  [[ "$dir" == /* ]] || dir="./$dir"
-  (CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P)
-}
-
-# True for a shims directory, at its usual path under any data directory or at the one the version
-# manager uses for this environment (its data directory: MISE_DATA_DIR, else under XDG_DATA_HOME,
-# else ~/.local/share). Repeated and trailing slashes are ignored. An existing <dir> is also resolved:
-# a link to a shims directory, …/shims/. or the same directory as the manager's own is one too.
-gate__is_shims_dir() { # <dir>
-  local dir own physical
-  dir="$(gate__trimmed_path "$1")"
-  [[ -n "$dir" ]] || return 1
-  own="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/mise}/shims"
-  [[ "$dir" == */mise/shims || "$dir" == mise/shims || "$dir" == "$(gate__trimmed_path "$own")" ]] && return 0
-  physical="$(gate__physical_dir "$dir")" || return 1
-  [[ "$physical" == */mise/shims ]] && return 0
-  [[ -d "$own" && "$physical" -ef "$own" ]]
-}
-
-# Refuse a shims directory anywhere on PATH: a shim runs the version manager, which writes its state.
-# PATH is split from NUL-terminated input, so an entry holding a newline stays one entry. An entry
-# that starts with ~ is refused too: Bash expands it when it looks a command up, other programs do
-# not, so it cannot be resolved here and might name a shims directory.
-gate_refuse_mise_shims() { # [<hint>]: <hint> is the fix for a shims entry (default: the local fix)
-  local entry found=0 tilde=0 hint="${1:-Fix: remove it from PATH (drop the shims activation from your shell profile, or the line that adds it), then use the export PATH line repository setup printed.}"
-  local -a entries
-  IFS=: read -r -d '' -a entries < <(printf '%s\0' "$PATH") || true
-  for entry in "${entries[@]}"; do
-    if [[ "$entry" == "~"* ]]; then
-      printf '✗ PATH entry %q starts with ~, which only Bash expands, so it cannot be checked for a shims directory.\n' "$entry" >&2
-      tilde=1
-      continue
-    fi
-    gate__is_shims_dir "$entry" || continue
-    printf '✗ PATH holds the shims directory %q. Tools run from their install directories, never through a shim.\n' "$entry" >&2
-    found=1
-  done
-  ((tilde == 0)) || echo "  Fix: write each such PATH entry as an absolute path." >&2
-  ((found == 0)) || echo "  $hint" >&2
-  ((found == 0 && tilde == 0))
-}
-
-# Put the recorded pinned-tool directories first on PATH, then require each named tool (a mise.lock
-# name: node, uv, gitleaks, zizmor, osv-scanner) to resolve inside them at exactly its mise.lock
-# version, and uvx, with uv, to resolve to the uvx beside that uv. GATE_PINNED_PATH holds the recorded
-# directories as one PATH prefix (setup prints it). --hint <hint> is gate_record_pinned_tools' check of
-# the record it just wrote, or setup's own use of it: <hint> ends the record and tool refusals in place
-# of the setup fix, and a refused directory names the writer's backstop fix.
-gate_use_pinned_tools() { # [--hint <hint>] [<tool>…]
-  local root="${ROOT:-$PWD}" record dir entry tool bin uvx joined kept="" given=""
-  local -a dirs entries
-  local -A recorded=()
-  if [[ "${1:-}" == --hint ]]; then
-    # A hint without a Fix: would be a tool name swallowed as the hint, and that tool never checked.
-    if (($# < 2)) || [[ "$2" != *"Fix: "* ]]; then
-      echo "✗ pinned tools: gate_use_pinned_tools --hint needs a hint holding a Fix:. Fix: call it as gate_use_pinned_tools --hint '<context>. Fix: <what to do>' <tool>…" >&2
+# === Tools =======================================================================
+# .mise.toml and mise.lock pin every system CLI and runtime the gate and hooks run (node, uv,
+# gitleaks, zizmor, osv-scanner); project-local tools run from node_modules/.bin, and the committed
+# .npmrc sets `yes=false`, so an `npx <tool>` that is not installed locally fails closed. This puts
+# the checkout's locked versions first on PATH the way an activated shell has them (`mise env`). In
+# CI, each job's mise-action step has already put them on PATH. Railway never reads these pins: its
+# Node is .nvmrc's (.railway/README.md).
+gate_use_mise_tools() { # <tool>…: each must then resolve on PATH
+  local root="${ROOT:-$PWD}" tool env missing
+  if command -v mise >/dev/null 2>&1; then
+    missing="$(cd "$root" && mise ls --current --missing "$@")" || { echo "✗ mise ls failed in $root. Fix: bash scripts/setup-agent-environment.sh" >&2; return 1; }
+    if [[ -n "$missing" ]]; then
+      printf '✗ mise.lock pins these tools, but they are not installed:\n%s\n  Fix: bash scripts/setup-agent-environment.sh\n' "$missing" >&2
       return 1
     fi
-    given="$2"
-    shift 2
+    env="$(cd "$root" && mise env --shell bash)" || { echo "✗ mise env failed in $root. Fix: bash scripts/setup-agent-environment.sh" >&2; return 1; }
+    eval "$env"
   fi
-  # The refusals below default to the setup fix; the checks they call keep their own defaults.
-  local hint="${given:-Fix: bash scripts/setup-agent-environment.sh}"
-  gate_refuse_mise_shims || return 1
-  record="$(gate_pinned_tools_record "$root")" || return 1
-  if [[ ! -f "$record" ]]; then
-    printf '✗ pinned tools: no record for the current .mise.toml and mise.lock (%q). The pins changed since setup, or setup never ran in this clone.\n' "$record" >&2
-    echo "  $hint" >&2
-    return 1
-  fi
-  mapfile -t dirs <"$record"
-  ((${#dirs[@]} > 0)) || { printf '✗ pinned tools: record %q is empty. %s\n' "$record" "$hint" >&2; return 1; }
-  for dir in "${dirs[@]}"; do
-    gate__check_pinned_dir "$dir" "${given:+$GATE__RECORDED_DIR_FIX}" || return 1
-    recorded[$dir]=1
-  done
-  # Recorded directories go first exactly once, so repeated calls do not grow PATH. An empty entry
-  # (the current directory) is kept as it is; it is never a recorded directory.
-  IFS=: read -r -d '' -a entries < <(printf '%s\0' "$PATH") || true
-  for entry in "${entries[@]}"; do
-    [[ -n "$entry" && -n "${recorded[$entry]:-}" ]] || kept+=":$entry"
-  done
-  joined=""
-  for dir in "${dirs[@]}"; do joined+="${joined:+:}$dir"; done
-  export PATH="$joined$kept"
-  GATE_PINNED_PATH="$joined"
   for tool in "$@"; do
-    bin="$(type -P "$tool")" || {
-      echo "✗ pinned tools: $tool is not in any recorded directory or on PATH. $hint" >&2
+    command -v "$tool" >/dev/null 2>&1 || {
+      echo "✗ $tool is not on PATH. Fix: bash scripts/setup-agent-environment.sh, which installs mise and the mise.lock tools" >&2
       return 1
     }
-    [[ -n "${recorded[${bin%/*}]:-}" ]] || {
-      printf '✗ pinned tools: %s resolves to %q, outside the recorded pinned directories. %s\n' "$tool" "$bin" "$hint" >&2
-      return 1
-    }
-    gate__require_locked_version "$root" "$tool" "$bin" "$given" || return 1
-    # uvx runs by its own name, so the uvx PATH finds must be the one beside the uv just checked.
-    if [[ "$tool" == uv ]]; then
-      uvx="$(type -P uvx)" || uvx=""
-      [[ "$uvx" == "${bin%/*}/uvx" ]] || {
-        printf '✗ pinned tools: uvx resolves to %q, not to %q beside the recorded uv. %s\n' "${uvx:-nothing}" "${bin%/*}/uvx" "$hint" >&2
-        return 1
-      }
-    fi
   done
-  (($# == 0)) || echo "• pinned tools: $* (mise.lock versions)" >&2
-}
-
-# Repair guidance for the pinned scanner; setup owns dependency installation.
-gate__cli_hint() {
-  echo "run scripts/setup-agent-environment.sh to install repo-pinned $1"
 }

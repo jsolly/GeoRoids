@@ -6,8 +6,8 @@
 
 version: 2
 updates:
-  # Maintain dependencies for npm
-  - package-ecosystem: 'npm'
+  # Maintain dependencies for npm. No cooldown here: .npmrc's seven-day release age covers npm.
+  - package-ecosystem: 'npm'  # zizmor: ignore[dependabot-cooldown]
     directory: '/'
     schedule:
       interval: 'daily'

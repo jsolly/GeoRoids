@@ -2,14 +2,14 @@
 
 The automated validation battery uses code tests. Browser test suites, native
 browser comparison assertions and automatic frame-work/constrained-client gates
-are removed. Unit tests and complete server integration run locally before
-publication; PR CI independently validates the integration inventory.
-Dependabot cannot run the local gate, so its PRs also run the unit suite in CI.
+are removed. Unit tests and complete server integration run locally in
+`npm run gate` before publication; CI runs the unit suite and independently
+validates the integration inventory.
 
 ## Required PR checks
 
 `static-checks`, `runner-contracts`, `actions-contracts`, `integration-tests`,
-`wiki-media` and `railpack-build` start concurrently.
+`wiki-media`, `railpack-build` and `unit-tests` start concurrently.
 Static checks cover lint policy, formatting, unused code, Markdown, YAML,
 TypeScript, benchmark types, Wiki source review and the production build.
 Runner contracts exercise owned process startup, admission, ports and cleanup.
@@ -41,32 +41,24 @@ registry failure there is handled by re-running the failed jobs. A failure cause
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
 an owner decision rather than a re-run. The other lanes run on arm64.
 
-`unit-tests` starts beside them only on Dependabot PRs, the ones whose author is
-`dependabot[bot]`. It runs `npm run test`, the gate's complete unit and
-component suite, on arm64. Every other run skips it.
+`unit-tests` runs `npm run test`, the gate's complete unit and component suite,
+on arm64.
 
-The required `ci` aggregate succeeds only when all six lanes succeed and, on
-pull requests, the security aggregate succeeds too. On a Dependabot PR it also
-needs `unit-tests` to succeed; on every other run it needs that lane skipped.
-Failed, cancelled, skipped or absent required evidence cannot pass. Each validation lane performs
-the range secrets scan before considering reusable exact-tree proof. The lanes'
-copy reads the gitleaks archive URL and checksum for its runner architecture from
-`mise.lock`, because the media and Railpack lanes run on x64; the `ci` job keeps the
-canonical arm64 step. Lanes that need Node or uv install them with `jdx/mise-action`
-from `.mise.toml` and `mise.lock` (no shims, no cache, mise's GitHub token cleared
-right after), then `scripts/check-mise-installs.sh` records each tool's install
-directory and fails unless the same tools resolve there at their locked versions.
-Later steps never call mise. `railway-preview.yml` keeps `setup-node` from `.nvmrc`,
-and the zizmor job runs no action.
+The required `ci` aggregate succeeds only when all seven lanes succeed and, on
+pull requests, the security aggregate succeeds too.
+Failed, cancelled, skipped or absent required evidence cannot pass. The `ci` job
+runs CI's one Gitleaks scan, of the range the pull request or main push adds,
+with the release whose archive URL and checksum `mise.lock` records for the
+runner. Lanes that need Node or uv install them with `jdx/mise-action` from
+`.mise.toml` and `mise.lock` (no shims, no cache, mise's GitHub token cleared
+right after). `railway-preview.yml` keeps `setup-node` from `.nvmrc`, and the
+zizmor job runs no action.
 Post-merge CI reuses successful PR evidence only for the identical Git tree and
 matching lane. Missing proof reruns that lane; manual dispatch validates normally.
-`unit-tests` skips both: the other lanes and `ci` scan the same range, and a
-push, the only run that reuses proof, never starts it.
-Dependabot PRs run the same lanes and `ci`, plus `unit-tests`; labels start no runs.
+Dependabot PRs run the same lanes and `ci`; labels start no runs.
 
-The PR security jobs live in `.github/workflows/ci.yml` alongside the six
-validation lanes. The security group scans full history with the same pinned gitleaks
-release, runs Semgrep `p/default --error` against the pull-request base, scans
+The PR security jobs live in `.github/workflows/ci.yml` alongside the seven
+validation lanes. The security group runs Semgrep `p/default --error` against the pull-request base, scans
 `package-lock.json` with osv-scanner, and audits workflows with zizmor online.
 The zizmor job hands the scanner its read-only job token, so it also checks each
 pinned action commit against GitHub: that the commit is in the action's own
@@ -81,20 +73,21 @@ spelling under `.github`, such as `x.YML` or a bare `.yml`. It reads each file b
 its path, accepts only ASCII letters, digits, `.`, `_` and `-` in its name and
 rejects a tracked symlink, so it always checks the same file zizmor audits. Without a token, or with zizmor's offline switches set,
 `scripts/security-scan.sh zizmor-online` fails instead of auditing offline. The
-CI contract test keeps zizmor's config, inline `zizmor: ignore` comments, ignore
-rules on files under `.github`, an `actions.lock` file and extra job or workflow
-settings from switching those checks off. Review still owns a hand-edited pin's
+CI contract test keeps zizmor's config, an inline `# zizmor: ignore[...]` comment,
+ignore rules on files under `.github`, an `actions.lock` file and extra job or
+workflow settings from switching those online checks off. Other findings may be
+excused inline, on the line they concern, with the rule named. Review still owns a hand-edited pin's
 choice of release: the audit accepts any genuine release's current commit,
 including an older one or a tag upstream has just moved. Pre-commit keeps the
 offline audit, which needs no network.
-The `security` job needs those four scanners and runs even after a scanner
+The `security` job needs those three scanners and runs even after a scanner
 fails. It fails unless every one succeeded. Required `ci` waits for it and
 rejects any other result before the aggregate job's checkout. Both `ci` and
 `security` retain their exact check names for required-check matching. Security scanners run
-on every PR, including Dependabot; main pushes and manual runs retain the six
+on every PR, including Dependabot; main pushes and manual runs retain the seven
 validation lanes without repeating PR scans. Security results are never reused
 from exact-tree lane proofs. CI checkouts use the existing canonical v7.0.1 pin.
-The lane secrets scans remain, and branch protection is unchanged.
+Branch protection is unchanged.
 The agent that opens a pull request arms native squash auto-merge on its
 reviewed head, and GitHub merges once `ci` and `security` have succeeded. Hold
 one by converting it to a draft or by running `gh pr merge --disable-auto`.
@@ -136,4 +129,4 @@ A commit of already verified source changes the release stamp. If a fully valida
 
 A newer code attempt invalidates older passes for the same source, installation and runtime before checks start. Failed or interrupted attempts retain their diagnostics and require fresh code validation; an unrelated attempt cannot erase that barrier. Build-only failures retain the code proof but always rebuild on retry.
 
-Caller overrides and unsupported external installed-directory links remain conservative reuse boundaries. A fleet documentation fast path is never a complete-battery receipt.
+Caller overrides and unsupported external installed-directory links remain conservative reuse boundaries.

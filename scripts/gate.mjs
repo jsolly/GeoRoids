@@ -343,7 +343,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       verifyChild(root, 'checkout');
       const env = canonicalEnvironment(root, process.env);
       process.env.PATH = env.PATH;
-      process.env.FLEET_DOC_FAST = env.FLEET_DOC_FAST;
       for (const key of Object.keys(process.env)) {
         if (!Object.hasOwn(env, key)) {
           delete process.env[key];

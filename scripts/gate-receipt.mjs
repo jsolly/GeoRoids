@@ -284,7 +284,6 @@ export function identity(root, inputEnvironment = process.env) {
     'LC_ALL',
     'CI',
     'GEOROIDS_SERVER_ENV_FILE',
-    'FLEET_DOC_FAST',
     'VERCEL_GIT_COMMIT_SHA',
     'RAILWAY_GIT_COMMIT_SHA',
     // npm supplies these for every npm-run child; values still enter the digest.

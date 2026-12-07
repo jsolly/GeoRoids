@@ -289,3 +289,49 @@ test("the repository's .nvmrc names the exact Node version Railway runs", () => 
   const nvmrc = readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8');
   assert.match(nvmrc, /^\d+\.\d+\.\d+\n$/u, 'scripts/railway-start.sh refuses any other .nvmrc');
 });
+
+// Railway never reads the development tool pins: Railpack installs only .nvmrc's Node.
+test(".nvmrc, Railway's Node, is exactly mise.lock's node", () => {
+  const nvmrc = readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8');
+  const locked = readFileSync(new URL('../mise.lock', import.meta.url), 'utf8').match(
+    /^\[\[tools\.node\]\]\nversion = "([^"]+)"$/mu
+  )?.[1];
+  assert.match(nvmrc, /^[0-9]+\.[0-9]+\.[0-9]+\n$/u);
+  assert.equal(nvmrc.trim(), locked);
+});
+
+test('railpack.json excludes .mise.toml and mise.lock, and no other tracked config would give Railpack a tool pin', () => {
+  const railpack = JSON.parse(
+    readFileSync(new URL('../railpack.json', import.meta.url), 'utf8')
+  ) as { exclude: string[] };
+  for (const path of ['.mise.toml', 'mise.lock', '.mise']) {
+    assert.ok(railpack.exclude.includes(path), path);
+  }
+  // The files Railpack's version manager reads from the app root, besides .nvmrc: other config
+  // names and local or environment variants, .tool-versions, .node-version and its config directories.
+  const TOOL_CONFIG =
+    /^(?:\.?mise(?:\.[\w-]+)*\.toml|\.tool-versions|\.node-version|\.config\/mise.*|\.?mise\/.+|\.mise\/.+)$/u;
+  const listed = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    cwd: new URL('../', import.meta.url),
+    encoding: 'utf8',
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+  });
+  assert.equal(listed.status, 0, listed.stderr);
+  const visible = listed.stdout
+    .split('\n')
+    .filter((file) => file && TOOL_CONFIG.test(file) && !railpack.exclude.includes(file));
+  assert.deepEqual(visible, []);
+  // Proof the pattern sees the names it must.
+  for (const name of [
+    'mise.toml',
+    '.mise.local.toml',
+    'mise.production.toml',
+    '.tool-versions',
+    '.node-version',
+    '.config/mise.toml',
+    '.config/mise/config.toml',
+    'mise/config.toml',
+  ]) {
+    assert.ok(TOOL_CONFIG.test(name), name);
+  }
+});

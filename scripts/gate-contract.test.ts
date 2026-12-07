@@ -938,58 +938,60 @@ test('manifest tampering, missing receipts and final source mutation fail closed
   }
 });
 
-test('manual and substantive commit hook dispatch one complete entry without duplication', () => {
+test('the commit hook runs only fast checks, and the gate entry runs the complete battery once', () => {
   const root = mkdtempSync(join(tmpdir(), 'georoids-hook-contract-'));
   try {
     mkdirSync(join(root, '.git-hooks'));
     mkdirSync(join(root, 'scripts'));
-    writeFileSync(
-      join(root, '.git-hooks/pre-commit'),
-      readFileSync(new URL('../.git-hooks/pre-commit', import.meta.url))
-    );
-    const calls = join(root, 'calls');
     mkdirSync(join(root, 'gate'));
-    const library = join(root, 'gate/gate-lib.sh');
+    for (const entry of ['.git-hooks/pre-commit', 'gate/run.sh']) {
+      writeFileSync(join(root, entry), readFileSync(new URL(`../${entry}`, import.meta.url)));
+    }
+    const calls = join(root, 'calls');
     writeFileSync(
-      library,
+      join(root, 'gate/gate-lib.sh'),
       `gate_enter_committing_tree() { cd "$FIXTURE_ROOT"; }
-gate_begin_commit() { printf 'preamble:%s\\n' "$FLEET_DOC_FAST" >> "$CALLS"; }
+gate_begin_commit() { printf 'preamble\\n' >> "$CALLS"; }
 gate_check_bash_floor() { :; }
-gate_use_pinned_tools() { printf 'pinned-tools:%s\\n' "$*" >> "$CALLS"; }
-run_step() { printf 'step:%s\\n' "$1" >> "$CALLS"; shift; "$@"; }
+gate_use_mise_tools() { printf 'tools:%s\\n' "$*" >> "$CALLS"; }
+run_step() { printf 'step:%s\\n' "$1" >> "$CALLS"; }
 `
+    );
+    writeFileSync(
+      join(root, 'scripts/security-scan.sh'),
+      'printf "security-scan:%s\\n" "$*" >> "$CALLS"\n'
     );
     writeFileSync(
       join(root, 'scripts/gate.mjs'),
       "import{appendFileSync}from'node:fs';appendFileSync(process.env.CALLS,'core\\n');"
     );
-    for (const forced of ['0', '1']) {
+    const run = (entry: string): string[] => {
       writeFileSync(calls, '');
-      const result = spawnSync('bash', ['.git-hooks/pre-commit'], {
+      const result = spawnSync('bash', [entry], {
         cwd: root,
-        env: {
-          ...process.env,
-          FIXTURE_ROOT: root,
-          CALLS: calls,
-          FLEET_DOC_FAST: forced,
-        },
+        env: { ...process.env, FIXTURE_ROOT: root, CALLS: calls },
         encoding: 'utf8',
       });
       assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
-        'pinned-tools:node uv gitleaks zizmor',
-        `preamble:${forced}`,
-        'step:bash floor',
-        'core',
-      ]);
-    }
+      return readFileSync(calls, 'utf8').trim().split('\n');
+    };
+    // gate_begin_commit runs the staged secret scan, the offline workflow audit and staged Markdown.
+    assert.deepEqual(run('.git-hooks/pre-commit'), [
+      'tools:node gitleaks zizmor',
+      'preamble',
+      'step:bash floor',
+      'step:lint',
+    ]);
+    assert.deepEqual(run('gate/run.sh'), [
+      'tools:node uv zizmor',
+      'step:bash floor',
+      'security-scan:zizmor',
+      'core',
+    ]);
     const packageJson = objectValue(
       JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     );
-    assert.equal(
-      objectValue(packageJson['scripts'])['gate'],
-      'FLEET_DOC_FAST=0 bash .git-hooks/pre-commit'
-    );
+    assert.equal(objectValue(packageJson['scripts'])['gate'], 'bash gate/run.sh');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1659,7 +1661,6 @@ function runtimeFixture(t: TestContext) {
       .filter((key) => Object.hasOwn(incoming, key));
     const env = canonicalEnvironment(process.cwd(), process.env);
     process.env.PATH = env.PATH;
-    process.env.FLEET_DOC_FAST = env.FLEET_DOC_FAST;
     for (const key of Object.keys(process.env)) {
       if (!Object.hasOwn(env, key)) delete process.env[key];
     }

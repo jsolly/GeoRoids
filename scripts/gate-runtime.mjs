@@ -45,7 +45,6 @@ export function canonicalEnvironment(root, environment) {
   const env = {
     ...environment,
     PATH: [...new Set([...paths, core])].join(':'),
-    FLEET_DOC_FAST: '0',
   };
   delete env.GIT_PREFIX;
   // Host-only variables are removed from execution itself instead of ignoring

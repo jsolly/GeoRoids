@@ -45,7 +45,6 @@ export default defineConfig({
           include: [
             'scripts/ci-contract.test.ts',
             'scripts/security-scan.test.ts',
-            'scripts/no-runtime-mise.test.ts',
             'scripts/gate-contract.test.ts',
             'scripts/review-receipt-contract.test.mjs',
             'scripts/preview-comment.test.ts',

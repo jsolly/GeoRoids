@@ -80,4 +80,4 @@ npm run prune
 
 The individual commands are `npm run check:knip`, `npm run check:ts-prune` and
 `npm run check:members`.
-All three are required by the pre-commit gate and GitHub CI.
+All three are required by `npm run gate` and GitHub CI.

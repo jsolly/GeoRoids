@@ -12,7 +12,6 @@ export interface CrewRescueView {
   target: { id: string; name: string } | null;
   reviveSeconds: number | null;
   shipmentValue: number;
-  projectValue: number;
   supplyValue: number;
   canWithdraw: boolean;
   hazard: string | null;
@@ -27,7 +26,6 @@ export function readCrewRescue(): CrewRescueView {
   const phase = campaign?.hazard;
   const common = {
     active: cooperativeActive(),
-    projectValue: campaign?.projectValue ?? 0,
     supplyValue,
     shipmentValue: Math.min(COOPERATIVE.shipmentValue, supplyValue),
     canWithdraw: Boolean(

@@ -493,7 +493,7 @@ advertise this capability. It is not a client-controlled activation switch:
 the authoritative world must already have its reviewed additive schema activated.
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
-shared project progress, nearby hive states, commissioned/cleared identities,
+nearby hive states, commissioned/cleared identities,
 nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary v3 replacement/clear patches. Ship rows carry nullable
@@ -504,7 +504,7 @@ keyframes, deltas and clears.
 `crewAction` is distinct from heartbeat `ping`: its authenticated owner can
 hold/release a revive, give up while downed or withdraw a physical supply
 shipment while eligible inside a stocked lit furnace. Clients cannot send
-restoration totals, project totals, clear flags or hazard damage. Restart
+restoration totals, clear flags or hazard damage. Restart
 reloads the persisted world state; reconnect uses the existing private
 resume-token path. See [migration operations](../cooperative-migration.md).
 
@@ -515,3 +515,12 @@ optional, and answers an older client's `signal` action with an
 `crewSignal` key an older server still sends, because row validators check only
 the keys they list. Either deploy order is safe; only an older tab's signal
 buttons stop working.
+
+The retired Deep Scanner removes `campaign.projectValue`, also without a
+capability change. A newer client ignores the key an older server still sends.
+An older client's campaign validator requires it, so against a newer server
+that client rejects every frame carrying `campaign` and cannot play until it
+reloads the current client. Deploy the client first, and expect tabs opened
+before that to need the consent-based update. The server release also needs
+the saved world's project row deleted first
+([Retire the Deep Scanner row](../cooperative-migration.md#retire-the-deep-scanner-row)).

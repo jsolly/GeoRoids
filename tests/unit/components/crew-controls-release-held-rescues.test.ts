@@ -15,7 +15,6 @@ const view: CrewRescueView = {
   downedSeconds: null,
   target: { id: 'friend', name: 'Friend' },
   reviveSeconds: null,
-  projectValue: 100,
   supplyValue: 0,
   shipmentValue: 0,
   canWithdraw: false,

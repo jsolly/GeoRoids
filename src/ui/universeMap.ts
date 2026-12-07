@@ -517,10 +517,7 @@ function drawNestMarks(
           size
         );
       }
-      if (
-        cleared.has(site.id) ||
-        (site.frontier === 'expanded' && campaign.projectValue < COOPERATIVE.scannerValue)
-      ) {
+      if (cleared.has(site.id)) {
         continue;
       }
       drawResourceMapMark(

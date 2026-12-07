@@ -1,0 +1,80 @@
+{
+  "note": "Retired the Deep Scanner campaign project: the CrewControls ore readout, campaign.projectValue, COOPERATIVE.scannerValue and the 'project' cooperative record kind are gone. Town Square deliveries now go straight to Town Square's supply ledger after hive restoration, and HiveEncounters opens the expanded (outer) frontier with no gate, so the chart draws outer nests as soon as the campaign is active. Teamwork drops its Deep Scanner section and says both frontiers are open from the start; HUD/network no longer lists an ore total; the generated teamwork reference drops the scanner value and marks the outer frontier open. Controls, combat-survival, field-manual, hauler, satellites and terrain pages never described the project. The hauler GIF cites CooperativeSupplyRestoration but runs without campaign activation; npm run wiki:media:check on linux-x64 verified all 11 GIFs and posters unchanged.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:f225897077b898056c47d486def4037cf19b6449ae4dbd8623380b20c0ae4f17",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/CooperativeSupplyRestoration.ts": {
+      "reviewed": "sha256:5fa8b70e68bd9dc9348bb71575659df9da4216ecdd2f53c91e60cf3021cf4934",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/HiveEncounters.ts": {
+      "reviewed": "sha256:dd380bd242ac876d1a320d6d36139063a0ba25c41b429d84efde166fe808b122",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:7584cb6d7554c7286f6be4e74b4644fd5eaa8d2c0d7af67d451eeb0ffb8fe04c",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:49dee7f98c3a846a225ffc33e466d0d3fbad20cd9fb6b248949308f794d3f27d",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "shared/cooperativeRules.ts": {
+      "reviewed": "sha256:3ffa10c7b3bba38c811022d0de229db13962ca4a40dfcd539bae1b3f66d5603c",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "shared/cooperativeWorld.ts": {
+      "reviewed": "sha256:9b4268b8b2ecb70ee53fac9dcd12aa524fae5e4d5770cccc0d9c728fccf72a4c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:e7b826a56ad1cbd08a837568f0927af3e0701bc9a4b778e82a0b233dccebdd32",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/components/game/CrewControls.svelte": {
+      "reviewed": "sha256:cfd487e9381d86f9a8c8e3a02d662050232f696d4ab641a9b7f1beb98118b7a3",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/runtime/crewRescue.ts": {
+      "reviewed": "sha256:ea129c69917b82d26b28ae658bdf1e4182ec36f682f0aba756d698812a104530",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:dd060e8774639dcb428fae05ae61d926fabe464bf150908016616f7d79f86d2e",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:a3810cc29d8b2f3158a4e669eb5e5d434b50bf8011f0d49ccb7a49d5614030b3",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "tests/unit/network/cooperative-state-survives-snapshot-v3.test.ts": {
+      "reviewed": "sha256:d6a04dd5fe8810e3223bc4bda71675558cb7d9cdc45fceca7af30866c8bfe0a8",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts": {
+      "reviewed": "sha256:6b7b72a5b78124aefa9e31a4ff94cdc0915003e2b5255a0f07d2977235146ad2",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:c44166e3253028051fcb20b1da75729236802c0e7422c976ed174600d5237a55",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler"],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network",
+    "src/wiki/gameReference.ts": "teamwork"
+  }
+}

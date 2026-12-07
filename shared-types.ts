@@ -585,7 +585,6 @@ export type CooperativeRecord =
       contributors: string[];
       commissionedAt: number | null;
     }
-  | { kind: 'project'; id: 'deep-scanner'; deliveredValue: number; completedAt: number | null }
   | {
       kind: 'downed';
       id: string;
@@ -607,7 +606,6 @@ export interface HazardPhase {
   endsAt: number;
 }
 export interface CampaignSnapshot {
-  projectValue: number;
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];

@@ -18,7 +18,6 @@ test('v3 keyframe, delta and clear preserve campaign, downed deadlines and physi
   rock.supply = { sourceId: 'town-square', value: 1000 };
   world.cooperativeActive = true;
   world.campaign = {
-    projectValue: 10_000,
     supplies: [{ id: 'town-square', value: 500 }],
     hives: [],
     cleared: ['frontier:2,0'],

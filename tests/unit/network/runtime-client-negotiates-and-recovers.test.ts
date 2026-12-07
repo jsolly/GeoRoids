@@ -401,7 +401,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
       initial.asteroids = [rock];
       initial.cooperativeActive = true;
       initial.campaign = {
-        projectValue: 4_000,
         supplies: [{ id: 'town-square', value: 2_000 }],
         hives: [],
         cleared: ['frontier:2,0'],
@@ -428,7 +427,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(physicalShipment.supply).toEqual({ sourceId: 'town-square', value: 1_000 });
       const updated = structuredClone(initial);
       assert.ok(updated.campaign && updated.asteroids[0]);
-      updated.campaign.projectValue = 5_000;
+      updated.campaign.supplies = [{ id: 'town-square', value: 2_500 }];
       updated.campaign.commissioned = [];
       updated.campaign.meteors = [];
       delete updated.asteroids[0].supply;
@@ -481,13 +480,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const freshLocal = fresh.entities[0];
       assert.ok(freshLocal && fresh.campaign);
       freshLocal.id = manager.getClientId();
-      fresh.campaign.projectValue = 700;
+      fresh.campaign.supplies = [{ id: 'town-square', value: 700 }];
       fresh.campaign.cleared = [];
       fresh.entities = [freshLocal];
       fresh.asteroids = [{ ...rock }];
       delete fresh.asteroids[0]?.supply;
       ws.receive('snapshot', new SnapshotEncoder(fresh).encode(1));
-      expect(getWorldCampaign()?.projectValue).toBe(700);
+      expect(getWorldCampaign()?.supplies).toEqual([{ id: 'town-square', value: 700 }]);
       expect(player.ship).toMatchObject({
         health: 49,
         downedUntil: null,

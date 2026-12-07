@@ -25,7 +25,6 @@ afterEach(() => {
 
 function campaign(): CampaignSnapshot {
   return {
-    projectValue: 0,
     supplies: [],
     hives: [
       {

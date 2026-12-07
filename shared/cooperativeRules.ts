@@ -18,7 +18,6 @@ export const COOPERATIVE = {
   sacWindowMs: 20_000,
   restoreValue: 9_600,
   atlasRadius: 1_200,
-  scannerValue: 10_000,
   initialInnerRadius: 11_000,
   initialOuterRadius: 20_000,
   expandedOuterRadius: 57_500,

@@ -56,8 +56,4 @@ On a campaign-enabled server, downed pilots automatically broadcast a rescue bea
 
 ## Restore the frontier
 
-Clear a queen to expose her furnace ruin, then haul physical supply from a lit settlement closer to Town Square. Deliver ore to stock a settlement, select Tow Cable, and use Tow supply while inside its intake; carry the shipment outward to the ruin. Finishing construction permanently lights the furnace and charts its surroundings; surplus becomes stock there, while destroyed shipments lose their supply.
-
-## Deep Scanner
-
-Physical ore delivered to Town Square also fills the shared Deep Scanner project while keeping ordinary contributor rewards. Finishing it reveals the outer hive frontier to everyone; banked points cannot fund this project or a frontier ruin. These campaign systems appear only after the server's reviewed world migration is activated.
+Clear a queen to expose her furnace ruin, then haul physical supply from a lit settlement closer to Town Square. Deliver ore to stock a settlement, select Tow Cable, and use Tow supply while inside its intake; carry the shipment outward to the ruin. Finishing construction permanently lights the furnace and charts its surroundings; surplus becomes stock there, while destroyed shipments lose their supply. Hives occupy both the inner and the outer frontier from the start, and banked points cannot fund a ruin. These campaign systems appear only after the server's reviewed world migration is activated.

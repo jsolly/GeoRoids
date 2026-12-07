@@ -54,7 +54,6 @@ export class SnapshotProjection {
       ...(campaign.activated
         ? {
             campaign: {
-              projectValue: campaign.get('project', 'deep-scanner')?.deliveredValue ?? 0,
               supplies: [
                 ...new Set(
                   actors

@@ -395,8 +395,6 @@ const worldRules = {
   cooperativeActive: optional(boolean),
   campaign: optional(
     shape({
-      projectValue: (value) =>
-        counter(value) && typeof value === 'number' && value <= COOPERATIVE.scannerValue,
       supplies: (value) =>
         Array.isArray(value) &&
         value.length <= 512 &&

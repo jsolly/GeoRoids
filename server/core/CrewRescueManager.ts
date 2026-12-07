@@ -5,10 +5,8 @@ import type { Position } from '../../shared-types';
 import type { GameEntity } from './EntityManager';
 import type { CrewRescueInputs, RescueAction } from './types';
 
-/** Owns rescue holds, downed transitions and crew signals; never commits storage. */
+/** Owns rescue holds and downed transitions; never commits storage. */
 export class CrewRescueManager {
-  private readonly lastCrewSignalAt = new Map<string, number>();
-
   constructor(private readonly inputs: CrewRescueInputs) {}
 
   act(id: string, action: RescueAction): boolean {
@@ -26,27 +24,6 @@ export class CrewRescueManager {
         return false;
       }
       this.finish(actor);
-      return true;
-    }
-    if (action.kind === 'signal') {
-      if (
-        (actor.health <= 0 &&
-          (actor.downedUntil == null ||
-            actor.downedUntil === 0 ||
-            Number.isNaN(actor.downedUntil))) ||
-        actor.exploding ||
-        now - (this.lastCrewSignalAt.get(id) ?? -Infinity) < COOPERATIVE.signalCooldownMs ||
-        Math.hypot(action.position.x - actor.position.x, action.position.y - actor.position.y) >
-          COOPERATIVE.signalRadius
-      ) {
-        return false;
-      }
-      actor.crewSignal = {
-        kind: action.signal,
-        position: { ...action.position },
-        expiresAt: Math.floor(now + COOPERATIVE.signalLifetimeMs),
-      };
-      this.lastCrewSignalAt.set(id, now);
       return true;
     }
     const target = this.inputs.actors.getEntity(action.targetId);
@@ -144,9 +121,6 @@ export class CrewRescueManager {
       .getAllEntities()
       .filter((actor) => actor.botRole === undefined);
     for (const actor of players) {
-      if (actor.crewSignal && actor.crewSignal.expiresAt <= now) {
-        actor.crewSignal = null;
-      }
       if (
         actor.downedUntil != null &&
         actor.downedUntil !== 0 &&
@@ -228,11 +202,6 @@ export class CrewRescueManager {
     return true;
   }
 
-  forget(id: string): void {
-    this.cancel(id);
-    this.lastCrewSignalAt.delete(id);
-  }
-
   transportClosed(id: string): void {
     this.cancel(id);
     const players = this.inputs.actors
@@ -243,10 +212,5 @@ export class CrewRescueManager {
         this.cancel(rescuer.id);
       }
     }
-  }
-
-  /** Full campaign/session reset only; diagnostic world rearrangement retains cooldowns. */
-  reset(): void {
-    this.lastCrewSignalAt.clear();
   }
 }

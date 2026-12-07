@@ -8,11 +8,9 @@
   let {
     view,
     act,
-    signal,
   }: {
     view: CrewRescueView;
     act: (action: CrewAction) => void;
-    signal: (kind: 'help' | 'nest') => void;
   } = $props();
   let requestedTarget = $state<string | null>(null);
   let pointerHeld = false;
@@ -87,8 +85,7 @@
       >Tow supply · {view.shipmentValue} ore</Button
     >{/if}
   {#if view.downedSeconds !== null}
-    <p role="status">Downed · {view.downedSeconds}s to signal for rescue</p>
-    <Button variant="outline" onclick={() => signal('help')}>Signal help</Button>
+    <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
     <Button variant="outline" onclick={() => act({ kind: 'give-up' })}>Give up</Button>
   {:else if view.target}
     <Button
@@ -104,9 +101,6 @@
       {view.target.name}{view.reviveSeconds !== null ? ` · ${view.reviveSeconds}s` : ''}
     </Button>
     <p>Hold the button, or activate it to start or cancel rescue.</p>
-  {:else}
-    <Button variant="outline" onclick={() => signal('help')}>Help here</Button>
-    <Button variant="outline" onclick={() => signal('nest')}>Nest here</Button>
   {/if}
 </div>
 

@@ -3,28 +3,26 @@ import type { Position } from '../../shared-types';
 import type { Player } from '../entities/player/Player';
 import { canvasManager } from './canvasSurface';
 
-/** Nearby signals remain visible at the playfield edge when their source is off-screen. */
-export function drawCrewSignals(players: readonly Player[], viewer: Position): void {
+/** Nearby downed pilots' rescue beacons remain visible at the playfield edge when off-screen. */
+export function drawRescueBeacons(players: readonly Player[], viewer: Position): void {
   const ctx = canvasManager.getContext();
   if (!ctx) {
     return;
   }
   const viewport = canvasManager.getViewportSize();
   for (const pilot of players) {
-    const downed = pilot.ship.downedUntil;
-    const signal = pilot.ship.crewSignal;
-    if (!downed && !signal) {
+    if (!pilot.ship.downedUntil) {
       continue;
     }
-    const at = downed ? pilot.ship.position : signal?.position;
-    if (!at || Math.hypot(at.x - viewer.x, at.y - viewer.y) > COOPERATIVE.signalRadius) {
+    const at = pilot.ship.position;
+    if (Math.hypot(at.x - viewer.x, at.y - viewer.y) > COOPERATIVE.rescueBeaconRadius) {
       continue;
     }
     const screen = canvasManager.worldToScreen(at, viewer);
     const x = Math.max(40, Math.min(viewport.width - 40, screen.x));
     const y = Math.max(40, Math.min(viewport.height - 40, screen.y));
     ctx.save();
-    ctx.strokeStyle = downed ? '#ffbd69' : '#78dddc';
+    ctx.strokeStyle = '#ffbd69';
     ctx.fillStyle = ctx.strokeStyle;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -36,7 +34,7 @@ export function drawCrewSignals(players: readonly Player[], viewer: Position): v
     ctx.stroke();
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
-    const label = downed ? `${pilot.name} · rescue` : `${pilot.name} · ${signal?.kind}`;
+    const label = `${pilot.name} · rescue`;
     const maxWidth = Math.max(1, viewport.width - 16);
     const halfWidth = Math.min(ctx.measureText(label).width, maxWidth) / 2;
     const labelX = Math.max(halfWidth + 8, Math.min(viewport.width - halfWidth - 8, x));

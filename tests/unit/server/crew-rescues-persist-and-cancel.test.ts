@@ -260,20 +260,6 @@ test('downed deadlines persist and giving up cannot finalize the same death twic
   expect(store.load().cooperative?.records).toEqual([]);
 });
 
-test('signals are bounded to one per pilot, nearby coordinates and a two-second placement interval', () => {
-  const { engine, rescuer, tick } = scenario();
-  const signal = { kind: 'signal', signal: 'help', position: { x: 2500, y: 2200 } } as const;
-  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
-  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(false);
-  tick(2000);
-  expect(engine.crewRescue.act(rescuer.id, { ...signal, position: { x: 50_000, y: 0 } })).toBe(
-    false
-  );
-  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
-  tick(32_000);
-  expect(rescuer.crewSignal).toBeNull();
-});
-
 test('owned crew commands reject an impostor and rescue disconnects at either end', () => {
   const { engine, downed, rescuer, rescuerSocket, socket, tick } = scenario();
   const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
@@ -468,18 +454,8 @@ test('the full always frame completes a stationary rescue without a combat-only 
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
-test('diagnostic rearrangement preserves signal cooldown while removal retires its identity', () => {
-  const { engine, rescuer, rescuerSocket } = scenario();
-  const signal = { kind: 'signal', signal: 'help', position: { ...rescuer.position } } as const;
-  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(true);
-  engine.prepareDiagnosticWorld('traversal');
-  expect(engine.crewRescue.act(rescuer.id, signal)).toBe(false);
-  const position = { ...rescuer.position };
-  engine.removePlayer(rescuer.id);
-  const rejoined = engine.addPlayer(rescuer.id, 'Rescuer', rescuerSocket, position, 'scout');
-  expect(
-    engine.crewRescue.act(rejoined.id, { ...signal, position: { ...rejoined.position } })
-  ).toBe(true);
+test('a full test reset retires pilots and deactivates the campaign', () => {
+  const { engine } = scenario();
   engine.resetForTesting();
   expect(engine.getAllPlayers()).toEqual([]);
   expect(engine.cooperative.activated).toBe(false);

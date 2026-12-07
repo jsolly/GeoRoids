@@ -66,32 +66,28 @@ test('every frame the gameplay client sends decodes to the matching server comma
   }
 });
 
-test('crew signals reject non-finite or outside-world coordinates and unknown actions', () => {
+test('crew actions reject retired signals, malformed rescue targets and unknown actions', () => {
   for (const data of [
-    { kind: 'signal', signal: 'help', position: { x: Infinity, y: 0 } },
-    { kind: 'signal', signal: 'nest', position: { x: 0, y: NaN } },
-    { kind: 'signal', signal: 'help', position: { x: 1_000_000, y: 0 } },
-    { kind: 'signal', signal: 'unknown', position: { x: 0, y: 0 } },
-    { kind: 'signal', signal: 'help', position: { x: '0', y: 0 } },
+    { kind: 'signal', signal: 'help', position: { x: 1200, y: -800 } },
     { kind: 'revive', targetId: '' },
     { kind: 'revive', targetId: 'x'.repeat(129) },
     { kind: 'activate-project' },
   ]) {
-    expect(decodeClientCommand({ type: 'crewAction', id: 'pilot', data }).ok).toBe(false);
+    expect(decodeClientCommand({ type: 'crewAction', id: 'pilot', data })).toEqual({
+      ok: false,
+      messageType: 'crewAction',
+      error: data.kind === 'revive' ? 'Invalid rescue target' : 'Invalid crew action',
+    });
   }
   expect(
     decodeClientCommand({
       type: 'crewAction',
       id: 'pilot',
-      data: { kind: 'signal', signal: 'nest', position: { x: 1200, y: -800 } },
+      data: { kind: 'revive', targetId: 'friend' },
     })
   ).toEqual({
     ok: true,
-    command: {
-      type: 'crewAction',
-      id: 'pilot',
-      action: { kind: 'signal', signal: 'nest', position: { x: 1200, y: -800 } },
-    },
+    command: { type: 'crewAction', id: 'pilot', action: { kind: 'revive', targetId: 'friend' } },
   });
 });
 

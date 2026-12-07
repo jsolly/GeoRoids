@@ -92,9 +92,3 @@ export function sendCrewAction(action: CrewAction): void {
   }
   ConnectionManager.getInstance().sendMessage({ type: 'crewAction', id: pilot.id, data: action });
 }
-export function signalHere(signal: 'help' | 'nest'): void {
-  const pilot = PlayerManager.getInstance().getLocalPlayer();
-  if (pilot) {
-    sendCrewAction({ kind: 'signal', signal, position: { ...pilot.ship.position } });
-  }
-}

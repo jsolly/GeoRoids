@@ -1,0 +1,146 @@
+{
+  "note": "Retired player-placed crew signals: Help here, Nest here, the downed Signal help button, chart Shift-click/touch-tap and Shift+Enter signals, the crewAction signal kind and crewSignal ship rows. The downed pilot's automatic rescue beacon stays; it was always derived from downedUntil and is now drawn by rescueBeaconRenderer (replacing crewSignalRenderer) within COOPERATIVE.rescueBeaconRadius, the old 3600-unit signal radius, at the playfield edge, in simplified scan and on the chart. Teamwork, controls and HUD/network pages and the generated teamwork reference drop signals; combat-survival already described only the beacon, and the other cited pages never mentioned signals. Ship.ts only lost its crewSignal field; npm run wiki:media:check on linux-x64 verified all 11 GIFs and posters unchanged.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:f5b43a122f223bee11ccbf49d3a35466a71fe29ad2baf7f1360eb2aa90b1bc4a",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "server/communication/clientCommandDecoder.ts": {
+      "reviewed": "sha256:9d6b533d0419ab8aa81eeb7ee272a3ca5bbcb3297e4f46ab7949b1e1a48859da",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:2e106048224539d9eef62f6c574086bef690553559f6809ce6bf291c40a85221",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/EntityManager.ts": {
+      "reviewed": "sha256:39c0d355b87d14743baaf0d1b137625a51842ad8af01fc954e695934cd3e5dc0",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:92f37eb8120b04857af8cb255f5c1f49693e7d00cf68f3fc21907831bca508a8",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:ae7db4a3ce25cbcb1f9f89cfc47d62d75f1901746102034c886f4db33b1e0ae3",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:fc041db687cf9de596cb7316fe80d541b1ddab891d7174a6615852ae575546b4",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:b168dd8d963eb6e21a4a88a6dde2167ac23f9cc844c46dba48252d7cab232173",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:7d90e0289a5354ab422edc7d51014918d38aa5aa5bbcc2c6df1b2f355773b448",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "shared/cooperativeRules.ts": {
+      "reviewed": "sha256:66ced41ac3b4d5f1de69dd2f28c468202b817e3f4df27536a9e9c1f9981dff7d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:0ffc5b4d22bc0ad69a41a7cc12b1ba2464c01a219e3de18c1599eccc3b584316",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/components/game/CrewControls.svelte": {
+      "reviewed": "sha256:b8207b1bf2e7fa29298d1f3bf456186f7089a564673f1894826b30bb4efaf045",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:5a3b23af9695c9d851bfbd2baf854ddb2273f628230167c3e81d5b8e0ae7155f",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/components/game/UniverseMap.svelte": {
+      "reviewed": "sha256:ef27030c9a462130bfd1d6e55dc0e4b56616848a09aa85b5e2a5edd7cd675a1a",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:c0c48fc1aa48365d5d513ebd109a4af3b16ee2910b753963f69c81c77a59fa40",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:4909fff3e9cb98ac76b624078dae0b059bb9425d9ae79e7ac5b8979fa653f88c",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:10830b84b1cf87a86bd18dcc8a8ea068e923e4b67e105d609b24b675d82dfa15",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/rendering/crewSignalRenderer.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/rescueBeaconRenderer.ts": {
+      "reviewed": "sha256:b88da99d4b9f34569e9ea6052c0848e0a31df0ce0fbbc3c71cf25aa16a529aeb",
+      "replaces": []
+    },
+    "src/rendering/simpleScanRenderer.ts": {
+      "reviewed": "sha256:2635a5656ce283025d4ae24bbc7d56b2885dbd7d401373f38dbcd938b75536aa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/crewRescue.ts": {
+      "reviewed": "sha256:d5762a4e11032dfecf39b7f21442a081ccd8794249bdb70aa3b1415b3d069551",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:6e7a62d5fec2296e17f012df398d0cafadcd7ca29e8893fbfcc90808731ab9ae",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/uiTypes.ts": {
+      "reviewed": "sha256:d8587ecf536676507b0be1ef572bc534dea02bd1d3ab83be26b7d98d7cf11fb6",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:df6dd18b2c33f51d231dafcdff10b623906906185f805350c1f23ca80389fa2a",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:8c58fc511b1c03d0cd538723a0d866e9e47a7cd477e1121ebe8404422eec3d71",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:e506873c1cef1c978cd9f7cd4c0e2b03db25c3d7249d5e4385f1350c9db58dfc",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "tests/unit/components/universe-map-controls.test.ts": {
+      "reviewed": "sha256:6e29738019c302b046c0b2d71df7086c828efc09bc98a240a63c9767659eabe6",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "tests/unit/network/cooperative-state-survives-snapshot-v3.test.ts": {
+      "reviewed": "sha256:cb5216f72f229741eb8ea482cd9bd471088603eb13b45bf3f20f89c6cd22acb1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:57460fb2cc90705b0abd7600e3b620f863b84a1c03c15d99cd78d9a2a059441e",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts": {
+      "reviewed": "sha256:8871f42a1e7a7e5b843feeef42b1dba3b0f8cd728331adde3e0a5d1a3b2f01fa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "surge", "survival", "terrain"],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network",
+    "src/rendering/crewSignalRenderer.ts": "teamwork",
+    "src/runtime/uiTypes.ts": "controls",
+    "src/wiki/articleSources.json": "teamwork",
+    "src/wiki/gameReference.ts": "teamwork"
+  }
+}

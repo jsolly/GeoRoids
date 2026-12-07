@@ -5,7 +5,6 @@ import { purchasedHullColor } from '../../../shared/townStore';
 import type {
   BotRole,
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -134,7 +133,6 @@ export class Player {
     furnaceTransit?: FurnaceTransit | null;
     downedUntil?: number | null;
     rescue?: RescueState | null;
-    crewSignal?: CrewSignal | null;
     exploding?: boolean;
     thrusting?: boolean;
     contourLock?: ContourLockState;
@@ -162,9 +160,6 @@ export class Player {
     }
     if (data.rescue !== undefined) {
       this.ship.rescue = data.rescue;
-    }
-    if (data.crewSignal !== undefined) {
-      this.ship.crewSignal = data.crewSignal;
     }
     if (
       wasDowned ||

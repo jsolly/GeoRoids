@@ -12,7 +12,6 @@ import { applyShipKitStats, DEFAULT_SHIP_KIT_ID } from '../../shared/shipKits';
 import type {
   BotRole,
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -31,7 +30,6 @@ export interface GameEntity {
   botRole?: BotRole;
   downedUntil?: number | null;
   rescue?: RescueState | null;
-  crewSignal?: CrewSignal | null;
   navigationAssistFrames?: number;
   contourDraftFrames?: number;
   contourTransit?: {

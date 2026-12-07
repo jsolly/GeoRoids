@@ -167,7 +167,7 @@
       <p id="universe-map-navigation" class="sr-only">
         {touch
           ? 'Drag to pan and pinch to zoom. Use Center on you to return to your ship.'
-          : 'Arrow keys pan, plus and minus zoom, and Home centers on your ship. Shift+Enter places a help signal at the chart center, within nearby crew range.'}
+          : 'Arrow keys pan, plus and minus zoom, and Home centers on your ship.'}
       </p>
       <p id="universe-map-sync-status" class="sr-only" role="status" aria-atomic="true">
         {(chrome?.atlasSyncing ?? true)

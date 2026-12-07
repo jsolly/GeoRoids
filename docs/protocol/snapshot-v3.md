@@ -497,13 +497,21 @@ shared project progress, nearby hive states, commissioned/cleared identities,
 nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary v3 replacement/clear patches. Ship rows carry nullable
-`downedUntil`, `rescue` and `crewSignal`; identified physical asteroids may carry
+`downedUntil` and `rescue`; identified physical asteroids may carry
 `supply` provenance/value. All fields pass the public DTO validator and survive
 keyframes, deltas and clears.
 
-`crewAction` is distinct from heartbeat `ping`: its authenticated owner can place
-a bounded help/nest signal, hold/release a revive, give up while downed or withdraw
-a physical supply shipment while eligible inside a stocked lit furnace. Clients
-cannot send restoration totals, project totals, clear flags or hazard damage.
-Restart reloads the persisted world state; reconnect uses the existing private
+`crewAction` is distinct from heartbeat `ping`: its authenticated owner can
+hold/release a revive, give up while downed or withdraw a physical supply
+shipment while eligible inside a stocked lit furnace. Clients cannot send
+restoration totals, project totals, clear flags or hazard damage. Restart
+reloads the persisted world state; reconnect uses the existing private
 resume-token path. See [migration operations](../cooperative-migration.md).
+
+Player-placed crew signals are retired without a capability change. A server
+without them no longer sends `crewSignal`, which older clients validate as
+optional, and answers an older client's `signal` action with an
+`Invalid crew action` error and no state change. A newer client ignores the
+`crewSignal` key an older server still sends, because row validators check only
+the keys they list. Either deploy order is safe; only an older tab's signal
+buttons stop working.

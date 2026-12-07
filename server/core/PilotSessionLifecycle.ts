@@ -165,7 +165,7 @@ export class PilotSessionLifecycle {
    * checkpoint carries it. Call it only through GameEngine.removePlayer.
    */
   depart(id: string): void {
-    this.inputs.rescue.forget(id);
+    this.inputs.rescue.cancel(id);
     const traveler = this.inputs.actors.getEntity(id);
     if (traveler?.furnaceTransit) {
       this.inputs.travel.finish(traveler, this.inputs.now());

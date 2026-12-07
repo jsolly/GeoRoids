@@ -32,7 +32,6 @@ function controls() {
         return current.current;
       },
       act,
-      signal: vi.fn(),
     },
   });
   flushSync();

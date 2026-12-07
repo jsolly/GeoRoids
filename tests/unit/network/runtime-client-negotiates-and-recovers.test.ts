@@ -394,7 +394,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
         health: 0,
         downedUntil: 30_000,
         rescue: { targetId: 'rescue-crew', completesAt: 3_000 },
-        crewSignal: { kind: 'help', position: { x: 100, y: 0 }, expiresAt: 30_000 },
       });
       const remote = { ...structuredClone(local), id: 'rescue-crew', name: 'Rescue crew' };
       initial.entities = [local, remote];
@@ -421,7 +420,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
           health: 0,
           downedUntil: 30_000,
           rescue: local.rescue,
-          crewSignal: local.crewSignal,
           exploding: false,
         });
       }
@@ -438,7 +436,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
         row.health = 49;
         row.downedUntil = null;
         row.rescue = null;
-        row.crewSignal = null;
       }
       ws.receive(
         'snapshot',
@@ -453,7 +450,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
           health: 49,
           downedUntil: null,
           rescue: null,
-          crewSignal: null,
         });
       }
       const cleared = structuredClone(updated);
@@ -496,7 +492,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
         health: 49,
         downedUntil: null,
         rescue: null,
-        crewSignal: null,
       });
       expect(manager.getAllPlayers().find((pilot) => pilot.id === remote.id)).toBeUndefined();
       expect(belt.get(rock.id)?.supply).toBeUndefined();

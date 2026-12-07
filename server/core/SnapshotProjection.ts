@@ -102,7 +102,6 @@ export class SnapshotProjection {
             furnaceTransit: entity.furnaceTransit ?? null,
             downedUntil: entity.downedUntil ?? null,
             rescue: entity.rescue ?? null,
-            crewSignal: entity.crewSignal ?? null,
             name: entity.name,
             type: entity.type,
             position: entity.position,

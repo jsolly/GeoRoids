@@ -34,6 +34,9 @@ export interface PlayfieldGeometry {
   readonly mapX: number;
   readonly mapY: number;
   readonly schematicY: number;
+  /** The radar's top and size, so desktop can make the radar itself the map control. */
+  readonly radarY: number;
+  readonly radarSize: number;
 }
 
 const TOGGLE_STEP_PX = 52;
@@ -307,6 +310,8 @@ class CanvasManager {
           hud.leaderboard.y + hud.leaderboard.rowHeight * hud.leaderboard.maxRows
         ) + 12,
       mapX: miniMap.x,
+      radarY: miniMap.y,
+      radarSize: miniMap.size,
       ...offsets,
     });
   }

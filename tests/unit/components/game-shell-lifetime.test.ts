@@ -329,6 +329,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     mapX: 300,
     mapY: 200,
     schematicY: 148,
+    radarY: 600,
+    radarSize: 80,
   });
   expect(document.body.classList.contains('touch-play')).toBe(false);
   expect(document.body.classList.contains('game-overlay-open')).toBe(false);
@@ -374,6 +376,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     mapX: 0,
     mapY: 0,
     schematicY: 0,
+    radarY: 0,
+    radarSize: 0,
   });
   publish({ ...initialView, inPlay: true });
   expect(document.body.className).toBe('existing touch-play game-overlay-open');
@@ -446,6 +450,31 @@ test('desktop inventory and map toggles carry their visible labels, inventory Re
   expect(runtime.commands.closeInventory).toHaveBeenCalledTimes(2);
   expect(document.activeElement).toBe(opener);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('on desktop the radar opens the universe map and a brief hint points to it until the pilot uses it', async () => {
+  await start();
+  await vi.dynamicImportSettled();
+  await settle();
+  vi.useFakeTimers();
+  publish({ ...initialView, inPlay: true });
+  await settle();
+  const radar = element('#universe-map-toggle', HTMLButtonElement);
+  expect(radar.classList.contains('radar-map-toggle')).toBe(true);
+  expect(radar.textContent).toContain('Open map');
+  const hint = element('.radar-map-hint', HTMLParagraphElement);
+  expect(hint.classList.contains('is-visible')).toBe(false);
+  await vi.advanceTimersByTimeAsync(20_000);
+  await settle();
+  expect(hint.classList.contains('is-visible')).toBe(true);
+  await vi.advanceTimersByTimeAsync(6_000);
+  await settle();
+  expect(hint.classList.contains('is-visible')).toBe(false);
+  radar.click();
+  expect(runtime.commands.openUniverseMap).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(240_000);
+  await settle();
+  expect(hint.classList.contains('is-visible')).toBe(false);
 });
 
 test('Town Square mode and purchase actions reach the runtime and Return closes only the town overlay', async () => {
@@ -718,6 +747,8 @@ test('a report draft keeps its focused textarea across flight publications and k
     mapX: 0,
     mapY: 0,
     schematicY: 0,
+    radarY: 0,
+    radarSize: 0,
   };
   hosts?.placeChrome(geometry);
   window.dispatchEvent(new Event('resize'));

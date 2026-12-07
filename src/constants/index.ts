@@ -115,8 +115,6 @@ export const VISUAL = {
   MINIMAP_VOID_ALPHA: 0.5,
   MINIMAP_RING_ALPHA: 0.85,
   HUD_INSET: 16,
-  HUD_BALANCE_HEIGHT: 14,
-  SCORE_FONT: '14px Arial',
   NAME_LABEL_FONT: '11px Arial',
   NAME_LABEL_ALPHA: 0.4,
   // Hairline gray contours with no glow; index lines are slightly stronger.

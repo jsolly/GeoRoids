@@ -32,7 +32,7 @@ Follow a teammate's line through the bright bridge left by their third quick hop
 
 ## Shared chart
 
-Every pilot reveals part of the persistent crew map, with Scout covering more ground. Discovered resources and furnaces help teammates find work beyond their local radar. Open M or Map to plan a route together.
+Every pilot reveals part of the persistent crew map, with Scout covering more ground. Discovered resources and furnaces help teammates find work beyond their local radar. Press M or open the minimap's chart to plan a route together.
 
 ## Named furnaces
 

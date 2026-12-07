@@ -244,51 +244,29 @@ describe('painted HUD composition', () => {
     vi.resetModules();
   });
 
-  test('the HUD shows bank, finite cargo, and shared settlement requirements', async () => {
+  test('the HUD shows finite cargo and every shared settlement requirement without a bank or ship name', async () => {
     const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
     const { drawScoreOverlay } = await import('../../../src/rendering/hud/gameInfo');
     const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
     const player = PlayerManager.getInstance().createLocalPlayer('scout');
     player.cargo = 123;
-    const ctx = canvasContext();
-    const { texts } = recordCanvas(ctx);
     player.score = 4321;
-    drawScoreOverlay(
-      ctx,
-      computeHudLayout(ctx.canvas, { touchControls: false }),
-      ctx.canvas,
-      player
-    );
-    expect(texts.some((row) => row.text === 'Bank 4,321')).toBe(true);
-    expect(texts.some((row) => row.text.includes('Cargo 123/500'))).toBe(true);
-    expect(texts.some((row) => row.text.includes('Settlement 1'))).toBe(true);
-    expect(texts.some((row) => row.text.includes('crystal 0/20'))).toBe(true);
-  });
-
-  test('banked points keep one grouping instead of following the viewer locale', async () => {
-    const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
-    const { drawScoreOverlay } = await import('../../../src/rendering/hud/gameInfo');
-    const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
-    const { formatPoints } = await import('../../../src/utils/formatPoints');
-    // The concern only exists because locales disagree; if these matched, every
-    // surface would already agree and this guard would prove nothing.
-    expect(new Intl.NumberFormat('de-DE').format(24_000)).not.toBe(formatPoints(24_000));
-
-    const player = PlayerManager.getInstance().createLocalPlayer('scout');
     const ctx = canvasContext();
     const { texts } = recordCanvas(ctx);
-    // Spying after setup: the pinned formatter is built once at module load, so
-    // any remaining call here is a surface reading the viewer's locale instead.
-    const viewerLocale = vi.spyOn(Number.prototype, 'toLocaleString');
-    player.score = 24_000;
     drawScoreOverlay(
       ctx,
       computeHudLayout(ctx.canvas, { touchControls: false }),
       ctx.canvas,
       player
     );
-    expect(texts.some((row) => row.text === `Bank ${formatPoints(24_000)}`)).toBe(true);
-    expect(viewerLocale).not.toHaveBeenCalled();
+    const rows = texts.map((row) => row.text);
+    expect(rows).toContain('Cargo 123/500');
+    expect(rows).toContain('Deliver to a furnace');
+    expect(rows).toContain('Settlement 1');
+    expect(rows).toContain('0%');
+    // Points, then ice, metal, rubble and crystal requirements for level 1.
+    expect(rows).toEqual(expect.arrayContaining(['0/2k', '0/40', '0/60', '0/80', '0/20']));
+    expect(rows.some((text) => text.includes('Bank') || text.includes('Scout'))).toBe(false);
   });
 
   test('phone status fits two lines and leaves room for the action row', async () => {
@@ -303,10 +281,7 @@ describe('painted HUD composition', () => {
     const layout = computeHudLayout(viewport, { touchControls: true });
     player.score = 12385;
     drawScoreOverlay(ctx, layout, viewport, player);
-    expect(texts.map((row) => row.text)).toEqual([
-      'Bank 12,385 · Cargo 123/1500',
-      'Hauler · Settlement 1 → 2 · 0%',
-    ]);
+    expect(texts.map((row) => row.text)).toEqual(['Cargo 123/1500', 'Settlement 1 · 0%']);
     expect(layout.economyBottomY - layout.balance.y).toBeLessThanOrEqual(40);
   });
 

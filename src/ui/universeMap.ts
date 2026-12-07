@@ -161,7 +161,7 @@ function clampZoom(zoom: number): number {
 }
 
 function mapFrameFor(width: number, height: number, zoom: number): MapFrame {
-  const margin = Math.min(width, height) < 520 ? 76 : 48;
+  const margin = 16;
   const size = Math.max(180, Math.min(width, height) - margin);
   return {
     x: (width - size) / 2,

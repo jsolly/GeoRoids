@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -131,6 +131,49 @@
   let playerName = $state('');
   let playerNameInitialized = false;
   let touchControls = $state(false);
+  let radarHintVisible = $state(false);
+  let radarHintRetired = false;
+  /**
+   * Desktop pilots see a brief reminder that the radar opens the map: a few times per flight, and
+   * never again once they have used it.
+   */
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  $effect(() => {
+    if (!view.inPlay || touchControls) {
+      radarHintVisible = false;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A fixed number of chances, shown or skipped behind an open overlay, so the reminder ends.
+    let chances: number = RADAR_HINT.times;
+    const schedule = (delay: number) => {
+      timer = setTimeout(() => {
+        chances -= 1;
+        const next = () => {
+          if (chances > 0) {
+            schedule(RADAR_HINT.everyMs);
+          }
+        };
+        if (radarHintRetired) {
+          return;
+        }
+        if (untrack(() => view.overlay) !== null) {
+          next();
+          return;
+        }
+        radarHintVisible = true;
+        timer = setTimeout(() => {
+          radarHintVisible = false;
+          next();
+        }, RADAR_HINT.showMs);
+      }, delay);
+    };
+    schedule(RADAR_HINT.firstMs);
+    return () => {
+      clearTimeout(timer);
+      radarHintVisible = false;
+    };
+  });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
   let titleCanvas: HTMLCanvasElement;
@@ -212,6 +255,8 @@
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--map-toggle-y', `${geometry.mapY}px`);
               wrapper.style.setProperty('--schematic-toggle-y', `${geometry.schematicY}px`);
+              wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
+              wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
               syncBody();
             },
           },
@@ -321,16 +366,34 @@
         mountActions={startup.runtime.commands.mountTouchActions}
         onselecttool={startup.runtime.commands.selectToolSlot}
       />
-      <Button
-        id="universe-map-toggle"
-        variant="outline"
-        class={touchControls ? 'map-toggle touch-toggle min-h-11' : 'map-toggle min-h-11'}
-        aria-label={touchControls ? 'Open universe map' : 'Open universe map, M'}
-        aria-keyshortcuts={touchControls ? undefined : 'M'}
-        aria-expanded={view.overlay === 'universe-map'}
-        onclick={startup.runtime.commands.openUniverseMap}
-        >Map {#if !touchControls}<kbd class="ml-2 text-xs">M</kbd>{/if}</Button
-      >
+      {#if touchControls}
+        <Button
+          id="universe-map-toggle"
+          variant="outline"
+          class="map-toggle touch-toggle min-h-11"
+          aria-label="Open universe map"
+          aria-expanded={view.overlay === 'universe-map'}
+          onclick={startup.runtime.commands.openUniverseMap}>Map</Button
+        >
+      {:else}
+        <!-- On desktop the radar itself opens the universe map. -->
+        <button
+          id="universe-map-toggle"
+          type="button"
+          class="radar-map-toggle"
+          aria-label="Open universe map, M"
+          aria-keyshortcuts="M"
+          aria-expanded={view.overlay === 'universe-map'}
+          onclick={() => {
+            radarHintRetired = true;
+            radarHintVisible = false;
+            startup.kind === 'ready' && startup.runtime.commands.openUniverseMap();
+          }}><span class="radar-map-label">Open map</span></button
+        >
+        <p class="radar-map-hint" class:is-visible={radarHintVisible} aria-hidden="true">
+          Click the radar to open the map
+        </p>
+      {/if}
       {#if view.debug}<DebugPanel
           view={view.debug}
           inPlay={true}
@@ -459,6 +522,82 @@
     left: var(--map-toggle-x);
     top: var(--map-toggle-y);
     transform: translateX(-50%);
+  }
+  .radar-map-toggle {
+    position: fixed;
+    z-index: 24;
+    left: var(--map-toggle-x);
+    top: var(--radar-y);
+    width: var(--radar-size);
+    height: var(--radar-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      box-shadow 160ms ease,
+      background-color 160ms ease;
+  }
+  .radar-map-toggle:hover,
+  .radar-map-toggle:focus-visible {
+    background: rgb(167 139 250 / 8%);
+    box-shadow:
+      0 0 0 2px rgb(167 139 250 / 75%),
+      0 0 18px 4px rgb(167 139 250 / 35%);
+    outline: none;
+  }
+  .radar-map-label {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(11 18 32 / 85%);
+    color: var(--foreground);
+    font:
+      600 11px system-ui,
+      sans-serif;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+  }
+  .radar-map-toggle:hover .radar-map-label,
+  .radar-map-toggle:focus-visible .radar-map-label {
+    opacity: 1;
+  }
+  .radar-map-hint {
+    position: fixed;
+    z-index: 24;
+    left: calc(var(--map-toggle-x) + var(--radar-size));
+    top: calc(var(--radar-y) - 64px);
+    transform: translate(-100%, 6px);
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid rgb(167 139 250 / 45%);
+    border-radius: 8px;
+    background: rgb(11 18 32 / 88%);
+    color: var(--foreground);
+    font:
+      12px system-ui,
+      sans-serif;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 300ms ease,
+      transform 300ms ease;
+  }
+  .radar-map-hint.is-visible {
+    opacity: 1;
+    transform: translate(-100%, 0);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .radar-map-hint {
+      transition: none;
+    }
   }
   :global(.map-toggle.touch-toggle) {
     top: var(--mobile-controls-top);

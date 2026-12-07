@@ -22,7 +22,7 @@ export type HudLayout = {
     maxRows: number;
   };
   miniMap: { x: number; y: number; size: number };
-  kitNameY: number;
+  settlementY: number;
   economyBottomY: number;
 };
 
@@ -68,7 +68,7 @@ export function computeHudLayout(
 
   if (!touch) {
     const balance = { x: VISUAL.HUD_INSET, y: VISUAL.HUD_INSET };
-    const kitNameY = balance.y + VISUAL.HUD_BALANCE_HEIGHT + 8;
+    const settlementY = balance.y + 26;
     return {
       compact: false,
       padRight: 0,
@@ -86,8 +86,8 @@ export function computeHudLayout(
         y: viewport.height - DESKTOP_EDGE - VISUAL.MINIMAP_SIZE,
         size: VISUAL.MINIMAP_SIZE,
       },
-      kitNameY,
-      economyBottomY: kitNameY + 96,
+      settlementY,
+      economyBottomY: settlementY + 68,
     };
   }
 
@@ -101,8 +101,8 @@ export function computeHudLayout(
   const maxRows = 3;
   const miniMapSize = compactHeight ? 64 : 80;
   const balance = { x: padLeft, y: padTop };
-  const kitNameY = balance.y + 20;
-  const clusterClear = kitNameY + Math.round(18 * hudTypeScale);
+  const settlementY = balance.y + 20;
+  const clusterClear = settlementY + Math.round(18 * hudTypeScale);
   const miniMap = compactHeight
     ? {
         x: viewport.width - padRight - miniMapSize,
@@ -128,8 +128,8 @@ export function computeHudLayout(
       maxRows,
     },
     miniMap,
-    kitNameY,
-    economyBottomY: kitNameY + 18,
+    settlementY,
+    economyBottomY: settlementY + 18,
   };
 }
 

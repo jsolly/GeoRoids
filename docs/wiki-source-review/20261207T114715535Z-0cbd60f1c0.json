@@ -1,0 +1,16 @@
+{
+  "note": "Server startup deletes the retired Deep Scanner saved-world row; no player-facing change, so no Wiki page changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:65064f8c2a9317ca188781efa959374fc730ed976158d715c9bd5a5d91965b84",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:d40855dde8e4301134e14a4d1882db0b3dfa97dbe7d7b145dbc99c392b964024",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

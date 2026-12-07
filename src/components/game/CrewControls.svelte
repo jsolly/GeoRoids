@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { COOPERATIVE } from '../../../shared/cooperativeRules';
   import type { CrewAction } from '../../../shared-types';
   import type { CrewRescueView } from '../../runtime/crewRescue';
   import Button from '../ui/button/button.svelte';
@@ -8,11 +7,9 @@
   let {
     view,
     act,
-    signal,
   }: {
     view: CrewRescueView;
     act: (action: CrewAction) => void;
-    signal: (kind: 'help' | 'nest') => void;
   } = $props();
   let requestedTarget = $state<string | null>(null);
   let pointerHeld = false;
@@ -79,16 +76,11 @@
 <svelte:document onvisibilitychange={release} />
 <div class="crew-controls">
   {#if view.hazard}<p role="status">{view.hazard}</p>{/if}
-  <p>
-    Deep Scanner · {view.projectValue.toLocaleString()} / {COOPERATIVE.scannerValue.toLocaleString()}
-    ore
-  </p>
   {#if view.canWithdraw}<Button variant="outline" onclick={() => act({ kind: 'withdraw-supply' })}
       >Tow supply · {view.shipmentValue} ore</Button
     >{/if}
   {#if view.downedSeconds !== null}
-    <p role="status">Downed · {view.downedSeconds}s to signal for rescue</p>
-    <Button variant="outline" onclick={() => signal('help')}>Signal help</Button>
+    <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
     <Button variant="outline" onclick={() => act({ kind: 'give-up' })}>Give up</Button>
   {:else if view.target}
     <Button
@@ -104,9 +96,6 @@
       {view.target.name}{view.reviveSeconds !== null ? ` · ${view.reviveSeconds}s` : ''}
     </Button>
     <p>Hold the button, or activate it to start or cancel rescue.</p>
-  {:else}
-    <Button variant="outline" onclick={() => signal('help')}>Help here</Button>
-    <Button variant="outline" onclick={() => signal('nest')}>Nest here</Button>
   {/if}
 </div>
 

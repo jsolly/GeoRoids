@@ -24,13 +24,9 @@ export class ShipDamage {
    */
   apply(targetId: string, attackerId: string, damage: number): ShipDamageOutcome {
     logger.debug('handleShipDamage called', { targetId, attackerId, damage });
-    // Crew remain safe from allied fire and rams. Opposing factions and world
-    // hazards, including bounced lasers, use the same authoritative damage path.
-    const target = this.inputs.actors.getEntity(targetId);
-    const opposedShot =
-      (attackerId === 'raider' && target?.botRole !== 'raider') ||
-      (attackerId === 'crew-fire' && target?.botRole === 'raider');
-    if (!isWorldHazard(attackerId) && !opposedShot) {
+    // Crew remain safe from allied fire and rams. World hazards, including
+    // bounced lasers, use the same authoritative damage path.
+    if (!isWorldHazard(attackerId)) {
       return { applied: false, isDestroyed: false };
     }
 
@@ -39,11 +35,7 @@ export class ShipDamage {
       return { applied: false, isDestroyed: false };
     }
     this.inputs.motion.releaseContourLock(existing.id, this.inputs.serverNow());
-    if (
-      existing.furnaceTransit ||
-      (existing.shieldFrames ?? 0) > 0 ||
-      isCombatantImmune(existing)
-    ) {
+    if (existing.furnaceTransit || isCombatantImmune(existing)) {
       return { applied: false, isDestroyed: false };
     }
 

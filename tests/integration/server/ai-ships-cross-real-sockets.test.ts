@@ -9,7 +9,7 @@ import type { ServerGameSnapshot } from '../../../shared-types';
 import { closePlayerMotionScenario } from '../../support/playerMotionCleanup';
 import { WireClient } from '../../support/wireClient';
 
-test('a real pilot receives both bot factions and cannot steer or claim either ship', async () => {
+test('a real pilot receives the AI worker and cannot steer or claim it', async () => {
   const server = createServerInstance({ port: 0, nodeEnv: 'test' });
   const clients: WireClient[] = [];
   try {
@@ -62,16 +62,12 @@ test('a real pilot receives both bot factions and cannot steer or claim either s
     }
     server.wsCore.getBroadcaster().broadcastGameState();
     const state = await wire.waitFor(
-      () => snapshots.find((snapshot) => snapshot.entities.some((row) => row.botRole === 'raider')),
-      'both bot factions on the wire'
+      () => snapshots.find((snapshot) => snapshot.entities.some((row) => row.botRole)),
+      'the AI worker on the wire'
     );
-    expect(
-      state.entities
-        .filter((row) => row.botRole)
-        .map((row) => row.botRole)
-        .sort()
-    ).toEqual(['raider', 'worker']);
-    const worker = state.entities.find((row) => row.botRole === 'worker');
+    const bots = state.entities.filter((row) => row.botRole);
+    expect(bots.map((row) => [row.botRole, row.name])).toEqual([['worker', 'AI Worker']]);
+    const [worker] = bots;
     assert(worker);
     const actor = server.gameEngine.getPlayer(worker.id);
     assert(actor);

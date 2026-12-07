@@ -1,0 +1,22 @@
+{
+  "note": "Comment-only change: the overlay hold is the map or tool picker, not the removed schematic. No player rule, Wiki text or demonstration changes.",
+  "sources": {
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:9f54ae710fd7a34aed0e0011e4e6d76f1cb0e748cd0e4d5d3dc9e3fbb2519519",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork"
+  ],
+  "media": [],
+  "owners": {}
+}

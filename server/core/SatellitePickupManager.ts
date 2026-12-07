@@ -82,7 +82,7 @@ export class SatellitePickupManager {
     this.pickups.set(pickup.id, pickup);
   }
 
-  /** Store a loose pickup until its owner chooses to deploy it. */
+  /** Store a loose pickup with its collector; `equipSpares` deploys it when that pilot has none. */
   public collect(pickupId: string, owner: PickupOwnerPose): SatellitePickupData | null {
     const pickup = this.pickups.get(pickupId);
     if (pickup?.state !== 'loose' || pickup.health <= 0 || owner.health <= 0 || owner.exploding) {
@@ -95,19 +95,42 @@ export class SatellitePickupManager {
     return this.toPublic(pickup);
   }
 
-  public equip(pickupId: string, owner: PickupOwnerPose): SatellitePickupData | null {
-    const pickup = this.pickups.get(pickupId);
-    if (
-      pickup?.state !== 'stored' ||
-      pickup.ownerId !== owner.id ||
-      owner.health <= 0 ||
-      owner.exploding ||
-      this.countOrbitingFor(owner.id) > 0
-    ) {
-      return null;
+  /**
+   * Put one stored satellite into orbit around each listed owner that has none
+   * orbiting. One pass over the bounded pickup roster; the first stored spare
+   * in roster order deploys.
+   */
+  public equipSpares(owners: readonly PickupOwnerPose[]): void {
+    const waiting = new Map(
+      owners
+        .filter((owner) => owner.health > 0 && !owner.exploding)
+        .map((owner) => [owner.id, owner])
+    );
+    if (waiting.size === 0) {
+      return;
     }
+    const spares: SatellitePickupInternal[] = [];
+    for (const pickup of this.pickups.values()) {
+      if (pickup.ownerId === null) {
+        continue;
+      }
+      if (pickup.state === 'orbiting') {
+        waiting.delete(pickup.ownerId);
+      } else if (pickup.state === 'stored' && pickup.health > 0) {
+        spares.push(pickup);
+      }
+    }
+    for (const pickup of spares) {
+      const owner = waiting.get(pickup.ownerId ?? '');
+      if (owner !== undefined) {
+        waiting.delete(owner.id);
+        this.deploy(pickup, owner);
+      }
+    }
+  }
+
+  private deploy(pickup: SatellitePickupInternal, owner: PickupOwnerPose): void {
     pickup.state = 'orbiting';
-    pickup.ownerId = owner.id;
     pickup.orbitPhase = 0;
     const prev = { ...pickup.position };
     pickup.position = attachOrbitPosition(
@@ -117,8 +140,6 @@ export class SatellitePickupManager {
     );
     pickup.velocity = velocityFromDelta(prev, pickup.position);
     pickup.angle = pickup.orbitPhase;
-
-    return this.toPublic(pickup);
   }
 
   /** Apply one physical hit to a live pickup. */

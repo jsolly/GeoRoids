@@ -1,7 +1,11 @@
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { civicLotAt } from '../../shared/furnaces';
 import { PlayerManager } from '../entities/player/PlayerManager';
-import { actionsForTarget, chooseObjectAction, nearbyFurnaceTarget } from '../input/objectActions';
+import {
+  actionsForTarget,
+  chooseFurnaceAction,
+  nearbyFurnaceTarget,
+} from '../input/furnaceActions';
 import { worldFurnaces } from '../network/worldExploration';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { canEnterTownStore, isAtTownSquare, openTownStore } from '../runtime/townStore';
@@ -80,7 +84,7 @@ export function syncFurnaceTravelPrompt(): void {
       withinDarkFurnaceReach(player.ship.position, (id) => worldFurnaces.isLit(id));
     const shortcut =
       !touchMode && withinBuildReach
-        ? 'E'
+        ? 'middle-click'
         : !touchMode && offer?.action !== 'build' && canBoard
           ? 'F'
           : null;
@@ -90,7 +94,7 @@ export function syncFurnaceTravelPrompt(): void {
         label: actionLabel,
         run: () => {
           if (candidate && player) {
-            chooseObjectAction(
+            chooseFurnaceAction(
               player,
               candidate,
               candidate.kind === 'foundation' ? 'build' : 'enter'

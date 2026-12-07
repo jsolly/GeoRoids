@@ -1,0 +1,14 @@
+{
+  "note": "Adds the check:changed script only; no gameplay, controls or Wiki-facing behavior changes.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:0981ab35a01b74f917cd33976c5c8301e1c0a311addd823ed624e75c1cd1bf7a",
+      "replaces": ["20261207T154120525Z-31cff03274.json"]
+    }
+  },
+  "topics": ["controls"],
+  "media": [],
+  "owners": {
+    "package.json": "controls"
+  }
+}

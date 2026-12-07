@@ -18,9 +18,9 @@ test('limits changing sampled HUD values to ten updates per second while deliver
   expect(observed).toHaveLength(11);
   expect(project).toHaveBeenCalledTimes(11);
   const last = observed.at(-1);
-  overlay = 'schematic';
+  overlay = 'map';
   presentation.transition();
-  expect(observed.at(-1)?.overlay).toBe('schematic');
+  expect(observed.at(-1)?.overlay).toBe('map');
   expect(last?.overlay).toBe('none');
   presentation.transition();
   expect(observed).toHaveLength(12);

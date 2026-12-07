@@ -1,0 +1,60 @@
+{
+  "note": "Phones: tap the playfield to fire, hold two fingers and lift one for the charged beam, flick one finger in free flight to use the equipped tool; Fire, Scan and Map buttons removed; Equipment select picks tools; press and hold the minimap opens the universe map. Controls, HUD, Scout, Hauler and combat pages updated; reference beam text and Scout GIF caption updated. No GIF shows the phone buttons, so media are unchanged.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:d974724e81dfdbdb6be1162a9ac959a23321709ce0adc2d6c02d109b07ea56ce",
+      "replaces": ["20261207T171835429Z-effba3086d.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:f30b2d03f26749abbeb4b24a267863316cbd5fd261687eb1729074a4095076ea",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/input/touchAbility.ts": {
+      "reviewed": "sha256:064dec016f8a52b82515f9b08baa7bd37947f1af2d64611ae9dee26869668706",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:9041ff0e77f3a47e25f07de2565eacfc167ea5eb3c001d7a439eb73685dab041",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:50e9301cf2dbf9a7ee3a6577e12b630a07d26d452855e6edadd066bbb0d30c66",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/runtime/shipTools.ts": {
+      "reviewed": "sha256:561fa6e6e0718b30e46db118b5b67efc025a2a7fff1b26932867c9f83dc26385",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/runtime/uiTypes.ts": {
+      "reviewed": "sha256:30f4b0b5c8be66af66930952309b2fdd2af3a549d10bb18ea79c526692f7562b",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:14f4dd23aeb0a19e8b549cea9f9b006a048a5656400de829a2684bfa2ad43820",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:f89b3925af4f10b0726d78af4b8148a6afa4ce74de219da2d38d63e88f710720",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:75f9ef97e1f674cff092f9417b6a4b8560e24ed399447fdfa8407ad4f14f5c4c",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/input/touchAbility.test.ts": {
+      "reviewed": "sha256:ba905d88c7a6cd2a10967bcc6b87c2091ba5aa694071559c130209bb3a4125ed",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    },
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": {
+      "reviewed": "sha256:e5476305c59168388b12833e370aa93355271a7355dba52fc2353cee59f09b1c",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    }
+  },
+  "topics": ["combat-survival", "controls", "hauler", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "src/runtime/uiTypes.ts": "controls",
+    "src/wiki/gameReference.ts": "combat-survival",
+    "src/wiki/media.ts": "scout"
+  }
+}

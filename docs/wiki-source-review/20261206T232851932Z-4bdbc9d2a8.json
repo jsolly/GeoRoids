@@ -1,0 +1,12 @@
+{
+  "note": "Removed CanvasManager.usesTouchControls, whose only reader was the deleted desktop object-ring painter; no player-facing rule or demonstration changes.",
+  "sources": {
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:7000476f857d9e0b556cea38b7717e5158a2b876084094e0c76d0e89068bfd68",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {}
+}

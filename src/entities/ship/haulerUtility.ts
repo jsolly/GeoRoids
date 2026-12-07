@@ -5,7 +5,7 @@ export const HAULER_UTILITY = {
     id: 'boost_coupling',
     name: 'Boost Coupling',
     hint: 'Tap to equip',
-    copy: 'E or ARM aims at the nearest furnace. E or IGNITE launches self-guided delivery and earns you points. Swap tools to cancel before ignition.',
+    copy: 'ARM aims at the nearest furnace. IGNITE launches self-guided delivery and earns you points. Swap tools to cancel before ignition.',
   },
   resource_tap: {
     id: 'resource_tap',
@@ -17,7 +17,7 @@ export const HAULER_UTILITY = {
     id: 'tow_cable',
     name: 'Tow Cable',
     hint: 'Tap to equip',
-    copy: 'Aim and fire a tow line at an asteroid, wreck, or spider. Missed lines reel back. E again releases cargo.',
+    copy: 'Aim and fire a tow line at an asteroid, wreck, or spider. Missed lines reel back. Use it again to release cargo.',
   },
 } as const satisfies {
   [Id in HaulerUtilityId]: { id: Id; name: string; hint: string; copy: string };

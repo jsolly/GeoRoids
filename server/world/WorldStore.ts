@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { logger } from '../../setup/serverLogger';
 import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
@@ -47,8 +48,6 @@ export interface PersistentPilot {
   health?: number;
   /** Remaining recovery wait at lastSeenAt, in simulation frames. */
   healthRegenTimer?: number;
-  shieldFrames?: number;
-  shieldCooldownFrames?: number;
   /** Server release that issued the current token digest. */
   credentialReleaseId?: string;
   /** Client release present when the current token digest was issued. */
@@ -270,6 +269,7 @@ export class WorldStore {
   }
 
   load(): LoadedWorld {
+    this.retireDeepScannerRow();
     const row = this.db.prepare('SELECT json FROM economy WHERE id=1').get();
     const saved: unknown = row ? JSON.parse(String(row['json'])) : {};
     const cooperative = readCooperativeWorld(this.db);
@@ -281,6 +281,27 @@ export class WorldStore {
       pilots: this.loadPilots(),
       sectors: this.loadSectors(),
     };
+  }
+
+  /**
+   * One-release cleanup: the retired Deep Scanner project left a `project` row
+   * the record validator no longer accepts. Delete it here, on the first start
+   * after the previous server has stopped, so the release ships without a
+   * maintenance window. Remove this once production has started on it.
+   */
+  private retireDeepScannerRow(): void {
+    const table = this.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cooperative_records'")
+      .get();
+    if (!table) {
+      return;
+    }
+    const { changes } = this.db
+      .prepare("DELETE FROM cooperative_records WHERE id = 'project:deep-scanner'")
+      .run();
+    if (changes > 0) {
+      logger.info('WORLD', 'Deleted the retired Deep Scanner project row');
+    }
   }
 
   /** One saved row, for tests and tooling; the server reads the world once through `load`. */

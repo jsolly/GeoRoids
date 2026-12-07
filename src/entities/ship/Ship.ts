@@ -9,7 +9,6 @@ import { withinDarkFurnaceReach } from '../../../shared/furnaceField';
 import { furnaceTravelPose } from '../../../shared/furnaceTravel';
 import { navigationCaptureRadius } from '../../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
-import { activatePlayerShield, tickPlayerShield } from '../../../shared/playerShield';
 import {
   type AbilityWorld,
   abilityCooldownFramesFor,
@@ -30,7 +29,6 @@ import { scoutUtilityOf } from '../../../shared/shipUtilities';
 import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -73,26 +71,7 @@ class Ship {
   angle: number = (90 / 180) * Math.PI;
   weaponChargeStartedAt: number | null = null;
   weaponChargeFrames = 0;
-  shieldFrames = 0;
-  shieldCooldownFrames = 0;
   navigationAssistFrames = 0;
-
-  activateShield(): boolean {
-    if (
-      this.health <= 0 ||
-      this.exploding ||
-      this.furnaceTransit ||
-      this.movementLocked ||
-      (this.downedUntil ?? 0) > 0 ||
-      this.shieldCooldownFrames > 0
-    ) {
-      return false;
-    }
-    if (this.combatNetwork?.isConnected === true) {
-      return this.combatNetwork.sendShield?.() ?? false;
-    }
-    return activatePlayerShield(this);
-  }
 
   contourDraftFrames = 0;
   private contourHopCount = 0;
@@ -180,7 +159,6 @@ class Ship {
   cargo = 0;
   downedUntil: number | null = null;
   rescue: RescueState | null = null;
-  crewSignal: CrewSignal | null = null;
   isLocalPlayer: boolean = false; // Track if this is the local player
   kitId: ShipKitId = DEFAULT_SHIP_KIT_ID;
   abilityCooldownFrames: number = 0;
@@ -479,7 +457,7 @@ class Ship {
 
   takeDamage(amount: number): void {
     this.releaseContourLock();
-    if (this.exploding || this.movementLocked || this.shieldFrames > 0) {
+    if (this.exploding || this.movementLocked) {
       return;
     }
 
@@ -529,7 +507,6 @@ class Ship {
     }
 
     for (let i = 0; i < steps; i++) {
-      tickPlayerShield(this);
       this.updateInvincibility();
       tickShipImpactFlash(this);
       tickAbilityHost(this);

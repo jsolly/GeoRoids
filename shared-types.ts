@@ -102,7 +102,7 @@ export interface PlayerUpdate {
   angle: number;
   thrusting: boolean;
   contourLock?: ContourLockState | null;
-  /** True while the local map or schematic holds this hull still. */
+  /** True while the local map or tool picker holds this hull still. */
   overlayHold?: boolean;
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
@@ -420,30 +420,23 @@ export interface FurnaceTransit {
   durationMs: number;
 }
 
-export interface CrewSignal {
-  kind: 'help' | 'nest';
-  position: Position;
-  expiresAt: number;
-}
 export type CrewAction =
   | { kind: 'revive'; targetId: string }
   | { kind: 'release' }
   | { kind: 'give-up' }
-  | { kind: 'withdraw-supply' }
-  | { kind: 'signal'; signal: 'help' | 'nest'; position: Position };
+  | { kind: 'withdraw-supply' };
 export interface RescueState {
   targetId: string;
   completesAt: number;
 }
 
-export type BotRole = 'worker' | 'raider';
+export type BotRole = 'worker';
 
 export interface ServerEntityData {
   /** Server-controlled hull; omitted for human pilots. */
   botRole?: BotRole;
   downedUntil?: number | null;
   rescue?: RescueState | null;
-  crewSignal?: CrewSignal | null;
   furnaceTransit?: FurnaceTransit | null;
   /** Stored spider silk, retained across flights. */
   silk?: number;
@@ -464,8 +457,6 @@ export interface ServerEntityData {
   /** Session cumulative accepted cargo deposits; independent of bank spending. */
   bankedCargo?: number;
   weaponChargeFrames?: number;
-  shieldFrames?: number;
-  shieldCooldownFrames?: number;
   navigationAssistFrames?: number;
   contourDraftFrames?: number;
   purchases: string[];
@@ -530,11 +521,9 @@ export type ClientWireMessage =
   | { type: 'leave'; data: EmptyData }
   | { type: 'crewAction'; id: string; data: CrewAction }
   | { type: 'useAbility'; id: string; data: EmptyData }
-  | { type: 'activateShield'; id: string; data: Record<string, never> }
   | { type: 'chargeWeapon'; id: string; data: { action: WeaponChargeAction } }
   | { type: 'setHaulerUtility'; id: string; data: { utilityId: HaulerUtilityId } }
   | { type: 'setScoutUtility'; id: string; data: { utilityId: ScoutUtilityId } }
-  | { type: 'equipSatellite'; id: string; data: { pickupId: string } }
   | { type: 'buyStoreItem'; id: string; data: { offerId: string } }
   | { type: 'travelFurnace'; id: string; data: { destinationId: string } }
   | PingMessage;
@@ -546,11 +535,9 @@ export type ClientGameplayMessage = Extract<
     type:
       | 'crewAction'
       | 'useAbility'
-      | 'activateShield'
       | 'chargeWeapon'
       | 'setHaulerUtility'
       | 'setScoutUtility'
-      | 'equipSatellite'
       | 'buyStoreItem'
       | 'travelFurnace'
       | 'snapshotResync';
@@ -596,7 +583,6 @@ export type CooperativeRecord =
       contributors: string[];
       commissionedAt: number | null;
     }
-  | { kind: 'project'; id: 'deep-scanner'; deliveredValue: number; completedAt: number | null }
   | {
       kind: 'downed';
       id: string;
@@ -618,7 +604,6 @@ export interface HazardPhase {
   endsAt: number;
 }
 export interface CampaignSnapshot {
-  projectValue: number;
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];

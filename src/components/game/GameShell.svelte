@@ -1,6 +1,6 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -13,15 +13,14 @@
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
   import type { GamePreference, GamePresentation } from '../../runtime/uiTypes';
   import UpdateNotice from '../UpdateNotice.svelte';
-  import Button from '../ui/button/button.svelte';
   import ActionControls from './ActionControls.svelte';
   import CrewControls from './CrewControls.svelte';
   import DebugPanel from './DebugPanel.svelte';
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
-  import InventoryPanel from './InventoryPanel.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
+  import ShipToolsPanel from './ShipToolsPanel.svelte';
   import StartScreen from './StartScreen.svelte';
   import TownPanel from './TownPanel.svelte';
   import UniverseMap from './UniverseMap.svelte';
@@ -39,7 +38,7 @@
     joinError: null,
     failureNotice: null,
     overlay: null,
-    inventory: null,
+    shipTools: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -50,20 +49,20 @@
     controls: {
       inPlay: false,
       touchMode: false,
-      status: '',
       braking: false,
+      toolCycle: { count: 0, changed: false },
+      tools: [],
       ability: {
-        label: 'E',
         name: 'Ability',
         ready: false,
         active: false,
         cooling: false,
         unavailable: true,
-        cooldownRatio: 0,
+        contextual: false,
+        energy: 0,
         pressed: false,
         disabled: true,
       },
-      tools: [],
       contourLock: {
         label: 'CONTOUR LOCK',
         name: 'Contour Lock',
@@ -132,6 +131,108 @@
   let playerName = $state('');
   let playerNameInitialized = false;
   let touchControls = $state(false);
+  let radarHintVisible = $state(false);
+  let radarHintRetired = false;
+  /** Hold a finger on the phone radar this long, without sliding off, to open the map. */
+  const RADAR_HOLD_MS = 500;
+  const RADAR_HOLD_SLOP_PX = 12;
+  let radarPress: {
+    id: number;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+  function openMapFromRadar(): void {
+    radarHintRetired = true;
+    radarHintVisible = false;
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openUniverseMap();
+    }
+  }
+  function cancelRadarPress(): void {
+    if (radarPress) {
+      clearTimeout(radarPress.timer);
+      radarPress = null;
+    }
+  }
+  function pressRadar(event: PointerEvent): void {
+    if (!touchControls || event.pointerType !== 'touch') {
+      return;
+    }
+    cancelRadarPress();
+    const id = event.pointerId;
+    radarPress = {
+      id,
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        if (radarPress?.id === id && view.inPlay) {
+          radarPress = null;
+          openMapFromRadar();
+        }
+      }, RADAR_HOLD_MS),
+    };
+  }
+  // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
+  // only when play starts or ends, so ordinary view updates leave a hold alone.
+  const radarInPlay = $derived(view.inPlay);
+  $effect(() => {
+    if (!radarInPlay) {
+      cancelRadarPress();
+    }
+    return cancelRadarPress;
+  });
+  function moveRadarPress(event: PointerEvent): void {
+    if (
+      radarPress?.id === event.pointerId &&
+      Math.hypot(event.clientX - radarPress.x, event.clientY - radarPress.y) > RADAR_HOLD_SLOP_PX
+    ) {
+      cancelRadarPress();
+    }
+  }
+  /**
+   * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
+   * on a phone): a few times per flight, and never again once they have used it.
+   */
+  const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
+  // the countdown before the first reminder.
+  $effect(() => {
+    if (!radarInPlay) {
+      radarHintVisible = false;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A fixed number of chances, shown or skipped behind an open overlay, so the reminder ends.
+    let chances: number = RADAR_HINT.times;
+    const schedule = (delay: number) => {
+      timer = setTimeout(() => {
+        chances -= 1;
+        const next = () => {
+          if (chances > 0) {
+            schedule(RADAR_HINT.everyMs);
+          }
+        };
+        if (radarHintRetired) {
+          return;
+        }
+        if (untrack(() => view.overlay) !== null) {
+          next();
+          return;
+        }
+        radarHintVisible = true;
+        timer = setTimeout(() => {
+          radarHintVisible = false;
+          next();
+        }, RADAR_HINT.showMs);
+      }, delay);
+    };
+    schedule(RADAR_HINT.firstMs);
+    return () => {
+      clearTimeout(timer);
+      radarHintVisible = false;
+    };
+  });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
   let titleCanvas: HTMLCanvasElement;
@@ -155,16 +256,9 @@
       startup.runtime.commands.setPreference(kind, enabled);
     }
   }
-  function openInventory() {
-    returnToFlight = false;
+  function closeShipTools() {
     if (startup.kind === 'ready') {
-      startup.runtime.commands.openInventory();
-    }
-  }
-  function closeInventory(returning = false) {
-    returnToFlight = returning;
-    if (startup.kind === 'ready') {
-      startup.runtime.commands.closeInventory();
+      startup.runtime.commands.closeShipTools();
     }
   }
   function closeTownStore(returning = false) {
@@ -211,8 +305,8 @@
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
-              wrapper.style.setProperty('--map-toggle-y', `${geometry.mapY}px`);
-              wrapper.style.setProperty('--schematic-toggle-y', `${geometry.schematicY}px`);
+              wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
+              wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
               syncBody();
             },
           },
@@ -294,44 +388,46 @@
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
     ></canvas>
-    <Button
-      id="ship-schematic-toggle"
-      variant="outline"
-      class={touchControls ? 'inventory-toggle touch-toggle min-h-11' : 'inventory-toggle min-h-11'}
-      hidden={!view.inPlay}
-      disabled={startup.kind !== 'ready'}
-      title="Open inventory and ship schematic"
-      aria-keyshortcuts={touchControls ? undefined : 'V'}
-      aria-expanded={view.overlay === 'inventory'}
-      onclick={openInventory}
-      >Inventory {#if !touchControls}<kbd class="ml-2 text-xs text-muted-foreground">V</kbd
-        >{/if}</Button
-    >
     <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
     ></canvas>
     {#if startup.kind === 'ready'}
       {#if view.inPlay && view.overlay === null && view.crew?.active}
-        <CrewControls
-          view={view.crew}
-          act={startup.runtime.commands.crewAction}
-          signal={startup.runtime.commands.signalHere}
-        />
+        <CrewControls view={view.crew} act={startup.runtime.commands.crewAction} />
       {/if}
       <ActionControls
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
-        onselecttool={startup.runtime.commands.selectToolSlot}
+        onequip={startup.runtime.commands.equipShipTool}
       />
-      <Button
+      <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
+      <button
         id="universe-map-toggle"
-        variant="outline"
-        class={touchControls ? 'map-toggle touch-toggle min-h-11' : 'map-toggle min-h-11'}
-        aria-label={touchControls ? 'Open universe map' : 'Open universe map, M'}
+        type="button"
+        class="radar-map-toggle"
+        class:is-touch={touchControls}
+        aria-label={touchControls
+          ? 'Open universe map: press and hold the radar'
+          : 'Open universe map, M'}
         aria-keyshortcuts={touchControls ? undefined : 'M'}
         aria-expanded={view.overlay === 'universe-map'}
-        onclick={startup.runtime.commands.openUniverseMap}
-        >Map {#if !touchControls}<kbd class="ml-2 text-xs">M</kbd>{/if}</Button
+        onpointerdown={pressRadar}
+        onpointermove={moveRadarPress}
+        onpointerup={cancelRadarPress}
+        onpointercancel={cancelRadarPress}
+        onpointerleave={cancelRadarPress}
+        oncontextmenu={(event) => event.preventDefault()}
+        onclick={(event) => {
+          // A touch opens the map only by holding; keyboard and assistive clicks always open it.
+          if (!touchControls || event.detail === 0) {
+            openMapFromRadar();
+          }
+        }}><span class="radar-map-label">Open map</span></button
       >
+      <p class="radar-map-hint" class:is-visible={radarHintVisible} aria-hidden="true">
+        {touchControls
+          ? 'Press and hold the radar to open the map'
+          : 'Click the radar to open the map'}
+      </p>
       {#if view.debug}<DebugPanel
           view={view.debug}
           inPlay={true}
@@ -342,23 +438,15 @@
     {/if}
   </div>
   <GameOverlay
-    open={view.overlay === 'inventory'}
-    title="Ship and inventory"
-    description="Manage your ship tools and stored satellites."
-    onclose={() => closeInventory()}
-    closeFocusTarget={() => (returnToFlight ? canvas : null)}
+    open={view.overlay === 'ship-tools'}
+    title="Ship tools"
+    description="Choose the tool your ability uses."
+    onclose={closeShipTools}
     fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
     restoreFocus={view.overlay === null && view.inPlay}
   >
-    {#if view.overlay === 'inventory' && view.inventory && startup.kind === 'ready'}
-      <InventoryPanel
-        view={view.inventory}
-        onpage={startup.runtime.commands.inventoryPage}
-        onequip={startup.runtime.commands.equipSatellite}
-        onutility={startup.runtime.commands.equipUtility}
-        draw={startup.runtime.commands.drawInventory}
-        onclose={() => closeInventory(true)}
-      />
+    {#if view.overlay === 'ship-tools' && view.shipTools && startup.kind === 'ready'}
+      <ShipToolsPanel view={view.shipTools} onselect={startup.runtime.commands.equipShipTool} />
     {/if}
   </GameOverlay>
   <GameOverlay
@@ -454,18 +542,89 @@
   #spawn-fly-in[hidden] {
     display: none;
   }
-  :global(.map-toggle) {
+  .radar-map-toggle {
     position: fixed;
-    z-index: 25;
+    z-index: 24;
     left: var(--map-toggle-x);
-    top: var(--map-toggle-y);
-    transform: translateX(-50%);
+    top: var(--radar-y);
+    width: var(--radar-size);
+    height: var(--radar-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    transition:
+      box-shadow 160ms ease,
+      background-color 160ms ease;
   }
-  :global(.map-toggle.touch-toggle) {
-    top: var(--mobile-controls-top);
-    left: calc(var(--action-left) + var(--action-width) + 6px);
-    width: var(--action-width);
-    transform: none;
+  .radar-map-toggle.is-touch {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A phone keeps a hover after a touch, so only real pointers light the radar on hover. */
+  .radar-map-toggle:not(.is-touch):hover,
+  .radar-map-toggle:focus-visible {
+    background: rgb(167 139 250 / 8%);
+    box-shadow:
+      0 0 0 2px rgb(167 139 250 / 75%),
+      0 0 18px 4px rgb(167 139 250 / 35%);
+    outline: none;
+  }
+  .radar-map-label {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(11 18 32 / 85%);
+    color: var(--foreground);
+    font:
+      600 11px system-ui,
+      sans-serif;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 160ms ease;
+    pointer-events: none;
+  }
+  .radar-map-toggle:not(.is-touch):hover .radar-map-label,
+  .radar-map-toggle:focus-visible .radar-map-label {
+    opacity: 1;
+  }
+  .radar-map-hint {
+    position: fixed;
+    z-index: 24;
+    left: calc(var(--map-toggle-x) + var(--radar-size));
+    top: calc(var(--radar-y) - 40px);
+    transform: translate(-100%, 6px);
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid rgb(167 139 250 / 45%);
+    border-radius: 8px;
+    background: rgb(11 18 32 / 88%);
+    color: var(--foreground);
+    font:
+      12px system-ui,
+      sans-serif;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 300ms ease,
+      transform 300ms ease;
+  }
+  .radar-map-hint.is-visible {
+    opacity: 1;
+    transform: translate(-100%, 0);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .radar-map-hint {
+      transition: none;
+    }
   }
   .network-banner {
     position: fixed;
@@ -474,17 +633,5 @@
     left: 50%;
     transform: translateX(-50%);
     max-width: min(32rem, 90vw);
-  }
-
-  :global(.inventory-toggle) {
-    position: fixed;
-    z-index: 25;
-    right: max(12px, env(safe-area-inset-right));
-    top: var(--schematic-toggle-y);
-  }
-  :global(.inventory-toggle.touch-toggle) {
-    top: var(--mobile-controls-top);
-    right: auto;
-    left: max(12px, env(safe-area-inset-left));
   }
 </style>

@@ -18,15 +18,11 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; tap Space or click on desktop, or Fire on mobile, for a quick mining pulse. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
-
-## AI Raiders
-
-Red ships named AI Raider pursue nearby pilots and workers and fire ordinary damaging bolts. Shoot them directly, or return to the Town Square sanctuary where raider bolts cannot hurt you; normal protection still applies outside town. Raiders respawn and carry no kill bounty.
+Shots inherit your ship's motion; tap Space or click on desktop, or tap the playfield on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
 
 ## Charged beam
 
-Hold Space or the left mouse button on desktop, or Fire on mobile, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
+Hold Space or the left mouse button on desktop, or two fingers on mobile, then release for a larger, stronger shot; a growing ring shows the charge. Longer holds increase mining damage up to a fixed maximum, followed by a short charge cooldown; a quick tap shoots an ordinary bolt. Opening a menu, losing focus, cancelling a touch, or dying cancels the charge, and abandoned holds expire.
 
 ## Ricochet Court
 
@@ -34,7 +30,7 @@ Meet at the cyan court northeast of Town Square for informal bank-shot duels; it
 
 ## Damage and protection
 
-Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an empty hold, the outer wall and a spider bite can kill outright. Spawn blinking and open map, schematic, or store menus protect your hull. A vulnerable ship that rams an ordinary rock also breaks it, leaving its points and a shard, while a protected ship passes through unharmed. Ship-to-ship ramming, tow cables, and loot blasts do not hurt crew hulls.
+Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an empty hold, the outer wall and a spider bite can kill outright. Spawn blinking and open map, tool picker, or store menus protect your hull. A vulnerable ship that rams an ordinary rock also breaks it, leaving its points and a shard, while a protected ship passes through unharmed. Ship-to-ship ramming, tow cables, and loot blasts do not hurt crew hulls.
 
 ## Lives and respawn
 
@@ -51,7 +47,3 @@ On a campaign-enabled server, a lethal hit leaves you downed with a rescue beaco
 ## Hull deployment
 
 Your hull pieces snap together on deployment and respawn while flight controls remain available. Reduced motion skips the assembly.
-
-## Timed shield
-
-Press two fingers on the playfield, or tap Shield, for two seconds of damage protection. The twelve-second cooldown starts on activation; pressing again cannot extend protection. Collisions can still shove your ship, and firing and travel continue.

@@ -101,7 +101,7 @@ export class SurgeRings {
 /**
  * Pilots flying under their own control, clear of the rim. A contour-bridge
  * glide is server-owned, and the impulse would end it (`contourTransit`). An
- * open map or schematic holds the ship still; furnace travel holds it the same
+ * open map or tool picker holds the ship still; furnace travel holds it the same
  * way for the whole ride (`FurnaceTravelManager.start` sets the hold and it
  * cannot be released mid-ride), so this one rule also keeps riders in place.
  */

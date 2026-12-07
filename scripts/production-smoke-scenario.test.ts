@@ -351,7 +351,6 @@ function campaignFixture(): Record<string, unknown> {
   const site = frontierSite('frontier:3,0');
   assert(site);
   return {
-    projectValue: 123,
     supplies: [{ id: 'town-square', value: 500 }],
     hives: [
       {
@@ -463,7 +462,7 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     const retained = JSON.stringify(receipt) + JSON.stringify(evidence);
     assert.doesNotMatch(
       retained,
-      /private-resume-token|private-github-token|resumeToken|authorization|privateHealthField|private-volume-detail|private-campaign|frontier:2,0|frontier:0,2|frontier:3,0|projectValue|supplies|contributors/u
+      /private-resume-token|private-github-token|resumeToken|authorization|privateHealthField|private-volume-detail|private-campaign|frontier:2,0|frontier:0,2|frontier:3,0|supplies|contributors/u
     );
     assert.deepEqual(parseJson(await readFile(join(artifacts, 'receipt.json'), 'utf8')), receipt);
   });

@@ -38,7 +38,6 @@ import { GLOWTOY } from '../../shared/glowtoy';
 import { LOOT_BLAST } from '../../shared/lootBlast';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { ROLY_POLY } from '../../shared/rolyPoly';
 import { GROWTH } from '../../shared/shipGrowth';
 import { getShipKit, SHIP_ABILITY, SHIP_KIT_IDS } from '../../shared/shipKits';
@@ -97,13 +96,13 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Movement values',
       paragraphs: [
         `Both kits share thrust ${SHIP.THRUST}, maximum velocity ${SHIP.MAX_VELOCITY}, and turn rate ${SHIP.TURN_SPEED} degrees per second, regardless of cargo or saved hull mass. Terrain still affects flight. The simulation runs at ${GAME.FPS} frames per second.`,
-        `Shift or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
+        `Shift, a desktop right-click, or the Contour Lock button catches the nearest visible contour within ${CONTOUR_LOCK.captureRadius} world units. Desktop A/D/S keys, the scroll wheel, and mobile flicks can catch an adjacent line within ${CONTOUR_LOCK.hopRadius} world units or reverse along the current line. Locked travel follows its curves at ${CONTOUR_LOCK.speedMultiplier} times maximum contour cruise. Tap the same control again to release. Ordinary steering is ignored while locked; damage, the wall, asteroid contact even while protected, a shove above cruise speed, opening a menu or map, death, and furnace travel also release it, while lasers pass through invulnerable hulls without releasing it. There is no charge or cooldown.`,
       ],
     },
     {
       heading: 'Town store values',
       paragraphs: [
-        `On or within ${FURNACE_ACTION_MARGIN} units of any lit furnace’s visible footprint, press F on desktop or click/tap the travel prompt to open Furnace travel (E stays on your equipped tool). The prompt offers Enter, Travel, or Build only within that reach, and right-clicking or pressing O on desktop opens visible-object actions. Select another lit furnace on the destination map for a free rocket ride along the pipe network, lasting ${FURNACE_TRAVEL.MIN_DURATION_MS / 1000}–${FURNACE_TRAVEL.MAX_DURATION_MS / 1000} seconds. Boarding releases towed cargo and couplings; the ship is protected and cannot act during the ride. The menu holds the ship like the map and schematic. Town Square’s store, within ${TOWN_STORE_RADIUS} units of the square, sells each placeholder once: ${STORE_OFFERS.map((offer) => `${offer.name} at level ${offer.level} for ${offer.cost} banked points`).join(', ')}. They have no gameplay effect.`,
+        `On or within ${FURNACE_ACTION_MARGIN} units of any lit furnace’s visible footprint, press F on desktop or click/tap the travel prompt to open Furnace travel (middle-click stays on your equipped tool, and right-click on Contour Lock). The prompt offers Enter, Travel, or Build only within that reach. Select another lit furnace on the destination map for a free rocket ride along the pipe network, lasting ${FURNACE_TRAVEL.MIN_DURATION_MS / 1000}–${FURNACE_TRAVEL.MAX_DURATION_MS / 1000} seconds. Boarding releases towed cargo and couplings; the ship is protected and cannot act during the ride. The menu holds the ship like the map and the phone tool picker. Town Square’s store, within ${TOWN_STORE_RADIUS} units of the square, sells each placeholder once: ${STORE_OFFERS.map((offer) => `${offer.name} at level ${offer.level} for ${offer.cost} banked points`).join(', ')}. They have no gameplay effect.`,
       ],
     },
   ],
@@ -183,7 +182,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Surge rock values',
       paragraphs: [
-        `Surge rocks appear in 1 of every ${SURGE.sectorPeriod} sectors. Breaking one by laser, ram, or towed-cargo impact releases a ring that grows ${(SURGE.ringSpeed * GAME.FPS).toLocaleString('en-US')} world units per second to ${SURGE.maxRadius} units over ${frameValue(SURGE_LIFETIME_FRAMES)}. Each pilot whose hull the front crosses gets one outward push of ${(SURGE.pushSpeed * GAME.FPS).toFixed(1)} world units per second, capped at ${(SURGE.maxShipSpeed * GAME.FPS).toFixed(1)}, which then decays to normal cruise. Pilots within ${SURGE.rimGuard.toLocaleString('en-US')} units of the world edge, AI ships, hulls in furnace transit, pilots with the map or schematic open, and pilots gliding on a contour bridge are never pushed. A rock consumed by a furnace releases no ring.`,
+        `Surge rocks appear in 1 of every ${SURGE.sectorPeriod} sectors. Breaking one by laser, ram, or towed-cargo impact releases a ring that grows ${(SURGE.ringSpeed * GAME.FPS).toLocaleString('en-US')} world units per second to ${SURGE.maxRadius} units over ${frameValue(SURGE_LIFETIME_FRAMES)}. Each pilot whose hull the front crosses gets one outward push of ${(SURGE.pushSpeed * GAME.FPS).toFixed(1)} world units per second, capped at ${(SURGE.maxShipSpeed * GAME.FPS).toFixed(1)}, which then decays to normal cruise. Pilots within ${SURGE.rimGuard.toLocaleString('en-US')} units of the world edge, AI ships, hulls in furnace transit, pilots with the map or phone tool picker open, and pilots gliding on a contour bridge are never pushed. A rock consumed by a furnace releases no ring.`,
       ],
     },
     {
@@ -201,7 +200,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Pickup values',
       paragraphs: [
-        `Shared hardware maximum: ${SATELLITE_PICKUP.MAX_COUNT}; spawn ring: ${SATELLITE_PICKUP.SPAWN_RING_MIN}–${SATELLITE_PICKUP.SPAWN_RING_MAX}; carried point bonus: ${SATELLITE_PICKUP.SCORE_BONUS}; automatic collection range: ${SATELLITE_PICKUP.AUTO_COLLECT_RANGE}; health: ${SATELLITE_PICKUP.HEALTH}; minimum owner orbit radius: ${SATELLITE_PICKUP.ORBIT_RADIUS}; hull gap: ${SATELLITE_PICKUP.ORBIT_GAP}; scan range: ${SATELLITE_PICKUP.SCAN_RANGE}; full-health lifetime without damage: ${frameValue(SATELLITE_PICKUP.LIFETIME_FRAMES)}; broken or exhausted pickup respawn: ${frameValue(SATELLITE_PICKUP.RESPAWN_FRAMES)}.`,
+        `Shared hardware maximum: ${SATELLITE_PICKUP.MAX_COUNT}; spawn ring: ${SATELLITE_PICKUP.SPAWN_RING_MIN}–${SATELLITE_PICKUP.SPAWN_RING_MAX}; carried point bonus: ${SATELLITE_PICKUP.SCORE_BONUS}; automatic collection range: ${SATELLITE_PICKUP.AUTO_COLLECT_RANGE}; health: ${SATELLITE_PICKUP.HEALTH}; minimum owner orbit radius: ${SATELLITE_PICKUP.ORBIT_RADIUS}; hull gap: ${SATELLITE_PICKUP.ORBIT_GAP}; scan range: ${SATELLITE_PICKUP.SCAN_RANGE}; full-health lifetime without damage: ${frameValue(SATELLITE_PICKUP.LIFETIME_FRAMES)}; broken or exhausted pickup respawn: ${frameValue(SATELLITE_PICKUP.RESPAWN_FRAMES)}. Each pilot orbits one satellite at a time; the server deploys a collected satellite at once, and the oldest spare on the first simulation frame after the orbiting one is lost, once the pilot is connected, alive and out of furnace transit.`,
       ],
     },
   ],
@@ -234,9 +233,8 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Combat values',
       paragraphs: [
-        `Hold Space on desktop or the mobile Fire button, then release to fire a beam. Minimum charge is ${seconds(CHARGED_WEAPON.minimumFrames)}, full charge ${seconds(CHARGED_WEAPON.fullFrames)}, maximum energy ${CHARGED_WEAPON.maximumEnergy}, and cooldown ${seconds(CHARGED_WEAPON.cooldownFrames)}. The server owns elapsed charge; death, menus, cancellation and ${seconds(CHARGED_WEAPON.expiryFrames)} without release discard it.`,
+        `Hold Space or the left mouse button on desktop, or two fingers on mobile, then release to fire a beam. Minimum charge is ${seconds(CHARGED_WEAPON.minimumFrames)}, full charge ${seconds(CHARGED_WEAPON.fullFrames)}, maximum energy ${CHARGED_WEAPON.maximumEnergy}, and cooldown ${seconds(CHARGED_WEAPON.cooldownFrames)}. The server owns elapsed charge; death, menus, cancellation and ${seconds(CHARGED_WEAPON.expiryFrames)} without release discard it.`,
         `A ship can have ${SHIP.MAX_LASERS} local lasers. Laser projectiles use hit radius ${LASER.HIT_RADIUS} and expire after ${LASER.MAX_TRAVEL_DISTANCE} world units of travel; a normal laser hit deals ${DAMAGE.LASER_HIT}. Unbounced ship lasers, ship-to-ship ramming, tow cables, and shot-triggered loot blasts leave crew hulls unharmed. After a bounce, a laser deals ${DAMAGE.LASER_HIT} times its energy to any live ship it hits, including its owner, and is consumed. An environmental asteroid impact deals ${DAMAGE.ASTEROID_COLLISION}; a towed ordinary rock uses that same impact against another ship and then breaks. A colossal deposit deals that impact without shattering. Boundary contact applies the current hull health as damage; cargo absorbs it first.`,
-        `Q, two playfield fingers, or the Shield indicator activate ${seconds(PLAYER_SHIELD.durationFrames)} of damage immunity with a ${seconds(PLAYER_SHIELD.cooldownFrames)} cooldown starting on activation. Collision shoves and weapon use continue.`,
         `Spawn protection lasts ${frameValue(SHIP.INVINCIBILITY_DURATION_FRAMES)}.`,
       ],
     },
@@ -264,7 +262,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Connection and protocol values',
       paragraphs: [
-        `The client allows at most ${MAX_CATCH_UP_TICKS} catch-up frames after a stall. The client retries a dropped connection after ${RECONNECT_DELAYS_MS.join(', ')} ms, and treats ${CONNECTION_STALE_TIMEOUT_MS / 1000} seconds of server silence as a drop. Live socket grace is ${PLAYER_MOTION.reconnectGraceMs / 1000} seconds; after the socket is gone, Enter Game returns you to the same ship for ${PLAYER_MOTION.returnToShipMs / 1000} seconds. Join records the client and server releases that issued the resume token and last wrote the score, plus the server times of those writes. Server-only score writes omit a client release.`,
+        `The client allows at most ${MAX_CATCH_UP_TICKS} catch-up frames after a stall. The client retries a dropped connection after ${RECONNECT_DELAYS_MS.join(', ')} ms, and treats ${CONNECTION_STALE_TIMEOUT_MS / 1000} seconds of server silence as a drop. Live socket grace is ${PLAYER_MOTION.reconnectGraceMs / 1000} seconds; after the socket is gone, Enter Universe returns you to the same ship for ${PLAYER_MOTION.returnToShipMs / 1000} seconds. Join records the client and server releases that issued the resume token and last wrote the score, plus the server times of those writes. Server-only score writes omit a client release.`,
       ],
     },
   ],
@@ -272,13 +270,13 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Cooperative campaign',
       paragraphs: [
-        `Downed: ${COOPERATIVE.downedMs / 1000} seconds. Revive: hold ${COOPERATIVE.reviveMs / 1000} seconds within ${COOPERATIVE.reviveRadius} units; restores ${COOPERATIVE.reviveHealthFraction * 100}% hull.`,
+        `Downed: ${COOPERATIVE.downedMs / 1000} seconds; the rescue beacon shows to pilots within ${COOPERATIVE.rescueBeaconRadius} units. Revive: hold ${COOPERATIVE.reviveMs / 1000} seconds within ${COOPERATIVE.reviveRadius} units; restores ${COOPERATIVE.reviveHealthFraction * 100}% hull.`,
         `Queen: ${COOPERATIVE.queenHealth} HP; one child every ${COOPERATIVE.birthFrames / GAME.FPS} active seconds, at most ${COOPERATIVE.childrenPerHive} living children. Opposite shots from different pilots within ${QUEEN_COMBAT.oppositeWindowMs / 1000} seconds open the shield for ${QUEEN_COMBAT.shieldWindowMs / 1000} seconds (direction cosine at most ${QUEEN_COMBAT.oppositeCosine}). Tow Cable holds it open while attached.`,
         `Sacs: two initially, three in the expanded frontier; ${COOPERATIVE.sacHealth} HP each, ${COOPERATIVE.sacSpacing} units apart, ${COOPERATIVE.sacWindowMs / 1000} seconds from the first pop.`,
-        `Restoration: ${COOPERATIVE.restoreValue} physical supply value; each shipment carries at most 1000. Commissioning permanently reveals ${COOPERATIVE.atlasRadius} units. Deep Scanner: ${COOPERATIVE.scannerValue} physical ore value at Town Square.`,
-        `Initial frontier: ${COOPERATIVE.initialInnerRadius}–${COOPERATIVE.initialOuterRadius} units from Town Square; expanded frontier: ${COOPERATIVE.initialOuterRadius}–${COOPERATIVE.expandedOuterRadius}.`,
+        `Restoration: ${COOPERATIVE.restoreValue} physical supply value; each shipment carries at most 1000. Commissioning permanently reveals ${COOPERATIVE.atlasRadius} units.`,
+        `Initial frontier: ${COOPERATIVE.initialInnerRadius}–${COOPERATIVE.initialOuterRadius} units from Town Square; expanded frontier, open from the start: ${COOPERATIVE.initialOuterRadius}–${COOPERATIVE.expandedOuterRadius}.`,
         'UTC hazards warn at :25–:30 and :55–:00, then run at :30–:33 and :00–:03. Spider population is capped at 48 including 12 reserved swarm slots; no offline replay.',
-        'Crew signals: one per pilot, a two-second placement interval, a 30-second lifetime and a 3600-unit placement radius. Travelling tow and probe heads move at 1200 world units per second.',
+        'Travelling tow and probe heads move at 1200 world units per second.',
       ],
     },
     {

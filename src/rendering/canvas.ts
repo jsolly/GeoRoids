@@ -26,7 +26,6 @@ import { getContourBridges } from '../physics/terrain/contourBridgeSession';
 import { findContourCapture } from '../physics/terrain/contourCapture';
 import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { getSpiderField } from '../physics/terrain/spiderSession';
-import { drawSchematicEquipHint } from '../ui/schematicEquipHint';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawFieryBoundary } from './boundaryRenderer';
 import { drawCampaign } from './campaignRenderer';
@@ -42,7 +41,6 @@ import {
 } from './contourLaserRenderer';
 import { drawContourLayers, drawIsoContours, visibleContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
-import { drawCrewSignals } from './crewSignalRenderer';
 import {
   drawFurnaceFoundations,
   drawFurnaceLabels,
@@ -54,8 +52,8 @@ import { drawScoreOverlay } from './hud/gameInfo';
 import { hudLayoutForCanvas } from './hud/hudLayout';
 import { drawLeaderboard } from './hud/leaderboard';
 import { drawMiniMap } from './hud/minimap';
-import { drawObjectHighlights } from './objectHighlights';
 import { drawWorldRemains } from './remainsRenderer';
+import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourt } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -219,7 +217,7 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawCrewSignals(allPlayers, currShip.position);
+  drawRescueBeacons(allPlayers, currShip.position);
   drawCargoHolds(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 
@@ -235,15 +233,6 @@ function drawWorldLayers(
   drawFurnaceLabels(currShip.position);
 
   drawHeadingCue(ctx, viewport, currShip);
-
-  if (shouldDrawShipHull(currShip) && !currShip.exploding) {
-    drawSchematicEquipHint(
-      ctx,
-      viewport.width / 2,
-      viewport.height / 2,
-      currShip.r * canvasManager.getPlayfieldScale()
-    );
-  }
 }
 
 export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers: Player[]): void {
@@ -315,14 +304,6 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
     drawSpiderDanger(ctx, viewport, currShip.position, spiders, localId, navigable);
     drawHeadingCue(ctx, viewport, currShip);
-    if (shouldDrawShipHull(currShip) && !currShip.exploding) {
-      drawSchematicEquipHint(
-        ctx,
-        viewport.width / 2,
-        viewport.height / 2,
-        currShip.r * canvasManager.getPlayfieldScale()
-      );
-    }
   } else {
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);
@@ -335,12 +316,11 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  drawObjectHighlights(currPlayer, allPlayers);
   const hudLayout = hudLayoutForCanvas(viewport);
   const otherPlayers = allPlayers.filter((player) => player.id !== localId);
   drawMiniMap(ctx, hudLayout, currShip, roids, loot, satellitePickups, otherPlayers);
 
-  drawScoreOverlay(ctx, hudLayout, viewport, currPlayer);
+  drawScoreOverlay(ctx, hudLayout, viewport, currPlayer.silk);
 
   drawLeaderboard(ctx, hudLayout, allPlayers, currPlayer.id);
 }

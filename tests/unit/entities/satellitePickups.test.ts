@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { WebSocketCore } from '../../../server/communication/WebSocketCore';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { SatellitePickupManager } from '../../../server/core/SatellitePickupManager';
 import { SATELLITE_PICKUP } from '../../../shared/constants/gameplay';
@@ -66,14 +65,13 @@ describe('Satellite pickups', () => {
 
     expect(project).toHaveBeenCalledTimes(1);
     expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'stored',
+      state: 'orbiting',
       ownerId: pilot.id,
       health: SATELLITE_PICKUP.HEALTH,
     });
     expect(gameEngine.satelliteField.drainCollections()).toContainEqual(
       expect.objectContaining({ pickupId: pickup.id, playerId: pilot.id })
     );
-    expect(gameEngine.satelliteField.equip(pilot.id, pickup.id)).toBe(true);
     project.mockClear();
     gameEngine.satelliteField.advance();
     expect(project).toHaveBeenCalledTimes(1);
@@ -83,14 +81,11 @@ describe('Satellite pickups', () => {
     expect(gameEngine.satelliteField.drainCollections()).toEqual([]);
   });
 
-  function collectNearest(playerId = 'pilot', distance = 110, equip = true) {
+  function collectNearest(playerId = 'pilot', distance = 110) {
     const pickup = gameEngine.satellitePickupManager.getAllPickups()[0];
     assert.ok(pickup, 'a pickup exists');
     moveNearPickup(playerId, pickup.id, distance);
     gameEngine.satelliteField.advance();
-    if (equip) {
-      expect(gameEngine.satelliteField.equip(playerId, pickup.id)).toBe(true);
-    }
     const collected = satellitePickupRow(gameEngine.satellitePickupManager, pickup.id);
     assert.ok(collected, 'pickup remains in the roster');
     return collected;
@@ -144,7 +139,7 @@ describe('Satellite pickups', () => {
     });
   });
 
-  test('a nearby player stores a satellite for a score bonus and equips it to orbit', () => {
+  test('a nearby player collects a satellite for a score bonus and it deploys into orbit', () => {
     addPilot();
     const attached = collectNearest('pilot', 110);
     const pilot = gameEngine.getPlayer('pilot');
@@ -189,12 +184,12 @@ describe('Satellite pickups', () => {
     assert.ok(pickup);
     moveNearPickup(zulu.id, pickup.id, 80);
     moveNearPickup(alpha.id, pickup.id, 80);
-    const worker = gameEngine.entityManager.addBot('worker', 'worker', { ...pickup.position });
+    const worker = gameEngine.entityManager.addBot('worker', { ...pickup.position });
 
     gameEngine.satelliteField.advance();
 
     expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'stored',
+      state: 'orbiting',
       ownerId: alpha.id,
     });
     expect(alpha.cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS);
@@ -246,7 +241,7 @@ describe('Satellite pickups', () => {
     gameEngine.advanceOneFrame();
 
     expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'stored',
+      state: 'orbiting',
       ownerId: pilot.id,
     });
     expect(pilot.cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS);
@@ -289,7 +284,7 @@ describe('Satellite pickups', () => {
     second.cargo = ECONOMY.scoutCapacity - SATELLITE_PICKUP.SCORE_BONUS;
     gameEngine.satelliteField.advance();
     const pickups = gameEngine.satellitePickupManager.getAllPickups();
-    const collected = pickups.filter((pickup) => pickup.state === 'stored');
+    const collected = pickups.filter((pickup) => pickup.state === 'orbiting');
     expect(
       collected.map((pickup) => pickup.ownerId).sort((a, b) => (a ?? '').localeCompare(b ?? ''))
     ).toEqual(['first', 'second']);
@@ -313,7 +308,7 @@ describe('Satellite pickups', () => {
     gameEngine.satelliteField.advance();
 
     expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'stored',
+      state: 'orbiting',
       ownerId: claimant.id,
     });
     expect(claimant.cargo).toBe(ECONOMY.scoutCapacity);
@@ -340,75 +335,106 @@ describe('Satellite pickups', () => {
     expect(gameEngine.lootManager.getAll()).toEqual([]);
   });
 
-  test('collected hardware stays stored and only one owned satellite can be equipped', () => {
-    addPilot();
+  test('picking up a satellite with none equipped deploys it, and a second one waits as a spare', () => {
+    const pilot = addPilot();
     addPilot('other', { x: 4000, y: 0 });
     const [first, second] = gameEngine.satellitePickupManager.getAllPickups();
     assert.ok(first);
     assert.ok(second);
-    moveNearPickup('pilot', first.id);
+
+    moveNearPickup(pilot.id, first.id);
     gameEngine.satelliteField.advance();
-    moveNearPickup('pilot', second.id);
+    expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)).toMatchObject({
+      state: 'orbiting',
+      ownerId: pilot.id,
+      health: SATELLITE_PICKUP.HEALTH,
+    });
+
+    moveNearPickup(pilot.id, second.id);
     gameEngine.satelliteField.advance();
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)?.state).toBe('stored');
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.state).toBe('stored');
-    expect(gameEngine.satellitePickupManager.damage(first.id, 1000)).toBeNull();
-    expect(gameEngine.satelliteField.equip('other', first.id)).toBe(false);
-    expect(gameEngine.satelliteField.equip('pilot', first.id)).toBe(true);
-    gameEngine.satelliteField.advance();
-    expect(gameEngine.satelliteField.equip('pilot', first.id)).toBe(false);
-    expect(gameEngine.satelliteField.equip('pilot', second.id)).toBe(false);
+    expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)).toMatchObject({
+      state: 'stored',
+      ownerId: pilot.id,
+      health: SATELLITE_PICKUP.HEALTH,
+    });
+    // Only the deployed satellite spends lifetime; a stored spare cannot be hit.
     expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)?.health).toBeCloseTo(
       SATELLITE_PICKUP.HEALTH * (1 - 1 / SATELLITE_PICKUP.LIFETIME_FRAMES)
     );
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.health).toBe(
-      SATELLITE_PICKUP.HEALTH
-    );
-    gameEngine.updatePlayer('pilot', { health: 0 });
+    expect(gameEngine.satellitePickupManager.damage(second.id, 1000)).toBeNull();
+    expect(gameEngine.satellitePickupManager.countOrbitingFor(pilot.id)).toBe(1);
+    expect(gameEngine.satellitePickupManager.countOrbitingFor('other')).toBe(0);
+
+    gameEngine.updatePlayer(pilot.id, { health: 0 });
     gameEngine.satelliteField.advance();
     expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)?.state).toBe('loose');
     expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.state).toBe('loose');
-    expect(gameEngine.satelliteField.equip('pilot', second.id)).toBe(false);
   });
 
-  test('only the owning socket deploys a stored satellite, even while Inventory holds the ship', () => {
-    const core = new WebSocketCore(gameEngine);
-    const ownerSocket = new RecordingSocket();
-    const otherSocket = new RecordingSocket();
-    const owner = gameEngine.addPlayer('owner', 'Owner', ownerSocket, { x: 0, y: 0 }, 'scout');
-    gameEngine.addPlayer('other', 'Other', otherSocket, { x: 4000, y: 0 }, 'scout');
-    core.getBroadcaster().negotiateSnapshot(ownerSocket);
-    core.getBroadcaster().negotiateSnapshot(otherSocket);
-    const snapshots = (socket: RecordingSocket) =>
-      socket.sent.filter((raw) => JSON.parse(raw).type === 'snapshot').length;
-    const pickup = gameEngine.satellitePickupManager.getAllPickups()[0];
-    assert.ok(pickup);
-    moveNearPickup(owner.id, pickup.id);
-    gameEngine.satelliteField.advance();
-    // Equip is chosen in Inventory, and opening Inventory holds the hull.
-    gameEngine.pilotSessions.setOverlayHold(owner.id, true);
-    const equip = { type: 'equipSatellite', id: owner.id, data: { pickupId: pickup.id } };
+  test.each([
+    ['runs out of lifetime', 'expiry'],
+    ['is shot down', 'hit'],
+  ] as const)(
+    'when the equipped satellite %s, the next spare deploys on the field tick that sees the loss',
+    (_label, loss) => {
+      const pilot = addPilot();
+      const [first, second] = gameEngine.satellitePickupManager.getAllPickups();
+      assert.ok(first);
+      assert.ok(second);
+      moveNearPickup(pilot.id, first.id);
+      gameEngine.satelliteField.advance();
+      moveNearPickup(pilot.id, second.id);
+      gameEngine.satelliteField.advance();
+      expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.state).toBe(
+        'stored'
+      );
 
-    core.handleClientMessage(equip, otherSocket);
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'stored',
-      ownerId: owner.id,
-    });
-    expect(snapshots(ownerSocket)).toBe(0);
+      if (loss === 'hit') {
+        expect(gameEngine.satellitePickupManager.damage(first.id, 1000)?.state).toBe('broken');
+        expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.state).toBe(
+          'stored'
+        );
+        gameEngine.satelliteField.advance();
+      } else {
+        // The tick that stored the spare drained one frame; the last drain breaks it and deploys the spare.
+        for (let frame = 2; frame < SATELLITE_PICKUP.LIFETIME_FRAMES; frame += 1) {
+          gameEngine.satelliteField.advance();
+        }
+        expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)?.state).toBe(
+          'orbiting'
+        );
+        expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)?.state).toBe(
+          'stored'
+        );
+        gameEngine.satelliteField.advance();
+      }
 
-    core.handleClientMessage(equip, ownerSocket);
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
-      state: 'orbiting',
-      ownerId: owner.id,
-    });
-    expect(snapshots(ownerSocket)).toBe(1);
-  });
+      expect(satellitePickupRow(gameEngine.satellitePickupManager, first.id)).toMatchObject({
+        state: 'broken',
+        ownerId: null,
+        health: 0,
+      });
+      const next = satellitePickupRow(gameEngine.satellitePickupManager, second.id);
+      assert.ok(next);
+      expect(next).toMatchObject({
+        state: 'orbiting',
+        ownerId: pilot.id,
+        health: SATELLITE_PICKUP.HEALTH,
+      });
+      expect(
+        Math.hypot(next.position.x - pilot.position.x, next.position.y - pilot.position.y)
+      ).toBeCloseTo(orbitRadiusForOwner(hullRadiusForKit(pilot.kitId), next.radius), 6);
+    }
+  );
 
-  test('stored hardware stays stored while its pilot rides a furnace pipe and deploys on arrival', () => {
+  test('a spare stays stored while its pilot rides a furnace pipe and deploys on arrival', () => {
     const pilot = addPilot();
-    const pickup = gameEngine.satellitePickupManager.getAllPickups()[0];
-    assert.ok(pickup);
-    moveNearPickup(pilot.id, pickup.id);
+    const [first, second] = gameEngine.satellitePickupManager.getAllPickups();
+    assert.ok(first);
+    assert.ok(second);
+    moveNearPickup(pilot.id, first.id);
+    gameEngine.satelliteField.advance();
+    moveNearPickup(pilot.id, second.id);
     gameEngine.satelliteField.advance();
     const street = civicLot('street-1-0');
     assert.ok(street);
@@ -416,24 +442,27 @@ describe('Satellite pickups', () => {
     gameEngine.updatePlayer(pilot.id, { position: { ...TOWN_HEARTH.position } });
     expect(gameEngine.furnaceTravel.start(pilot.id, street.id)).toBeUndefined();
 
-    // The socket handler also drops equip mid-ride; the owner refuses on its own.
-    expect(gameEngine.satelliteField.equip(pilot.id, pickup.id)).toBe(false);
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
+    expect(gameEngine.satellitePickupManager.damage(first.id, 1000)?.state).toBe('broken');
+    gameEngine.satelliteField.advance();
+    expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)).toMatchObject({
       state: 'stored',
       ownerId: pilot.id,
     });
 
     gameEngine.furnaceTravel.finish(pilot, gameEngine.getServerTime());
     expect(pilot.position).toEqual(street.position);
-    expect(gameEngine.satelliteField.equip(pilot.id, pickup.id)).toBe(true);
-    expect(satellitePickupRow(gameEngine.satellitePickupManager, pickup.id)?.state).toBe(
-      'orbiting'
-    );
+    gameEngine.satelliteField.advance();
+    expect(satellitePickupRow(gameEngine.satellitePickupManager, second.id)).toMatchObject({
+      state: 'orbiting',
+      ownerId: pilot.id,
+    });
   });
 
   test('a Hauler satellite identifies nearby deposits until it exhausts, without activating the core ability', () => {
     const pilot = addPilot('pilot', { x: 0, y: 0 }, 'hauler');
-    const stored = collectNearest('pilot', 110, false);
+    const pickup = gameEngine.satellitePickupManager.getAllPickups()[0];
+    assert.ok(pickup);
+    moveNearPickup(pilot.id, pickup.id);
     for (const asteroid of gameEngine.asteroidManager.getAllAsteroids()) {
       gameEngine.asteroidLifecycle.remove(asteroid.id);
     }
@@ -462,7 +491,10 @@ describe('Satellite pickups', () => {
     gameEngine.asteroidLifecycle.insert(far);
     gameEngine.abilities.advance();
     expect(gameEngine.asteroidManager.getAsteroid('near')?.surveyedBy).toBeUndefined();
-    expect(gameEngine.satelliteField.equip('pilot', stored.id)).toBe(true);
+    gameEngine.satelliteField.advance();
+    const stored = satellitePickupRow(gameEngine.satellitePickupManager, pickup.id);
+    assert.ok(stored);
+    expect(stored.state).toBe('orbiting');
     gameEngine.abilities.advance();
     expect(gameEngine.asteroidManager.getAsteroid('near')?.surveyedBy).toEqual(['pilot']);
     expect(gameEngine.asteroidManager.getAsteroid('far')?.surveyedBy).toBeUndefined();
@@ -596,8 +628,6 @@ describe('Satellite pickups', () => {
     moveNearPickup('barge', bargePickup.id, 110);
     gameEngine.satelliteField.advance();
 
-    expect(gameEngine.satelliteField.equip('scout', scoutPickup.id)).toBe(true);
-    expect(gameEngine.satelliteField.equip('barge', bargePickup.id)).toBe(true);
     const scout = gameEngine.getPlayer('scout');
     const barge = gameEngine.getPlayer('barge');
     const scoutSat = satellitePickupRow(gameEngine.satellitePickupManager, scoutPickup.id);

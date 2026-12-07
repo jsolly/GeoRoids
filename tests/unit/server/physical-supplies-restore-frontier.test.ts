@@ -108,7 +108,7 @@ function clearedHive(id: string): Extract<CooperativeRecord, { kind: 'hive' }> {
   };
 }
 
-test('physical ore funds scanner once per consumed rock, preserves payouts and places overflow in supply stock', () => {
+test('physical ore delivered to Town Square stocks its supply once per consumed rock and preserves payouts', () => {
   const { engine, pilot, store } = scenario();
   const original = pilot.score;
   for (let i = 0; i < 34; i++) {
@@ -118,23 +118,19 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
     engine.furnaceDeliveries.advance();
     engine.furnaceDeliveries.advance();
   }
-  expect(engine.snapshots.wholeWorld().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
   engine.checkpointer.checkpoint();
-  expect(store.load().cooperative?.records).toContainEqual({
-    kind: 'supply',
-    id: TOWN_HEARTH.id,
-    availableValue: 200,
-    nextShipment: 0,
-  });
+  expect(store.load().cooperative?.records).toEqual([
+    { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 10_200, nextShipment: 0 },
+  ]);
   pilot.position = { x: 0, y: 0 };
   expect(engine.supplyRestoration.withdraw(pilot.id)).toBe(true);
   const supply = engine.asteroidManager.getAsteroid(pilot.harpoonTargetId ?? '');
-  expect(supply?.supply?.value).toBe(200);
+  expect(supply?.supply?.value).toBe(1_000);
   engine.checkpointer.checkpoint();
   expect(
     [...store.load().sectors.values()].flat().find((rock) => rock.id === supply?.id)?.supply
-  ).toEqual({ sourceId: TOWN_HEARTH.id, value: 200 });
+  ).toEqual({ sourceId: TOWN_HEARTH.id, value: 1_000 });
   pilot.position.x = -100;
   engine.abilities.advance();
   expect(supply?.velocity.x).toBeLessThan(0);
@@ -146,8 +142,11 @@ test('physical ore funds scanner once per consumed rock, preserves payouts and p
   supply.position = { x: 0, y: 0 };
   engine.furnaceDeliveries.advance();
   expect(engine.asteroidManager.getAsteroid(supply.id)).toBeDefined();
-  expect(engine.snapshots.wholeWorld().campaign?.projectValue).toBe(10_000);
   expect(pilot.score - original).toBe(10_200);
+  engine.checkpointer.checkpoint();
+  expect(store.load().cooperative?.records).toEqual([
+    { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 9_200, nextShipment: 1 },
+  ]);
 });
 
 test('inward physical supply commissions once, accounts overflow and restores every furnace service without replacing civic IDs', () => {

@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed title-screen copy: the eyebrow and tagline give way to 'A cooperative spaceship game', and the ship cards call the Scout the strategist and the Hauler the muscle. No Wiki article, rule or demonstration describes this copy, so no page changes.",
+  "sources": {
+    "src/components/game/ShipPicker.svelte": {
+      "reviewed": "sha256:6aeab909f1ab48a537987b6e5ff0c014d764cb3de842a5fc935f627511b2be17",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/StartScreen.svelte": {
+      "reviewed": "sha256:a1da727f602796408a98c251e53d0078735f9de7fa702fe8d5a7f851337289d7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network"],
+  "media": [],
+  "owners": {
+    "src/components/game/ShipPicker.svelte": "field-manual"
+  }
+}

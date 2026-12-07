@@ -28,7 +28,7 @@ type RecentPilotFlight = {
 /**
  * Owns a pilot's session: registration, live/saved resume, requested identity,
  * saved-flight restoration, the socket close that decides resume grace versus
- * removal, the map/schematic overlay hold, and the departure cleanup that runs
+ * removal, the map/tool-picker overlay hold, and the departure cleanup that runs
  * before the engine drops the registry entry.
  */
 export class PilotSessionLifecycle {
@@ -165,7 +165,7 @@ export class PilotSessionLifecycle {
    * checkpoint carries it. Call it only through GameEngine.removePlayer.
    */
   depart(id: string): void {
-    this.inputs.rescue.forget(id);
+    this.inputs.rescue.cancel(id);
     const traveler = this.inputs.actors.getEntity(id);
     if (traveler?.furnaceTransit) {
       this.inputs.travel.finish(traveler, this.inputs.now());
@@ -182,7 +182,7 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * Map/schematic hold: freeze this hull, skip collisions, and blink when the
+   * Map/tool-picker hold: freeze this hull, skip collisions, and blink when the
    * overlay closes. Session-only; not written to the world database.
    */
   setOverlayHold(id: string, held: boolean): void {
@@ -246,11 +246,6 @@ export class PilotSessionLifecycle {
   }
 
   private restoreRecentFlight({ actor, flight, requestedKit }: RecentPilotFlight): void {
-    const shieldElapsed = Math.floor(
-      (Math.max(0, this.inputs.now() - flight.lastSeenAt) * GAME.FPS) / 1000
-    );
-    actor.shieldFrames = Math.max(0, (flight.shieldFrames ?? 0) - shieldElapsed);
-    actor.shieldCooldownFrames = Math.max(0, (flight.shieldCooldownFrames ?? 0) - shieldElapsed);
     actor.angle = flight.angle;
     if (!requestedKit || requestedKit === flight.kitId) {
       actor.mass = flight.mass;

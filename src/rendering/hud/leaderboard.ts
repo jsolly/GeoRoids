@@ -13,6 +13,10 @@ const LEADERBOARD_ELLIPSIS = '…';
 
 type TextMeasurer = Pick<CanvasRenderingContext2D, 'measureText'>;
 
+const LEADERBOARD_YOU = ' (you)';
+/** The shortest name the board keeps before it drops "(you)" instead. */
+const LEADERBOARD_MIN_NAME = 'Pilo…';
+
 /**
  * Keep the full name when it fits, otherwise use the longest measured prefix
  * that leaves room for an ellipsis. Array.from keeps surrogate pairs intact.
@@ -85,9 +89,19 @@ export function drawLeaderboard(
     // Score measurement reserves the right column on compact boards.
     ctx.fillText(rankText, rankX, y);
 
+    // The pilot's own row carries a muted "(you)" that the name yields room to,
+    // unless that would leave the name too short to read on a narrow board.
+    const youRoom = nameMaxWidth - ctx.measureText(LEADERBOARD_YOU).width;
+    const isYou =
+      entry.id === currentPlayerId && youRoom >= ctx.measureText(LEADERBOARD_MIN_NAME).width;
+    const youWidth = isYou ? nameMaxWidth - youRoom : 0;
     ctx.fillStyle = hexToRgba(nameColor, alpha);
-    const fittedName = fitLeaderboardName(ctx, entry.name, nameMaxWidth);
+    const fittedName = fitLeaderboardName(ctx, entry.name, Math.max(0, nameMaxWidth - youWidth));
     ctx.fillText(fittedName, nameX, y);
+    if (isYou) {
+      ctx.fillStyle = hexToRgba(PALETTE.HUD_MUTED, 0.6);
+      ctx.fillText(LEADERBOARD_YOU, nameX + ctx.measureText(fittedName).width, y);
+    }
 
     ctx.fillStyle = hexToRgba(PALETTE.HUD_MUTED, 0.55);
     ctx.textAlign = 'right';

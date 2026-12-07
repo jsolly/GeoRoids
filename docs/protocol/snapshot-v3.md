@@ -20,7 +20,7 @@ server, and a version-3 client cannot join a version-2 server. Refreshing obtain
 the current client; it cannot finish a pending server deployment. The release
 watcher notices a changed client manifest and reloads a stale tab only after
 the player consents.
-A matching new client that met an older server may need Enter Game again once
+A matching new client that met an older server may need Enter Universe again once
 both deployments finish. Pilot resume credentials are retained. A version
 mismatch fails explicitly rather than starting gameplay with incomplete or
 incompatible state.
@@ -100,7 +100,7 @@ releases and assess the intermediate protocol skew.
 Old clients receive HTTP 426 before actor creation on the new server. A new client
 rejects an old server's missing acknowledgment rather than accepting a broken
 first frame. Existing tabs use the consent-based update notice. Refresh cannot
-complete the other host's pending deployment; Enter Game may need another attempt
+complete the other host's pending deployment; Enter Universe may need another attempt
 once both hosts support the capability. This code release does not activate or
 migrate the exploration database.
 
@@ -493,17 +493,42 @@ advertise this capability. It is not a client-controlled activation switch:
 the authoritative world must already have its reviewed additive schema activated.
 
 Snapshots advertise `cooperativeActive` and an optional `campaign` containing
-shared project progress, nearby hive states, commissioned/cleared identities,
+nearby hive states, commissioned/cleared identities,
 nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
 objects use ordinary v3 replacement/clear patches. Ship rows carry nullable
-`downedUntil`, `rescue` and `crewSignal`; identified physical asteroids may carry
+`downedUntil` and `rescue`; identified physical asteroids may carry
 `supply` provenance/value. All fields pass the public DTO validator and survive
 keyframes, deltas and clears.
 
-`crewAction` is distinct from heartbeat `ping`: its authenticated owner can place
-a bounded help/nest signal, hold/release a revive, give up while downed or withdraw
-a physical supply shipment while eligible inside a stocked lit furnace. Clients
-cannot send restoration totals, project totals, clear flags or hazard damage.
-Restart reloads the persisted world state; reconnect uses the existing private
+`crewAction` is distinct from heartbeat `ping`: its authenticated owner can
+hold/release a revive, give up while downed or withdraw a physical supply
+shipment while eligible inside a stocked lit furnace. Clients cannot send
+restoration totals, clear flags or hazard damage. Restart
+reloads the persisted world state; reconnect uses the existing private
 resume-token path. See [migration operations](../cooperative-migration.md).
+
+Player-placed crew signals are retired without a capability change. A server
+without them no longer sends `crewSignal`, which older clients validate as
+optional, and answers an older client's `signal` action with an
+`Invalid crew action` error and no state change. A newer client ignores the
+`crewSignal` key an older server still sends, because row validators check only
+the keys they list. Either deploy order is safe; only an older tab's signal
+buttons stop working.
+
+The retired Deep Scanner removes `campaign.projectValue`, also without a
+capability change. A newer client ignores the key an older server still sends.
+An older client's campaign validator requires it, so against a newer server
+that client rejects every frame carrying `campaign` and cannot play until it
+reloads the current client. The server release deletes the saved
+world's project row on its first start
+([Retire the Deep Scanner row](../cooperative-migration.md#retire-the-deep-scanner-row)).
+
+The retired AI Raider narrows `botRole` to `worker`, also without a capability
+change. An older server spawns a raider beside every pilot, and a newer
+client's entity validator rejects a frame carrying `botRole: 'raider'`, so
+against an older server that client stalls whenever a raider is in interest
+range. Neither deploy order is safe for this release: a newer client stalls on
+an older server's raiders, and an older client rejects a newer server's
+campaign frames. Land the client and server together, back to back, and expect
+tabs opened before the release to need the consent-based update.

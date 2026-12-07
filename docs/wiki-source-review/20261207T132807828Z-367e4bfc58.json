@@ -1,0 +1,40 @@
+{
+  "note": "E fires the ship ability again as a keyboard route but no game UI names it (Hauler tool copy drops E); stored silk shows in the settlement card and the compact phone line; the map canvas no longer advertises the retired Shift+Enter shortcut. Wiki controls/hauler/scout already describe E; hud-network and loot-growth now mention the silk count. wiki:media:check verifies the movement GIF unchanged.",
+  "sources": {
+    "src/components/game/UniverseMap.svelte": {
+      "reviewed": "sha256:700c466d375a56dafc2540d1d1b3654cd08c5938808040bc3e6318ea07d0901c",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:512d52f57a93d3c2e8c8152149db5bc99003f64133705dd7ab41a63d4e5a4818",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/entities/ship/haulerUtility.ts": {
+      "reviewed": "sha256:981d951dfafb84a26b2e9cd8137dbe976cc10e9501ce95cb0f67ac84ebe2818d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:987dc6b69f7c73603a8bffb6e4e46c2befee07b4c7ba0f1bd379a34e7a58fa6b",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:4dcb78a9bc835a5dce7d34581c466ddfce6b201c4e4dfa82a9f314b47726d46c",
+      "replaces": ["20261207T130226776Z-48268a1c1f.json"]
+    },
+    "src/rendering/hud/gameInfo.ts": {
+      "reviewed": "sha256:2a5157df3d39d2e2a6c8a7ce49cfde11409e5bf4c4ea7e473dece8c313b7e6b2",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:490018402438bcd07a9bf9501c7f0c8622feec3b8ff8d0972021a5ff5a8c4461",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:f83291b2a7b5c9d8bada17b8eed276c2f679710f7b6e998c7076f8eb97cdaa66",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "loot-growth", "scout", "teamwork"],
+  "media": ["movement"],
+  "owners": {}
+}

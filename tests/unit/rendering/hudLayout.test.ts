@@ -55,7 +55,7 @@ test('a synchronous safe-area edit moves the phone HUD without resizing or reset
   probe.style.padding = '47px 24px 34px 24px';
   const shifted = hudLayoutForCanvas(viewport);
   expect(shifted.balance).toEqual({ x: 32, y: 55 });
-  expect(shifted.kitNameY).toBe(initial.kitNameY + 43);
+  expect(shifted.settlementY).toBe(initial.settlementY + 43);
   expect(shifted.miniMap.x).toBe(initial.miniMap.x - 20);
   expect(shifted.miniMap.y).toBe(initial.miniMap.y - 30);
   expect(hudLayoutForCanvas(viewport)).toBe(shifted);
@@ -148,7 +148,7 @@ test('phone portrait keeps notices below the leaderboard and radar above the abi
   expect(layout.notificationY).toBeGreaterThan(
     layout.leaderboard.y + layout.leaderboard.rowHeight * layout.leaderboard.maxRows
   );
-  expect(layout.notificationY).toBeGreaterThan(layout.kitNameY + 18);
+  expect(layout.notificationY).toBeGreaterThan(layout.settlementY + 18);
 });
 
 test('phone landscape keeps the radar below the top action buttons', () => {

@@ -4,7 +4,7 @@ Instrumental title, playfield, and danger loops. Drop replacements here using
 these filenames:
 
 - `menu-bed.ogg` / `menu-bed.mp3` — title screen (Phosphor Lobby)
-- `in-game-bed.ogg` / `in-game-bed.mp3` — after Enter Game (Playfield Drift)
+- `in-game-bed.ogg` / `in-game-bed.mp3` — after Enter Universe (Playfield Drift)
 - `danger-bed.ogg` / `danger-bed.mp3` — temporary in-game threat (Iso Threat)
 
 The client prefers Ogg when the browser can play it and uses MP3 on Safari.

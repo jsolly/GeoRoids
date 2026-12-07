@@ -142,25 +142,6 @@ export class CooperativeSupplyRestoration {
     if (value <= 0) {
       return;
     }
-    if (destinationId === TOWN_HEARTH.id) {
-      const project = this.ports.campaign.get('project', 'deep-scanner') ?? {
-        kind: 'project' as const,
-        id: 'deep-scanner' as const,
-        deliveredValue: 0,
-        completedAt: null,
-      };
-      const accepted = Math.min(value, COOPERATIVE.scannerValue - project.deliveredValue);
-      value -= accepted;
-      const deliveredValue = project.deliveredValue + accepted;
-      this.ports.campaign.set({
-        ...project,
-        deliveredValue,
-        completedAt:
-          deliveredValue === COOPERATIVE.scannerValue
-            ? (project.completedAt ?? Math.floor(this.ports.clock.now()))
-            : null,
-      });
-    }
     const hive = this.ports.campaign.get('hive', destinationId);
     if (hive != null && hive.clearedAt !== null && hive.commissionedAt === null) {
       const accepted = Math.min(value, COOPERATIVE.restoreValue - hive.restoredValue);

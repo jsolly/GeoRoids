@@ -8,14 +8,12 @@ export const controlSources: {
   /** The on-screen Brake button is held; S and Down are read from the pressed-key set. */
   brakeHeld: boolean;
   steeringEpoch: number;
-  actionStatus: string;
 } = {
   pointerHeading: null,
   cursorClientPos: null,
   touchFire: false,
   brakeHeld: false,
   steeringEpoch: 0,
-  actionStatus: '',
 };
 
 export function setActionStateListener(listener: (() => void) | null): void {
@@ -33,5 +31,4 @@ export function resetControlSources(): void {
   controlSources.steeringEpoch++;
   controlSources.touchFire = false;
   controlSources.brakeHeld = false;
-  controlSources.actionStatus = '';
 }

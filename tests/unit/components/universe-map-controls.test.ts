@@ -20,7 +20,6 @@ const initial: UniverseMapChrome = {
 let publish: (next: UniverseMapChrome) => void;
 const controller: UniverseMapController = {
   center: vi.fn(),
-  signalHelpAtCenter: vi.fn(),
   zoomBy: vi.fn(),
   keydown: vi.fn(),
   setLocationPage: vi.fn(),
@@ -161,9 +160,11 @@ test('pilots open an accessible Svelte map with canvas, North compass, full lege
   expect(locate.getAttribute('aria-pressed')).toBe('false');
   locate.click();
   expect(controller.center).toHaveBeenCalledTimes(1);
-  button('Signal help at center').click();
-  expect(controller.signalHelpAtCenter).toHaveBeenCalledOnce();
-  button('Zoom in').click();
+  const zoomIn = button('Zoom in');
+  // Zoom sits inside the map frame, on its right edge, not in a bar below it.
+  expect(zoomIn.parentElement?.parentElement).toBe(canvas.parentElement);
+  expect(zoomIn.parentElement?.style.left).toBe(locate.style.left);
+  zoomIn.click();
   button('Zoom out').click();
   expect(controller.zoomBy).toHaveBeenCalledTimes(2);
   canvas.dispatchEvent(
@@ -219,7 +220,7 @@ test('touch map chrome omits keyboard badges, shortcuts and the Esc hint, and ev
   const close = element('#universe-map-close', HTMLButtonElement);
   expect(accessibleName(close)).toBe('Close');
   expect(close.getAttribute('aria-keyshortcuts')).toBeNull();
-  expect(dialogDescription()).toContain('Signal help at center marks it for crew.');
+  expect(dialogDescription()).toContain('Your nearby discoveries.');
   expect(dialogDescription()).not.toContain('Esc');
   expect(button('Center on you').getAttribute('aria-keyshortcuts')).toBeNull();
   button('Locations').click();

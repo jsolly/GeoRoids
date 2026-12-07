@@ -140,7 +140,7 @@ test('different opposite pilots open the shield for two seconds; same-side or st
   expect(hives.shieldOpen(site.id, 5001)).toBe(false);
 });
 
-test('sacs are 450 units apart, regrow exactly at 20 seconds and stay completed across sleep', () => {
+test('sacs are 450 units apart, regrow exactly at 20 seconds, stay completed across sleep and the outer frontier needs no unlock', () => {
   const { site, pilot, socket, hives, campaign } = scene();
   const a = sacPosition(site.position, 0, 2),
     b = sacPosition(site.position, 1, 2);
@@ -166,14 +166,6 @@ test('sacs are 450 units apart, regrow exactly at 20 seconds and stay completed 
   }
   pilot.position = expanded.position;
   hives.advance(181, 80_000);
-  expect(hives.snapshot(80_000)).toEqual([]);
-  campaign.set({
-    kind: 'project',
-    id: 'deep-scanner',
-    deliveredValue: 10_000,
-    completedAt: 80_000,
-  });
-  hives.advance(241, 80_000);
   expect(hives.snapshot(80_000)[0]?.sacs).toEqual([50, 50, 50]);
   const triangle = [0, 1, 2].map((i) => sacPosition(expanded.position, i, 3));
   for (let i = 0; i < 3; i++) {
@@ -350,7 +342,7 @@ test.each(['downed', 'exploding', 'disconnected', 'transit'] as const)(
         durationMs: 1000,
       };
     }
-    const bot = new EntityManager(new RNGService(82)).addBot('worker', 'worker', { x: 0, y: 0 });
+    const bot = new EntityManager(new RNGService(82)).addBot('worker', { x: 0, y: 0 });
     const hits: string[] = [];
     const players = [pilot];
     const hazards = new WorldHazards({

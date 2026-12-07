@@ -7,7 +7,7 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot } from '../../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
-import { parkSatellitePickups } from '../../support/satellitePickups';
+import { parkSatellitePickups, satellitePickupRow } from '../../support/satellitePickups';
 import { resolveToolFlights } from '../../support/tool-flight';
 
 let engine: GameEngine;
@@ -87,7 +87,10 @@ test('a satellite widens Hauler exploration with one reveal and base Scout disco
   assert(pickup);
   hauler.position = { ...pickup.position };
   engine.satelliteField.advance();
-  expect(engine.satelliteField.equip(hauler.id, pickup.id)).toBe(true);
+  expect(satellitePickupRow(engine.satellitePickupManager, pickup.id)).toMatchObject({
+    state: 'orbiting',
+    ownerId: hauler.id,
+  });
   scout.position = { x: 10_000, y: 10_000 };
   hauler.position = { x: 16_000, y: 10_000 };
   const near = deposit('satellite-survey', { x: 16_450, y: 10_000 });

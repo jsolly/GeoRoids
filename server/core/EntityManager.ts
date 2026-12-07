@@ -6,14 +6,12 @@ import {
   calculateHealthRegenPerFrame,
 } from '../../shared/constants/health';
 import { townSquareSpawn } from '../../shared/furnaces';
-import { tickPlayerShield } from '../../shared/playerShield';
 import { tickAbilityHost } from '../../shared/shipAbilities';
 import { applyShipMass, GROWTH, resetShipMass } from '../../shared/shipGrowth';
 import { applyShipKitStats, DEFAULT_SHIP_KIT_ID } from '../../shared/shipKits';
 import type {
   BotRole,
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -32,9 +30,6 @@ export interface GameEntity {
   botRole?: BotRole;
   downedUntil?: number | null;
   rescue?: RescueState | null;
-  crewSignal?: CrewSignal | null;
-  shieldFrames?: number;
-  shieldCooldownFrames?: number;
   navigationAssistFrames?: number;
   contourDraftFrames?: number;
   contourTransit?: {
@@ -72,7 +67,7 @@ export interface GameEntity {
   lastUpdate: number;
   respawnTimer?: number;
   spawnProtectionTimer?: number;
-  /** Client map/schematic hold: freeze, skip collisions, then blink on release. */
+  /** Client map/tool-picker hold: freeze, skip collisions, then blink on release. */
   overlayHold?: boolean;
   ws?: WebSocket;
   explodeTime?: number;
@@ -227,16 +222,10 @@ export class EntityManager {
     return entity;
   }
 
-  public addBot(id: string, role: BotRole, position: Position): GameEntity {
-    const actor = this.addPlayer(
-      id,
-      role === 'worker' ? 'AI Worker' : 'AI Raider',
-      undefined,
-      position,
-      role === 'worker' ? 'hauler' : 'scout'
-    );
-    actor.botRole = role;
-    actor.color = role === 'worker' ? '#65d6a4' : '#ff615c';
+  public addBot(id: string, position: Position): GameEntity {
+    const actor = this.addPlayer(id, 'AI Worker', undefined, position, 'hauler');
+    actor.botRole = 'worker';
+    actor.color = '#65d6a4';
     return actor;
   }
 
@@ -247,7 +236,7 @@ export class EntityManager {
       return null;
     }
 
-    if ((entity.shieldFrames ?? 0) > 0 || entity.overlayHold === true) {
+    if (entity.overlayHold === true) {
       return null;
     }
 
@@ -330,7 +319,6 @@ export class EntityManager {
         }
       }
 
-      tickPlayerShield(entity);
       if (entity.spawnProtectionTimer !== undefined) {
         if (entity.spawnProtectionTimer > 0) {
           entity.spawnProtectionTimer--;
@@ -390,7 +378,7 @@ export class EntityManager {
     delete entity.explodeTime;
     delete entity.deathCause;
 
-    // BotFleet places revived bots beside a human, outside the town sanctuary.
+    // BotFleet places a revived worker beside a human.
     if (entity.botRole === undefined) {
       this.placeEntityInArena(entity);
     }

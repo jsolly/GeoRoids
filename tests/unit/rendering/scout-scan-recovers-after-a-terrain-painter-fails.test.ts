@@ -91,7 +91,7 @@ test('a failed terrain stroke during Scout scan restores flight coordinates and 
   const nativeFillText = ctx.fillText.bind(ctx);
   const hudTransforms: ReturnType<typeof readTransform>[] = [];
   vi.spyOn(ctx, 'fillText').mockImplementation((...args) => {
-    if (args[0].startsWith('Bank ')) {
+    if (args[0].startsWith('Settlement ')) {
       hudTransforms.push(readTransform());
     }
     Reflect.apply(nativeFillText, ctx, args);

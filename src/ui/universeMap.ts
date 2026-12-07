@@ -45,7 +45,6 @@ import {
 import { drawRemainsMark } from '../rendering/remainsRenderer';
 import { resolveGlow } from '../rendering/renderQuality';
 import { drawCourtMapMark } from '../rendering/ricochetCourtRenderer';
-import { sendCrewAction } from '../runtime/crewRescue';
 
 import { hexToRgba } from '../utils/colorUtils';
 import { formatMapCoordinate } from './mapCoordinates';
@@ -71,9 +70,7 @@ const BLOCKED_GAMEPLAY_KEYS = new Set([
   'Space',
   'KeyW',
   'KeyS',
-  'KeyE',
   'KeyF',
-  'KeyQ',
   'KeyA',
   'KeyD',
   'ArrowLeft',
@@ -117,7 +114,6 @@ export type UniverseMapChrome = Readonly<{
 /** Occlusions are canvas-relative CSS pixel rectangles measured by the Svelte owner. */
 export type UniverseMapController = {
   center(): void;
-  signalHelpAtCenter(): void;
   zoomBy(factor: number): void;
   keydown(event: KeyboardEvent): void;
   setLocationPage(page: number): void;
@@ -162,7 +158,7 @@ function clampZoom(zoom: number): number {
 }
 
 function mapFrameFor(width: number, height: number, zoom: number): MapFrame {
-  const margin = Math.min(width, height) < 520 ? 76 : 48;
+  const margin = 16;
   const size = Math.max(180, Math.min(width, height) - margin);
   return {
     x: (width - size) / 2,
@@ -521,10 +517,7 @@ function drawNestMarks(
           size
         );
       }
-      if (
-        cleared.has(site.id) ||
-        (site.frontier === 'expanded' && campaign.projectValue < COOPERATIVE.scannerValue)
-      ) {
+      if (cleared.has(site.id)) {
         continue;
       }
       drawResourceMapMark(
@@ -586,9 +579,9 @@ function drawCrew(
   const crew = PlayerManager.getInstance().getNonLocalPlayers();
   const players = local ? [local, ...crew] : crew;
   for (const player of players) {
-    const signal = player.ship.crewSignal;
-    const beacon = player.ship.downedUntil ? player.ship.position : signal?.position;
-    if (beacon) {
+    // A downed pilot's rescue beacon marks its hull on the chart.
+    if (player.ship.downedUntil) {
+      const beacon = player.ship.position;
       context.save();
       context.strokeStyle = '#ffbd69';
       context.lineWidth = 2 / frame.scale;
@@ -1014,12 +1007,6 @@ export function mountUniverseMap(
     }
   }
 
-  function signalHelpAtCenter(): void {
-    if (!disposed) {
-      sendCrewAction({ kind: 'signal', signal: 'help', position: { ...view.center } });
-    }
-  }
-
   function handleMapKeydown(ev: KeyboardEvent): void {
     if (disposed) {
       return;
@@ -1032,15 +1019,6 @@ export function mountUniverseMap(
     }
     if (ev.target instanceof HTMLButtonElement) {
       ev.stopPropagation();
-      return;
-    }
-
-    if (ev.shiftKey && ev.code === 'Enter') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (!ev.repeat) {
-        signalHelpAtCenter();
-      }
       return;
     }
 
@@ -1112,7 +1090,6 @@ export function mountUniverseMap(
       : { center: first, distance: 0 };
   }
 
-  let touchSignal: { id: number; point: Position; at: number } | null = null;
   function onPointerDown(ev: PointerEvent): void {
     if (disposed || (ev.button !== 0 && ev.pointerType !== 'touch')) {
       return;
@@ -1121,21 +1098,6 @@ export function mountUniverseMap(
     if (point == null) {
       return;
     }
-    if (ev.shiftKey) {
-      const frame = mapFrameFor(dimensions.width, dimensions.height, view.zoom);
-      sendCrewAction({
-        kind: 'signal',
-        signal: 'help',
-        position: mapCanvasToWorld(point.x, point.y, frame),
-      });
-      ev.preventDefault();
-      return;
-    }
-    touchSignal =
-      ev.pointerType === 'touch' && mapPointers.size === 0
-        ? { id: ev.pointerId, point, at: Date.now() }
-        : null;
-
     mapPointers.set(ev.pointerId, point);
     canvas.setPointerCapture?.(ev.pointerId);
     ev.preventDefault();
@@ -1149,12 +1111,6 @@ export function mountUniverseMap(
     const before = mapGesture();
     if (!before) {
       return;
-    }
-    if (
-      touchSignal &&
-      Math.hypot(point.x - touchSignal.point.x, point.y - touchSignal.point.y) > 8
-    ) {
-      touchSignal = null;
     }
     mapPointers.set(ev.pointerId, point);
     const after = mapGesture();
@@ -1178,19 +1134,6 @@ export function mountUniverseMap(
     if (disposed || !mapPointers.delete(ev.pointerId)) {
       return;
     }
-    if (
-      ev.type === 'pointerup' &&
-      touchSignal?.id === ev.pointerId &&
-      Date.now() - touchSignal.at < 500
-    ) {
-      const frame = mapFrameFor(dimensions.width, dimensions.height, view.zoom);
-      sendCrewAction({
-        kind: 'signal',
-        signal: 'help',
-        position: mapCanvasToWorld(touchSignal.point.x, touchSignal.point.y, frame),
-      });
-    }
-    touchSignal = null;
     if (canvas.hasPointerCapture?.(ev.pointerId)) {
       canvas.releasePointerCapture(ev.pointerId);
     }
@@ -1253,7 +1196,6 @@ export function mountUniverseMap(
         setViewZoom(view.zoom * factor);
       }
     },
-    signalHelpAtCenter,
     keydown: handleMapKeydown,
     setLocationPage(page) {
       if (!disposed) {

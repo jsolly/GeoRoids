@@ -53,6 +53,7 @@
   let compass: HTMLDivElement | null = null;
   let legend: HTMLDivElement | null = null;
   let locate = $state<HTMLButtonElement | null>(null);
+  let tools: HTMLDivElement | null = null;
   let showLocations = $state(false);
   const frame = $derived(chrome?.frame ?? { x: 0, y: 0, size: 180 });
 
@@ -80,7 +81,7 @@
     }
     const origin = stage.getBoundingClientRect();
     controller.setOcclusions(
-      [compass, legend, locate].flatMap((element) => {
+      [compass, legend, locate, tools].flatMap((element) => {
         if (!element) {
           return [];
         }
@@ -150,34 +151,23 @@
     onCloseAutoFocus={closeFocus}
     class={`universe-map-dialog !fixed !inset-0 !left-0 !top-0 !m-0 !h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 !gap-0 !rounded-none !p-0 ${touch ? 'universe-map-touch' : ''}`}
   >
-    <header class="universe-map-header">
-      <div>
-        <p class="universe-map-eyebrow">Shared field cartography</p>
-        <DialogTitle id="universe-map-title">Universe map</DialogTitle>
-        <DialogDescription class="universe-map-subtitle"
-          >Your nearby discoveries. Pan to choose a nearby spot; Signal help at center marks it for
-          crew.{#if !touch}{' '}
-            Press <kbd>Esc</kbd> to close.{/if}</DialogDescription
-        >
-      </div>
-      <div class="universe-map-actions">
-        <Button variant="outline" onclick={() => controller?.signalHelpAtCenter()}>
-          Signal help at center
-        </Button>
-        <Button
-          id={UNIVERSE_MAP_IDS.close}
-          bind:ref={closeButton}
-          aria-keyshortcuts={touch ? undefined : 'Escape'}
-          onclick={onclose}
-          >Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}</Button
-        >
-      </div>
-    </header>
     <div class="universe-map-stage" bind:this={stage}>
+      <DialogTitle id="universe-map-title" class="sr-only">Universe map</DialogTitle>
+      <DialogDescription class="sr-only"
+        >Your nearby discoveries.{#if !touch}{' '}Press Esc to close.{/if}</DialogDescription
+      >
+      <Button
+        id={UNIVERSE_MAP_IDS.close}
+        bind:ref={closeButton}
+        class="universe-map-close"
+        aria-keyshortcuts={touch ? undefined : 'Escape'}
+        onclick={onclose}
+        >Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}</Button
+      >
       <p id="universe-map-navigation" class="sr-only">
         {touch
           ? 'Drag to pan and pinch to zoom. Use Center on you to return to your ship.'
-          : 'Arrow keys pan, plus and minus zoom, and Home centers on your ship. Shift+Enter places a help signal at the chart center, within nearby crew range.'}
+          : 'Arrow keys pan, plus and minus zoom, and Home centers on your ship.'}
       </p>
       <p id="universe-map-sync-status" class="sr-only" role="status" aria-atomic="true">
         {(chrome?.atlasSyncing ?? true)
@@ -188,7 +178,6 @@
         id={UNIVERSE_MAP_IDS.canvas}
         tabindex="0"
         aria-label="Shared universe map"
-        aria-keyshortcuts="Shift+Enter"
         aria-describedby="universe-map-navigation"
         aria-details={UNIVERSE_MAP_IDS.locations}
         {@attach attachCanvas}
@@ -230,6 +219,41 @@
         >
       </Button>
       <div
+        class="universe-map-tools"
+        bind:this={tools}
+        style:left={`${frame.x + frame.size - 56}px`}
+        style:top={`${frame.y + frame.size / 2}px`}
+        style:transform="translateY(-50%)"
+      >
+        <Button
+          variant="outline"
+          aria-label="Zoom in"
+          onclick={() => controller?.zoomBy(UNIVERSE_MAP_ZOOM.step)}>+</Button
+        >
+        <Button
+          variant="outline"
+          aria-label="Zoom out"
+          onclick={() => controller?.zoomBy(1 / UNIVERSE_MAP_ZOOM.step)}>−</Button
+        >
+        <Button
+          variant="outline"
+          aria-label="Locations"
+          title="Locations"
+          aria-expanded={showLocations}
+          aria-controls={UNIVERSE_MAP_IDS.locations}
+          onclick={() => {
+            showLocations = !showLocations;
+          }}
+          ><svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+            class="universe-map-list-icon"
+            ><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg
+          ></Button
+        >
+      </div>
+      <div
         class="universe-map-legend"
         bind:this={legend}
         style:left={`${frame.x + 12}px`}
@@ -249,26 +273,6 @@
           >
         {/each}
       </div>
-    </div>
-    <div class="map-accessibility-controls">
-      <Button
-        variant="outline"
-        aria-label="Zoom out"
-        onclick={() => controller?.zoomBy(1 / UNIVERSE_MAP_ZOOM.step)}>−</Button
-      >
-      <Button
-        variant="outline"
-        aria-label="Zoom in"
-        onclick={() => controller?.zoomBy(UNIVERSE_MAP_ZOOM.step)}>+</Button
-      >
-      <Button
-        variant="outline"
-        aria-expanded={showLocations}
-        aria-controls={UNIVERSE_MAP_IDS.locations}
-        onclick={() => {
-          showLocations = !showLocations;
-        }}>Locations</Button
-      >
     </div>
     <section
       class={showLocations ? 'map-location-panel' : 'sr-only'}
@@ -323,11 +327,26 @@
     height: 100%;
     display: block;
   }
-  .map-accessibility-controls {
+  :global(.universe-map-close) {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    right: 0;
+  }
+  .universe-map-tools {
+    position: absolute;
+    z-index: 2;
     display: flex;
-    gap: 0.5rem;
-    padding: 0.5rem max(0.75rem, env(safe-area-inset-right))
-      max(0.5rem, env(safe-area-inset-bottom));
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .universe-map-list-icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
   }
   .map-location-panel {
     position: absolute;

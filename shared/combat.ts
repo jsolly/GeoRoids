@@ -1,4 +1,4 @@
-import type { BotRole, Position } from '../shared-types';
+import type { Position } from '../shared-types';
 
 interface CombatantState {
   exploding: boolean;
@@ -6,7 +6,7 @@ interface CombatantState {
   blinkCount?: number;
   spawnProtectionTimer?: number;
   respawnTimer?: number;
-  /** Map or schematic is open; the hull is frozen and must not collide. */
+  /** Map or tool picker is open; the hull is frozen and must not collide. */
   overlayHold?: boolean;
 }
 
@@ -56,7 +56,7 @@ export function isWorldHazard(attackerId: string): boolean {
   );
 }
 
-/** Allied direct shots pass through hulls; opposing factions and ricochets can hit. */
-export function laserDamagesShips(bounces: number, attacker?: BotRole, target?: BotRole): boolean {
-  return bounces > 0 || (attacker === 'raider') !== (target === 'raider');
+/** Direct crew shots pass through hulls; only ricochets can hit them. */
+export function laserDamagesShips(bounces: number): boolean {
+  return bounces > 0;
 }

@@ -1,0 +1,61 @@
+{
+  "note": "Merged the AI Raider and shield removal with the desktop-controls, HUD and map work. Resolved overlaps: no SHIELD dock button, Q or two-finger shield; right-click stays the ship tool; the now-empty object-highlight painter is deleted with its canvas call. Controls, HUD/network and wiki-coverage text carry neither Shield nor the object menu. Other listed pages and the movement GIF name neither.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:8b0163be3b1108b719d5ff75ac9b21e0bda8770695690d5a7845500703878315",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:e749bed2f26644974a90c7030ddcc7445a87704018039399fccce3ec39b0e3ca",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:e5455bb51c95ba833daa138eb2d0d7bd162a524f2f265c0bf85837fc173f4e04",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:0bc44b807abc67615c9434732887a5d35189d8e69c5097bde5d3330f1a39018f",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/rendering/objectHighlights.ts": {
+      "reviewed": null,
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/runtime/inventoryOverlay.ts": {
+      "reviewed": "sha256:2ff592c1b63184087805ef4cc7022fedb239e722507420eb8059d2c695b4b355",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/runtime/townStore.ts": {
+      "reviewed": "sha256:b220734dd9b7ecd9233e34822e3fcd03e5d765aa063f406d847281917e08957b",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:9ce2ed62f203f01b5851b06428111cc6005a530c00bf3e1d7714695e7ac417e9",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json", "20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:a0e8157cc9590d55643ae78dc0c6f71f8ab9b68c6555bd9518e5f56627ed46ec",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:d5f05e00042114442937c418f69b2988eeea1df6635721c239a2caa34bafd266",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:debfab5fa993b52a04935685d04f4a89ae5c4efc8c4404507f0b26c75e76395c",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:c40ed4cc5d8bd40c7ff0607601db07cffc6ecdd274e59ece575e3a659404dc87",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json", "20261206T234458395Z-8df6ffe6c3.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "field-manual", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["movement"],
+  "owners": {
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/rendering/objectHighlights.ts": "controls",
+    "src/wiki/articleSources.json": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

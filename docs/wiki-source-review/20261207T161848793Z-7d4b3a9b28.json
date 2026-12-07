@@ -1,0 +1,50 @@
+{
+  "note": "Desktop dock drops the Contour Lock button (right-click/Shift remain; phones keep the button) and adds Use Ability (E) beside Brake; the top-left ability bar and its Middle-click label are gone, replaced by a thin teal recharge ring around the local ship while the tool refills. Holding right-click and dragging surfs: each ~40px step locks on if free or hops one line toward the drag; a quick right-click still toggles the lock, now on release. Controls and HUD pages updated; Scout scan caption now says E; Hauler copy (middle-click) stays accurate. wiki:media:check verifies all GIFs, including scout and hauler, unchanged.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:4d7f593a2658a321aa6d5c2e9e41e28203c38ccd8fe1e9d1942c65a9854c9557",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:d8c10a9e3bb9626ec76a3474068369fc8f0b5cb343a2162c3452ce7012ec6d24",
+      "replaces": ["20261207T130226776Z-48268a1c1f.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:68fef596cc6d14cb37bac944d3faa058ab2ff88b6e96e6162c4d2892e02671f6",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:64eb2e4e163ad213330c9d9fcc40a718f4be4d5e7508e76565d5b61604a9b225",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/input/toolSwitching.ts": {
+      "reviewed": "sha256:b7e59cf1cbd8cee9333b115e8c3da2dc2def8dfea2de1e1d526ff3035466f25f",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:d9c726c9e0e3181d6b414deab81b9463cfb33c84691697a02f5c06b4dfd7bf4f",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:ccb6f0f2fd94013ac068f2be6c8c5daeb2ef879531769dfd0ffbecd9a6fe50be",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:f176a853bf7cc9faaf4a742fcb1aa8310e177907100257350b4faaeb630c9b3a",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:cc03bf652ade5176d09de592bc712277d4fdd3c47a8cf1231a313ff6daaf8df5",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/input/mouseDesktop.test.ts": {
+      "reviewed": "sha256:2cb81af2a39e614609402c548627e8decf1a35a9507aac355e3a659b95cb4cc0",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    }
+  },
+  "topics": ["controls", "hauler", "hud-network", "scout"],
+  "media": ["hauler", "scout"],
+  "owners": {
+    "src/wiki/media.ts": "scout"
+  }
+}

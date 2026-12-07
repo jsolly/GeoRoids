@@ -1,0 +1,38 @@
+{
+  "note": "Every desktop scroll that tries to switch tools now answers: the dock button's tool name slides in when a new tool is equipped or shakes when there is nothing else, and a short note under the local ship reads '<Tool> equipped' or 'No other equipment available' for about 1.4 s. Controls page updated; the HUD page's dock and ring text still holds. No GIF scrolls tools; wiki:media:check verifies all 11 GIFs unchanged.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:23dda07d3ca2884982211ae8ebeaf2aa4c8870eab2eda852ff26d512501e2dbf",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:dece8c5b53e16bdaf1430579f2b6995fe69a81c9022453ea237f9ae24246558c",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:74e05bb855c7e36b7fd0d9c234afa98bbe58ac734a997ceb7c2b5b869369d19d",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    },
+    "src/input/toolCycleNotice.ts": {
+      "reviewed": "sha256:0e4b11421ad491819c45c2c3691f8cfdd7bb839dab4b53d0c6a3c8e98571674c",
+      "replaces": []
+    },
+    "src/input/toolSwitching.ts": {
+      "reviewed": "sha256:221d9ac7f676243aca4b242354fdf386df7185ce36c76a227a59cac863d9c5a5",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:f7739a507b1f6ce86847b84f326fccdb868b894eec0fc8be11139152f30dd824",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:540440c9f2eb7ed9974546da5d23e92e23f00d01af86436353f4f92ee3cbed62",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    }
+  },
+  "topics": ["controls", "hauler", "hud-network", "scout"],
+  "media": ["hauler", "scout"],
+  "owners": {
+    "src/input/toolCycleNotice.ts": "controls"
+  }
+}

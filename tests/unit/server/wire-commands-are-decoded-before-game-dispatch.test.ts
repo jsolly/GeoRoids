@@ -44,13 +44,11 @@ const clientFrames: { [K in ClientWireMessage['type']]: Extract<ClientWireMessag
     snapshotResync: { type: 'snapshotResync', data: {} },
     leave: { type: 'leave', data: {} },
     crewAction: { type: 'crewAction', id: 'pilot', data: { kind: 'release' } },
-    activateShield: { type: 'activateShield', id: 'pilot', data: {} },
     chargeWeapon: { type: 'chargeWeapon', id: 'pilot', data: { action: 'start' } },
 
     useAbility: { type: 'useAbility', id: 'pilot', data: {} },
     setHaulerUtility: { type: 'setHaulerUtility', id: 'pilot', data: { utilityId: 'tow_cable' } },
     setScoutUtility: { type: 'setScoutUtility', id: 'pilot', data: { utilityId: 'mineral_scan' } },
-    equipSatellite: { type: 'equipSatellite', id: 'pilot', data: { pickupId: 'pickup-1' } },
     buyStoreItem: {
       type: 'buyStoreItem',
       id: 'pilot',
@@ -67,32 +65,28 @@ test('every frame the gameplay client sends decodes to the matching server comma
   }
 });
 
-test('crew signals reject non-finite or outside-world coordinates and unknown actions', () => {
+test('crew actions reject retired signals, malformed rescue targets and unknown actions', () => {
   for (const data of [
-    { kind: 'signal', signal: 'help', position: { x: Infinity, y: 0 } },
-    { kind: 'signal', signal: 'nest', position: { x: 0, y: NaN } },
-    { kind: 'signal', signal: 'help', position: { x: 1_000_000, y: 0 } },
-    { kind: 'signal', signal: 'unknown', position: { x: 0, y: 0 } },
-    { kind: 'signal', signal: 'help', position: { x: '0', y: 0 } },
+    { kind: 'signal', signal: 'help', position: { x: 1200, y: -800 } },
     { kind: 'revive', targetId: '' },
     { kind: 'revive', targetId: 'x'.repeat(129) },
     { kind: 'activate-project' },
   ]) {
-    expect(decodeClientCommand({ type: 'crewAction', id: 'pilot', data }).ok).toBe(false);
+    expect(decodeClientCommand({ type: 'crewAction', id: 'pilot', data })).toEqual({
+      ok: false,
+      messageType: 'crewAction',
+      error: data.kind === 'revive' ? 'Invalid rescue target' : 'Invalid crew action',
+    });
   }
   expect(
     decodeClientCommand({
       type: 'crewAction',
       id: 'pilot',
-      data: { kind: 'signal', signal: 'nest', position: { x: 1200, y: -800 } },
+      data: { kind: 'revive', targetId: 'friend' },
     })
   ).toEqual({
     ok: true,
-    command: {
-      type: 'crewAction',
-      id: 'pilot',
-      action: { kind: 'signal', signal: 'nest', position: { x: 1200, y: -800 } },
-    },
+    command: { type: 'crewAction', id: 'pilot', action: { kind: 'revive', targetId: 'friend' } },
   });
 });
 
@@ -325,6 +319,8 @@ test('retired client commands are rejected at the wire boundary', () => {
     'satellitePickupCollected',
     'chat',
     'clientLog',
+    // The server deploys a stored satellite itself; no client chooses one.
+    'equipSatellite',
     // The wall is the server's own geometry; no client reports a collision.
     'collisionDamage',
   ]) {
@@ -354,23 +350,6 @@ test('heartbeat probe identities are echoed only after integer validation while 
   for (const probeId of [0, -1, 1.5, '12', null, Number.MAX_SAFE_INTEGER + 1]) {
     expect(decodeClientCommand({ type: 'ping', probeId }).ok).toBe(false);
   }
-});
-
-test('satellite equipment commands require a player and a bounded pickup identity', () => {
-  expect(
-    decodeClientCommand({ type: 'equipSatellite', id: 'pilot', data: { pickupId: 'landsat' } })
-  ).toEqual({
-    ok: true,
-    command: { type: 'equipSatellite', id: 'pilot', pickupId: 'landsat' },
-  });
-  for (const pickupId of [null, '', 17, 'a'.repeat(129)]) {
-    expect(
-      decodeClientCommand({ type: 'equipSatellite', id: 'pilot', data: { pickupId } }).ok
-    ).toBe(false);
-  }
-  expect(decodeClientCommand({ type: 'equipSatellite', data: { pickupId: 'landsat' } }).ok).toBe(
-    false
-  );
 });
 
 test('pose updates may latch overlay hold without extra pose keys', () => {

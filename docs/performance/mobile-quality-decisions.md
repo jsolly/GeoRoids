@@ -117,8 +117,8 @@ update the Wiki and source review, and record the retirement evidence here.
   Fire model `KFTUWI`, or a coarse pointer with valid hints of at most 4 GB memory
   and four logical cores. Owned by `src/rendering/renderQuality.ts`, wired in
   `src/rendering/canvasSurface.ts`; the overlays' blur sites in
-  `src/ui/universeMap.ts` read the same setting. Ship-picker and inventory
-  schematics keep their glow.
+  `src/ui/universeMap.ts` read the same setting. Ship-picker schematics keep their
+  glow.
 - **Approval:** John chose this owner-approved exception on 2026-10-31 to resolve
   two Fire tablet debug reports, in place of the paired five-minute and
   fifteen-minute qualification this document otherwise requires. As with the

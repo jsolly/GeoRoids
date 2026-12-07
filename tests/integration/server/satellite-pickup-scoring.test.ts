@@ -72,9 +72,11 @@ describe('Server scoring via automatic satellite pickup collection', () => {
     server.gameEngine.satelliteField.advance();
 
     expect(server.gameEngine.getPlayer(playerId)?.cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS);
-    expect(satellitePickupRow(server.gameEngine.satellitePickupManager, pickup.id)?.ownerId).toBe(
-      playerId
-    );
+    // A connected pilot with nothing in orbit deploys the collected satellite at once.
+    expect(satellitePickupRow(server.gameEngine.satellitePickupManager, pickup.id)).toMatchObject({
+      ownerId: playerId,
+      state: 'orbiting',
+    });
     server.wsCore.getBroadcaster().broadcastGameState();
 
     await client.barrier();

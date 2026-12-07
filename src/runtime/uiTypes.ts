@@ -38,7 +38,7 @@ export interface GamePresentation {
   readonly joinError: string | null;
   readonly failureNotice: string | null;
   readonly overlay: GameOverlayId | null;
-  readonly inventory: InventoryView | null;
+  readonly shipTools: ShipToolsView | null;
   readonly townStore: TownStoreView | null;
   readonly townTravel: FurnaceTravelView | null;
   readonly debug: DebugView | null;
@@ -51,7 +51,6 @@ export interface GamePresentation {
 
 export interface GameCommands {
   crewAction(action: CrewAction): void;
-  signalHere(kind: 'help' | 'nest'): void;
   join(name: string): void;
   selectShip(kit: ShipKitId): void;
   setPreference(kind: GamePreference, enabled: boolean): void;
@@ -66,7 +65,6 @@ export interface GameCommands {
     onChrome: (chrome: UniverseMapChrome) => void
   ): UniverseMapController;
   mountTouchActions(elements: TouchActionElements): () => void;
-  selectToolSlot(slotIndex: number): void;
   activateHint(id: FieldHintId): void;
   toggleDebugHud(): void;
   readDiagnostics(): string;
@@ -75,38 +73,21 @@ export interface GameCommands {
   stopPhoneCollection(): void;
   recoverPhoneCollection(): void;
   downloadPhoneCollection(): Promise<PhoneCollectorDownload | null>;
-  openInventory(): void;
-  closeInventory(): void;
-  inventoryPage(page: number): void;
-  equipSatellite(id: string): void;
-  equipUtility(id: HaulerUtilityId | ScoutUtilityId): void;
-  drawInventory(
-    hull: HTMLCanvasElement,
-    tool: HTMLCanvasElement
-  ): { refresh(): void; dispose(): void };
+  closeShipTools(): void;
+  /** Equip a tool from the picker overlay or the phone equipment menu. */
+  equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }
 
-export interface InventoryView {
-  readonly page: number;
-  readonly pages: number;
-  readonly total: number;
-  readonly silk: number;
-  readonly description: string;
-  readonly canEquipSatellite: boolean;
+export interface ShipToolsView {
   readonly kitName: string;
-  readonly items: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly health: number;
-    readonly maxHealth: number;
-    readonly remainingSeconds: number;
-    readonly equipped: boolean;
-  }[];
   readonly tools: readonly {
     readonly id: HaulerUtilityId | ScoutUtilityId;
     readonly name: string;
     readonly copy: string;
     readonly selected: boolean;
+    /** Salvaged or standard: a locked tool is still found in spider nests. */
+    readonly owned: boolean;
+    /** Owned and the ship can change tools right now. */
     readonly available: boolean;
   }[];
 }

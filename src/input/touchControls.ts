@@ -1,9 +1,11 @@
-import { GAME } from '../../shared/constants/gameplay';
-import { PLAYER_SHIELD } from '../../shared/playerShield';
 import { playFeedback } from '../audio/feedbackSounds';
+import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
+import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
+import { readShipToolsView } from '../runtime/shipTools';
+import type { ShipToolsView } from '../runtime/uiTypes';
 import {
   controlSources,
   notifyActionState,
@@ -12,16 +14,8 @@ import {
 } from './controlSources';
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
-import {
-  actionsForTarget,
-  chooseObjectAction,
-  interactionTargets,
-  type ObjectAction,
-  type ObjectMenu,
-  objectMenuAt,
-} from './objectActions';
 import { pointerHeadingFromCenter } from './pointerSteering';
-import { type OwnedToolSlot, readOwnedToolSlots } from './toolSwitching';
+import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
 
 export type TouchInputHost = {
@@ -29,19 +23,18 @@ export type TouchInputHost = {
   readInPlay: () => boolean;
   readTouchMode: () => boolean;
   onActionState: () => void;
+  /** A still finger held on the pilot's own ship: the phone tool picker. */
+  onShipLongPress: () => void;
 };
 export type TouchActionElements = {
   ability: HTMLButtonElement;
   contourLock: HTMLButtonElement;
-  fire?: HTMLButtonElement;
   brake?: HTMLButtonElement;
-  shield?: HTMLButtonElement;
 };
 export type ActionControlsView = {
   inPlay: boolean;
   touchMode: boolean;
   ability: ReturnType<typeof readAbilityChrome> & { pressed: boolean; disabled: boolean };
-  tools?: readonly OwnedToolSlot[];
   contourLock: {
     label: string;
     name: string;
@@ -49,10 +42,11 @@ export type ActionControlsView = {
     disabled: boolean;
     pressed: boolean;
   };
-  status: string;
   braking: boolean;
-  shield?: { active: boolean; ratio: number; disabled: boolean; seconds: number };
-  menu?: ObjectMenu | null;
+  /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
+  toolCycle: { count: number; changed: boolean };
+  /** The kit's tools for the phone equipment menu. */
+  tools: ShipToolsView['tools'];
 };
 export type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -60,25 +54,48 @@ export type TouchControlDiagnostics = {
   steerPointerHeld: boolean;
   liveTouches: number | null;
 };
-/** One finger steers the ship toward it; a brisk flick while Contour Locked hops lines. */
-type Gesture =
-  | {
-      kind: 'steer';
-      id: number;
-      x: number;
-      y: number;
-      at: number;
-      lockVersion: number;
-      steeringEpoch: number;
-    }
-  | { kind: 'shield'; ids: Set<number> };
+/**
+ * One finger steers the ship toward it. Lifted quickly where it landed, it is a tap: on the
+ * pilot's own ship it uses the equipped tool, anywhere else it fires one shot. While Contour
+ * Locked a flick hops lines. A second finger turns the press into a charge that fires the big
+ * beam on release.
+ */
+type Gesture = {
+  id: number;
+  x: number;
+  y: number;
+  at: number;
+  lockVersion: number;
+  steeringEpoch: number;
+  /** A second finger joined, so lifting this one is neither a tap nor a flick. */
+  twoFinger: boolean;
+  /** The finger landed on the pilot's own ship, so a tap uses the tool instead of firing. */
+  onShip: boolean;
+};
+/** A finger lifted within this long, and within TAP_SLOP_PX of where it landed, fires one shot. */
+const TAP_MAX_MS = 250;
+const TAP_SLOP_PX = 12;
+/** A flick, which hops lines while Contour Locked: quick, far enough and fast enough. */
+const FLICK_MAX_MS = 220;
+const FLICK_MIN_PX = 24;
+const FLICK_MIN_PX_PER_MS = 0.25;
+/** Hold this long, without dragging, on the ship to open the tool picker. */
+export const SHIP_LONG_PRESS_MS = 500;
+/** A finger that drifts farther than this from where it landed is steering, not holding. */
+export const SHIP_LONG_PRESS_SLOP_PX = 10;
+/**
+ * The press must land within the hull's steering rest zone, where a tap never steers, plus
+ * this margin for a fingertip that lands just off the hull.
+ */
+const SHIP_LONG_PRESS_MARGIN_PX = 12;
 let host: TouchInputHost | null = null;
+let longPress: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null =
+  null;
 let scope: AbortController | null = null;
 let actionsScope: AbortController | null = null;
 let unsubscribe: (() => void) | null = null;
 let gesture: Gesture | null = null;
 let firing: { id: number; press: FirePress } | null = null;
-let menu: ObjectMenu | null = null;
 const captures = new Map<number, HTMLElement>();
 let abilityPressed = false;
 let contourPressed = false;
@@ -105,14 +122,20 @@ function capture(element: HTMLElement, id: number): void {
   captures.set(id, element);
   element.setPointerCapture?.(id);
 }
+function cancelLongPress(): void {
+  if (longPress) {
+    clearTimeout(longPress.timer);
+    longPress = null;
+  }
+}
 function reset(): void {
+  cancelLongPress();
   clearFire();
   const captured = [...captures.entries()];
   captures.clear();
   player()?.ship.finishWeaponCharge(false);
   gesture = null;
   firing = null;
-  menu = null;
   live.clear();
   abilityPressed = false;
   contourPressed = false;
@@ -170,16 +193,17 @@ export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
     ? readAbilityChrome(p.ship)
     : {
-        label: 'Ability',
         name: 'Ability',
         ready: false,
         active: false,
         cooling: false,
         unavailable: true,
-        cooldownRatio: 0,
+        contextual: false,
+        energy: 0,
       };
   const locked = Boolean(p?.ship.contourLocked);
   const actionsLive = flightActionActive();
+  const toolCycle = readToolCycleNotice();
   return {
     inPlay: host?.readInPlay() ?? false,
     touchMode: host?.readTouchMode() ?? false,
@@ -188,7 +212,6 @@ export function readActionControls(p: Player | null): ActionControlsView {
       pressed: abilityPressed,
       disabled: !actionsLive || !ability.ready,
     },
-    tools: readOwnedToolSlots(p?.ship),
     contourLock: {
       label: locked ? 'RELEASE LOCK' : 'CONTOUR LOCK',
       name: locked
@@ -203,78 +226,10 @@ export function readActionControls(p: Player | null): ActionControlsView {
         !alive || getOpenGameOverlay() !== null || !(locked || (p?.ship.canLockContour() ?? false)),
       pressed: contourPressed,
     },
-    status: controlSources.actionStatus,
     braking: controlSources.brakeHeld,
-    shield: {
-      active: (p?.ship.shieldFrames ?? 0) > 0,
-      seconds: Math.ceil(
-        ((p?.ship.shieldFrames ?? 0) > 0
-          ? (p?.ship.shieldFrames ?? 0)
-          : (p?.ship.shieldCooldownFrames ?? 0)) / GAME.FPS
-      ),
-      ratio: (p?.ship.shieldCooldownFrames ?? 0) / PLAYER_SHIELD.cooldownFrames,
-      disabled: !actionsLive || !alive || (p?.ship.shieldCooldownFrames ?? 0) > 0,
-    },
-    menu,
+    toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
+    tools: p ? readShipToolsView().tools : [],
   };
-}
-export function activateObjectMenuAction(action: ObjectAction): void {
-  const p = player();
-  const selected = menu;
-  if (!p || !selected?.actions.some((a) => a.action === action && !a.disabled)) {
-    return;
-  }
-  controlSources.actionStatus = chooseObjectAction(p, selected.target, action);
-  menu = null;
-  notify();
-}
-export function openObjectMenuAt(p: Player, clientX: number, clientY: number): boolean {
-  if (getOpenGameOverlay() !== null || p.ship.health <= 0 || p.ship.exploding) {
-    return false;
-  }
-  controlSources.actionStatus = '';
-  menu = objectMenuAt(p, clientX, clientY);
-  notify();
-  return true;
-}
-export function hasOpenObjectMenu(): boolean {
-  return menu !== null;
-}
-export function dismissObjectMenu(): void {
-  if (menu === null) {
-    return;
-  }
-  menu = null;
-  notify();
-}
-/** Keyboard pilots can inspect and cycle the same visible targets as a desktop right-click. */
-export function cycleObjectMenuTarget(): void {
-  const p = player();
-  if (
-    !p ||
-    p.ship.health <= 0 ||
-    p.ship.exploding ||
-    !host?.readInPlay() ||
-    getOpenGameOverlay() !== null
-  ) {
-    return;
-  }
-  const targets = interactionTargets(p);
-  const index = targets.findIndex((candidate) => candidate.id === menu?.target.id);
-  const target = targets[index + 1] ?? targets[0];
-  if (!target) {
-    controlSources.actionStatus = 'No visible objects';
-    menu = null;
-  } else {
-    const rect = host.canvas.getBoundingClientRect();
-    menu = {
-      x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2,
-      target,
-      actions: actionsForTarget(p, target),
-    };
-  }
-  notify();
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
   if (!host) {
@@ -285,6 +240,16 @@ function steerToward(p: Player, clientX: number, clientY: number): void {
   const dx = clientX - rect.left - rect.width / 2;
   const dy = clientY - rect.top - rect.height / 2;
   setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
+}
+/** A second finger on the playfield charges the beam; lifting either finger fires it. */
+function beginTwoFingerCharge(p: Player, g: Gesture, id: number): void {
+  cancelLongPress();
+  g.twoFinger = true;
+  const charge: { id: number; press: FirePress } = {
+    id,
+    press: new FirePress(p, () => firing === charge && touchInputActive()),
+  };
+  firing = charge;
 }
 function down(ev: PointerEvent): void {
   if (!touchInputActive() || ev.pointerType !== 'touch' || ev.target !== host?.canvas) {
@@ -297,34 +262,78 @@ function down(ev: PointerEvent): void {
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
+  // Only the first finger steers; a second one charges, and any more are ignored.
   if (gesture) {
-    const ids = gesture.kind === 'shield' ? gesture.ids : new Set([gesture.id]);
-    ids.add(ev.pointerId);
-    if (gesture.kind !== 'shield') {
-      setTouchHeading(p, null);
-      p.ship.activateShield();
+    if (!firing) {
+      beginTwoFingerCharge(p, gesture, ev.pointerId);
+      notify();
     }
-    gesture = { kind: 'shield', ids };
-    notify();
     return;
   }
-  controlSources.actionStatus = '';
   gesture = {
-    kind: 'steer',
     id: ev.pointerId,
     x: ev.clientX,
     y: ev.clientY,
     at: ev.timeStamp,
     lockVersion: p.ship.contourLockInputVersion,
     steeringEpoch: controlSources.steeringEpoch,
+    twoFinger: false,
+    onShip: onOwnShip(p, ev.clientX, ev.clientY),
   };
   steerToward(p, ev.clientX, ev.clientY);
+  armShipLongPress(p, ev);
   notify();
 }
+/** The local ship sits at the playfield's centre, as steering already assumes. */
+function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
+  if (!host) {
+    return false;
+  }
+  const rect = host.canvas.getBoundingClientRect();
+  const dx = clientX - rect.left - rect.width / 2;
+  const dy = clientY - rect.top - rect.height / 2;
+  const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
+  return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
+}
+function armShipLongPress(p: Player, ev: PointerEvent): void {
+  cancelLongPress();
+  if (!onOwnShip(p, ev.clientX, ev.clientY)) {
+    return;
+  }
+  const id = ev.pointerId;
+  longPress = {
+    id,
+    x: ev.clientX,
+    y: ev.clientY,
+    timer: setTimeout(() => {
+      longPress = null;
+      const pilot = player();
+      if (
+        gesture?.id !== id ||
+        !touchInputActive() ||
+        !pilot ||
+        pilot.ship.health <= 0 ||
+        pilot.ship.exploding
+      ) {
+        return;
+      }
+      // The hold becomes the picker, not a steer or a flick when the finger lifts.
+      gesture = null;
+      setTouchHeading(pilot, null);
+      host?.onShipLongPress();
+    }, SHIP_LONG_PRESS_MS),
+  };
+}
 function move(ev: PointerEvent): void {
+  if (
+    longPress?.id === ev.pointerId &&
+    Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > SHIP_LONG_PRESS_SLOP_PX
+  ) {
+    cancelLongPress();
+  }
   const p = player();
   const g = gesture;
-  if (!p || !g || g.kind !== 'steer' || g.id !== ev.pointerId) {
+  if (!p || !g || g.id !== ev.pointerId) {
     return;
   }
   // A Contour Lock toggle retires the finger's steering until it lifts.
@@ -334,35 +343,27 @@ function move(ev: PointerEvent): void {
 }
 function up(ev: PointerEvent): void {
   live.delete(ev.pointerId);
+  if (longPress?.id === ev.pointerId) {
+    cancelLongPress();
+  }
   // Release capture after state transitions to avoid replaying pointer completion.
   queueMicrotask(() => release(ev.pointerId));
-  if (firing?.id === ev.pointerId) {
+  // Lifting either finger of a two-finger press ends the charge: a held charge fires the beam,
+  // a quick two-finger tap fires one ordinary shot.
+  if (firing && (firing.id === ev.pointerId || gesture?.id === ev.pointerId)) {
     const f = firing;
     firing = null;
-    const tapped = f.press.end(ev.type === 'pointerup');
-    const p = player();
-    if (
-      p &&
-      tapped &&
-      ev.type === 'pointerup' &&
-      touchInputActive() &&
-      p.ship.health > 0 &&
-      !p.ship.exploding
-    ) {
-      p.ship.shoot();
+    const tapped = f.press.end(ev.type === 'pointerup' && touchInputActive());
+    if (tapped && ev.type === 'pointerup') {
+      shootIfFlying();
     }
-    notify();
-    return;
+    if (f.id === ev.pointerId) {
+      notify();
+      return;
+    }
   }
   const g = gesture;
   if (!g) {
-    return;
-  }
-  if (g.kind === 'shield') {
-    g.ids.delete(ev.pointerId);
-    if (!g.ids.size) {
-      gesture = null;
-    }
     return;
   }
   if (g.id !== ev.pointerId) {
@@ -375,7 +376,7 @@ function up(ev: PointerEvent): void {
   }
   // Lifting the finger keeps the current heading; cruise carries on.
   setTouchHeading(p, null);
-  if (ev.type !== 'pointerup' || !touchInputActive()) {
+  if (ev.type !== 'pointerup' || !touchInputActive() || g.twoFinger) {
     notify();
     return;
   }
@@ -383,18 +384,30 @@ function up(ev: PointerEvent): void {
   const dx = ev.clientX - g.x,
     dy = ev.clientY - g.y;
   const distance = Math.hypot(dx, dy);
-  if (
-    p.ship.contourLocked &&
-    p.ship.contourLockInputVersion === g.lockVersion &&
+  const flicked =
     duration > 0 &&
-    duration <= 220 &&
-    distance >= 24 &&
-    distance / duration >= 0.25
-  ) {
-    const hopped = p.ship.hopContour({ x: dx, y: dy });
-    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    duration <= FLICK_MAX_MS &&
+    distance >= FLICK_MIN_PX &&
+    distance / duration >= FLICK_MIN_PX_PER_MS;
+  if (flicked && p.ship.contourLocked) {
+    if (p.ship.contourLockInputVersion === g.lockVersion) {
+      const hopped = p.ship.hopContour({ x: dx, y: dy });
+      playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    }
+  } else if (!flicked && duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
+    if (g.onShip) {
+      triggerTouchAbility(p);
+    } else {
+      shootIfFlying();
+    }
   }
   notify();
+}
+function shootIfFlying(): void {
+  const p = player();
+  if (p && touchInputActive() && p.ship.health > 0 && !p.ship.exploding) {
+    p.ship.shoot();
+  }
 }
 export function initializeTouchControls(input: TouchInputHost): void {
   disposeTouchControls();
@@ -402,29 +415,6 @@ export function initializeTouchControls(input: TouchInputHost): void {
   setActionStateListener(input.onActionState);
   scope = new AbortController();
   const signal = scope.signal;
-  document.addEventListener(
-    'keydown',
-    (ev) => {
-      if (!host?.readInPlay() || getOpenGameOverlay() !== null) {
-        return;
-      }
-      if (ev.code === 'Escape' && menu) {
-        ev.preventDefault();
-        dismissObjectMenu();
-      } else if (
-        ev.code === 'KeyO' &&
-        !ev.repeat &&
-        !(
-          ev.target instanceof Element &&
-          ev.target.closest('input, textarea, select, button, summary, a[href], [contenteditable]')
-        )
-      ) {
-        ev.preventDefault();
-        cycleObjectMenuTarget();
-      }
-    },
-    { signal }
-  );
   document.addEventListener('pointerdown', down, { capture: true, passive: false, signal });
   document.addEventListener('pointermove', move, { passive: false, signal });
   document.addEventListener('pointerup', up, { signal });
@@ -443,6 +433,7 @@ export function initializeTouchControls(input: TouchInputHost): void {
     'touchend',
     (ev) => {
       if (ev.touches.length === 0) {
+        cancelLongPress();
         if (gesture) {
           const p = player();
           if (p) {
@@ -582,9 +573,7 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
   // Brake holds only while pressed: auto-thrust resumes the moment it is released.
   bindButton(
     elements.brake,
-    () => {
-      controlSources.actionStatus = '';
-    },
+    () => {},
     (v) => {
       controlSources.brakeHeld = v;
       const p = player();
@@ -593,54 +582,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       }
     }
   );
-  bindButton(
-    elements.shield,
-    () => player()?.ship.activateShield(),
-    () => {}
-  );
-  elements.fire?.addEventListener(
-    'pointerdown',
-    (ev) => {
-      if (!touchInputActive() || firing) {
-        return;
-      }
-      ev.preventDefault();
-      ev.stopPropagation();
-      const p = player();
-      if (!p || p.ship.health <= 0) {
-        return;
-      }
-      if (elements.fire) {
-        capture(elements.fire, ev.pointerId);
-      }
-      const fire: { id: number; press: FirePress } = {
-        id: ev.pointerId,
-        press: new FirePress(p, () => firing === fire),
-      };
-      firing = fire;
-    },
-    { signal }
-  );
-  elements.fire?.addEventListener(
-    'lostpointercapture',
-    (ev) => {
-      if (firing?.id === ev.pointerId) {
-        clearFire();
-        firing = null;
-        player()?.ship.finishWeaponCharge(false);
-      }
-    },
-    { signal }
-  );
-  elements.fire?.addEventListener(
-    'click',
-    (ev) => {
-      if (ev.detail === 0 && touchInputActive()) {
-        player()?.ship.shoot();
-      }
-    },
-    { signal }
-  );
   return () => {
     owner.abort();
     if (actionsScope === owner) {
@@ -648,8 +589,4 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
       actionsScope = null;
     }
   };
-}
-
-export function selectedObjectId(): string | null {
-  return menu?.target.id ?? null;
 }

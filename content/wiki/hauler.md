@@ -17,15 +17,15 @@ media:
 
 ## Utility slot
 
-Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel, keys 1–3, the action bar, or Inventory (V). E uses the selected tool.
+Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel or keys 1–3, or the Equipment menu on a phone. E, middle-click or tapping your own ship on a phone uses the selected tool.
 
 ## Resource Tap E
 
-Press E near a rock to extract collectible canisters without destroying it; E again cancels extraction. Ice repairs damage, metal adds cargo, rubble supplies fiber, and crystal briefly widens the reach of Contour Lock. Tap a spider for limited silk instead, but expect it to turn on you; fiber and silk share your material inventory and have no crafting use yet.
+Middle-click near a rock to extract collectible canisters without destroying it; middle-click again cancels extraction. Ice repairs damage, metal adds cargo, rubble supplies fiber, and crystal briefly widens the reach of Contour Lock. Tap a spider for limited silk instead, but expect it to turn on you; fiber and silk have no crafting use yet.
 
 ## Tow cable E
 
-Aim at a rock or spider and press E to shoot a tow line; it attaches on contact, a miss reels back, and distinct cues mark launch, attachment, and disengagement. Fly latched cargo close to a lit furnace's intake, or press E again to release it early; only one Hauler can tow an ordinary rock, and no one can shoot a latched rock. Leave room for cargo to trail behind you; [delivery pays contributors](/wiki/#teamwork) when the furnace takes it in.
+Aim at a rock or spider and middle-click to shoot a tow line; it attaches on contact, a miss reels back, and distinct cues mark launch, attachment, and disengagement. Fly latched cargo close to a lit furnace's intake, or middle-click again to release it early; only one Hauler can tow an ordinary rock, and no one can shoot a latched rock. Leave room for cargo to trail behind you; [delivery pays contributors](/wiki/#teamwork) when the furnace takes it in.
 
 ## Cargo collisions
 
@@ -33,11 +33,11 @@ Ordinary towed rocks break when they hit another rock or ship, damaging other sh
 
 ## Reach and release
 
-Resource Tap and Boost Coupling choose a nearby eligible hull; an empty attempt costs no cooldown. Tow Cable follows your aim, uses recharge even on a miss, and E can recall the outgoing line or release latched cargo during recharge. Changing utilities releases attachments, and they break if their host dies or gets too far away; towing preserves momentum rather than reeling the cargo in.
+Resource Tap and Boost Coupling choose a nearby eligible hull; an empty attempt costs no cooldown. Tow Cable follows your aim, uses recharge even on a miss, and middle-click can recall the outgoing line or release latched cargo during recharge. Changing utilities releases attachments, and they break if their host dies or gets too far away; towing preserves momentum rather than reeling the cargo in.
 
 ## Boost Coupling E
 
-Press E to arm a rock (not a spider) toward its nearest furnace, then E again to ignite autonomous delivery. One coupling pushes a colossal deposit at a crawl; a second Hauler's coupling, before or after ignition, brings it to full speed. Swap tools before ignition to cancel, or lose the attachment by leaving range. Once ignited, cargo ignores hazards and other tools until delivery pays its launchers and recorded scanning pilots.
+Middle-click to arm a rock (not a spider) toward its nearest furnace, then middle-click again to ignite autonomous delivery. One coupling pushes a colossal deposit at a crawl; a second Hauler's coupling, before or after ignition, brings it to full speed. Swap tools before ignition to cancel, or lose the attachment by leaving range. Once ignited, cargo ignores hazards and other tools until delivery pays its launchers and recorded scanning pilots.
 
 ## Spider bites
 

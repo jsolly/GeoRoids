@@ -5,7 +5,6 @@ import { purchasedHullColor } from '../../../shared/townStore';
 import type {
   BotRole,
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -46,6 +45,7 @@ export class Player {
   type: 'local' | 'remote';
   ship: Ship;
   score: number = 0;
+  /** Stored spider silk, shown in the HUD; it has no crafting use yet. */
   silk = 0;
   get cargo(): number {
     return this.ship.cargo;
@@ -124,19 +124,16 @@ export class Player {
     angle?: number;
     cargo?: number;
     bankedCargo?: number;
-    shieldFrames?: number;
-    shieldCooldownFrames?: number;
+    silk?: number;
     weaponChargeFrames?: number;
     navigationAssistFrames?: number;
     contourDraftFrames?: number;
     purchases?: string[];
     score?: number;
-    silk?: number;
     equipment?: EquipmentId[];
     furnaceTransit?: FurnaceTransit | null;
     downedUntil?: number | null;
     rescue?: RescueState | null;
-    crewSignal?: CrewSignal | null;
     exploding?: boolean;
     thrusting?: boolean;
     contourLock?: ContourLockState;
@@ -165,9 +162,6 @@ export class Player {
     if (data.rescue !== undefined) {
       this.ship.rescue = data.rescue;
     }
-    if (data.crewSignal !== undefined) {
-      this.ship.crewSignal = data.crewSignal;
-    }
     if (
       wasDowned ||
       (this.ship.downedUntil != null &&
@@ -195,9 +189,6 @@ export class Player {
       if (!canEquipUtility(this.ship, this.ship.scoutUtility)) {
         this.ship.scoutUtility = DEFAULT_SCOUT_UTILITY;
       }
-    }
-    if (data.silk !== undefined) {
-      this.silk = data.silk;
     }
     if (!this.observedAuthoritativePose && data.position && data.health !== undefined) {
       this.observedAuthoritativePose = true;
@@ -252,12 +243,6 @@ export class Player {
     if (data.score !== undefined) {
       this.score = data.score;
     }
-    if (data.shieldFrames !== undefined) {
-      this.ship.shieldFrames = data.shieldFrames;
-    }
-    if (data.shieldCooldownFrames !== undefined) {
-      this.ship.shieldCooldownFrames = data.shieldCooldownFrames;
-    }
     if (data.weaponChargeFrames !== undefined) {
       this.ship.weaponChargeFrames = data.weaponChargeFrames;
     }
@@ -272,6 +257,9 @@ export class Player {
     }
     if (data.cargo !== undefined) {
       this.cargo = data.cargo;
+    }
+    if (data.silk !== undefined) {
+      this.silk = data.silk;
     }
     if (data.purchases !== undefined) {
       this.purchases = [...data.purchases];

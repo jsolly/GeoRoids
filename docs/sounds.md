@@ -29,7 +29,7 @@ The deterministic PCM generator uses the system `afconvert` to encode mono
 | Boost Coupling ignition | Rounded push with a rising C/G crystal tail |
 | Surge ring release | Reuses the Boost Coupling push, placed at the broken surge rock |
 | Furnace reward | E4–G4–C5 cadence for each rewarded pilot, including distant collaborators |
-| Ship selection, map, schematic and utility selection | Quiet crystal tick on actual open/close/change |
+| Ship selection, map, tool picker and utility selection | Quiet crystal tick on actual open/close/change |
 | Satellite equip | C4–G4 confirmation when stored hardware enters orbit |
 | Local satellite orbit | Soft C4/C5 chime once per orbit, with silence between passes; HRTF movement follows orbital phase |
 | Permanent disconnect | One quiet D4–G3 warning, never on each reconnect attempt |
@@ -58,7 +58,7 @@ successfully entering a flight plays the welcoming phrase. Selecting the same
 ship, title-screen typing, hover, and other settings remain silent;
 Sound-off must not initialize the effect backend. Optional instrumental beds
 live in `public/music/` and follow the Music checkbox instead: a title loop
-on the start screen, a playfield loop after Enter Game, and an optional
+on the start screen, a playfield loop after Enter Universe, and an optional
 danger loop while gameplay holds `pushMusicThreat()`. Pair every push with
 `clearMusicThreat()` (`src/audio/musicThreat.ts`); counts nest. Iso Threat
 (`danger-bed.ogg` / `danger-bed.mp3`) is the danger keeper; a missing or failed

@@ -32,37 +32,17 @@ export interface PlayfieldGeometry {
   readonly touchControls: boolean;
   readonly mobileControlsTop: number;
   readonly mapX: number;
-  readonly mapY: number;
-  readonly schematicY: number;
+  /** The radar's top and size, so desktop can make the radar itself the map control. */
+  readonly radarY: number;
+  readonly radarSize: number;
 }
 
-const TOGGLE_STEP_PX = 52;
 /** Time constants for the camera easing out to a wide view and back to flight. */
 const CAMERA_ZOOM_OUT_SECONDS = 0.14;
 const CAMERA_ZOOM_IN_SECONDS = 0.2;
 const SIMPLE_SCAN_MAX_PIXELS = 1_000_000;
 const SIMPLE_SCAN_MAX_DIMENSION = 1536;
 const SIMPLE_SCAN_DPR = 0.75;
-
-/** Map and Inventory tops. Short touch screens keep Inventory under the radar. */
-export function playfieldToggleOffsets(
-  miniMap: { y: number; size: number },
-  touchControls: boolean,
-  height: number
-): { mapY: number; schematicY: number } {
-  if (touchControls && height < 500) {
-    const schematicY = miniMap.y + miniMap.size + 8;
-    return {
-      mapY: schematicY + TOGGLE_STEP_PX,
-      schematicY,
-    };
-  }
-  const mapY = miniMap.y - 84;
-  return {
-    mapY,
-    schematicY: mapY - TOGGLE_STEP_PX,
-  };
-}
 
 /** Canvas DOM, viewport, and world/screen mapping. Scene composition lives in `canvas.ts`
  * so entity/HUD painters can import this module without forming an import cycle. */
@@ -96,6 +76,7 @@ class CanvasManager {
     };
   private simpleScanActive = false;
   private deviceCategory: DeviceCategory = 'unknown';
+  private touchControls = false;
   private readonly simpleScanRenderer = new SimpleScanRenderer();
   private simpleScanLastStats: ReturnType<SimpleScanRenderer['draw']> | null = null;
 
@@ -200,8 +181,6 @@ class CanvasManager {
     return Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   }
 
-  private touchLayout = false;
-
   private applyViewportSize(): boolean {
     if (!this.canvas) {
       return false;
@@ -209,7 +188,7 @@ class CanvasManager {
     const { width, height } = this.viewportSize();
     const deviceDpr = this.currentDevicePixelRatio();
     const touchControls = shouldUseTouchControls();
-    this.touchLayout = touchControls;
+    this.touchControls = touchControls;
     const quality = configureRenderQuality(
       window.location.search,
       qualityAudience(this.deviceCategory, touchControls)
@@ -298,7 +277,6 @@ class CanvasManager {
     miniMap: { x: number; y: number; size: number },
     touchControls: boolean
   ): void {
-    const offsets = playfieldToggleOffsets(miniMap, touchControls, height);
     const hud = hudLayoutForCanvas({ width, height });
     this.publishGeometry?.({
       width,
@@ -310,7 +288,8 @@ class CanvasManager {
           hud.leaderboard.y + hud.leaderboard.rowHeight * hud.leaderboard.maxRows
         ) + 12,
       mapX: miniMap.x,
-      ...offsets,
+      radarY: miniMap.y,
+      radarSize: miniMap.size,
     });
   }
 
@@ -330,6 +309,7 @@ class CanvasManager {
     this.simpleScanRenderer.reset();
     this.simpleScanLastStats = null;
     this.simpleScanActive = false;
+    this.touchControls = false;
     suspendTerrainPrefetch(false);
     this.publishGeometry = undefined;
     this.stopDevicePixelRatioWatcher?.();
@@ -467,11 +447,6 @@ class CanvasManager {
 
   getContext(): CanvasRenderingContext2D | null {
     return this.context;
-  }
-
-  /** The touch-or-desktop layout resolved at the last resize, so per-frame painters need no media query. */
-  usesTouchControls(): boolean {
-    return this.touchLayout;
   }
 
   getViewportSize(): Readonly<PlayfieldSize> {
@@ -705,6 +680,11 @@ class CanvasManager {
 
   readInputScale(): number {
     return PLAYFIELD_CLOSE_SCALE * this.zoom;
+  }
+
+  /** Whether the last viewport sizing chose phone controls; read per frame without media queries. */
+  usesTouchControls(): boolean {
+    return this.touchControls;
   }
 
   getPlayfieldScale(): number {

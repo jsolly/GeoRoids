@@ -15,8 +15,16 @@
   } = $props();
 
   const ships = [
-    { id: 'scout', name: 'Scout', description: 'Sees the ore first. Hauls none of it.' },
-    { id: 'hauler', name: 'Hauler', description: 'Brings the rock home. Someone else finds it.' },
+    {
+      id: 'scout',
+      name: 'Scout',
+      description: 'The strategist. Reads the field and picks where the crew strikes next.',
+    },
+    {
+      id: 'hauler',
+      name: 'Hauler',
+      description: 'The muscle. Drags the heaviest rock home to the furnace.',
+    },
   ] satisfies { id: ShipKitId; name: string; description: string }[];
 
   function select(value: string) {

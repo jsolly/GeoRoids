@@ -219,12 +219,36 @@ the server reads activation state only at startup. Verify a fresh genuine join
 with snapshot v3, asteroid interactions and cooperative capability 1; observe
 campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
+## Retire the Deep Scanner row
+
+The Deep Scanner project is retired: Town Square deliveries now stock Town
+Square's supply ledger, and the outer hive frontier is open from the start. The
+saved-world validator no longer knows the `project` record kind, so a leftover
+`project:deep-scanner` row in `cooperative_records` would stop the world
+loading.
+
+The release that retires the project removes that row itself:
+`WorldStore.load` deletes it before reading the campaign and logs
+`Deleted the retired Deep Scanner project row`. No maintenance window or
+Console step is needed. Because the service has a volume, Railway stops the
+previous server (which writes its final checkpoint, possibly including the row)
+before the new one opens the world, so the old server cannot write the row back.
+`tests/unit/server/cooperative-migration-preserves-the-existing-world.test.ts`
+pins the deletion and that the rest of the world is kept.
+
+Deleting the row discards only the project's delivered-ore total. It never fed
+supply stock, so Town Square's supply ledger, hives, restoration and pilot
+banks are unchanged. An optional Railway volume backup (Backups tab) taken
+before the merge keeps that total recoverable; restoring it needs the previous
+release. Remove `retireDeepScannerRow` once production has started on this
+release.
+
 ## Recovery and permanence
 
 Campaign rows and changed pilots/asteroids share the existing checkpoint
-transaction. Queen clearance, sac completion, restoration and Deep Scanner
-completion are permanent; downed deadlines use server epoch time, while births
-count only active simulation frames. A hard crash retains the last committed
+transaction. Queen clearance, sac completion and restoration are permanent;
+downed deadlines use server epoch time, while births count only active
+simulation frames. A hard crash retains the last committed
 checkpoint, consistent with the existing world contract.
 
 If verification fails, stop live play and follow the human-owned volume recovery

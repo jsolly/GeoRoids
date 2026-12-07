@@ -14,7 +14,7 @@ media: []
 
 ## Read the HUD
 
-Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold pulses with Cargo Full, and [offloading](/wiki/#loot-growth) shows a stream, countdown and completion flash. The HUD shows your bank, cargo capacity, kit, shared settlement progress and resource requirements, and the crew leaderboard, ranked by bank (top ten on desktop, top three on touch, so you may not appear). The settlement percentage averages its five requirements. A thin health bar always appears above living crew ships and above your own damaged ship, and the Contour Lock button shows whether a contour is available or locked. On mobile, two compact lines show bank and cargo, then kit and settlement level progress; the detailed points and resource requirements remain in the desktop HUD. On touch, the tappable tool indicator names your ability and shows its cooldown; Shield shows protection time and cooldown; desktop has no cooldown indicator. One line at the top briefly shows satellite pickups, Delivery +N or Team delivery +N each, and Scout build results; no message appears on death.
+Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold pulses with Cargo Full, and [offloading](/wiki/#loot-growth) shows a stream, countdown and completion flash. A thin gold line above your own ship fills as your hold does and hides when it is empty. The HUD shows a settlement card with a progress ring, your stored silk once you have any, and one icon and bar per requirement (points, ice, metal, rubble, crystal; a check marks each one met), and the crew leaderboard, which marks your row (you) and shows banked points and ranks by them (top ten on desktop, top three on touch, so you may not appear). The ring's percentage averages the five requirements. A thin health bar always appears above living crew ships and above your own damaged ship. While your ship tool recharges, a thin ring closes as it refills: around the ability button on desktop, and around your own ship on a phone. On a phone, the Contour Lock button shows whether a contour is available or locked. On mobile, one compact line shows a small ring with settlement level progress and any silk; the per-requirement icons remain in the desktop HUD. On touch, the Equipment menu names your tool; on desktop, the bottom action bar names your equipped tool (E) beside Brake (S). One line at the top briefly shows satellite pickups, Delivery +N or Team delivery +N each, and Scout build results; no message appears on death.
 
 ## Travel prompt
 
@@ -22,7 +22,7 @@ At a lit furnace's visible footprint, the prompt offers travel; at Town Square i
 
 ## Radar and universe map
 
-The minimap shows nearby space; M or Map opens the full shared chart. Both keep north at the top, matching the viewport and furnace destination map. Your ship marker turns to show its heading. Pinch the full chart to zoom and drag to pan; desktop also supports the mouse wheel and +/− keys. The north arrow and legend sit inside the chart, and Center on you restores the nearby ship view. Furnace marks keep their exact world position as you approach and cross them. The minimap shows furnaces once explored and pins off-radar crew to its rim, while the full chart always shows every lit furnace and foundation; their names appear on the chart only after you zoom in close, and only lit furnaces show fire trails. Explored ground has a pale blue tint; dark fog hides uncharted rocks and loot.
+The minimap shows nearby space; press M, click the minimap on desktop, or press and hold it on touch to open the full shared chart. Both keep north at the top, matching the viewport and furnace destination map. Your ship marker turns to show its heading. Pinch the full chart to zoom and drag to pan; desktop also supports the mouse wheel and +/− keys. The north arrow, legend, zoom buttons and Locations list sit inside the chart, and Center on you restores the nearby ship view. Furnace marks keep their exact world position as you approach and cross them. The minimap shows furnaces once explored and pins off-radar crew to its rim, while the full chart always shows every lit furnace and foundation; their names appear on the chart only after you zoom in close, and only lit furnaces show fire trails. Explored ground has a pale blue tint; dark fog hides uncharted rocks and loot.
 
 ## Wrecks and nest ruins
 
@@ -48,7 +48,7 @@ The title screen has separate Sound, Music, and Haptics settings, saved in this 
 
 Crew ships and AI craft keep moving briefly between network updates. If updates stop, their displayed movement stops until updates resume.
 
-The game retries about fifteen seconds, then returns to the title screen; choose Enter Game. A brief interruption restores your ship, and carrying cargo preserves your field position even after a longer absence. Progress is tied to this browser's saved pilot, so a private window, cleared site data, blocked storage, or another device starts a new pilot. A crash or restart can undo about the last second of play, with no warning beyond the Reconnecting banner.
+The game retries about fifteen seconds, then returns to the title screen; choose Enter Universe. A brief interruption restores your ship, and carrying cargo preserves your field position even after a longer absence. Progress is tied to this browser's saved pilot, so a private window, cleared site data, blocked storage, or another device starts a new pilot. A crash or restart can undo about the last second of play, with no warning beyond the Reconnecting banner.
 
 When an update is available, choose **Later** to keep playing or finish your input; **Update available** reopens the notice. Choose **Update and reload** and confirm when ready; it loads the latest version, disconnects your flight and clears unfinished input, while other tabs stay open. This tab never reloads automatically, but a server update may disconnect you or require a reload before you can rejoin.
 
@@ -56,7 +56,7 @@ Generated scripts and styles remain available across website updates for at leas
 
 ## Can't join
 
-A disconnected-from-server banner can mean your nickname is in use by an online pilot (try another), the server is full, or your tab is outdated (reload). An "unexpected error" notice returns you to the title screen; choose Enter Game to restart, or reload if the problem repeats.
+A disconnected-from-server banner can mean your nickname is in use by an online pilot (try another), the server is full, or your tab is outdated (reload). An "unexpected error" notice returns you to the title screen; choose Enter Universe to restart, or reload if the problem repeats.
 
 ## Diagnostics
 
@@ -82,4 +82,4 @@ For a flight-resolution comparison, open `/?performance=collect&renderDpr=1`; te
 
 ## Campaign status
 
-Campaign-enabled servers show the shared Deep Scanner ore total and UTC hazard warnings above the playfield. Crew signals and downed beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.
+Campaign-enabled servers show UTC hazard warnings above the playfield. Downed pilots' rescue beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.

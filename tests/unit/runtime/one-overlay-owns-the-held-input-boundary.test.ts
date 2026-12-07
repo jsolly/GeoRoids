@@ -6,19 +6,19 @@ import {
   subscribeGameOverlay,
 } from '../../../src/runtime/overlayState';
 
-test('replacing Inventory with the map is one transition and a late Inventory close cannot dismiss it', () => {
+test('replacing the tool picker with the map is one transition and a late picker close cannot dismiss it', () => {
   const transitions: string[] = [];
   const unsubscribe = subscribeGameOverlay((next, previous) => {
     expect(getOpenGameOverlay()).toBe(next);
     transitions.push(`${previous}->${next}`);
   });
   try {
-    openGameOverlay('inventory');
+    openGameOverlay('ship-tools');
     openGameOverlay('universe-map');
-    closeGameOverlay('inventory');
+    closeGameOverlay('ship-tools');
     expect(getOpenGameOverlay()).toBe('universe-map');
     openGameOverlay('universe-map');
-    expect(transitions).toEqual(['null->inventory', 'inventory->universe-map']);
+    expect(transitions).toEqual(['null->ship-tools', 'ship-tools->universe-map']);
     closeGameOverlay('universe-map');
     expect(getOpenGameOverlay()).toBeNull();
     unsubscribe();

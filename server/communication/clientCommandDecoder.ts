@@ -48,13 +48,11 @@ export type ClientCommand =
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
-  | { type: 'equipSatellite'; id: string; pickupId: string }
   | { type: 'leave' }
   | { type: 'snapshotResync'; atlasReset: boolean }
   | ({ type: 'snapshotAck' } & SnapshotAcknowledgement)
   | { type: 'crewAction'; id: string; action: CrewAction }
   | { type: 'useAbility'; id: string }
-  | { type: 'activateShield'; id: string }
   | { type: 'chargeWeapon'; id: string; action: WeaponChargeAction }
   | {
       type: 'setHaulerUtility';
@@ -302,25 +300,16 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (kind === 'release' || kind === 'give-up' || kind === 'withdraw-supply') {
         return { ok: true, command: { type, id, action: { kind } } };
       }
-      if (kind === 'revive') {
-        const targetId = readNonEmptyString(fields['targetId']);
-        return targetId != null && targetId !== '' && targetId.length <= 128
-          ? { ok: true, command: { type, id, action: { kind, targetId } } }
-          : invalid(type, 'Invalid rescue target');
+      if (kind !== 'revive') {
+        return invalid(type, 'Invalid crew action');
       }
-      const signal = fields['signal'];
-      const position = readFinitePosition(fields['position']);
-      return kind === 'signal' &&
-        (signal === 'help' || signal === 'nest') &&
-        position &&
-        Math.hypot(position.x, position.y) <= WORLD.radius
-        ? { ok: true, command: { type, id, action: { kind, signal, position } } }
-        : invalid(type, 'Invalid crew signal');
+      const targetId = readNonEmptyString(fields['targetId']);
+      return targetId != null && targetId !== '' && targetId.length <= 128
+        ? { ok: true, command: { type, id, action: { kind, targetId } } }
+        : invalid(type, 'Invalid rescue target');
     }
     case 'useAbility':
       return decodeUseAbility(id);
-    case 'activateShield':
-      return id ? { ok: true, command: { type, id } } : invalid(type, 'Missing shield owner');
     case 'chargeWeapon': {
       const action = fields['action'];
       return id && (action === 'start' || action === 'release' || action === 'cancel')
@@ -335,12 +324,6 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         destinationId.length <= 128
         ? { ok: true, command: { type, id, destinationId } }
         : invalid(type, 'Invalid furnace travel request');
-    }
-    case 'equipSatellite': {
-      const pickupId = fields['pickupId'];
-      return id && typeof pickupId === 'string' && pickupId.length > 0 && pickupId.length <= 128
-        ? { ok: true, command: { type, id, pickupId } }
-        : invalid(type, 'Invalid satellite equipment request');
     }
     case 'setHaulerUtility': {
       if (!id) {

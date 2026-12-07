@@ -143,7 +143,7 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
     travellerShip.position = { ...TOWN_HEARTH.position };
     expect(world.engine.furnaceTravel.start(traveller.id, street.id)).toBeUndefined();
 
-    // The map or schematic is open.
+    // The map or tool picker is open.
     world.engine.pilotSessions.setOverlayHold(mapReader.id, true);
 
     // Caught a charged contour bridge: the server owns this glide until it lands.
@@ -163,7 +163,7 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
     expect(world.engine.shipDamage.apply(wrecked.id, 'asteroid', 1_000).applied).toBe(true);
     expect(wreckedShip.health).toBe(0);
 
-    const bot = world.engine.entityManager.addBot('surge-worker', 'worker', {
+    const bot = world.engine.entityManager.addBot('surge-worker', {
       x: origin.x + 100,
       y: origin.y + 100,
     });

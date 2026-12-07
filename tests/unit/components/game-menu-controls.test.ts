@@ -104,7 +104,7 @@ test('an early submit is rejected and becoming ready never queues a join', async
   ready.set(true);
   await settle();
   expect(submit.disabled).toBe(false);
-  expect(submit.textContent).toContain('Enter Game');
+  expect(submit.textContent).toContain('Enter Universe');
   expect(onjoin).not.toHaveBeenCalled();
 });
 

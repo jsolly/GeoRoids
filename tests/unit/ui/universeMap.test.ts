@@ -147,7 +147,7 @@ describe('a mounted universe chart', () => {
     expect(latest.centered).toBe(false);
     key('Home');
     expect(latest.centered).toBe(true);
-    for (const code of ['Space', 'KeyE', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight']) {
+    for (const code of ['Space', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight']) {
       expect(key(code).defaultPrevented).toBe(true);
     }
     scale.mockClear();
@@ -216,10 +216,10 @@ describe('a mounted universe chart', () => {
     });
     canvas.releasePointerCapture = release;
     const controller = start();
-    expect(latest.frame.size).toBe(552);
+    expect(latest.frame.size).toBe(584);
     vi.mocked(canvas.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 400, 400));
     frame();
-    expect(latest.frame.size).toBe(324);
+    expect(latest.frame.size).toBe(384);
     for (const pointerId of [11, 22]) {
       const event = new Event('pointerdown', { cancelable: true });
       Object.assign(event, {

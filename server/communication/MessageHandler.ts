@@ -56,14 +56,7 @@ export class MessageHandler {
     const commandType = command.type;
     if (
       this.gameEngine.getPlayerBySocket(ws)?.furnaceTransit &&
-      [
-        'update',
-        'shoot',
-        'useAbility',
-        'equipSatellite',
-        'setHaulerUtility',
-        'setScoutUtility',
-      ].includes(commandType)
+      ['update', 'shoot', 'useAbility', 'setHaulerUtility', 'setScoutUtility'].includes(commandType)
     ) {
       return;
     }
@@ -131,16 +124,6 @@ export class MessageHandler {
           this.handleUseAbility(ws, command);
           break;
 
-        case 'equipSatellite': {
-          const player = this.gameEngine.getPlayerBySocket(ws);
-          if (
-            player?.id === command.id &&
-            this.gameEngine.satelliteField.equip(command.id, command.pickupId)
-          ) {
-            this.broadcaster.broadcastGameState();
-          }
-          break;
-        }
         case 'setHaulerUtility':
           this.handleSetHaulerUtility(ws, command);
           break;
@@ -155,13 +138,6 @@ export class MessageHandler {
           this.handlePlayerUpdate(ws, command);
           break;
 
-        case 'activateShield': {
-          const pilot = this.gameEngine.getPlayerBySocket(ws);
-          if (pilot?.id === command.id) {
-            this.gameEngine.abilities.activateShield(pilot.id);
-          }
-          break;
-        }
         case 'chargeWeapon': {
           const pilot = this.gameEngine.getPlayerBySocket(ws);
           if (pilot?.id === command.id) {

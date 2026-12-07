@@ -142,14 +142,10 @@ const transit = shape<FurnaceTransit>({
     value <= FURNACE_TRAVEL.MAX_DURATION_MS,
 });
 const entity = shape<ServerEntityData>({
-  botRole: optional(choice('worker', 'raider')),
+  botRole: optional(choice('worker')),
   downedUntil: optional((value) => value === null || counter(value)),
   rescue: optional(
     (value) => value === null || shape({ targetId: string, completesAt: counter })(value)
-  ),
-  crewSignal: optional(
-    (value) =>
-      value === null || shape({ kind: choice('help', 'nest'), position, expiresAt: counter })(value)
   ),
   furnaceTransit: optional(
     (value) =>
@@ -175,8 +171,6 @@ const entity = shape<ServerEntityData>({
   color: string,
   cargo: counter,
   bankedCargo: optional(counter),
-  shieldFrames: optional(counter),
-  shieldCooldownFrames: optional(counter),
   weaponChargeFrames: optional(counter),
   navigationAssistFrames: optional(counter),
   contourDraftFrames: optional(counter),
@@ -401,8 +395,6 @@ const worldRules = {
   cooperativeActive: optional(boolean),
   campaign: optional(
     shape({
-      projectValue: (value) =>
-        counter(value) && typeof value === 'number' && value <= COOPERATIVE.scannerValue,
       supplies: (value) =>
         Array.isArray(value) &&
         value.length <= 512 &&

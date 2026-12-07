@@ -1,0 +1,148 @@
+{
+  "note": "Removed the player shield ability: the Q key, the desktop dock SHIELD button, the touch Shield control and two-finger shield gesture (a second playfield finger now leaves the first finger steering), the shield ring highlight, the activateShield client command, server shieldFrames/shieldCooldownFrames handling, snapshot and saved-flight shield fields, and shared/playerShield.ts. Removed the Timed shield section from combat-survival, the Q/two-finger Shield controls text, the HUD Shield indicator sentence and the generated shield reference values. Other listed topics only share edited sources (damage, ledger, session and snapshot owners) and their rules are unchanged; hive queen shields and cargo shielding are separate mechanics and remain. No demonstration generator or description depicts the player shield, so no GIF changes. Ran the touch chrome, keyboard, mobile touch, runtime client, crew resume and wire decoder unit tests and the player motion real-socket integration test.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:ee88971aaa3f56f95df07dcb29df702ac66164b0345a9368818f047b9d8b4a35",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "server/communication/clientCommandDecoder.ts": {
+      "reviewed": "sha256:18eecaf4c6d02d6532111f962f2f00df71c5860ef3b3523a0e3fa933a95eefcc",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/EntityManager.ts": {
+      "reviewed": "sha256:496610ed0e7e8a6b0245151832f921bc8d58127f684a74da714f86158cd6cf51",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:fcd13ef855cfe462e04b1fe34f958610522682f5361dc648e05050411547e5fb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:c2261e1d27d2eb4ff3eb3032d7603d66bca63f53a52890fe9c268e96ad8aa750",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/ShipAbilityManager.ts": {
+      "reviewed": "sha256:d4b7d7a95da6b5eba8916bbec1d160539fc95430395973192ab49d87fa7d194e",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "server/core/ShipDamage.ts": {
+      "reviewed": "sha256:048afa010fd01276d1a7fb108fc158112e8ebc5603c61fe2a51b8c68ca27cbca",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:13e7172880f6e0c14ac740bc9fd98c729e55183d59c84c297b95ca892162c4c1",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:3f66ab3876d9c402d2db90a4b767cd725dc15528ecf1c8db7e99356c49ea475e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/world/worldDataValidation.ts": {
+      "reviewed": "sha256:d1b5186f9d6bb397887b678c58b3c50881995cd8f751771ef7e456f084644e37",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:0807b57ef3c404db377e9f02a52e3fe0ca5151d2e0d8ea03413c55ed9e2192c6",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "shared/playerShield.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:8b5ec4f5bf489fc10f350bfdb67865af4e629e3e96740c1141696a352e923aa9",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:80ddf2d77e8800cdccd837d73f55a15966deb190278247ad580b94a38e8a5d57",
+      "replaces": ["20261206T225639181Z-34d15e9244.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:2631b6e9f865ed6bdf7483abadc1f723aeb24dd71b64b5a22bf5d7870ab8d778",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:2df76eebf329cc521f68e5f7370c0a8cd5fc14599f807fd935c0423619bbdd3c",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/entities/ship/shipCombatNetwork.ts": {
+      "reviewed": "sha256:5511f0c71b9b1a59dff44ab63006a19f7c1f3b28b466417e5c233503284876a9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:7437e8c2f9690bf9fda3e87728dd4931311e86e677eb60e3e82fd12d5f2700fa",
+      "replaces": ["20261206T154919113Z-162cc801d9.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:82a1d0bf343ca473bd458a104427357e0b6c78264ca88fa6c64042c9fab8583c",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:bf93c17d7f507017448083af3968b9f1df2d10d0bdf4b149e532bc112555de05",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:f6166e6727a519ef62881b9cb3dffa8ecf37eae53e55236be6e06f9583ac6fd5",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/rendering/objectHighlights.ts": {
+      "reviewed": "sha256:d11c192a31a6371cf4fbc8b7bbd682c03afa1e1b0460be8f9cd7d90b3d72c798",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/runtime/inventoryOverlay.ts": {
+      "reviewed": "sha256:97031e097438b7b10d0d0872b2c0281a950e9fd9b96332d857681ce0d68c9c17",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/townStore.ts": {
+      "reviewed": "sha256:a5482372c49a363dc176c4bdd1b0428b9efd9b177e34a622616aa450d5bcffae",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:a22bbf79a6e61663ea33ca6e61b15cc46006b6e26db3b77916b90f0afd888a60",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:f6431e1016744fea52db95778f53886b7e303f50bb1e41c5bcbd3db802600ca9",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:9defa5309a6a0eb794435345f6f64fe0f5d9a204a581646bf91ea15ca1741671",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:772f54e8ed788182eed9b98d907d8395fd0b9af9df9cdd6ca0148e4f15fea841",
+      "replaces": ["20261206T130105129Z-6b9751e6f8.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:8ad040be0703851414c2c5b62a99d66361668ccfbc1929a7ed221e0df475fc4f",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:cbe5d469e46231dc6d77da79ef8bb2c45e6b91c45490b6cd24b04d7e2e75ea32",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "movement", "scout", "surge", "survival", "terrain"],
+  "owners": {
+    "server/world/worldDataValidation.ts": "combat-survival",
+    "shared/playerShield.ts": "combat-survival",
+    "shared/snapshotDto.ts": "combat-survival",
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/entities/ship/shipCombatNetwork.ts": "combat-survival",
+    "src/wiki/articleSources.json": "combat-survival",
+    "src/wiki/gameReference.ts": "combat-survival"
+  }
+}

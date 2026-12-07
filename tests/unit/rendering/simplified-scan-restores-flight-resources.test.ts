@@ -479,7 +479,7 @@ test('the game route paints the simple world, exact nearby lines and canvas HUD,
   const hudTransforms: DOMMatrix[] = [];
   const nativeText = ctx.fillText.bind(ctx);
   vi.spyOn(ctx, 'fillText').mockImplementation((...args) => {
-    if (args[0].startsWith('Bank ')) {
+    if (args[0].startsWith('Settlement ')) {
       hudTransforms.push(ctx.getTransform());
     }
     Reflect.apply(nativeText, ctx, args);

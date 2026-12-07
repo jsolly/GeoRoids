@@ -1,0 +1,40 @@
+{
+  "note": "Cargo moves from the HUD to a thin gold line above your own ship; the radar loses its X/Y readout; the leaderboard marks your row (you). hud-network updated; controls, scout, hauler, teamwork and asteroids pages describe none of these. wiki:media:check verified all 11 GIFs and posters unchanged on linux-x64.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:c927aa61ca742537b275172c74987279728e1878c0e46b0efafa862a210e3136",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:9c246560ea802681f97a81e38d5ab63c557b579dce4744f0710181c36094eae1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:fcf2e1135609638787f8cc381e7699d47f4276998b75edd2d2357f2472d78cda",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/rendering/hud/gameInfo.ts": {
+      "reviewed": "sha256:eeae5f4556ffd2d9073e5b865294cac2a2c177a19af5c902d0f04801474b7a6e",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/rendering/hud/hudLayout.ts": {
+      "reviewed": "sha256:4ef1fd0cc0367fb0df6e59e89fb6851a960128179375d66fc3e59f2a73978366",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/rendering/hud/leaderboard.ts": {
+      "reviewed": "sha256:859a6217a5dac2b806e98427de3f9f11e544bd7cd80c3ee8ef7fe469d4c86c3f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/hud/minimap.ts": {
+      "reviewed": "sha256:af437b45704dbd3179fa0817925d3e645f73601f9eee7e9a4dd1bf056b9f22e9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:4a2ed780a8f3afded5954f064dcb7c14b562bb403b177af72e6a5588186be5f9",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["hauler", "scout"],
+  "owners": {}
+}

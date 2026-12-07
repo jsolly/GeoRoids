@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
-import type { SatellitePickupData } from '../../../shared-types';
 import * as audioRuntime from '../../../src/audio/audioRuntime';
 import * as feedbackSounds from '../../../src/audio/feedbackSounds';
 import { GameController } from '../../../src/core/gameController';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { drawLootRelative } from '../../../src/entities/loot/lootRenderer';
-import { SatellitePickupManager } from '../../../src/entities/satellitePickup/SatellitePickupManager';
 import { drawLaserBolts } from '../../../src/entities/ship/shipRenderer';
 import { controlSources } from '../../../src/input/controlSources';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
@@ -20,7 +18,7 @@ import {
   type GameRuntime,
   type GameRuntimeHosts,
 } from '../../../src/runtime/gameRuntime';
-import { getOpenGameOverlay } from '../../../src/runtime/overlayState';
+import { getOpenGameOverlay, openGameOverlay } from '../../../src/runtime/overlayState';
 import type { GamePresentation } from '../../../src/runtime/uiTypes';
 import { setPlayView } from '../../../src/ui/uiUtils';
 import { drawSpawnChart } from '../../../src/ui/universeMap';
@@ -315,18 +313,13 @@ test('retired crew commands cannot reach the replacement runtime', async () => {
   const ship = pilot.ship;
   expect(ship).not.toBe(retiredShip);
   const send = vi.spyOn(ConnectionManager.getInstance(), 'sendMessage').mockReturnValue(true);
-  const position = { ...ship.position };
   runtime.commands.crewAction({ kind: 'revive', targetId: 'current-friend' });
   expect(ship.rescue?.targetId).toBe('current-friend');
   runtime.commands.crewAction({ kind: 'release' });
   expect(ship.rescue).toBeNull();
-  runtime.commands.signalHere('help');
-  runtime.commands.signalHere('nest');
   expect(send.mock.calls.map(([message]) => message)).toEqual([
     { type: 'crewAction', id: pilot.id, data: { kind: 'revive', targetId: 'current-friend' } },
     { type: 'crewAction', id: pilot.id, data: { kind: 'release' } },
-    { type: 'crewAction', id: pilot.id, data: { kind: 'signal', signal: 'help', position } },
-    { type: 'crewAction', id: pilot.id, data: { kind: 'signal', signal: 'nest', position } },
   ]);
 
   runtime.commands.crewAction({ kind: 'revive', targetId: 'current-friend' });
@@ -346,8 +339,6 @@ test('retired crew commands cannot reach the replacement runtime', async () => {
   retired.commands.crewAction({ kind: 'release' });
   expect(ship.rescue).toBe(rescue);
   retired.commands.crewAction({ kind: 'revive', targetId: 'retired-friend' });
-  retired.commands.signalHere('help');
-  retired.commands.signalHere('nest');
   expect({
     rescue: ship.rescue,
     position: ship.position,
@@ -504,52 +495,6 @@ test('the travel presentation follows living crew snapshots without changing ear
   ]);
 });
 
-test('foreign pickup churn does not flush sampled local inventory values between presentation ticks', async () => {
-  vi.spyOn(ConnectionManager.getInstance(), 'connect').mockResolvedValue();
-  vi.spyOn(ConnectionManager.getInstance(), 'joinAndWaitForWorld').mockResolvedValue(true);
-  current = mountRuntime(scope.signal);
-  current.commands.join('Inventory Pilot');
-  await settle();
-  const player = GameController.getInstance().getCurrPlayer();
-  if (!player) {
-    throw new Error('Missing local pilot');
-  }
-  const manager = SatellitePickupManager.getInstance();
-  manager.clear();
-  player.silk = 10;
-  current.commands.openInventory();
-  const views: GamePresentation[] = [];
-  const unsubscribe = current.subscribe((view) => views.push(view));
-  const initialCount = views.length;
-  expect(views.at(-1)?.inventory?.silk).toBe(10);
-  player.silk = 11;
-  const foreign: SatellitePickupData = {
-    id: 'foreign-satellite',
-    ownerId: 'another-pilot',
-    name: 'Foreign satellite',
-    typeId: 'landsat-7',
-    assetKey: 'eo/landsat-7',
-    position: { x: 100, y: 200 },
-    velocity: { x: 0, y: 0 },
-    angle: 0,
-    radius: 12,
-    color: '#C4B5FD',
-    state: 'stored' as const,
-    health: 50,
-    maxHealth: 50,
-  };
-  manager.syncFromServer([foreign]);
-  manager.syncFromServer([{ ...foreign, state: 'orbiting' }]);
-  manager.syncFromServer([]);
-  expect(views).toHaveLength(initialCount);
-  expect(views.at(-1)?.inventory?.silk).toBe(10);
-  manager.syncFromServer([{ ...foreign, id: 'local-satellite', ownerId: player.id }]);
-  expect(views).toHaveLength(initialCount + 1);
-  expect(views.at(-1)?.inventory?.items[0]?.id).toBe('local-satellite');
-  expect(views.at(-1)?.inventory?.silk).toBe(11);
-  unsubscribe();
-});
-
 test('a failed touch mount removes its partial playfield listeners before a new runtime mounts', async () => {
   const original = touchControls.initializeTouchControls;
   const initialize = vi
@@ -576,7 +521,7 @@ test('a failed touch mount removes its partial playfield listeners before a new 
 });
 
 test.each(['alive', 'dead', 'exploding'])(
-  'Space release settles the %s pilot charge cleanly while right click preserves Contour Lock',
+  'Space release settles the %s pilot charge cleanly while a middle-click ability preserves Contour Lock',
   async (state) => {
     await joinWithAcceptedWorld();
     const player = GameController.getInstance().getCurrPlayer();
@@ -603,12 +548,12 @@ test.each(['alive', 'dead', 'exploding'])(
       typeof ship.contourLock
     >;
     ship.contourLock = contourLock;
-    const rightClick = new MouseEvent('pointerdown', { button: 2, clientX: 400, clientY: 300 });
-    Object.defineProperties(rightClick, {
+    const middleClick = new MouseEvent('pointerdown', { button: 1, clientX: 400, clientY: 300 });
+    Object.defineProperties(middleClick, {
       pointerId: { value: 1 },
       pointerType: { value: 'mouse' },
     });
-    hosts.canvas.dispatchEvent(rightClick);
+    hosts.canvas.dispatchEvent(middleClick);
     expect(toggle).not.toHaveBeenCalled();
     expect(ship.contourLock).toBe(contourLock);
     expect(shoot).toHaveBeenCalledOnce();
@@ -712,7 +657,7 @@ test('map shortcuts leave menu name entry and editable play controls alone and n
   expect(getOpenGameOverlay()).toBeNull();
 });
 
-test('map-to-inventory handoff cancels captured canvas work immediately and runtime abort retires a reopened map', async () => {
+test('map-to-tool-picker handoff cancels captured canvas work immediately and runtime abort retires a reopened map', async () => {
   await joinWithAcceptedWorld();
   if (!current) {
     throw new Error('Missing runtime');
@@ -748,13 +693,13 @@ test('map-to-inventory handoff cancels captured canvas work immediately and runt
     mapCanvas.dispatchEvent(event);
   }
   expect([...captured]).toEqual([8, 9]);
-  current.commands.openInventory();
-  expect(views.at(-1)?.overlay).toBe('inventory');
+  openGameOverlay('ship-tools');
+  expect(views.at(-1)?.overlay).toBe('ship-tools');
   expect(release.mock.calls).toEqual([[8], [9]]);
   // Pointerdown skips the spawn animation independently of map disposal.
   expect(frames.size).toBe(1);
   current.commands.closeUniverseMap();
-  expect(getOpenGameOverlay()).toBe('inventory');
+  expect(getOpenGameOverlay()).toBe('ship-tools');
   mounted.zoomBy(2);
   expect(frames.size).toBe(1);
   current.commands.openUniverseMap();

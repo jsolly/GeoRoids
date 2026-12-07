@@ -110,7 +110,7 @@
           readonly
           spellcheck={false}
           autocomplete="off"
-          placeholder="Available after Enter Game"
+          placeholder="Available after Enter Universe"
           aria-describedby="debug-player-id-hint"
           onfocus={select}
           onclick={select}

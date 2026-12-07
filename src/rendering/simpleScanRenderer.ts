@@ -728,23 +728,18 @@ class ScanFrame {
           );
         }
       }
-      const signalPosition = ship.downedUntil ? ship.position : ship.crewSignal?.position;
       if (
-        signalPosition &&
-        Math.hypot(signalPosition.x - view.viewer.x, signalPosition.y - view.viewer.y) <=
-          COOPERATIVE.signalRadius
+        ship.downedUntil &&
+        Math.hypot(ship.position.x - view.viewer.x, ship.position.y - view.viewer.y) <=
+          COOPERATIVE.rescueBeaconRadius
       ) {
-        const signal = this.at(signalPosition);
-        signal.x = Math.max(20, Math.min(view.viewport.width - 20, signal.x));
-        signal.y = Math.max(20, Math.min(view.viewport.height - 20, signal.y));
-        const ink = ship.downedUntil ? '#ffbd69' : '#78dddc';
-        this.circle(signal, 7, ink, 2);
-        this.line({ x: signal.x - 4, y: signal.y }, { x: signal.x + 4, y: signal.y }, ink);
-        this.label(
-          `${player.name} · ${ship.downedUntil ? 'RESCUE' : ship.crewSignal?.kind}`,
-          { x: signal.x, y: signal.y + 17 },
-          ink
-        );
+        const beacon = this.at(ship.position);
+        beacon.x = Math.max(20, Math.min(view.viewport.width - 20, beacon.x));
+        beacon.y = Math.max(20, Math.min(view.viewport.height - 20, beacon.y));
+        const ink = '#ffbd69';
+        this.circle(beacon, 7, ink, 2);
+        this.line({ x: beacon.x - 4, y: beacon.y }, { x: beacon.x + 4, y: beacon.y }, ink);
+        this.label(`${player.name} · RESCUE`, { x: beacon.x, y: beacon.y + 17 }, ink);
       }
     }
   }

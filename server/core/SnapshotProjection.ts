@@ -54,7 +54,6 @@ export class SnapshotProjection {
       ...(campaign.activated
         ? {
             campaign: {
-              projectValue: campaign.get('project', 'deep-scanner')?.deliveredValue ?? 0,
               supplies: [
                 ...new Set(
                   actors
@@ -102,7 +101,6 @@ export class SnapshotProjection {
             furnaceTransit: entity.furnaceTransit ?? null,
             downedUntil: entity.downedUntil ?? null,
             rescue: entity.rescue ?? null,
-            crewSignal: entity.crewSignal ?? null,
             name: entity.name,
             type: entity.type,
             position: entity.position,
@@ -118,8 +116,6 @@ export class SnapshotProjection {
             bankedCargo: entity.bankedCargo ?? 0,
             contourDraftFrames: entity.contourDraftFrames ?? 0,
             navigationAssistFrames: entity.navigationAssistFrames ?? 0,
-            shieldFrames: entity.shieldFrames ?? 0,
-            shieldCooldownFrames: entity.shieldCooldownFrames ?? 0,
             weaponChargeFrames: this.inputs.charged.chargeFrames(entity, this.inputs.frame()),
             purchases: [...entity.purchases],
             silk: entity.silk ?? 0,

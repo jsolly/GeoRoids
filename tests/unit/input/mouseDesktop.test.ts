@@ -1,10 +1,14 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { SHIP } from '../../../shared/constants/gameplay';
 import { contourLockVelocity } from '../../../shared/contourLock';
+import { scoutUtilityOf } from '../../../shared/shipUtilities';
+import { TERRAIN } from '../../../shared/terrainConfig';
 import { ensureTerrain } from '../../../shared/terrainField';
+import { WORLD } from '../../../shared/world';
 import { LOCAL_STORAGE_KEYS } from '../../../src/constants/user-preferences';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
+import { publishHarpoonField } from '../../../src/entities/ship/harpoonField';
 import { controlSources, resetControlSources } from '../../../src/input/controlSources';
 import {
   keyDown,
@@ -18,19 +22,14 @@ import {
   handleCanvasPointerUp,
   handleCanvasWheel,
   preventContextMenu,
+  preventMiddleClickDefault,
   resetDesktopMouse,
 } from '../../../src/input/mouse';
-import {
-  activateObjectMenuAction,
-  dismissObjectMenu,
-  disposeTouchControls,
-  initializeTouchControls,
-  readActionControls,
-  tickTouchControls,
-} from '../../../src/input/touchControls';
+import { disposeTouchControls, initializeTouchControls } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { closeGameOverlay, openGameOverlay } from '../../../src/runtime/overlayState';
+import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 
 let player: Player;
 let testCanvas: HTMLCanvasElement;
@@ -39,6 +38,7 @@ function mousePointer(
   type: string,
   options: {
     button?: number;
+    buttons?: number;
     clientX?: number;
     clientY?: number;
     pointerId?: number;
@@ -50,7 +50,9 @@ function mousePointer(
   const ev = new MouseEvent(type, {
     bubbles: true,
     cancelable: true,
-    button: options.button ?? 0,
+    // A browser's plain pointermove names no button (-1); one that names a button is a chord.
+    button: options.button ?? (type === 'pointermove' ? -1 : 0),
+    buttons: options.buttons ?? 0,
     clientX: options.clientX ?? 400,
     clientY: options.clientY ?? 300,
   });
@@ -99,13 +101,15 @@ beforeEach(() => {
     readInPlay: () => true,
     readTouchMode: () => false,
     onActionState: () => {},
+    onShipLongPress: () => {},
   });
   reconcilePlayerInput(player);
 });
 
 afterEach(() => {
-  closeGameOverlay('inventory');
-  dismissObjectMenu();
+  closeGameOverlay('universe-map');
+  setSelectedShipKitId('scout');
+  publishHarpoonField([]);
   disposeTouchControls();
   resetDesktopMouse();
   canvasManager.destroy();
@@ -170,53 +174,194 @@ test('a left click fires one shot and a held left button charges and releases a 
   }
 });
 
-test('right click opens the object action menu and a left click outside dismisses it without firing', () => {
+test('middle click activates the ship ability without firing, ending a held shot or scrolling tools', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
-  player.ship.position = { x: 250, y: 0 };
+  const ability = vi.spyOn(player.ship, 'activateAbility').mockReturnValue(true);
+  const finish = vi.spyOn(player.ship, 'finishWeaponCharge');
+  const toggle = vi.spyOn(player.ship, 'toggleContourLock');
+  player.ship.equipment = ['survey_probe'];
   handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 150, clientY: 300 }),
+    mousePointer('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
     player
   );
-  const menu = readActionControls(player).menu;
-  expect(menu?.target.id).toBe('town-square');
-  expect(menu?.actions.map((a) => a.action)).toContain('enter');
+  // A partial wheel step before the press must not complete into a tool switch afterwards.
+  handleCanvasWheel(new WheelEvent('wheel', { deltaY: 30, cancelable: true }), player);
+  // The left button is already down, so the browser reports the wheel press as a pointermove.
+  const middle = mousePointer('pointermove', {
+    button: 1,
+    buttons: 5,
+    clientX: 460,
+    clientY: 310,
+  });
+  handleCanvasPointerMove(middle, player);
+  expect(middle.defaultPrevented).toBe(true);
+  expect(ability).toHaveBeenCalledOnce();
+  expect(toggle).not.toHaveBeenCalled();
+  expect(controlSources.cursorClientPos).toEqual({ x: 460, y: 310 });
+  expect(finish).not.toHaveBeenCalled();
+  handleCanvasWheel(new WheelEvent('wheel', { deltaY: 30, cancelable: true }), player);
+  expect(scoutUtilityOf(player.ship)).toBe('mineral_scan');
+  handleCanvasWheel(new WheelEvent('wheel', { deltaY: 30, cancelable: true }), player);
+  expect(scoutUtilityOf(player.ship)).toBe('survey_probe');
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 1, buttons: 1 }), player);
+  expect(ability).toHaveBeenCalledOnce();
 
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 600, clientY: 300 }),
-    player
-  );
   handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 600, clientY: 300 }),
+    mousePointer('pointerup', { button: 0, clientX: 400, clientY: 300 }),
     player
   );
-  expect(readActionControls(player).menu).toBeNull();
-  expect(shoot).not.toHaveBeenCalled();
+  expect(shoot).toHaveBeenCalledOnce();
 });
 
-test.each(['dead', 'exploding', 'schematic'])(
-  'right click cannot open object actions while the pilot is %s',
+test('middle click preserves the joined Scout when the title menu has a stale Hauler selection', () => {
+  setSelectedShipKitId('hauler');
+  publishHarpoonField([{ id: 'rock-1', position: { x: 80, y: 0 }, velocity: { x: 0, y: 0 } }]);
+  expect(player.ship.kitId).toBe('scout');
+  const health = player.ship.health;
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 1 }), player);
+  expect(player.ship.kitId).toBe('scout');
+  expect(player.ship.health).toBe(health);
+  expect(player.ship.harpoonTargetId).toBeNull();
+});
+
+test.each(['dead', 'exploding', 'on the map'])(
+  'mouse buttons cannot use the ability or Contour Lock while the pilot is %s',
   (state) => {
+    const ability = vi.spyOn(player.ship, 'activateAbility');
+    const toggle = vi.spyOn(player.ship, 'toggleContourLock');
     if (state === 'dead') {
       player.ship.health = 0;
     }
     if (state === 'exploding') {
       player.ship.exploding = true;
     }
-    if (state === 'schematic') {
-      openGameOverlay('inventory');
+    if (state === 'on the map') {
+      openGameOverlay('universe-map');
     }
+    handleCanvasPointerDown(mousePointer('pointerdown', { button: 1 }), player);
     handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
-    expect(readActionControls(player).menu).toBeNull();
+    expect(ability).not.toHaveBeenCalled();
+    expect(toggle).not.toHaveBeenCalled();
   }
 );
 
+function besideALockableContour(): void {
+  ensureTerrain(TERRAIN.DEFAULT_SEED, { cx: 0, cy: 0, radius: WORLD.radius });
+  player.ship.position = { x: 1680, y: 3600 };
+  while (!player.ship.canLockContour() && player.ship.position.x < 1720) {
+    player.ship.position.x += 4;
+  }
+  expect(player.ship.canLockContour()).toBe(true);
+}
+
+test('a quick right click locks onto a nearby contour like Shift, and a second one releases it', () => {
+  besideALockableContour();
+  const ability = vi.spyOn(player.ship, 'activateAbility');
+  const shoot = vi.spyOn(player.ship, 'shoot');
+  controlSources.pointerHeading = 1;
+
+  const press = mousePointer('pointerdown', { button: 2 });
+  handleCanvasPointerDown(press, player);
+  expect(press.defaultPrevented).toBe(true);
+  // The toggle waits for the release, because a held right button may become a surf.
+  expect(player.ship.contourLocked).toBe(false);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
+  expect(player.ship.contourLocked).toBe(true);
+  // Locking retires pointer steering, exactly as the Shift toggle does.
+  expect(controlSources.pointerHeading).toBeNull();
+
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 410, clientY: 305 }), player);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2, clientX: 410 }), player);
+  expect(player.ship.contourLocked).toBe(false);
+  expect(ability).not.toHaveBeenCalled();
+  expect(shoot).not.toHaveBeenCalled();
+});
+
+test('holding right click and dragging surfs: it locks on, then each drag step hops toward the drag', () => {
+  besideALockableContour();
+  const hop = vi.spyOn(player.ship, 'hopContour');
+
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  // The first full step from a free flight catches the nearest line.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 400, clientY: 250 }), player);
+  expect(player.ship.contourLocked).toBe(true);
+  expect(hop).not.toHaveBeenCalled();
+  // Short wiggles are not steps.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 420, clientY: 250 }), player);
+  expect(hop).not.toHaveBeenCalled();
+  // Each later step asks for one hop in the drag's screen direction.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 470, clientY: 250 }), player);
+  expect(hop).toHaveBeenCalledTimes(1);
+  expect(hop).toHaveBeenLastCalledWith({ x: 70, y: 0 });
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 470, clientY: 200 }), player);
+  expect(hop).toHaveBeenCalledTimes(2);
+  expect(hop).toHaveBeenLastCalledWith({ x: 0, y: -50 });
+
+  // Letting go after a surf keeps the lock instead of toggling it off.
+  handleCanvasPointerUp(
+    mousePointer('pointerup', { button: 2, clientX: 470, clientY: 200 }),
+    player
+  );
+  expect(player.ship.contourLocked).toBe(true);
+  // Once released, moving the mouse no longer surfs.
+  handleCanvasPointerMove(mousePointer('pointermove', { clientX: 600, clientY: 200 }), player);
+  expect(hop).toHaveBeenCalledTimes(2);
+});
+
+test('a right click during a held left shot toggles Contour Lock and keeps the shot', () => {
+  besideALockableContour();
+  const fire = vi.spyOn(player.ship, 'shoot');
+  const release = vi.spyOn(testCanvas, 'releasePointerCapture');
+  testCanvas.hasPointerCapture = () => true;
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 0 }), player);
+  // Browsers report a second button's press and release as pointermoves naming it.
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 2, buttons: 3 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 2, buttons: 1 }), player);
+  expect(player.ship.contourLocked).toBe(true);
+  // The mouse keeps its capture while the left button is still down.
+  expect(release).not.toHaveBeenCalled();
+  expect(fire).not.toHaveBeenCalled();
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 0 }), player);
+  expect(fire).toHaveBeenCalledTimes(1);
+  expect(release).toHaveBeenCalledOnce();
+});
+
+test('a left click while the right button is held for a surf still fires', () => {
+  const fire = vi.spyOn(player.ship, 'shoot');
+  handleCanvasPointerDown(mousePointer('pointerdown', { button: 2 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 0, buttons: 3 }), player);
+  handleCanvasPointerMove(mousePointer('pointermove', { button: 0, buttons: 2 }), player);
+  expect(fire).toHaveBeenCalledTimes(1);
+  handleCanvasPointerUp(mousePointer('pointerup', { button: 2 }), player);
+});
+
+test('the wheel button never starts autoscroll or a selection paste on the playfield', () => {
+  const middle = new MouseEvent('mousedown', { button: 1, cancelable: true });
+  preventMiddleClickDefault(middle);
+  expect(middle.defaultPrevented).toBe(true);
+  const aux = new MouseEvent('auxclick', { button: 1, cancelable: true });
+  preventMiddleClickDefault(aux);
+  expect(aux.defaultPrevented).toBe(true);
+  const left = new MouseEvent('mousedown', { button: 0, cancelable: true });
+  preventMiddleClickDefault(left);
+  expect(left.defaultPrevented).toBe(false);
+});
+
 test('synthetic touch-mouse and touch pointer events do not trigger desktop bindings', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
+  const ability = vi.spyOn(player.ship, 'activateAbility');
+  const toggle = vi.spyOn(player.ship, 'toggleContourLock');
+  handleCanvasPointerDown(
+    mousePointer('pointerdown', { button: 1, firesTouchEvents: true }),
+    player
+  );
   handleCanvasPointerDown(
     mousePointer('pointerdown', { button: 2, firesTouchEvents: true }),
     player
   );
-  expect(readActionControls(player).menu).toBeNull();
+  expect(ability).not.toHaveBeenCalled();
+  expect(toggle).not.toHaveBeenCalled();
 
   handleCanvasPointerDown(mousePointer('pointerdown', { button: 0, pointerType: 'touch' }), player);
   handleCanvasPointerUp(mousePointer('pointerup', { button: 0, pointerType: 'touch' }), player);
@@ -319,71 +464,4 @@ test('preventContextMenu prevents default on right click', () => {
   ev.preventDefault = preventDefault;
   preventContextMenu(ev);
   expect(preventDefault).toHaveBeenCalled();
-});
-
-test('desktop inspect status clears on left click, S brake, and ship death reset', () => {
-  player.ship.position = { x: 0, y: 0 };
-
-  // Right-click Town Square to open the object menu; Inspect sets a transient status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  expect(readActionControls(player).menu?.target.name).toBe('Town Square');
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-
-  // A left click clears the stale inspect status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 560, clientY: 300 }),
-    player
-  );
-  expect(readActionControls(player).status).toBe('');
-  handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 560, clientY: 300 }),
-    player
-  );
-
-  // Inspect again, then press S to clear the readout cleanly.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-  keyDown(new KeyboardEvent('keydown', { code: 'KeyS' }), player);
-  expect(readActionControls(player).status).toBe('');
-
-  // Inspect again, then die: reset clears the status readout.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 400, clientY: 300 }),
-    player
-  );
-  activateObjectMenuAction('inspect');
-  expect(readActionControls(player).status).toContain('Town Square');
-  player.ship.health = 0;
-  tickTouchControls(player);
-  expect(readActionControls(player).status).toBe('');
-});
-
-test('chorded right-click cancels a held left button before opening the object menu', () => {
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 0, clientX: 400, clientY: 300 }),
-    player
-  );
-
-  // The right-click opens the menu instead of firing when the left button lifts.
-  handleCanvasPointerDown(
-    mousePointer('pointerdown', { button: 2, clientX: 460, clientY: 310 }),
-    player
-  );
-  expect(controlSources.cursorClientPos).toEqual({ x: 460, y: 310 });
-  expect(readActionControls(player).menu).not.toBeNull();
-
-  handleCanvasPointerUp(
-    mousePointer('pointerup', { button: 0, clientX: 500, clientY: 360 }),
-    player
-  );
-  expect(shoot).not.toHaveBeenCalled();
 });

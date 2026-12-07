@@ -17,6 +17,14 @@ export default defineConfig({
       : {}),
     environment: 'jsdom',
     setupFiles: ['tests/viteSetup.ts'],
+    // `--changed` reruns everything when one of these changes. Vitest matches absolute paths,
+    // so each pattern starts with `**/`. It already follows this config and the setup file; the
+    // sibling test configs and the Svelte compiler config are not in any test's import graph.
+    forceRerunTriggers: [
+      ...configDefaults.forceRerunTriggers,
+      '**/config/testing/**',
+      '**/config/app/svelte.ts',
+    ],
     globals: true,
     includeTaskLocation: true,
     projects: [
@@ -58,11 +66,11 @@ export default defineConfig({
       VITEST: 'true',
       NODE_ENV: 'test',
     },
-    // The documented single-worker policy applies to every code-test suite.
+    // Unit and component files run side by side, one isolated fork each, with the
+    // cases inside a file in order. The integration runner passes its own
+    // single-worker flags.
     pool: 'forks',
-    maxWorkers: 1,
     isolate: true,
-    fileParallelism: false,
     sequence: {
       concurrent: false,
     },

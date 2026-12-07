@@ -1,0 +1,70 @@
+{
+  "note": "HUD and map refresh: the top-left HUD drops the bank line and ship name (the leaderboard already shows banked points) and draws a cargo bar plus a settlement card with a progress ring and an icon and bar per requirement. The universe map loses its header and bottom bar; Close, zoom and Locations sit inside the chart, which now fills the screen, and the Signal help at center button is gone (keyboard Shift+Enter still signals until the signal system is retired). On desktop the minimap replaces the Map button: it glows on hover, opens the chart on click, and a short hint above it says so a few times per flight. HUD/network, controls and teamwork pages updated; other listed pages and the movement, pickups and survival GIFs show none of this and are unchanged.",
+  "sources": {
+    "index.css": {
+      "reviewed": "sha256:018bb197f87f26635a2fa3255d20a18262de4c71703578f7fc3e54fbdc724fc4",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:06112f44b74272ae54d65227054279ab6076a8afe9c926ad748042be2feb99c0",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/components/game/UniverseMap.svelte": {
+      "reviewed": "sha256:01c65050f1fc44afc6be3fd0710350243a47206c5fc27bb8039526a1924ed71f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/constants/index.ts": {
+      "reviewed": "sha256:da26ca97463723a4537996abe197cf957f399b115cf77aeae16d440a4b6a4a4a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:16b67beccd01178ab7e688f48b03b6a809d8dd097ede20cb44b00e4c8830d36f",
+      "replaces": ["20261206T232851932Z-4bdbc9d2a8.json"]
+    },
+    "src/rendering/hud/gameInfo.ts": {
+      "reviewed": "sha256:9975fda140676d3e133b3611657ff0bbe2cbbce311ba3b119ba40b9878bd1977",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/hud/hudLayout.ts": {
+      "reviewed": "sha256:c9f37a3d975fd92e39ed7f2203bf57be44af756664e62af37865ebbedc0787d6",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:c5e7bb7b027cf3d9ca143820af2eb644fb7684331153b8f70e8b46cb326fda46",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "tests/unit/components/universe-map-controls.test.ts": {
+      "reviewed": "sha256:31fe83ab8cda2409cd991d6c9c0c5d64080aa4b1c76b0d606d8adbaa4ac42ad2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/rendering/hudLayout.test.ts": {
+      "reviewed": "sha256:75b993885cd8ebb691cfd6ce1362a4b80dc17a5d7299d667550f583f218256fe",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:2f2e9c6b4e7d999df968e6588dd45553960786b585b31805dd106022c98da308",
+      "replaces": ["20261205T123908604Z-da732f2fce.json"]
+    },
+    "tests/unit/ui/universeMap.test.ts": {
+      "reviewed": "sha256:e6c05ba663d6a02f02c6106a75f75d337446d8b4962aaf18036f3cc4ebada5ad",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork"
+  ],
+  "media": ["movement", "pickups", "survival"],
+  "owners": {
+    "index.css": "hud-network",
+    "src/components/game/GameShell.svelte": "hud-network",
+    "src/components/game/UniverseMap.svelte": "hud-network"
+  }
+}

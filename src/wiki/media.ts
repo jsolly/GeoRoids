@@ -14,7 +14,7 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'Scout shared mineral scan',
     alt: 'A Scout sends one mineral-scan pulse. A teammate radar receives ice, metal, and rubble marks, and those marks remain after the pulse ends.',
     caption:
-      'Press E to send one pulse that classifies nearby rocks on every teammate radar. The tag stays after the pulse ends and records the Scout for a later furnace delivery.',
+      'Press E, or tap your ship on a phone, to send one pulse that classifies nearby rocks on every teammate radar. The tag stays after the pulse ends and records the Scout for a later furnace delivery.',
     sources: [
       'shared/shipAbilities.ts',
       'shared/surveyScan.ts',
@@ -142,7 +142,7 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'EO satellite pickups',
     alt: 'Six separate satellite views show the Earth-observation hulls glowing as stationary collectible pickups.',
     caption:
-      'Controlled demonstration: six separate views compare the live Earth-observation pickup hulls. They stay stationary and glow until collected and equipped.',
+      'Controlled demonstration: six separate views compare the live Earth-observation pickup hulls. They stay stationary and glow until a pilot collects one.',
     sources: [
       'shared/eoSatellites.ts',
       'server/core/SatellitePickupManager.ts',
@@ -153,11 +153,12 @@ export const media: Record<string, WikiMediaEntry> = {
   },
   pickups: {
     title: 'Satellite pickup orbit',
-    alt: 'An equipped Landsat 7 orbits its pilot and shows reduced health after a physical hit.',
+    alt: 'A collected Landsat 7 orbits its pilot and shows reduced health after a physical hit.',
     caption:
-      'Controlled demonstration: Landsat 7 is collected into inventory and explicitly equipped, then remains in orbit after one physical hit. The green health bar drains with time, and the hit shortens its remaining lifetime.',
+      'Controlled demonstration: Landsat 7 deploys into orbit as soon as it is collected, then remains in orbit after one physical hit. The green health bar drains with time, and the hit shortens its remaining lifetime.',
     sources: [
       'server/core/SatellitePickupManager.ts',
+      'server/core/SatellitePickupField.ts',
       'src/constants/index.ts',
       'shared/constants/gameplay.ts',
       'shared/satellitePickupMath.ts',

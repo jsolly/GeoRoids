@@ -11,7 +11,7 @@ import {
 
 useQuietServerConsole();
 
-describe('Map or schematic holds the ship invulnerable until return', () => {
+describe('Map or tool picker holds the ship invulnerable until return', () => {
   let world: GameServerWorld;
   let ace: Pilot;
 

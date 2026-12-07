@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
-# The complete gate (`npm run gate`): run it before publication. Commits run only the fast checks in
-# .git-hooks/pre-commit; CI runs every step here on each push.
+# The complete battery (`npm run gate`): CI runs every step here on each push and is the required
+# gate; run it locally when CI is unavailable or a lane needs reproducing. Commits run only the fast
+# checks in .git-hooks/pre-commit, and `npm run check:changed` runs the pre-push checks.
 set -euo pipefail
 _repo_owned_gate_root="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # shellcheck source=/dev/null

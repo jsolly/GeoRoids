@@ -1,0 +1,91 @@
+{
+  "note": "Removed the AI Raider: BotFleet now runs one AI Worker, direct crew shots never damage hulls (only ricochets), the raider-only Town Square bot sanctuary and raider shot cadence are gone, and snapshots carry only the worker bot role. Removed the AI Raiders section from combat-survival and the raider references from teamwork; the other listed topics only share edited sources (the addBot signature in their tests, ShipDamage, LaserCombat, LootManager and shared-types) and their rules are unchanged. The survival and loot demonstrations do not involve raiders (survival uses only circlesOverlap from shared/combat.ts; the loot magnet change only drops the raider exclusion), so no GIF changes. Ran the AI worker unit scenarios and the AI ship real-socket integration test.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:418e8a4fdaf48c96d0099f7f06baa477268177098968248f7f065e10e48c9da6",
+      "replaces": ["20261206T003445988Z-b0a500f199.json"]
+    },
+    "server/core/EntityManager.ts": {
+      "reviewed": "sha256:e53ff21d6e0492c666219ff58dc80ac38158322feeb325e5e8dd3c1ffa7096e1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:471890e5355a443fb915c17580770ce57f6b5c8b3e97c07ca9fc2376ee100ff6",
+      "replaces": ["20261206T082405169Z-a29f834cc3.json"]
+    },
+    "server/core/LaserCombat.ts": {
+      "reviewed": "sha256:e5a1ec4caf181835cac3049d10cc8d58238a3b1378d42ab3aa271a2e5abb06b7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/LootManager.ts": {
+      "reviewed": "sha256:f7ce8e9b2bd9f7ed36f2809fd69cac217fb749dcb4b6c7d065117266c2e13e5d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/ShipDamage.ts": {
+      "reviewed": "sha256:f0172f8375a9f6f0c639b5d0e9f070cc667f27b4b754f708d2bffbf638435ac9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:524320964966adfa7a4304b807fcd38667477d1821bf0e767396b21a4b31a002",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/aiShips.ts": {
+      "reviewed": "sha256:ea7cf5010117a7399d104cde40cd7b8a14b6088a79178848d35d6303b8a3a126",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/combat.ts": {
+      "reviewed": "sha256:abf0a7bd7355f530ab1d34a3d7d8d1fa4e6bb082d0880996e09b7d24da7c9602",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:e038b8546d1024dd3e5e18ff15e7f8720b212c6aaa0645fd4a237e8392ac633f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:dba6c8a28251a2a2f757a1507c97b581f83ab2063103692866e587ae961d0d8b",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:17d9681a9c53aed4c447c068194f5abe6c4b571dad974a1ec1834278b49149c8",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "tests/unit/server/a-friendly-ai-worker-hauls-for-the-crew.test.ts": {
+      "reviewed": "sha256:45391d4c2974f4b5a9e9702883c177adf3139d3321175b6880d0cb15ee12fc92",
+      "replaces": []
+    },
+    "tests/unit/server/cooperative-frontier-and-hazards.test.ts": {
+      "reviewed": "sha256:f0a8b8aa7d1459927b3c2fda3c3bfd7ea0bce276b088e2f8700621a0d7ddd44d",
+      "replaces": ["20261206T040423456Z-8cfea58f23.json"]
+    },
+    "tests/unit/server/neutral-wildlife-curls-rolls-and-stays-local.test.ts": {
+      "reviewed": "sha256:1f7fe1fa68ba9fd02be6f8503635530c3ee7c3f842d665f1f130ba9686aed209",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/regional-asteroid-density.test.ts": {
+      "reviewed": "sha256:649d4e1e3630ac1d0ecbff973a1dad3f66d7a29f57ab106c5dbd58128debb432",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:150f6bf42c8ae313d0b4f033a7426062d3ab77d7ff9af584c8800b14be6e8d85",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["loot", "survival"],
+  "owners": {
+    "shared/snapshotDto.ts": "teamwork",
+    "src/wiki/articleSources.json": "teamwork"
+  }
+}

@@ -309,7 +309,7 @@ test('a title gesture loops the Ogg menu bed under Sound Effects off', async () 
   expect(globalAudio.mute).toHaveBeenLastCalledWith(false);
 });
 
-test('Enter Game crossfades to the playfield bed and return restores the lobby', async () => {
+test('Enter Universe crossfades to the playfield bed and return restores the lobby', async () => {
   setMusic(true);
   await settle();
   expect(FakeHowl.instances[0]?.play).toHaveBeenCalledTimes(1);

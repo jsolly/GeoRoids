@@ -1,0 +1,32 @@
+{
+  "note": "Desktop ability button now names the equipped tool (MINERAL SCAN, SURVEY PROBE, TOW CABLE, RESOURCE TAP, ARM ASTEROID BOOST, or the contextual action) and changes as the wheel cycles tools; hauler tools get their own names instead of Harpoon, matching the Hauler page. While the tool recharges, desktop shows a ring around that button and no longer rings the ship; phones keep the ring around the ship. Controls and HUD pages updated. No GIF shows the dock or the ring; wiki:media:check verifies all 11 GIFs unchanged.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:6d28eac1e169bdbd2381c7fb5bf64961418f497ca4f4cad27dc978878413654e",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:febb412badbc3ef6bd069e9fdc7df731f2541a03df9635a3a4e6e3d615d706aa",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "src/input/touchAbility.ts": {
+      "reviewed": "sha256:47238b433945e3dab1c4710a6346ec39dbc74c612fb5f461513799d1658e6302",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:84c29ebfdaa9be8715149ffc5d6ceb0f8c21a239c634a2b4aae9a2954ea97592",
+      "replaces": ["20261207T161848793Z-7d4b3a9b28.json"]
+    },
+    "tests/unit/input/touchAbility.test.ts": {
+      "reviewed": "sha256:5d4cb3c481273abf1ba394f23bf97c12514cb55a6b926b5cc06dcae3f3149a57",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/ui/town-store-opens-beside-town-square.test.ts": {
+      "reviewed": "sha256:e39557122388c0ceb43efbdcfa02b218d7f8c8069a2873d9f4aa46c410bdd75d",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    }
+  },
+  "topics": ["controls", "hauler", "hud-network", "scout"],
+  "media": ["hauler", "scout"],
+  "owners": {}
+}

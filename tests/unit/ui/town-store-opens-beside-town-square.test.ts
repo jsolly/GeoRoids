@@ -60,13 +60,12 @@ test('the store opens at Town Square via F and buys a placeholder without an upg
   player.score = 100;
   player.ship.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
   const near = readAbilityChrome(player.ship);
-  expect(near.label).toBe('HOOK');
-  expect(near.name).toBe('Harpoon');
+  expect(near.name).toBe('Tow cable');
   expect(near.ready).toBe(false);
-  expect(near.cooldownRatio).toBe(1);
+  expect(near.energy).toBe(0);
   player.ship.position = { x: TOWN_STORE_RADIUS + 20, y: 0 };
   expect(openTownStore()).toBe(false);
-  expect(readAbilityChrome(player.ship).label).toBe('HOOK');
+  expect(readAbilityChrome(player.ship).name).toBe('Tow cable');
   player.ship.position = { x: 40, y: 0 };
   document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
   expect(isGameOverlayOpen('town-store')).toBe(false);
@@ -128,7 +127,7 @@ test('touch ability uses the kit tool over Town Square without opening the store
     .spyOn(ConnectionManager.getInstance(), 'isConnected', 'get')
     .mockReturnValue(false);
   player.ship.position = { x: TOWN_STORE_RADIUS + 50, y: 0 };
-  expect(readAbilityChrome(player.ship).label).toBe('HOOK');
+  expect(readAbilityChrome(player.ship).name).toBe('Tow cable');
   expect(triggerTouchAbility(player)).toBe(true);
   expect(player.ship.utilityFlight?.phase).toBe('outbound');
   connected.mockReturnValue(true);
@@ -143,11 +142,11 @@ test('a hooked Hauler opens furnace travel and keeps release controls away from 
   player.ship.position = { x: 0, y: 0 };
   player.ship.harpoonTargetId = 'tow-rock';
   player.ship.abilityCooldownFrames = 0;
-  expect(readAbilityChrome(player.ship).label).toBe('RELEASE');
+  expect(readAbilityChrome(player.ship).name).toBe('Release asteroid');
   expect(openTownStore()).toBe(true);
   closeTownStore();
   player.ship.position = { x: 800, y: 0 };
-  expect(readAbilityChrome(player.ship).label).toBe('RELEASE');
+  expect(readAbilityChrome(player.ship).name).toBe('Release asteroid');
   expect(openTownStore()).toBe(false);
   player.ship.harpoonTargetId = null;
 });

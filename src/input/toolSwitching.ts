@@ -10,15 +10,13 @@ import type { Player } from '../entities/player/Player';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import type { Ship } from '../entities/ship/Ship';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
-import { equipInventoryUtility } from '../runtime/inventory';
 import { getOpenGameOverlay } from '../runtime/overlayState';
+import { equipShipTool } from '../runtime/shipTools';
 import { notifyActionState } from './controlSources';
-import { utilityShortLabel } from './touchAbility';
+import { noteToolCycle } from './toolCycleNotice';
 
-export type OwnedToolSlot = {
+type OwnedToolSlot = {
   readonly id: HaulerUtilityId | ScoutUtilityId;
-  readonly slot: number;
-  readonly label: string;
   readonly name: string;
   readonly selected: boolean;
 };
@@ -31,7 +29,7 @@ function canSwitchTools(player: Player): boolean {
 }
 
 /** Ordered list of tools the pilot currently owns and can equip live in flight. */
-export function readOwnedToolSlots(
+function readOwnedToolSlots(
   ship: Pick<Ship, 'kitId' | 'equipment' | 'haulerUtility' | 'scoutUtility'> | null | undefined
 ): readonly OwnedToolSlot[] {
   if (!ship) {
@@ -40,11 +38,9 @@ export function readOwnedToolSlots(
   if (ship.kitId === 'hauler') {
     const active = haulerUtilityOf(ship);
     return Object.freeze(
-      HAULER_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id, index) =>
+      HAULER_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id) =>
         Object.freeze({
           id,
-          slot: index + 1,
-          label: utilityShortLabel(id),
           name: HAULER_UTILITY[id].name,
           selected: active === id,
         })
@@ -53,11 +49,9 @@ export function readOwnedToolSlots(
   }
   const active = scoutUtilityOf(ship);
   return Object.freeze(
-    SCOUT_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id, index) =>
+    SCOUT_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id) =>
       Object.freeze({
         id,
-        slot: index + 1,
-        label: utilityShortLabel(id),
         name: SCOUT_UTILITY[id].name,
         selected: active === id,
       })
@@ -65,29 +59,35 @@ export function readOwnedToolSlots(
   );
 }
 
-/** Cycle forward (+1) or backward (-1) across owned tools live in flight. */
+function nextOwnedTool(player: Player, delta: 1 | -1): OwnedToolSlot | null {
+  const slots = readOwnedToolSlots(player.ship);
+  if (slots.length < 2) {
+    return null;
+  }
+  const start = Math.max(
+    slots.findIndex((slot) => slot.selected),
+    0
+  );
+  return slots[(start + delta + slots.length) % slots.length] ?? null;
+}
+
+/**
+ * Cycle forward (+1) or backward (-1) across owned tools live in flight. Every
+ * attempt is recorded, including one with nothing to switch to, so the dock
+ * button and a note beside the ship answer it either way.
+ */
 export function cycleOwnedTool(player: Player, delta: 1 | -1): boolean {
   if (!canSwitchTools(player)) {
     return false;
   }
-  const slots = readOwnedToolSlots(player.ship);
-  if (slots.length < 2) {
-    return false;
-  }
-  const current = slots.findIndex((slot) => slot.selected);
-  const start = Math.max(current, 0);
-  const next = slots[(start + delta + slots.length) % slots.length];
-  if (!next) {
-    return false;
-  }
-  const changed = equipInventoryUtility(next.id, player);
-  if (changed) {
-    notifyActionState();
-  }
+  const next = nextOwnedTool(player, delta);
+  const changed = next !== null && equipShipTool(next.id, player);
+  noteToolCycle(changed && next ? next.name : null);
+  notifyActionState();
   return changed;
 }
 
-/** Directly equip one owned tool by zero-based slot index (keys 1-3 or desktop dock chips). */
+/** Directly equip one owned tool by zero-based slot index (desktop keys 1-3). */
 export function selectOwnedToolSlot(player: Player, slotIndex: number): boolean {
   if (!canSwitchTools(player)) {
     return false;
@@ -96,7 +96,7 @@ export function selectOwnedToolSlot(player: Player, slotIndex: number): boolean 
   if (!target) {
     return false;
   }
-  const changed = equipInventoryUtility(target.id, player);
+  const changed = equipShipTool(target.id, player);
   if (changed) {
     notifyActionState();
   }

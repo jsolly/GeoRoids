@@ -1,0 +1,18 @@
+{
+  "note": "Follow-up to the scroll-feedback review: the recharge ring adds the standard mask-composite property beside the webkit one, and the notice type is no longer exported. No behavior or Wiki text changes.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:744cdf5ef1c06a37ffb31db8a8b8f5e02b2e06ed7e5ea29ae5766064ed4aa35c",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/input/toolCycleNotice.ts": {
+      "reviewed": "sha256:10f56894e4bf98e4beff3eeed24a5994300214a2241da407aff2166347afdffa",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    }
+  },
+  "topics": ["controls", "hauler", "hud-network", "scout"],
+  "media": ["hauler", "scout"],
+  "owners": {
+    "src/input/toolCycleNotice.ts": "controls"
+  }
+}

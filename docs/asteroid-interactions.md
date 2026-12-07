@@ -39,7 +39,7 @@ every human pilot whose hull it crosses outward once, capped at
 same new-epoch knockback a ram uses, so the client adopts it without
 prediction. Only `getHumanPlayers` is read, so bots are never considered, and
 the motion service refuses dead, exploding or respawning ships. Pilots in an
-overlay hold (map or schematic open, and every furnace ride, which holds the
+overlay hold (map or tool picker open, and every furnace ride, which holds the
 overlay until it ends), on a contour-bridge glide (`contourTransit`), or
 within `SURGE.rimGuard` of the world edge are skipped. The work is rings ×
 pilots; it never walks the belt or touches the disk. Rings are memory only:

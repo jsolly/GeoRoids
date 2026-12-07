@@ -2059,41 +2059,54 @@ try {
         if (scenario.hasTouch && values.browser === 'chromium') {
           touchSession ??= await context.newCDPSession(page);
           const playfield = await page.locator('#gameCanvas').boundingBox();
-          const extra = regionalWorkload || inputSteps % 20 === 0 ? '#touch-ability' : undefined;
+          // Phones use the equipped tool by tapping their own ship; the Equipment menu names it.
+          const wantsAbility = regionalWorkload || inputSteps % 20 === 0;
           const uiLabel = regionalWorkload
-            ? await page.locator('#touch-ability').textContent()
+            ? await page.locator('#equipment-select option:checked').textContent()
             : null;
-          const extraBox =
-            extra &&
-            (!regionalWorkload || uiLabel === 'SCAN') &&
-            (await page.locator(extra).getAttribute('aria-disabled')) !== 'true'
-              ? await page.locator(extra).boundingBox()
-              : null;
+          const abilityReady =
+            wantsAbility &&
+            (!regionalWorkload || uiLabel === 'Mineral Scan') &&
+            (await page.evaluate(() => {
+              const ship = window.gameController?.getCurrPlayer()?.ship;
+              return Boolean(
+                ship &&
+                  ship.health > 0 &&
+                  !ship.exploding &&
+                  !ship.furnaceTransit &&
+                  ship.abilityCooldownFrames <= 0
+              );
+            }));
           const scanAttempt = regionalWorkload
-            ? planRegionalScan(extraBox !== null, uiLabel)
+            ? planRegionalScan(abilityReady, uiLabel)
             : undefined;
           const dispatchAbility = scanAttempt ? scanAttempt.decision === 'dispatch' : true;
           assert(playfield, 'Playfield absent');
           const steerX = playfield.x + playfield.width * (inputSteps % 2 ? 0.8 : 0.2);
           const fireX = playfield.x + playfield.width * (inputSteps % 2 ? 0.2 : 0.8);
           const touchY = playfield.y + playfield.height * 0.5;
+          if (abilityReady && dispatchAbility) {
+            // The pilot's own ship sits at the playfield's centre.
+            const shipX = playfield.x + playfield.width / 2;
+            const shipY = playfield.y + playfield.height / 2;
+            await touchSession.send('Input.dispatchTouchEvent', {
+              type: 'touchStart',
+              touchPoints: [{ x: shipX, y: shipY, id: 3 }],
+            });
+            await touchSession.send('Input.dispatchTouchEvent', {
+              type: 'touchEnd',
+              touchPoints: [],
+            });
+          }
+          // Two fingers: one steers, and the second charges the beam until release.
           await touchSession.send('Input.dispatchTouchEvent', {
             type: 'touchStart',
             touchPoints: [
               { x: steerX, y: touchY, id: 1 },
               { x: fireX, y: touchY, id: 2 },
-              ...(extraBox && dispatchAbility
-                ? [
-                    {
-                      x: extraBox.x + extraBox.width / 2,
-                      y: extraBox.y + extraBox.height / 2,
-                      id: 3,
-                    },
-                  ]
-                : []),
             ],
           });
-          if (scanAttempt && extraBox && dispatchAbility) {
+          if (scanAttempt && abilityReady && dispatchAbility) {
             scanAttempt.dispatched = true;
             regionalScanSchedule.dispatched();
           }

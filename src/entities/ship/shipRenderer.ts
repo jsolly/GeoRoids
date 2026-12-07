@@ -1,5 +1,6 @@
 import { CHARGED_WEAPON } from '../../../shared/chargedWeapon';
 import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { cargoCapacity } from '../../../shared/economy';
 import { planFurnaceRoute } from '../../../shared/furnaceTravel';
 import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
@@ -7,6 +8,8 @@ import { haulerUtilityOf, isResourceTapUtility } from '../../../shared/shipUtili
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import type { HaulerUtilityId, Position, ShipKitId, Velocity } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
+import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycleNotice';
+import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import { drawContourSpeedLines } from '../../rendering/contourSpeedLines';
 import type { DrawingContext } from '../../rendering/drawingContext';
@@ -747,6 +750,8 @@ export function drawShipAtPosition(
     ctx.restore();
   }
   drawFloatingHealthCapsule(ctx, ship, screenX, screenY, shipR);
+  drawFloatingCargoCapsule(ctx, ship, screenX, screenY, shipR);
+  drawAbilityRecharge(ctx, ship, screenX, screenY, shipR);
 
   if (ship.furnaceTransit) {
     ctx.save();
@@ -810,6 +815,40 @@ export function drawShipAtPosition(
   if (playerName != null && playerName !== '') {
     drawPlayerName(playerName, screenX, screenY, shipR, shipColor);
   }
+  drawToolCycleNotice(ctx, ship, screenX, screenY, shipR);
+}
+
+/** Fade the note over its last stretch so it leaves without a pop. */
+const TOOL_CYCLE_NOTICE_FADE_MS = 400;
+
+/**
+ * A short note under the local ship's name answering each scroll: which tool
+ * is now equipped, or that there is nothing else to switch to.
+ */
+function drawToolCycleNotice(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  if (!ship.isLocalPlayer) {
+    return;
+  }
+  const notice = readToolCycleNotice();
+  const age = performance.now() - notice.at;
+  if (notice.count === 0 || age < 0 || age >= TOOL_CYCLE_NOTICE_MS) {
+    return;
+  }
+  const alpha = Math.min(1, (TOOL_CYCLE_NOTICE_MS - age) / TOOL_CYCLE_NOTICE_FADE_MS);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = notice.changed ? PALETTE.LOCAL : PALETTE.HUD_MUTED;
+  ctx.font = VISUAL.NAME_LABEL_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(notice.message, screenX, screenY + shipR + 30);
+  ctx.restore();
 }
 
 /** Tether geometry is already in screen space; keep it hairline at every zoom. */
@@ -1071,6 +1110,80 @@ function drawFloatingHealthCapsule(
     ctx.stroke();
   }
 
+  ctx.restore();
+}
+
+/**
+ * The local pilot's hold, as a hairline just above the health line, filling
+ * toward a full hold. Hidden while the hold is empty.
+ */
+function drawFloatingCargoCapsule(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  if (!ship.isLocalPlayer || ship.cargo <= 0) {
+    return;
+  }
+  const capacity = cargoCapacity(ship.kitId);
+  const barWidth = shipR * 2.4;
+  const barY = screenY - shipR - 14;
+  const barX = screenX - barWidth / 2;
+  const fill = barWidth * Math.min(1, ship.cargo / capacity);
+
+  ctx.save();
+  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.35);
+  ctx.beginPath();
+  ctx.moveTo(barX, barY);
+  ctx.lineTo(barX + barWidth, barY);
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(PALETTE.LOOT, 0.85);
+  ctx.beginPath();
+  ctx.moveTo(barX, barY);
+  ctx.lineTo(barX + fill, barY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * The local pilot's ship ability refilling, as a hairline ring around the hull
+ * that closes clockwise from the top. Shown only while it recharges, and only
+ * with phone controls, which have no Use Ability button to ring.
+ */
+function drawAbilityRecharge(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  // Desktop shows the recharge on the Use Ability button instead.
+  if (!ship.isLocalPlayer || !canvasManager.usesTouchControls()) {
+    return;
+  }
+  const chrome = readAbilityChrome(ship);
+  if (!chrome.cooling || chrome.active || chrome.unavailable) {
+    return;
+  }
+  const radius = shipR * 1.3;
+  const start = -Math.PI / 2;
+  ctx.save();
+  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.3);
+  ctx.beginPath();
+  ctx.arc(screenX, screenY, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  if (chrome.energy > 0) {
+    ctx.strokeStyle = hexToRgba(PALETTE.LOCAL, 0.85);
+    ctx.beginPath();
+    ctx.arc(screenX, screenY, radius, start, start + chrome.energy * Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

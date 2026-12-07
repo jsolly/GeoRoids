@@ -539,7 +539,7 @@ test('a cached scan keeps foreground firing and HUD live, then releases storage 
   expect(outcomes).toHaveBeenLastCalledWith({ kind: 'cached' });
   expect(strokes.length).toBe(painted);
   expect(lasers).toHaveBeenCalledTimes(3);
-  expect(hud.mock.calls.filter(([text]) => text.startsWith('Bank '))).toHaveLength(3);
+  expect(hud.mock.calls.filter(([text]) => text.startsWith('Settlement '))).toHaveLength(3);
   expect(canvasManager.getViewportSize()).toEqual({ width: 800, height: 1094 });
   expect(ctx.getTransform()).toMatchObject({ a: 1.5, d: 1.5, e: 0, f: 0 });
   for (let tick = 1; tick <= 30; tick++) {

@@ -5,8 +5,6 @@
     --palette-hud: #e2e8f0;
     --mobile-controls-top: 132px;
     --map-toggle-x: 0px;
-    --map-toggle-y: 0px;
-    --schematic-toggle-y: 0px;
   }
 
   /* Global styles */
@@ -125,8 +123,8 @@
     max-width: none;
     max-height: none;
     margin: 0;
-    padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
-      max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     border: 0;
     color: var(--foreground);
     background: var(--background);
@@ -139,46 +137,6 @@
     box-sizing: border-box;
   }
 
-  .universe-map-header {
-    position: relative;
-    z-index: 1;
-    width: min(100%, 1320px);
-    margin: 0 auto;
-    flex-shrink: 0;
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 70px;
-    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px
-      max(16px, env(safe-area-inset-left));
-  }
-
-  .universe-map-eyebrow {
-    margin: 0 0 0.25rem;
-    color: var(--muted-foreground);
-    font-family: system-ui, sans-serif;
-    font-size: 0.75rem;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-  }
-
-  .universe-map-subtitle {
-    margin: 0.3rem 0 0;
-    color: var(--muted-foreground);
-    font-family: system-ui, sans-serif;
-    font-size: 0.875rem;
-    letter-spacing: 0.05em;
-  }
-
-  .universe-map-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-  }
-
   .universe-map-dialog button {
     min-width: 44px;
     min-height: 44px;
@@ -188,7 +146,7 @@
 
   .universe-map-stage {
     position: relative;
-    width: min(100%, 1320px);
+    width: 100%;
     flex: 1;
     min-height: 180px;
     margin: 0 auto;
@@ -310,27 +268,7 @@
     vertical-align: middle;
   }
 
-  @media (max-height: 560px) {
-    .universe-map-header {
-      min-height: 52px;
-    }
-
-    .universe-map-subtitle {
-      display: none;
-    }
-  }
-
   @media (max-width: 560px) {
-    .universe-map-header {
-      align-items: stretch;
-      flex-direction: column;
-      gap: 0.45rem;
-    }
-
-    .universe-map-actions {
-      justify-content: flex-start;
-    }
-
     .universe-map-legend {
       gap: 0.45rem;
       font-size: 0.5rem;

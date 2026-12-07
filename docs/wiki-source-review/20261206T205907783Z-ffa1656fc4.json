@@ -1,0 +1,43 @@
+{
+  "note": "Renamed the title-screen join button from Enter Game to Enter Universe and updated every player-facing reference: the Field manual and HUD and network articles, the disconnect banner, the reconnect reference, the debug panel hint, and the docs and tests that name the button. Rules and demonstrations are unchanged.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:7fef25b32a9f4f60f632376a8d2ef6647233033042da1d723456d2533c3f4f40",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "docs/sounds.md": {
+      "reviewed": "sha256:1b8d5affdbbbd1dd9338c2d48a19ebfa11401926202afc3247e6ff1622417031",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/music/README.md": {
+      "reviewed": "sha256:fa1b416a6d8403f27bd51ea790c003c1ee5fccdaedbd859d44a8829257c2f4a5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/DebugPanel.svelte": {
+      "reviewed": "sha256:776931b2bfacd7d9b4c6ca3a1e27ceaf024487328aadc7f71806f93ea78000ee",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/StartScreen.svelte": {
+      "reviewed": "sha256:55014ae7b79d333adcaa937bad8ece29a620a45e18a3769ae1031c4fc9f17391",
+      "replaces": ["20261206T194040297Z-cbc66b3a16.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:a7dd8265ebb8ec499eef37bd57a42be0ee41b6edb9828b36b1d80e7d4eebe53e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:4e6ffe8270cc90241918524523901d6510da5225e6a96cbf4b05dbcc25aa7c29",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "tests/unit/audio/title-and-play-loop-music-beds.test.ts": {
+      "reviewed": "sha256:0e14d7cb835dd4bf10c61fb9c6f33fd9bb4b87775e42a1906d00b72cfb2f8548",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network", "terrain"],
+  "media": [],
+  "owners": {
+    "src/ui/networkStatus.ts": "hud-network",
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

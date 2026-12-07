@@ -8,17 +8,16 @@ import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
+import { cycleOwnedTool } from '../../../src/input/toolSwitching';
 
 import {
   disposeTouchControls,
   initializeTouchControls,
   mountTouchActionControls,
   readActionControls,
-  tickTouchControls,
 } from '../../../src/input/touchControls';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
-import { resetWorldExploration, setWorldMapAssets } from '../../../src/network/worldExploration';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
+import { resetWorldExploration } from '../../../src/network/worldExploration';
 import { setPlayView } from '../../../src/ui/uiUtils';
 import { accessibleName } from '../../support/accessibleName';
 
@@ -40,7 +39,7 @@ afterEach(async () => {
   document.body.classList.remove('in-play', 'touch-play');
 });
 
-function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
+function start(touchMode = true, onequip: (toolId: string) => void = () => {}) {
   target = document.createElement('div');
   document.body.append(target);
   const player = new Player({
@@ -60,6 +59,7 @@ function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
     readInPlay: () => inPlay,
     readTouchMode: () => touchMode,
     onActionState: () => view.set(readActionControls(player)),
+    onShipLongPress: () => {},
   });
   panel = mount(ActionControls, {
     target,
@@ -68,7 +68,7 @@ function start(touchMode = true, onselecttool?: (slotIndex: number) => void) {
         return state.current;
       },
       mountActions: mountTouchActionControls,
-      ...(onselecttool ? { onselecttool } : {}),
+      onequip,
     },
   });
   flushSync();
@@ -101,55 +101,6 @@ function contour(): HTMLButtonElement {
   return button;
 }
 
-test('O opens visible-object actions on desktop, cycles targets and returns keyboard focus', () => {
-  const { player } = start(false);
-  const canvas = target.querySelector('canvas');
-  if (!canvas) {
-    throw new Error('Missing playfield');
-  }
-  canvas.tabIndex = 0;
-  canvas.focus();
-  player.ship.position = { x: 300, y: 0 };
-  vi.spyOn(canvasManager, 'getCanvas').mockReturnValue(canvas);
-  vi.spyOn(canvasManager, 'getViewportSize').mockReturnValue({ width: 800, height: 600 });
-  vi.spyOn(canvasManager, 'readInputScale').mockReturnValue(1);
-  setWorldMapAssets([
-    {
-      id: 'furnace:street-1-0',
-      kind: 'foundation',
-      name: 'Test foundation',
-      position: { x: 320, y: 0 },
-    },
-  ]);
-  const open = () => {
-    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }));
-    tickTouchControls(player);
-    flushSync();
-  };
-  open();
-  const menu = target.querySelector('.object-menu');
-  expect(menu).not.toBeNull();
-  expect(menu?.contains(document.activeElement)).toBe(true);
-  const initial = menu?.getAttribute('aria-label');
-  const next = menu?.querySelector('button');
-  next?.click();
-  flushSync();
-  expect(menu?.getAttribute('aria-label')).not.toBe(initial);
-  const inspect = target.querySelector<HTMLButtonElement>('[data-object-action="inspect"]');
-  expect(inspect).not.toBeNull();
-  inspect?.click();
-  flushSync();
-  expect(target.querySelector('.travel-status')?.textContent).toContain('Town Square');
-  expect(document.activeElement).toBe(canvas);
-  open();
-  document.activeElement?.dispatchEvent(
-    new KeyboardEvent('keydown', { code: 'Escape', bubbles: true })
-  );
-  flushSync();
-  expect(target.querySelector('.object-menu')).toBeNull();
-  expect(document.activeElement).toBe(canvas);
-});
-
 test('setPlayView announces play chrome so the overlay can appear', () => {
   const on = vi.fn();
   const off = vi.fn();
@@ -168,41 +119,56 @@ test.each([true, false])(
   (touchMode) => {
     const { player, refresh, leave } = start(touchMode);
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(false);
-    expect(ability().hidden).toBe(false);
+    // Phones tap their own ship to use the tool, so only desktop shows the ability button.
+    expect(ability().hidden).toBe(touchMode);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
-    expect(ability().textContent).toContain('SCAN');
-    expect(accessibleName(ability(), target)).toMatch(/^SCAN/u);
-    expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
+    expect(ability().textContent).toContain('MINERAL SCAN');
+    expect(ability().getAttribute('aria-keyshortcuts')).toBe('E');
+    // Desktop pilots toggle Contour Lock with right-click or Shift; only phones get the button.
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
-    expect(target.querySelector<HTMLButtonElement>('.touch-shield')?.hidden).toBe(false);
-    expect(contour().hidden).toBe(false);
+    expect(contour().hidden).toBe(!touchMode);
     expect(target.querySelector('#touch-stick')).toBeNull();
-    expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
+    // Phones fire by tapping the playfield, so neither layout has a Fire button.
+    expect(target.querySelector('.touch-fire')).toBeNull();
+    expect(target.textContent).not.toContain('FIRE');
+    expect(target.querySelector('#equipment-select') !== null).toBe(touchMode);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.textContent).toContain('BRAKE');
-    if (!touchMode) {
-      expect(target.querySelector('.desktop-flight-help')).not.toBeNull();
-      player.ship.equipment = ['survey_probe'];
-      refresh();
-      expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
-    }
+    expect(target.textContent).not.toContain('Middle-click');
+    expect(target.textContent).not.toContain('Right-click');
+    player.ship.equipment = ['survey_probe'];
+    refresh();
+    expect(target.querySelectorAll('.tool-slot')).toHaveLength(0);
     leave();
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(true);
   }
 );
 
-test('a shielded desktop pilot finds each dock control named by its visible label', async () => {
+test('a desktop pilot finds each dock control named by its visible label', async () => {
   const { player, refresh } = start(false);
   player.ship.equipment = ['survey_probe'];
   vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
-  expect(player.ship.activateShield()).toBe(true);
   refresh();
-  expect(target.querySelectorAll('.tool-slot')).toHaveLength(2);
+  expect(target.querySelectorAll('.tool-slot')).toHaveLength(0);
+  expect(accessibleName(ability(), target)).toMatch(/^MINERAL SCAN\s*E$/u);
+  expect(ability().title).toBe('Mineral scan (E). Scroll to switch tools.');
+  // Scrolling the wheel cycles the owned tools, and the button names the new one.
+  expect(cycleOwnedTool(player, 1)).toBe(true);
+  flushSync();
+  expect(accessibleName(ability(), target)).toMatch(/^SURVEY PROBE\s*E$/u);
+  expect(ability().title).toBe('Survey probe (E). Scroll to switch tools.');
+  expect(ability().querySelector('.tool-name')?.classList.contains('is-switched')).toBe(true);
+  // With a single tool there is nothing to switch to, and the button still answers.
+  player.ship.equipment = [];
+  player.ship.scoutUtility = 'mineral_scan';
+  refresh();
+  expect(cycleOwnedTool(player, 1)).toBe(false);
+  flushSync();
+  expect(accessibleName(ability(), target)).toMatch(/^MINERAL SCAN\s*E$/u);
+  expect(ability().querySelector('.tool-name')?.classList.contains('is-switch-blocked')).toBe(true);
   expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
-  expect(target.querySelector('.touch-shield')?.textContent).toContain('SHIELDED');
-  expect(contour().disabled).toBe(true);
   const { violations, incomplete } = await axe.run(target, {
     runOnly: { type: 'rule', values: ['label-content-name-mismatch'] },
   });
@@ -233,7 +199,7 @@ test('Contour Lock explains unavailable, ready and releasable states through the
 });
 
 test('ability cooldown, immediate pointer press and semantic clicks update the same mounted button', () => {
-  const { player, refresh } = start();
+  const { player, refresh } = start(false);
   const button = ability();
   const captures = new Set<number>();
   button.setPointerCapture = (id) => {
@@ -263,8 +229,70 @@ test('ability cooldown, immediate pointer press and semantic clicks update the s
   refresh();
   expect(button.classList.contains('is-cooling')).toBe(true);
   expect(button.getAttribute('aria-disabled')).toBe('true');
-  expect(Number(button.style.getPropertyValue('--action-cool'))).toBeGreaterThan(0);
   expect(ability()).toBe(button);
+});
+
+test('a phone pilot picks equipment from the menu, and locked tools cannot be chosen', () => {
+  const onequip = vi.fn();
+  const { player, refresh } = start(true, onequip);
+  const select = () => {
+    const found = target.querySelector<HTMLSelectElement>('#equipment-select');
+    if (!found) {
+      throw new Error('Missing equipment menu');
+    }
+    return found;
+  };
+  const option = (value: string) => {
+    const found = select().querySelector<HTMLOptionElement>(`option[value="${value}"]`);
+    if (!found) {
+      throw new Error(`Missing ${value}`);
+    }
+    return found;
+  };
+  expect(accessibleName(select(), target)).toBe('Equipment');
+  expect(select().value).toBe('mineral_scan');
+  expect(option('survey_probe').disabled).toBe(true);
+  expect(option('survey_probe').textContent).toBe('Survey Probe (locked)');
+  player.ship.equipment = ['survey_probe'];
+  refresh();
+  expect(option('survey_probe').disabled).toBe(false);
+  expect(option('survey_probe').textContent).toBe('Survey Probe');
+  select().value = 'survey_probe';
+  select().dispatchEvent(new Event('change', { bubbles: true }));
+  expect(onequip).toHaveBeenCalledExactlyOnceWith('survey_probe');
+  // The menu keeps naming the equipped tool until the ship confirms the switch.
+  flushSync();
+  expect(select().value).toBe('mineral_scan');
+  player.ship.scoutUtility = 'survey_probe';
+  refresh();
+  expect(select().value).toBe('survey_probe');
+});
+
+test('on desktop a ring around the ability button refills while the tool recharges', () => {
+  const { player, refresh } = start(false);
+  const ring = () => ability().querySelector('.recharge-ring');
+  const energy = () => Number(ability().style.getPropertyValue('--action-energy'));
+  expect(ring()).toBeNull();
+  expect(energy()).toBe(1);
+  player.ship.abilityCooldownFrames = 30;
+  refresh();
+  expect(ring()).not.toBeNull();
+  const early = energy();
+  expect(early).toBeGreaterThan(0);
+  expect(early).toBeLessThan(1);
+  player.ship.abilityCooldownFrames = 10;
+  refresh();
+  expect(energy()).toBeGreaterThan(early);
+  player.ship.abilityCooldownFrames = 0;
+  refresh();
+  expect(ring()).toBeNull();
+});
+
+test('phones keep the ring by the ship, since the ability button stays hidden', () => {
+  const { player, refresh } = start(true);
+  player.ship.abilityCooldownFrames = 30;
+  refresh();
+  expect(ability().hidden).toBe(true);
 });
 
 test.each(['action button', 'details summary'])(
@@ -287,7 +315,11 @@ test.each(['action button', 'details summary'])(
       summary.textContent = 'Device and conditions';
       details.append(summary);
       target.append(details);
-      const focused = control === 'action button' ? contour() : summary;
+      const brake = target.querySelector<HTMLButtonElement>('.touch-brake');
+      if (!brake) {
+        throw new Error('Missing brake button');
+      }
+      const focused = control === 'action button' ? brake : summary;
       focused.focus();
       const key = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
       focused.dispatchEvent(key);
@@ -304,60 +336,29 @@ test.each(['action button', 'details summary'])(
   }
 );
 
-test('desktop dock chips switch tools without stealing focus, dock buttons ignore right-click, an activated shield names its countdown, and desktop help dismissal persists', () => {
-  const onselecttool = vi.fn();
-  localStorage.removeItem('desktopFlightHelpDismissed');
-  const { player, refresh } = start(false, onselecttool);
-  player.ship.equipment = ['survey_probe'];
-  refresh();
+test('desktop dock buttons ignore right-click and a primary press holds Brake', () => {
+  const { player } = start(false);
 
-  const slots = target.querySelectorAll<HTMLButtonElement>('.tool-slot');
-  expect(slots).toHaveLength(2);
-  const secondSlot = slots[1];
-  if (!secondSlot) {
-    throw new Error('Missing second tool slot');
+  const brakeButton = target.querySelector<HTMLButtonElement>('.touch-brake');
+  if (!brakeButton) {
+    throw new Error('Missing brake button');
   }
-  // Right-click on tool slot and shield is ignored.
-  const rightSlot = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
-  Object.defineProperty(rightSlot, 'pointerType', { value: 'mouse' });
-  secondSlot.dispatchEvent(rightSlot);
-  expect(onselecttool).not.toHaveBeenCalled();
-
-  const shieldSpy = vi.spyOn(player.ship, 'activateShield');
-  const shieldButton = target.querySelector<HTMLButtonElement>('.touch-shield');
-  if (!shieldButton) {
-    throw new Error('Missing shield button');
-  }
-  const rightShield = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
-  Object.defineProperties(rightShield, {
+  const rightBrake = new MouseEvent('pointerdown', { button: 2, bubbles: true, cancelable: true });
+  Object.defineProperties(rightBrake, {
     pointerId: { value: 2 },
     pointerType: { value: 'mouse' },
   });
-  shieldButton.dispatchEvent(rightShield);
-  expect(shieldSpy).not.toHaveBeenCalled();
+  brakeButton.dispatchEvent(rightBrake);
+  expect(rightBrake.defaultPrevented).toBe(false);
+  expect(readActionControls(player).braking).toBe(false);
 
-  // Primary click on tool slot prevents focus theft and invokes onselecttool once.
-  const leftSlot = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
-  Object.defineProperty(leftSlot, 'pointerType', { value: 'mouse' });
-  secondSlot.dispatchEvent(leftSlot);
-  expect(leftSlot.defaultPrevented).toBe(true);
-  expect(onselecttool).toHaveBeenCalledExactlyOnceWith(1);
-  secondSlot.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
-  expect(onselecttool).toHaveBeenCalledTimes(1);
-
-  // Primary click on shield activates it.
-  const leftShield = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
-  Object.defineProperties(leftShield, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
-  shieldButton.dispatchEvent(leftShield);
-  expect(shieldSpy).toHaveBeenCalledOnce();
-  refresh();
-  expect(accessibleName(shieldButton, target)).toMatch(/SHIELDED\s+2/u);
-
-  // Dismissing the one-time desktop help card hides it and saves preference.
-  const dismiss = target.querySelector<HTMLButtonElement>('.desktop-flight-help button');
-  expect(dismiss).not.toBeNull();
-  dismiss?.click();
-  flushSync();
-  expect(target.querySelector('.desktop-flight-help')).toBeNull();
-  expect(localStorage.getItem('desktopFlightHelpDismissed')).toBe('true');
+  // A primary press holds Brake until the pointer lifts.
+  const leftBrake = new MouseEvent('pointerdown', { button: 0, bubbles: true, cancelable: true });
+  Object.defineProperties(leftBrake, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
+  brakeButton.dispatchEvent(leftBrake);
+  expect(readActionControls(player).braking).toBe(true);
+  const liftBrake = new MouseEvent('pointerup', { button: 0, bubbles: true });
+  Object.defineProperties(liftBrake, { pointerId: { value: 3 }, pointerType: { value: 'mouse' } });
+  brakeButton.dispatchEvent(liftBrake);
+  expect(readActionControls(player).braking).toBe(false);
 });

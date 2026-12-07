@@ -244,51 +244,31 @@ describe('painted HUD composition', () => {
     vi.resetModules();
   });
 
-  test('the HUD shows bank, finite cargo, and shared settlement requirements', async () => {
+  test('the HUD shows every shared settlement requirement and your silk, without cargo, a bank or a ship name', async () => {
     const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
     const { drawScoreOverlay } = await import('../../../src/rendering/hud/gameInfo');
     const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
     const player = PlayerManager.getInstance().createLocalPlayer('scout');
     player.cargo = 123;
-    const ctx = canvasContext();
-    const { texts } = recordCanvas(ctx);
     player.score = 4321;
-    drawScoreOverlay(
-      ctx,
-      computeHudLayout(ctx.canvas, { touchControls: false }),
-      ctx.canvas,
-      player
-    );
-    expect(texts.some((row) => row.text === 'Bank 4,321')).toBe(true);
-    expect(texts.some((row) => row.text.includes('Cargo 123/500'))).toBe(true);
-    expect(texts.some((row) => row.text.includes('Settlement 1'))).toBe(true);
-    expect(texts.some((row) => row.text.includes('crystal 0/20'))).toBe(true);
-  });
-
-  test('banked points keep one grouping instead of following the viewer locale', async () => {
-    const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
-    const { drawScoreOverlay } = await import('../../../src/rendering/hud/gameInfo');
-    const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
-    const { formatPoints } = await import('../../../src/utils/formatPoints');
-    // The concern only exists because locales disagree; if these matched, every
-    // surface would already agree and this guard would prove nothing.
-    expect(new Intl.NumberFormat('de-DE').format(24_000)).not.toBe(formatPoints(24_000));
-
-    const player = PlayerManager.getInstance().createLocalPlayer('scout');
     const ctx = canvasContext();
     const { texts } = recordCanvas(ctx);
-    // Spying after setup: the pinned formatter is built once at module load, so
-    // any remaining call here is a surface reading the viewer's locale instead.
-    const viewerLocale = vi.spyOn(Number.prototype, 'toLocaleString');
-    player.score = 24_000;
-    drawScoreOverlay(
-      ctx,
-      computeHudLayout(ctx.canvas, { touchControls: false }),
-      ctx.canvas,
-      player
-    );
-    expect(texts.some((row) => row.text === `Bank ${formatPoints(24_000)}`)).toBe(true);
-    expect(viewerLocale).not.toHaveBeenCalled();
+    const layout = computeHudLayout(ctx.canvas, { touchControls: false });
+    drawScoreOverlay(ctx, layout, ctx.canvas, player.silk);
+    const rows = texts.map((row) => row.text);
+    expect(rows.some((text) => text.endsWith('silk'))).toBe(false);
+    expect(rows).toContain('Settlement 1');
+    expect(rows).toContain('0%');
+    // Points, then ice, metal, rubble and crystal requirements for level 1.
+    expect(rows).toEqual(expect.arrayContaining(['0/2k', '0/40', '0/60', '0/80', '0/20']));
+    expect(
+      rows.some((text) => ['Bank', 'Scout', 'Cargo'].some((word) => text.includes(word)))
+    ).toBe(false);
+    // Silk from a snapshot shows quietly in the card once the pilot has any.
+    player.updateFromServer({ silk: 7 });
+    texts.length = 0;
+    drawScoreOverlay(ctx, layout, ctx.canvas, player.silk);
+    expect(texts.map((row) => row.text)).toContain('7 silk');
   });
 
   test('phone status fits two lines and leaves room for the action row', async () => {
@@ -302,11 +282,11 @@ describe('painted HUD composition', () => {
     const viewport = { width: 390, height: 844 };
     const layout = computeHudLayout(viewport, { touchControls: true });
     player.score = 12385;
-    drawScoreOverlay(ctx, layout, viewport, player);
-    expect(texts.map((row) => row.text)).toEqual([
-      'Bank 12,385 · Cargo 123/1500',
-      'Hauler · Settlement 1 → 2 · 0%',
-    ]);
+    drawScoreOverlay(ctx, layout, viewport, player.silk);
+    expect(texts.map((row) => row.text)).toEqual(['Settlement 1 · 0%']);
+    texts.length = 0;
+    drawScoreOverlay(ctx, layout, viewport, 3);
+    expect(texts.map((row) => row.text)).toEqual(['Settlement 1 · 0% · Silk 3']);
     expect(layout.economyBottomY - layout.balance.y).toBeLessThanOrEqual(40);
   });
 
@@ -378,14 +358,7 @@ describe('painted HUD composition', () => {
     }
     setWorldExploration(exploration.snapshot());
     drawMiniMap(ctx, layout, player.ship, roids, [], [], []);
-    expect(texts.map(({ text }) => text)).toEqual([
-      'ice',
-      'metal',
-      'rubble',
-      'crystal',
-      'X +0',
-      'Y +0',
-    ]);
+    expect(texts.map(({ text }) => text)).toEqual(['ice', 'metal', 'rubble', 'crystal']);
     for (const [index, color] of ['#A5F3FC', '#FDE68A', '#FDBA74', '#D8B4FE'].entries()) {
       const center = centers[index];
       if (!center) {
@@ -404,7 +377,7 @@ describe('painted HUD composition', () => {
     texts.length = 0;
     strokes.length = 0;
     drawMiniMap(ctx, layout, player.ship, roids, [], [], []);
-    expect(texts.map(({ text }) => text)).toEqual(['X +0', 'Y +0']);
+    expect(texts).toEqual([]);
     const generic = strokes.find(
       ({ style }) => style === normalizedCanvasColor(ctx, 'rgba(148,163,184,0.65)')
     );
@@ -628,7 +601,7 @@ describe('painted HUD composition', () => {
     );
     expect(
       rectangles.filter(({ style }) => style === normalizedCanvasColor(ctx, 'rgba(0, 0, 17, 0.72)'))
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(filledPaths).toHaveLength(1);
     expect(strokes[1]).toEqual({
       points: asteroidSilhouette(760, 536, 2.5),

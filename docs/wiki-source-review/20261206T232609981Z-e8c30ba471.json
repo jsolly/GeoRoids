@@ -1,0 +1,102 @@
+{
+  "note": "Desktop simplification: right-click now uses the equipped ship tool and E is unbound (overlays no longer reserve it); the right-click object menu, O key, Inspect, menu Signal crew, desktop object highlight rings, the action-status readout and both first-flight explainer cards are removed. Controls, Hauler and Scout pages and the Scout scan caption now say right-click; furnace Enter/Travel/Build stay on the furnace prompt, whose Build shortcut now reads right-click. Field manual, HUD/network and teamwork pages name no removed control. Scout, Hauler and movement GIFs show no key binding and are unchanged.",
+  "sources": {
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:c69607b5cca225b3f85182bc47f87dad165facd0640c40054476b558cd2bd2ad",
+      "replaces": ["20261206T225639181Z-34d15e9244.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:d255f9c1b82626dd878bb48b3ad2ea2236c0c9478b65efb56b806970418c4ae5",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/constants/user-preferences.ts": {
+      "reviewed": "sha256:72f374ecb53b0ad9abaacd349620852928c63b6f16ed4c6e33b0f1f374ac361a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/harpoonField.ts": {
+      "reviewed": "sha256:5905865735f4e688d7b3baf3419f2ffd90043a710501328f0bc119791e5d3d0c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/controlSources.ts": {
+      "reviewed": "sha256:b302b9b9866b38c6397516c2a4d9583356d411bf5d3a51bef0fe381d41030ce6",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/input/furnaceActions.ts": {
+      "reviewed": "sha256:05bc498ad980c11c413b2fe22d36af2e827810bf8cf8c4875644f4405113b197",
+      "replaces": []
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:f5e17d6c7cd96efd716108b7d56365a6a0edae16d701ea579fbd7ae4b18b4f06",
+      "replaces": ["20261206T154919113Z-162cc801d9.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:423d4557128338a3bd30a2699051b779fd07f1fbe7d97fc8732ce209acb39201",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/input/objectActions.ts": {
+      "reviewed": null,
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:d6e39363d90804fb145c16d0737e6bced67eb922c474a08ed43326e301be5fbd",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/rendering/objectHighlights.ts": {
+      "reviewed": "sha256:ce5a11f3f7d3a2bc65281aa603d697d71e6bcedc4cf7c70ba1968ff42dd6af96",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/runtime/inventoryOverlay.ts": {
+      "reviewed": "sha256:3f3183ee81348c2bd2565ae703f52d48333d6203fd673e4d032a0cd7d771d9c9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/townStore.ts": {
+      "reviewed": "sha256:4d647fd949a37a968c050532fcc5535dc40128a92aae5841bcef4255a3c68500",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/furnaceTravelPrompt.ts": {
+      "reviewed": "sha256:97ca1a3e7019a1fcf6183504e1808d1ff336c5051b66274ab83f65d62a6ca77f",
+      "replaces": ["20261206T164054935Z-793a5864bb.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:22a12665f99ae510f8a01b1c502ca888a1d75a7d336847f9715b61fe8021a0f3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:cfe61df30fd1d336b7fbdaa7b9452b3a34806dc4aa89d7853e38ea155882d4a3",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:d14c7da25620c5a3f4a6755ec0e6cd831785a1753b31abcc94c8ef501d814f51",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:99afeeab299fffb713d84c22ecf9453091e74dc60f1799627cffe0ba851a6302",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:14691c44239f52b8fd6312c11475347fcebbd0928f098af283fcd8776b95c476",
+      "replaces": ["20261206T130105129Z-6b9751e6f8.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:2c7bbfbd67e1d922aee4315db0c330fb9503b46314a293bbd1dd82698f24232f",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "tests/unit/input/mouseDesktop.test.ts": {
+      "reviewed": "sha256:2d4a7459b81e8566ea93ced6d4566028de0e3a5b217eca290ae7091793d46ed8",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "tests/unit/ui/universeMap.test.ts": {
+      "reviewed": "sha256:41c0d52ac5128c78bb82aba6f8727b478866328d16c245ef2ca0402c19f024bb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["controls", "field-manual", "hauler", "hud-network", "scout", "teamwork"],
+  "media": ["hauler", "movement", "scout"],
+  "owners": {
+    "src/input/objectActions.ts": "controls",
+    "src/wiki/media.ts": "scout",
+    "src/components/game/ActionControls.svelte": "controls",
+    "src/wiki/articleSources.json": "controls",
+    "src/wiki/gameReference.ts": "controls"
+  }
+}

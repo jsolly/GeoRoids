@@ -2,9 +2,10 @@
 
 The automated validation battery uses code tests. Browser test suites, native
 browser comparison assertions and automatic frame-work/constrained-client gates
-are removed. Unit tests and complete server integration run locally in
-`npm run gate` before publication; CI runs the unit suite and independently
-validates the integration inventory.
+are removed. Before a push, `npm run check:changed` runs the
+checks the change reaches, including the affected unit tests; CI runs the
+complete battery, the unit suite and the integration inventory included, and is
+required to merge. `npm run gate` reproduces that battery locally.
 
 ## Required PR checks
 
@@ -96,8 +97,8 @@ one by converting it to a draft or by running `gh pr merge --disable-auto`.
 
 Testing commands, deterministic setup, runner ownership, cleanup and evidence
 reporting live in [tests/AGENTS.md](../tests/AGENTS.md). Publication
-requires the complete `npm run gate`; a partial selection or hosted lane cannot
-replace it. `scripts/gate-receipt.mjs` `STAGES` is the source of truth: repository setup and committing-tree fixtures, lint policy, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, runner and dev-server contracts, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, the complete unit/component suite, build, and complete server integration. Coverage reporting has no percentage merge threshold.
+requires `npm run check:changed` locally and every CI lane; `npm run gate`
+reproduces the complete battery locally. `scripts/gate-receipt.mjs` `STAGES` is the source of truth: repository setup and committing-tree fixtures, lint policy, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, runner and dev-server contracts, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, the complete unit/component suite, build, and complete server integration. Coverage reporting has no percentage merge threshold.
 
 ## Production verification
 

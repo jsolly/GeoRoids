@@ -42,18 +42,12 @@ export class HiveEncounters {
   }
 
   private refresh(players: readonly GameEntity[]): void {
-    const expanded =
-      this.inputs.campaign.get('project', 'deep-scanner')?.completedAt !== null &&
-      Boolean(this.inputs.campaign.get('project', 'deep-scanner'));
     const next = new Map<string, Hive>();
     for (const player of players) {
       if (!player.ws) {
         continue;
       }
       for (const site of frontierSitesNear(player.position, ACTIVE_RADIUS)) {
-        if (site.frontier === 'expanded' && !expanded) {
-          continue;
-        }
         let hive = this.inputs.campaign.get('hive', site.id);
         if (hive == null) {
           hive = {

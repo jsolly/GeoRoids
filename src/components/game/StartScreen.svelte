@@ -44,12 +44,9 @@
 <section class="start-screen dark" aria-labelledby="game-title">
   <div class="menu-card">
     <header class="mb-7">
-      <p class="mb-2 text-xs font-medium tracking-widest text-muted-foreground uppercase">
-        A shared frontier
-      </p>
       <h1 id="game-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">GeoRoids</h1>
       <p class="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-        Survey the unknown. Tow together. Build something worth returning to.
+        A cooperative spaceship game
       </p>
     </header>
 
@@ -92,7 +89,7 @@
         disabled={!ready || joining}
         class="h-12 w-full text-base"
       >
-        {joining ? 'Joining…' : ready ? 'Enter Game' : 'Preparing game…'}
+        {joining ? 'Joining…' : ready ? 'Enter Universe' : 'Preparing game…'}
       </Button>
     </form>
 

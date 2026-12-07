@@ -6,7 +6,7 @@ Ship profile: `vercel-static`.
 
 **Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local gate: `npm run gate`; static checks, hook trust/bootstrap fixtures, runner contracts, the complete unit suite, build, and all server integration tests are mandatory. CI runs independent static, runner-contract, Actions-contract, complete code-integration, Wiki media and Railpack build lanes; all must pass. Dependabot PRs also run a `unit-tests` lane, which must pass there. Browser regression suites and automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser smoke` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser smoke](tests/AGENTS.md#hosted-browser-smoke).
+Local gate: `npm run gate`; static checks, setup and committing-tree fixtures, runner contracts, the complete unit suite, build, and all server integration tests are mandatory. CI runs independent static, runner-contract, Actions-contract, complete code-integration, Wiki media and Railpack build lanes; all must pass. Dependabot PRs also run a `unit-tests` lane, which must pass there. Browser regression suites and automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser smoke` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser smoke](tests/AGENTS.md#hosted-browser-smoke).
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production smoke on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical smoke receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production smoke uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing smoke is unverified.
 
@@ -31,7 +31,7 @@ Astro static client and authoritative WebSocket server deploy independently from
 
 ## CI
 
-The repository-owned trusted dispatcher runs the tracked pre-commit gate. The tracked pre-commit hook owns lint, unused-code checks, contracts, types, unit tests, build, complete server integration checks. `npm run gate` invokes that same complete battery with the docs exception disabled. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
+Git runs the tracked pre-commit gate straight from the working tree (`core.hooksPath` is `.git-hooks`). The tracked pre-commit hook owns lint, unused-code checks, contracts, types, unit tests, build, complete server integration checks. `npm run gate` invokes that same complete battery with the docs exception disabled. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
 
 ## Commands
 
@@ -284,16 +284,16 @@ and a separate verified PR in each affected repository.
 
 ## Git hooks
 
-This repo owns `gate/gate-lib.sh` and `scripts/repo-hooks.py`. Run reviewed
-`scripts/setup-agent-environment.sh` on main to install its outside-worktree
-dispatcher. That dispatcher registers pre-commit and pre-push only. Pre-push is
-the ranged gitleaks scan only. Semgrep and osv-scanner run in required PR CI. Never set hooksPath to
-`.git-hooks`: a branch could then register executable hooks. See
-[development and release](docs/development.md).
+This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
+`core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
+pre-commit and pre-push straight from its own working tree, linked worktrees
+included. Local agents are trusted: there is no hook snapshot, digest or approval
+step. Pre-push is the ranged gitleaks scan only. Semgrep and osv-scanner run in
+required PR CI, the backstop. See [development and release](docs/development.md#git-hooks).
 
 ## Agent environment
 
 Use this repository's AGENTS.md and [development guide](docs/development.md).
-Run its reviewed `scripts/setup-agent-environment.sh` for pinned tools and hooks.
+Run its `scripts/setup-agent-environment.sh` for pinned tools and hooks.
 No private configuration repo, external instruction import or global skill is
 required. Optional personal skills do not change this repository's authority.

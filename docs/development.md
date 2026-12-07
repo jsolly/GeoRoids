@@ -8,7 +8,7 @@ Prerequisites: Git, Bash >= 5 and Python >= 3.11. Install mise on non-Linux host
 fresh Linux setup provisions a pinned, checksum-verified public mise binary in
 `/usr/local/bin`, using noninteractive sudo only when needed. The repository's `.mise.toml`
 and `mise.lock` own its tool pins. `.nvmrc` pins Railway's Node, and the gate requires it to
-equal `mise.lock`'s node. On a reviewed fresh `origin/main` checkout run:
+equal `mise.lock`'s node. On a fresh checkout run:
 
 ```bash
 bash scripts/setup-agent-environment.sh
@@ -47,7 +47,7 @@ user's rules is `NOPASSWD`, and setup then stops at that step with sudo's error.
 A non-root user without that sudo (none installed, a `sudo -n -l` that needs a
 password or a terminal or meets a broken sudoers file or a missing command, or a
 policy that does not permit every command line), as in a managed Codex cloud image,
-cannot run them. Setup then registers the hooks and stops with one error before any
+cannot run them. Setup then points Git at the hooks and stops with one error before any
 APT, download, tool or dependency step. It names the missing packages and mise,
 each command line, and, under each line sudo refused, sudo's own message, or, when
 `sudo -n -l` refuses a user who has other rules without one, that no sudoers rule
@@ -59,11 +59,11 @@ apt-get update && apt-get install -y --no-install-recommends libcairo2-dev libpa
 
 Supported paths: run setup as root, give this user sudoers rules for exactly the
 command lines above, or preprovision the image or the cloud environment's setup
-script with those packages and with mise on PATH; then rerun setup. Hooks stay
-registered, so a commit from a checkout whose setup stopped still runs the gate and
+script with those packages and with mise on PATH; then rerun setup. Git still runs
+the hooks, so a commit from a checkout whose setup stopped still runs the gate and
 fails closed.
 
-Setup installs repo-owned hooks outside the working tree, provisions the pinned
+Setup points `core.hooksPath` at the working tree's `.git-hooks` ([Git hooks](#git-hooks)), provisions the pinned
 tools and lockfile dependencies, and leaves browser binaries to explicitly requested manual tools.
 mise runs only in setup, to install: `mise trust`, `mise install --locked` and
 `mise bin-paths`. `locked` makes a pin missing from `mise.lock` fail instead of asking the
@@ -121,51 +121,32 @@ using pinned mypy 2.4.1 in strict mode
 with implicit `Any` expressions rejected. It checks the complete Wiki GIF
 encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
 argument namespace describes the same parser conversions and defaults. The
-three hook implementation/test/legacy Python files remain outside this slice
-while the separately owned hook rollout is in progress; this is not complete
-repository Python coverage. Production builds and `check:wiki` do not require
+setup test suite (`scripts/test-repo-setup.py`) remains outside this slice; this
+is not complete repository Python coverage. Production builds and `check:wiki` do not require
 uv or mypy. No Wiki behavior or media baseline changes.
 
-## Hook trust
+## Git hooks
 
-The dispatcher lives in this clone's Git common directory, shared only by its
-linked worktrees. It registers pre-commit and pre-push only. Pre-commit keeps the
-staged gitleaks scan and adds an offline zizmor audit. Pre-push runs a ranged
-gitleaks scan only. Semgrep and osv-scanner run in CI and must pass before a pull
-request can merge. Pre-push needs neither scanner nor a network probe. The complete hook/library/setup
-bundle must match current reviewed `origin/main`, or a deliberately approved exact
-bundle digest. Missing files, symlinks, unreviewed modes and a foreign origin fail
-closed. The dispatcher executes a verified snapshot, then runs quality scripts in
-the committing checkout. Re-run reviewed setup after changing tool setup on main.
-A warm session hook reinstalls hooks itself only when the installed bundle is
-stale and the current one is trusted, as in a cached cloud environment built
-before a reviewed bundle change. Those environments check out the session commit
-without updating `origin/main`, so the repair first refreshes that trust anchor from
-the remote; if it cannot, install compares against the local copy and fails closed
-for a newer bundle. The repair applies no new provisioning steps,
-such as native APT packages; explicit setup or the environment's next build does.
+Local agents are trusted. Setup runs `git config --local core.hooksPath .git-hooks`,
+so Git runs `.git-hooks/pre-commit` and `.git-hooks/pre-push` straight from the
+working tree, with no snapshot, digest or approval. The path is relative, so each
+linked worktree runs its own hooks; setup gives a worktree-scoped `core.hooksPath`
+the same value, and fails loudly if a dependency install changed it. Claude desktop
+writes the primary's value, made absolute, into each linked worktree
+(anthropics/claude-code#88747); `gate_enter_committing_tree` then hands over to the
+committing tree's own hook of the same name, so a commit always gates the tree it
+commits. A change to a hook, `gate/gate-lib.sh` or setup takes effect on the next
+commit, with nothing to approve or reinstall. The warm session hook sets the same
+path.
 
-This is hook-registration integrity, not a sandbox. Never check out or execute
-third-party/fork PR code in a trusted clone; review its diff through GitHub. Do not
-run its npm lifecycle or setup scripts. Use a separate disposable environment when
-execution of untrusted code has been explicitly authorized.
+Pre-commit keeps the staged gitleaks scan and adds an offline zizmor audit.
+Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and
+must pass before a pull request can merge; CI is the backstop for everything the
+hooks check.
 
-The sole current hook identity is `config/agents/repository.json`. Missing,
-symlinked or duplicate current/retired identities fail before registration.
-After merge, use ordinary reviewed main setup. Older feature branches must first
-merge the configuration migration before repairing their setup.
-
-After independent semantic/security review of your own gate change, get its exact
-digest with `bash scripts/repo-python.sh scripts/repo-hooks.py digest`. Use the installed snapshot's
-`approve --root <absolute-repo-root> --digest <reviewed-digest>` command, with actual
-values, to approve only those bytes; never approve a fork's bundle. Approvals are
-repo-local. For an installed legacy snapshot, use the reviewed current helper's
-`approve-upgrade` operation with that exact digest. It authenticates the installed
-legacy bundle against protected source or an existing exact approval before
-authorizing the replacement; ordinary `approve` cannot bypass that check. The
-legacy implementation remains solely a frozen test fixture. Revoke explicit approvals with `git config --local --unset-all
-repo.trustedGateBundle`; current reviewed main remains trusted. Changing origin
-invalidates the bundle identity. No environment variable selects another library.
+Never check out or execute third-party/fork PR code in a trusted clone; review its
+diff through GitHub. Use a separate disposable environment when execution of
+untrusted code has been explicitly authorized.
 
 ## Dependency release age
 

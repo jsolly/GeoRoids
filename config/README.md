@@ -40,7 +40,7 @@ under `tests/`. Give each setting one repository-owned home.
 - `testing/vitest.ts` owns the existing projects, roots, conditions, per-session
   caches, coverage and worker isolation. Package and integration runners select it.
   `config/testing/tooling.ts` owns isolated Node tooling projects;
-  `config/testing/pytest.ini` owns Python hook-test discovery and strict options.
+  `config/testing/pytest.ini` owns discovery for the setup and committing-tree pytest suite and strict options.
 - `quality/biome.settings.jsonc` owns the full root-scoped Biome policy. CLI checks,
   the severity inventory and atomic Wiki review formatting select that same file.
 - `quality/prettier.json` owns Astro/Svelte plugins and basename formatting
@@ -51,8 +51,6 @@ under `tests/`. Give each setting one repository-owned home.
 - `security/zizmor.yml` and `security/osv-scanner.toml` own the recorded workflow
   audit ignores and the osv-scanner advisory exceptions. The security workflow
   and `scripts/security-scan.sh` select those files.
-- `agents/repository.json` owns hook identity and the trusted file inventory.
-  The authenticated upgrade procedure is in [development](../docs/development.md#hook-trust).
 
 Required native exceptions remain: package manifests and lockfiles, `.npmrc`,
 `.nvmrc`, `.mise.toml`, `mise.lock`, Git files, `.worktreeinclude`, `.github/`, native agent

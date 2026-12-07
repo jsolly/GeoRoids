@@ -1,0 +1,14 @@
+{
+  "note": "Reviewed package.json for the ship-check trim: gate now runs gate/run.sh, and check:yaml, check:repo-setup and check:python call uvx and bash directly instead of through gate/run-pinned.sh. Only these four script strings changed; no dependency, engine or runtime field, player rule, control, Wiki text or demonstration changed.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:b3721bc0d58397574eb1b04f0835a77147df623f3e2754725abdffec72001906",
+      "replaces": ["20261207T131636465Z-7bcc726e80.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual"
+  }
+}

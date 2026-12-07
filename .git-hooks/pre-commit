@@ -1,24 +1,18 @@
 #!/usr/bin/env bash
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
-# Commit-time quality gate; shared preamble supports explicit full manual runs.
-# Vercel deploys the client after merge; this hook does not deploy.
+# Commit-time fast checks. The complete battery is `npm run gate` (gate/run.sh), which runs before
+# publication; CI runs every one of its steps on each push. Vercel deploys the client after merge.
 set -euo pipefail
 
 # shellcheck source=/dev/null
 _repo_owned_gate_root="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$_repo_owned_gate_root/gate/gate-lib.sh"
-# Gate the tree being committed, not this copy's: under an absolute core.hooksPath (Claude
+# Check the tree being committed, not this copy's: under an absolute core.hooksPath (Claude
 # desktop worktrees) this execs the committing tree's own hook; it sets ROOT and cd's.
 gate_enter_committing_tree "${BASH_SOURCE[0]}"
-# Put the repo-pinned tools (.mise.toml, mise.lock) first on PATH from setup's pinned-tools record,
-# before the staged gitleaks scan needs gitleaks. No version-manager call and no shim: a shims
-# directory on PATH, a missing record or a tool at another version stops the gate with its fix.
-gate_use_pinned_tools node uv gitleaks zizmor
+gate_use_mise_tools node gitleaks zizmor
 
-gate_begin_commit "GeoRoids"    # staged secrets/lint and ordinary commit fast paths
+gate_begin_commit "GeoRoids"    # staged secrets, offline workflow audit, staged Markdown lint
 run_step "bash floor" gate_check_bash_floor 'scripts/process-tree.sh' '.cursor/*'   # non-Cursor Bash entrypoints refuse Bash < 5
-
-# One complete repo-owned battery; the core never calls this hook.
-# Keep queue admission and review progress visible while the gate runs.
-node scripts/gate.mjs
-echo "✓ pre-commit gate passed; deployment follows merge."
+run_step "lint" npm run --silent check:lint
+echo "✓ pre-commit checks passed; run npm run gate before publication."

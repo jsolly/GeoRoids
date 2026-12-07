@@ -200,6 +200,7 @@ const validationLanes = [
   'integration-tests',
   'wiki-media',
   'railpack-build',
+  'unit-tests',
 ] as const;
 // Every workflow pins each action to a full release commit, with that release as a comment on the
 // same line, so no step runs through a tag that can be moved under it. Dependabot bumps the commit
@@ -216,9 +217,6 @@ const pinnedActionNames = [
 ];
 const commitPin = /^(?<action>[^@]+)@(?<commit>[0-9a-f]{40})$/u;
 const pinnedLine = /^(?:- )?uses: (?<uses>\S+) {2}# (?<release>v\d+(?:\.\d+){0,2})$/u;
-// The one condition that selects the unit lane and that the ci aggregate repeats.
-const dependabotPullRequest =
-  "github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'";
 
 // Every workflow file GitHub runs, by name, with its source. ci.yml must be among them, so a
 // misread directory fails instead of checking nothing. Each file is read by its path: resolving a
@@ -302,14 +300,14 @@ test('every workflow step runs a listed action pinned to one release commit', ()
   }
 });
 
-test('CI preserves six mandatory validation lanes and failure propagation', () => {
+test('CI preserves seven mandatory validation lanes and failure propagation', () => {
   const root = new URL('../', import.meta.url);
   const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
   const ci = workflow(parse(read('.github/workflows/ci.yml')));
   const coverage = workflow(parse(read('.github/workflows/coverage.yml')));
   const required = requiredJob(ci, 'ci');
   assert.ok(Array.isArray(required.needs));
-  assert.deepEqual(required.needs, [...validationLanes, 'unit-tests', 'security']);
+  assert.deepEqual(required.needs, [...validationLanes, 'security']);
   // The required check runs whenever its lanes run, Dependabot PRs included, and fails when any
   // of its steps fails. Labels start no runs.
   assert.equal(ci.on['pull_request']?.types.includes('labeled'), false);
@@ -333,6 +331,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       new Map([
         ['actions-contracts', 6],
         ['railpack-build', 10],
+        ['unit-tests', 15],
       ]).get(name) ?? 4
     );
     // The committed Wiki media baseline belongs to linux-x64, and Railway builds the server on
@@ -356,23 +355,18 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       ['verified-tree']
     );
   }
-  // Secrets scan precedes reusable-tree decisions in each independently validated lane.
+  // The reusable-tree decision follows the checkout in each independently validated lane.
   for (const name of validationLanes) {
     const steps = requiredJob(ci, name).steps;
     assert.equal(requiredStep(steps, 0).uses, pinnedAction('actions/checkout'));
-    assert.equal(requiredStep(steps, 0).with['fetch-depth'], 0);
     assert.equal(requiredStep(steps, 0).with['persist-credentials'], false);
-    assert.equal(requiredStep(steps, 1).name, 'Secrets scan (range)');
-    assert.equal(requiredStep(steps, 1).if, undefined);
-    assert.match(requiredString(requiredStep(steps, 1).run), /sha256sum --check/u);
-    assert.match(requiredString(requiredStep(steps, 1).run), /--text/u);
-    assert.match(requiredString(requiredStep(steps, 1).run), /--diff-merges=remerge/u);
+    assert.equal(requiredStep(steps, 1).id, 'verified-tree');
+    assert.equal(requiredStep(steps, 1).run, 'bash scripts/ci-verified-tree.sh');
     assert.equal(
-      requiredStep(steps, 1).run,
-      requiredStep(requiredJob(ci, 'static-checks').steps, 1).run
+      steps.some((step) => step.name === 'Secrets scan (range)'),
+      false,
+      `${name}: CI's one Gitleaks range scan runs in the required ci job`
     );
-    assert.equal(requiredStep(steps, 2).id, 'verified-tree');
-    assert.equal(requiredStep(steps, 2).run, 'bash scripts/ci-verified-tree.sh');
     const proof = steps.find((step) => step.name === 'Record validated PR tree');
     assert.ok(proof);
     assert.equal(proof.uses, pinnedAction('actions/upload-artifact'));
@@ -384,41 +378,45 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     assert.match(requiredString(proof.if), /success\(\)/u);
   }
   assert.deepEqual(Object.keys(coverage.on), ['workflow_dispatch']);
-  assert.equal(
-    manifestValue(read('package.json')).scripts['gate'],
-    'FLEET_DOC_FAST=0 bash .git-hooks/pre-commit'
+  assert.equal(manifestValue(read('package.json')).scripts['gate'], 'bash gate/run.sh');
+  // Commits run only the fast checks; the complete battery is the gate entry's alone.
+  assert.match(read('gate/run.sh'), /^node scripts\/gate\.mjs$/mu);
+  assert.doesNotMatch(
+    read('.git-hooks/pre-commit'),
+    /^(?:node scripts\/gate\.mjs|bash gate\/run\.sh|npm run gate)/mu
   );
-  const hook = read('.git-hooks/pre-commit');
-  assert.match(hook, /^node scripts\/gate\.mjs$/mu);
-  assert.doesNotMatch(hook, /run_step\s+"complete gate"/u);
   assert.doesNotMatch(read('scripts/gate.mjs'), /pre-commit|npm.*gate/u);
   assert.equal(
     manifestValue(read('package.json')).scripts['test:review'],
     'bash scripts/test-review.sh'
   );
 
-  // Every caller runs one anchored body. The runner's architecture selects mise.lock's gitleaks
-  // build and gate-lib's binary hash for it; scripts/no-runtime-mise.test.ts runs the reader.
-  const laneScan = requiredString(requiredStep(requiredJob(ci, 'static-checks').steps, 1).run);
+  // CI's one Gitleaks scan: the required ci job, on pull requests and on main, reads what the change
+  // adds. The runner's architecture selects mise.lock's gitleaks build, whose archive checksum it checks.
   assert.equal(required['runs-on'], 'ubuntu-24.04-arm');
-  assert.match(
-    laneScan,
-    /^ {2}ARM64\) gitleaks_platform=linux-arm64 gitleaks_arch=arm64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_ARM64 ;;$/mu
+  const scans = Object.entries(ci.jobs).flatMap(([name, job]) =>
+    job.steps.filter((step) => /\bgitleaks\b/u.test(step.run ?? '')).map(() => name)
   );
+  assert.deepEqual(scans, ['ci'], 'exactly one CI step runs gitleaks');
+  const scanIndex = required.steps.findIndex((step) => step.name === 'Secrets scan (range)');
+  assert.equal(required.steps[scanIndex - 1]?.uses, pinnedAction('actions/checkout'));
+  assert.equal(required.steps[scanIndex - 1]?.with['fetch-depth'], 0);
+  const scan = requiredString(required.steps[scanIndex]?.run);
+  assert.match(scan, /^ {2}ARM64\) gitleaks_platform=linux-arm64 gitleaks_arch=arm64 ;;$/mu);
+  assert.match(scan, /^ {2}X64\) gitleaks_platform=linux-x64 gitleaks_arch=x64 ;;$/mu);
   assert.match(
-    laneScan,
-    /^ {2}X64\) gitleaks_platform=linux-x64 gitleaks_arch=x64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_X64 ;;$/mu
+    scan,
+    /^echo "\$checksum {2}\$tmp\/gitleaks\.tar\.gz" \| \/usr\/bin\/sha256sum --check$/mu
   );
-  assert.doesNotMatch(laneScan, /[0-9a-f]{64}|releases\/download\/v[0-9]/u);
+  assert.match(scan, /--text/u);
+  assert.match(scan, /--diff-merges=remerge/u);
+  assert.doesNotMatch(scan, /[0-9a-f]{64}|releases\/download\/v[0-9]|GATE_GITLEAKS/u);
   // Each download attempt is bounded, no retry starts after 100 s, and a server's Retry-After
-  // cannot stretch a wait past that, so the download ends inside the shortest (4-minute) lane.
+  // cannot stretch a wait past that, so the download ends inside the job's 4-minute limit.
   assert.match(
-    laneScan,
+    scan,
     /^curl --fail --location --silent --show-error --retry 2 --retry-all-errors \\\n {2}--retry-max-time 100 --connect-timeout 10 --max-time 45 \\\n {2}"\$url" --output "\$tmp\/gitleaks\.tar\.gz"$/mu
   );
-  const aggregateScan = required.steps.find((step) => step.name === 'Secrets scan (range)');
-  assert.ok(aggregateScan);
-  assert.equal(laneScan, aggregateScan.run);
 
   // Moving a check between lanes must neither remove nor duplicate a validation.
   const commandsByLane = {
@@ -441,6 +439,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     'runner-contracts': ['npm run check:test-runner', 'npm run check:dev-server'],
     'actions-contracts': ['npm run check:actions'],
     'integration-tests': [],
+    'unit-tests': ['npm run test'],
     'wiki-media': [
       'npm run wiki:media:check',
       'npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"',
@@ -475,12 +474,6 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       );
     }
   }
-  // The Dependabot unit lane's one command is no other lane's either.
-  commands.push(
-    ...requiredJob(ci, 'unit-tests')
-      .steps.map((step) => step.run ?? '')
-      .filter((run) => /^npm run /u.test(run))
-  );
   assert.equal(new Set(commands).size, commands.length, 'No command may run in two lanes');
 
   // The replacement lane executes the complete default code inventory and binds
@@ -574,14 +567,11 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   );
   assert.equal(
     manifest.scripts['check:repo-setup'],
-    'bash gate/run-pinned.sh uv -- uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.'
+    'uvx --from pytest==9.0.2 pytest -c config/testing/pytest.ini --rootdir=.'
   );
   // Deployment builders provide Node; Python analysis belongs to provisioned CI/gates.
   assert.equal(manifest.scripts['check:wiki'], 'tsx scripts/wiki-check.ts');
-  assert.equal(
-    manifest.scripts['check:python'],
-    'bash gate/run-pinned.sh uv -- bash scripts/check-python-types.sh'
-  );
+  assert.equal(manifest.scripts['check:python'], 'bash scripts/check-python-types.sh');
   assert.doesNotMatch(requiredString(manifest.scripts['build']), /\bcheck:python\b/u);
   assert.ok(
     manifest.devDependencies['playwright'],
@@ -631,7 +621,6 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   assert.deepEqual(productionCommands, [
     releaseGuard,
     'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
-    'bash scripts/check-mise-installs.sh node',
     'npm ci',
     'npm run smoke:scenario-contract',
     'npm run smoke:production',
@@ -1061,9 +1050,9 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
   );
   assert.equal(at(mediaCandidate, 1).with['path'], `\${{ runner.temp }}/wiki-media-baseline`);
 
-  // Execute the actual aggregate step for all 4096 GitHub dependency outcomes.
+  // Execute the actual aggregate step for all 16384 GitHub dependency outcomes.
   const aggregate = required.steps.find(
-    (step) => step.name === 'Require all six validation lanes to pass'
+    (step) => step.name === 'Require all seven validation lanes to pass'
   );
   assert.ok(aggregate);
   const laneResults = {
@@ -1071,6 +1060,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
     RUNNER_RESULT: 'runner-contracts',
     ACTIONS_RESULT: 'actions-contracts',
     INTEGRATION_RESULT: 'integration-tests',
+    UNIT_RESULT: 'unit-tests',
     WIKI_MEDIA_RESULT: 'wiki-media',
     RAILPACK_RESULT: 'railpack-build',
   };
@@ -1083,7 +1073,7 @@ test('CI preserves six mandatory validation lanes and failure propagation', () =
       rows.flatMap((row) => outcomes.map((outcome) => ({ ...row, [variable]: outcome }))),
     [{}]
   );
-  assert.equal(combinations.length, 4096);
+  assert.equal(combinations.length, 16384);
   // Keep every actual-script execution isolated without restarting Bash for each row.
   // A child start marker prevents a failed fork from counting as an expected rejection.
   const script = combinations
@@ -1134,87 +1124,42 @@ printf 'E\\t${index}\\t%s\\n' "$task_ci_aggregate_status" >&3
   }
 
   process.stdout.write(
-    'CI contracts passed: six parallel lanes, exact command coverage, fail-closed aggregation, mandatory local tests, and failure propagation.\n'
+    'CI contracts passed: seven parallel lanes, exact command coverage, fail-closed aggregation, mandatory local tests, and failure propagation.\n'
   );
 });
 
-test('Dependabot pull requests run the complete unit suite, and ci requires it only there', () => {
+test('every pull request and main push runs the complete unit suite in CI', () => {
   const root = new URL('../', import.meta.url);
   const ci = workflow(parse(readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8')));
-  // People and agents run the unit suite in the local gate; Dependabot cannot, so only its pull
-  // requests start this lane. It starts beside the others and fails when its suite fails.
+  // Commits run only fast checks, so the unit suite runs here on every event, beside the other lanes.
   const unit = requiredJob(ci, 'unit-tests');
-  assert.equal(unit.name, 'unit-tests');
-  assert.equal(unit.if, dependabotPullRequest);
-  assert.equal(unit.needs, undefined);
-  assert.equal(unit['continue-on-error'], undefined);
-  assert.deepEqual(unit.permissions, { contents: 'read' });
-  assert.equal(unit['runs-on'], 'ubuntu-24.04-arm');
-  assert.equal(unit['timeout-minutes'], 15);
-  // It runs the gate's own unit stage, `npm run test`, with its validation admission. It keeps no
-  // exact-tree proof: only a push reuses one, and a push never runs this lane.
+  assert.equal(unit.if, undefined);
   assert.deepEqual(
     unit.steps.map((step) => step.run ?? step.uses),
     [
       pinnedAction('actions/checkout'),
+      'bash scripts/ci-verified-tree.sh',
       pinnedAction('jdx/mise-action'),
       'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
-      'bash scripts/check-mise-installs.sh node',
       'npm ci',
       'npm run test',
+      pinnedAction('actions/upload-artifact'),
     ]
   );
-  assert.deepEqual(requiredStep(unit.steps, 0).with, { 'persist-credentials': false });
-  assert.deepEqual(requiredStep(unit.steps, 1).with, {
+  assert.deepEqual(requiredStep(unit.steps, 2).with, {
     version: '2026.9.12',
     add_shims_to_path: false,
     cache: false,
     install_args: 'node',
   });
-  for (const step of unit.steps) {
-    assert.equal(step.if, undefined, 'every unit lane step must run');
-    assert.equal(step['continue-on-error'], undefined, 'unit lane failures must propagate');
+  for (const step of unit.steps.slice(2, 6)) {
+    assert.equal(step.if, "steps.verified-tree.outputs.run_full != 'false'");
   }
   // The gate's unit stage runs this same script: the unit and component projects, admitted.
   assert.equal(
     manifestValue(readFileSync(new URL('package.json', root), 'utf8')).scripts['test'],
     'node scripts/validation-admission.mjs unit -- vitest run --config config/testing/vitest.ts --project unit --project components'
   );
-
-  // The aggregate repeats the lane's condition: a Dependabot PR needs success, and every other
-  // run needs the skip that condition produces. Execute the actual step for every outcome.
-  const required = requiredJob(ci, 'ci');
-  assert.ok(required.needs?.includes('unit-tests'));
-  const guard = required.steps.find(
-    (step) => step.name === 'Require the unit lane on Dependabot pull requests'
-  );
-  assert.ok(guard);
-  assert.equal(guard.if, undefined);
-  assert.equal(guard['continue-on-error'], undefined);
-  assert.deepEqual(guard.env, {
-    DEPENDABOT_PR: `\${{ ${dependabotPullRequest} }}`,
-    UNIT_RESULT: `\${{ needs.unit-tests.result }}`,
-  });
-  for (const dependabotPr of ['true', 'false', '', 'True', '1']) {
-    for (const outcome of ['success', 'failure', 'cancelled', 'skipped', '', 'unknown']) {
-      const result: SpawnSyncReturns<string> = spawnSync(
-        'bash',
-        ['-c', requiredString(guard.run)],
-        {
-          env: { ...process.env, DEPENDABOT_PR: dependabotPr, UNIT_RESULT: outcome },
-          encoding: 'utf8',
-        }
-      );
-      assert.equal(result.error, undefined);
-      const accepted =
-        (dependabotPr === 'true' && outcome === 'success') ||
-        (dependabotPr === 'false' && outcome === 'skipped');
-      assert.equal(result.status, accepted ? 0 : 1, `${dependabotPr}:${outcome}`);
-      if (!accepted) {
-        assert.match(result.stderr, /^Unit lane failed: dependabot-pr=/mu);
-      }
-    }
-  }
 });
 
 test('the preview poll clock delegates every sleep, advances only ten-second polls and preserves failures', () => {
@@ -1273,7 +1218,6 @@ test('required PR CI rejects every unsuccessful security result without caching 
   const required = requiredJob(ci, 'ci');
   const security = requiredJob(ci, 'security');
   const scanners = {
-    GITLEAKS_RESULT: 'gitleaks',
     SEMGREP_RESULT: 'semgrep',
     OSV_RESULT: 'osv-scanner',
     ZIZMOR_RESULT: 'zizmor',
@@ -1354,8 +1298,14 @@ test('required PR CI rejects every unsuccessful security result without caching 
   // The same pull request that edits a pin must not be able to switch those checks off. zizmor
   // skips an audit the config disables or ignores for a workflow, drops a finding that a
   // `# zizmor: ignore[...]` comment on any line of its step names, and skips the release-comment
-  // check for every step an actions.lock file covers. No workflow needs an inline ignore, so
-  // none is allowed anywhere zizmor reads under .github.
+  // check for every step an actions.lock file covers. An inline ignore sits on the line it excuses
+  // and names its rules; none may name one of the online pin audits.
+  const onlineAudits = [
+    'impostor-commit',
+    'ref-version-mismatch',
+    'ref-confusion',
+    'known-vulnerable-actions',
+  ];
   const githubDirectory = fileURLToPath(new URL('.github/', root));
   const githubYaml = readdirSync(githubDirectory, { encoding: 'utf8', recursive: true }).filter(
     (name) => /\.ya?ml$/iu.test(name)
@@ -1376,23 +1326,26 @@ test('required PR CI rejects every unsuccessful security result without caching 
       ['.yml', '.yaml'].includes(extname(name)),
       `.github/${name} must be named with a lowercase .yml or .yaml extension after its stem`
     );
-    assert.doesNotMatch(
-      readFileSync(join(githubDirectory, name), 'utf8'),
-      /zizmor:\s*ignore/iu,
-      `.github/${name} must not carry an inline zizmor ignore; record a reviewed exception in config/security/zizmor.yml`
-    );
+    for (const ignore of readFileSync(join(githubDirectory, name), 'utf8').matchAll(
+      /zizmor:\s*ignore(?<rules>\[[^\]\n]*\])?/giu
+    )) {
+      const rules = ignore.groups?.['rules'];
+      assert.ok(rules, `.github/${name}: an inline zizmor ignore must name its rules`);
+      for (const rule of rules.slice(1, -1).split(',')) {
+        assert.equal(
+          onlineAudits.includes(rule.trim().toLowerCase()),
+          false,
+          `.github/${name} must not ignore ${rule.trim()}, which checks each pinned commit online`
+        );
+      }
+    }
   }
   const zizmorConfig = record(
     parse(readFileSync(new URL('config/security/zizmor.yml', root), 'utf8'))
   );
   assert.deepEqual(Object.keys(zizmorConfig), ['rules'], 'zizmor.yml holds only rule exceptions');
   const zizmorRules = record(zizmorConfig['rules']);
-  for (const audit of [
-    'impostor-commit',
-    'ref-version-mismatch',
-    'ref-confusion',
-    'known-vulnerable-actions',
-  ]) {
+  for (const audit of onlineAudits) {
     assert.equal(
       Object.hasOwn(zizmorRules, audit),
       false,
@@ -1628,4 +1581,67 @@ test('no workflow reaches a production Railway credential', () => {
       );
     }
   }
+});
+
+test('every mise-action step installs locked tools uncached, then clears its token', () => {
+  let count = 0;
+  for (const [name, source] of workflowSources()) {
+    for (const [jobName, job] of Object.entries(record(record(parse(source))['jobs']))) {
+      const steps = record(job)['steps'];
+      if (!Array.isArray(steps)) {
+        continue;
+      }
+      for (const [index, step] of steps.map(record).entries()) {
+        if (!String(step['uses'] ?? '').startsWith('jdx/mise-action@')) {
+          continue;
+        }
+        count += 1;
+        const where = `${name} ${jobName} step ${index}`;
+        const settings = record(step['with'] ?? {});
+        assert.equal(settings['version'], '2026.9.12', where);
+        assert.equal(settings['cache'], false, `${where}: a restored tool cache is unverified`);
+        assert.equal(settings['add_shims_to_path'], false, where);
+        assert.match(String(settings['install_args'] ?? ''), /^[a-z-]+(?: [a-z-]+)*$/u, where);
+        assert.equal(
+          record(steps[index + 1])['run'],
+          'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
+          `${where}: the next step must clear MISE_GITHUB_TOKEN`
+        );
+      }
+    }
+  }
+  // Five validation lanes need tools (railpack-build needs none), plus the unit lane, the Semgrep
+  // and OSV scans, coverage and both smokes.
+  assert.equal(count, 11);
+});
+
+test('mise.lock pins exactly one entry per tool at its exact .mise.toml version, and installs lock', () => {
+  const root = new URL('../', import.meta.url);
+  const toml = readFileSync(new URL('.mise.toml', root), 'utf8');
+  const lockText = readFileSync(new URL('mise.lock', root), 'utf8');
+  const section = toml.split('\n[tools]\n')[1]?.split('\n[')[0] ?? '';
+  const tools = [...section.matchAll(/^([a-z][a-z0-9-]*) = "([^"]+)"$/gmu)].map(
+    (match) => [match[1] ?? '', match[2] ?? ''] as const
+  );
+  assert.deepEqual(
+    tools.map(([name]) => name),
+    ['node', 'gitleaks', 'uv', 'zizmor', 'osv-scanner']
+  );
+  for (const [name, version] of tools) {
+    assert.match(version, /^[0-9]+\.[0-9]+\.[0-9]+$/u, name);
+    const entries = [
+      ...lockText.matchAll(
+        new RegExp(`^\\[\\[tools\\.${name}\\]\\]\\nversion = "([^"]+)"$`, 'gmu')
+      ),
+    ];
+    assert.deepEqual(
+      entries.map((match) => match[1]),
+      [version],
+      name
+    );
+  }
+  assert.match(toml, /^locked = true$/mu);
+  // mise refuses an osv-scanner provenance.slsa subtable while the registry names no signer.
+  assert.ok(lockText.includes('[[tools.osv-scanner]]'));
+  assert.equal(/provenance\.slsa/u.test(lockText), false);
 });

@@ -287,9 +287,9 @@ cp "$BOOTSTRAP_PAYLOAD" "$2"
 class SessionBootstrap(unittest.TestCase):
     """Run the complete setup script with isolated install/provisioning boundaries.
 
-    mise answers only setup's install-time calls (trust, install --locked, bin-paths and the
-    --version check of an existing mise); anything else exits 99, as a runtime mise call must never
-    happen. Setup records the install directories mise names and runs every tool from them."""
+    mise answers setup's calls (trust, install --locked, the --version check of an existing mise,
+    ls --current --missing and env --shell bash); anything else exits 99. Its env puts the fixture's
+    install directories first on PATH, as mise env does."""
     NODE = '24.16.0'
     UV = '0.12.22'
 
@@ -340,13 +340,16 @@ if args == ['--version']:
     print('2026.9.12 linux-x64')
 elif args[:1] == ['trust'] or args == ['install', '--locked']:
     pass
-elif args[:1] == ['bin-paths'] and len(args) == 2:
-    print(json.loads(os.environ['FIXTURE_BIN_PATHS'])[args[1]])
+elif args[:3] == ['ls', '--current', '--missing']:
+    print(os.environ.get('FIXTURE_MISSING', ''), end='')
+elif args == ['env', '--shell', 'bash']:
+    paths = ':'.join(json.loads(os.environ['FIXTURE_BIN_PATHS']).values())
+    print(f'export PATH="{paths}:$PATH"')
 else:
     sys.exit(99)
 ''')
-        # gate-lib finds the pinned-tools record under the common Git directory. Setup's other git calls
-        # point core.hooksPath at the tracked .git-hooks; this stand-in logs them and keeps that one value.
+        # Setup's git calls point core.hooksPath at the tracked .git-hooks; this stand-in logs them and
+        # keeps that one value.
         self.write_script(self.bin / 'git', '''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
@@ -453,22 +456,21 @@ else:
         return {str(p.relative_to(self.root)): (p.read_bytes(), p.stat().st_mtime_ns)
                 for p in (self.root / 'node_modules').rglob('*') if p.is_file()}
 
-    def record(self):
-        """The pinned-tools record path for the fixture's current .mise.toml and mise.lock."""
-        digest = hashlib.sha256((self.root / '.mise.toml').read_bytes() + (self.root / 'mise.lock').read_bytes()).hexdigest()
-        return self.root / '.git/pinned-tools' / digest
-
-    def pinned_path(self):
-        return f'{self.node / "bin"}:{self.uv}'
+    def shims(self):
+        """mise's shims directory under the fixture's HOME, with no MISE_DATA_DIR or XDG_DATA_HOME."""
+        return self.root / '.local/share/mise/shims'
 
     def session_line(self):
-        prefix = self.pinned_path()
-        return f'case ":$PATH:" in *":{prefix}:"*) ;; *) export PATH="{prefix}:$PATH" ;; esac\n'
+        shims = self.shims()
+        return f'case ":$PATH:" in *":{shims}:"*) ;; *) export PATH="{shims}:$PATH" ;; esac\n'
 
     def gate(self, *tools):
-        """The gate's own check (gate_use_pinned_tools) of tools against the fixture's record."""
-        return subprocess.run([str(self.bin / 'bash'), '-c', 'source gate/gate-lib.sh && gate_use_pinned_tools "$@"',
+        """The gate's own tool step (gate_use_mise_tools) for tools."""
+        return subprocess.run([str(self.bin / 'bash'), '-c', 'source gate/gate-lib.sh && gate_use_mise_tools "$@"',
                                'gate', *tools], cwd=self.root, env=self.env, text=True, capture_output=True)
+
+    # What every run asks mise before it runs node or uv: whether either is missing, then its env.
+    TOOL_CALLS = [['ls', '--current', '--missing', 'node', 'uv'], ['env', '--shell', 'bash']]
 
     def test_fresh_hook_installs_and_unchanged_resume_preserves_dependencies(self):
         (self.root / '.env').write_text('fixture setting\n')
@@ -486,8 +488,9 @@ else:
         self.assert_ready(self.setup('--session-hook'))
         self.assertEqual(self.tree(), before)
         self.assertEqual((self.root / '.env').read_text(), 'fixture setting\n')
-        # A warm resume compares the receipt and the record without starting npm, the tree check or mise.
-        self.assertEqual([c for c in self.commands() if c[0] in ('npm', 'mise')], [])
+        # A warm resume compares the receipt without starting npm or the tree check, or installing a tool.
+        self.assertEqual([c for c in self.commands() if c[0] == 'npm'], [])
+        self.assertEqual(self.mise_calls(), self.TOOL_CALLS)
         # A warm resume's only git calls point core.hooksPath at the tracked hooks; nothing is fetched.
         self.assertEqual([c for c in self.commands() if c[0] == 'git'], self.hooks_path_calls(self.root))
 
@@ -498,17 +501,13 @@ else:
                 result = self.setup()
                 self.assert_ready(result)
                 self.assertEqual(self.mise_calls(), [['trust', str(self.root / '.mise.toml')], ['install', '--locked'],
-                                                     ['bin-paths', 'node'], ['bin-paths', 'uv']])
+                                                     *self.TOOL_CALLS])
                 self.assertIn(['npm', 'ci'], self.commands())
-                self.assertEqual(result.stdout.splitlines()[-1], f'export PATH="{self.pinned_path()}:$PATH"')
+                self.assertEqual(result.stdout.splitlines()[-1], f'export PATH="{self.shims()}:$PATH"')
                 self.assertEqual(result.stdout.count('export PATH='), 1)
-        # One directory per line, in .mise.toml order, private to this user.
-        self.assertEqual(self.record().read_text(), f'{self.node / "bin"}\n{self.uv}\n')
-        self.assertEqual(stat.S_IMODE(self.record().stat().st_mode), 0o600)
-        # The gate, from a plain shell, finds the same tools through the record alone.
+        # The gate, from a plain shell, finds the same tools through mise.
         gate = self.gate('node', 'uv')
         self.assertEqual(gate.returncode, 0, gate.stderr)
-        self.assertIn('• pinned tools: node uv (mise.lock versions)', gate.stderr)
 
     def test_session_hook_adds_the_guarded_path_line_to_the_claude_session_once(self):
         session_env = self.root / 'claude-session-env'
@@ -524,417 +523,47 @@ else:
         self.assert_ready(result)
         self.assertIn('verified without reinstalling', result.stdout)
         self.assertEqual(warm_env.read_text(), self.session_line())
-        # The line puts the record first once, however often a shell sources it.
+        # The line puts mise's shims first once, however often a shell sources it.
         sourced = subprocess.run([str(self.bin / 'bash'), '-c', f'. {warm_env}; . {warm_env}; printf %s "$PATH"'],
                                  env=self.env, text=True, capture_output=True)
-        self.assertEqual(sourced.stdout, f'{self.pinned_path()}:{self.env["PATH"]}')
+        self.assertEqual(sourced.stdout, f'{self.shims()}:{self.env["PATH"]}')
 
-    def test_warm_session_with_a_stale_or_refused_record_fails_without_installing(self):
+    def test_warm_session_with_a_missing_tool_fails_without_installing(self):
         self.assert_ready(self.setup())
         before = self.tree()
         session_env = self.root / 'claude-session-env'
         session_env.write_text('')
-        other_node = self.root / 'other-node/bin'
-        self.write_script(other_node / 'node', '#!/usr/bin/env bash\necho v24.17.0\n')
-        record = self.record()
-        written = record.read_text()
-        cases = {
-            'missing': (lambda: record.unlink(), 'no record for the current .mise.toml and mise.lock'),
-            'other node': (lambda: record.write_text(f'{other_node}\n{self.uv}\n'),
-                           f'{other_node}/node reports node 24.17.0, but mise.lock pins node {self.NODE}'),
-            'shims': (lambda: record.write_text(f'{self.root}/data/mise/shims\n'),
-                      'is a shims directory'),
-        }
-        (self.root / 'data/mise/shims').mkdir(parents=True)
-        for name, (change, message) in cases.items():
-            with self.subTest(record=name):
-                change()
-                self.log.write_text('')
-                result = self.setup('--session-hook', extra={'CLAUDE_ENV_FILE': str(session_env)})
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn(message, result.stderr)
-                self.assertIn('npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly', result.stderr)
-                self.assertNotIn('Repository environment ready', result.stdout)
-                self.assertEqual(session_env.read_text(), '')
-                # Git still runs the tracked hooks, and a warm resume still runs no mise or npm.
-                self.assertEqual(self.commands()[:3], self.hooks_path_calls(self.root))
-                self.assertEqual([c for c in self.commands() if c[0] in ('mise', 'npm')], [])
-                self.assertEqual(self.tree(), before)
-                record.write_text(written)
-        # Explicit setup repairs a missing record, and the warm hook then registers it.
-        record.unlink()
+        self.log.write_text('')
+        # mise.lock pins a tool this host has not installed: the warm hook stops; it never installs.
+        result = self.setup('--session-hook', extra={'CLAUDE_ENV_FILE': str(session_env),
+                                                     'FIXTURE_MISSING': f'node  {self.NODE}\n'})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f'✗ mise.lock pins these tools, but they are not installed:\nnode  {self.NODE}\n', result.stderr)
+        self.assertIn('npm run dev:kill, then run bash scripts/setup-agent-environment.sh explicitly', result.stderr)
+        self.assertNotIn('Repository environment ready', result.stdout)
+        self.assertEqual(session_env.read_text(), '')
+        self.assertEqual(self.commands()[:3], self.hooks_path_calls(self.root))
+        self.assertEqual(self.mise_calls(), self.TOOL_CALLS[:1])
+        self.assertEqual([c for c in self.commands() if c[0] == 'npm'], [])
+        self.assertEqual(self.tree(), before)
+        # Explicit setup installs the locked tools, and the warm hook then registers the session line.
+        self.log.write_text('')
         self.assert_ready(self.setup())
-        self.assertEqual(record.read_text(), written)
+        self.assertIn(['install', '--locked'], self.mise_calls())
         self.assert_ready(self.setup('--session-hook', extra={'CLAUDE_ENV_FILE': str(session_env)}))
         self.assertEqual(session_env.read_text(), self.session_line())
 
-    def test_setup_refuses_and_removes_a_record_the_gate_would_refuse(self):
-        # Each tool passes in its own install directory, but uv's also holds another node and is
-        # recorded first, so the gate would run that node.
-        (self.root / '.mise.toml').write_text(self.mise_toml(('uv', 'node')))
-        self.write_script(self.uv / 'node', '#!/usr/bin/env bash\necho v20.0.0\n')
+    def test_a_tool_mise_does_not_put_on_path_stops_setup_before_npm_runs(self):
+        # A .mise.toml without uv: setup runs uv itself, so it stops with setup's fix before npm ci.
+        self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin')})
         session_env = self.root / 'claude-session-env'
         result = self.setup(extra={'CLAUDE_ENV_FILE': str(session_env)})
         self.assertNotEqual(result.returncode, 0)
-        # Setup is already running: each refusal names what to change before it runs again.
-        fix = ('(in the record setup just wrote). Fix: remove the tool copy named on the refusal line from the '
-               'install directory that holds it, then rerun bash scripts/setup-agent-environment.sh')
-        self.assertIn(f'{self.uv}/node reports node 20.0.0, but mise.lock pins node {self.NODE}. {fix}\n', result.stderr)
-        self.assertIn(f'removed the record the gate would refuse for the reason above. {fix}\n', result.stderr)
-        self.assertNotIn('Fix: bash scripts/setup-agent-environment.sh', result.stderr)
-        self.assertFalse(self.record().exists())
+        self.assertIn('✗ uv is not on PATH. Fix: bash scripts/setup-agent-environment.sh, which installs mise and the '
+                      'mise.lock tools\n', result.stderr)
         self.assertFalse(session_env.exists())
         self.assertNotIn(['npm', 'ci'], self.commands())
         self.assertNotIn('export PATH=', result.stdout)
-
-    def test_setup_refuses_an_nvmrc_that_is_not_mise_locks_node_before_npm_runs(self):
-        # Railway installs .nvmrc's Node, so the gate tests that Node only while the two agree.
-        for nvmrc in ('24\n', '24.17.0\n', 'v24.16.0\n'):
-            with self.subTest(nvmrc=nvmrc):
-                (self.root / '.nvmrc').write_text(nvmrc)
-                self.log.write_text('')
-                result = self.setup()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f".nvmrc, Railway's exact Node pin, holds {nvmrc.strip()}, but mise.lock pins node {self.NODE}",
-                              result.stderr)
-                self.assertFalse(self.record().exists())
-                self.assertNotIn(['npm', 'ci'], self.commands())
-
-    def test_setup_refuses_an_install_directory_mise_names_before_anything_in_it_runs(self):
-        ran = self.root / 'ran.log'
-        for name, directory in (('shims', self.root / 'data/mise/shims'), ('colon', self.root / 'node:install/bin'),
-                                ('relative', Path('relative/bin'))):
-            with self.subTest(directory=name):
-                if directory.is_absolute():
-                    self.write_script(directory / 'node', f'#!/usr/bin/env bash\necho ran >> {ran}\necho v{self.NODE}\n')
-                paths = {'node': str(directory), 'uv': str(self.uv)}
-                self.log.write_text('')
-                result = self.setup(extra={'FIXTURE_BIN_PATHS': json.dumps(paths)})
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f'install directory {directory}', result.stderr)
-                self.assertIn('(node@24.16.0, as mise bin-paths printed it)', result.stderr)
-                self.assertFalse(ran.exists())
-                self.assertFalse(self.record().exists())
-                self.assertNotIn(['npm', 'ci'], self.commands())
-
-    def q(self, value):
-        """`value` as the fixture's Bash prints it with printf %q."""
-        return subprocess.run([str(self.bin / 'bash'), '-c', 'printf %q "$1"', '_', value], env=self.env,
-                              capture_output=True, check=True).stdout.decode('utf-8', 'surrogateescape')
-
-    def setup_bytes(self, extra=None):
-        """Setup's exit code, stdout and stderr, decoded from bytes so a carriage return stays one."""
-        result = subprocess.run([str(self.bin / 'bash'), 'scripts/setup-agent-environment.sh'], cwd=self.root,
-                                env={**self.env, **(extra or {})}, capture_output=True)
-        return (result.returncode, result.stdout.decode('utf-8', 'surrogateescape'),
-                result.stderr.decode('utf-8', 'surrogateescape'))
-
-    def no_record(self):
-        """Setup wrote no pinned-tools record, under any name."""
-        return not any((self.root / '.git/pinned-tools').glob('*'))
-
-    def test_setup_prints_a_tool_without_this_platforms_build_escaped(self):
-        # A tool .mise.toml names and mise.lock pins with no build for this platform is skipped with a
-        # bullet. Its name and version come from those files, so a control character in either prints
-        # escaped and cannot rewrite the line.
-        name, version = 'x\x1b[2K\rok', '1\x1b[2K\r2'
-        (self.root / '.mise.toml').write_text(self.mise_toml(('node', 'uv')) + f'"{name}" = "1"\n')
-        (self.root / 'mise.lock').write_text(self.mise_lock() + f'\n[[tools."{name}"]]\nversion = "{version}"\n')
-        code, stdout, stderr = self.setup_bytes()
-        self.assertEqual(code, 0, stdout + stderr)
-        self.assertIn(f'• {self.q(name)} {self.q(version)}: mise.lock has no linux-x64 build; not installed on '
-                      'this host', stdout.split('\n'))
-        self.assertNotIn('\x1b', stdout)
-        self.assertNotIn('\r', stdout)
-
-    def test_setup_refusals_print_a_locked_version_escaped(self):
-        # TOML strings may hold C1 controls, so a version such as 0.12.22<U+009B>2K parses and could reach
-        # setup's refusals once mise installed it. Each one names the tool and version escaped.
-        lock = self.mise_lock()
-        for name in ('elsewhere', 'missing', 'linked', 'empty', 'nvmrc'):
-            with self.subTest(name):
-                tool, pinned = ('node', self.NODE) if name == 'nvmrc' else ('uv', self.UV)
-                version = pinned + '\u009b2K'
-                label = f'{tool}@{self.q(version)}'
-                (self.root / 'mise.lock').write_text(
-                    lock.replace(f'version = "{pinned}"', f'version = "{version}"'), encoding='utf-8')
-                data = self.root / f'data-{name}'
-                own = data / 'installs' / tool / version
-                paths = {'node': str(self.node / 'bin'), 'uv': str(self.uv)}
-                extra = {'MISE_DATA_DIR': str(data)}
-                if name == 'elsewhere':
-                    # The uv mise lists reports 0.12.22 and lies outside the locked version's root.
-                    expected = (f'but mise.lock pins uv {self.q(version)}. (the {label} install). Fix: '
-                                f'{self.q(str(self.uv / "uv"))} is outside {self.q(str(own))}, the {label} install '
-                                'directory under the data directory setup reads')
-                elif name == 'missing':
-                    # A listed absolute directory under the locked version's root that does not exist.
-                    paths['uv'] = str(own / 'bin')
-                    expected = (f'({label}, as mise bin-paths printed it). Fix: delete {self.q(str(own))}, then rerun '
-                                f'bash scripts/setup-agent-environment.sh, which reinstalls {label}')
-                elif name == 'linked':
-                    # The same, where the version root is a link mise link made.
-                    target = data / 'target'
-                    target.mkdir(parents=True)
-                    own.parent.mkdir(parents=True)
-                    own.symlink_to(target)
-                    paths['uv'] = str(own / '.mise-bins')
-                    expected = (f'({label}, as mise bin-paths printed it). Fix: remove the link {self.q(str(own))} '
-                                '(not its target), then rerun bash scripts/setup-agent-environment.sh, which '
-                                f'reinstalls {label}')
-                elif name == 'empty':
-                    # A listed directory outside the root that holds no uv.
-                    empty = data / 'empty'
-                    empty.mkdir(parents=True)
-                    paths['uv'] = str(empty)
-                    expected = (f'✗ no executable uv in the {label} install directories: {self.q(str(empty))}. '
-                                f'Fix: {self.q(str(empty))} is outside {self.q(str(own))}, the {label} install '
-                                'directory')
-                else:
-                    # Railway's .nvmrc must name mise.lock's node, which is refused escaped with its fix.
-                    expected = (f".nvmrc, Railway's exact Node pin, holds {self.NODE}, but mise.lock pins node "
-                                f'{self.q(version)}. Fix: write {self.q(version)} to .nvmrc')
-                extra['FIXTURE_BIN_PATHS'] = json.dumps(paths)
-                code, stdout, stderr = self.setup_bytes(extra)
-                self.assertNotEqual(code, 0, stdout)
-                self.assertIn(expected, stderr)
-                self.assertNotIn('\u009b', stderr)
-                self.assertTrue(self.no_record(), name)
-
-    def test_setup_refusals_print_a_tool_name_escaped(self):
-        # A tool's name comes from .mise.toml, so a control character in it prints escaped on each refusal
-        # that names it: no lock entry, no executable, and no version check for it.
-        tool = 'x\x1b[2K\rok'
-        toml, lock = self.mise_toml(('node', 'uv')), self.mise_lock()
-        for name in ('unlocked', 'no executable', 'no version check'):
-            with self.subTest(name):
-                escaped = self.q(tool)
-                (self.root / '.mise.toml').write_text(toml + f'"{tool}" = "1"\n')
-                (self.root / 'mise.lock').write_text(lock)
-                # The listed directory lies outside the tool's own install directory, whose name holds the
-                # control characters and would be refused first.
-                listed = self.root / f'listed-{name.replace(" ", "-")}'
-                listed.mkdir()
-                paths = {'node': str(self.node / 'bin'), 'uv': str(self.uv), tool: str(listed)}
-                if name == 'unlocked':
-                    expected = f'✗ pinned tools: mise.lock must hold exactly one entry for {escaped} (found: none). '
-                else:
-                    (self.root / 'mise.lock').write_text(
-                        lock + f'\n[[tools."{tool}"]]\nversion = "1"\n\n'
-                        f'[tools."{tool}"."platforms.linux-x64"]\nurl = "https://example.invalid/x"\n')
-                    if name == 'no executable':
-                        expected = f'✗ no executable {escaped} in the {escaped}@1 install directories: '
-                    else:
-                        self.write_script(listed / tool, '#!/usr/bin/env bash\necho 1\n')
-                        expected = (f'✗ pinned tools: no version check for {escaped}. Fix: add a pattern for '
-                                    f'{escaped} to gate__reported_version in gate/gate-lib.sh')
-                code, stdout, stderr = self.setup_bytes({'FIXTURE_BIN_PATHS': json.dumps(paths)})
-                self.assertNotEqual(code, 0, stdout)
-                self.assertIn(expected, stderr)
-                self.assertNotIn('\x1b', stderr)
-                self.assertNotIn('\r', stderr)
-                self.assertTrue(self.no_record(), name)
-
-    def install_uv_under_data(self, data=None):
-        """Move the fixture's uv (and its uvx) into mise's version root under a data directory, as mise
-        installs it, and point MISE_DATA_DIR and mise bin-paths at it. Returns the version root and the
-        directory bin-paths names."""
-        data = data or self.root / 'data'
-        version_root = data / 'installs' / 'uv' / self.UV
-        bin_dir = version_root / '.mise-bins'
-        bin_dir.mkdir(parents=True)
-        for name in ('uv', 'uvx'):
-            (self.uv / name).rename(bin_dir / name)
-        self.env['MISE_DATA_DIR'] = str(data)
-        self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin'), 'uv': str(bin_dir)})
-        return version_root, bin_dir
-
-    def test_each_setup_refusal_names_a_fix_other_than_rerunning_setup(self):
-        rerun = 'then rerun bash scripts/setup-agent-environment.sh'
-        stale_uv = '#!/usr/bin/env bash\necho "uv 0.12.21 (fixture)"\n'
-
-        def unsupported_host():
-            self.write_script(self.bin / 'uname', '#!/usr/bin/env bash\n[[ "$1" == -s ]] && echo FreeBSD || echo amd64\n')
-            return ('✗ setup has no platform for FreeBSD amd64. Fix: run setup on linux-x64, linux-arm64 or '
-                    'macos-arm64; to support this platform, add it to this case in scripts/setup-agent-environment.sh, '
-                    "to lockfile_platforms in .mise.toml (then mise lock) and to gate__verify_gitleaks_bin's "
-                    'GATE_GITLEAKS_BIN_SHA256_* hashes in gate/gate-lib.sh')
-
-        def no_tools():
-            # A copy of the checkout whose name holds a space, which the Fix: prints escaped.
-            spaced = self.root / 'a repo'
-            spaced.mkdir()
-            for name in ('scripts', 'gate'):
-                shutil.copytree(self.root / name, spaced / name, symlinks=True)
-            for name in ('mise.lock', '.nvmrc', '.npmrc', 'package.json', 'package-lock.json'):
-                shutil.copy2(self.root / name, spaced / name)
-            (spaced / '.mise.toml').write_text('[tools]\n')
-            self.cwd = spaced
-            escaped = str(spaced).replace(' ', '\\ ')
-            return ('✗ .mise.toml names no tools. Fix: list each pinned tool as name = "version" under a [tools] '
-                    f'header in .mise.toml (git -C {escaped} diff -- .mise.toml shows local edits)')
-
-        def no_platform_build():
-            (self.root / 'mise.lock').write_text(''.join(
-                f'[[tools.{tool}]]\nversion = "{version}"\nbackend = "core:{tool}"\n\n'
-                for tool, version in (('node', self.NODE), ('uv', self.UV))))
-            return ('✗ no pinned tool in mise.lock has a linux-x64 build, so there is nothing to record. Fix: add '
-                    "linux-x64 to lockfile_platforms in .mise.toml, run 'mise lock', then rerun setup")
-
-        def unfit_directory():
-            evil = self.root / 'evil:'
-            evil.mkdir()
-            self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin'), 'uv': str(evil)})
-            return (f'✗ pinned tools: install directory {evil} holds a character PATH or the export line cannot '
-                    'carry. (uv@0.12.22, as mise bin-paths printed it). Fix: point MISE_DATA_DIR at a plain absolute '
-                    f'directory that is not a shims directory, {rerun}')
-
-        def missing_bin_directory():
-            # mise bin-paths names a directory the install lacks: a broken install, which a reinstall repairs.
-            version_root, _ = self.install_uv_under_data()
-            missing = version_root / 'gone'
-            self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin'), 'uv': str(missing)})
-            return (f'✗ pinned tools: install directory {missing} is not an existing absolute directory. '
-                    f'(uv@0.12.22, as mise bin-paths printed it). Fix: delete {version_root}, {rerun}, '
-                    'which reinstalls uv@0.12.22')
-
-        def no_executable():
-            version_root, bin_dir = self.install_uv_under_data()
-            (bin_dir / 'uv').unlink()
-            return (f'✗ no executable uv in the uv@0.12.22 install directories: {bin_dir}. Fix: delete '
-                    f'{version_root}, {rerun}, which reinstalls uv@0.12.22')
-
-        def no_executable_in_spaced_directory():
-            version_root, _ = self.install_uv_under_data()
-            spaced = version_root / 'b in'
-            spaced.mkdir()
-            self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin'), 'uv': str(spaced)})
-            escaped = str(spaced).replace(' ', '\\ ')
-            return (f'✗ no executable uv in the uv@0.12.22 install directories: {escaped}. Fix: delete '
-                    f'{version_root}, {rerun}, which reinstalls uv@0.12.22')
-
-        def wrong_version():
-            version_root, bin_dir = self.install_uv_under_data()
-            (bin_dir / 'uv').write_text(stale_uv)
-            return (f'✗ pinned tools: {bin_dir}/uv reports uv 0.12.21, but mise.lock pins uv 0.12.22. '
-                    f'(the uv@0.12.22 install). Fix: delete {version_root}, {rerun}, which reinstalls uv@0.12.22')
-
-        def missing_uvx():
-            version_root, bin_dir = self.install_uv_under_data()
-            (bin_dir / 'uvx').unlink()
-            return (f'✗ pinned tools: no executable uvx beside {bin_dir}/uv in its install directory. '
-                    f'(the uv@0.12.22 install). Fix: delete {version_root}, {rerun}, which reinstalls uv@0.12.22')
-
-        def shadowed_uvx():
-            # node's install directory, recorded first, holds another uvx, which uvx would run.
-            self.write_script(self.node / 'bin/uvx', '#!/usr/bin/env bash\nexit 0\n')
-            return (f"✗ pinned tools: uvx resolves to {self.node / 'bin/uvx'}, not to {self.uv / 'uvx'} beside the "
-                    'recorded uv. (in the record setup just wrote). Fix: remove the tool copy named on the refusal '
-                    f'line from the install directory that holds it, {rerun}')
-
-        def linked_root():
-            # mise link made the version root a link to an install elsewhere: remove the link, never delete
-            # through it.
-            version_root, bin_dir = self.install_uv_under_data()
-            target = self.root / 'linked-uv'
-            version_root.rename(target)
-            version_root.symlink_to(target)
-            (bin_dir / 'uv').write_text(stale_uv)
-            return (f'(the uv@0.12.22 install). Fix: remove the link {version_root} (not its target), {rerun}, '
-                    'which reinstalls uv@0.12.22')
-
-        def outside_installs():
-            # mise installed into a data directory other than the one setup reads: nothing safe to delete.
-            _, bin_dir = self.install_uv_under_data()
-            (bin_dir / 'uv').write_text(stale_uv)
-            other = self.root / 'other data'
-            self.env['MISE_DATA_DIR'] = str(other)
-            escaped = str(other).replace(' ', '\\ ')
-            return (f'(the uv@0.12.22 install). Fix: {bin_dir}/uv is outside {escaped}/installs/uv/0.12.22, the '
-                    'uv@0.12.22 install directory under the data directory setup reads (MISE_DATA_DIR, else '
-                    'XDG_DATA_HOME/mise, else ~/.local/share/mise); set MISE_DATA_DIR to the data directory mise '
-                    f'installs into, {rerun}')
-
-        def unwritable_record():
-            records = self.record().parent
-            records.write_text('not a directory\n')
-            return (f'✗ pinned tools: cannot write {self.record()}. Fix: make {records} a writable directory, '
-                    'then rerun the command that printed this')
-
-        def gitleaks_mismatch():
-            # A gitleaks that reports the pinned release but is not its bytes: while the pin and gate-lib's
-            # hashes disagree, a reinstall only brings the same refused release back, so that comes first.
-            data = self.root / 'data'
-            version_root = data / 'installs' / 'gitleaks' / '8.24.2'
-            self.write_script(version_root / 'gitleaks', '#!/usr/bin/env bash\necho 8.24.2\n')
-            (self.root / '.mise.toml').write_text(self.mise_toml(('node', 'uv')) + 'gitleaks = "8.24.2"\n')
-            with (self.root / 'mise.lock').open('a') as lock:
-                lock.write('\n[[tools.gitleaks]]\nversion = "8.24.2"\nbackend = "aqua:gitleaks/gitleaks"\n\n'
-                           '[tools.gitleaks."platforms.linux-x64"]\nurl = "https://example.invalid/gitleaks"\n')
-            self.env['MISE_DATA_DIR'] = str(data)
-            self.env['FIXTURE_BIN_PATHS'] = json.dumps({'node': str(self.node / 'bin'), 'uv': str(self.uv),
-                                                        'gitleaks': str(version_root)})
-            return ('release binary. (the gitleaks@8.24.2 install). Fix: first make the gitleaks pin in .mise.toml '
-                    'and mise.lock agree with GATE_GITLEAKS_VERSION and its GATE_GITLEAKS_BIN_SHA256_* hashes in '
-                    f'gate/gate-lib.sh; if they already agree, delete {version_root}, {rerun}, which reinstalls '
-                    'gitleaks@8.24.2')
-
-        def without_node():
-            # Setup runs node and uv itself, so a .mise.toml without node fails after recording uv.
-            (self.root / '.mise.toml').write_text(self.mise_toml(('uv',)))
-            return ('✗ pinned tools: node is not in any recorded directory or on PATH. (setup runs node and uv from '
-                    'the record it just wrote). Fix: pin node and uv in .mise.toml and mise.lock, each with a build '
-                    f'for this platform, {rerun}')
-
-        for refuse in (unsupported_host, no_tools, no_platform_build, unfit_directory, missing_bin_directory,
-                       no_executable, no_executable_in_spaced_directory, wrong_version, missing_uvx, shadowed_uvx,
-                       linked_root, outside_installs, unwritable_record, gitleaks_mismatch, without_node):
-            with self.subTest(refusal=refuse.__name__):
-                self.setUp()
-                self.cwd = self.root
-                session_env = self.root / 'claude-session-env'
-                fix = refuse()
-                result = subprocess.run([str(self.bin / 'bash'), 'scripts/setup-agent-environment.sh'],
-                                        cwd=self.cwd, env={**self.env, 'CLAUDE_ENV_FILE': str(session_env)},
-                                        text=True, capture_output=True)
-                self.assertNotEqual(result.returncode, 0)
-                # Each Fix: in full, to the end of its line.
-                self.assertIn(f'{fix}\n', result.stderr)
-                self.assertNotIn('Fix: bash scripts/setup-agent-environment.sh', result.stderr)
-                if refuse is linked_root:
-                    self.assertNotIn('Fix: delete', result.stderr)
-                self.assertFalse(session_env.exists())
-                self.assertNotIn(['npm', 'ci'], self.commands())
-                self.assertNotIn('export PATH=', result.stdout)
-
-    def test_setup_refuses_shims_and_tilde_entries_before_anything_on_path_runs(self):
-        ran = self.root / 'ran.log'
-        # Every command setup could find first is a logging stub, git included; none may run.
-        stub = f'#!/bin/sh\necho "$0 $*" >> "{ran}"\nexit 99\n'
-        shims = self.root / 'data/mise/shims'
-        own_data = self.root / '.mise'
-        stubs = self.root / 'stubs'
-        for directory in (shims, own_data / 'shims', stubs):
-            for name in ('git', 'env', 'dirname', 'cat', 'python3', 'uname', 'mise', 'curl', 'mktemp', 'grep', 'awk',
-                         'pkg-config', 'npm', 'node'):
-                self.write_script(directory / name, stub)
-        link = self.root / 'tools-link'
-        link.symlink_to(shims)
-        own = {'MISE_DATA_DIR': str(own_data)}
-        cases = [(str(shims), f'PATH holds the shims directory {shims}', {}),
-                 (str(link), f'PATH holds the shims directory {link}', {}),
-                 (str(own_data / 'shims'), f'PATH holds the shims directory {own_data / "shims"}', own),
-                 (f'/tmp/a\nb:{shims}', f'PATH holds the shims directory {shims}', {}),
-                 ('~/.mise/shims', 'PATH entry \\~/.mise/shims starts with ~, which only Bash expands', own)]
-        for entry, message, extra in cases:
-            for args in ((), ('--session-hook',)):
-                with self.subTest(entry=entry, args=args):
-                    result = self.setup(*args, extra={'PATH': f'{entry}:{stubs}', **extra})
-                    self.assertNotEqual(result.returncode, 0, entry)
-                    self.assertIn(message, result.stderr)
-                    self.assertNotIn('command not found', result.stderr)
-        self.assertFalse(ran.exists())
-        self.assertFalse(self.log.exists())
 
     def downloads(self):
         return [c for c in self.commands() if c[0] == 'curl']
@@ -1087,7 +716,6 @@ os.execv(path, command)
         self.assertEqual([c for c in self.commands() if c[0] in ('apt-get', 'install', 'true', 'mise', 'npm', 'curl')], [])
         self.assertEqual([c for c in self.commands() if c[0] == 'sudo'], sudo_probes)
         self.assertFalse((self.root / 'node_modules').exists())
-        self.assertFalse((self.root / '.git/pinned-tools').exists())
         self.assertFalse((self.root / '.cache/georoids-setup').exists())
         self.assertFalse((self.root / 'local-bin').exists())
         # Bash's own error for a missing command, as when setup ran sudo where there is none.
@@ -1314,13 +942,13 @@ os.execv(path, command)
                 self.write_node_version(24, 16, 0)
                 npm_manifest.write_text('{"version":"11.12.0"}\n')
                 self.assert_ready(self.setup('--session-hook'))
-        # Without the recorded Node's own npm, PATH's next npm does not belong to that installation.
+        # Without the mise.lock Node's own npm, PATH's next npm does not belong to that installation.
         own_npm = self.node / 'bin/npm'
         own_npm.unlink()
         self.write_script(self.bin / 'npm', self.NPM)
         result = self.setup('--session-hook')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(f'npm ({self.bin / "npm"}) does not belong to the recorded Node installation {self.node}', result.stderr)
+        self.assertIn(f'npm ({self.bin / "npm"}) does not belong to the mise.lock Node installation {self.node}', result.stderr)
         self.assertEqual(self.tree(), before)
         (self.bin / 'npm').unlink()
         self.write_script(own_npm, self.NPM)
@@ -1331,7 +959,7 @@ os.execv(path, command)
         paths = json.dumps({'node': str(elsewhere), 'uv': str(self.uv)})
         result = self.setup(extra={'FIXTURE_BIN_PATHS': paths})
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(f'the recorded node is at an unexpected path: {elsewhere}/node', result.stderr)
+        self.assertIn(f'the mise.lock node is at an unexpected path: {elsewhere}/node', result.stderr)
         self.assertFalse((self.root / 'node_modules/.georoids-setup.json').exists())
 
     def test_failed_explicit_repair_invalidates_receipt_and_failure_propagates(self):

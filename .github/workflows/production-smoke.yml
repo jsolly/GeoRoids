@@ -65,8 +65,6 @@ jobs:
       # gets a write scope or id-token: write.
       - name: Clear mise's GitHub token
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        run: bash scripts/check-mise-installs.sh node
       - run: npm ci
       - run: npm run smoke:scenario-contract
       - run: npm run smoke:production

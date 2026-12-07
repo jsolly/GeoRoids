@@ -65,33 +65,30 @@ fails closed.
 
 Setup points `core.hooksPath` at the working tree's `.git-hooks` ([Git hooks](#git-hooks)), provisions the pinned
 tools and lockfile dependencies, and leaves browser binaries to explicitly requested manual tools.
-mise runs only in setup, to install: `mise trust`, `mise install --locked` and
-`mise bin-paths`. `locked` makes a pin missing from `mise.lock` fail instead of asking the
-GitHub API, which Claude Code cloud sessions cannot reach. Setup records each tool's install
-directory in `<git common dir>/pinned-tools/<digest>`, where the digest covers `.mise.toml` and
-`mise.lock`, so every linked worktree shares it and a pin change makes it stale. Setup refuses,
-and removes, a record the gate would refuse. Hooks, the gate, npm scripts and CI scripts put
-the recorded directories first on PATH and never call mise, its shims or `mise exec`: each mise
-call that loads a config writes mise's state. Semgrep runs through the pinned uv's `uvx`, at
-the gate library's `GATE_SEMGREP_VERSION`; the gate refuses a `uvx` other than the one beside the
-recorded `uv`. A shims directory or a `~` entry on PATH fails setup and the gate before anything
-runs. Each pinned-tools refusal ends with a fix for where it runs: setup names the exact mise
-install directory to delete (or the `mise link` to remove) instead of telling itself to rerun,
-and CI names a fix for the job instead of repository setup. Setup's last line is one `export PATH="…:$PATH"` line
-that puts the recorded directories first; run it in each new shell. In a cloud session the
-setup hook appends a guarded form of that line to `CLAUDE_ENV_FILE` once, so every later
-command of the session runs on the pinned tools.
+Setup runs `mise trust` and `mise install --locked`. `locked` makes a pin missing from
+`mise.lock` fail instead of asking the GitHub API, which Claude Code cloud sessions cannot
+reach. Tools then come the normal way, at the `mise.lock` versions: mise's shims, an activated
+shell (`mise activate`) or `mise exec`. The hooks and the gate run `gate_use_mise_tools`, which
+stops with setup's fix when `mise ls --current --missing` lists a pinned tool that is not
+installed, then puts the locked tools first on PATH with `mise env`. Without mise on PATH (as in
+CI, where `jdx/mise-action` installs the locked tools) it only checks that each tool resolves.
+Semgrep runs through uv's `uvx`, at the gate library's `GATE_SEMGREP_VERSION`. Setup's last line
+is one `export PATH="…/mise/shims:$PATH"` line; run it in each new shell, or activate mise. In a
+cloud session the setup hook appends a guarded form of that line to `CLAUDE_ENV_FILE` once, so
+every later command of the session runs the locked tools.
 Earlier setups kept a toolchain in `~/.local/share/georoids-toolchain` (or under
-`XDG_DATA_HOME`) and added its `env.sh` to the session file. Nothing reads that directory
-now; delete it once no shell sources its `env.sh`. Setup does not delete it.
+`XDG_DATA_HOME`) and added its `env.sh` to the session file, and a later setup wrote a
+pinned-tools record under the Git directory. Nothing reads either now; delete
+`<git common dir>/pinned-tools` and the toolchain directory once no shell sources its `env.sh`.
+Setup deletes neither.
 Claude Code's `startup|resume` hook passes `--session-hook`. A fresh checkout
 without `node_modules` runs setup; an existing tree is checked without installing
 tools or dependencies. Setup records the manifest, lockfile, repository tool and
 npm settings, resolved Node/npm runtime, installed lock and package manifests after
-a successful install and complete `npm ls --all` check. Warm hooks check the record as
+a successful install and complete `npm ls --all` check. Warm hooks check the locked tools as
 the gate does, then require that receipt to match without starting npm or the tree check,
-because a new cloud session's first disk reads are slow. A stale or refused record fails
-the hook like a changed receipt.
+because a new cloud session's first disk reads are slow. A missing tool fails the hook like a
+changed receipt.
 
 Changed inputs, missing packages, failed installs and older trees without a receipt
 fail the hook instead of replacing dependencies underneath a running service.
@@ -139,10 +136,11 @@ commits. A change to a hook, `gate/gate-lib.sh` or setup takes effect on the nex
 commit, with nothing to approve or reinstall. The warm session hook sets the same
 path.
 
-Pre-commit keeps the staged gitleaks scan and adds an offline zizmor audit.
-Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and
-must pass before a pull request can merge; CI is the backstop for everything the
-hooks check.
+Pre-commit runs only fast checks, in about 15 seconds: the staged gitleaks scan, an offline
+zizmor audit, staged Markdown lint, the Bash floor and Biome lint. The complete battery is
+`npm run gate` (`gate/run.sh`), which runs before publication, and CI runs every one of its
+steps. Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and must
+pass before a pull request can merge; CI is the backstop for everything the hooks check.
 
 Never check out or execute third-party/fork PR code in a trusted clone; review its
 diff through GitHub. Use a separate disposable environment when execution of

@@ -256,7 +256,7 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
       }
       break;
     case 'KeyE':
-      // A keyboard route to the ship ability. The interface names middle-click only.
+      // E is the keyboard route beside middle-click; the dock names E.
       if (!ev.repeat) {
         player.ship.activateAbility();
       }

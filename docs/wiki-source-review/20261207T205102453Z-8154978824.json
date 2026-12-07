@@ -1,0 +1,30 @@
+{
+  "note": "Review round 2 fixes: the charged-beam reference now names the left mouse button beside Space and two fingers on a phone; the radar reminder no longer restarts its countdown on every view update; the E key comment and the removed schematic in the sound and diagnostics notes. Player-facing Controls, Combat and HUD pages already describe these controls. keybindings.ts changed only a comment, so the movement GIF is unchanged; no media regenerated.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:3d347a62e35de436c9311113cd1cb4e09183414a74c94259bf4407688ee7f188",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "docs/sounds.md": {
+      "reviewed": "sha256:66d892359474cc0397847221163637d7f50a87eb420b3c77c4c365e0543ae2da",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:dfe13bf729e07d586ed8f99f78b0667675f5fbbc78272bfc153e9097d882527e",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "src/input/keybindings.ts": {
+      "reviewed": "sha256:8de5910f769260bfcf336309adbd3ba9f102e2ed730b2abf0bffb8edb0fe723a",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:81e877ed526a40b0ea0bb88621ce3aea5a2532c18c77949ed963a9a46e09f982",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    }
+  },
+  "topics": ["combat-survival", "controls", "hud-network"],
+  "media": ["movement"],
+  "owners": {
+    "src/wiki/gameReference.ts": "combat-survival"
+  }
+}

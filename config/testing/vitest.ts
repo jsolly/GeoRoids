@@ -17,6 +17,14 @@ export default defineConfig({
       : {}),
     environment: 'jsdom',
     setupFiles: ['tests/viteSetup.ts'],
+    // `--changed` reruns everything when one of these changes. Vitest's defaults only know
+    // conventional config names, so name this config, its siblings and the setup file too.
+    forceRerunTriggers: [
+      ...configDefaults.forceRerunTriggers,
+      'config/testing/**',
+      'config/app/svelte.ts',
+      'tests/viteSetup.ts',
+    ],
     globals: true,
     includeTaskLocation: true,
     projects: [

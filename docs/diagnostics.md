@@ -505,7 +505,7 @@ The shared 64 MiB admission budget denies new optional caches when their resize
 would exceed the remaining budget. Asteroids, pickups, lasers, furnace and court
 artwork then use native painters; Scan scenery uses its existing native rear.
 The map retains a vector exploration path per immutable snapshot when its raster
-is denied. Required playfield, title, map, schematic, spawn and GPU presentation
+is denied. Required playfield, title, map, spawn and GPU presentation
 canvases remain admitted. `overBudgetBytes` explicitly reports excess, including
 presentation growth after caches were admitted. This is not a hard total-memory
 cap or a measured iPhone memory limit.

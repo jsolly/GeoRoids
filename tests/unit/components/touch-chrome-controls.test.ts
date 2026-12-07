@@ -119,7 +119,7 @@ test.each([true, false])(
   (touchMode) => {
     const { player, refresh, leave } = start(touchMode);
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(false);
-    // Phones flick to use the tool, so only desktop shows the ability button.
+    // Phones tap their own ship to use the tool, so only desktop shows the ability button.
     expect(ability().hidden).toBe(touchMode);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');

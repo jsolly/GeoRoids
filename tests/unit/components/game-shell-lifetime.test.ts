@@ -474,7 +474,11 @@ test('on desktop the radar opens the universe map and a brief hint points to it 
   expect(radar.textContent).toContain('Open map');
   const hint = element('.radar-map-hint', HTMLParagraphElement);
   expect(hint.classList.contains('is-visible')).toBe(false);
-  await vi.advanceTimersByTimeAsync(20_000);
+  // Flight publishes a new view many times a second; the countdown keeps running through them.
+  for (let second = 1; second <= 20; second++) {
+    await vi.advanceTimersByTimeAsync(1_000);
+    publish({ ...initialView, inPlay: true, failureNotice: second % 2 ? 'Reconnecting…' : null });
+  }
   await settle();
   expect(hint.classList.contains('is-visible')).toBe(true);
   await vi.advanceTimersByTimeAsync(6_000);

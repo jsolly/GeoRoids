@@ -195,8 +195,10 @@
    * on a phone): a few times per flight, and never again once they have used it.
    */
   const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
+  // Keyed to the derived value, so the steady stream of view updates in flight cannot restart
+  // the countdown before the first reminder.
   $effect(() => {
-    if (!view.inPlay) {
+    if (!radarInPlay) {
       radarHintVisible = false;
       return;
     }

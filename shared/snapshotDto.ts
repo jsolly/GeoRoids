@@ -142,7 +142,7 @@ const transit = shape<FurnaceTransit>({
     value <= FURNACE_TRAVEL.MAX_DURATION_MS,
 });
 const entity = shape<ServerEntityData>({
-  botRole: optional(choice('worker', 'raider')),
+  botRole: optional(choice('worker')),
   downedUntil: optional((value) => value === null || counter(value)),
   rescue: optional(
     (value) => value === null || shape({ targetId: string, completesAt: counter })(value)
@@ -175,8 +175,6 @@ const entity = shape<ServerEntityData>({
   color: string,
   cargo: counter,
   bankedCargo: optional(counter),
-  shieldFrames: optional(counter),
-  shieldCooldownFrames: optional(counter),
   weaponChargeFrames: optional(counter),
   navigationAssistFrames: optional(counter),
   contourDraftFrames: optional(counter),

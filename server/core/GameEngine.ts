@@ -139,7 +139,7 @@ export class GameEngine {
     () => this.entityManager.updateExplosions(),
     () => this.logRespawns(this.entityManager.updateRespawns()),
     (_frame, now) => this.departAll(this.playerMotion.step(now)),
-    (frame) => this.bots.advance(frame),
+    () => this.bots.advance(),
     (frame) => this.chargedWeapons.advance(frame),
     (frame, now) => this.contourBridges.advance(frame, now),
     (frame, now) => this.furnaceTravel.advance(frame, now),
@@ -361,8 +361,6 @@ export class GameEngine {
       rocks: this.asteroidManager,
       furnaces: this.furnaces,
       removePlayer: (id) => this.depart(id),
-      spawnPlayerLaser: (ownerId, start, velocity) =>
-        this.laserCombat.spawnPlayer(ownerId, start, velocity),
     });
     this.lootManager.restorePoints(loaded?.economy?.pointLoot ?? []);
     this.glowtoys = new GlowtoyManager({

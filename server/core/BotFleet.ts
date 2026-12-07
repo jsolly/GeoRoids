@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { AI_SHIPS, inBotSanctuary } from '../../shared/aiShips';
-import { isCombatantImmune } from '../../shared/combat';
-import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { AI_SHIPS } from '../../shared/aiShips';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { ECONOMY } from '../../shared/economy';
 import type { FurnaceField } from '../../shared/furnaceField';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { terrainCruiseVelocity } from '../../shared/terrainTravel';
 import { WORLD } from '../../shared/world';
-import type { BotRole, Position, SavedPointLoot, Velocity } from '../../shared-types';
+import type { Position, SavedPointLoot } from '../../shared-types';
 import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { AsteroidManager } from './AsteroidManager';
 import type { EntityManager, GameEntity } from './EntityManager';
@@ -19,13 +18,11 @@ interface FleetInputs {
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
   readonly removePlayer: (id: string) => void;
-  readonly spawnPlayerLaser: (ownerId: string, start: Position, velocity: Velocity) => void;
 }
 
 interface Bot {
   actor: GameEntity;
   awaitingRespawn: boolean;
-  nextShotFrame: number;
 }
 
 function distance(a: Position, b: Position): number {
@@ -48,17 +45,13 @@ function nearest<T extends { position: Position }>(
   return result;
 }
 
-function botSpawn(anchor: Position, role: BotRole): Position {
-  const position = { x: anchor.x + (role === 'raider' ? 850 : 350), y: anchor.y - 180 };
+function botSpawn(anchor: Position): Position {
+  const position = { x: anchor.x + 350, y: anchor.y - 180 };
   const radius = Math.hypot(position.x, position.y);
   const limit = WORLD.radius - 200;
   if (radius > limit) {
     position.x *= limit / radius;
     position.y *= limit / radius;
-  }
-  if (inBotSanctuary(position)) {
-    position.x = AI_SHIPS.sanctuaryRadius + 250;
-    position.y = role === 'raider' ? 200 : -200;
   }
   return position;
 }
@@ -85,7 +78,7 @@ function workerLoiterPosition(actor: GameEntity, human: GameEntity): Position {
 
 /** Server-owned decisions; existing engine owners apply physical and economic effects. */
 export class BotFleet {
-  private readonly bots = new Map<BotRole, Bot>();
+  private worker: Bot | undefined;
   private readonly departing = new Set<string>();
   private inhabitedFrames = 0;
 
@@ -102,10 +95,10 @@ export class BotFleet {
   }
 
   private clearWith(remove: (actor: GameEntity) => void): void {
-    const actors = [...this.bots.values()].map((bot) => bot.actor);
-    this.bots.clear();
+    const actor = this.worker?.actor;
+    this.worker = undefined;
     this.inhabitedFrames = 0;
-    for (const actor of actors) {
+    if (actor) {
       remove(actor);
     }
   }
@@ -136,22 +129,28 @@ export class BotFleet {
 
   /** A crash recovers transient holds as ordinary loose points, in the same economy batch. */
   savedCargo(now: number): SavedPointLoot[] {
-    return [...this.bots.values()]
-      .filter(({ actor }) => actor.cargo > 0)
-      .map(({ actor }) => ({
+    const actor = this.worker?.actor;
+    if (!actor || actor.cargo <= 0) {
+      return [];
+    }
+    return [
+      {
         id: `bot-cargo-${actor.id}`,
         position: { ...actor.position },
         points: actor.cargo,
         expiresAt: now + ECONOMY.pointLootMs,
-      }));
+      },
+    ];
   }
 
-  advance(frame: number): void {
+  advance(): void {
     const humans = this.inputs.actors
       .getAllEntities()
       .filter(
-        (actor) =>
-          actor.botRole === undefined && actor.ws !== undefined && actor.playerMotion !== undefined
+        (entity) =>
+          entity.botRole === undefined &&
+          entity.ws !== undefined &&
+          entity.playerMotion !== undefined
       );
     if (!humans.length) {
       this.clear();
@@ -165,144 +164,78 @@ export class BotFleet {
     if (!anchor) {
       return;
     }
-    for (const role of ['worker', 'raider'] as const) {
-      let bot = this.bots.get(role);
-      if (!bot) {
-        bot = {
-          actor: this.inputs.actors.addBot(
-            `ai-${randomUUID()}`,
-            role,
-            botSpawn(anchor.position, role)
-          ),
-          awaitingRespawn: false,
-          nextShotFrame: frame + AI_SHIPS.shotIntervalFrames,
-        };
-        this.bots.set(role, bot);
-      }
-      const actor = bot.actor;
-      const human = nearest(actor.position, humans);
-      if (!human) {
-        continue;
-      }
-      // Distant bots disappear, spilling their cargo where they stood.
-      // A fresh bounded replacement arrives on the next inhabited frame.
-      if (distance(actor.position, human.position) > AI_SHIPS.tetherRadius) {
-        this.bots.delete(role);
-        this.depart(actor);
-        continue;
-      }
-      if (actor.health <= 0 || actor.exploding || actor.respawnTimer !== undefined) {
-        bot.awaitingRespawn = true;
-        continue;
-      }
-      if (bot.awaitingRespawn) {
-        actor.position = botSpawn(human.position, role);
-        actor.velocity = { x: 0, y: 0 };
-        bot.awaitingRespawn = false;
-        bot.nextShotFrame = frame + AI_SHIPS.shotIntervalFrames;
-      }
-      const target =
-        role === 'worker'
-          ? this.workerTarget(actor, human)
-          : nearest(
-              actor.position,
-              [...humans, ...[...this.bots.values()].map((entry) => entry.actor)].filter(
-                (candidate) =>
-                  candidate.botRole !== 'raider' &&
-                  !isCombatantImmune(candidate) &&
-                  !candidate.furnaceTransit &&
-                  !inBotSanctuary(candidate.position) &&
-                  distance(actor.position, candidate.position) <= AI_SHIPS.engagementRadius
-              )
-            );
-      const destination =
-        target?.position ??
-        (role === 'worker'
-          ? workerLoiterPosition(actor, human)
-          : inBotSanctuary(human.position)
-            ? botSpawn(human.position, role)
-            : human.position);
-      const remaining = distance(actor.position, destination);
-      const wanted = Math.atan2(
-        -(destination.y - actor.position.y),
-        destination.x - actor.position.x
-      );
-      let turn = Math.atan2(Math.sin(wanted - actor.angle), Math.cos(wanted - actor.angle));
-      // Avoid local rocks, never enumerate the saved asteroid world.
-      const obstacle = this.inputs.rocks
-        .spatialIndex()
-        .query(spatialQueryBounds(actor.position, AI_SHIPS.avoidRadius))
-        .find((rock) => {
-          const dx = rock.position.x - actor.position.x;
-          const dy = rock.position.y - actor.position.y;
-          const ahead = dx * Math.cos(actor.angle) - dy * Math.sin(actor.angle);
-          return (
-            ahead > 0 &&
-            ahead < rock.size + AI_SHIPS.avoidRadius / 2 &&
-            Math.abs(dx * Math.sin(actor.angle) + dy * Math.cos(actor.angle)) <
-              rock.size + hullRadiusForKit(actor.kitId)
-          );
-        });
-      if (obstacle) {
-        turn = Math.PI / 2;
-      }
-      const maxTurn = (SHIP.TURN_SPEED * Math.PI) / 180 / GAME.FPS;
-      actor.angle += Math.max(-maxTurn, Math.min(maxTurn, turn));
-      const stoppingDistance =
-        role === 'worker' && !target
-          ? AI_SHIPS.workerLoiterTolerance
-          : role === 'raider' && target
-            ? 260
-            : 20;
-      actor.thrusting = remaining > stoppingDistance;
-      if (actor.thrusting) {
-        const targetVelocity = terrainCruiseVelocity(
-          actor.position,
-          actor.angle,
-          SHIP.MAX_VELOCITY
-        );
-        const speed = Math.hypot(targetVelocity.x, targetVelocity.y);
-        const acceleration = SHIP.THRUST / GAME.FPS;
-        const propelled = Math.min(
-          speed,
-          Math.hypot(actor.velocity.x, actor.velocity.y) + acceleration
-        );
-        actor.velocity = {
-          x: (targetVelocity.x * propelled) / speed,
-          y: (targetVelocity.y * propelled) / speed,
-        };
-        actor.position.x += actor.velocity.x;
-        actor.position.y += actor.velocity.y;
-      } else {
-        actor.velocity = { x: 0, y: 0 };
-      }
-      if (
-        role === 'raider' &&
-        target &&
-        !obstacle &&
-        !inBotSanctuary(actor.position) &&
-        !isCombatantImmune(actor) &&
-        Math.abs(turn) < 0.12 &&
-        frame >= bot.nextShotFrame
-      ) {
-        this.fire(actor);
-        bot.nextShotFrame = frame + AI_SHIPS.shotIntervalFrames;
-      }
+    this.worker ??= {
+      actor: this.inputs.actors.addBot(`ai-${randomUUID()}`, botSpawn(anchor.position)),
+      awaitingRespawn: false,
+    };
+    const bot = this.worker;
+    const actor = bot.actor;
+    const human = nearest(actor.position, humans);
+    if (!human) {
+      return;
     }
-  }
-
-  private fire(actor: GameEntity): void {
-    const dx = Math.cos(actor.angle);
-    const dy = -Math.sin(actor.angle);
-    const reach = (4 / 3) * hullRadiusForKit(actor.kitId);
-    this.inputs.spawnPlayerLaser(
-      actor.id,
-      { x: actor.position.x + dx * reach, y: actor.position.y + dy * reach },
-      {
-        x: actor.velocity.x + (dx * LASER.SPEED) / GAME.FPS,
-        y: actor.velocity.y + (dy * LASER.SPEED) / GAME.FPS,
-      }
+    // A distant worker disappears, spilling its cargo where it stood.
+    // A fresh bounded replacement arrives on the next inhabited frame.
+    if (distance(actor.position, human.position) > AI_SHIPS.tetherRadius) {
+      this.worker = undefined;
+      this.depart(actor);
+      return;
+    }
+    if (actor.health <= 0 || actor.exploding || actor.respawnTimer !== undefined) {
+      bot.awaitingRespawn = true;
+      return;
+    }
+    if (bot.awaitingRespawn) {
+      actor.position = botSpawn(human.position);
+      actor.velocity = { x: 0, y: 0 };
+      bot.awaitingRespawn = false;
+    }
+    const target = this.workerTarget(actor, human);
+    const destination = target?.position ?? workerLoiterPosition(actor, human);
+    const remaining = distance(actor.position, destination);
+    const wanted = Math.atan2(
+      -(destination.y - actor.position.y),
+      destination.x - actor.position.x
     );
+    let turn = Math.atan2(Math.sin(wanted - actor.angle), Math.cos(wanted - actor.angle));
+    // Avoid local rocks, never enumerate the saved asteroid world.
+    const obstacle = this.inputs.rocks
+      .spatialIndex()
+      .query(spatialQueryBounds(actor.position, AI_SHIPS.avoidRadius))
+      .find((rock) => {
+        const dx = rock.position.x - actor.position.x;
+        const dy = rock.position.y - actor.position.y;
+        const ahead = dx * Math.cos(actor.angle) - dy * Math.sin(actor.angle);
+        return (
+          ahead > 0 &&
+          ahead < rock.size + AI_SHIPS.avoidRadius / 2 &&
+          Math.abs(dx * Math.sin(actor.angle) + dy * Math.cos(actor.angle)) <
+            rock.size + hullRadiusForKit(actor.kitId)
+        );
+      });
+    if (obstacle) {
+      turn = Math.PI / 2;
+    }
+    const maxTurn = (SHIP.TURN_SPEED * Math.PI) / 180 / GAME.FPS;
+    actor.angle += Math.max(-maxTurn, Math.min(maxTurn, turn));
+    actor.thrusting = remaining > (target ? 20 : AI_SHIPS.workerLoiterTolerance);
+    if (actor.thrusting) {
+      const targetVelocity = terrainCruiseVelocity(actor.position, actor.angle, SHIP.MAX_VELOCITY);
+      const speed = Math.hypot(targetVelocity.x, targetVelocity.y);
+      const acceleration = SHIP.THRUST / GAME.FPS;
+      const propelled = Math.min(
+        speed,
+        Math.hypot(actor.velocity.x, actor.velocity.y) + acceleration
+      );
+      actor.velocity = {
+        x: (targetVelocity.x * propelled) / speed,
+        y: (targetVelocity.y * propelled) / speed,
+      };
+      actor.position.x += actor.velocity.x;
+      actor.position.y += actor.velocity.y;
+    } else {
+      actor.velocity = { x: 0, y: 0 };
+    }
   }
 
   private workerTarget(actor: GameEntity, human: GameEntity): { position: Position } | undefined {

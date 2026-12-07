@@ -3,7 +3,7 @@ title: Controls
 category: Start here
 summary: Thrust is automatic. Steer with the pointer, a finger or A/D, hold the brake to
   stop, right-click for your ship tool, and use your scroll wheel or keyboard for tool
-  switching, mining beams, Shield, and Contour Lock.
+  switching, mining beams, and Contour Lock.
 order: 20
 related:
   - content/wiki/field-manual.md
@@ -20,7 +20,7 @@ The viewport and maps keep north at the top while your ship turns toward the poi
 
 ## Keyboard
 
-Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, press Q for Shield, and 1–3 to switch owned tools live in flight; your equipped tool is on right-click, or Tab to its action bar button. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
+Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, and press 1–3 to switch owned tools live in flight; your equipped tool is on right-click, or Tab to its action bar button. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
 
 ## Mouse
 
@@ -30,7 +30,7 @@ Move the pointer to steer toward it. Click to fire once, or hold the left button
 
 Hold or drag one finger anywhere on the playfield to steer toward it; lift to keep your heading. Hold Brake to slow to a stop. Leaving the tab or app releases every held control.
 
-Tap Fire for one shot; hold to charge and release for a beam, while another finger keeps steering. Two fingers on the playfield activate a two-second shield with a twelve-second cooldown; Fire-button touches do not count toward this gesture. Tap your tool indicator to use your equipped ability.
+Tap Fire for one shot; hold to charge and release for a beam, while another finger keeps steering. Tap your tool indicator to use your equipped ability.
 
 ## Contour Lock
 
@@ -64,7 +64,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 ## Keyboard access and motion
 
-Tab reaches menu controls and the action bar buttons (tool, tool slots, Contour Lock, Brake, and Shield); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
+Tab reaches menu controls and the action bar buttons (tool, tool slots, Contour Lock, and Brake); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
 Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 

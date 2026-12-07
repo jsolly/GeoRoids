@@ -56,8 +56,6 @@ export class PilotLedger {
       mass: actor.mass,
       health: actor.health,
       healthRegenTimer: actor.healthRegenTimer,
-      shieldFrames: actor.shieldFrames ?? 0,
-      shieldCooldownFrames: actor.shieldCooldownFrames ?? 0,
       ...(purchasedHullColor(actor.color) ? { hullColor: actor.color } : {}),
       ...releaseField('lastClientReleaseId', lastClientReleaseId),
     };

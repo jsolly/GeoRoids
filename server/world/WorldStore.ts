@@ -47,8 +47,6 @@ export interface PersistentPilot {
   health?: number;
   /** Remaining recovery wait at lastSeenAt, in simulation frames. */
   healthRegenTimer?: number;
-  shieldFrames?: number;
-  shieldCooldownFrames?: number;
   /** Server release that issued the current token digest. */
   credentialReleaseId?: string;
   /** Client release present when the current token digest was issued. */

@@ -18,11 +18,7 @@ media:
 
 ## Firing while moving
 
-Shots inherit your ship's motion; tap Space or click on desktop, or Fire on mobile, for a quick mining pulse. Direct crew shots mine rocks, kill spiders, and damage AI Raiders without hurting friendly pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
-
-## AI Raiders
-
-Red ships named AI Raider pursue nearby pilots and workers and fire ordinary damaging bolts. Shoot them directly, or return to the Town Square sanctuary where raider bolts cannot hurt you; normal protection still applies outside town. Raiders respawn and carry no kill bounty.
+Shots inherit your ship's motion; tap Space or click on desktop, or Fire on mobile, for a quick mining pulse. Direct crew shots mine rocks and kill spiders without hurting other pilots or AI Workers. After a wall, reflective-rock, or court-panel bounce, a shot becomes a dangerous ricochet that can hit anyone.
 
 ## Charged beam
 
@@ -51,7 +47,3 @@ On a campaign-enabled server, a lethal hit leaves you downed with a rescue beaco
 ## Hull deployment
 
 Your hull pieces snap together on deployment and respawn while flight controls remain available. Reduced motion skips the assembly.
-
-## Timed shield
-
-Press two fingers on the playfield, or tap Shield, for two seconds of damage protection. The twelve-second cooldown starts on activation; pressing again cannot extend protection. Collisions can still shove your ship, and firing and travel continue.

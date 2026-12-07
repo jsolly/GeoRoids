@@ -9,13 +9,12 @@ import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
-import { AI_SHIPS, inBotSanctuary } from '../../../shared/aiShips';
+import { AI_SHIPS } from '../../../shared/aiShips';
 import { checkBoundaryCollision } from '../../../shared/boundary';
-import { DAMAGE, GAME, LASER, SHIP } from '../../../shared/constants/gameplay';
+import { GAME, LASER, SHIP } from '../../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
-import type { BotRole } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 const cleanup: (() => void)[] = [];
@@ -47,9 +46,9 @@ function world(store?: WorldStore) {
       engine.advanceOneFrame(clock.now());
     }
   }
-  function bot(role: BotRole) {
-    const row = engine.snapshots.state().entities.find((entry) => entry.botRole === role);
-    assert(row, `Missing ${role}`);
+  function worker() {
+    const row = engine.snapshots.state().entities.find((entry) => entry.botRole === 'worker');
+    assert(row, 'Missing AI worker');
     const actor = engine.getPlayer(row.id);
     assert(actor);
     return actor;
@@ -65,15 +64,15 @@ function world(store?: WorldStore) {
     cleanup.push(() => restored.stopGameLoop());
     return restored;
   }
-  return { engine, pilot, socket, frame, bot, clock, elapse, restart };
+  return { engine, pilot, socket, frame, worker, clock, elapse, restart };
 }
 
-test('one bot of each role moves without becoming a human, stale socket or saved pilot', () => {
-  const { engine, frame, bot } = world();
-  const worker = bot('worker');
+test('one AI worker moves without becoming a human, stale socket or saved pilot', () => {
+  const { engine, frame, worker: aiWorker } = world();
+  const worker = aiWorker();
+  // Beyond loiter range, so the worker must fly back toward the pilot.
+  worker.position = { x: 1_200, y: 0 };
   const start = { ...worker.position };
-  expect(inBotSanctuary(start)).toBe(false);
-  expect(inBotSanctuary(bot('raider').position)).toBe(false);
   expect(worker.ws).toBeUndefined();
   expect(worker.playerMotion).toBeUndefined();
   expect(engine.pilotSessions.register({ actor: worker, socket: new RecordingSocket() }).ok).toBe(
@@ -85,23 +84,20 @@ test('one bot of each role moves without becoming a human, stale socket or saved
   expect(worker.position).not.toEqual(start);
   expect(engine.getPlayerCount()).toBe(1);
   expect(engine.getAllPlayers().map((entry) => entry.id)).toEqual(['pilot']);
-  expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toHaveLength(2);
+  expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toHaveLength(1);
   expect(engine.pilotLedger.has(worker.id)).toBe(false);
 });
 
 test.each([0, 25])(
   'an idle worker gives pilots room and catches up without crowding, carrying %i points',
   (cargo) => {
-    const { pilot, frame, bot } = world();
+    const { pilot, frame, worker: aiWorker } = world();
     pilot.position = { x: 5000, y: 4000 };
-    const worker = bot('worker');
+    const worker = aiWorker();
     worker.position = { x: 5100, y: 4000 };
     worker.velocity = { x: 0, y: 0 };
     worker.angle = 0;
     worker.cargo = cargo;
-    // Isolate loitering from raider attacks and cargo spills.
-    bot('raider').position = { x: 5000, y: 4500 };
-    bot('raider').respawnTimer = 10_000;
     const separation = () =>
       Math.hypot(worker.position.x - pilot.position.x, worker.position.y - pilot.position.y);
     frame(240);
@@ -123,8 +119,8 @@ test.each([0, 25])(
 test.each([0, Math.PI / 2, Math.PI, -Math.PI / 2])(
   'an idle worker beside a pilot at the world edge stays alive at bearing %f',
   (bearing) => {
-    const { pilot, frame, bot } = world();
-    const worker = bot('worker');
+    const { pilot, frame, worker: aiWorker } = world();
+    const worker = aiWorker();
     const atRadius = (radius: number) => ({
       x: Math.cos(bearing) * radius,
       y: Math.sin(bearing) * radius,
@@ -134,8 +130,6 @@ test.each([0, Math.PI / 2, Math.PI, -Math.PI / 2])(
     worker.velocity = { x: 0, y: 0 };
     worker.angle = -bearing;
     delete worker.spawnProtectionTimer;
-    bot('raider').position = atRadius(WORLD.radius - 500);
-    bot('raider').respawnTimer = 10_000;
     for (let tick = 0; tick < 240; tick++) {
       frame();
       expect(worker.health).toBe(worker.maxHealth);
@@ -149,8 +143,8 @@ test.each([0, Math.PI / 2, Math.PI, -Math.PI / 2])(
 test('a worker banks recovered points in the shared settlement and leaves equipment for humans', () => {
   const store = new WorldStore(':memory:');
   cleanup.push(() => store.close());
-  const { engine, pilot, frame, bot, restart } = world(store);
-  const worker = bot('worker');
+  const { engine, pilot, frame, worker: aiWorker, restart } = world(store);
+  const worker = aiWorker();
   // A real hazard spill produces recoverable points; the worker must find and offload them.
   pilot.position = { x: worker.position.x + 100, y: worker.position.y };
   pilot.cargo = 30;
@@ -188,67 +182,28 @@ test('a worker banks recovered points in the shared settlement and leaves equipm
   expect(restored.snapshots.state().entities).toEqual([]);
 });
 
-test('opposing direct shots damage hulls while crew shots pass through friendlies and sanctuary', () => {
-  const { engine, pilot, bot } = world();
-  const raider = bot('raider');
-  const worker = bot('worker');
-  for (const actor of [pilot, raider, worker]) {
-    actor.position = { x: 5000, y: 4000 };
+test('a direct crew bolt crosses the AI worker without damaging its hull', () => {
+  const { engine, pilot, worker: aiWorker } = world();
+  const worker = aiWorker();
+  for (const actor of [pilot, worker]) {
     actor.velocity = { x: 0, y: 0 };
     actor.healthRegenTimer = 10_000;
     delete actor.spawnProtectionTimer;
   }
   pilot.overlayHold = false;
+  pilot.position = { x: 5000, y: 4000 };
   worker.position = { x: 5200, y: 4000 };
-  raider.position = { x: 5100, y: 4000 };
-  const bolt = engine.laserCombat.spawn(
-    pilot.id,
-    { x: 5080, y: 4000 },
-    { x: LASER.SPEED / GAME.FPS, y: 0 }
-  );
-  assert(bolt);
-  engine.laserCombat.advance();
-  expect(raider.health).toBe(raider.maxHealth - DAMAGE.LASER_HIT);
-  const health = pilot.health;
-  engine.laserCombat.spawn(raider.id, { x: 5020, y: 4000 }, { x: -LASER.SPEED / GAME.FPS, y: 0 });
-  engine.laserCombat.advance();
-  expect(pilot.health).toBe(health - DAMAGE.LASER_HIT);
-  // A friendly bolt crosses a worker without consuming itself or removing hull health.
   const workerHealth = worker.health;
-  engine.laserCombat.spawn(pilot.id, { x: 5180, y: 4000 }, { x: LASER.SPEED / GAME.FPS, y: 0 });
+  assert(
+    engine.laserCombat.spawn(pilot.id, { x: 5180, y: 4000 }, { x: LASER.SPEED / GAME.FPS, y: 0 })
+  );
   engine.laserCombat.advance();
   expect(worker.health).toBe(workerHealth);
-  pilot.position = { x: 0, y: 0 };
-  const protectedHealth = pilot.health;
-  engine.laserCombat.spawn(raider.id, { x: -20, y: 0 }, { x: LASER.SPEED / GAME.FPS, y: 0 });
-  engine.laserCombat.advance();
-  expect(pilot.health).toBe(protectedHealth);
-});
-
-test('a raider aims and fires through the real authoritative shot path', () => {
-  const { engine, pilot, frame, bot } = world();
-  const raider = bot('raider');
-  pilot.position = { x: 5000, y: 4000 };
-  pilot.overlayHold = false;
-  delete pilot.spawnProtectionTimer;
-  raider.position = { x: 5300, y: 4000 };
-  raider.angle = Math.PI;
-  delete raider.spawnProtectionTimer;
-  // Keep this scenario focused on firing, away from the worker.
-  bot('worker').position = { x: 4000, y: 4000 };
-  engine.chargedWeapons.request(raider.id, 'start');
-  frame(AI_SHIPS.shotIntervalFrames + 20);
-  expect(pilot.health).toBe(pilot.maxHealth);
-  expect(engine.laserCombat.drainShotSounds()).toEqual([]);
-  engine.chargedWeapons.request(raider.id, 'cancel');
-  frame(AI_SHIPS.shotIntervalFrames + Math.ceil(300 / (LASER.SPEED / GAME.FPS)) + 20);
-  expect(engine.laserCombat.drainShotSounds().map((shot) => shot.ownerId)).toContain(raider.id);
-  expect(pilot.health).toBeLessThan(pilot.maxHealth);
 });
 
 test('a worker beyond the tether returns cargo and departs before its next-frame replacement', () => {
-  const { engine, frame, bot } = world();
-  const worker = bot('worker');
+  const { engine, frame, worker: aiWorker } = world();
+  const worker = aiWorker();
   worker.position = { x: 10_000, y: 0 };
   worker.cargo = 37;
   frame();
@@ -261,34 +216,37 @@ test('a worker beyond the tether returns cargo and departs before its next-frame
     []
   );
   frame();
-  expect(bot('worker').id).not.toBe(worker.id);
+  expect(aiWorker().id).not.toBe(worker.id);
   expect(engine.drainDepartedPlayers()).toEqual([]);
 });
 
 test('only the fleet can remove an AI ship, so its hold is never silently destroyed', () => {
-  const { engine, frame, bot } = world();
-  const worker = bot('worker');
+  const { engine, frame, worker: aiWorker } = world();
+  const worker = aiWorker();
   worker.cargo = 37;
   expect(() => engine.removePlayer(worker.id)).toThrow(/only be removed by its fleet/u);
   expect(engine.getPlayer(worker.id)).toBe(worker);
   expect(worker.cargo).toBe(37);
   expect(engine.lootManager.getAll().filter((drop) => drop.points === 37)).toEqual([]);
   frame();
-  expect(bot('worker').id).toBe(worker.id);
+  expect(aiWorker().id).toBe(worker.id);
 });
 
-test('bot death respawns outside town, and final human removal spills holds before checkpoint', () => {
+test('a wrecked worker respawns beside the crew, and final human removal spills its hold before checkpoint', () => {
   const store = new WorldStore(':memory:');
   cleanup.push(() => store.close());
-  const { engine, pilot, bot, frame, restart } = world(store);
-  const raider = bot('raider');
-  delete raider.spawnProtectionTimer;
-  expect(engine.shipDamage.apply(raider.id, 'crew-fire', 1000).isDestroyed).toBe(true);
+  const { engine, pilot, worker: aiWorker, frame, restart } = world(store);
+  const worker = aiWorker();
+  delete worker.spawnProtectionTimer;
+  worker.position = { x: 1_500, y: 0 };
+  expect(engine.shipDamage.apply(worker.id, 'asteroid', 1000).isDestroyed).toBe(true);
   frame(SHIP.RESPAWN_DELAY_FRAMES);
-  expect(raider.health).toBe(raider.maxHealth);
-  expect(raider.respawnTimer).toBeUndefined();
-  expect(inBotSanctuary(raider.position)).toBe(false);
-  const worker = bot('worker');
+  expect(aiWorker()).toBe(worker);
+  expect(worker.health).toBe(worker.maxHealth);
+  expect(worker.respawnTimer).toBeUndefined();
+  expect(
+    Math.hypot(worker.position.x - pilot.position.x, worker.position.y - pilot.position.y)
+  ).toBeLessThan(500);
   worker.cargo = 42;
   engine.checkpointer.checkpoint();
   const crashRecovery = restart();
@@ -301,16 +259,16 @@ test('bot death respawns outside town, and final human removal spills holds befo
   expect(commits).toHaveBeenCalledTimes(1);
   expect(engine.snapshots.state().entities).toEqual([]);
   expect(engine.lootManager.getAll().some((drop) => drop.points === 42)).toBe(true);
-  expect(engine.drainDepartedPlayers()).toEqual([worker.id, raider.id]);
+  expect(engine.drainDepartedPlayers()).toEqual([worker.id]);
   expect(store.loadPilots().some((entry) => entry.id === worker.id)).toBe(false);
   const restored = restart();
   expect(restored.lootManager.getAll().some((drop) => drop.points === 42)).toBe(true);
 });
 
 test('world reset discards bot holds and restarts the full inhabited spawn delay', () => {
-  const { engine, frame, bot } = world();
-  const oldIds = [bot('worker').id, bot('raider').id];
-  bot('worker').cargo = 42;
+  const { engine, frame, worker: aiWorker } = world();
+  const oldId = aiWorker().id;
+  aiWorker().cargo = 42;
   engine.resetForTesting();
   expect(engine.snapshots.state().entities).toEqual([]);
   expect(engine.lootManager.getAll()).toEqual([]);
@@ -322,8 +280,7 @@ test('world reset discards bot holds and restarts the full inhabited spawn delay
   frame(AI_SHIPS.spawnDelayFrames - 1);
   expect(engine.snapshots.state().entities.filter((actor) => actor.botRole)).toEqual([]);
   frame();
-  const newIds = [bot('worker').id, bot('raider').id];
-  expect(newIds.some((id) => oldIds.includes(id))).toBe(false);
+  expect(aiWorker().id).not.toBe(oldId);
 });
 
 test('worker hold checkpoints refresh only recovery deadlines on the engine clock and retain them through restart', () => {
@@ -331,8 +288,8 @@ test('worker hold checkpoints refresh only recovery deadlines on the engine cloc
   cleanup.push(() => wall.mockRestore());
   const store = new WorldStore(':memory:');
   cleanup.push(() => store.close());
-  const { engine, pilot, bot, clock, elapse, restart } = world(store);
-  const worker = bot('worker');
+  const { engine, pilot, worker: aiWorker, clock, elapse, restart } = world(store);
+  const worker = aiWorker();
   worker.cargo = 42;
   const checkpointNow = clock.now();
   engine.checkpointer.checkpoint();
@@ -374,8 +331,8 @@ test('worker hold checkpoints refresh only recovery deadlines on the engine cloc
 });
 
 test('decoded snapshots retain distant humans while bot geometry enters and leaves local interest', () => {
-  const { engine, socket, bot } = world();
-  const worker = bot('worker');
+  const { engine, socket, worker: aiWorker } = world();
+  const worker = aiWorker();
   const farSocket = new RecordingSocket();
   engine.addPlayer('far-human', 'Far human', farSocket, { x: 12_000, y: 0 });
   const broadcaster = new GameStateBroadcaster(engine);
@@ -408,33 +365,30 @@ test('decoded snapshots retain distant humans while bot geometry enters and leav
   expect(state().entities.find((entry) => entry.id === worker.id)?.botRole).toBe('worker');
 });
 
-test('a dropped human transport stops both bots during reconnect grace and recovers the worker hold', () => {
-  const { engine, socket, bot, frame } = world();
-  const oldIds = [bot('worker').id, bot('raider').id];
+test('a dropped human transport stops the worker during reconnect grace and recovers its hold', () => {
+  const { engine, socket, worker: aiWorker, frame } = world();
+  const oldId = aiWorker().id;
   // A connected actor without an admitted pose session cannot keep a fleet inhabited.
   const pending = engine.addPlayer('pending', 'Pending', new RecordingSocket());
   expect(pending.playerMotion).toBeUndefined();
-  bot('worker').cargo = 25;
+  aiWorker().cargo = 25;
   expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
   frame();
   expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toEqual([]);
   expect(engine.lootManager.getAll().some((drop) => drop.points === 25)).toBe(true);
-  expect(engine.drainDepartedPlayers()).toEqual(oldIds);
+  expect(engine.drainDepartedPlayers()).toEqual([oldId]);
   frame(AI_SHIPS.spawnDelayFrames);
   expect(engine.snapshots.state().entities.filter((entry) => entry.botRole)).toEqual([]);
 });
 
-test('workers leave silk and equipment untouched and raiders collect no cargo', () => {
+test('workers leave silk and equipment untouched', () => {
   const rng = new RNGService(82);
   const entities = new EntityManager(rng);
   const loot = new LootManager(rng, () => Date.now());
-  const worker = entities.addBot('worker', 'worker', { x: 800, y: 0 });
-  const raider = entities.addBot('raider', 'raider', { x: 800, y: 0 });
+  const worker = entities.addBot('worker', { x: 800, y: 0 });
   const silk = loot.spawnSilk(worker.position, 0, { x: 0, y: 0 });
   const gear = loot.spawnEquipment(worker.position, 0, 'resource_tap');
   loot.spawnPoints(worker.position, 50);
-  expect(loot.collectOverlaps([raider])).toEqual([]);
-  expect(raider.cargo).toBe(0);
   const collected = loot.collectOverlaps([worker]);
   expect(collected.map((entry) => entry.loot.kind)).toEqual(['points']);
   expect(worker.cargo).toBe(50);
@@ -443,8 +397,8 @@ test('workers leave silk and equipment untouched and raiders collect no cargo', 
 });
 
 test('a queued bot-removal snapshot cannot be followed by damage for its old baseline hull', () => {
-  const { engine, socket, bot } = world();
-  const worker = bot('worker');
+  const { engine, socket, worker: aiWorker } = world();
+  const worker = aiWorker();
   const broadcaster = new GameStateBroadcaster(engine);
   broadcaster.negotiateSnapshot(socket);
   broadcaster.broadcastGameState();

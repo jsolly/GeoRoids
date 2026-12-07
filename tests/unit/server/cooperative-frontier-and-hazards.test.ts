@@ -350,7 +350,7 @@ test.each(['downed', 'exploding', 'disconnected', 'transit'] as const)(
         durationMs: 1000,
       };
     }
-    const bot = new EntityManager(new RNGService(82)).addBot('worker', 'worker', { x: 0, y: 0 });
+    const bot = new EntityManager(new RNGService(82)).addBot('worker', { x: 0, y: 0 });
     const hits: string[] = [];
     const players = [pilot];
     const hazards = new WorldHazards({

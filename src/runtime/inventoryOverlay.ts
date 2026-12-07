@@ -53,7 +53,6 @@ export function mountInventoryShortcuts(inPlay: () => boolean): () => void {
           'KeyS',
           'KeyA',
           'KeyD',
-          'KeyQ',
           'ArrowUp',
           'ArrowDown',
           'ArrowLeft',

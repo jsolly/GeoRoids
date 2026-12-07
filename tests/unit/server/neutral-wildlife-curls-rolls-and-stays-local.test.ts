@@ -83,7 +83,7 @@ test.each(['worker', 'dead', 'exploding'] as const)(
     const manager = new RolyPolyManager(actors);
     const pilot =
       kind === 'worker'
-        ? actors.addBot('visitor', 'worker', { x: 0, y: 0 })
+        ? actors.addBot('visitor', { x: 0, y: 0 })
         : actors.addPlayer('visitor', 'Visitor', undefined, { x: 0, y: 0 });
     if (kind === 'dead') {
       pilot.health = 0;

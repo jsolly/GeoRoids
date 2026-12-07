@@ -458,7 +458,7 @@ test('only human rows wake regional deposits, including a disconnected destroyed
   }
   expect(field.ensure()).toEqual([]);
   expect(rocks.getAsteroidCount()).toBe(0);
-  actors.addBot('worker', 'worker', botPosition);
+  actors.addBot('worker', botPosition);
   expect(field.ensure()).toEqual([]);
   expect(rocks.getAsteroidCount()).toBe(0);
   const pilot = actors.addPlayer('human', 'Human', undefined, humanPosition);

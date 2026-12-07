@@ -189,7 +189,7 @@ describe('Satellite pickups', () => {
     assert.ok(pickup);
     moveNearPickup(zulu.id, pickup.id, 80);
     moveNearPickup(alpha.id, pickup.id, 80);
-    const worker = gameEngine.entityManager.addBot('worker', 'worker', { ...pickup.position });
+    const worker = gameEngine.entityManager.addBot('worker', { ...pickup.position });
 
     gameEngine.satelliteField.advance();
 

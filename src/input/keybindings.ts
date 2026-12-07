@@ -230,11 +230,6 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
 
   getPressedKeysForPlayer(player).add(ev.code);
   switch (ev.code) {
-    case 'KeyQ':
-      if (!ev.repeat) {
-        player.ship.activateShield();
-      }
-      break;
     case 'Space': {
       ev.preventDefault();
       if (ev.repeat) {

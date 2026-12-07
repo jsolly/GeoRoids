@@ -67,7 +67,7 @@ export interface GameEntity {
   lastUpdate: number;
   respawnTimer?: number;
   spawnProtectionTimer?: number;
-  /** Client map/schematic hold: freeze, skip collisions, then blink on release. */
+  /** Client map/tool-picker hold: freeze, skip collisions, then blink on release. */
   overlayHold?: boolean;
   ws?: WebSocket;
   explodeTime?: number;

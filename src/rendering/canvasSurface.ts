@@ -32,40 +32,20 @@ export interface PlayfieldGeometry {
   readonly touchControls: boolean;
   readonly mobileControlsTop: number;
   readonly mapX: number;
-  readonly mapY: number;
-  readonly schematicY: number;
+  /** Desktop ability bar: left-aligned under the cargo and settlement card. */
+  readonly abilityBarX: number;
+  readonly abilityBarY: number;
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
   readonly radarSize: number;
 }
 
-const TOGGLE_STEP_PX = 52;
 /** Time constants for the camera easing out to a wide view and back to flight. */
 const CAMERA_ZOOM_OUT_SECONDS = 0.14;
 const CAMERA_ZOOM_IN_SECONDS = 0.2;
 const SIMPLE_SCAN_MAX_PIXELS = 1_000_000;
 const SIMPLE_SCAN_MAX_DIMENSION = 1536;
 const SIMPLE_SCAN_DPR = 0.75;
-
-/** Map and Inventory tops. Short touch screens keep Inventory under the radar. */
-export function playfieldToggleOffsets(
-  miniMap: { y: number; size: number },
-  touchControls: boolean,
-  height: number
-): { mapY: number; schematicY: number } {
-  if (touchControls && height < 500) {
-    const schematicY = miniMap.y + miniMap.size + 8;
-    return {
-      mapY: schematicY + TOGGLE_STEP_PX,
-      schematicY,
-    };
-  }
-  const mapY = miniMap.y - 84;
-  return {
-    mapY,
-    schematicY: mapY - TOGGLE_STEP_PX,
-  };
-}
 
 /** Canvas DOM, viewport, and world/screen mapping. Scene composition lives in `canvas.ts`
  * so entity/HUD painters can import this module without forming an import cycle. */
@@ -298,7 +278,6 @@ class CanvasManager {
     miniMap: { x: number; y: number; size: number },
     touchControls: boolean
   ): void {
-    const offsets = playfieldToggleOffsets(miniMap, touchControls, height);
     const hud = hudLayoutForCanvas({ width, height });
     this.publishGeometry?.({
       width,
@@ -312,7 +291,8 @@ class CanvasManager {
       mapX: miniMap.x,
       radarY: miniMap.y,
       radarSize: miniMap.size,
-      ...offsets,
+      abilityBarX: hud.balance.x,
+      abilityBarY: hud.economyBottomY + 10,
     });
   }
 

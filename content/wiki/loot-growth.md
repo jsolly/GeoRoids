@@ -23,7 +23,7 @@ Shards, Tap canisters, and silk normally expire quickly; nest caches last longer
 
 ## Salvaged equipment
 
-Scout starts with Mineral Scan and Hauler with Tow Cable; find Resource Tap, Boost Coupling, or Survey Probe to unlock its inventory card. Look for large, labeled, bright hardware in spider nests, which have a 65% chance to contain a tool, or among rocks destroyed by an ordinary laser kill, with a 1.5% chance; ramming and hits that leave the rock intact never roll one. Each ship sees only tools its kit can use and does not already own, and every eligible pilot can take their own copy from the same drop.
+Scout starts with Mineral Scan and Hauler with Tow Cable; find Resource Tap, Boost Coupling, or Survey Probe to unlock it. Look for large, labeled, bright hardware in spider nests, which have a 65% chance to contain a tool, or among rocks destroyed by an ordinary laser kill, with a 1.5% chance; ramming and hits that leave the rock intact never roll one. Each ship sees only tools its kit can use and does not already own, and every eligible pilot can take their own copy from the same drop.
 
 Tools add no score and survive ordinary deaths, reconnects, and server restarts. Duplicates stay for teammates, and shooting cannot destroy equipment.
 
@@ -33,7 +33,7 @@ Shoot a shard, Tap canister, or silk drop from nearby to detonate it and push sm
 
 ## Spider silk
 
-Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it into your material inventory. Silk adds no score and has no crafting use yet.
+Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it. Silk adds no score and has no crafting use yet.
 
 ## Pickup melody
 

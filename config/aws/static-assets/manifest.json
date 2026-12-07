@@ -290,16 +290,16 @@
     },
     {
       "path": "/wiki/media/pickups.gif",
-      "sha256": "746b5e657bb87f49e52e93ed35cf336d9145dd9c8c89b462ed386c324c292653",
-      "bytes": 641168,
-      "key": "sha256/746b5e657bb87f49e52e93ed35cf336d9145dd9c8c89b462ed386c324c292653/wiki/media/pickups.gif",
+      "sha256": "0eb9ca58cd2a9e3d89035a8fdd91e3adcb369300d1751a1a4799533339400281",
+      "bytes": 621789,
+      "key": "sha256/0eb9ca58cd2a9e3d89035a8fdd91e3adcb369300d1751a1a4799533339400281/wiki/media/pickups.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/pickups.png",
-      "sha256": "bdd11306ccd8c653e4225c5657d6f02746fc101c7d32a3ad0c12dcbe603a03dd",
-      "bytes": 47847,
-      "key": "sha256/bdd11306ccd8c653e4225c5657d6f02746fc101c7d32a3ad0c12dcbe603a03dd/wiki/media/pickups.png",
+      "sha256": "e08b8382e0517379225242f6eef4cbdfc8491f003683c387f10c4af46f9e572d",
+      "bytes": 46320,
+      "key": "sha256/e08b8382e0517379225242f6eef4cbdfc8491f003683c387f10c4af46f9e572d/wiki/media/pickups.png",
       "contentType": "image/png"
     },
     {
@@ -318,16 +318,16 @@
     },
     {
       "path": "/wiki/media/satellites.gif",
-      "sha256": "02551ce2c270960ccb1975602b2ea16b338120d8d290ac14312c98c5d8a9b064",
-      "bytes": 734892,
-      "key": "sha256/02551ce2c270960ccb1975602b2ea16b338120d8d290ac14312c98c5d8a9b064/wiki/media/satellites.gif",
+      "sha256": "2de42d564642a2cf4aa202fbfad1963b6e6ef7b65c9928106743bccfd3a1c1e3",
+      "bytes": 732831,
+      "key": "sha256/2de42d564642a2cf4aa202fbfad1963b6e6ef7b65c9928106743bccfd3a1c1e3/wiki/media/satellites.gif",
       "contentType": "image/gif"
     },
     {
       "path": "/wiki/media/satellites.png",
-      "sha256": "01f5e7f856f2f486cb0544b064e423e29ab0ec363b867fed6f8595479adc3070",
-      "bytes": 56449,
-      "key": "sha256/01f5e7f856f2f486cb0544b064e423e29ab0ec363b867fed6f8595479adc3070/wiki/media/satellites.png",
+      "sha256": "d384c0d5367be78b16a51d35ac2826c12e1144e4285a8ee61d3c21cf76b5909a",
+      "bytes": 56481,
+      "key": "sha256/d384c0d5367be78b16a51d35ac2826c12e1144e4285a8ee61d3c21cf76b5909a/wiki/media/satellites.png",
       "contentType": "image/png"
     },
     {

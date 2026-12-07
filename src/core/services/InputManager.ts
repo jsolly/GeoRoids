@@ -15,6 +15,7 @@ import {
   handleCanvasPointerUp,
   handleCanvasWheel,
   preventContextMenu,
+  preventMiddleClickDefault,
   resetDesktopMouse,
 } from '../../input/mouse';
 import {
@@ -167,6 +168,8 @@ export class InputManager {
     );
     // Keep browser context menus out of the playfield
     canvas.addEventListener('contextmenu', preventContextMenu, { signal });
+    canvas.addEventListener('mousedown', preventMiddleClickDefault, { signal });
+    canvas.addEventListener('auxclick', preventMiddleClickDefault, { signal });
     canvas.addEventListener(
       'touchstart',
       (ev) => {
@@ -220,7 +223,7 @@ export class InputManager {
     disposePlayfieldSelection();
   }
 
-  /** Hold the ship and collisions while a map, schematic, or town store is open. */
+  /** Hold the ship and collisions while a map, tool picker, or town store is open. */
   updateMovementLock(): void {
     const player = PlayerManager.getInstance().getLocalPlayer();
     const ship = player?.ship;

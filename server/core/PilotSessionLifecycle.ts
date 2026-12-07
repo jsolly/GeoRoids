@@ -28,7 +28,7 @@ type RecentPilotFlight = {
 /**
  * Owns a pilot's session: registration, live/saved resume, requested identity,
  * saved-flight restoration, the socket close that decides resume grace versus
- * removal, the map/schematic overlay hold, and the departure cleanup that runs
+ * removal, the map/tool-picker overlay hold, and the departure cleanup that runs
  * before the engine drops the registry entry.
  */
 export class PilotSessionLifecycle {

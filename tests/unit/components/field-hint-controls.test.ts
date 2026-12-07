@@ -66,6 +66,7 @@ beforeEach(() => {
     readInPlay: () => true,
     readTouchMode: () => true,
     onActionState: () => {},
+    onShipLongPress: () => {},
   });
   const model = writable(readFieldHints());
   const state = fromStore(model);

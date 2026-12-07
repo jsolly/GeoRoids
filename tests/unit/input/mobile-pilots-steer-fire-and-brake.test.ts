@@ -65,6 +65,7 @@ beforeEach(() => {
     readInPlay: () => true,
     readTouchMode: () => touchMode,
     onActionState: () => {},
+    onShipLongPress: () => {},
   });
   actions = {
     ability: document.createElement('button'),

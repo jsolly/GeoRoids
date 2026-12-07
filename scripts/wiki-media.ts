@@ -1768,7 +1768,7 @@ function makeSatellitesDemo(): Demo {
       drawFrameChrome(
         ctx,
         'EO SATELLITES',
-        'stationary pickups · equip to deploy',
+        'stationary pickups · collect to deploy',
         frame,
         WIRE_PALETTE.SATELLITE
       );
@@ -1953,10 +1953,11 @@ function makePickupsDemo(): Demo {
     exploding: false,
   };
   manager.collect(first.id, owner);
-  const collected = manager.equip(first.id, owner);
+  manager.equipSpares([owner]);
+  const collected = manager.getPickup(first.id);
   invariant(
     collected?.state === 'orbiting' && collected.ownerId === 'pilot',
-    'equipped pickup did not enter orbiting state'
+    'collected pickup did not deploy into orbit'
   );
   let sawOrbiting = false;
   let sawDamaged = false;
@@ -1989,7 +1990,7 @@ function makePickupsDemo(): Demo {
       drawFrameChrome(
         ctx,
         'SATELLITE PICKUPS',
-        'store nearby Landsat 7 → equip to orbit and scan until health runs out',
+        'collect Landsat 7 → it orbits and scans until health runs out',
         frame,
         WIRE_PALETTE.SATELLITE
       );
@@ -2052,7 +2053,7 @@ function makePickupsDemo(): Demo {
       );
       drawTag(
         ctx,
-        'equip from inventory · orbiting hardware can be damaged',
+        'deploys on pickup · orbiting hardware can be damaged',
         320,
         286,
         PALETTE.HUD_MUTED

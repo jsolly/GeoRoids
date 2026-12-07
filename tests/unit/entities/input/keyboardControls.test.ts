@@ -24,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('E no longer uses the ship ability: right-click owns it on desktop', () => {
+test('E no longer uses the ship ability: middle-click owns it on desktop', () => {
   const activateSpy = vi.spyOn(player.ship, 'activateAbility');
   press('KeyE');
   expect(activateSpy).not.toHaveBeenCalled();

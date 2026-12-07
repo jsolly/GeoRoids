@@ -49,7 +49,6 @@ const clientFrames: { [K in ClientWireMessage['type']]: Extract<ClientWireMessag
     useAbility: { type: 'useAbility', id: 'pilot', data: {} },
     setHaulerUtility: { type: 'setHaulerUtility', id: 'pilot', data: { utilityId: 'tow_cable' } },
     setScoutUtility: { type: 'setScoutUtility', id: 'pilot', data: { utilityId: 'mineral_scan' } },
-    equipSatellite: { type: 'equipSatellite', id: 'pilot', data: { pickupId: 'pickup-1' } },
     buyStoreItem: {
       type: 'buyStoreItem',
       id: 'pilot',
@@ -320,6 +319,8 @@ test('retired client commands are rejected at the wire boundary', () => {
     'satellitePickupCollected',
     'chat',
     'clientLog',
+    // The server deploys a stored satellite itself; no client chooses one.
+    'equipSatellite',
     // The wall is the server's own geometry; no client reports a collision.
     'collisionDamage',
   ]) {
@@ -349,23 +350,6 @@ test('heartbeat probe identities are echoed only after integer validation while 
   for (const probeId of [0, -1, 1.5, '12', null, Number.MAX_SAFE_INTEGER + 1]) {
     expect(decodeClientCommand({ type: 'ping', probeId }).ok).toBe(false);
   }
-});
-
-test('satellite equipment commands require a player and a bounded pickup identity', () => {
-  expect(
-    decodeClientCommand({ type: 'equipSatellite', id: 'pilot', data: { pickupId: 'landsat' } })
-  ).toEqual({
-    ok: true,
-    command: { type: 'equipSatellite', id: 'pilot', pickupId: 'landsat' },
-  });
-  for (const pickupId of [null, '', 17, 'a'.repeat(129)]) {
-    expect(
-      decodeClientCommand({ type: 'equipSatellite', id: 'pilot', data: { pickupId } }).ok
-    ).toBe(false);
-  }
-  expect(decodeClientCommand({ type: 'equipSatellite', data: { pickupId: 'landsat' } }).ok).toBe(
-    false
-  );
 });
 
 test('pose updates may latch overlay hold without extra pose keys', () => {

@@ -10,15 +10,12 @@ import type { Player } from '../entities/player/Player';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
 import type { Ship } from '../entities/ship/Ship';
 import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
-import { equipInventoryUtility } from '../runtime/inventory';
 import { getOpenGameOverlay } from '../runtime/overlayState';
+import { equipShipTool } from '../runtime/shipTools';
 import { notifyActionState } from './controlSources';
-import { utilityShortLabel } from './touchAbility';
 
 export type OwnedToolSlot = {
   readonly id: HaulerUtilityId | ScoutUtilityId;
-  readonly slot: number;
-  readonly label: string;
   readonly name: string;
   readonly selected: boolean;
 };
@@ -40,11 +37,9 @@ export function readOwnedToolSlots(
   if (ship.kitId === 'hauler') {
     const active = haulerUtilityOf(ship);
     return Object.freeze(
-      HAULER_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id, index) =>
+      HAULER_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id) =>
         Object.freeze({
           id,
-          slot: index + 1,
-          label: utilityShortLabel(id),
           name: HAULER_UTILITY[id].name,
           selected: active === id,
         })
@@ -53,11 +48,9 @@ export function readOwnedToolSlots(
   }
   const active = scoutUtilityOf(ship);
   return Object.freeze(
-    SCOUT_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id, index) =>
+    SCOUT_UTILITY_IDS.filter((id) => canEquipUtility(ship, id)).map((id) =>
       Object.freeze({
         id,
-        slot: index + 1,
-        label: utilityShortLabel(id),
         name: SCOUT_UTILITY[id].name,
         selected: active === id,
       })
@@ -80,14 +73,14 @@ export function cycleOwnedTool(player: Player, delta: 1 | -1): boolean {
   if (!next) {
     return false;
   }
-  const changed = equipInventoryUtility(next.id, player);
+  const changed = equipShipTool(next.id, player);
   if (changed) {
     notifyActionState();
   }
   return changed;
 }
 
-/** Directly equip one owned tool by zero-based slot index (keys 1-3 or desktop dock chips). */
+/** Directly equip one owned tool by zero-based slot index (desktop keys 1-3). */
 export function selectOwnedToolSlot(player: Player, slotIndex: number): boolean {
   if (!canSwitchTools(player)) {
     return false;
@@ -96,7 +89,7 @@ export function selectOwnedToolSlot(player: Player, slotIndex: number): boolean 
   if (!target) {
     return false;
   }
-  const changed = equipInventoryUtility(target.id, player);
+  const changed = equipShipTool(target.id, player);
   if (changed) {
     notifyActionState();
   }

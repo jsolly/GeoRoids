@@ -26,7 +26,6 @@ import { getContourBridges } from '../physics/terrain/contourBridgeSession';
 import { findContourCapture } from '../physics/terrain/contourCapture';
 import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { getSpiderField } from '../physics/terrain/spiderSession';
-import { drawSchematicEquipHint } from '../ui/schematicEquipHint';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawFieryBoundary } from './boundaryRenderer';
 import { drawCampaign } from './campaignRenderer';
@@ -234,15 +233,6 @@ function drawWorldLayers(
   drawFurnaceLabels(currShip.position);
 
   drawHeadingCue(ctx, viewport, currShip);
-
-  if (shouldDrawShipHull(currShip) && !currShip.exploding) {
-    drawSchematicEquipHint(
-      ctx,
-      viewport.width / 2,
-      viewport.height / 2,
-      currShip.r * canvasManager.getPlayfieldScale()
-    );
-  }
 }
 
 export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers: Player[]): void {
@@ -314,14 +304,6 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
     drawSpiderDanger(ctx, viewport, currShip.position, spiders, localId, navigable);
     drawHeadingCue(ctx, viewport, currShip);
-    if (shouldDrawShipHull(currShip) && !currShip.exploding) {
-      drawSchematicEquipHint(
-        ctx,
-        viewport.width / 2,
-        viewport.height / 2,
-        currShip.r * canvasManager.getPlayfieldScale()
-      );
-    }
   } else {
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);

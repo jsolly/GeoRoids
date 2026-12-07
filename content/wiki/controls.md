@@ -2,8 +2,8 @@
 title: Controls
 category: Start here
 summary: Thrust is automatic. Steer with the pointer, a finger or A/D, hold the brake to
-  stop, right-click for your ship tool, and use your scroll wheel or keyboard for tool
-  switching, mining beams, and Contour Lock.
+  stop, middle-click for your ship tool, right-click for Contour Lock, and use your scroll
+  wheel or keyboard for tool switching and mining beams.
 order: 20
 related:
   - content/wiki/field-manual.md
@@ -20,11 +20,13 @@ The viewport and maps keep north at the top while your ship turns toward the poi
 
 ## Keyboard
 
-Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, and press 1–3 to switch owned tools live in flight; your equipped tool is on right-click, or Tab to its action bar button. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
+Steer with A/D or Left/Right; keyboard steering takes over until you move the pointer again. Hold S or Down to brake to a stop; thrust resumes when you let go. Tap Space for a single mining shot, or hold Space and release for a charged beam, and press 1–3 to switch owned tools live in flight; E uses your equipped tool. Reaching a lit furnace ring with cargo stops either ship to [offload](/wiki/#loot-growth) until the hold empties or you steer away. Shift toggles Contour Lock; while settled on a line, A/D or Left/Right hop to the neighboring left or right contour and S or Down reverses direction.
 
 ## Mouse
 
-Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Right-click to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
+Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Middle-click (press the scroll wheel) to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. Right-click toggles Contour Lock. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
+
+The ability bar under the top-left cargo card names your tool. It is full when ready, drains while the tool is active, and refills over its recharge.
 
 ## Touch
 
@@ -32,9 +34,11 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap Fire for one shot; hold to charge and release for a beam, while another finger keeps steering. Tap your tool indicator to use your equipped ability.
 
+Hold a finger still on your own ship for half a second to open the tool picker, then tap an owned tool to equip it. Locked tools show where to find them; a quick tap or a drag still steers.
+
 ## Contour Lock
 
-Near a visible contour, press Shift or click Contour Lock to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but the button needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
+Near a visible contour, press Shift, right-click, or click Contour Lock to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but the button needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
 
 ## Contour hopping
 
@@ -44,13 +48,13 @@ While settled in Contour Lock, hop to an adjacent contour or reverse direction a
 
 Follow the gray lines for extra speed in either direction; crossing them keeps normal cruise. Contour Lock follows a nearby line for stronger speed. See [Contour travel](/wiki/#terrain).
 
-## Inventory and menus
+## Tools and menus
 
-V or Inventory opens your ship schematic to choose [owned tools](/wiki/#loot-growth) and equip [satellites](/wiki/#satellites); on desktop you can also switch owned tools live with the scroll wheel, keys 1–3, or the bottom action bar. Map, Inventory, and the furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Return to flight also restores keyboard focus to the playfield. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 
-At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (right-click always stays on your equipped ship tool, even on a lit furnace). Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim. The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
+At a lit furnace's visible footprint, press F or click or tap the action prompt to open the destination map (middle-click stays on your equipped ship tool and right-click on Contour Lock, even on a lit furnace). Enter, Travel and Build work only once your ship reaches the furnace or foundation or comes within a short reach of its rim. The prompt appears a short way before the rim and stays until you are the same distance past it, so you can act while flying through; hold the brake to linger. At Town Square, enter and choose Store or Fast Travel; Back to Town Square returns to that choice.
 
 Pinch the destination map to zoom in or out, and drag to explore. Keyboard users can focus the map and use +/− to zoom. Choose another lit furnace for a free ride along the pipes in your equipped ship; dark foundations are not destinations. Boarding releases your tow or armed coupling, and you cannot steer, fire, change tools, collect loot, or take damage during the ride.
 
@@ -64,7 +68,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 ## Keyboard access and motion
 
-Tab reaches menu controls and the action bar buttons (tool, tool slots, Contour Lock, and Brake); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
+Tab reaches menu controls and the action bar buttons (Contour Lock and Brake); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
 Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 

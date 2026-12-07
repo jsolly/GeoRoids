@@ -46,7 +46,6 @@ import { clearStaticCourtArtwork } from '../rendering/ricochetCourtRenderer';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { showSchematicEquipHint } from '../ui/schematicEquipHint';
 import { playSpawnFlyIn } from '../ui/spawnFlyIn';
 import { setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
@@ -306,7 +305,6 @@ export class GameController {
       return;
     }
     this.gameStateManager.setPickupMessage(detail.pickupName);
-    showSchematicEquipHint();
   };
 
   private handleFurnaceDelivery = (event: Event): void => {

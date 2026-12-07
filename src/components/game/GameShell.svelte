@@ -20,8 +20,8 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
-  import InventoryPanel from './InventoryPanel.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
+  import ShipToolsPanel from './ShipToolsPanel.svelte';
   import StartScreen from './StartScreen.svelte';
   import TownPanel from './TownPanel.svelte';
   import UniverseMap from './UniverseMap.svelte';
@@ -39,7 +39,7 @@
     joinError: null,
     failureNotice: null,
     overlay: null,
-    inventory: null,
+    shipTools: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -59,6 +59,8 @@
         cooling: false,
         unavailable: true,
         cooldownRatio: 0,
+        contextual: false,
+        energy: 0,
         pressed: false,
         disabled: true,
       },
@@ -197,16 +199,9 @@
       startup.runtime.commands.setPreference(kind, enabled);
     }
   }
-  function openInventory() {
-    returnToFlight = false;
+  function closeShipTools() {
     if (startup.kind === 'ready') {
-      startup.runtime.commands.openInventory();
-    }
-  }
-  function closeInventory(returning = false) {
-    returnToFlight = returning;
-    if (startup.kind === 'ready') {
-      startup.runtime.commands.closeInventory();
+      startup.runtime.commands.closeShipTools();
     }
   }
   function closeTownStore(returning = false) {
@@ -253,8 +248,8 @@
               gameArea.style.height = `${geometry.height}px`;
               wrapper.style.setProperty('--mobile-controls-top', `${geometry.mobileControlsTop}px`);
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
-              wrapper.style.setProperty('--map-toggle-y', `${geometry.mapY}px`);
-              wrapper.style.setProperty('--schematic-toggle-y', `${geometry.schematicY}px`);
+              wrapper.style.setProperty('--ability-bar-left', `${geometry.abilityBarX}px`);
+              wrapper.style.setProperty('--ability-bar-top', `${geometry.abilityBarY}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
               syncBody();
@@ -338,19 +333,6 @@
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
     ></canvas>
-    <Button
-      id="ship-schematic-toggle"
-      variant="outline"
-      class={touchControls ? 'inventory-toggle touch-toggle min-h-11' : 'inventory-toggle min-h-11'}
-      hidden={!view.inPlay}
-      disabled={startup.kind !== 'ready'}
-      title="Open inventory and ship schematic"
-      aria-keyshortcuts={touchControls ? undefined : 'V'}
-      aria-expanded={view.overlay === 'inventory'}
-      onclick={openInventory}
-      >Inventory {#if !touchControls}<kbd class="ml-2 text-xs text-muted-foreground">V</kbd
-        >{/if}</Button
-    >
     <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
     ></canvas>
     {#if startup.kind === 'ready'}
@@ -360,7 +342,6 @@
       <ActionControls
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
-        onselecttool={startup.runtime.commands.selectToolSlot}
       />
       {#if touchControls}
         <Button
@@ -400,23 +381,15 @@
     {/if}
   </div>
   <GameOverlay
-    open={view.overlay === 'inventory'}
-    title="Ship and inventory"
-    description="Manage your ship tools and stored satellites."
-    onclose={() => closeInventory()}
-    closeFocusTarget={() => (returnToFlight ? canvas : null)}
+    open={view.overlay === 'ship-tools'}
+    title="Ship tools"
+    description="Choose the tool your ability uses."
+    onclose={closeShipTools}
     fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
     restoreFocus={view.overlay === null && view.inPlay}
   >
-    {#if view.overlay === 'inventory' && view.inventory && startup.kind === 'ready'}
-      <InventoryPanel
-        view={view.inventory}
-        onpage={startup.runtime.commands.inventoryPage}
-        onequip={startup.runtime.commands.equipSatellite}
-        onutility={startup.runtime.commands.equipUtility}
-        draw={startup.runtime.commands.drawInventory}
-        onclose={() => closeInventory(true)}
-      />
+    {#if view.overlay === 'ship-tools' && view.shipTools && startup.kind === 'ready'}
+      <ShipToolsPanel view={view.shipTools} onselect={startup.runtime.commands.equipShipTool} />
     {/if}
   </GameOverlay>
   <GameOverlay
@@ -516,7 +489,6 @@
     position: fixed;
     z-index: 25;
     left: var(--map-toggle-x);
-    top: var(--map-toggle-y);
     transform: translateX(-50%);
   }
   .radar-map-toggle {
@@ -608,17 +580,5 @@
     left: 50%;
     transform: translateX(-50%);
     max-width: min(32rem, 90vw);
-  }
-
-  :global(.inventory-toggle) {
-    position: fixed;
-    z-index: 25;
-    right: max(12px, env(safe-area-inset-right));
-    top: var(--schematic-toggle-y);
-  }
-  :global(.inventory-toggle.touch-toggle) {
-    top: var(--mobile-controls-top);
-    right: auto;
-    left: max(12px, env(safe-area-inset-left));
   }
 </style>

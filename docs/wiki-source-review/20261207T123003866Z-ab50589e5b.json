@@ -1,0 +1,249 @@
+{
+  "note": "Reviewed the removal of the desktop Inventory (button and V key) and the ship schematic, the new desktop ability bar under the cargo card (tool name, Middle-click hint, charge that drains while active and refills over the existing cooldown), the mouse remap (middle-click uses the tool, right-click toggles Contour Lock like Shift, the wheel still cycles tools and hops contours), the phone tool picker opened by a 500 ms long press on the pilot's own ship, and server-side satellite auto-equip (collect deploys at once; the next spare deploys when the orbiting one is lost, for connected, living pilots out of furnace transit; the equipSatellite command is retired). Updated controls, hauler, scout, satellites, hud-network, loot-growth and combat-survival text, the Scout scan caption, and the furnace, Contour Lock and pickup reference; asteroids, field-manual, teamwork and terrain text was checked and is unaffected (comment-only or removed-hint changes). Regenerated all media on linux-x64 with Pillow 12.3.0: only the satellites and pickups demonstrations changed, both inspected; the other nine are byte-identical, and wiki:media:check passes.",
+  "sources": {
+    "index.css": {
+      "reviewed": "sha256:cbabbe3bc0513ba7d52a83e9087f60bceb4f61632ce720b93f0b89b3b6112428",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "public/wiki/media/manifest.json": {
+      "reviewed": "sha256:1ea8a37e597552dcd1605dc08bb4f1d4fe12619e8eff284817d1e19edd2b83a4",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "public/wiki/media/pickups.gif": {
+      "reviewed": "sha256:0eb9ca58cd2a9e3d89035a8fdd91e3adcb369300d1751a1a4799533339400281",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/wiki/media/pickups.png": {
+      "reviewed": "sha256:e08b8382e0517379225242f6eef4cbdfc8491f003683c387f10c4af46f9e572d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/wiki/media/satellites.gif": {
+      "reviewed": "sha256:2de42d564642a2cf4aa202fbfad1963b6e6ef7b65c9928106743bccfd3a1c1e3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "public/wiki/media/satellites.png": {
+      "reviewed": "sha256:d384c0d5367be78b16a51d35ac2826c12e1144e4285a8ee61d3c21cf76b5909a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:0db1e1ead63db0fa4f3dfa746505c6e292d712a31d35f6c604fa15d085b1fbc2",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:539a102fa6237f9b985c3a44632856b66575b57ffc3007c8621ec183edc895c0",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/communication/clientCommandDecoder.ts": {
+      "reviewed": "sha256:539fdff2135dee68772ee84d9a23c83ef472ceaf33b17a96b1b43ce0ce49c999",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/EntityManager.ts": {
+      "reviewed": "sha256:fc9be60e18d6bcb8aafa7e70a9c28b1f9ba6ed588a340e08018d608ea4a0940b",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:9148641aebabbc3110dd999abc5dcd4a5b8e4ce9fe701b586e1bbe764b668ed1",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/SatellitePickupField.ts": {
+      "reviewed": "sha256:24c33174d2e576fb7aecf5c75547b8010876b35971151030073da315fa715aff",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/SatellitePickupManager.ts": {
+      "reviewed": "sha256:068f1ca01b77ef65bb6ce0977b387134b90112579ad19908abd401b7ab062e1d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/SurgeRings.ts": {
+      "reviewed": "sha256:ee9596d8fdbfca7b733b0e74ae5a9724e8c5d3dbad7aeaba02f9c19eaf27a98b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:65ac0cf57e1b10ba09d0cc025c23b54bf7b341185f63b9b6df3618576e01f988",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "shared/combat.ts": {
+      "reviewed": "sha256:7fc7f00b553b9385f563df2d153c9cdcefd2f444bc22269c26c5e0c51c5d26b9",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:16bca75f92c502f7bffd42a463b912204f55ba6f11cac46da2b24e61e118f43f",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:e366e4f8acf8cd3ff54d5467bc8de693361f87190d46245649a0445b0b3e588b",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/components/game/InventoryPanel.svelte": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/ShipToolsPanel.svelte": {
+      "reviewed": "sha256:96c7084c091e114740185e2ef3a5479a4b1e4d5bab3812e7a695eb78623d4a12",
+      "replaces": []
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:c16e59de531907c721e1b36bfdb09912a7e2e3b69c34714025a709f7805507e5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/core/services/InputManager.ts": {
+      "reviewed": "sha256:95125c97255a76a643665e90a40cc2850af98a2bb02ad7582f26d9f00585167c",
+      "replaces": ["20261206T125237007Z-3cbdef6a38.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:d1a99c55548bfe4e02b39afe791a115c8192b126f1bdd8eaf8ad27612db00511",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/entities/satellitePickup/SatellitePickupManager.ts": {
+      "reviewed": "sha256:8f7cae8977749dfc97c7dc0059eaf071a6012cc21b9f5d6ef5f425eeaecc6b7d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/shipUtils.ts": {
+      "reviewed": "sha256:e7ef3a84456b08c223f0f1ee24662c17fd86b44baca0a52792e95847eb56dfaf",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:9f94e4a13ffcb8fb47313e09021804e557f0e6ed26b0376e20c083907a24d120",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/input/toolSwitching.ts": {
+      "reviewed": "sha256:a53dda4c9fcf80dbdb3ec9e6a7d31c83f8cdf06d312bc79728f0601d94b1a481",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/touchAbility.ts": {
+      "reviewed": "sha256:d69dc81a6d7ffd21392baafb192d0d6de2eb3a872522c985e06ad7619bbdf157",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:3927326f41a9eaa10b57fb11b2e0716d92d054bb017daa9ba8e7313e2b4195b3",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:ebdd0a90543c82d169208eb7d569539f962558d460fb677f5311228e4602cf1c",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:26712d29359496f2694462391c8726389fc14c95fffdda8234c84e3214a8c43c",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/rendering/headingCueRenderer.ts": {
+      "reviewed": "sha256:2acd9f5fe1fbe4bde151fced6934adc7697cf34f8e18bd4965c7d816480bbd26",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/shipSchematicCanvas.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:564ba7071c218d88839ed313e2f9957b4913d530dbfcbc88c0ae8be9448d79a4",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/runtime/inventory.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/inventoryOverlay.ts": {
+      "reviewed": null,
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/runtime/overlayState.ts": {
+      "reviewed": "sha256:9d663af554cec53fe7fef4d7d05d4ef3e3029abec6857ee336fe2022f1367319",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/shipTools.ts": {
+      "reviewed": "sha256:6870fe3ee991b604a469a469643f8ce903c9d9ab41ee5bb5465865f43e1ac66d",
+      "replaces": []
+    },
+    "src/runtime/uiTypes.ts": {
+      "reviewed": "sha256:d1739209b652610afc2c298bd8c7280da27bcac5ee24228bf6876143aac5a42b",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/ui/furnaceTravelPrompt.ts": {
+      "reviewed": "sha256:da72c26ee0a97d9c8f4cd8196b22b734086296049e283b19e60c5ac0eb8689cf",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/ui/schematicEquipHint.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:e920475de8ed9aa156eacc87b42baaa7fd4471963ebf81c37ea24b8d5335f240",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:e3d1487eca1e73e7068fe00f7b8ba19e8f1032575687fa6f194a243af40a3efd",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:4df763d39f5bb9d873e11b200ee8ee661566617c3a1945584a47f05234824f72",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "tests/unit/entities/input/keyboardControls.test.ts": {
+      "reviewed": "sha256:a4b2c57b10ac45cdf8b522f78bb85ec2d1a87c313eb99be290577aac7972de20",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:9c2472e8b786e1479632f584bf68a8b2f3bced543be2351e7e49ca71474d4bd6",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "tests/unit/input/mobile-pilots-steer-fire-and-brake.test.ts": {
+      "reviewed": "sha256:27dc51bd22f7f394c670afc5b3b881656b44592c123c60673c3e7165cb8c0c80",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "tests/unit/input/mouseDesktop.test.ts": {
+      "reviewed": "sha256:e693ae88a405f14d795963dd90a1cda364b2713e61af488ad3336c61c63301b4",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "tests/unit/input/touchAbility.test.ts": {
+      "reviewed": "sha256:daf369513be78807533955dc56844d52c5743b415a9047c512d8870b260d828e",
+      "replaces": ["20261206T150659832Z-9bfce743aa.json"]
+    },
+    "tests/unit/runtime/a-phone-pilot-long-presses-the-ship-to-pick-a-tool.test.ts": {
+      "reviewed": "sha256:31c6290a7a902ec6c0017cb9a681c030148b79b5e8a59298386991c4eae7647d",
+      "replaces": []
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:aaa8e1d4ceb3f8748055fddb44005170459260b31d1f325081265d416106d8b1",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "src/components/game/InventoryPanel.svelte": "controls",
+    "src/entities/satellitePickup/SatellitePickupManager.ts": "satellites",
+    "src/rendering/shipSchematicCanvas.ts": "controls",
+    "src/runtime/inventory.ts": "controls",
+    "src/runtime/inventoryOverlay.ts": "controls",
+    "src/runtime/uiTypes.ts": "controls",
+    "src/ui/schematicEquipHint.ts": "satellites",
+    "src/wiki/articleSources.json": "controls",
+    "src/wiki/gameReference.ts": "controls",
+    "src/wiki/media.ts": "satellites",
+    "public/wiki/media/manifest.json": "satellites",
+    "scripts/wiki-media.ts": "satellites"
+  }
+}

@@ -71,9 +71,9 @@ afterEach(() => {
 });
 
 test('F boards or replaces another overlay while E leaves overlays untouched and Escape restores flight', () => {
-  openGameOverlay('inventory');
+  openGameOverlay('ship-tools');
   expect(key('KeyE').defaultPrevented).toBe(false);
-  expect(getOpenGameOverlay()).toBe('inventory');
+  expect(getOpenGameOverlay()).toBe('ship-tools');
   openGameOverlay('universe-map');
   key('KeyE');
   expect(getOpenGameOverlay()).toBe('universe-map');
@@ -213,7 +213,7 @@ test('unmount retires keyboard and result subscriptions, resets state and suppor
   try {
     openTownStore();
     applyTownStoreResult({ message: 'Pending' });
-    openGameOverlay('inventory');
+    openGameOverlay('ship-tools');
     expect(readTownStoreView().status).toBe('');
     openTownStore();
     setPlayView(false);

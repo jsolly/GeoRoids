@@ -32,9 +32,9 @@ While your tool recharges, a ring around the ability button closes clockwise and
 
 Hold or drag one finger anywhere on the playfield to steer toward it; lift to keep your heading. Hold Brake to slow to a stop. Leaving the tab or app releases every held control.
 
-Tap Fire for one shot; hold to charge and release for a beam, while another finger keeps steering. Tap your tool indicator to use your equipped ability.
+Tap the playfield for one shot. For a charged beam, hold two fingers down and lift either one to fire. In free flight, flick one finger to use your equipped tool.
 
-Hold a finger still on your own ship for half a second to open the tool picker, then tap an owned tool to equip it. Locked tools show where to find them; a quick tap or a drag still steers.
+Pick a tool from the Equipment menu in the top corner; locked tools stay greyed out. You can also hold a finger still on your own ship for half a second to open the tool picker, which shows where to find locked tools.
 
 ## Contour Lock
 
@@ -50,7 +50,7 @@ Follow the gray lines for extra speed in either direction; crossing them keeps n
 
 ## Tools and menus
 
-Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Equipment menu or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 
@@ -64,7 +64,7 @@ Town Square's Store offers placeholders purchased with banked points. Higher set
 
 The shared chart fills in after joining or reconnecting. "Chart syncing" means more explored ground is still arriving. The map also provides syncing and completion status for screen readers. Returning to the same connected tab keeps the chart already received.
 
-M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots tap Map. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
+M opens the shared universe chart centred on your ship; on desktop you can also click the minimap, which glows when you hover it, and touch pilots press and hold the minimap. Drag to pan and pinch to zoom; desktop also supports arrow keys, the mouse wheel, and +/− keys. Use Center on you or Home to restore the nearby ship view. M, Escape, or Close returns to flight.
 
 ## Keyboard access and motion
 

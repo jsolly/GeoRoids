@@ -60,14 +60,13 @@ const initialView: GamePresentation = {
     touchMode: false,
     braking: false,
     toolCycle: { count: 0, changed: false },
+    tools: [],
     ability: {
-      label: 'Ability',
       name: 'Ability',
       ready: false,
       active: false,
       cooling: false,
       unavailable: true,
-      cooldownRatio: 0,
       contextual: false,
       energy: 0,
       pressed: false,
@@ -486,6 +485,55 @@ test('on desktop the radar opens the universe map and a brief hint points to it 
   await vi.advanceTimersByTimeAsync(240_000);
   await settle();
   expect(hint.classList.contains('is-visible')).toBe(false);
+});
+
+test('on a phone a press and hold on the radar opens the universe map, and a tap or a slide does not', async () => {
+  await start();
+  await vi.dynamicImportSettled();
+  await settle();
+  vi.useFakeTimers();
+  hosts?.placeChrome({
+    width: 390,
+    height: 760,
+    touchControls: true,
+    mobileControlsTop: 120,
+    mapX: 300,
+    radarY: 600,
+    radarSize: 80,
+  });
+  publish({ ...initialView, inPlay: true });
+  await settle();
+  expect(
+    [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Map')
+  ).toBe(false);
+  const radar = element('#universe-map-toggle', HTMLButtonElement);
+  expect(accessibleName(radar)).toBe('Open universe map: press and hold the radar');
+  const touch = (type: string, x = 340, y = 640) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+    Object.defineProperties(event, { pointerId: { value: 7 }, pointerType: { value: 'touch' } });
+    radar.dispatchEvent(event);
+  };
+  // A tap, and the click it produces, leave the map closed.
+  touch('pointerdown');
+  await vi.advanceTimersByTimeAsync(150);
+  touch('pointerup');
+  radar.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(runtime.commands.openUniverseMap).not.toHaveBeenCalled();
+  // Sliding off the radar cancels the hold.
+  touch('pointerdown');
+  touch('pointermove', 340, 690);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(runtime.commands.openUniverseMap).not.toHaveBeenCalled();
+  touch('pointerup', 340, 690);
+  // Holding still opens it once.
+  touch('pointerdown');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(runtime.commands.openUniverseMap).toHaveBeenCalledOnce();
+  touch('pointerup');
+  // Keyboard and assistive activation still open it directly.
+  radar.click();
+  expect(runtime.commands.openUniverseMap).toHaveBeenCalledTimes(2);
 });
 
 test('Town Square mode and purchase actions reach the runtime and Return closes only the town overlay', async () => {

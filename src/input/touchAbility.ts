@@ -1,15 +1,10 @@
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { abilityCooldownFramesFor } from '../../shared/shipAbilities';
-import { getShipKit, SHIP_ABILITY, type ShipAbilityId } from '../../shared/shipKits';
+import { getShipKit, SHIP_ABILITY } from '../../shared/shipKits';
 import { haulerUtilityOf, scoutUtilityOf } from '../../shared/shipUtilities';
 import type { HaulerUtilityId, ScoutUtilityId, ShipKitId, UtilityFlight } from '../../shared-types';
 import { worldFurnaces } from '../network/worldExploration';
 
-const ABILITY_LABEL: Record<ShipAbilityId, string> = { surveyScan: 'SCAN', harpoon: 'HOOK' };
-const SCOUT_ABILITY_LABEL: Record<ScoutUtilityId, string> = {
-  mineral_scan: 'SCAN',
-  survey_probe: 'PROBE',
-};
 const SCOUT_ABILITY_NAME: Record<ScoutUtilityId, string> = {
   mineral_scan: 'Mineral scan',
   survey_probe: 'Survey probe',
@@ -19,12 +14,6 @@ const HAULER_ABILITY_NAME: Record<HaulerUtilityId, string> = {
   resource_tap: 'Resource tap',
   boost_coupling: 'Arm asteroid boost',
 };
-const HAULER_READY_LABEL: Record<HaulerUtilityId, string> = {
-  resource_tap: 'TAP',
-  boost_coupling: 'ARM',
-  tow_cable: 'HOOK',
-};
-
 type AbilityChromeHost = {
   kitId: ShipKitId | string;
   exploding: boolean;
@@ -40,13 +29,11 @@ type AbilityChromeHost = {
 };
 
 type AbilityChromeState = {
-  label: string;
   name: string;
   ready: boolean;
   active: boolean;
   cooling: boolean;
   unavailable: boolean;
-  cooldownRatio: number;
   /** A tow, recall or furnace build replaces the tool's own action for now. */
   contextual: boolean;
   /**
@@ -64,16 +51,6 @@ function scoutOffersBuild(host: AbilityChromeHost): boolean {
   );
 }
 
-/** Short phosphor label for the on-screen kit button. */
-export function touchAbilityLabel(kitId: unknown, utilityId?: unknown): string {
-  const kit = getShipKit(kitId);
-  if (kit.id === 'scout') {
-    const utility = scoutUtilityOf({ kitId: kit.id, scoutUtility: utilityId });
-    return SCOUT_ABILITY_LABEL[utility];
-  }
-  return ABILITY_LABEL[kit.abilityId];
-}
-
 /** What E does with the equipped tool; the desktop dock shows it as the button text. */
 export function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
   const kit = getShipKit(kitId);
@@ -81,17 +58,6 @@ export function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
     return SCOUT_ABILITY_NAME[scoutUtilityOf({ kitId: kit.id, scoutUtility: utilityId })];
   }
   return HAULER_ABILITY_NAME[haulerUtilityOf({ kitId: kit.id, haulerUtility: utilityId })];
-}
-
-function abilityCooldownRatio(
-  kitId: unknown,
-  cooldownFrames: number,
-  maxFrames: number = SHIP_ABILITY.COOLDOWN_FRAMES[getShipKit(kitId).id]
-): number {
-  if (!Number.isFinite(cooldownFrames) || !Number.isFinite(maxFrames) || maxFrames <= 0) {
-    return 0;
-  }
-  return Math.min(1, Math.max(0, cooldownFrames / maxFrames));
 }
 
 /** Presentation only: the cooldown and active frames the ship already keeps. */
@@ -141,25 +107,12 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
     host.utilityFlight?.kind === 'tow' &&
     host.utilityFlight.phase === 'outbound';
   const offeringBuild = scoutOffersBuild(host);
-  const readyLabel =
-    kit.id === 'hauler' ? HAULER_READY_LABEL[haulerUtilityOf(host)] : ABILITY_LABEL[kit.abilityId];
   const active =
     towing ||
     recalling ||
     (Number.isFinite(host.abilityActiveFrames) && host.abilityActiveFrames > 0);
   const contextual = towing || recalling || offeringBuild;
   return {
-    label: recalling
-      ? 'REEL'
-      : towing
-        ? haulerUtilityOf(host) === 'boost_coupling'
-          ? 'IGNITE'
-          : 'RELEASE'
-        : offeringBuild
-          ? 'BUILD'
-          : kit.id === 'scout'
-            ? touchAbilityLabel(kit.id, host.scoutUtility)
-            : readyLabel,
     name: recalling
       ? 'Recall tow line'
       : towing
@@ -175,12 +128,5 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
     unavailable,
     contextual,
     energy: abilityEnergy(host, kit.id, contextual, cooling),
-    cooldownRatio: contextual
-      ? 0
-      : abilityCooldownRatio(
-          kit.id,
-          host.abilityCooldownFrames,
-          kit.id === 'scout' ? abilityCooldownFramesFor(host) : undefined
-        ),
   };
 }

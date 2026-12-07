@@ -238,6 +238,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           ability: Object.freeze(controls.ability),
           contourLock: Object.freeze(controls.contourLock),
           toolCycle: Object.freeze(controls.toolCycle),
+          tools: Object.freeze(controls.tools),
         }),
         spawnActive,
         phone: phone?.read() ?? null,
@@ -484,8 +485,13 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
       },
       equipShipTool(id) {
-        if (!disposed && isGameOverlayOpen('ship-tools')) {
-          equipShipTool(id);
+        // From the tool picker, or from the phone equipment menu while flying.
+        const overlay = getOpenGameOverlay();
+        if (disposed || (overlay !== null && overlay !== 'ship-tools')) {
+          return;
+        }
+        equipShipTool(id);
+        if (overlay === 'ship-tools') {
           closeGameOverlay('ship-tools');
         }
       },

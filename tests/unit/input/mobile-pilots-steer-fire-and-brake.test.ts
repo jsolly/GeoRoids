@@ -23,7 +23,6 @@ import {
 let player: Player;
 let canvas: HTMLCanvasElement;
 let actions: { ability: HTMLButtonElement; contourLock: HTMLButtonElement };
-let fire: HTMLButtonElement;
 let brake: HTMLButtonElement;
 let disposeActions: () => void;
 let touchMode = true;
@@ -72,12 +71,10 @@ beforeEach(() => {
     contourLock: document.createElement('button'),
   };
   document.body.append(actions.ability, actions.contourLock);
-  fire = document.createElement('button');
-  fire.setPointerCapture = vi.fn();
   brake = document.createElement('button');
   brake.setPointerCapture = vi.fn();
-  document.body.append(fire, brake);
-  disposeActions = mountTouchActionControls({ ...actions, fire, brake });
+  document.body.append(brake);
+  disposeActions = mountTouchActionControls({ ...actions, brake });
   document.body.classList.add('in-play', 'touch-play');
   tickTouchControls(player);
 });
@@ -94,7 +91,6 @@ afterEach(() => {
   actions.ability.remove();
   actions.contourLock.remove();
   canvas.remove();
-  fire.remove();
   brake.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -172,13 +168,33 @@ test('dragging the steering finger redirects the ship', () => {
   expect(player.ship.angle).toBeCloseTo(Math.PI / 2);
 });
 
-test('a playfield tap steers without firing', () => {
+test('a quick playfield tap fires one shot along the current heading', () => {
+  const shoot = vi.spyOn(player.ship, 'shoot');
+  pointer('pointerdown', 1, 0, 370, 422);
+  pointer('pointerup', 1, 120, 370, 422);
+  expect(shoot).toHaveBeenCalledTimes(1);
+  expect(sendCharge).not.toHaveBeenCalled();
+});
+
+test('a second finger tapped while the first steers fires one shot and keeps steering', () => {
+  const shoot = vi.spyOn(player.ship, 'shoot');
+  pointer('pointerdown', 1, 0, 370, 422);
+  pointer('pointerdown', 2, 400, 250, 500);
+  pointer('pointerup', 2, 480, 250, 500);
+  expect(shoot).toHaveBeenCalledTimes(1);
+  expect(controlSources.pointerHeading).toBeCloseTo(0);
+  pointer('pointerup', 1, 900, 370, 422);
+  expect(shoot).toHaveBeenCalledTimes(1);
+});
+
+test('a finger held on the playfield steers without firing', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
   vi.useFakeTimers();
   pointer('pointerdown', 1, 0);
   vi.advanceTimersByTime(600);
   pointer('pointerup', 1, 600);
   expect(shoot).not.toHaveBeenCalled();
+  expect(sendCharge).not.toHaveBeenCalled();
 });
 
 test('holding Brake slows the ship to rest and releasing it resumes cruise', () => {
@@ -194,23 +210,44 @@ test('holding Brake slows the ship to rest and releasing it resumes cruise', () 
   expect(Math.hypot(player.ship.velocity.x, player.ship.velocity.y)).toBeGreaterThan(0);
 });
 
-test('a quick Fire tap shoots once without charging', () => {
+test('a quick two-finger tap fires one ordinary shot without charging', () => {
   const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0, 20, 20, fire);
-  pointer('pointerup', 1, 100, 20, 20, fire);
+  pointer('pointerdown', 1, 0);
+  pointer('pointerdown', 2, 20, 250, 500);
+  pointer('pointerup', 2, 100, 250, 500);
+  pointer('pointerup', 1, 120);
   expect(shoot).toHaveBeenCalledTimes(1);
   expect(sendCharge).not.toHaveBeenCalled();
 });
 
-test('holding Fire charges and release fires the charged beam without a normal shot', () => {
+test.each([
+  ['second', 2],
+  ['steering', 1],
+])(
+  'holding two fingers charges, and lifting the %s finger fires the beam without a normal shot',
+  (_finger, lifted) => {
+    vi.useFakeTimers();
+    const shoot = vi.spyOn(player.ship, 'shoot');
+    pointer('pointerdown', 1, 0, 370, 422);
+    pointer('pointerdown', 2, 20, 250, 500);
+    vi.advanceTimersByTime(220);
+    expect(sendCharge).toHaveBeenCalledWith('start');
+    expect(controlSources.pointerHeading).toBeCloseTo(0);
+    pointer('pointerup', lifted, 500, lifted === 1 ? 370 : 250, lifted === 1 ? 422 : 500);
+    expect(sendCharge.mock.calls.map((c) => c[0])).toEqual(['start', 'release']);
+    const other = lifted === 1 ? 2 : 1;
+    pointer('pointerup', other, 600, other === 1 ? 370 : 250, other === 1 ? 422 : 500);
+    expect(shoot).not.toHaveBeenCalled();
+    expect(sendCharge).toHaveBeenCalledTimes(2);
+  }
+);
+
+test('a one-finger hold never charges the beam', () => {
   vi.useFakeTimers();
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0, 20, 20, fire);
-  vi.advanceTimersByTime(220);
-  expect(sendCharge).toHaveBeenCalledWith('start');
-  expect(shoot).not.toHaveBeenCalled();
-  pointer('pointerup', 1, 500, 20, 20, fire);
-  expect(sendCharge.mock.calls.map((c) => c[0])).toEqual(['start', 'release']);
+  pointer('pointerdown', 1, 0);
+  vi.advanceTimersByTime(1_000);
+  pointer('pointerup', 1, 1_000);
+  expect(sendCharge).not.toHaveBeenCalled();
 });
 
 test('a second playfield finger leaves the first finger steering until it lifts', () => {
@@ -228,17 +265,6 @@ test('a second playfield finger leaves the first finger steering until it lifts'
   expect(controlSources.pointerHeading).not.toBe(heading);
 });
 
-test('a Fire finger plus a steering finger fires and steers', () => {
-  const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0, 20, 20, fire);
-  pointer('pointerdown', 2, 20, 370, 422);
-  expect(controlSources.pointerHeading).toBeCloseTo(0);
-  pointer('pointerup', 1, 120, 20, 20, fire);
-  expect(shoot).toHaveBeenCalledTimes(1);
-  expect(controlSources.pointerHeading).toBeCloseTo(0);
-  pointer('pointerup', 2, 200, 370, 422);
-});
-
 test('a contour flick hops lines and a locked finger does not steer', () => {
   player.ship.contourLock = { height: 0, direction: 1 };
   const hop = vi.spyOn(player.ship, 'hopContour').mockReturnValue(true);
@@ -251,12 +277,24 @@ test('a contour flick hops lines and a locked finger does not steer', () => {
   expect(ability).not.toHaveBeenCalled();
 });
 
-test('a free-flight swipe steers rather than using the equipped ability', () => {
-  const ability = vi.spyOn(player.ship, 'activateAbility');
+test('a free-flight flick uses the equipped ability without firing', () => {
+  const ability = vi.spyOn(player.ship, 'activateAbility').mockReturnValue(true);
+  const shoot = vi.spyOn(player.ship, 'shoot');
   pointer('pointerdown', 1, 0);
   pointer('pointermove', 1, 70, 140, 300);
   pointer('pointerup', 1, 100, 140, 300);
+  expect(ability).toHaveBeenCalledOnce();
+  expect(shoot).not.toHaveBeenCalled();
+});
+
+test('a slow free-flight drag only steers', () => {
+  const ability = vi.spyOn(player.ship, 'activateAbility');
+  const shoot = vi.spyOn(player.ship, 'shoot');
+  pointer('pointerdown', 1, 0);
+  pointer('pointermove', 1, 400, 140, 300);
+  pointer('pointerup', 1, 800, 140, 300);
   expect(ability).not.toHaveBeenCalled();
+  expect(shoot).not.toHaveBeenCalled();
 });
 
 test('the active Contour Lock button releases a capturable rail instead of reacquiring it', () => {
@@ -285,8 +323,9 @@ test.each([
   pointer('pointerdown', 1, 0);
   pointer('pointerdown', 9, 100, 20, 20, brake);
   expect(controlSources.brakeHeld).toBe(true);
-  pointer('pointerdown', 2, 200, 20, 20, fire);
+  pointer('pointerdown', 2, 200, 250, 500);
   vi.advanceTimersByTime(220);
+  expect(sendCharge).toHaveBeenLastCalledWith('start');
   if (reason === 'hidden') {
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     document.dispatchEvent(new Event('visibilitychange'));
@@ -314,12 +353,14 @@ test.each([
   expect(readTouchControlDiagnostics().steerPointerHeld).toBe(false);
 });
 
-test('pointer cancellation discards a charge and cannot fire a normal shot', () => {
+test('pointer cancellation discards a two-finger charge and cannot fire a normal shot', () => {
   vi.useFakeTimers();
   const shoot = vi.spyOn(player.ship, 'shoot');
-  pointer('pointerdown', 1, 0, 20, 20, fire);
+  pointer('pointerdown', 1, 0);
+  pointer('pointerdown', 2, 20, 250, 500);
   vi.advanceTimersByTime(220);
-  pointer('pointercancel', 1, 300, 20, 20, fire);
+  pointer('pointercancel', 2, 300, 250, 500);
+  pointer('pointerup', 1, 400);
   expect(sendCharge).toHaveBeenLastCalledWith('cancel');
   expect(shoot).not.toHaveBeenCalled();
 });

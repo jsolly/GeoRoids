@@ -56,7 +56,7 @@ export function readShipToolsView(): ShipToolsView {
   return Object.freeze({ kitName: getShipKit(kitId).name, tools: Object.freeze(tools) });
 }
 
-/** A long press on the pilot's own ship opens the picker; desktop switches tools by scroll wheel. */
+/** A long press on the pilot's own ship opens the picker; phones also have the Equipment menu. */
 export function openShipTools(inPlay: boolean): boolean {
   if (
     !inPlay ||

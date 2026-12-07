@@ -4,6 +4,8 @@ import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
+import { readShipToolsView } from '../runtime/shipTools';
+import type { ShipToolsView } from '../runtime/uiTypes';
 import {
   controlSources,
   notifyActionState,
@@ -27,7 +29,6 @@ export type TouchInputHost = {
 export type TouchActionElements = {
   ability: HTMLButtonElement;
   contourLock: HTMLButtonElement;
-  fire?: HTMLButtonElement;
   brake?: HTMLButtonElement;
 };
 export type ActionControlsView = {
@@ -44,6 +45,8 @@ export type ActionControlsView = {
   braking: boolean;
   /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
   toolCycle: { count: number; changed: boolean };
+  /** The kit's tools for the phone equipment menu. */
+  tools: ShipToolsView['tools'];
 };
 export type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -51,7 +54,11 @@ export type TouchControlDiagnostics = {
   steerPointerHeld: boolean;
   liveTouches: number | null;
 };
-/** One finger steers the ship toward it; a brisk flick while Contour Locked hops lines. */
+/**
+ * One finger steers the ship toward it. Lifted quickly where it landed, it is a tap that fires
+ * one shot; flicked, it uses the equipped ability in free flight or hops lines while Contour
+ * Locked. A second finger turns the press into a charge that fires the big beam on release.
+ */
 type Gesture = {
   id: number;
   x: number;
@@ -59,7 +66,16 @@ type Gesture = {
   at: number;
   lockVersion: number;
   steeringEpoch: number;
+  /** A second finger joined, so lifting this one is neither a tap nor a flick. */
+  twoFinger: boolean;
 };
+/** A finger lifted within this long, and within TAP_SLOP_PX of where it landed, fires one shot. */
+const TAP_MAX_MS = 250;
+const TAP_SLOP_PX = 12;
+/** A flick: quick, far enough and fast enough. */
+const FLICK_MAX_MS = 220;
+const FLICK_MIN_PX = 24;
+const FLICK_MIN_PX_PER_MS = 0.25;
 /** Hold this long, without dragging, on the ship to open the tool picker. */
 export const SHIP_LONG_PRESS_MS = 500;
 /** A finger that drifts farther than this from where it landed is steering, not holding. */
@@ -174,13 +190,11 @@ export function readActionControls(p: Player | null): ActionControlsView {
   const ability = p
     ? readAbilityChrome(p.ship)
     : {
-        label: 'Ability',
         name: 'Ability',
         ready: false,
         active: false,
         cooling: false,
         unavailable: true,
-        cooldownRatio: 0,
         contextual: false,
         energy: 0,
       };
@@ -211,6 +225,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
     },
     braking: controlSources.brakeHeld,
     toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
+    tools: p ? readShipToolsView().tools : [],
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {
@@ -223,6 +238,16 @@ function steerToward(p: Player, clientX: number, clientY: number): void {
   const dy = clientY - rect.top - rect.height / 2;
   setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
 }
+/** A second finger on the playfield charges the beam; lifting either finger fires it. */
+function beginTwoFingerCharge(p: Player, g: Gesture, id: number): void {
+  cancelLongPress();
+  g.twoFinger = true;
+  const charge: { id: number; press: FirePress } = {
+    id,
+    press: new FirePress(p, () => firing === charge && touchInputActive()),
+  };
+  firing = charge;
+}
 function down(ev: PointerEvent): void {
   if (!touchInputActive() || ev.pointerType !== 'touch' || ev.target !== host?.canvas) {
     return;
@@ -234,8 +259,12 @@ function down(ev: PointerEvent): void {
   ev.preventDefault();
   live.add(ev.pointerId);
   capture(host.canvas, ev.pointerId);
-  // Only the first finger steers; later fingers wait until it lifts.
+  // Only the first finger steers; a second one charges, and any more are ignored.
   if (gesture) {
+    if (!firing) {
+      beginTwoFingerCharge(p, gesture, ev.pointerId);
+      notify();
+    }
     return;
   }
   gesture = {
@@ -245,6 +274,7 @@ function down(ev: PointerEvent): void {
     at: ev.timeStamp,
     lockVersion: p.ship.contourLockInputVersion,
     steeringEpoch: controlSources.steeringEpoch,
+    twoFinger: false,
   };
   steerToward(p, ev.clientX, ev.clientY);
   armShipLongPress(p, ev);
@@ -314,23 +344,19 @@ function up(ev: PointerEvent): void {
   }
   // Release capture after state transitions to avoid replaying pointer completion.
   queueMicrotask(() => release(ev.pointerId));
-  if (firing?.id === ev.pointerId) {
+  // Lifting either finger of a two-finger press ends the charge: a held charge fires the beam,
+  // a quick two-finger tap fires one ordinary shot.
+  if (firing && (firing.id === ev.pointerId || gesture?.id === ev.pointerId)) {
     const f = firing;
     firing = null;
-    const tapped = f.press.end(ev.type === 'pointerup');
-    const p = player();
-    if (
-      p &&
-      tapped &&
-      ev.type === 'pointerup' &&
-      touchInputActive() &&
-      p.ship.health > 0 &&
-      !p.ship.exploding
-    ) {
-      p.ship.shoot();
+    const tapped = f.press.end(ev.type === 'pointerup' && touchInputActive());
+    if (tapped && ev.type === 'pointerup') {
+      shootIfFlying();
     }
-    notify();
-    return;
+    if (f.id === ev.pointerId) {
+      notify();
+      return;
+    }
   }
   const g = gesture;
   if (!g) {
@@ -346,7 +372,7 @@ function up(ev: PointerEvent): void {
   }
   // Lifting the finger keeps the current heading; cruise carries on.
   setTouchHeading(p, null);
-  if (ev.type !== 'pointerup' || !touchInputActive()) {
+  if (ev.type !== 'pointerup' || !touchInputActive() || g.twoFinger) {
     notify();
     return;
   }
@@ -354,18 +380,28 @@ function up(ev: PointerEvent): void {
   const dx = ev.clientX - g.x,
     dy = ev.clientY - g.y;
   const distance = Math.hypot(dx, dy);
-  if (
-    p.ship.contourLocked &&
-    p.ship.contourLockInputVersion === g.lockVersion &&
+  const flicked =
     duration > 0 &&
-    duration <= 220 &&
-    distance >= 24 &&
-    distance / duration >= 0.25
-  ) {
-    const hopped = p.ship.hopContour({ x: dx, y: dy });
-    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    duration <= FLICK_MAX_MS &&
+    distance >= FLICK_MIN_PX &&
+    distance / duration >= FLICK_MIN_PX_PER_MS;
+  if (flicked && p.ship.contourLocked) {
+    if (p.ship.contourLockInputVersion === g.lockVersion) {
+      const hopped = p.ship.hopContour({ x: dx, y: dy });
+      playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    }
+  } else if (flicked) {
+    triggerTouchAbility(p);
+  } else if (duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
+    shootIfFlying();
   }
   notify();
+}
+function shootIfFlying(): void {
+  const p = player();
+  if (p && touchInputActive() && p.ship.health > 0 && !p.ship.exploding) {
+    p.ship.shoot();
+  }
 }
 export function initializeTouchControls(input: TouchInputHost): void {
   disposeTouchControls();
@@ -539,49 +575,6 @@ export function mountTouchActionControls(elements: TouchActionElements): () => v
         reconcilePlayerInput(p);
       }
     }
-  );
-  elements.fire?.addEventListener(
-    'pointerdown',
-    (ev) => {
-      if (!touchInputActive() || firing) {
-        return;
-      }
-      ev.preventDefault();
-      ev.stopPropagation();
-      const p = player();
-      if (!p || p.ship.health <= 0) {
-        return;
-      }
-      if (elements.fire) {
-        capture(elements.fire, ev.pointerId);
-      }
-      const fire: { id: number; press: FirePress } = {
-        id: ev.pointerId,
-        press: new FirePress(p, () => firing === fire),
-      };
-      firing = fire;
-    },
-    { signal }
-  );
-  elements.fire?.addEventListener(
-    'lostpointercapture',
-    (ev) => {
-      if (firing?.id === ev.pointerId) {
-        clearFire();
-        firing = null;
-        player()?.ship.finishWeaponCharge(false);
-      }
-    },
-    { signal }
-  );
-  elements.fire?.addEventListener(
-    'click',
-    (ev) => {
-      if (ev.detail === 0 && touchInputActive()) {
-        player()?.ship.shoot();
-      }
-    },
-    { signal }
   );
   return () => {
     owner.abort();

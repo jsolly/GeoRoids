@@ -1,29 +1,38 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import type { HaulerUtilityId, ScoutUtilityId } from '../../../shared-types';
   import type { ActionControlsView, TouchActionElements } from '../../input/touchControls';
   import Button from '../ui/button/button.svelte';
 
   let {
     view,
     mountActions,
+    onequip,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
+    onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
   } = $props();
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
-
-  let fire = $state<HTMLButtonElement | null>(null);
   let brake = $state<HTMLButtonElement | null>(null);
   $effect(() => {
-    const elements =
-      ability && contourLock && fire && brake ? { ability, contourLock, fire, brake } : null;
+    const elements = ability && contourLock && brake ? { ability, contourLock, brake } : null;
     const mount = mountActions;
     if (elements) {
       return untrack(() => mount(elements));
     }
     return undefined;
   });
+  let equipped = $derived(view.tools.find((tool) => tool.selected)?.id ?? '');
+  function equip(event: Event & { currentTarget: HTMLSelectElement }): void {
+    const choice = view.tools.find((tool) => tool.id === event.currentTarget.value);
+    // The select keeps showing the equipped tool until the ship confirms the switch.
+    event.currentTarget.value = equipped;
+    if (choice?.available) {
+      onequip(choice.id);
+    }
+  }
 </script>
 
 <div
@@ -32,6 +41,24 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
+  {#if view.touchMode && view.tools.length > 0}
+    <!-- Phones fire by tapping and use the tool by flicking; this menu picks the tool. -->
+    <label class="equipment-menu">
+      <span class="equipment-label">Equipment</span>
+      <select
+        id="equipment-select"
+        value={equipped}
+        onchange={equip}
+        disabled={view.ability.unavailable}
+      >
+        {#each view.tools as tool (tool.id)}
+          <option value={tool.id} disabled={!tool.available && !tool.selected}
+            >{tool.name}{tool.owned ? '' : ' (locked)'}</option
+          >
+        {/each}
+      </select>
+    </label>
+  {/if}
   <div class="action-dock">
     <Button
       bind:ref={ability}
@@ -47,23 +74,21 @@
           'is-unavailable': view.ability.unavailable,
         },
       ]}
+      hidden={view.touchMode}
       aria-disabled={view.ability.disabled}
-      aria-keyshortcuts={view.touchMode ? undefined : 'E'}
-      title={view.touchMode
-        ? view.ability.name
-        : `${view.ability.name} (E). Scroll to switch tools.`}
-      style={`--action-cool: ${view.ability.cooldownRatio}; --action-energy: ${view.ability.energy}`}
-      >{#if view.touchMode}{view.ability.label}{:else}{#key view.toolCycle.count}<span
-            class={[
-              'tool-name',
-              view.toolCycle.count > 0 &&
-                (view.toolCycle.changed ? 'is-switched' : 'is-switch-blocked'),
-            ]}>{view.ability.name.toUpperCase()}</span
-          >{/key}<kbd class="dock-kbd">E</kbd
-        >{#if view.ability.cooling && !view.ability.active}<span
-            class="recharge-ring"
-            aria-hidden="true"
-          ></span>{/if}{/if}</Button
+      aria-keyshortcuts="E"
+      title={`${view.ability.name} (E). Scroll to switch tools.`}
+      style={`--action-energy: ${view.ability.energy}`}
+      >{#key view.toolCycle.count}<span
+          class={[
+            'tool-name',
+            view.toolCycle.count > 0 &&
+              (view.toolCycle.changed ? 'is-switched' : 'is-switch-blocked'),
+          ]}>{view.ability.name.toUpperCase()}</span
+        >{/key}<kbd class="dock-kbd">E</kbd>{#if view.ability.cooling && !view.ability.active}<span
+          class="recharge-ring"
+          aria-hidden="true"
+        ></span>{/if}</Button
     >
     <Button
       bind:ref={contourLock}
@@ -82,13 +107,6 @@
       disabled={view.contourLock.disabled}
       hidden={!view.touchMode}
       title={view.contourLock.name}>{view.contourLock.label}</Button
-    >
-    <Button
-      bind:ref={fire}
-      class="touch-fire"
-      variant="outline"
-      hidden={!view.touchMode}
-      aria-label="Fire: tap for a shot, hold to charge">FIRE</Button
     >
     <Button
       bind:ref={brake}
@@ -136,7 +154,6 @@
     background: color-mix(in srgb, currentColor 10%, transparent);
     opacity: 0.9;
   }
-  .is-touch :global(.touch-fire),
   .is-touch :global(.touch-brake) {
     position: absolute;
     pointer-events: auto;
@@ -144,12 +161,6 @@
     min-width: 56px;
     min-height: 48px;
     bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  }
-  .is-touch :global(.touch-fire) {
-    right: 16px;
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
   }
   .is-touch :global(.touch-brake) {
     left: 16px;
@@ -164,9 +175,7 @@
   .touch-controls :global([hidden]) {
     display: none;
   }
-  .is-touch :global(.touch-ability),
   .is-touch :global(.touch-contour-lock) {
-    --action-cool: 0;
     pointer-events: auto;
     touch-action: none;
     user-select: none;
@@ -191,10 +200,6 @@
     border: 1px solid var(--border);
     box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
   }
-  .is-touch :global(.touch-ability) {
-    right: max(16px, env(safe-area-inset-right, 0px));
-    z-index: 2;
-  }
   .is-touch :global(.touch-contour-lock) {
     left: 50%;
     transform: translateX(-50%);
@@ -207,7 +212,6 @@
   }
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-brake) {
-    --action-cool: 0;
     position: static;
     transform: none;
     pointer-events: auto;
@@ -307,13 +311,6 @@
     background: var(--accent);
     color: var(--accent-foreground);
   }
-  .is-touch :global(.touch-ability.is-cooling) {
-    opacity: 0.58;
-    background: conic-gradient(
-      color-mix(in srgb, currentColor 45%, transparent) calc(var(--action-cool) * 360deg),
-      var(--card) 0
-    );
-  }
   .touch-controls :global(.is-unavailable) {
     opacity: 0.42;
   }
@@ -322,29 +319,44 @@
     outline-offset: 3px;
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .is-touch :global(.touch-ability),
     .is-touch :global(.touch-contour-lock) {
       width: 140px;
       height: 48px;
       bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);
       font-size: 0.5rem;
     }
-    .is-touch :global(.touch-ability) {
-      width: 48px;
-      right: max(20px, env(safe-area-inset-right, 0px));
-    }
   }
-  .is-touch :global(.touch-ability) {
-    height: 44px;
-    min-width: 0;
-    padding: 0 3px;
-    font-size: 10px;
-    letter-spacing: 0.02em;
-    border-radius: 6px;
+  /* The phone equipment menu sits where the old ability button did, under the leaderboard. */
+  .equipment-menu {
+    position: absolute;
     top: var(--mobile-controls-top);
-    bottom: auto;
-    right: auto;
-    width: var(--action-width);
-    left: calc(var(--action-left) + (var(--action-width) + 6px) * 3);
+    right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid;
+    gap: 2px;
+    pointer-events: auto;
+    font-family: var(--font-sans, system-ui, sans-serif);
+  }
+  .equipment-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .equipment-menu select {
+    min-height: 44px;
+    max-width: 44vw;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card) 95%, transparent);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .equipment-menu select:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
   }
 </style>

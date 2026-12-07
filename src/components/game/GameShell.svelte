@@ -13,7 +13,6 @@
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
   import type { GamePreference, GamePresentation } from '../../runtime/uiTypes';
   import UpdateNotice from '../UpdateNotice.svelte';
-  import Button from '../ui/button/button.svelte';
   import ActionControls from './ActionControls.svelte';
   import CrewControls from './CrewControls.svelte';
   import DebugPanel from './DebugPanel.svelte';
@@ -52,14 +51,13 @@
       touchMode: false,
       braking: false,
       toolCycle: { count: 0, changed: false },
+      tools: [],
       ability: {
-        label: 'Ability',
         name: 'Ability',
         ready: false,
         active: false,
         cooling: false,
         unavailable: true,
-        cooldownRatio: 0,
         contextual: false,
         energy: 0,
         pressed: false,
@@ -135,13 +133,61 @@
   let touchControls = $state(false);
   let radarHintVisible = $state(false);
   let radarHintRetired = false;
+  /** Hold a finger on the phone radar this long, without sliding off, to open the map. */
+  const RADAR_HOLD_MS = 500;
+  const RADAR_HOLD_SLOP_PX = 12;
+  let radarPress: {
+    id: number;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+  function openMapFromRadar(): void {
+    radarHintRetired = true;
+    radarHintVisible = false;
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openUniverseMap();
+    }
+  }
+  function cancelRadarPress(): void {
+    if (radarPress) {
+      clearTimeout(radarPress.timer);
+      radarPress = null;
+    }
+  }
+  function pressRadar(event: PointerEvent): void {
+    if (!touchControls || event.pointerType !== 'touch') {
+      return;
+    }
+    cancelRadarPress();
+    const id = event.pointerId;
+    radarPress = {
+      id,
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        if (radarPress?.id === id) {
+          radarPress = null;
+          openMapFromRadar();
+        }
+      }, RADAR_HOLD_MS),
+    };
+  }
+  function moveRadarPress(event: PointerEvent): void {
+    if (
+      radarPress?.id === event.pointerId &&
+      Math.hypot(event.clientX - radarPress.x, event.clientY - radarPress.y) > RADAR_HOLD_SLOP_PX
+    ) {
+      cancelRadarPress();
+    }
+  }
   /**
-   * Desktop pilots see a brief reminder that the radar opens the map: a few times per flight, and
-   * never again once they have used it.
+   * Pilots see a brief reminder that the radar opens the map (a click on desktop, a press and hold
+   * on a phone): a few times per flight, and never again once they have used it.
    */
   const RADAR_HINT = { firstMs: 20_000, everyMs: 240_000, showMs: 6_000, times: 3 } as const;
   $effect(() => {
-    if (!view.inPlay || touchControls) {
+    if (!view.inPlay) {
       radarHintVisible = false;
       return;
     }
@@ -340,35 +386,37 @@
       <ActionControls
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
+        onequip={startup.runtime.commands.equipShipTool}
       />
-      {#if touchControls}
-        <Button
-          id="universe-map-toggle"
-          variant="outline"
-          class="map-toggle touch-toggle min-h-11"
-          aria-label="Open universe map"
-          aria-expanded={view.overlay === 'universe-map'}
-          onclick={startup.runtime.commands.openUniverseMap}>Map</Button
-        >
-      {:else}
-        <!-- On desktop the radar itself opens the universe map. -->
-        <button
-          id="universe-map-toggle"
-          type="button"
-          class="radar-map-toggle"
-          aria-label="Open universe map, M"
-          aria-keyshortcuts="M"
-          aria-expanded={view.overlay === 'universe-map'}
-          onclick={() => {
-            radarHintRetired = true;
-            radarHintVisible = false;
-            startup.kind === 'ready' && startup.runtime.commands.openUniverseMap();
-          }}><span class="radar-map-label">Open map</span></button
-        >
-        <p class="radar-map-hint" class:is-visible={radarHintVisible} aria-hidden="true">
-          Click the radar to open the map
-        </p>
-      {/if}
+      <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
+      <button
+        id="universe-map-toggle"
+        type="button"
+        class="radar-map-toggle"
+        class:is-touch={touchControls}
+        aria-label={touchControls
+          ? 'Open universe map: press and hold the radar'
+          : 'Open universe map, M'}
+        aria-keyshortcuts={touchControls ? undefined : 'M'}
+        aria-expanded={view.overlay === 'universe-map'}
+        onpointerdown={pressRadar}
+        onpointermove={moveRadarPress}
+        onpointerup={cancelRadarPress}
+        onpointercancel={cancelRadarPress}
+        onpointerleave={cancelRadarPress}
+        oncontextmenu={(event) => event.preventDefault()}
+        onclick={(event) => {
+          // A touch opens the map only by holding; keyboard and assistive clicks always open it.
+          if (!touchControls || event.detail === 0) {
+            openMapFromRadar();
+          }
+        }}><span class="radar-map-label">Open map</span></button
+      >
+      <p class="radar-map-hint" class:is-visible={radarHintVisible} aria-hidden="true">
+        {touchControls
+          ? 'Press and hold the radar to open the map'
+          : 'Click the radar to open the map'}
+      </p>
       {#if view.debug}<DebugPanel
           view={view.debug}
           inPlay={true}
@@ -483,12 +531,6 @@
   #spawn-fly-in[hidden] {
     display: none;
   }
-  :global(.map-toggle) {
-    position: fixed;
-    z-index: 25;
-    left: var(--map-toggle-x);
-    transform: translateX(-50%);
-  }
   .radar-map-toggle {
     position: fixed;
     z-index: 24;
@@ -505,7 +547,15 @@
       box-shadow 160ms ease,
       background-color 160ms ease;
   }
-  .radar-map-toggle:hover,
+  .radar-map-toggle.is-touch {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* A phone keeps a hover after a touch, so only real pointers light the radar on hover. */
+  .radar-map-toggle:not(.is-touch):hover,
   .radar-map-toggle:focus-visible {
     background: rgb(167 139 250 / 8%);
     box-shadow:
@@ -530,7 +580,7 @@
     transition: opacity 160ms ease;
     pointer-events: none;
   }
-  .radar-map-toggle:hover .radar-map-label,
+  .radar-map-toggle:not(.is-touch):hover .radar-map-label,
   .radar-map-toggle:focus-visible .radar-map-label {
     opacity: 1;
   }
@@ -564,12 +614,6 @@
     .radar-map-hint {
       transition: none;
     }
-  }
-  :global(.map-toggle.touch-toggle) {
-    top: var(--mobile-controls-top);
-    left: calc(var(--action-left) + var(--action-width) + 6px);
-    width: var(--action-width);
-    transform: none;
   }
   .network-banner {
     position: fixed;

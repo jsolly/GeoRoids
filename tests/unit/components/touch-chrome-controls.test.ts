@@ -39,7 +39,7 @@ afterEach(async () => {
   document.body.classList.remove('in-play', 'touch-play');
 });
 
-function start(touchMode = true) {
+function start(touchMode = true, onequip: (toolId: string) => void = () => {}) {
   target = document.createElement('div');
   document.body.append(target);
   const player = new Player({
@@ -68,6 +68,7 @@ function start(touchMode = true) {
         return state.current;
       },
       mountActions: mountTouchActionControls,
+      onequip,
     },
   });
   flushSync();
@@ -118,18 +119,21 @@ test.each([true, false])(
   (touchMode) => {
     const { player, refresh, leave } = start(touchMode);
     expect(target.querySelector<HTMLElement>('#touch-controls')?.hidden).toBe(false);
-    expect(ability().hidden).toBe(false);
+    // Phones flick to use the tool, so only desktop shows the ability button.
+    expect(ability().hidden).toBe(touchMode);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
-    expect(ability().textContent).toContain(touchMode ? 'SCAN' : 'MINERAL SCAN');
-    expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
-    expect(ability().querySelector('.dock-kbd')?.textContent ?? null).toBe(touchMode ? null : 'E');
+    expect(ability().textContent).toContain('MINERAL SCAN');
+    expect(ability().getAttribute('aria-keyshortcuts')).toBe('E');
     // Desktop pilots toggle Contour Lock with right-click or Shift; only phones get the button.
     expect(contour().tagName).toBe('BUTTON');
     expect(contour().textContent).toContain('CONTOUR LOCK');
     expect(contour().hidden).toBe(!touchMode);
     expect(target.querySelector('#touch-stick')).toBeNull();
-    expect(target.querySelector<HTMLButtonElement>('.touch-fire')?.hidden).toBe(!touchMode);
+    // Phones fire by tapping the playfield, so neither layout has a Fire button.
+    expect(target.querySelector('.touch-fire')).toBeNull();
+    expect(target.textContent).not.toContain('FIRE');
+    expect(target.querySelector('#equipment-select') !== null).toBe(touchMode);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
     expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.textContent).toContain('BRAKE');
     expect(target.textContent).not.toContain('Middle-click');
@@ -195,7 +199,7 @@ test('Contour Lock explains unavailable, ready and releasable states through the
 });
 
 test('ability cooldown, immediate pointer press and semantic clicks update the same mounted button', () => {
-  const { player, refresh } = start();
+  const { player, refresh } = start(false);
   const button = ability();
   const captures = new Set<number>();
   button.setPointerCapture = (id) => {
@@ -225,8 +229,43 @@ test('ability cooldown, immediate pointer press and semantic clicks update the s
   refresh();
   expect(button.classList.contains('is-cooling')).toBe(true);
   expect(button.getAttribute('aria-disabled')).toBe('true');
-  expect(Number(button.style.getPropertyValue('--action-cool'))).toBeGreaterThan(0);
   expect(ability()).toBe(button);
+});
+
+test('a phone pilot picks equipment from the menu, and locked tools cannot be chosen', () => {
+  const onequip = vi.fn();
+  const { player, refresh } = start(true, onequip);
+  const select = () => {
+    const found = target.querySelector<HTMLSelectElement>('#equipment-select');
+    if (!found) {
+      throw new Error('Missing equipment menu');
+    }
+    return found;
+  };
+  const option = (value: string) => {
+    const found = select().querySelector<HTMLOptionElement>(`option[value="${value}"]`);
+    if (!found) {
+      throw new Error(`Missing ${value}`);
+    }
+    return found;
+  };
+  expect(accessibleName(select(), target)).toBe('Equipment');
+  expect(select().value).toBe('mineral_scan');
+  expect(option('survey_probe').disabled).toBe(true);
+  expect(option('survey_probe').textContent).toBe('Survey Probe (locked)');
+  player.ship.equipment = ['survey_probe'];
+  refresh();
+  expect(option('survey_probe').disabled).toBe(false);
+  expect(option('survey_probe').textContent).toBe('Survey Probe');
+  select().value = 'survey_probe';
+  select().dispatchEvent(new Event('change', { bubbles: true }));
+  expect(onequip).toHaveBeenCalledExactlyOnceWith('survey_probe');
+  // The menu keeps naming the equipped tool until the ship confirms the switch.
+  flushSync();
+  expect(select().value).toBe('mineral_scan');
+  player.ship.scoutUtility = 'survey_probe';
+  refresh();
+  expect(select().value).toBe('survey_probe');
 });
 
 test('on desktop a ring around the ability button refills while the tool recharges', () => {
@@ -249,11 +288,11 @@ test('on desktop a ring around the ability button refills while the tool recharg
   expect(ring()).toBeNull();
 });
 
-test('phones keep the ring by the ship, not on the ability button', () => {
+test('phones keep the ring by the ship, since the ability button stays hidden', () => {
   const { player, refresh } = start(true);
   player.ship.abilityCooldownFrames = 30;
   refresh();
-  expect(ability().querySelector('.recharge-ring')).toBeNull();
+  expect(ability().hidden).toBe(true);
 });
 
 test.each(['action button', 'details summary'])(

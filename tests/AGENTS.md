@@ -149,8 +149,14 @@ the runner command; a nonempty `--` tail is rejected.
 ./scripts/test-runner.sh tests/integration/server/player-motion-cross-real-sockets.test.ts --reporter=verbose
 ```
 
-Keep `pool: 'forks'`, `maxWorkers: 1`, `isolate: true`, `fileParallelism: false`,
-`sequence.concurrent: false` and `maxConcurrency: 1` in `config/testing/vitest.ts` (selected explicitly by the package and integration runners).
+`config/testing/vitest.ts` runs unit and component files in parallel, one
+isolated fork per file (`pool: 'forks'`, `isolate: true`), with the cases inside
+a file in order (`sequence.concurrent: false`, `maxConcurrency: 1`). A unit or
+component test therefore must not share writable state with another file: give
+it its own temporary directory and a port-zero listener, never a fixed path in
+the checkout or a fixed port. The integration runner
+(`scripts/code-integration-runner.mjs`) still passes `--maxWorkers=1` and
+`--fileParallelism=false`, so server integration stays one file at a time.
 
 The tooling projects retain single-fork isolation and sequential tests. Shell
 fixtures for dev-server ownership, lint policy and preview matching execute under

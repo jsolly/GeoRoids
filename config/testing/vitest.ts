@@ -58,11 +58,11 @@ export default defineConfig({
       VITEST: 'true',
       NODE_ENV: 'test',
     },
-    // The documented single-worker policy applies to every code-test suite.
+    // Unit and component files run side by side, one isolated fork each, with the
+    // cases inside a file in order. The integration runner passes its own
+    // single-worker flags.
     pool: 'forks',
-    maxWorkers: 1,
     isolate: true,
-    fileParallelism: false,
     sequence: {
       concurrent: false,
     },

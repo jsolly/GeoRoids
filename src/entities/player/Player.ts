@@ -45,6 +45,8 @@ export class Player {
   type: 'local' | 'remote';
   ship: Ship;
   score: number = 0;
+  /** Stored spider silk, shown in the HUD; it has no crafting use yet. */
+  silk = 0;
   get cargo(): number {
     return this.ship.cargo;
   }
@@ -122,6 +124,7 @@ export class Player {
     angle?: number;
     cargo?: number;
     bankedCargo?: number;
+    silk?: number;
     weaponChargeFrames?: number;
     navigationAssistFrames?: number;
     contourDraftFrames?: number;
@@ -254,6 +257,9 @@ export class Player {
     }
     if (data.cargo !== undefined) {
       this.cargo = data.cargo;
+    }
+    if (data.silk !== undefined) {
+      this.silk = data.silk;
     }
     if (data.purchases !== undefined) {
       this.purchases = [...data.purchases];

@@ -244,7 +244,7 @@ describe('painted HUD composition', () => {
     vi.resetModules();
   });
 
-  test('the HUD shows every shared settlement requirement without cargo, a bank or a ship name', async () => {
+  test('the HUD shows every shared settlement requirement and your silk, without cargo, a bank or a ship name', async () => {
     const { PlayerManager } = await import('../../../src/entities/player/PlayerManager');
     const { drawScoreOverlay } = await import('../../../src/rendering/hud/gameInfo');
     const { computeHudLayout } = await import('../../../src/rendering/hud/hudLayout');
@@ -253,8 +253,10 @@ describe('painted HUD composition', () => {
     player.score = 4321;
     const ctx = canvasContext();
     const { texts } = recordCanvas(ctx);
-    drawScoreOverlay(ctx, computeHudLayout(ctx.canvas, { touchControls: false }), ctx.canvas);
+    const layout = computeHudLayout(ctx.canvas, { touchControls: false });
+    drawScoreOverlay(ctx, layout, ctx.canvas, player.silk);
     const rows = texts.map((row) => row.text);
+    expect(rows.some((text) => text.endsWith('silk'))).toBe(false);
     expect(rows).toContain('Settlement 1');
     expect(rows).toContain('0%');
     // Points, then ice, metal, rubble and crystal requirements for level 1.
@@ -262,6 +264,11 @@ describe('painted HUD composition', () => {
     expect(
       rows.some((text) => ['Bank', 'Scout', 'Cargo'].some((word) => text.includes(word)))
     ).toBe(false);
+    // Silk from a snapshot shows quietly in the card once the pilot has any.
+    player.updateFromServer({ silk: 7 });
+    texts.length = 0;
+    drawScoreOverlay(ctx, layout, ctx.canvas, player.silk);
+    expect(texts.map((row) => row.text)).toContain('7 silk');
   });
 
   test('phone status fits two lines and leaves room for the action row', async () => {
@@ -275,8 +282,11 @@ describe('painted HUD composition', () => {
     const viewport = { width: 390, height: 844 };
     const layout = computeHudLayout(viewport, { touchControls: true });
     player.score = 12385;
-    drawScoreOverlay(ctx, layout, viewport);
+    drawScoreOverlay(ctx, layout, viewport, player.silk);
     expect(texts.map((row) => row.text)).toEqual(['Settlement 1 · 0%']);
+    texts.length = 0;
+    drawScoreOverlay(ctx, layout, viewport, 3);
+    expect(texts.map((row) => row.text)).toEqual(['Settlement 1 · 0% · Silk 3']);
     expect(layout.economyBottomY - layout.balance.y).toBeLessThanOrEqual(40);
   });
 

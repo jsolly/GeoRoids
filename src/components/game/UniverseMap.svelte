@@ -178,7 +178,6 @@
         id={UNIVERSE_MAP_IDS.canvas}
         tabindex="0"
         aria-label="Shared universe map"
-        aria-keyshortcuts="Shift+Enter"
         aria-describedby="universe-map-navigation"
         aria-details={UNIVERSE_MAP_IDS.locations}
         {@attach attachCanvas}

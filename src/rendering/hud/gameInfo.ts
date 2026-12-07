@@ -7,7 +7,7 @@ import { getSettlement } from '../../network/worldExploration';
 import { hexToRgba } from '../../utils/colorUtils';
 import type { PlayfieldSize } from '../playfieldCamera';
 import type { HudLayout } from './hudLayout';
-import { asteroidMapInk } from './resourceMapMark';
+import { asteroidMapInk, drawResourceMapMark } from './resourceMapMark';
 
 type Resource = (typeof RESOURCES)[number];
 const ACCENT = WIRE_PALETTE.SATELLITE;
@@ -214,7 +214,8 @@ function drawSettlementCard(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  settlement: SettlementState
+  settlement: SettlementState,
+  silk: number
 ): void {
   const recipe = settlementRecipe(settlement.level);
   const progress = settlementProgress(settlement);
@@ -246,6 +247,24 @@ function drawSettlementCard(
   ctx.font = `11px ${FONT}`;
   ctx.fillText(`→ ${settlement.level + 1}`, textX + titleWidth + 6, y + 10);
 
+  // Stored spider silk sits quietly in the card's top-right once you have any.
+  if (silk > 0) {
+    ctx.fillStyle = hexToRgba(PALETTE.HUD, 0.75);
+    ctx.textAlign = 'right';
+    const silkText = `${shortCount(silk)} silk`;
+    const silkRight = x + cardWidth - 12;
+    ctx.fillText(silkText, silkRight, y + 10);
+    drawResourceMapMark(
+      ctx,
+      'silk',
+      silkRight - ctx.measureText(silkText).width - 9,
+      y + 16,
+      4.5,
+      PALETTE.LOOT
+    );
+    ctx.textAlign = 'left';
+  }
+
   const chipY = y + 32;
   const chipStep = 52;
   requirementChip(
@@ -273,7 +292,8 @@ function drawSettlementCard(
 export function drawScoreOverlay(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
-  viewport: PlayfieldSize
+  viewport: PlayfieldSize,
+  silk: number
 ): void {
   ctx.save();
   const { x } = layout.balance;
@@ -289,13 +309,13 @@ export function drawScoreOverlay(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      `Settlement ${settlement.level} · ${Math.floor(progress * 100)}%`,
+      `Settlement ${settlement.level} · ${Math.floor(progress * 100)}%${silk > 0 ? ` · Silk ${silk}` : ''}`,
       x + 18,
       ringY + 0.5,
       layout.leaderboard.x - x - 30
     );
   } else {
-    drawSettlementCard(ctx, x, layout.settlementY, settlement);
+    drawSettlementCard(ctx, x, layout.settlementY, settlement, silk);
   }
 
   const gameStateManager = GameStateManager.getInstance();

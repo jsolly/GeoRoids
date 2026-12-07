@@ -255,6 +255,12 @@ export function keyDown(ev: KeyboardEvent, player: Player): void {
         togglePlayerContourLock(player);
       }
       break;
+    case 'KeyE':
+      // A keyboard route to the ship ability. The interface names middle-click only.
+      if (!ev.repeat) {
+        player.ship.activateAbility();
+      }
+      break;
     case 'KeyS':
     case 'ArrowDown':
       reconcilePlayerInput(player);

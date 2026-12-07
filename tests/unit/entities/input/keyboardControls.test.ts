@@ -24,10 +24,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('E no longer uses the ship ability: middle-click owns it on desktop', () => {
+test('E fires the ship ability once per press, as a keyboard route beside middle-click', () => {
   const activateSpy = vi.spyOn(player.ship, 'activateAbility');
   press('KeyE');
-  expect(activateSpy).not.toHaveBeenCalled();
+  expect(activateSpy).toHaveBeenCalledTimes(1);
+  keyDown(new KeyboardEvent('keydown', { code: 'KeyE', repeat: true }), player);
+  expect(activateSpy).toHaveBeenCalledTimes(1);
+  release('KeyE');
+  press('KeyE');
+  expect(activateSpy).toHaveBeenCalledTimes(2);
 });
 
 test('Shift toggles Contour Lock on and off without holding', () => {

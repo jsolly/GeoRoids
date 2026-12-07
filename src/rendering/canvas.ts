@@ -320,7 +320,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   const otherPlayers = allPlayers.filter((player) => player.id !== localId);
   drawMiniMap(ctx, hudLayout, currShip, roids, loot, satellitePickups, otherPlayers);
 
-  drawScoreOverlay(ctx, hudLayout, viewport);
+  drawScoreOverlay(ctx, hudLayout, viewport, currPlayer.silk);
 
   drawLeaderboard(ctx, hudLayout, allPlayers, currPlayer.id);
 }

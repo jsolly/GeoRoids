@@ -33,7 +33,7 @@ Shoot a shard, Tap canister, or silk drop from nearby to detonate it and push sm
 
 ## Spider silk
 
-Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it. Silk adds no score and has no crafting use yet.
+Tap a spider for silk, or a rubble rock for salvaged fiber, and collect it. Your stored silk shows in the HUD's settlement card once you have any. Silk adds no score and has no crafting use yet.
 
 ## Pickup melody
 

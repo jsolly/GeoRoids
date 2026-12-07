@@ -24,9 +24,9 @@ Steer with A/D or Left/Right; keyboard steering takes over until you move the po
 
 ## Mouse
 
-Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Press E, middle-click (press the scroll wheel) or click Use Ability to use your equipped tool, such as Mineral Scan or Tow Cable; it does not interrupt a held shot. A quick right-click toggles Contour Lock; hold the right button and drag to surf between lines. Scroll the wheel to cycle your owned tools in free flight, or to hop up and down elevation contours while Contour Locked.
+Move the pointer to steer toward it. Click to fire once, or hold the left button and release for a charged beam. Press E, middle-click (press the scroll wheel) or click the ability button to use your equipped tool; the button names that tool, such as Mineral Scan or Tow Cable, and changes as you scroll. Using it does not interrupt a held shot. A quick right-click toggles Contour Lock; hold the right button and drag to surf between lines. Scroll the wheel to cycle your owned tools in free flight; a short note under your ship names the tool you equipped, or says no other equipment is available. While Contour Locked, the wheel hops up and down elevation contours instead.
 
-While your tool recharges, a thin ring around your ship closes clockwise and disappears once it is ready again.
+While your tool recharges, a ring around the ability button closes clockwise and disappears once it is ready again; on a phone the ring circles your ship instead.
 
 ## Touch
 
@@ -68,7 +68,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 ## Keyboard access and motion
 
-Tab reaches menu controls and the action bar buttons (Use Ability and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
+Tab reaches menu controls and the action bar buttons (your tool and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
 Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 

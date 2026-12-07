@@ -76,6 +76,7 @@ class CanvasManager {
     };
   private simpleScanActive = false;
   private deviceCategory: DeviceCategory = 'unknown';
+  private touchControls = false;
   private readonly simpleScanRenderer = new SimpleScanRenderer();
   private simpleScanLastStats: ReturnType<SimpleScanRenderer['draw']> | null = null;
 
@@ -187,6 +188,7 @@ class CanvasManager {
     const { width, height } = this.viewportSize();
     const deviceDpr = this.currentDevicePixelRatio();
     const touchControls = shouldUseTouchControls();
+    this.touchControls = touchControls;
     const quality = configureRenderQuality(
       window.location.search,
       qualityAudience(this.deviceCategory, touchControls)
@@ -307,6 +309,7 @@ class CanvasManager {
     this.simpleScanRenderer.reset();
     this.simpleScanLastStats = null;
     this.simpleScanActive = false;
+    this.touchControls = false;
     suspendTerrainPrefetch(false);
     this.publishGeometry = undefined;
     this.stopDevicePixelRatioWatcher?.();
@@ -677,6 +680,11 @@ class CanvasManager {
 
   readInputScale(): number {
     return PLAYFIELD_CLOSE_SCALE * this.zoom;
+  }
+
+  /** Whether the last viewport sizing chose phone controls; read per frame without media queries. */
+  usesTouchControls(): boolean {
+    return this.touchControls;
   }
 
   getPlayfieldScale(): number {

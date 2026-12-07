@@ -13,6 +13,7 @@ import {
 import { FirePress } from './firePress';
 import { reconcilePlayerInput, togglePlayerContourLock } from './keybindings';
 import { pointerHeadingFromCenter } from './pointerSteering';
+import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
 
 export type TouchInputHost = {
@@ -41,6 +42,8 @@ export type ActionControlsView = {
     pressed: boolean;
   };
   braking: boolean;
+  /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
+  toolCycle: { count: number; changed: boolean };
 };
 export type TouchControlDiagnostics = {
   pointerHeading: number | null;
@@ -183,6 +186,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       };
   const locked = Boolean(p?.ship.contourLocked);
   const actionsLive = flightActionActive();
+  const toolCycle = readToolCycleNotice();
   return {
     inPlay: host?.readInPlay() ?? false,
     touchMode: host?.readTouchMode() ?? false,
@@ -206,6 +210,7 @@ export function readActionControls(p: Player | null): ActionControlsView {
       pressed: contourPressed,
     },
     braking: controlSources.brakeHeld,
+    toolCycle: { count: toolCycle.count, changed: toolCycle.changed },
   };
 }
 function steerToward(p: Player, clientX: number, clientY: number): void {

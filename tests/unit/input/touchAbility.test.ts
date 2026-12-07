@@ -20,7 +20,10 @@ if (!furnace) {
 test('each kit exposes its own E action label and name', () => {
   expect(touchAbilityLabel('scout')).toBe('SCAN');
   expect(touchAbilityLabel('hauler')).toBe('HOOK');
-  expect(touchAbilityName('hauler')).toBe('Harpoon');
+  expect(touchAbilityName('hauler')).toBe('Tow cable');
+  expect(touchAbilityName('hauler', 'resource_tap')).toBe('Resource tap');
+  expect(touchAbilityName('hauler', 'boost_coupling')).toBe('Arm asteroid boost');
+  expect(touchAbilityName('scout', 'survey_probe')).toBe('Survey probe');
   expect(touchAbilityLabel('unknown-kit')).toBe('SCAN');
 });
 
@@ -35,7 +38,7 @@ test('over Town Square each touch ability retains its kit tool and cooldown', ()
       position: { x: 0, y: 0 },
     });
     expect(near.label).toBe(kitId === 'scout' ? 'SCAN' : 'HOOK');
-    expect(near.name).toBe(kitId === 'scout' ? 'Mineral scan' : 'Harpoon');
+    expect(near.name).toBe(kitId === 'scout' ? 'Mineral scan' : 'Tow cable');
     expect(near.ready).toBe(false);
     expect(near.cooling).toBe(true);
     expect(near.cooldownRatio).toBeGreaterThan(0);

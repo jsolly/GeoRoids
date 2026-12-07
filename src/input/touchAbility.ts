@@ -14,6 +14,11 @@ const SCOUT_ABILITY_NAME: Record<ScoutUtilityId, string> = {
   mineral_scan: 'Mineral scan',
   survey_probe: 'Survey probe',
 };
+const HAULER_ABILITY_NAME: Record<HaulerUtilityId, string> = {
+  tow_cable: 'Tow cable',
+  resource_tap: 'Resource tap',
+  boost_coupling: 'Arm asteroid boost',
+};
 const HAULER_READY_LABEL: Record<HaulerUtilityId, string> = {
   resource_tap: 'TAP',
   boost_coupling: 'ARM',
@@ -45,7 +50,7 @@ type AbilityChromeState = {
   /** A tow, recall or furnace build replaces the tool's own action for now. */
   contextual: boolean;
   /**
-   * Charge left for the desktop bar: 1 when ready, the remaining share of an
+   * Charge for the recharge rings: 1 when ready, the remaining share of an
    * active window while one runs, then the share of the cooldown that has passed.
    */
   energy: number;
@@ -69,13 +74,13 @@ export function touchAbilityLabel(kitId: unknown, utilityId?: unknown): string {
   return ABILITY_LABEL[kit.abilityId];
 }
 
+/** What E does with the equipped tool; the desktop dock shows it as the button text. */
 export function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
   const kit = getShipKit(kitId);
   if (kit.id === 'scout') {
-    const utility = scoutUtilityOf({ kitId: kit.id, scoutUtility: utilityId });
-    return SCOUT_ABILITY_NAME[utility];
+    return SCOUT_ABILITY_NAME[scoutUtilityOf({ kitId: kit.id, scoutUtility: utilityId })];
   }
-  return kit.abilityName;
+  return HAULER_ABILITY_NAME[haulerUtilityOf({ kitId: kit.id, haulerUtility: utilityId })];
 }
 
 function abilityCooldownRatio(
@@ -163,11 +168,7 @@ export function readAbilityChrome(host: AbilityChromeHost): AbilityChromeState {
           : 'Release asteroid'
         : offeringBuild
           ? 'Build furnace'
-          : kit.id === 'hauler' && haulerUtilityOf(host) === 'boost_coupling'
-            ? 'Arm asteroid boost'
-            : kit.id === 'scout'
-              ? touchAbilityName(kit.id, host.scoutUtility)
-              : touchAbilityName(kit.id),
+          : touchAbilityName(kit.id, kit.id === 'scout' ? host.scoutUtility : host.haulerUtility),
     ready: alive && (towing || recalling || offeringBuild || !cooling),
     active,
     cooling: offeringBuild ? false : cooling,

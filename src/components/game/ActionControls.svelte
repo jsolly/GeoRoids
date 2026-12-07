@@ -52,9 +52,18 @@
       title={view.touchMode
         ? view.ability.name
         : `${view.ability.name} (E). Scroll to switch tools.`}
-      style={`--action-cool: ${view.ability.cooldownRatio}`}
-      >{#if view.touchMode}{view.ability.label}{:else}USE ABILITY<kbd class="dock-kbd">E</kbd
-        >{/if}</Button
+      style={`--action-cool: ${view.ability.cooldownRatio}; --action-energy: ${view.ability.energy}`}
+      >{#if view.touchMode}{view.ability.label}{:else}{#key view.toolCycle.count}<span
+            class={[
+              'tool-name',
+              view.toolCycle.count > 0 &&
+                (view.toolCycle.changed ? 'is-switched' : 'is-switch-blocked'),
+            ]}>{view.ability.name.toUpperCase()}</span
+          >{/key}<kbd class="dock-kbd">E</kbd
+        >{#if view.ability.cooling && !view.ability.active}<span
+            class="recharge-ring"
+            aria-hidden="true"
+          ></span>{/if}{/if}</Button
     >
     <Button
       bind:ref={contourLock}
@@ -216,10 +225,75 @@
     background: color-mix(in srgb, var(--card) 95%, transparent);
     border: 1px solid var(--border);
   }
+  .is-desktop :global(.touch-ability) {
+    --action-energy: 1;
+    position: relative;
+    min-width: 10.5rem;
+    justify-content: center;
+  }
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
-    opacity: 0.5;
+    color: color-mix(in srgb, var(--foreground) 50%, transparent);
   }
+  /* Each scroll answers on the button: the new tool slides in, or the only one shakes. */
+  .tool-name {
+    display: inline-block;
+  }
+  .tool-name.is-switched {
+    animation: tool-switched 260ms ease-out;
+  }
+  .tool-name.is-switch-blocked {
+    animation: tool-switch-blocked 320ms ease-in-out;
+  }
+  @keyframes tool-switched {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+      color: var(--primary);
+    }
+  }
+  @keyframes tool-switch-blocked {
+    20%,
+    60% {
+      transform: translateX(-4px);
+    }
+    40%,
+    80% {
+      transform: translateX(4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tool-name.is-switched,
+    .tool-name.is-switch-blocked {
+      animation: tool-switch-flash 320ms ease-out;
+    }
+  }
+  @keyframes tool-switch-flash {
+    from {
+      color: var(--primary);
+    }
+  }
+  /* A ring around the desktop ability button closes clockwise as the tool recharges. */
+  .recharge-ring {
+    position: absolute;
+    inset: -3px;
+    padding: 2px;
+    border-radius: 10px;
+    pointer-events: none;
+    background: conic-gradient(
+      var(--primary) calc(var(--action-energy) * 360deg),
+      color-mix(in srgb, var(--muted-foreground) 30%, transparent) 0
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+
   .touch-controls :global(.touch-contour-lock.is-active) {
     border-color: var(--primary);
     color: var(--primary-foreground);

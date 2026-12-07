@@ -43,6 +43,7 @@ const readyView: GamePresentation = {
     inPlay: false,
     touchMode: false,
     braking: false,
+    toolCycle: { count: 0, changed: false },
     ability: {
       label: 'Ability',
       name: 'Ability',

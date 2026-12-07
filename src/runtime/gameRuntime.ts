@@ -237,6 +237,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           ...controls,
           ability: Object.freeze(controls.ability),
           contourLock: Object.freeze(controls.contourLock),
+          toolCycle: Object.freeze(controls.toolCycle),
         }),
         spawnActive,
         phone: phone?.read() ?? null,

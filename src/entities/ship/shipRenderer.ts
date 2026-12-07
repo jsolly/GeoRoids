@@ -8,6 +8,7 @@ import { haulerUtilityOf, isResourceTapUtility } from '../../../shared/shipUtili
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import type { HaulerUtilityId, Position, ShipKitId, Velocity } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
+import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycleNotice';
 import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import { drawContourSpeedLines } from '../../rendering/contourSpeedLines';
@@ -814,6 +815,40 @@ export function drawShipAtPosition(
   if (playerName != null && playerName !== '') {
     drawPlayerName(playerName, screenX, screenY, shipR, shipColor);
   }
+  drawToolCycleNotice(ctx, ship, screenX, screenY, shipR);
+}
+
+/** Fade the note over its last stretch so it leaves without a pop. */
+const TOOL_CYCLE_NOTICE_FADE_MS = 400;
+
+/**
+ * A short note under the local ship's name answering each scroll: which tool
+ * is now equipped, or that there is nothing else to switch to.
+ */
+function drawToolCycleNotice(
+  ctx: DrawingContext,
+  ship: Ship,
+  screenX: number,
+  screenY: number,
+  shipR: number
+): void {
+  if (!ship.isLocalPlayer) {
+    return;
+  }
+  const notice = readToolCycleNotice();
+  const age = performance.now() - notice.at;
+  if (notice.count === 0 || age < 0 || age >= TOOL_CYCLE_NOTICE_MS) {
+    return;
+  }
+  const alpha = Math.min(1, (TOOL_CYCLE_NOTICE_MS - age) / TOOL_CYCLE_NOTICE_FADE_MS);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = notice.changed ? PALETTE.LOCAL : PALETTE.HUD_MUTED;
+  ctx.font = VISUAL.NAME_LABEL_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(notice.message, screenX, screenY + shipR + 30);
+  ctx.restore();
 }
 
 /** Tether geometry is already in screen space; keep it hairline at every zoom. */
@@ -1116,7 +1151,8 @@ function drawFloatingCargoCapsule(
 
 /**
  * The local pilot's ship ability refilling, as a hairline ring around the hull
- * that closes clockwise from the top. Shown only while it recharges.
+ * that closes clockwise from the top. Shown only while it recharges, and only
+ * with phone controls, which have no Use Ability button to ring.
  */
 function drawAbilityRecharge(
   ctx: DrawingContext,
@@ -1125,7 +1161,8 @@ function drawAbilityRecharge(
   screenY: number,
   shipR: number
 ): void {
-  if (!ship.isLocalPlayer) {
+  // Desktop shows the recharge on the Use Ability button instead.
+  if (!ship.isLocalPlayer || !canvasManager.usesTouchControls()) {
     return;
   }
   const chrome = readAbilityChrome(ship);

@@ -61,7 +61,7 @@ test('the store opens at Town Square via F and buys a placeholder without an upg
   player.ship.abilityCooldownFrames = SHIP_ABILITY.COOLDOWN_FRAMES.hauler;
   const near = readAbilityChrome(player.ship);
   expect(near.label).toBe('HOOK');
-  expect(near.name).toBe('Harpoon');
+  expect(near.name).toBe('Tow cable');
   expect(near.ready).toBe(false);
   expect(near.cooldownRatio).toBe(1);
   player.ship.position = { x: TOWN_STORE_RADIUS + 20, y: 0 };

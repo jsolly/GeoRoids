@@ -8,6 +8,7 @@ import { InputManager } from '../../../src/core/services/InputManager';
 import { Player } from '../../../src/entities/player/Player';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
+import { cycleOwnedTool } from '../../../src/input/toolSwitching';
 
 import {
   disposeTouchControls,
@@ -120,7 +121,7 @@ test.each([true, false])(
     expect(ability().hidden).toBe(false);
     expect(ability().tagName).toBe('BUTTON');
     expect(ability().type).toBe('button');
-    expect(ability().textContent).toContain(touchMode ? 'SCAN' : 'USE ABILITY');
+    expect(ability().textContent).toContain(touchMode ? 'SCAN' : 'MINERAL SCAN');
     expect(ability().getAttribute('aria-keyshortcuts')).toBe(touchMode ? null : 'E');
     expect(ability().querySelector('.dock-kbd')?.textContent ?? null).toBe(touchMode ? null : 'E');
     // Desktop pilots toggle Contour Lock with right-click or Shift; only phones get the button.
@@ -147,8 +148,22 @@ test('a desktop pilot finds each dock control named by its visible label', async
   vi.spyOn(player.ship, 'canLockContour').mockReturnValue(false);
   refresh();
   expect(target.querySelectorAll('.tool-slot')).toHaveLength(0);
-  expect(accessibleName(ability(), target)).toMatch(/^USE ABILITY\s*E$/u);
+  expect(accessibleName(ability(), target)).toMatch(/^MINERAL SCAN\s*E$/u);
   expect(ability().title).toBe('Mineral scan (E). Scroll to switch tools.');
+  // Scrolling the wheel cycles the owned tools, and the button names the new one.
+  expect(cycleOwnedTool(player, 1)).toBe(true);
+  flushSync();
+  expect(accessibleName(ability(), target)).toMatch(/^SURVEY PROBE\s*E$/u);
+  expect(ability().title).toBe('Survey probe (E). Scroll to switch tools.');
+  expect(ability().querySelector('.tool-name')?.classList.contains('is-switched')).toBe(true);
+  // With a single tool there is nothing to switch to, and the button still answers.
+  player.ship.equipment = [];
+  player.ship.scoutUtility = 'mineral_scan';
+  refresh();
+  expect(cycleOwnedTool(player, 1)).toBe(false);
+  flushSync();
+  expect(accessibleName(ability(), target)).toMatch(/^MINERAL SCAN\s*E$/u);
+  expect(ability().querySelector('.tool-name')?.classList.contains('is-switch-blocked')).toBe(true);
   expect(target.querySelector<HTMLButtonElement>('.touch-brake')?.hidden).toBe(false);
   const { violations, incomplete } = await axe.run(target, {
     runOnly: { type: 'rule', values: ['label-content-name-mismatch'] },
@@ -212,6 +227,33 @@ test('ability cooldown, immediate pointer press and semantic clicks update the s
   expect(button.getAttribute('aria-disabled')).toBe('true');
   expect(Number(button.style.getPropertyValue('--action-cool'))).toBeGreaterThan(0);
   expect(ability()).toBe(button);
+});
+
+test('on desktop a ring around the ability button refills while the tool recharges', () => {
+  const { player, refresh } = start(false);
+  const ring = () => ability().querySelector('.recharge-ring');
+  const energy = () => Number(ability().style.getPropertyValue('--action-energy'));
+  expect(ring()).toBeNull();
+  expect(energy()).toBe(1);
+  player.ship.abilityCooldownFrames = 30;
+  refresh();
+  expect(ring()).not.toBeNull();
+  const early = energy();
+  expect(early).toBeGreaterThan(0);
+  expect(early).toBeLessThan(1);
+  player.ship.abilityCooldownFrames = 10;
+  refresh();
+  expect(energy()).toBeGreaterThan(early);
+  player.ship.abilityCooldownFrames = 0;
+  refresh();
+  expect(ring()).toBeNull();
+});
+
+test('phones keep the ring by the ship, not on the ability button', () => {
+  const { player, refresh } = start(true);
+  player.ship.abilityCooldownFrames = 30;
+  refresh();
+  expect(ability().querySelector('.recharge-ring')).toBeNull();
 });
 
 test.each(['action button', 'details summary'])(

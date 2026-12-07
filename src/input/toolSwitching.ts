@@ -13,6 +13,7 @@ import { SCOUT_UTILITY } from '../entities/ship/scoutUtility';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { equipShipTool } from '../runtime/shipTools';
 import { notifyActionState } from './controlSources';
+import { noteToolCycle } from './toolCycleNotice';
 
 type OwnedToolSlot = {
   readonly id: HaulerUtilityId | ScoutUtilityId;
@@ -58,25 +59,31 @@ function readOwnedToolSlots(
   );
 }
 
-/** Cycle forward (+1) or backward (-1) across owned tools live in flight. */
+function nextOwnedTool(player: Player, delta: 1 | -1): OwnedToolSlot | null {
+  const slots = readOwnedToolSlots(player.ship);
+  if (slots.length < 2) {
+    return null;
+  }
+  const start = Math.max(
+    slots.findIndex((slot) => slot.selected),
+    0
+  );
+  return slots[(start + delta + slots.length) % slots.length] ?? null;
+}
+
+/**
+ * Cycle forward (+1) or backward (-1) across owned tools live in flight. Every
+ * attempt is recorded, including one with nothing to switch to, so the dock
+ * button and a note beside the ship answer it either way.
+ */
 export function cycleOwnedTool(player: Player, delta: 1 | -1): boolean {
   if (!canSwitchTools(player)) {
     return false;
   }
-  const slots = readOwnedToolSlots(player.ship);
-  if (slots.length < 2) {
-    return false;
-  }
-  const current = slots.findIndex((slot) => slot.selected);
-  const start = Math.max(current, 0);
-  const next = slots[(start + delta + slots.length) % slots.length];
-  if (!next) {
-    return false;
-  }
-  const changed = equipShipTool(next.id, player);
-  if (changed) {
-    notifyActionState();
-  }
+  const next = nextOwnedTool(player, delta);
+  const changed = next !== null && equipShipTool(next.id, player);
+  noteToolCycle(changed && next ? next.name : null);
+  notifyActionState();
   return changed;
 }
 

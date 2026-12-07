@@ -1,0 +1,16 @@
+{
+  "note": "Merge of the HUD cargo/coordinates/(you) change with the desktop ability bar, phone tool picker and satellite auto-equip; hud-network now places the ability bar under the settlement card. Both sides' pages were already reviewed.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:e1b9495a8d7c350329787270603a054cb11385df532c8a2466edafd414d680c0",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json", "20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:b2592def6e67823f3f17a496ab2a3f2c301a2b91c046a9e4c7bafa975f1fa4c4",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json", "20261207T123003866Z-ab50589e5b.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "hauler", "hud-network", "scout", "teamwork"],
+  "media": [],
+  "owners": {}
+}

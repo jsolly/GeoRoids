@@ -123,7 +123,7 @@ Two separate production deploy targets — client and server do not share a host
 | **Project** | `georoids` (`jsollys-projects`) |
 | **Production URLs** | **Canonical:** <https://www.georoids.com>; **apex:** <https://georoids.com> (redirects to www); **Vercel default:** `https://georoids-jsollys-projects.vercel.app` |
 | **Build** | `npm run build` → `dist/` for local/Railway serving, plus `.vercel/output/` with static files, routes and the shared immutable manifest for Vercel. Astro manages Vite. |
-| **Trigger** | Merge to `main` after the pre-commit gate and PR CI; Vercel GitHub integration. A pushed `preview/**` branch builds a Vercel Preview (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` only; Fork Protection on); its stable branch URL tracks the latest push. Agents push one only when John asks (`/preview-link`). Vercel reads that rule from the pushed commit, so it is a convention, not an access control; the boundary is GitHub write access plus Fork Protection, so never scope a secret to Preview. The production server refuses in-game debug reports from Preview origins (do not widen its allowlist to `*.vercel.app`); give Preview feedback through the Vercel Toolbar, which Vercel adds to every Preview page. The Preview is client-only and joins the production server and world, so a server or `shared/` change needs the [Railway preview](#railway-preview). |
+| **Trigger** | Merge to `main` after `npm run gate` and PR CI; Vercel GitHub integration. A pushed `preview/**` branch builds a Vercel Preview (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` only; Fork Protection on); its stable branch URL tracks the latest push. Agents push one only when John asks (`/preview-link`). Vercel reads that rule from the pushed commit, so it is a convention, not an access control; the boundary is GitHub write access plus Fork Protection, so never scope a secret to Preview. The production server refuses in-game debug reports from Preview origins (do not widen its allowlist to `*.vercel.app`); give Preview feedback through the Vercel Toolbar, which Vercel adds to every Preview page. The Preview is client-only and joins the production server and world, so a server or `shared/` change needs the [Railway preview](#railway-preview). |
 | **Local deploy** | None — no `npm run deploy` or CLI deploy step in the release process |
 
 **Required Vercel production env vars:**
@@ -515,17 +515,17 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 
 ### Cloud sessions
 
-Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds one guarded line to the session environment that puts the pinned tools' recorded install directories first on PATH, so later commands, hooks included, run on the pinned Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
+Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds one guarded line to the session environment that puts mise's shims first on PATH, so later commands, hooks included, run on the `mise.lock` Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
 
 ```shell
-bash .cursor/install-app.sh                  # native libraries, pinned tools, npm ci, .env
-export PATH="<recorded directories>:$PATH"   # paste the export PATH line setup prints last
+bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env
+export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints last
 node --version                               # .nvmrc's exact version
 npm run gate
 ```
 
-Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line, then call `npm` directly. Never use `mise exec` or mise's shims: mise runs only inside setup, to install, and the gate refuses a shims directory on PATH ([development](development.md)).
-Earlier setups wrote `~/.local/share/georoids-toolchain/env.sh` and added it to the session file; nothing reads it now, and the directory can be deleted.
+Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line (or use `mise exec --`), then call `npm` directly ([development](development.md)).
+Earlier setups wrote `~/.local/share/georoids-toolchain/env.sh` and a pinned-tools record under the Git directory; nothing reads either now, and both can be deleted.
 
 For a brief manual smoke ([tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-smoke)):
 

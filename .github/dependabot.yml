@@ -6,8 +6,9 @@
 
 version: 2
 updates:
-  # Maintain dependencies for npm
-  - package-ecosystem: 'npm'
+  # Maintain dependencies for npm. No cooldown here (zizmor and Semgrep both ask for one): .npmrc's
+  # seven-day release age covers npm.
+  - package-ecosystem: 'npm'  # zizmor: ignore[dependabot-cooldown] nosemgrep: package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown
     directory: '/'
     schedule:
       interval: 'daily'

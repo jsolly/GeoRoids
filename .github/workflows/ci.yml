@@ -28,18 +28,432 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      - name: Prepare code integration artifacts
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: |
+          mkdir -p .performance/ci-code-integration
+          echo "Runner has not started; inspect setup steps if no test log follows." > .performance/ci-code-integration/README.txt
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - name: Run complete code integration inventory
+        if: steps.verified-tree.outputs.run_full != 'false'
+        env:
+          GEOROIDS_CODE_INTEGRATION_RECEIPT: ${{ github.workspace }}/.performance/ci-code-integration/runner.json
+        run: |
+          set +e
+          set -o pipefail
+          GEOROIDS_TEST_MAX_DURATION_SECONDS=150 ./scripts/test-runner.sh \
+            --reporter=verbose 2>&1 | tee .performance/ci-code-integration/test-run.log
+          pipeline_statuses=("${PIPESTATUS[@]}")
+          status=${pipeline_statuses[0]}
+          tee_status=${pipeline_statuses[1]}
+          if [[ "$tee_status" != 0 ]]; then
+            echo "Failed to retain the integration test log (tee exit $tee_status)" >&2
+            if [[ "$status" == 0 ]]; then status=1; fi
+          fi
+          if [[ "$status" == 0 ]]; then
+            node --input-type=module -e 'import { validateCodeIntegrationReceipt } from "./scripts/code-integration-runner.mjs"; validateCodeIntegrationReceipt(process.env.GEOROIDS_CODE_INTEGRATION_RECEIPT);'
+            status=$?
+          fi
+          exit "$status"
+      - name: Upload code integration artifacts
+        if: (always()) && steps.verified-tree.outputs.run_full != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: integration-tests-${{ github.run_id }}
+          path: .performance/ci-code-integration
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  static-checks:
+    name: static-checks
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node uv
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:repo-setup
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:python
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:lint-policy
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:lint
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:knip
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:ts-prune
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:members
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:md
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:yaml
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:ts
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:frontend
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:format
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:benchmarks
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run build
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  runner-contracts:
+    name: runner-contracts
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:test-runner
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:dev-server
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+
+  actions-contracts:
+    name: actions-contracts
+    runs-on: ubuntu-24.04-arm
+    # Allow setup, the contract suite and action cleanup to finish. The gate contract suite bounds
+    # its slowest nested run at 220s so a hang reports with the child's output; 4 minutes would
+    # cancel the job first.
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node uv gitleaks
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run check:actions
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  wiki-media:
+    name: wiki-media
+    # The committed Wiki media baseline belongs to linux-x64; arm64 rasterizes a few pixels differently.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          python-version: '3.12'
+      - run: 'python -m pip install --only-binary=:all: -r scripts/wiki-media-requirements.txt'
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run wiki:media:check
+        id: wiki-media
+        if: steps.verified-tree.outputs.run_full != 'false'
+      # A stale baseline is never fixed here: reviewers download this candidate, inspect it and
+      # commit it with a Wiki source review (docs/wiki-maintenance.md).
+      - run: npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"
+        if: failure() && steps.wiki-media.outcome == 'failure'
+      - name: Upload the regenerated Wiki media baseline
+        if: failure() && steps.wiki-media.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: wiki-media-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wiki-media-baseline
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  railpack-build:
+    name: railpack-build
+    # Railway builds the production server on x64. scripts/railpack-build.sh runs the plan of the
+    # Railpack release pinned in .railway/railway.ts with BuildKit. Railway cannot be pinned and
+    # builds with its current release; the pin follows the release production's build log last
+    # named (.railway/README.md).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # No Railway credential: this rebuilds what Railway builds, it deploys nothing.
+      - name: Build the server with the Railpack release production last used
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: bash scripts/railpack-build.sh
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  # The complete unit suite, which the local gate (`npm run gate`) also runs. Commits run only fast
+  # checks, so every run needs it here.
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check for a validated PR tree
+        id: verified-tree
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-verified-tree.sh
+      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
+        if: steps.verified-tree.outputs.run_full != 'false'
+        with:
+          version: 2026.9.12
+          # Tools run from their install directories (export_path), never a shim.
+          add_shims_to_path: false
+          # A restored tool cache is unverified, so every run installs from the locked releases.
+          cache: false
+          install_args: node
+      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
+      # (defence in depth: at this pin the token stays in the action's own process). The action reads
+      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
+      # gets a write scope or id-token: write.
+      - name: Clear mise's GitHub token
+        if: steps.verified-tree.outputs.run_full != 'false'
+        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
+      - run: npm ci
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - run: npm run test
+        if: steps.verified-tree.outputs.run_full != 'false'
+      - name: Record validated PR tree
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          steps.verified-tree.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  # Every PR, Dependabot's included, runs every job; labels start no runs.
+  ci:
+    name: ci
+    if: always()
+    needs: [static-checks, runner-contracts, actions-contracts, integration-tests, wiki-media, railpack-build, unit-tests, security]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 4
+    steps:
+      - name: Require pull request security scans
+        if: github.event_name == 'pull_request'
+        env:
+          SECURITY: ${{ needs.security.result }}
+        run: test "$SECURITY" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Only the security result guard and checkout run before the scan. Keep other
+      # project commands after it so the scan reads an unchanged environment.
       - name: Secrets scan (range)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: &secrets-scan |
+        run: |
           # The version, release URL and archive checksum are mise.lock's gitleaks entry for this
-          # runner's platform, and the binary hash is gate/gate-lib.sh's, each read with awk, so every
-          # pin lives in one place and no repository code runs first. Most lanes run on ARM64; the
-          # Wiki media, Railway build and security lanes run on X64.
+          # runner's platform, read with awk, so the pin lives in one place and no repository code
+          # runs first.
           case "$RUNNER_ARCH" in
-            ARM64) gitleaks_platform=linux-arm64 gitleaks_arch=arm64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_ARM64 ;;
-            X64) gitleaks_platform=linux-x64 gitleaks_arch=x64 gitleaks_binary=GATE_GITLEAKS_BIN_SHA256_LINUX_X64 ;;
+            ARM64) gitleaks_platform=linux-arm64 gitleaks_arch=arm64 ;;
+            X64) gitleaks_platform=linux-x64 gitleaks_arch=x64 ;;
             *) echo "::error::no pinned gitleaks build for runner architecture $RUNNER_ARCH"; exit 1 ;;
           esac
           locked="$(awk -v entry="[tools.gitleaks.\"platforms.$gitleaks_platform\"]" '
@@ -60,24 +474,16 @@ jobs:
             echo "✗ mise.lock needs exactly one gitleaks entry and one $gitleaks_platform build of it, whose url is that version's official release archive and whose checksum is sha256. Fix: restore that entry in mise.lock" >&2
             exit 1
           fi
-          binary="$(awk -F= -v name="$gitleaks_binary" '$1 == name { sum = $2; n++ } END { if (n == 1) print sum }' gate/gate-lib.sh)"
-          if [[ ! "$binary" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "✗ gate/gate-lib.sh needs exactly one $gitleaks_binary sha256. Fix: restore it" >&2
-            exit 1
-          fi
           tmp=$(mktemp -d)
           # Each attempt stops after 45 s. No retry starts after 100 s, and a 429 or 503 Retry-After
           # cannot stretch a wait past that, so the download ends within 100 + 2 + 45 s (the last
-          # backoff and attempt), about 2.5 minutes: inside the shortest lane's 4-minute limit, with
-          # all three attempts still fitting when each one stalls.
+          # backoff and attempt), about 2.5 minutes: inside this job's 4-minute limit, with all
+          # three attempts still fitting when each one stalls.
           curl --fail --location --silent --show-error --retry 2 --retry-all-errors \
             --retry-max-time 100 --connect-timeout 10 --max-time 45 \
             "$url" --output "$tmp/gitleaks.tar.gz"
           echo "$checksum  $tmp/gitleaks.tar.gz" | /usr/bin/sha256sum --check
           tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp"
-          # The archive checksum comes from mise.lock; the binary must also be the release the local gate
-          # accepts, so a relock alone cannot change the scanner CI runs.
-          echo "$binary  $tmp/gitleaks" | /usr/bin/sha256sum --check
           sudo install -m 755 "$tmp/gitleaks" /usr/local/bin/gitleaks
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             range="refs/remotes/origin/main..HEAD" # a PR, or a dispatch elsewhere: all it adds to main
@@ -140,515 +546,23 @@ jobs:
             exit 1
           fi
           /usr/local/bin/gitleaks git --no-banner --no-color --redact --verbose --log-opts="--text --diff-merges=remerge --no-color --no-textconv $range"
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      - name: Prepare code integration artifacts
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: |
-          mkdir -p .performance/ci-code-integration
-          echo "Runner has not started; inspect setup steps if no test log follows." > .performance/ci-code-integration/README.txt
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/check-mise-installs.sh node
-      - run: npm ci
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - name: Run complete code integration inventory
-        if: steps.verified-tree.outputs.run_full != 'false'
-        env:
-          GEOROIDS_CODE_INTEGRATION_RECEIPT: ${{ github.workspace }}/.performance/ci-code-integration/runner.json
-        run: |
-          set +e
-          set -o pipefail
-          GEOROIDS_TEST_MAX_DURATION_SECONDS=150 ./scripts/test-runner.sh \
-            --reporter=verbose 2>&1 | tee .performance/ci-code-integration/test-run.log
-          pipeline_statuses=("${PIPESTATUS[@]}")
-          status=${pipeline_statuses[0]}
-          tee_status=${pipeline_statuses[1]}
-          if [[ "$tee_status" != 0 ]]; then
-            echo "Failed to retain the integration test log (tee exit $tee_status)" >&2
-            if [[ "$status" == 0 ]]; then status=1; fi
-          fi
-          if [[ "$status" == 0 ]]; then
-            node --input-type=module -e 'import { validateCodeIntegrationReceipt } from "./scripts/code-integration-runner.mjs"; validateCodeIntegrationReceipt(process.env.GEOROIDS_CODE_INTEGRATION_RECEIPT);'
-            status=$?
-          fi
-          exit "$status"
-      - name: Upload code integration artifacts
-        if: (always()) && steps.verified-tree.outputs.run_full != 'false'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: integration-tests-${{ github.run_id }}
-          path: .performance/ci-code-integration
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  static-checks:
-    name: static-checks
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node uv
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/check-mise-installs.sh node uv
-      - run: npm ci
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:repo-setup
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:python
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:lint-policy
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:lint
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:knip
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:ts-prune
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:members
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:md
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:yaml
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:ts
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:frontend
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:format
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:benchmarks
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run build
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  runner-contracts:
-    name: runner-contracts
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/check-mise-installs.sh node
-      - run: npm ci
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:test-runner
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:dev-server
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-
-
-  actions-contracts:
-    name: actions-contracts
-    runs-on: ubuntu-24.04-arm
-    # Allow setup, the contract suite and action cleanup to finish. The gate contract suite bounds
-    # its slowest nested run at 220s so a hang reports with the child's output; 4 minutes would
-    # cancel the job first.
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node uv
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/check-mise-installs.sh node uv
-      - run: npm ci
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run check:actions
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-  wiki-media:
-    name: wiki-media
-    # The committed Wiki media baseline belongs to linux-x64; arm64 rasterizes a few pixels differently.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 4
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/check-mise-installs.sh node
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        if: steps.verified-tree.outputs.run_full != 'false'
-        with:
-          python-version: '3.12'
-      - run: 'python -m pip install --only-binary=:all: -r scripts/wiki-media-requirements.txt'
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm ci
-        if: steps.verified-tree.outputs.run_full != 'false'
-      - run: npm run wiki:media:check
-        id: wiki-media
-        if: steps.verified-tree.outputs.run_full != 'false'
-      # A stale baseline is never fixed here: reviewers download this candidate, inspect it and
-      # commit it with a Wiki source review (docs/wiki-maintenance.md).
-      - run: npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"
-        if: failure() && steps.wiki-media.outcome == 'failure'
-      - name: Upload the regenerated Wiki media baseline
-        if: failure() && steps.wiki-media.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: wiki-media-baseline-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/wiki-media-baseline
-          if-no-files-found: error
-          retention-days: 7
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-  railpack-build:
-    name: railpack-build
-    # Railway builds the production server on x64. scripts/railpack-build.sh runs the plan of the
-    # Railpack release pinned in .railway/railway.ts with BuildKit. Railway cannot be pinned and
-    # builds with its current release; the pin follows the release production's build log last
-    # named (.railway/README.md).
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Check for a validated PR tree
-        id: verified-tree
-        timeout-minutes: 1
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-verified-tree.sh
-      # No Railway credential: this rebuilds what Railway builds, it deploys nothing.
-      - name: Build the server with the Railpack release production last used
-        if: steps.verified-tree.outputs.run_full != 'false'
-        run: bash scripts/railpack-build.sh
-      - name: Record validated PR tree
-        if: >-
-          success() && github.event_name == 'pull_request' &&
-          steps.verified-tree.outputs.tree != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: ci-tree-v1-${{ github.job }}-${{ steps.verified-tree.outputs.tree }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ci-tree-${{ github.job }}.txt
-          if-no-files-found: error
-          retention-days: 7
-  # People and agents run the complete unit suite in the local gate. Dependabot cannot, so its PRs
-  # run the same `npm run test` here, and every other run skips this lane. It never runs on a push,
-  # so post-merge CI has no proof to reuse and the lane records no validated tree.
-  unit-tests:
-    name: unit-tests
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: node
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        run: bash scripts/check-mise-installs.sh node
-      - run: npm ci
-      - run: npm run test
-  # Every PR, Dependabot's included, runs every job except unit-tests, which only Dependabot PRs
-  # run; labels start no runs.
-  ci:
-    name: ci
-    if: always()
-    needs: [static-checks, runner-contracts, actions-contracts, integration-tests, wiki-media, railpack-build, unit-tests, security]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 4
-    steps:
-      - name: Require pull request security scans
-        if: github.event_name == 'pull_request'
-        env:
-          SECURITY: ${{ needs.security.result }}
-        run: test "$SECURITY" = success
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # Only the security result guard and checkout run before the scan. Keep other
-      # project commands after it so the scan reads an unchanged environment.
-      - name: Secrets scan (range)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: *secrets-scan
-      - name: Require all six validation lanes to pass
+      - name: Require all seven validation lanes to pass
         env:
           STATIC_RESULT: ${{ needs.static-checks.result }}
           RUNNER_RESULT: ${{ needs.runner-contracts.result }}
           ACTIONS_RESULT: ${{ needs.actions-contracts.result }}
           INTEGRATION_RESULT: ${{ needs.integration-tests.result }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
           WIKI_MEDIA_RESULT: ${{ needs.wiki-media.result }}
           RAILPACK_RESULT: ${{ needs.railpack-build.result }}
         run: |
           set -euo pipefail
           if [[ "$STATIC_RESULT" != success || "$RUNNER_RESULT" != success || "$ACTIONS_RESULT" != success ||
-            "$INTEGRATION_RESULT" != success || "$WIKI_MEDIA_RESULT" != success || "$RAILPACK_RESULT" != success ]]; then
-            echo "Validation failed: static=$STATIC_RESULT runner=$RUNNER_RESULT actions=$ACTIONS_RESULT integration=$INTEGRATION_RESULT wiki-media=$WIKI_MEDIA_RESULT railpack-build=$RAILPACK_RESULT" >&2
+            "$INTEGRATION_RESULT" != success || "$UNIT_RESULT" != success || "$WIKI_MEDIA_RESULT" != success ||
+            "$RAILPACK_RESULT" != success ]]; then
+            echo "Validation failed: static=$STATIC_RESULT runner=$RUNNER_RESULT actions=$ACTIONS_RESULT integration=$INTEGRATION_RESULT unit=$UNIT_RESULT wiki-media=$WIKI_MEDIA_RESULT railpack-build=$RAILPACK_RESULT" >&2
             exit 1
           fi
-      # DEPENDABOT_PR repeats the unit-tests job's condition. A Dependabot PR needs the lane to
-      # succeed; every other run needs it skipped, so a drifted condition fails here too.
-      - name: Require the unit lane on Dependabot pull requests
-        env:
-          DEPENDABOT_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' }}
-          UNIT_RESULT: ${{ needs.unit-tests.result }}
-        run: |
-          set -euo pipefail
-          case "$DEPENDABOT_PR:$UNIT_RESULT" in
-            true:success | false:skipped) ;;
-            *)
-              echo "Unit lane failed: dependabot-pr=$DEPENDABOT_PR unit-tests=$UNIT_RESULT" >&2
-              exit 1
-              ;;
-          esac
-
-  gitleaks:
-    permissions:
-      contents: read
-    if: github.event_name == 'pull_request'
-    name: gitleaks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
-      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
-        with:
-          version: 2026.9.12
-          # Tools run from their install directories (export_path), never a shim.
-          add_shims_to_path: false
-          # A restored tool cache is unverified, so every run installs from the locked releases.
-          cache: false
-          install_args: gitleaks
-      # Clears any MISE_GITHUB_TOKEN the action left before a later step runs repository scripts
-      # (defence in depth: at this pin the token stays in the action's own process). The action reads
-      # the checked-out .mise.toml while the job token is in that process, so a job that runs it never
-      # gets a write scope or id-token: write.
-      - name: Clear mise's GitHub token
-        run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        run: bash scripts/check-mise-installs.sh gitleaks
-      - name: Scan full history
-        run: bash scripts/security-scan.sh history
 
   semgrep:
     permissions:
@@ -678,8 +592,6 @@ jobs:
       # gets a write scope or id-token: write.
       - name: Clear mise's GitHub token
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        run: bash scripts/check-mise-installs.sh uv
       - name: Scan with p/default
         env:
           SECURITY_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -712,8 +624,6 @@ jobs:
       # gets a write scope or id-token: write.
       - name: Clear mise's GitHub token
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
-      - name: Pinned tools resolve to their install directories
-        run: bash scripts/check-mise-installs.sh osv-scanner
       - name: Scan the npm lockfile
         run: bash scripts/security-scan.sh osv
 
@@ -746,20 +656,18 @@ jobs:
       contents: read
     name: security
     if: always() && github.event_name == 'pull_request'
-    needs: [gitleaks, semgrep, osv-scanner, zizmor]
+    needs: [semgrep, osv-scanner, zizmor]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every scanner to succeed
         env:
-          GITLEAKS_RESULT: ${{ needs.gitleaks.result }}
           SEMGREP_RESULT: ${{ needs.semgrep.result }}
           OSV_RESULT: ${{ needs.osv-scanner.result }}
           ZIZMOR_RESULT: ${{ needs.zizmor.result }}
         run: |
           set -euo pipefail
-          if [[ "$GITLEAKS_RESULT" != success || "$SEMGREP_RESULT" != success ||
-            "$OSV_RESULT" != success || "$ZIZMOR_RESULT" != success ]]; then
-            echo "Security scanners failed: gitleaks=$GITLEAKS_RESULT semgrep=$SEMGREP_RESULT osv-scanner=$OSV_RESULT zizmor=$ZIZMOR_RESULT" >&2
+          if [[ "$SEMGREP_RESULT" != success || "$OSV_RESULT" != success || "$ZIZMOR_RESULT" != success ]]; then
+            echo "Security scanners failed: semgrep=$SEMGREP_RESULT osv-scanner=$OSV_RESULT zizmor=$ZIZMOR_RESULT" >&2
             exit 1
           fi

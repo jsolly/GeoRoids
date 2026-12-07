@@ -52,9 +52,10 @@ function selectSupportedBash(bin: string, runs: string) {
 }
 
 /**
- * A Git checkout of the scanner entry with the repository's pins, and a pinned-tools record naming
- * one fixture directory per tool, as setup or CI's check-mise-installs.sh writes it. A `mise` and,
- * unless a test plants its own, a `curl` first on PATH fail loudly if anything runs them.
+ * A Git checkout of the scanner entry with the repository's pins, and a fixture tools directory on
+ * PATH, as mise-action or an activated mise puts the locked tools there. No `mise` is on PATH, so
+ * the scanners resolve from PATH alone. Unless a test plants its own, a `curl` and a `semgrep` on
+ * PATH fail loudly if anything runs them.
  */
 function fixture(prefix: string) {
   const scratch = mkdtempSync(join(tmpdir(), prefix));
@@ -75,13 +76,13 @@ function fixture(prefix: string) {
   ]) {
     copyFileSync(join(REPO, relative), join(root, relative));
   }
-  for (const tool of ['curl', 'mise', 'semgrep']) {
+  for (const tool of ['curl', 'semgrep']) {
     writeFileSync(join(bin, tool), `#!/bin/sh\necho "unexpected ${tool} $*" >&2\nexit 99\n`, {
       mode: 0o755,
     });
   }
   const env = {
-    PATH: `${bin}:/usr/bin:/bin`,
+    PATH: `${bin}:${tools}:/usr/bin:/bin`,
     HOME: join(scratch, 'home'),
     ...bash.env,
     GIT_CONFIG_GLOBAL: '/dev/null',
@@ -92,30 +93,11 @@ function fixture(prefix: string) {
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
   };
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: root, env }).status, 0);
-  /** Write <tool>'s fixture executable into its own recorded directory. */
+  /** Write <tool>'s fixture executable into the tools directory on PATH. */
   const tool = (name: string, script: string): string => {
-    mkdirSync(join(tools, name), { recursive: true });
-    const path = join(tools, name, name);
+    const path = join(tools, name);
     writeFileSync(path, script, { mode: 0o755 });
     return path;
-  };
-  /** The record for the checkout's current pins, naming each fixture tool directory. */
-  const record = () => {
-    const digest = sha256(
-      Buffer.concat([readFileSync(join(root, '.mise.toml')), readFileSync(join(root, 'mise.lock'))])
-    );
-    mkdirSync(join(root, '.git/pinned-tools'), { recursive: true });
-    const dirs = readdirSync(tools).map((name) => join(tools, name));
-    writeFileSync(join(root, '.git/pinned-tools', digest), `${dirs.join('\n')}\n`);
-  };
-  /** Make the checkout's gate-lib accept <gitleaks>'s bytes as the pinned release on every platform. */
-  const pinGitleaks = (gitleaks: string) => {
-    const lib = join(root, 'gate/gate-lib.sh');
-    const pinned = readFileSync(lib, 'utf8').replaceAll(
-      /^(GATE_GITLEAKS_BIN_SHA256_\w+)=[0-9a-f]{64}$/gmu,
-      `$1=${sha256(readFileSync(gitleaks))}`
-    );
-    writeFileSync(lib, pinned);
   };
   const scan = (mode: string, extra: Record<string, string> = {}, input = '') =>
     spawnSync(bash.shell, ['scripts/security-scan.sh', mode], {
@@ -125,22 +107,13 @@ function fixture(prefix: string) {
       encoding: 'utf8',
     });
   const cleanup = () => rmSync(scratch, { recursive: true, force: true });
-  return { scratch, root, bin, env, shellRuns, tool, record, pinGitleaks, scan, cleanup };
+  return { scratch, root, bin, env, shellRuns, tool, scan, cleanup };
 }
 
-test('pre-push scans outgoing commits with the recorded gitleaks, without dependency scanners or probes', () => {
+test('pre-push scans outgoing commits with gitleaks, without dependency scanners or probes', () => {
   const f = fixture('georoids-pre-push-');
   try {
     const runs = join(f.scratch, 'runs');
-    const gitleaks = f.tool(
-      'gitleaks',
-      `#!/bin/sh
-if [ "$1" = version ]; then echo '${lockedVersion('gitleaks')}'; exit 0; fi
-printf '%s\\n' "$*" >> "${runs}"
-exit "\${SECRET_EXIT:-0}"
-`
-    );
-    f.pinGitleaks(gitleaks);
     const git = (...args: string[]): string => {
       const result = spawnSync('git', args, { cwd: f.root, env: f.env, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
@@ -160,13 +133,19 @@ exit "\${SECRET_EXIT:-0}"
     const ref = (local: string, remote: string): string =>
       `refs/heads/fix ${local} refs/heads/fix ${remote}\n`;
 
-    // Before setup records the tools, the scan stops with setup's fix and runs nothing.
-    const unrecorded = push(ref(tip, base));
-    assert.notEqual(unrecorded.status, 0);
-    assert.match(unrecorded.stderr, /no record for the current \.mise\.toml and mise\.lock/u);
-    assert.match(unrecorded.stderr, /Fix: bash scripts\/setup-agent-environment\.sh/u);
+    // Without gitleaks on PATH, the scan stops with setup's fix and runs nothing.
+    const missing = push(ref(tip, base));
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /gitleaks is not on PATH/u);
+    assert.match(missing.stderr, /Fix: bash scripts\/setup-agent-environment\.sh/u);
     assert.equal(existsSync(runs), false);
-    f.record();
+    const gitleaks = f.tool(
+      'gitleaks',
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "${runs}"
+exit "\${SECRET_EXIT:-0}"
+`
+    );
 
     for (const remote of [base, zero]) {
       const result = push(ref(tip, remote));
@@ -183,24 +162,15 @@ exit "\${SECRET_EXIT:-0}"
     }
     assert.throws(() => readFileSync(runs));
     assert.notEqual(push(ref('not-a-sha', base)).status, 0);
-    // A gitleaks on PATH ahead of the record is not the one that runs, and neither is a shim.
-    const shims = join(f.scratch, 'data/mise/shims');
-    mkdirSync(shims, { recursive: true });
-    const shimmed = push(ref(tip, base), { PATH: `${shims}:${f.env.PATH}` });
-    assert.notEqual(shimmed.status, 0);
-    assert.match(shimmed.stderr, /PATH holds the shims directory/u);
-    assert.throws(() => readFileSync(runs));
 
-    // Exercise root history with log.showRoot=false using the actual pinned scanner: the one the
-    // invoking environment runs (CI's range scan installs it; locally, setup's export PATH line).
-    const scanner = spawnSync('bash', ['-c', '. gate/gate-lib.sh && gate_gitleaks_bin'], {
-      cwd: REPO,
-      encoding: 'utf8',
-    });
-    assert.equal(scanner.status, 0, scanner.stderr);
+    // Exercise root history with log.showRoot=false using the actual scanner: the mise.lock gitleaks
+    // the invoking environment runs (CI's actions lane installs it; locally, the gate puts it on PATH).
+    const scanner = spawnSync('bash', ['-c', 'command -v gitleaks'], { encoding: 'utf8' });
+    assert.equal(scanner.status, 0, 'the invoking environment must provide the mise.lock gitleaks');
     assert.ok(isAbsolute(scanner.stdout.trim()));
+    const installed = spawnSync(scanner.stdout.trim(), ['version'], { encoding: 'utf8' });
+    assert.equal(installed.stdout.trim().replace(/^v/u, ''), lockedVersion('gitleaks'));
     copyFileSync(scanner.stdout.trim(), gitleaks);
-    copyFileSync(join(REPO, 'gate/gate-lib.sh'), join(f.root, 'gate/gate-lib.sh'));
     const token = [
       'ghp',
       createHash('sha256').update('root history fixture').digest('hex').slice(0, 36),
@@ -230,24 +200,18 @@ exit "\${SECRET_EXIT:-0}"
   }
 });
 
-test('CI scans dependencies and code with the recorded osv-scanner and the pinned uv, never the version manager', () => {
+test('CI scans dependencies with osv-scanner and code with semgrep through uvx', () => {
   const f = fixture('georoids-scanners-');
   try {
     const runs = join(f.scratch, 'runs');
     f.tool(
       'osv-scanner',
       `#!/bin/sh
-if [ "$1" = --version ]; then printf 'osv-scanner version: ${lockedVersion('osv-scanner')}\\ncommit: fixture\\n'; exit 0; fi
 printf 'osv %s\\n' "$*" >> "${runs}"
 `
     );
-    f.tool('uv', `#!/bin/sh\necho 'uv ${lockedVersion('uv')} (fixture 2026-01-01)'\n`);
-    writeFileSync(
-      join(f.scratch, 'tools/uv/uvx'),
-      `#!/bin/sh\nprintf 'uvx %s\\n' "$*" >> "${runs}"\n`,
-      { mode: 0o755 }
-    );
-    f.record();
+    f.tool('uv', `#!/bin/sh\necho 'uv fixture'\n`);
+    f.tool('uvx', `#!/bin/sh\nprintf 'uvx %s\\n' "$*" >> "${runs}"\n`);
     const commit = (...args: string[]) =>
       spawnSync('git', args, { cwd: f.root, env: f.env, encoding: 'utf8' });
     assert.equal(commit('add', '.').status, 0);
@@ -266,12 +230,15 @@ printf 'osv %s\\n' "$*" >> "${runs}"
       `osv scan source --lockfile ${f.root}/package-lock.json --config ${f.root}/config/security/osv-scanner.toml`,
       `uvx --from semgrep==${semgrepVersion} semgrep scan --config p/default --error --metrics=off --disable-version-check --baseline-commit ${base} ${f.root}`,
     ]);
-    // A tool at another version than mise.lock's stops the scan before it runs.
-    f.tool('osv-scanner', '#!/bin/sh\necho "osv-scanner version: 2.0.0"\n');
+    // A scanner missing from PATH stops the scan with setup's fix.
+    rmSync(join(f.scratch, 'tools/osv-scanner'));
     rmSync(runs);
-    const stale = f.scan('osv');
-    assert.notEqual(stale.status, 0);
-    assert.match(stale.stderr, /reports osv-scanner 2\.0\.0, but mise\.lock pins osv-scanner/u);
+    const missing = f.scan('osv');
+    assert.notEqual(missing.status, 0);
+    assert.match(
+      missing.stderr,
+      /osv-scanner is not on PATH\. Fix: bash scripts\/setup-agent-environment\.sh/u
+    );
     assert.equal(existsSync(runs), false);
   } finally {
     f.cleanup();
@@ -336,7 +303,11 @@ test.skipIf(hostPlatform() !== 'linux')(
         writeFileSync(lock, original.replace(`url = "${url}"`, `url = "${other}"`));
         const refused = f.scan('zizmor-online', { GH_TOKEN: 'fixture', TMPDIR: temporary });
         assert.notEqual(refused.status, 0, other);
-        assert.match(refused.stderr, /✗ mise\.lock needs exactly one zizmor linux-/u, other);
+        assert.match(
+          refused.stderr,
+          /✗ mise\.lock needs exactly one zizmor entry and one linux-/u,
+          other
+        );
         assert.equal(existsSync(calls), false, other);
       }
     } finally {
@@ -358,7 +329,7 @@ if [ "$1" = --version ]; then echo 'zizmor ${version}'; exit 0; fi
 printf '%s token=%s args=%s\\n' "$WHICH" "\${GH_TOKEN:+set}" "$*" >> "${runs}"
 exit "\${AUDIT_EXIT:-0}"
 `;
-      f.tool('zizmor', audit.replace('"$WHICH"', 'recorded'));
+      f.tool('zizmor', audit.replace('"$WHICH"', 'installed'));
       // The release archive the download serves, its checksum written into the fixture's mise.lock.
       const release = join(f.scratch, 'release');
       mkdirSync(release);
@@ -379,7 +350,6 @@ exit "\${AUDIT_EXIT:-0}"
         lock,
         `${before}${entry}${after.replace(/^checksum = "sha256:[0-9a-f]{64}"$/mu, `checksum = "sha256:${sha256(readFileSync(archive))}"`)}`
       );
-      f.record();
       writeFileSync(
         join(f.bin, 'curl'),
         `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --output ] && cp "${archive}" "$2"; shift; done\n`,
@@ -393,10 +363,10 @@ exit "\${AUDIT_EXIT:-0}"
       };
       const config = `--config ${join(f.root, 'config/security/zizmor.yml')} ${f.root}`;
 
-      // Pre-commit runs the recorded zizmor offline even when the environment holds a token.
+      // Pre-commit runs the installed zizmor offline even when the environment holds a token.
       const local = scan('zizmor', { GH_TOKEN: 'fixture' });
       assert.equal(local.status, 0, local.stderr);
-      assert.deepEqual(local.audits, [`recorded token=set args=--offline ${config}`]);
+      assert.deepEqual(local.audits, [`installed token=set args=--offline ${config}`]);
 
       // CI runs the downloaded release, audits every workflow even if a .gitignore entry names it,
       // fails on a file zizmor cannot parse, and talks only to github.com whatever GH_HOST says.
@@ -424,62 +394,6 @@ exit "\${AUDIT_EXIT:-0}"
         assert.match(refused.stderr, /refuses ZIZMOR_OFFLINE and ZIZMOR_NO_ONLINE_AUDITS/u);
         assert.deepEqual(refused.audits, [], name);
       }
-
-      // A shims directory on PATH is refused before anything runs, with a fix for this job.
-      const shims = join(f.scratch, 'data/mise/shims');
-      mkdirSync(shims, { recursive: true });
-      const shimmed = scan('zizmor-online', {
-        GH_TOKEN: 'fixture',
-        PATH: `${shims}:${f.env.PATH}`,
-      });
-      assert.notEqual(shimmed.status, 0);
-      assert.ok(
-        shimmed.stderr.includes(
-          '  Fix: drop the step or runner setting that puts a shims directory on PATH, then rerun this job\n'
-        ),
-        shimmed.stderr
-      );
-      assert.deepEqual(shimmed.audits, []);
-
-      // A download directory no PATH can carry is refused, escaped, before the download runs.
-      const unfit = join(f.scratch, 'tmp:dir');
-      mkdirSync(unfit);
-      const scratchDir = scan('zizmor-online', { GH_TOKEN: 'fixture', TMPDIR: unfit });
-      assert.notEqual(scratchDir.status, 0);
-      assert.ok(
-        scratchDir.stderr.includes(
-          'holds a character PATH or the export line cannot carry. (the zizmor download). Fix: give the job a TMPDIR that is a plain absolute directory with no control, colon or other PATH-breaking character, then rerun this job\n'
-        ),
-        scratchDir.stderr
-      );
-      assert.deepEqual(scratchDir.audits, []);
-
-      // An archive that matches the lock but holds another zizmor release is never run as the audit.
-      writeFileSync(
-        join(release, 'zizmor'),
-        audit.replace('"$WHICH"', 'downloaded').replace(`zizmor ${version}`, 'zizmor 0.0.1'),
-        {
-          mode: 0o755,
-        }
-      );
-      assert.equal(
-        spawnSync('tar', ['-czf', archive, '-C', release, 'zizmor'], { encoding: 'utf8' }).status,
-        0
-      );
-      const relocked = readFileSync(lock, 'utf8').split(entry);
-      writeFileSync(
-        lock,
-        `${relocked[0]}${entry}${(relocked[1] ?? '').replace(/^checksum = "sha256:[0-9a-f]{64}"$/mu, `checksum = "sha256:${sha256(readFileSync(archive))}"`)}`
-      );
-      const other = scan('zizmor-online', { GH_TOKEN: 'fixture' });
-      assert.notEqual(other.status, 0);
-      assert.ok(
-        other.stderr.includes(
-          `reports zizmor 0.0.1, but mise.lock pins zizmor ${version}. (the zizmor download). Fix: the archive matched mise.lock's checksum, so the lock entry records a release that is not zizmor ${version}: point its url and checksum at the official v${version} release archive in a local clone, commit it, then rerun this job\n`
-        ),
-        other.stderr
-      );
-      assert.deepEqual(other.audits, []);
 
       // An archive whose bytes are not mise.lock's checksum is never extracted or run.
       writeFileSync(archive, 'tampered');

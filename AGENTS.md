@@ -6,7 +6,7 @@ Ship profile: `vercel-static`.
 
 **Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local gate: `npm run gate`; static checks, setup and committing-tree fixtures, runner contracts, the complete unit suite, build, and all server integration tests are mandatory. CI runs independent static, runner-contract, Actions-contract, complete code-integration, Wiki media and Railpack build lanes; all must pass. Dependabot PRs also run a `unit-tests` lane, which must pass there. Browser regression suites and automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser smoke` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser smoke](tests/AGENTS.md#hosted-browser-smoke).
+Local gate: `npm run gate`; static checks, setup and committing-tree fixtures, runner contracts, the complete unit suite, build, and all server integration tests are mandatory. CI runs independent static, runner-contract, Actions-contract, complete code-integration, Wiki media, Railpack build and unit-test lanes; all must pass. Browser regression suites and automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser smoke` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser smoke](tests/AGENTS.md#hosted-browser-smoke).
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production smoke on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical smoke receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production smoke uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing smoke is unverified.
 
@@ -43,7 +43,7 @@ Report both links, and say which one exercises the server. The Railway `preview`
 
 ## CI
 
-Git runs the tracked pre-commit gate straight from the working tree (`core.hooksPath` is `.git-hooks`). The tracked pre-commit hook owns lint, unused-code checks, contracts, types, unit tests, build, complete server integration checks. `npm run gate` invokes that same complete battery with the docs exception disabled. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
+Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run gate` (`gate/run.sh`) runs the complete battery: lint, unused-code checks, contracts, types, unit tests, build and complete server integration checks; CI runs every one of its steps. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
 
 ## Commands
 
@@ -243,15 +243,12 @@ Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/de
 
 ## Verified-tree CI
 
-PRs run static checks, runner contracts, Actions contracts, the complete server integration suites, Wiki media verification and the Railpack server build concurrently.
-Dependabot PRs also run the complete unit suite in the `unit-tests` lane,
-because Dependabot cannot run the local gate.
-The final `ci` job requires all six lanes to succeed and, on pull requests, the
-four security scanners and their `security` aggregate. It requires `unit-tests`
-to succeed on Dependabot PRs and to be skipped on every other run. Failed,
-cancelled or skipped required results fail `ci`. The six validation lanes remain
-parallel; each has its own exact-tree proof. `unit-tests` never runs on a push,
-so it keeps no proof. PR security scans are never reused.
+PRs run static checks, runner contracts, Actions contracts, the complete server integration suites, Wiki media verification, the Railpack server build and the complete unit suite concurrently.
+The final `ci` job runs CI's one Gitleaks range scan and requires all seven lanes
+to succeed and, on pull requests, the three security scanners (Semgrep,
+osv-scanner and zizmor) and their `security` aggregate. Failed, cancelled or
+skipped required results fail `ci`. The seven validation lanes remain parallel;
+each has its own exact-tree proof. PR security scans are never reused.
 Full unit and server integration checks run locally in the review gate. Manual performance measurements remain outside it. Post-merge CI reuses each successful PR lane only
 when its recorded checkout tree exactly matches the landed tree, using
 the repository-owned `scripts/ci-verified-tree.sh`. Missing proof runs that CI lane;
@@ -261,8 +258,6 @@ Canonical contract: [local CI helper](scripts/ci-verified-tree.sh).
 ## Dependabot CI
 
 Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
-They also run the `unit-tests` lane, which `ci` requires on them, because
-Dependabot cannot run the local gate that runs unit tests for everyone else.
 Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
 add an action, pin it to a release commit and list it in
 `scripts/ci-contract.test.ts`. That test checks each pin's shape. CI's zizmor
@@ -306,6 +301,6 @@ required PR CI, the backstop. See [development and release](docs/development.md#
 ## Agent environment
 
 Use this repository's AGENTS.md and [development guide](docs/development.md).
-Run its `scripts/setup-agent-environment.sh` for pinned tools and hooks.
+Run its `scripts/setup-agent-environment.sh` for the `mise.lock` tools and hooks.
 No private configuration repo, external instruction import or global skill is
 required. Optional personal skills do not change this repository's authority.

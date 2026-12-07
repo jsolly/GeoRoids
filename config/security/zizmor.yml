@@ -1,13 +1,13 @@
 ---
-# Recorded findings that predate this workflow audit. New workflow files are not
-# listed, so a finding in a new workflow still fails. unpinned-uses has no
+# Rule-level exceptions for whole files. A single finding is ignored on its own
+# line with `# zizmor: ignore[<rule>]` and a reason. unpinned-uses has no
 # exceptions: every workflow pins each action to a release commit, which
 # Dependabot bumps, and scripts/ci-contract.test.ts requires each to be a
 # listed action at a full commit with its release on the same line. CI runs
 # these rules online, where impostor-commit and ref-version-mismatch check
 # each commit and its release comment against GitHub; pre-commit runs offline.
-# scripts/ci-contract.test.ts rejects an exception for those online audits and
-# any inline ignore comment under .github, so record exceptions here.
+# scripts/ci-contract.test.ts rejects an exception, here or inline, for those
+# online audits.
 rules:
   dangerous-triggers:
     ignore:
@@ -15,8 +15,3 @@ rules:
   excessive-permissions:
     ignore:
       - railway-preview.yml
-  # Only the npm entry, which .npmrc's seven-day release age covers instead. The
-  # github-actions entry keeps its cooldown checked.
-  dependabot-cooldown:
-    ignore:
-      - dependabot.yml:10

@@ -203,7 +203,7 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
   }
 });
 
-test('a retired Deep Scanner row stops the world loading until the operator deletes it', () => {
+test('the first start after the Deep Scanner retirement deletes its row and keeps the world', () => {
   const { db, path } = legacyFixture();
   migrateCooperativeWorld(db, legacyWorldDigest(db));
   db.exec('UPDATE cooperative_schema SET activated=1');
@@ -221,23 +221,22 @@ test('a retired Deep Scanner row stops the world loading until the operator dele
     JSON.stringify({ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 })
   );
   const before = legacyRows(db);
-  const refused = new WorldStore(path);
-  try {
-    expect(() => refused.load()).toThrow('Invalid cooperative record project:deep-scanner');
-  } finally {
-    refused.close();
+  const expected = {
+    schemaVersion: 1,
+    activated: true,
+    records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 }],
+  };
+  for (const start of ['first', 'restart']) {
+    const store = new WorldStore(path);
+    try {
+      expect(store.load().cooperative, start).toEqual(expected);
+    } finally {
+      store.close();
+    }
   }
-  db.exec("DELETE FROM cooperative_records WHERE id = 'project:deep-scanner';");
-  const store = new WorldStore(path);
-  try {
-    expect(store.load().cooperative).toEqual({
-      schemaVersion: 1,
-      activated: true,
-      records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 }],
-    });
-  } finally {
-    store.close();
-  }
+  expect(
+    db.prepare("SELECT COUNT(*) AS n FROM cooperative_records WHERE id LIKE 'project:%'").get()
+  ).toEqual({ n: 0 });
   expect(legacyRows(db)).toEqual(before);
 });
 

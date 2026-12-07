@@ -521,6 +521,6 @@ capability change. A newer client ignores the key an older server still sends.
 An older client's campaign validator requires it, so against a newer server
 that client rejects every frame carrying `campaign` and cannot play until it
 reloads the current client. Deploy the client first, and expect tabs opened
-before that to need the consent-based update. The server release also needs
-the saved world's project row deleted first
+before that to need the consent-based update. The server release deletes the saved
+world's project row on its first start
 ([Retire the Deep Scanner row](../cooperative-migration.md#retire-the-deep-scanner-row)).

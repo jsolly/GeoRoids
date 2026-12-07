@@ -116,7 +116,7 @@
     "railway": "3.16.0",
     "shadcn-svelte": "1.8.2",
     "svelte-check": "4.7.8",
-    "tailwind-variants": "4.0.1",
+    "tailwind-variants": "4.1.0",
     "ts-prune": "0.10.3",
     "vitest": "^5.1.0",
     "yaml": "^2.9.1"

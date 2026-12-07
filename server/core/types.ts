@@ -135,7 +135,7 @@ export type PilotSessionInputs = {
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
   readonly rescue: Pick<
     CrewRescueManager,
-    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel' | 'forget'
+    'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'
   >;
   readonly travel: Pick<FurnaceTravelManager, 'finish'>;
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;

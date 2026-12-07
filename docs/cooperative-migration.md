@@ -219,12 +219,78 @@ the server reads activation state only at startup. Verify a fresh genuine join
 with snapshot v3, asteroid interactions and cooperative capability 1; observe
 campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
+## Retire the Deep Scanner row
+
+The Deep Scanner project is retired: Town Square deliveries now stock Town
+Square's supply ledger, and the outer hive frontier is open from the start. The
+saved world validator no longer knows the `project` record kind, and ordinary
+startup neither tolerates nor deletes it. A world that still holds the
+`project:deep-scanner` row in `cooperative_records` therefore fails to load:
+`readCooperativeWorld` throws `Invalid cooperative record project:deep-scanner`
+while the game engine is constructed, before the server listens, so the
+deployment fails its healthcheck and, because the service has a volume, the
+game server stays down
+([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)).
+`tests/unit/server/cooperative-migration-preserves-the-existing-world.test.ts`
+pins that refusal and the deletion below.
+
+John deletes the row before the release without the project starts gameplay.
+Railway deploys `main` on merge, so the order is:
+
+1. Enter maintenance on the current release exactly as
+   [Keep the container available without starting gameplay](#keep-the-container-available-without-starting-gameplay)
+   describes, including the volume backup in the Backups tab and the check
+   that the previous game instance completed its final checkpoint. A live
+   game server rewrites the row on the next Town Square delivery, so never
+   delete it beside one.
+2. In the maintenance instance's Console, repeat the deployment, environment
+   and PATH checks from
+   [Verify the existing production target](#verify-the-existing-production-target),
+   then run each command below in turn. Each writes its receipt and exit
+   status under `/data`; stop on any nonzero exit.
+
+   Read the row (read-only; expect one row):
+
+   ```sh
+   node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("/data/world.sqlite",{readOnly:true});console.log(JSON.stringify(db.prepare("SELECT id,json FROM cooperative_records WHERE id = ?").all("project:deep-scanner")));db.close()' > /data/deep-scanner-row.json; echo "exit=$?" | tee /data/deep-scanner-row.exit
+   ```
+
+   Back up the whole world, including committed WAL content. `VACUUM INTO`
+   refuses an existing file, so a rerun cannot overwrite the first backup:
+
+   ```sh
+   node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("/data/world.sqlite");db.prepare("VACUUM INTO ?").run("/data/world-before-deep-scanner-retirement.sqlite");const copy=new DatabaseSync("/data/world-before-deep-scanner-retirement.sqlite",{readOnly:true});console.log(JSON.stringify({backupRows:copy.prepare("SELECT COUNT(*) AS n FROM cooperative_records").get().n,liveRows:db.prepare("SELECT COUNT(*) AS n FROM cooperative_records").get().n,integrity:copy.prepare("PRAGMA integrity_check").get().integrity_check}));copy.close();db.close()' > /data/deep-scanner-backup.json 2>&1; echo "exit=$?" | tee /data/deep-scanner-backup.exit
+   ```
+
+   Expect equal `backupRows` and `liveRows` and `integrity: "ok"`. Then
+   delete the one row; the statement is
+   `DELETE FROM cooperative_records WHERE id = 'project:deep-scanner';`:
+
+   ```sh
+   node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("/data/world.sqlite");const r=db.prepare("DELETE FROM cooperative_records WHERE id = ?").run("project:deep-scanner");console.log(JSON.stringify({deleted:r.changes,remaining:db.prepare("SELECT COUNT(*) AS n FROM cooperative_records WHERE id LIKE ?").get("project:%").n}));db.close()' > /data/deep-scanner-retired.json 2>&1; echo "exit=$?" | tee /data/deep-scanner-retired.exit
+   ```
+
+   Expect `deleted: 1` and `remaining: 0`. A rerun reports `deleted: 0`.
+3. Merge the release. Its deployment keeps the maintenance start command, so
+   it does not open the world. In its Console, after the same checks, run
+   `node --import tsx scripts/migrate-cooperative-world.ts inspect /data/world.sqlite; echo "exit=$?"`;
+   the new validator reads every campaign row, so `exit=0` with
+   `activated: true` shows the world will load.
+4. Restore the game start command as that section describes and verify a
+   genuine campaign join, movement, firing and healthy persistence.
+
+Deleting the row discards only the project's delivered-ore total. It never
+fed supply stock, so Town Square's supply ledger, hives, restoration and
+pilot banks are unchanged. Keep the backup until the release is verified;
+restoring it would need the previous release, because this one refuses the
+row.
+
 ## Recovery and permanence
 
 Campaign rows and changed pilots/asteroids share the existing checkpoint
-transaction. Queen clearance, sac completion, restoration and Deep Scanner
-completion are permanent; downed deadlines use server epoch time, while births
-count only active simulation frames. A hard crash retains the last committed
+transaction. Queen clearance, sac completion and restoration are permanent;
+downed deadlines use server epoch time, while births count only active
+simulation frames. A hard crash retains the last committed
 checkpoint, consistent with the existing world contract.
 
 If verification fails, stop live play and follow the human-owned volume recovery

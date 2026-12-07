@@ -81,7 +81,6 @@ beforeEach(() => {
   boundary.create.mockReset().mockReturnValue({
     commands: {
       crewAction: vi.fn(),
-      signalHere: vi.fn(),
       join: vi.fn(),
       selectShip: vi.fn(),
       setPreference: vi.fn(),

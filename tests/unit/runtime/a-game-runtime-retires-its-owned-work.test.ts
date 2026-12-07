@@ -315,18 +315,13 @@ test('retired crew commands cannot reach the replacement runtime', async () => {
   const ship = pilot.ship;
   expect(ship).not.toBe(retiredShip);
   const send = vi.spyOn(ConnectionManager.getInstance(), 'sendMessage').mockReturnValue(true);
-  const position = { ...ship.position };
   runtime.commands.crewAction({ kind: 'revive', targetId: 'current-friend' });
   expect(ship.rescue?.targetId).toBe('current-friend');
   runtime.commands.crewAction({ kind: 'release' });
   expect(ship.rescue).toBeNull();
-  runtime.commands.signalHere('help');
-  runtime.commands.signalHere('nest');
   expect(send.mock.calls.map(([message]) => message)).toEqual([
     { type: 'crewAction', id: pilot.id, data: { kind: 'revive', targetId: 'current-friend' } },
     { type: 'crewAction', id: pilot.id, data: { kind: 'release' } },
-    { type: 'crewAction', id: pilot.id, data: { kind: 'signal', signal: 'help', position } },
-    { type: 'crewAction', id: pilot.id, data: { kind: 'signal', signal: 'nest', position } },
   ]);
 
   runtime.commands.crewAction({ kind: 'revive', targetId: 'current-friend' });
@@ -346,8 +341,6 @@ test('retired crew commands cannot reach the replacement runtime', async () => {
   retired.commands.crewAction({ kind: 'release' });
   expect(ship.rescue).toBe(rescue);
   retired.commands.crewAction({ kind: 'revive', targetId: 'retired-friend' });
-  retired.commands.signalHere('help');
-  retired.commands.signalHere('nest');
   expect({
     rescue: ship.rescue,
     position: ship.position,

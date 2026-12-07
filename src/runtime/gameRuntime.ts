@@ -44,7 +44,7 @@ import { getBuildInfoString } from '../utils/buildInfo';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
 import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
-import { readCrewRescue, sendCrewAction, signalHere } from './crewRescue';
+import { readCrewRescue, sendCrewAction } from './crewRescue';
 import { createDebugPresentation } from './debugPresentation';
 import {
   equipInventorySatellite,
@@ -389,12 +389,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           sendCrewAction(action);
         }
       },
-      signalHere(kind) {
-        if (!disposed) {
-          signalHere(kind);
-        }
-      },
-
       closeTownStore() {
         if (!disposed) {
           closeTownStore();
@@ -425,7 +419,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (disposed || !isGameOverlayOpen('universe-map')) {
           return {
             center() {},
-            signalHelpAtCenter() {},
             zoomBy() {},
             keydown() {},
             setLocationPage() {},
@@ -437,7 +430,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         mapControllers.add(map);
         return {
           center: map.center,
-          signalHelpAtCenter: map.signalHelpAtCenter,
           zoomBy: map.zoomBy,
           keydown: map.keydown,
           setLocationPage: map.setLocationPage,

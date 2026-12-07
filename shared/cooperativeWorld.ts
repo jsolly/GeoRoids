@@ -46,15 +46,6 @@ export function validCooperativeRecord(value: unknown): value is CooperativeReco
         'nextShipment' in value &&
         integer(value.nextShipment)
       );
-    case 'project':
-      return (
-        value.id === 'deep-scanner' &&
-        'deliveredValue' in value &&
-        integer(value.deliveredValue, COOPERATIVE.scannerValue) &&
-        'completedAt' in value &&
-        deadline(value.completedAt) &&
-        (value.completedAt !== null) === (value.deliveredValue === COOPERATIVE.scannerValue)
-      );
     case 'downed':
       return (
         'position' in value &&

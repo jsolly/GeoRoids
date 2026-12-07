@@ -13,7 +13,7 @@ import {
 } from '../../../server/world/cooperativeSchema';
 import { WorkerWorldPersistence } from '../../../server/world/WorkerWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
-import { CIVIC_LOTS } from '../../../shared/furnaces';
+import { CIVIC_LOTS, TOWN_HEARTH } from '../../../shared/furnaces';
 import { WORLD } from '../../../shared/world';
 import { snapshotFixture } from '../network/snapshotFixture';
 
@@ -134,7 +134,7 @@ test('additive migration preserves exact legacy rows, stays inactive and reruns 
     });
     expect(() =>
       store.checkpoint(undefined, new Map(), [], undefined, {
-        records: [{ kind: 'project', id: 'deep-scanner', deliveredValue: 20, completedAt: null }],
+        records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 20, nextShipment: 0 }],
         removed: [],
       })
     ).toThrow('not activated');
@@ -168,10 +168,10 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
       throw new Error('Missing fixture pilot');
     }
     store.checkpoint(undefined, new Map(), [{ ...pilot, score: 7500 }], undefined, {
-      records: [{ kind: 'project', id: 'deep-scanner', deliveredValue: 200, completedAt: null }],
+      records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 200, nextShipment: 0 }],
       removed: [],
     });
-    expect(store.load().cooperative?.records[0]).toMatchObject({ deliveredValue: 200 });
+    expect(store.load().cooperative?.records[0]).toMatchObject({ availableValue: 200 });
     const beforeFailure = legacyRows(db);
     const savedBeforeFailure = store.load();
     const savedEconomy = savedBeforeFailure.economy;
@@ -188,14 +188,12 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
         [{ ...pilot, score: 7900 }],
         { settlement: savedEconomy.settlement, pointLoot: [] },
         {
-          records: [
-            { kind: 'project', id: 'deep-scanner', deliveredValue: 600, completedAt: null },
-          ],
+          records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 600, nextShipment: 1 }],
           removed: [],
         }
       )
     ).toThrow('fixture failure');
-    expect(store.load().cooperative?.records[0]).toMatchObject({ deliveredValue: 200 });
+    expect(store.load().cooperative?.records[0]).toMatchObject({ availableValue: 200 });
     expect(store.loadPilots()[0]?.score).toBe(7500);
     expect(legacyRows(db)).toEqual(beforeFailure);
     db.exec("UPDATE cooperative_records SET json='{}'");
@@ -203,6 +201,44 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
   } finally {
     store.close();
   }
+});
+
+test('a retired Deep Scanner row stops the world loading until the operator deletes it', () => {
+  const { db, path } = legacyFixture();
+  migrateCooperativeWorld(db, legacyWorldDigest(db));
+  db.exec('UPDATE cooperative_schema SET activated=1');
+  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
+    'project:deep-scanner',
+    JSON.stringify({
+      kind: 'project',
+      id: 'deep-scanner',
+      deliveredValue: 4_000,
+      completedAt: null,
+    })
+  );
+  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
+    `supply:${TOWN_HEARTH.id}`,
+    JSON.stringify({ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 })
+  );
+  const before = legacyRows(db);
+  const refused = new WorldStore(path);
+  try {
+    expect(() => refused.load()).toThrow('Invalid cooperative record project:deep-scanner');
+  } finally {
+    refused.close();
+  }
+  db.exec("DELETE FROM cooperative_records WHERE id = 'project:deep-scanner';");
+  const store = new WorldStore(path);
+  try {
+    expect(store.load().cooperative).toEqual({
+      schemaVersion: 1,
+      activated: true,
+      records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 }],
+    });
+  } finally {
+    store.close();
+  }
+  expect(legacyRows(db)).toEqual(before);
 });
 
 test('CLI dry run is read-only, backup is exact and activation requires its current receipt', () => {
@@ -288,7 +324,7 @@ test('worker commits campaign and pilot changes atomically and restores them aft
       sectors: new Map(),
       pilots: [{ ...pilot, score: 8000 }],
       cooperative: {
-        records: [{ kind: 'project', id: 'deep-scanner', deliveredValue: 800, completedAt: null }],
+        records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 800, nextShipment: 0 }],
         removed: [],
       },
     });
@@ -301,7 +337,7 @@ test('worker commits campaign and pilot changes atomically and restores them aft
     const saved = restarted.load();
     expect(saved.pilots[0]?.score).toBe(8000);
     expect(saved.cooperative?.records).toEqual([
-      { kind: 'project', id: 'deep-scanner', deliveredValue: 800, completedAt: null },
+      { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 800, nextShipment: 0 },
     ]);
   } finally {
     await restarted.shutdown();

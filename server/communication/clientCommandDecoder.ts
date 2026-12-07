@@ -301,20 +301,13 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (kind === 'release' || kind === 'give-up' || kind === 'withdraw-supply') {
         return { ok: true, command: { type, id, action: { kind } } };
       }
-      if (kind === 'revive') {
-        const targetId = readNonEmptyString(fields['targetId']);
-        return targetId != null && targetId !== '' && targetId.length <= 128
-          ? { ok: true, command: { type, id, action: { kind, targetId } } }
-          : invalid(type, 'Invalid rescue target');
+      if (kind !== 'revive') {
+        return invalid(type, 'Invalid crew action');
       }
-      const signal = fields['signal'];
-      const position = readFinitePosition(fields['position']);
-      return kind === 'signal' &&
-        (signal === 'help' || signal === 'nest') &&
-        position &&
-        Math.hypot(position.x, position.y) <= WORLD.radius
-        ? { ok: true, command: { type, id, action: { kind, signal, position } } }
-        : invalid(type, 'Invalid crew signal');
+      const targetId = readNonEmptyString(fields['targetId']);
+      return targetId != null && targetId !== '' && targetId.length <= 128
+        ? { ok: true, command: { type, id, action: { kind, targetId } } }
+        : invalid(type, 'Invalid rescue target');
     }
     case 'useAbility':
       return decodeUseAbility(id);

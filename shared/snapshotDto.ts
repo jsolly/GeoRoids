@@ -147,10 +147,6 @@ const entity = shape<ServerEntityData>({
   rescue: optional(
     (value) => value === null || shape({ targetId: string, completesAt: counter })(value)
   ),
-  crewSignal: optional(
-    (value) =>
-      value === null || shape({ kind: choice('help', 'nest'), position, expiresAt: counter })(value)
-  ),
   furnaceTransit: optional(
     (value) =>
       value === null ||
@@ -399,8 +395,6 @@ const worldRules = {
   cooperativeActive: optional(boolean),
   campaign: optional(
     shape({
-      projectValue: (value) =>
-        counter(value) && typeof value === 'number' && value <= COOPERATIVE.scannerValue,
       supplies: (value) =>
         Array.isArray(value) &&
         value.length <= 512 &&

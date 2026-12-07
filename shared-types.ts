@@ -420,17 +420,11 @@ export interface FurnaceTransit {
   durationMs: number;
 }
 
-export interface CrewSignal {
-  kind: 'help' | 'nest';
-  position: Position;
-  expiresAt: number;
-}
 export type CrewAction =
   | { kind: 'revive'; targetId: string }
   | { kind: 'release' }
   | { kind: 'give-up' }
-  | { kind: 'withdraw-supply' }
-  | { kind: 'signal'; signal: 'help' | 'nest'; position: Position };
+  | { kind: 'withdraw-supply' };
 export interface RescueState {
   targetId: string;
   completesAt: number;
@@ -443,7 +437,6 @@ export interface ServerEntityData {
   botRole?: BotRole;
   downedUntil?: number | null;
   rescue?: RescueState | null;
-  crewSignal?: CrewSignal | null;
   furnaceTransit?: FurnaceTransit | null;
   /** Stored spider silk, retained across flights. */
   silk?: number;
@@ -592,7 +585,6 @@ export type CooperativeRecord =
       contributors: string[];
       commissionedAt: number | null;
     }
-  | { kind: 'project'; id: 'deep-scanner'; deliveredValue: number; completedAt: number | null }
   | {
       kind: 'downed';
       id: string;
@@ -614,7 +606,6 @@ export interface HazardPhase {
   endsAt: number;
 }
 export interface CampaignSnapshot {
-  projectValue: number;
   supplies: { id: string; value: number }[];
   hives: (Extract<CooperativeRecord, { kind: 'hive' }> & { shieldOpen: boolean })[];
   commissioned: string[];

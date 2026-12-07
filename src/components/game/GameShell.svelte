@@ -355,11 +355,7 @@
     ></canvas>
     {#if startup.kind === 'ready'}
       {#if view.inPlay && view.overlay === null && view.crew?.active}
-        <CrewControls
-          view={view.crew}
-          act={startup.runtime.commands.crewAction}
-          signal={startup.runtime.commands.signalHere}
-        />
+        <CrewControls view={view.crew} act={startup.runtime.commands.crewAction} />
       {/if}
       <ActionControls
         view={view.controls}

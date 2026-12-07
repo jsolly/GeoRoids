@@ -113,7 +113,6 @@ function probe(id: string): AsteroidProbe {
 
 function campaign(): CampaignSnapshot {
   return {
-    projectValue: 0,
     supplies: [],
     hives: [
       {

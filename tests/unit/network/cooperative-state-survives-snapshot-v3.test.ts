@@ -15,11 +15,9 @@ test('v3 keyframe, delta and clear preserve campaign, downed deadlines and physi
   }
   pilot.downedUntil = 30_000;
   pilot.rescue = { targetId: 'friend', completesAt: 3000 };
-  pilot.crewSignal = { kind: 'help', position: { x: 100, y: 0 }, expiresAt: 30_000 };
   rock.supply = { sourceId: 'town-square', value: 1000 };
   world.cooperativeActive = true;
   world.campaign = {
-    projectValue: 10_000,
     supplies: [{ id: 'town-square', value: 500 }],
     hives: [],
     cleared: ['frontier:2,0'],
@@ -36,14 +34,13 @@ test('v3 keyframe, delta and clear preserve campaign, downed deadlines and physi
   expect(worldFurnaces.isLit('frontier:2,0')).toBe(true);
   pilot.downedUntil = null;
   pilot.rescue = null;
-  pilot.crewSignal = null;
   world.campaign.meteors = [{ id: 'meteor', position: { x: 50, y: 50 } }];
   const delta = new SnapshotEncoder(world);
   const next = decodeSnapshotMessage(
     decoder,
     snapshotMessage(delta.encode(2, { sequence: 1, state: first.state }))
   );
-  expect(next.entities[0]).toMatchObject({ downedUntil: null, rescue: null, crewSignal: null });
+  expect(next.entities[0]).toMatchObject({ downedUntil: null, rescue: null });
   expect(next.campaign?.meteors).toHaveLength(1);
   setWorldCampaign();
   expect(getWorldCampaign()).toBeUndefined();

@@ -82,4 +82,4 @@ For a flight-resolution comparison, open `/?performance=collect&renderDpr=1`; te
 
 ## Campaign status
 
-Campaign-enabled servers show the shared Deep Scanner ore total and UTC hazard warnings above the playfield. Crew signals and downed beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.
+Campaign-enabled servers show UTC hazard warnings above the playfield. Downed pilots' rescue beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.

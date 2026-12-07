@@ -20,7 +20,6 @@ const initial: UniverseMapChrome = {
 let publish: (next: UniverseMapChrome) => void;
 const controller: UniverseMapController = {
   center: vi.fn(),
-  signalHelpAtCenter: vi.fn(),
   zoomBy: vi.fn(),
   keydown: vi.fn(),
   setLocationPage: vi.fn(),

@@ -51,7 +51,6 @@ export interface GamePresentation {
 
 export interface GameCommands {
   crewAction(action: CrewAction): void;
-  signalHere(kind: 'help' | 'nest'): void;
   join(name: string): void;
   selectShip(kit: ShipKitId): void;
   setPreference(kind: GamePreference, enabled: boolean): void;

@@ -29,7 +29,6 @@ import { scoutUtilityOf } from '../../../shared/shipUtilities';
 import { terrainCruiseVelocity, terrainSpeedLimit } from '../../../shared/terrainTravel';
 import type {
   ContourLockState,
-  CrewSignal,
   EquipmentId,
   FurnaceTransit,
   HaulerUtilityId,
@@ -160,7 +159,6 @@ class Ship {
   cargo = 0;
   downedUntil: number | null = null;
   rescue: RescueState | null = null;
-  crewSignal: CrewSignal | null = null;
   isLocalPlayer: boolean = false; // Track if this is the local player
   kitId: ShipKitId = DEFAULT_SHIP_KIT_ID;
   abilityCooldownFrames: number = 0;

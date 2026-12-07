@@ -42,7 +42,6 @@ import {
 } from './contourLaserRenderer';
 import { drawContourLayers, drawIsoContours, visibleContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
-import { drawCrewSignals } from './crewSignalRenderer';
 import {
   drawFurnaceFoundations,
   drawFurnaceLabels,
@@ -55,6 +54,7 @@ import { hudLayoutForCanvas } from './hud/hudLayout';
 import { drawLeaderboard } from './hud/leaderboard';
 import { drawMiniMap } from './hud/minimap';
 import { drawWorldRemains } from './remainsRenderer';
+import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourt } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
@@ -218,7 +218,7 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawCrewSignals(allPlayers, currShip.position);
+  drawRescueBeacons(allPlayers, currShip.position);
   drawCargoHolds(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 

@@ -4,7 +4,7 @@ import { createPlayer } from '../../../src/entities/player/createPlayer';
 import { setWorldCampaign } from '../../../src/network/worldCampaign';
 import { drawCampaign } from '../../../src/rendering/campaignRenderer';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawCrewSignals } from '../../../src/rendering/crewSignalRenderer';
+import { drawRescueBeacons } from '../../../src/rendering/rescueBeaconRenderer';
 import { setWindowViewport } from '../../support/viewport';
 
 let restoreViewport: () => void;
@@ -25,7 +25,6 @@ afterEach(() => {
 
 function campaign(): CampaignSnapshot {
   return {
-    projectValue: 0,
     supplies: [],
     hives: [
       {
@@ -122,7 +121,7 @@ test('a nearby meteor is painted at its world position and authoritative removal
   expect(arcs).not.toHaveBeenCalled();
 });
 
-test('rescue takes priority over a Help signal, edge markers clamp and sources beyond 3600 stay hidden', () => {
+test('a downed pilot rescue beacon clamps to the edge, hides beyond 3600 and clears on revival', () => {
   const ctx = canvasManager.requireContext();
   ctx.font = '12px sans-serif';
   const labels = vi.spyOn(ctx, 'fillText');
@@ -130,7 +129,7 @@ test('rescue takes priority over a Help signal, edge markers clamp and sources b
   const expectLabelInsideViewport = () => {
     const call = labels.mock.calls[0];
     if (!call) {
-      throw new Error('Missing crew label');
+      throw new Error('Missing rescue label');
     }
     const [text, x, , maxWidth] = call;
     const width = Math.min(ctx.measureText(text).width, maxWidth ?? Infinity);
@@ -144,31 +143,31 @@ test('rescue takes priority over a Help signal, edge markers clamp and sources b
     position: { x: 1_000, y: -1_000 },
   });
   pilot.ship.downedUntil = 30_000;
-  pilot.ship.crewSignal = { kind: 'help', position: { x: 10, y: 20 }, expiresAt: 30_000 };
-  drawCrewSignals([pilot], { x: 0, y: 0 });
+  drawRescueBeacons([pilot], { x: 0, y: 0 });
   expect(labels).toHaveBeenCalledExactlyOnceWith('Mira · rescue', expect.any(Number), 70, 784);
   expectLabelInsideViewport();
   expect(arcs).toHaveBeenCalledExactlyOnceWith(760, 40, 14, 0, Math.PI * 2);
   labels.mockClear();
   arcs.mockClear();
-  pilot.ship.downedUntil = null;
-  drawCrewSignals([pilot], { x: 0, y: 0 });
-  expect(labels).toHaveBeenCalledExactlyOnceWith('Mira · help', 410, 350, 784);
-  expectLabelInsideViewport();
+  pilot.ship.position = { x: 10, y: 20 };
+  drawRescueBeacons([pilot], { x: 0, y: 0 });
+  expect(labels).toHaveBeenCalledExactlyOnceWith('Mira · rescue', 410, 350, 784);
   expect(arcs).toHaveBeenCalledExactlyOnceWith(410, 320, 14, 0, Math.PI * 2);
   labels.mockClear();
   arcs.mockClear();
-  pilot.ship.crewSignal.position = { x: -3_600, y: 0 };
-  drawCrewSignals([pilot], { x: 0, y: 0 });
-  expect(labels).toHaveBeenCalledExactlyOnceWith('Mira · help', expect.any(Number), 330, 784);
+  pilot.ship.position = { x: -3_600, y: 0 };
+  drawRescueBeacons([pilot], { x: 0, y: 0 });
+  expect(labels).toHaveBeenCalledExactlyOnceWith('Mira · rescue', expect.any(Number), 330, 784);
   expectLabelInsideViewport();
   labels.mockClear();
   arcs.mockClear();
-  pilot.ship.crewSignal.position = { x: -3_601, y: 0 };
-  drawCrewSignals([pilot], { x: 0, y: 0 });
+  pilot.ship.position = { x: -3_601, y: 0 };
+  drawRescueBeacons([pilot], { x: 0, y: 0 });
   expect(labels).not.toHaveBeenCalled();
   expect(arcs).not.toHaveBeenCalled();
-  pilot.ship.crewSignal = null;
-  drawCrewSignals([pilot], { x: 0, y: 0 });
+  pilot.ship.position = { x: 10, y: 20 };
+  pilot.ship.downedUntil = null;
+  drawRescueBeacons([pilot], { x: 0, y: 0 });
   expect(labels).not.toHaveBeenCalled();
+  expect(arcs).not.toHaveBeenCalled();
 });

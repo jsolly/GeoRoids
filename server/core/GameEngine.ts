@@ -916,7 +916,6 @@ export class GameEngine {
     this.hives.reset();
     this.hazards.reset();
     this.supplyRestoration.reset();
-    this.crewRescue.reset();
     this.laserCombat.clearFixtureEvidence();
     this.regionalField.reset();
     this.pilotLedger.reset();

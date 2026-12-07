@@ -169,6 +169,20 @@ register_session_env() { # <pinned PATH prefix>
   echo "Appended the pinned-tools PATH line to $CLAUDE_ENV_FILE."
 }
 
+# Git runs .git-hooks straight from each checkout's working tree: a relative hooksPath resolves against
+# the tree running the hook, so every linked worktree runs its own. A worktree-scoped value (Claude desktop
+# writes one) gets the same setting.
+use_tracked_hooks() {
+  local line worktree scoped
+  git config --local core.hooksPath .git-hooks
+  while IFS= read -r line; do
+    [[ "$line" == worktree\ * ]] || continue
+    worktree="${line#worktree }"
+    scoped="$(git -C "$worktree" config --show-scope --get core.hooksPath 2>/dev/null)" || continue
+    [[ "$scoped" != worktree$'\t'* ]] || git -C "$worktree" config --worktree core.hooksPath .git-hooks
+  done < <(git worktree list --porcelain)
+}
+
 # A successful npm ci binds the dependency tree to its inputs and runtime.
 # npm's hidden lock alone does not prove that the current tree still matches it.
 # Verification reads the runtime identity from the recorded Node installation (the caller ran
@@ -242,29 +256,7 @@ PYTHON
 # A warm hook must not reinstall dependencies or tools beneath a running service.
 # An old or incomplete tree needs a deliberate repair after its services stop.
 if $session_hook && [[ -e node_modules || -L node_modules ]]; then
-  # A cached cloud environment keeps hooks installed from the bundle reviewed when it
-  # was built. Reinstall only that stale case; install refuses a bundle not yet trusted.
-  hooks_rc=0
-  hooks_out="$(bash scripts/repo-python.sh scripts/repo-hooks.py verify --root "$root" 2>&1)" || hooks_rc=$?
-  if ((hooks_rc == 0)); then
-    printf '%s\n' "$hooks_out"
-  elif [[ "$hooks_out" == 'repo-hooks: Installed bundle is stale; run reviewed repository setup' ]]; then
-    echo 'Installed hooks predate the trusted current bundle; reinstalling them' >&2
-    # Cloud environments check out the session commit without updating origin/main,
-    # so refresh that trust anchor before install compares the bundle against it.
-    # A session hook must never wait on a credential, passphrase or host-key prompt;
-    # a user's own SSH command or core.sshCommand still takes precedence.
-    ssh_command="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || echo 'ssh -o BatchMode=yes -o ConnectTimeout=20')}"
-    GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_command" \
-      git -c credential.interactive=false -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
-      fetch --quiet --no-tags --no-write-fetch-head --no-auto-maintenance origin \
-      '+refs/heads/main:refs/remotes/origin/main' ||
-      echo 'Could not refresh origin/main; install compares against the local copy' >&2
-    bash scripts/repo-python.sh scripts/repo-hooks.py install --root "$root"
-  else
-    printf '%s\n' "$hooks_out" >&2
-    exit "$hooks_rc"
-  fi
+  use_tracked_hooks
   # The tools this checkout's record names, as the gate will find them; a stale or missing record
   # needs the explicit setup below, which installs them.
   if ! ROOT="$root" gate_use_pinned_tools node uv || ! dependency_receipt verify; then
@@ -277,11 +269,9 @@ if $session_hook && [[ -e node_modules || -L node_modules ]]; then
   exit 0
 fi
 
-# Installation validates the complete reviewed bundle before writing hook state.
-# It runs no dependency lifecycle script. Unreviewed setup cannot upgrade hooks.
-# Hooks go first: registration is complete on its own, and a checkout whose setup stops
-# below still gates every commit (which then fails closed) instead of committing ungated.
-bash scripts/repo-python.sh scripts/repo-hooks.py install --root "$root"
+# Hooks go first: a checkout whose setup stops below still gates every commit (which then fails
+# closed) instead of committing ungated.
+use_tracked_hooks
 # Privilege is decided once, here, before any package, download or tool step. Two steps can need
 # root: APT, when pkg-config cannot find the canvas build libraries, and installing mise, when
 # PATH has none and this user cannot write its destination. Without root, or sudo whose policy
@@ -347,7 +337,7 @@ if { $need_apt || $need_mise; } && [[ "$(id -u)" != 0 ]]; then
       provide=()
       if $need_apt; then provide+=('those packages'); fi
       if $need_mise; then provide+=('mise on PATH'); fi
-      echo '  Hooks are registered; no package or tool was downloaded or installed. Supported paths:'
+      echo '  Git runs the tracked hooks; no package or tool was downloaded or installed. Supported paths:'
       echo '  rerun this setup as root, give this user sudoers rules for exactly the command lines above,'
       echo "  or preprovision the image or the cloud environment's setup script with ${provide[0]}${provide[1]:+ and ${provide[1]}};"
       echo '  then rerun bash scripts/setup-agent-environment.sh.'
@@ -375,7 +365,9 @@ npm ci
 dependency_receipt write
 # The local server's --env-file requires a file; never replace existing settings.
 [[ -e .env ]] || touch .env
-bash scripts/repo-python.sh scripts/repo-hooks.py verify --root "$root"
+# Installs run lifecycle scripts; fail loudly if one pointed Git at other hooks.
+hooks_path="$(git config --local --get core.hooksPath || true)"
+[[ "$hooks_path" == .git-hooks ]] || { printf '✗ core.hooksPath is %q after the installs, not .git-hooks: a lifecycle script changed it. Fix: remove that script, then rerun bash scripts/setup-agent-environment.sh\n' "$hooks_path" >&2; exit 1; }
 register_session_env "$pinned_path"
 echo 'Repository environment ready; no private configuration repository is required.'
 echo 'Put the pinned tools first on PATH in each new shell:'

@@ -16,7 +16,7 @@ import { receiptEnvironment } from './validation-admission.mjs';
 
 export const RECEIPT_VERSION = 2;
 export const STAGES = [
-  ['repository hook trust', 'check:repo-hooks'],
+  ['repository setup', 'check:repo-setup'],
   ['Python types', 'check:python'],
   ['lint policy', 'check:lint-policy'],
   ['lint', 'check:lint'],
@@ -220,7 +220,7 @@ function pythonRuntime(root, env) {
     !isAbsolute(path) ||
     path.includes('\n')
   ) {
-    throw new Error('Cannot identify supported Python runtime; run reviewed repository setup');
+    throw new Error('Cannot identify supported Python runtime; run repository setup');
   }
   return realpathSync(path);
 }

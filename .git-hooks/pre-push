@@ -5,5 +5,5 @@ set -euo pipefail
 _repo_owned_gate_root="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 # shellcheck source=/dev/null
 source "$_repo_owned_gate_root/gate/gate-lib.sh"
-gate_enter_committing_tree "${BASH_SOURCE[0]}"
+gate_enter_committing_tree "${BASH_SOURCE[0]}" "$@"
 exec bash "$ROOT/scripts/security-scan.sh" pre-push

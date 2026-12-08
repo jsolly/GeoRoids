@@ -12,6 +12,7 @@ import type { GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
 import type {
   PilotArrival,
+  PilotRestorePoint,
   PilotSessionArrival,
   PilotSessionInputs,
   PilotSessionJoin,
@@ -32,6 +33,15 @@ type SavedPilotArrival = {
   readonly downed: boolean;
   readonly flight: RestorableFlight | undefined;
 };
+type SavedPilotResumeOutcome =
+  | { readonly ok: false; readonly error: string }
+  | {
+      readonly ok: true;
+      readonly actor: GameEntity;
+      readonly resumeToken: string;
+      /** The pilot as saved before this resume committed its credential. */
+      readonly point: PilotRestorePoint;
+    };
 type SavedPilotResume = {
   readonly saved: Readonly<PersistentPilot>;
   readonly socket: WebSocket;
@@ -102,11 +112,12 @@ export class PilotSessionLifecycle {
     const saved = this.inputs.ledger.findByTokenHash(hash);
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
+      const point = this.restorePoint(live.actor.id);
       if (live.supersededSocket) {
         this.inputs.charged.cancel(live.actor);
       }
       this.inputs.ledger.rememberClientRelease(live.actor.id, clientReleaseId);
-      this.settleExpiredDowning(live.actor);
+      this.settleExpiredDowning(live.actor, point);
       if (
         live.actor.downedUntil == null ||
         live.actor.downedUntil === 0 ||
@@ -127,10 +138,35 @@ export class PilotSessionLifecycle {
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
     );
-    if (resumed.ok) {
-      this.settleExpiredDowning(resumed.actor);
+    if (!resumed.ok) {
+      return resumed;
     }
-    return resumed;
+    const { point, ...committed } = resumed;
+    this.settleExpiredDowning(committed.actor, point);
+    return committed;
+  }
+
+  /** The pilot's saved row and downing as they stand now, for `withhold`. */
+  restorePoint(id: GameEntity['id']): PilotRestorePoint {
+    return {
+      id,
+      pilot: this.inputs.ledger.saved(id),
+      downed: this.inputs.campaign.get('downed', id),
+    };
+  }
+
+  /**
+   * Latch a failure that left this pilot past undoing: a half-made actor
+   * still registered, or a half-settled death behind a committed credential.
+   * The pilot's saved row and downing go back to `point` and stay there, so
+   * no later checkpoint, the crash path's shutdown flush included, saves the
+   * actor or a token digest the client never received; the next frame stops
+   * the server. Only in-memory map writes, so it cannot mask the caller's error.
+   */
+  withhold(point: PilotRestorePoint, failure: Error): void {
+    this.inputs.latch(failure);
+    this.inputs.ledger.withhold(point.id, point.pilot);
+    this.inputs.campaign.revertDowned(point.id, point.downed);
   }
 
   /**
@@ -138,14 +174,16 @@ export class PilotSessionLifecycle {
    * live or a saved resume. It saves the death (downed record, wreck, cargo,
    * capture), so a saved resume runs it only after committing, outside the
    * arrival's undo. A settlement that throws has half-applied a real death
-   * that no undo can reverse: it is latched so the next frame stops the
-   * server, and rethrown.
+   * that no undo can reverse: the pilot is withheld at `point`, from before
+   * the resume, so the next frame stops the server and no flush saves the
+   * half-settled death or the resume's credential; the error is rethrown.
    */
-  private settleExpiredDowning(actor: GameEntity): void {
+  private settleExpiredDowning(actor: GameEntity, point: PilotRestorePoint): void {
     try {
       this.inputs.rescue.finishIfExpired(actor);
     } catch (error) {
-      this.inputs.latch(
+      this.withhold(
+        point,
         new Error('A resumed pilot’s expired downing failed to settle', { cause: error })
       );
       throw error;
@@ -163,13 +201,15 @@ export class PilotSessionLifecycle {
   private resumeSaved(
     arrival: PilotArrival,
     { saved: record, socket, requestedKit, requestedName, clientReleaseId }: SavedPilotResume
-  ): ReturnType<PlayerMotionService['resume']> {
+  ): SavedPilotResumeOutcome {
     // Expired transport grace may still own an actor until the next
     // simulation tick. The same pilot arrives in its place.
     arrival.vacate();
+    // Read after that departure's capture, and before anything below changes the pilot.
+    const point = this.restorePoint(record.id);
     const { actor, saved, downed, flight } = this.arriveFromSave(
       arrival,
-      record,
+      point.pilot ?? record,
       socket,
       requestedKit
     );
@@ -201,20 +241,19 @@ export class PilotSessionLifecycle {
       this.inputs.actors.scheduleShipRespawn(actor);
     }
     this.commitCredential(actor, session.resumeToken, clientReleaseId);
-    return { ok: true, actor, resumeToken: session.resumeToken };
+    return { ok: true, actor, resumeToken: session.resumeToken, point };
   }
 
   /**
-   * Bring a saved pilot back as a new actor. Reads the saved record after any
-   * expired-grace actor has left, since that removal captured its last flight.
+   * Bring a saved pilot back as a new actor from its saved record, read after
+   * any expired-grace actor has left, since that removal captured its last flight.
    */
   private arriveFromSave(
     { place }: PilotArrival,
-    record: Readonly<PersistentPilot>,
+    saved: Readonly<PersistentPilot>,
     socket: WebSocket,
     requestedKit: ShipKitId | undefined
   ): SavedPilotArrival {
-    const saved = this.inputs.ledger.saved(record.id) ?? record;
     const downed = this.inputs.campaign.get('downed', saved.id) != null;
     const flight = restorableFlight(saved, this.inputs.now());
     const actor = place({

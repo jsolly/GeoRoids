@@ -57,7 +57,7 @@ interface CheckpointInputs {
   >;
   readonly rocks: AsteroidManager;
   readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
-  readonly ledger: Pick<PilotLedger, 'capture' | 'checkpointRows' | 'submitted'>;
+  readonly ledger: Pick<PilotLedger, 'capture' | 'checkpointRows' | 'submitted' | 'withheld'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly loot: Pick<LootManager, 'pointRevision' | 'savedPoints'>;
   readonly bots: Pick<BotFleet, 'savedCargo'>;
@@ -145,6 +145,7 @@ export class WorldCheckpointer {
     }
     try {
       const { ledger, settlement, loot, campaign } = this.inputs;
+      this.reportWithheldPilots();
       for (const actor of this.inputs.actors.getHumanPlayers()) {
         ledger.capture(actor.id);
       }
@@ -300,6 +301,26 @@ export class WorldCheckpointer {
       players: this.inputs.actors.getHumanPlayers().length,
       persistence: this.inputs.persistence?.diagnostics(),
       error: boundedDiagnosticError(cause, 'Unknown persistence failure'),
+    });
+  }
+
+  /**
+   * A failure past undoing (an arrival whose undo failed, or a downing that
+   * failed to settle after its resume committed) holds that pilot's saved row
+   * and downing as they were before. Every flush after it, the crash path's
+   * shutdown flush included, writes those instead of capturing the actor, and
+   * says so at error level, since the live actor's state is not saved.
+   */
+  private reportWithheldPilots(): void {
+    const withheld = this.inputs.ledger.withheld();
+    if (withheld.size === 0) {
+      return;
+    }
+    logger.error('WORLD', 'world_flush_withheld_pilots', {
+      releaseId: SERVER_RELEASE_ID,
+      observedAt: this.inputs.now(),
+      gameTime: this.inputs.frame(),
+      pilots: [...withheld],
     });
   }
 

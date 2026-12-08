@@ -12,6 +12,8 @@ import type { PilotLedgerInputs, PilotRegistration } from './types';
 export class PilotLedger {
   private readonly pilots = new Map<string, PersistentPilot>();
   private readonly dirtyPilots = new Set<string>();
+  /** Pilots whose rows are held at a restore point after a failure past undoing. */
+  private readonly withheldPilots = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
   private readonly now: PilotLedgerInputs['now'];
   private readonly settlementLedger: PilotLedgerInputs['settlementLedger'];
@@ -154,7 +156,41 @@ export class PilotLedger {
   }
 
   recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
+    if (this.withheldPilots.has(actor.id)) {
+      // A credential that cannot be saved must never reach the client.
+      throw new Error(`Pilot ${actor.id}'s saved row is withheld after a latched failure`);
+    }
     this.setPilot(this.snapshotPilot(actor, tokenHash, clientReleaseId));
+  }
+
+  /**
+   * Put a pilot's row back to `prior`, the row before an arrival or a
+   * settlement that failed past undoing, and hold it there: captures and
+   * score writes leave it alone from now on, and a new credential is refused,
+   * so no checkpoint, the crash path's shutdown flush included, saves the
+   * half-made or half-settled actor or a token digest the client never
+   * received. The first hold wins; a world reset releases it.
+   */
+  withhold(id: PersistentPilot['id'], prior: Readonly<PersistentPilot> | undefined): void {
+    if (this.withheldPilots.has(id)) {
+      return;
+    }
+    this.withheldPilots.add(id);
+    if (this.pilots.get(id) === prior) {
+      return;
+    }
+    if (prior) {
+      this.pilots.set(id, prior);
+      this.dirtyPilots.add(id);
+    } else {
+      this.pilots.delete(id);
+      this.dirtyPilots.delete(id);
+    }
+  }
+
+  /** The pilots `withhold` holds; empty unless a failure past undoing was latched. */
+  withheld(): ReadonlySet<PersistentPilot['id']> {
+    return this.withheldPilots;
   }
 
   has(id: PersistentPilot['id']): boolean {
@@ -215,9 +251,13 @@ export class PilotLedger {
   reset(): void {
     this.pilots.clear();
     this.dirtyPilots.clear();
+    this.withheldPilots.clear();
   }
 
   private setPilot(pilot: PersistentPilot): void {
+    if (this.withheldPilots.has(pilot.id)) {
+      return;
+    }
     this.pilots.set(pilot.id, pilot);
     this.dirtyPilots.add(pilot.id);
   }

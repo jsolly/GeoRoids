@@ -14,6 +14,7 @@ import {
 } from '../../../server/world/cooperativeSchema';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { logger } from '../../../setup/serverLogger';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { resolveToolFlights } from '../../support/tool-flight';
@@ -44,6 +45,7 @@ function activatedWorld() {
     engine,
     clock,
     store,
+    path,
     setElapsed: (ms: number) => {
       elapsed = ms;
     },
@@ -51,7 +53,7 @@ function activatedWorld() {
 }
 
 function scenario() {
-  const { engine, clock, store, setElapsed } = activatedWorld();
+  const { engine, clock, store, path, setElapsed } = activatedWorld();
   const socket = new RecordingSocket();
   const downed = engine.addPlayer('downed', 'Downed', socket, { x: 2200, y: 2200 }, 'hauler');
   const joined = engine.pilotSessions.register({ actor: downed, socket: socket });
@@ -88,6 +90,7 @@ function scenario() {
     setElapsed,
     tick,
     store,
+    path,
     token: joined.resumeToken,
   };
 }
@@ -380,20 +383,28 @@ test('a downed pilot whose deadline passed offline keeps its downing when its re
   expect(wrecks()).toHaveLength(1);
 });
 
-test('a resumed pilot whose expired downing fails to settle stops the next frame', () => {
-  const { engine, store, token, clock, setElapsed } = scenario();
+test('a resumed pilot whose expired downing fails to settle stops the next frame, and the shutdown flush keeps its saved row, token digest and downing', async () => {
+  const { engine, downed, store, path, token, clock, setElapsed } = scenario();
+  downed.score = 450;
+  downed.cargo = 250;
   engine.checkpointer.checkpoint();
   engine.stopGameLoop();
+  const saved = store.loadPilots().find((row) => row.id === downed.id);
+  const downing = store.load().cooperative?.records.filter((row) => row.kind === 'downed');
+  expect(downing).toHaveLength(1);
   setElapsed(30_001);
-  const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  const restarted = new GameEngine(82, clock, new InlineWorldPersistence(new WorldStore(path)));
   cleanups.push(() => restarted.stopGameLoop());
   cleanups.push(() => {
     vi.restoreAllMocks();
   });
   const failure = new Error('the death could not be settled');
-  vi.spyOn(restarted.crewRescue, 'finishIfExpired').mockImplementationOnce(() => {
+  // The settlement gets as far as dropping the downing and the hold, then throws.
+  vi.spyOn(restarted.shipDamage, 'terminalDeath').mockImplementationOnce((actor) => {
+    actor.cargo = 0;
     throw failure;
   });
+  const errors = vi.spyOn(logger, 'error');
 
   // The resume had committed, so no undo can reverse a half-settled death:
   // the error surfaces, and the world refuses to run another frame.
@@ -403,6 +414,30 @@ test('a resumed pilot whose expired downing fails to settle stops the next frame
   expect(() => restarted.advanceOneFrame()).toThrow(
     'A resumed pilot’s expired downing failed to settle'
   );
+
+  // The crash path's shutdown flush writes neither the new token digest the
+  // client never received nor the half-settled death: the saved row and the
+  // downing stay exactly as they were, and the log says what was withheld.
+  restarted.stopGameLoop();
+  await restarted.checkpointer.shutdown();
+  expect(store.loadPilots().find((row) => row.id === downed.id)).toEqual(saved);
+  expect(store.load().cooperative?.records.filter((row) => row.kind === 'downed')).toEqual(downing);
+  expect(errors).toHaveBeenCalledWith(
+    'WORLD',
+    'world_flush_withheld_pilots',
+    expect.objectContaining({ pilots: [downed.id] })
+  );
+
+  // After the restart the old token still resumes, and only then settles the death.
+  const thirdStore = new WorldStore(path);
+  cleanups.push(() => thirdStore.close());
+  const third = new GameEngine(82, clock, new InlineWorldPersistence(thirdStore));
+  cleanups.push(() => third.stopGameLoop());
+  const returned = third.pilotSessions.resume({ token: token, socket: new RecordingSocket() });
+  if (!returned.ok) {
+    throw new Error(returned.error);
+  }
+  expect(returned.actor).toMatchObject({ id: downed.id, score: 450, downedUntil: null, cargo: 0 });
 });
 
 test('a live resume whose downing fails to settle stops the next frame', () => {

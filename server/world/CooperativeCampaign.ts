@@ -49,6 +49,27 @@ export class CooperativeCampaign {
     this.removed.add(key);
   }
 
+  /**
+   * Put a pilot's downing back as a restore point recorded it: `downed`, or
+   * none. A record already in place is left as it is.
+   */
+  revertDowned(
+    id: string,
+    downed: Extract<CooperativeRecord, { kind: 'downed' }> | undefined
+  ): void {
+    const key = `downed:${id}`;
+    if (downed === undefined) {
+      this.removeDowned(id);
+      return;
+    }
+    if (this.records.get(key) === downed) {
+      return;
+    }
+    this.records.set(key, downed);
+    this.dirty.add(key);
+    this.removed.delete(key);
+  }
+
   checkpoint(): WorldCheckpoint['cooperative'] {
     if (!this.activated || (this.dirty.size === 0 && this.removed.size === 0)) {
       return undefined;

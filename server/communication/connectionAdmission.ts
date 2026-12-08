@@ -1,6 +1,6 @@
+import { MAX_PLAYERS } from '../core/pilotSeats';
+
 export const CONNECTION_ADMISSION_WINDOW_MS = 60_000;
-/** Joins and saved resumes beyond this many live pilots are refused before an actor exists. */
-export const MAX_PLAYERS = 100;
 const CONCURRENT_LOG_SOCKETS_PER_PILOT = 1;
 /** One concurrent `/logs` socket per full-fleet pilot. */
 export const MAX_CONCURRENT_LOG_SOCKETS = MAX_PLAYERS * CONCURRENT_LOG_SOCKETS_PER_PILOT;

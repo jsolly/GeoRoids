@@ -1,7 +1,6 @@
 /** Shows reconnecting and terminal-loss status; clears it on a successful connection. */
 let listenerScope: AbortController | null = null;
 
-import { isRetryableResumeRefusal } from '../../shared/pilotResume';
 import type { RetryableResumeRefusal } from '../../shared-types';
 import { playFeedback } from '../audio/feedbackSounds';
 import { logger } from '../utils/Logger';
@@ -74,25 +73,19 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener(
     'networkPermanentlyDisconnected',
     (event) => {
-      const detail = (event as CustomEvent<{ reason?: unknown; refusal?: unknown } | null>).detail;
+      // ConnectionManager validates a refusal before it dispatches this event.
+      const detail = (
+        event as CustomEvent<{ reason?: string; refusal?: RetryableResumeRefusal } | null>
+      ).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
-      // Play has already ended, so an unknown refusal still lands the pilot on
-      // the title screen: report it loudly and show the plain loss banner.
-      const retryable = isRetryableResumeRefusal(refusal);
-      if (refusal !== undefined && !retryable) {
-        logger.error(
-          'NETWORK',
-          'Unknown resume refusal',
-          new Error(`Unknown resume refusal: ${String(refusal)}`),
-          { refusal: String(refusal) }
-        );
-      }
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
       }
-      showNetworkBanner(retryable ? RESUME_REFUSED_BANNER_TEXT[refusal] : DISCONNECT_BANNER_TEXT);
+      showNetworkBanner(
+        refusal === undefined ? DISCONNECT_BANNER_TEXT : RESUME_REFUSED_BANNER_TEXT[refusal]
+      );
       logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason });
     },
     { signal }

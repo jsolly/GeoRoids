@@ -17,11 +17,11 @@ import type {
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { MotionOutcome } from '../core/PlayerMotionService';
+import { seatAvailable } from '../core/pilotSeats';
 import type { AppliedAsteroidHit } from '../core/types';
 import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
-import { MAX_PLAYERS } from './connectionAdmission';
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -253,7 +253,7 @@ export class MessageHandler {
         this.broadcaster.sendError(ws, 'This pilot requires its private resume token');
         return;
       }
-      if (this.gameEngine.getAllPlayers().length >= MAX_PLAYERS) {
+      if (!seatAvailable(this.gameEngine.getAllPlayers())) {
         this.broadcaster.sendError(ws, 'The game server is full');
         return;
       }

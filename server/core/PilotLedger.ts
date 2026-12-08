@@ -1,9 +1,11 @@
+import { logger } from '../../setup/serverLogger';
 import { epochField } from '../../shared/epochField';
 import { furnaceTravelPose } from '../../shared/furnaceTravel';
 import { readReleaseId, releaseField } from '../../shared/releaseId';
 import { purchasedHullColor } from '../../shared/townStore';
 import { SERVER_RELEASE_ID } from '../release';
 import type { PersistentPilot } from '../world/WorldStore';
+import { validHullFlight } from '../world/worldDataValidation';
 import type { WorldCheckpoint } from '../world/worldPersistence';
 import type { GameEntity } from './EntityManager';
 import type { PilotLedgerInputs, PilotRegistration } from './types';
@@ -59,6 +61,16 @@ export class PilotLedger {
       ...(purchasedHullColor(actor.color) ? { hullColor: actor.color } : {}),
       ...releaseField('lastClientReleaseId', lastClientReleaseId),
     };
+    if (!validHullFlight(flight)) {
+      const failure = new Error(
+        `Refused to save pilot ${actor.id}: its hull is not finite or has no mass`
+      );
+      logger.error('❌ Kept the last saved flight of a pilot with an invalid hull', {
+        playerId: actor.id,
+        mass: actor.mass,
+      });
+      throw failure;
+    }
     if (previous === undefined) {
       return {
         ...flight,

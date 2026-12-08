@@ -43,6 +43,26 @@ function readVector(value: unknown): Position | undefined {
   return { x, y };
 }
 
+/**
+ * A hull whose flight may be saved or restored: a finite pose, velocity and
+ * angle, and a finite positive mass. Anything else could not hold a motion
+ * session, so no write keeps it and no resume brings it back.
+ */
+export function validHullFlight(flight: {
+  readonly position: Position;
+  readonly velocity?: Position | undefined;
+  readonly angle: number;
+  readonly mass: number;
+}): boolean {
+  return (
+    finiteMotionVector(flight.position) &&
+    (flight.velocity === undefined || finiteMotionVector(flight.velocity)) &&
+    Number.isFinite(flight.angle) &&
+    Number.isFinite(flight.mass) &&
+    flight.mass > 0
+  );
+}
+
 function readOptionalFlight(
   pilot: Record<string, unknown>
 ): Omit<PersistentPilot, 'id' | 'tokenHash' | 'name' | 'score'> | undefined {

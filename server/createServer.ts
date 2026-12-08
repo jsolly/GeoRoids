@@ -8,13 +8,13 @@ import {
   CONNECTION_ADMISSION_WINDOW_MS,
   connectionLimitsDisabled,
   createConnectionAdmission,
-  MAX_PLAYERS,
 } from './communication/connectionAdmission';
 import { shouldLogInboundGameplayMessage } from './communication/inboundMessageLog';
 import { GameplayMessageBudget } from './communication/messageBudget';
 import { WebSocketCore } from './communication/WebSocketCore';
 import { readServerConfiguration } from './configuration';
 import { GameEngine } from './core/GameEngine';
+import { MAX_PLAYERS } from './core/pilotSeats';
 import { DebugReportWorker } from './debugReports/client';
 import {
   type DebugReportConfiguration,

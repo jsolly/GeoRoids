@@ -23,6 +23,7 @@ import {
   readSavedPilot,
   readSavedSector,
   readSavedWorld,
+  validHullFlight,
 } from './worldDataValidation';
 import type { LoadedWorld, WorldCheckpoint } from './worldPersistence';
 
@@ -111,6 +112,11 @@ export function restorableFlight(
     health <= 0
   ) {
     return undefined;
+  }
+  // Saved flights pass the same check when written and read, so this is a
+  // fault upstream: refuse it here rather than hand it to a motion session.
+  if (!validHullFlight({ position, velocity: pilot.velocity, angle, mass })) {
+    throw new Error(`Saved flight for pilot ${pilot.id} is not a finite hull with positive mass`);
   }
   return {
     ...pilot,

@@ -13,7 +13,7 @@ import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcas
 import { sectorDeposits } from '../../../server/world/depositLayout';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidField';
-import { WorldStore } from '../../../server/world/WorldStore';
+import { restorableFlight, WorldStore } from '../../../server/world/WorldStore';
 import { logger } from '../../../setup/serverLogger';
 import { DEPOSIT_FIELD } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
@@ -650,53 +650,61 @@ test.for([
   }
 );
 
-test('a saved pilot whose restored hull cannot hold a motion session fails loudly instead of asking for a retry', ({
+test('a hull with no mass is never saved: its capture fails loudly and the last good row stays on disk', ({
   onTestFinished,
 }) => {
-  let elapsed = 0;
-  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
-  const engine = new GameEngine(82, clock);
+  const store = database(':memory:');
+  const engine = new GameEngine(82, undefined, new InlineWorldPersistence(store));
   onTestFinished(() => engine.stopGameLoop());
   onTestFinished(() => {
     vi.restoreAllMocks();
   });
-  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
   const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
-  // A corrupt hull: its departure captures a recent flight with no mass.
-  original.actor.mass = 0;
-  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
-  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  original.actor.score = 450;
+  engine.checkpointer.checkpoint();
+  const onDisk = store.loadPilots().find((row) => row.id === 'grace');
+  expect(onDisk).toMatchObject({ score: 450, mass: original.actor.mass });
+  const inMemory = engine.pilotLedger.saved('grace');
   const errors = vi.spyOn(logger, 'error');
-  const socket = new RecordingSocket();
 
-  handler.handleMessage(
-    {
-      type: 'join',
-      id: 'grace',
-      data: {
-        name: 'grace',
-        position: { x: 0, y: 0 },
-        kitId: 'scout',
-        snapshotVersion: 3,
-        asteroidInteractions: 1,
-        explorationVersion: 1,
-        resumeToken: original.token,
-      },
-    },
-    socket
+  // A corrupt hull: whatever left it without mass, no write may keep it.
+  original.actor.mass = 0;
+  original.actor.score = 900;
+  expect(() => engine.pilotLedger.capture('grace')).toThrow(
+    'Refused to save pilot grace: its hull is not finite or has no mass'
   );
-
-  // A retry would restore the same hull and fail the same way, so the server
-  // reports its own fault rather than inviting the client to try again.
   expect(errors).toHaveBeenCalledWith(
-    'Error handling message',
-    expect.anything(),
-    new Error('Motion session owner grace is not a live, finite hull')
+    '❌ Kept the last saved flight of a pilot with an invalid hull',
+    { playerId: 'grace', mass: 0 }
   );
-  expect(socket.received('resumeRefused')).toEqual([]);
-  expect(socket.received('joined')).toEqual([]);
-  expect(socket.lastReceived('error')?.data).toBe('Internal server error');
-  expect(engine.getPlayerCount()).toBe(0);
+  expect(engine.pilotLedger.saved('grace')).toBe(inMemory);
+
+  // The periodic checkpoint captures every live pilot, so it fails too, and
+  // the row on disk is still the last good one.
+  expect(() => engine.checkpointer.checkpoint()).toThrow('Persistent world checkpoint failed');
+  expect(store.loadPilots().find((row) => row.id === 'grace')).toEqual(onDisk);
+});
+
+test('a hull with no mass can neither return from a saved flight nor open a motion session', ({
+  onTestFinished,
+}) => {
+  const engine = new GameEngine(82);
+  onTestFinished(() => engine.stopGameLoop());
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  const saved = engine.pilotLedger.saved('grace');
+  const lastSeenAt = saved?.lastSeenAt;
+  assert(saved !== undefined && lastSeenAt !== undefined);
+
+  expect(() => restorableFlight({ ...saved, mass: 0 }, lastSeenAt)).toThrow(
+    'Saved flight for pilot grace is not a finite hull with positive mass'
+  );
+  const socket = new RecordingSocket();
+  const massless = engine.addPlayer('massless', 'Massless', socket, { x: 0, y: 0 }, 'scout');
+  massless.mass = 0;
+  expect(() => engine.pilotSessions.register({ actor: massless, socket })).toThrow(
+    'Motion session owner massless is not a live, finite hull'
+  );
+  expect(original.actor.mass).toBeGreaterThan(0);
 });
 
 test('a resumed pilot cannot take another live human name or merge into that human socket', ({

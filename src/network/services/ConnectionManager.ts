@@ -1269,22 +1269,32 @@ export class ConnectionManager {
    * The server kept this credential valid but could not resume it now. Keep
    * the token, its owner and the client id, and end the join, so the next
    * Enter Universe resumes the same pilot. A reason the protocol does not
-   * name fails the join closed instead of guessing what the server kept.
+   * name fails the pending join closed instead of guessing what the server
+   * kept; with no resume pending, a refusal answers nothing here, so it is
+   * logged and a healthy session carries on.
    */
   private handleResumeRefused(data: unknown): void {
     const refused = readResumeRefused(data);
-    if (!refused) {
-      this.failCurrentProtocol(new Error('Server sent an unknown resume refusal'));
+    const resumePending =
+      this.joinCompletionPending &&
+      !this.joinAcknowledged &&
+      this.pendingJoin?.identity.kind === 'resume';
+    if (!resumePending) {
+      if (refused) {
+        logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
+          refusal: refused.reason,
+        });
+      } else {
+        logger.error(
+          'NETWORK',
+          'Ignored an unknown resume refusal without a pending resume',
+          new Error('Server sent an unknown resume refusal')
+        );
+      }
       return;
     }
-    if (
-      !this.joinCompletionPending ||
-      this.joinAcknowledged ||
-      this.pendingJoin?.identity.kind !== 'resume'
-    ) {
-      logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
-        refusal: refused.reason,
-      });
+    if (!refused) {
+      this.failCurrentProtocol(new Error('Server sent an unknown resume refusal'));
       return;
     }
     this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);

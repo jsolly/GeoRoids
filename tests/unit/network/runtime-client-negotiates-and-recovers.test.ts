@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { observesPreparedFixture } from '../../../benchmarks/fixture-readiness';
-import { MAX_PLAYERS } from '../../../server/communication/connectionAdmission';
 import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
+import { MAX_PLAYERS } from '../../../server/core/pilotSeats';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
@@ -2603,6 +2603,22 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(manager.getClientId()).toBe(id);
     }
   );
+
+  test('a resume refusal with no pending resume leaves a healthy session connected', async () => {
+    const ws = await connect();
+    acknowledge(ws);
+    const errors = vi.spyOn(logger, 'error');
+    ws.receive('resumeRefused', { reason: 'maintenance' });
+    ws.receive('resumeRefused', { reason: 'capacity' });
+    expect(ws.close).not.toHaveBeenCalled();
+    expect(manager.isConnected).toBe(true);
+    expect(readStoredResumeToken()).toBe('a'.repeat(64));
+    expect(errors).toHaveBeenCalledExactlyOnceWith(
+      'NETWORK',
+      'Ignored an unknown resume refusal without a pending resume',
+      new Error('Server sent an unknown resume refusal')
+    );
+  });
 
   test.each(['a'.repeat(129), 'é'.repeat(65)])(
     'server and browser reject an over-128-byte pilot ID: %s',

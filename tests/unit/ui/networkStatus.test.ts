@@ -10,7 +10,6 @@ import {
   showNetworkBanner,
   subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
-import { logger } from '../../../src/utils/Logger';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
@@ -84,28 +83,12 @@ test('unchanged messages do not republish and disposing retires only the mounted
   unsubscribe();
 });
 
-test('a kept credential shows its retry banner; an unknown refusal is logged and shows the plain loss banner', () => {
+test('a kept credential shows its retry banner and announces the loss once', () => {
   const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
-  const errors = vi.spyOn(logger, 'error');
   dispose = mountNetworkStatus();
   window.dispatchEvent(
     new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal: 'conflict' } })
   );
   expect(readNetworkStatus()).toEqual({ message: RESUME_REFUSED_BANNER_TEXT.conflict });
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
-  expect(errors).not.toHaveBeenCalled();
-  for (const refusal of ['maintenance', 'toString']) {
-    window.dispatchEvent(new Event('networkConnected'));
-    window.dispatchEvent(
-      new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal } })
-    );
-    expect(readNetworkStatus()).toEqual({ message: DISCONNECT_BANNER_TEXT });
-    expect(errors).toHaveBeenLastCalledWith(
-      'NETWORK',
-      'Unknown resume refusal',
-      new Error(`Unknown resume refusal: ${refusal}`),
-      { refusal }
-    );
-  }
-  expect(sound).toHaveBeenCalledTimes(3);
 });

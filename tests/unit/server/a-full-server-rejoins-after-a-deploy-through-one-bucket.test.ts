@@ -6,9 +6,9 @@ import {
   createConnectionAdmission,
   GAMEPLAY_CONNECTIONS_PER_WINDOW,
   LOG_CONNECTIONS_PER_WINDOW,
-  MAX_PLAYERS,
   UPGRADES_PER_DROP_EPISODE,
 } from '../../../server/communication/connectionAdmission';
+import { MAX_PLAYERS } from '../../../server/core/pilotSeats';
 import { RECONNECT_DELAYS_MS } from '../../../src/network/services/connectionReconnect';
 import { MIN_SOCKET_GAP_MS } from '../../../src/utils/logForwarder';
 

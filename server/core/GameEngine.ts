@@ -62,7 +62,7 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
-import type { SurveyProbeFrameInputs } from './types';
+import type { PilotArrival, PilotArrivalOutcome, SurveyProbeFrameInputs } from './types';
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
@@ -532,10 +532,7 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       now: () => this.getServerTime(),
       localPlayground: this.localPlayground,
-      addActor: ({ id, name, socket, position, kitId }) =>
-        this.addPlayer(id, name, socket, position, kitId),
-      removeActor: (id) => this.removePlayer(id),
-      replaceActor: (id, arrive) => this.replaceActor(id, arrive),
+      arrive: (id, run) => this.arrive(id, run),
       seedInteractions: () => this.asteroidField.seedFixtures(),
     });
 
@@ -958,6 +955,11 @@ export class GameEngine {
   }
 
   // Entity operations
+  /**
+   * A sessionless arrival: the actor alone, with no credential. Joins and
+   * resumes go through `pilotSessions`, which runs the same arrival with the
+   * session inside it.
+   */
   public addPlayer(
     id: string,
     name: string,
@@ -965,19 +967,10 @@ export class GameEngine {
     position?: Position,
     kitId?: ShipKitId
   ): GameEntity {
-    this.pause.admitArrival();
-    const spawn = this.choosePilotSpawn(position);
-    const entity = this.entityManager.addPlayer(id, name, ws, spawn, kitId);
-    try {
-      if (this.localPlayground) {
-        entity.score = 5_000;
-      }
-      this.pause.arrived();
-    } catch (error) {
-      this.abandonArrival(id);
-      throw error;
-    }
-    return entity;
+    return this.arrive(id, ({ place }) => ({
+      ok: true,
+      actor: place({ name, socket: ws, position, kitId }),
+    })).actor;
   }
 
   private choosePilotSpawn(requested?: Position): Position {
@@ -1006,40 +999,61 @@ export class GameEngine {
   }
 
   /**
-   * Bring a saved pilot back through `arrive`, which runs the whole resume.
-   * An expired-grace actor still registered under the id leaves first,
-   * without the pause re-evaluation, because the arrival keeps the world
-   * inhabited, so a solo pilot's rejoin neither pauses nor resumes it. An
-   * in-frame arrival is refused before anything is removed. If `arrive`
-   * throws, its half-made actor is abandoned and the world gets the pause
-   * check before the arrival's own error propagates unchanged.
+   * Run one pilot's whole arrival, a join or a saved resume, as a unit. An
+   * in-frame arrival is refused before anything changes. If `run` throws or
+   * returns a refusal, the one undo below drops the actor it placed and
+   * pauses the world if that left it empty; a thrown error then propagates
+   * unchanged. Steps that save anything (the credential's ledger row) come
+   * last in `run`, so an undone arrival leaves the saved pilot as it was.
    */
-  private replaceActor<T>(id: string, arrive: () => T): T {
+  private arrive<T extends PilotArrivalOutcome>(id: string, run: (arrival: PilotArrival) => T): T {
     this.pause.admitArrival();
-    if (this.getPlayer(id)) {
-      this.retireActor(id);
-    }
+    let placed: GameEntity | undefined;
+    const arrival: PilotArrival = {
+      vacate: () => {
+        if (placed) {
+          throw new Error('An arrival vacates its id before placing its actor');
+        }
+        if (this.getPlayer(id)) {
+          this.retireActor(id);
+        }
+      },
+      place: ({ name, socket, position, kitId }) => {
+        const spawn = this.choosePilotSpawn(position);
+        placed = this.entityManager.addPlayer(id, name, socket, spawn, kitId);
+        if (this.localPlayground) {
+          placed.score = 5_000;
+        }
+        this.pause.arrived();
+        return placed;
+      },
+    };
+    let outcome: T;
     try {
-      return arrive();
+      outcome = run(arrival);
     } catch (error) {
-      this.abandonArrival(id);
+      this.abandonArrival(placed);
       throw error;
     }
+    if (!outcome.ok) {
+      this.abandonArrival(placed);
+    }
+    return outcome;
   }
 
   /**
-   * Undo an arrival that threw after registering its actor: drop the actor
-   * without capturing it, since a half-restored hull would overwrite the
-   * pilot's saved record, then pause the world if that left it empty. The
-   * caller rethrows the arrival's error, so a cleanup failure is logged here
-   * and latched, as a failed pause latches itself: the next frame stops the
-   * server rather than run a world a half-made pilot keeps awake.
+   * Undo a failed or refused arrival: drop the actor it placed without
+   * capturing it, since a half-restored hull would overwrite the pilot's
+   * saved record, then pause the world if that left it empty. A cleanup
+   * failure is logged here and latched, as a failed pause latches itself:
+   * the next frame stops the server rather than run a world a half-made
+   * pilot keeps awake. The caller rethrows the arrival's own error.
    */
-  private abandonArrival(id: string): void {
+  private abandonArrival(placed: GameEntity | undefined): void {
     try {
-      if (this.getPlayer(id)) {
-        this.pilotSessions.abandon(id);
-        this.entityManager.removeEntity(id);
+      if (placed && this.getPlayer(placed.id) === placed) {
+        this.pilotSessions.abandon(placed.id);
+        this.entityManager.removeEntity(placed.id);
       }
     } catch (cleanupError) {
       // The half-made pilot may still be registered and keep the world

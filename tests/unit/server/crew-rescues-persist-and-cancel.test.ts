@@ -335,6 +335,80 @@ test('restart before the deadline restores cargo and kit, then connected bleed-o
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
+test.for([
+  ['seeding the asteroid field throws', 'seeding'],
+  ['restoring the rescue window throws', 'rescue'],
+  ['the motion sessions are full', 'capacity'],
+] as const)(
+  'a downed pilot whose resume fails after a restart (%s) keeps its saved row, and its own token still brings it back downed',
+  ([_label, step]) => {
+    const { engine, downed, store, token, clock } = scenario();
+    downed.score = 450;
+    downed.cargo = 250;
+    engine.checkpointer.checkpoint();
+    engine.stopGameLoop();
+    const saved = store.loadPilots().find((row) => row.id === downed.id);
+    expect(saved).toMatchObject({ health: 0, score: 450, cargo: 250 });
+    const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
+    cleanups.push(() => restarted.stopGameLoop());
+    cleanups.push(() => {
+      vi.restoreAllMocks();
+    });
+    const failure = new Error(`${step} failed for the returning pilot`);
+    const fail = () => {
+      throw failure;
+    };
+    if (step === 'seeding') {
+      vi.spyOn(restarted.asteroidField, 'seedFixtures').mockImplementationOnce(fail);
+    } else if (step === 'rescue') {
+      vi.spyOn(restarted.crewRescue, 'restoreDowned').mockImplementationOnce(fail);
+    } else {
+      vi.spyOn(restarted.playerMotion, 'register').mockReturnValueOnce({
+        ok: false,
+        error: 'Motion session capacity exhausted',
+      });
+    }
+
+    let thrown: unknown;
+    let outcome: ReturnType<typeof restarted.pilotSessions.resume> | undefined;
+    try {
+      outcome = restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() });
+    } catch (error) {
+      thrown = error;
+    }
+
+    // The failure surfaces as itself: the step's own error, or the refusal.
+    if (step === 'capacity') {
+      expect(outcome).toEqual({ ok: false, error: 'Motion session capacity exhausted' });
+    } else {
+      expect(thrown).toBe(failure);
+    }
+    // Nobody is left online, and the empty world paused. Its pause checkpoint
+    // wrote nothing of the attempt: no new token digest the client never
+    // received, and no half-restored hull at full health or a fresh spawn.
+    expect(restarted.getPlayerCount()).toBe(0);
+    expect(restarted.pause.paused()).toBe(true);
+    expect(store.loadPilots().find((row) => row.id === downed.id)).toEqual(saved);
+
+    // The token the client still holds brings the same pilot back, still
+    // downed, with its banked score and hold.
+    const returned = restarted.pilotSessions.resume({
+      token: token,
+      socket: new RecordingSocket(),
+    });
+    if (!returned.ok) {
+      throw new Error(returned.error);
+    }
+    expect(returned.actor).toMatchObject({
+      id: downed.id,
+      health: 0,
+      downedUntil: 130_000,
+      score: 450,
+      cargo: 250,
+    });
+  }
+);
+
 test('simultaneous rescuers complete one revival and retire both holds', () => {
   const { engine, downed, rescuer, tick } = scenario();
   const other = engine.addPlayer(

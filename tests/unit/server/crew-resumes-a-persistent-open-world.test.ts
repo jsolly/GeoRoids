@@ -4,10 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
+import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { AsteroidManager } from '../../../server/core/AsteroidManager';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { RNGService } from '../../../server/core/RNGService';
 import { ServerClock } from '../../../server/core/ServerClock';
+import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { sectorDeposits } from '../../../server/world/depositLayout';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidField';
@@ -474,6 +476,89 @@ test('an arrival whose undo also fails reports the arrival and stops the next fr
   expect(() => engine.advanceOneFrame()).toThrow('A failed arrival could not be undone');
 });
 
+test('a first join whose credential cannot be saved leaves no pilot, session or saved row, and the world paused', ({
+  onTestFinished,
+}) => {
+  const store = database(':memory:');
+  const engine = new GameEngine(82, undefined, new InlineWorldPersistence(store));
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  engine.pause.pauseIfEmpty();
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const failure = new Error('the new pilot credential could not be saved');
+  vi.spyOn(engine.pilotLedger, 'recordRegistration').mockImplementationOnce(() => {
+    throw failure;
+  });
+  const errors = vi.spyOn(logger, 'error');
+  const socket = new RecordingSocket();
+  const joinMessage = {
+    type: 'join',
+    id: 'newcomer',
+    data: {
+      name: 'Newcomer',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      snapshotVersion: 3,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+    },
+  };
+
+  handler.handleMessage(joinMessage, socket);
+
+  // The join reports the step's own error, and the client gets no token.
+  expect(errors).toHaveBeenCalledWith('Error handling message', expect.anything(), failure);
+  expect(socket.received('joined')).toEqual([]);
+  // No pilot holds the socket or keeps the empty world awake, and no saved
+  // row names it.
+  expect(engine.getPlayer('newcomer')).toBeUndefined();
+  expect(engine.getPlayerBySocket(socket)).toBeUndefined();
+  expect(engine.pilotLedger.has('newcomer')).toBe(false);
+  expect(engine.pause.paused()).toBe(true);
+  expect(store.loadPilots()).toEqual([]);
+
+  // The same socket joins cleanly once the step works.
+  handler.handleMessage(joinMessage, socket);
+  expect(socket.received('joined')).toHaveLength(1);
+  expect(engine.getPlayerBySocket(socket)?.id).toBe('newcomer');
+  expect(engine.pause.paused()).toBe(false);
+});
+
+test('a rejoin whose undo also fails reports that failure once and stops the next frame', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock);
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  const failure = new Error('sector admission failed for the returning pilot');
+  const cleanupFailure = new Error('the half-made session could not be released');
+  vi.spyOn(engine.asteroidField, 'ensure').mockImplementationOnce(() => {
+    throw failure;
+  });
+  vi.spyOn(engine.pilotSessions, 'abandon').mockImplementation(() => {
+    throw cleanupFailure;
+  });
+  const errors = vi.spyOn(logger, 'error');
+
+  expect(() =>
+    engine.pilotSessions.resume({ token: original.token, socket: new RecordingSocket() })
+  ).toThrow(failure);
+
+  // One arrival, one undo: its failure is logged once and latched.
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveBeenCalledWith('❌ A failed arrival could not be undone:', cleanupFailure);
+  expect(() => engine.advanceOneFrame()).toThrow('A failed arrival could not be undone');
+});
+
 test('a rejoin inside a simulation frame is refused before the expired actor leaves', ({
   onTestFinished,
 }) => {
@@ -498,12 +583,12 @@ test('a rejoin inside a simulation frame is refused before the expired actor lea
 });
 
 test.for([
-  ['the registry refuses the returning hull', 'registry', false],
-  ['sector admission fails once the hull is registered', 'admission', false],
-  ['seeding fails after the pilot session registered', 'seeding', true],
+  ['the registry refuses the returning hull', 'registry'],
+  ['sector admission fails once the hull is registered', 'admission'],
+  ['seeding fails after the pilot session opened', 'seeding'],
 ] as const)(
   'a solo rejoin that fails after its expired actor left (%s) surfaces the failure and pauses the empty world',
-  ([_label, step, sessionRegistered], { onTestFinished }) => {
+  ([_label, step], { onTestFinished }) => {
     let elapsed = 0;
     const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
     const store = database(':memory:');
@@ -540,14 +625,21 @@ test.for([
     // The arrival's own error surfaces unchanged, no half-made pilot stays
     // online to keep the world awake, and the world its expired actor left
     // empty pauses at once with its full save, as a departure would. The saved
-    // score is the expired actor's, never a half-restored hull's.
+    // score is the expired actor's, never a half-restored hull's, and no new
+    // token digest replaced the one the client still holds.
     expect(thrown).toBe(failure);
-    expect(registrations).toHaveBeenCalledTimes(sessionRegistered ? 1 : 0);
+    expect(registrations).not.toHaveBeenCalled();
     expect(engine.getPlayer(original.actor.id)).toBeUndefined();
     expect(engine.getPlayerCount()).toBe(0);
     expect(engine.pause.paused()).toBe(true);
     expect(commits).toHaveBeenCalledTimes(1);
     expect(store.loadPilots().find((saved) => saved.id === original.actor.id)?.score).toBe(450);
+    const returned = engine.pilotSessions.resume({
+      token: original.token,
+      socket: new RecordingSocket(),
+    });
+    assert(returned.ok);
+    expect(returned.actor).toMatchObject({ id: original.actor.id, score: 450 });
   }
 );
 

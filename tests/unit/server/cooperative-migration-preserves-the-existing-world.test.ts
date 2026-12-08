@@ -207,7 +207,8 @@ test('a world that still holds the retired Deep Scanner row refuses to start unt
   const { db, path } = legacyFixture();
   migrateCooperativeWorld(db, legacyWorldDigest(db));
   db.exec('UPDATE cooperative_schema SET activated=1');
-  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
+  const insert = db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)');
+  insert.run(
     'project:deep-scanner',
     JSON.stringify({
       kind: 'project',
@@ -216,11 +217,20 @@ test('a world that still holds the retired Deep Scanner row refuses to start unt
       completedAt: null,
     })
   );
+  const supply = { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 };
+  insert.run(`supply:${TOWN_HEARTH.id}`, JSON.stringify(supply));
+  const before = legacyRows(db);
   const store = new WorldStore(path);
   try {
     expect(() => store.load()).toThrow('Invalid cooperative record project:deep-scanner');
+    expect(legacyRows(db)).toEqual(before);
     db.prepare("DELETE FROM cooperative_records WHERE id='project:deep-scanner'").run();
-    expect(store.load().cooperative).toMatchObject({ activated: true, records: [] });
+    expect(store.load().cooperative).toEqual({
+      schemaVersion: 1,
+      activated: true,
+      records: [supply],
+    });
+    expect(legacyRows(db)).toEqual(before);
   } finally {
     store.close();
   }

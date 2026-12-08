@@ -2,7 +2,7 @@
 
 ## 2026-12-08
 
-- Removed the one-release Deep Scanner cleanup: `WorldStore.retireDeepScannerRow` and its call in `load`, with its test. Production started on #1064 (a96ede7) on 2026-12-07 without logging `Deleted the retired Deep Scanner project row`. A world that still holds `project:deep-scanner` (a preview or local world that ran an older server, or production after a rollback past #1064) now stops at startup with `Invalid cooperative record project:deep-scanner`; a new test pins that, and `docs/cooperative-migration.md` (A leftover Deep Scanner row) gives the one-row removal, replacing the old self-deleting runbook section. `docs/protocol/snapshot-v3.md` links there.
+- Removed the one-release Deep Scanner cleanup: `WorldStore.retireDeepScannerRow` and its call in `load`, with its test. Production started on #1064 (a96ede7) on 2026-12-07 without logging `Deleted the retired Deep Scanner project row`. A world that still holds `project:deep-scanner` (a preview or local world that ran an older server, or production after a rollback past #1064) now stops at startup with `Invalid cooperative record project:deep-scanner`; a new test pins that, and `docs/cooperative-migration.md` (A leftover Deep Scanner row) says who removes the row where, replacing the old self-deleting runbook section; `.railway/README.md`'s failed-start recovery points there. `docs/protocol/snapshot-v3.md` links there.
 
 ## 2026-12-07
 

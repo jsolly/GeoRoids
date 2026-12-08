@@ -314,10 +314,12 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   // The production tick is refused before it reads the clock, so a refused
   // tick far ahead cannot make the next real frame look backwards.
   expect(() => engine.stepClock(clock.now() + 5_000)).toThrow('The world failed to pause');
-  // A pilot arriving in the half-cleared world is refused, not seeded.
-  expect(() =>
-    engine.addPlayer('late', 'Late', new RecordingSocket(), { x: 0, y: 0 }, 'hauler')
-  ).toThrow('The world failed to pause');
+  // A pilot arriving in the half-cleared world does not seed it; the next
+  // frame still stops the server.
+  const seeding = vi.spyOn(engine.asteroidField, 'ensure');
+  engine.addPlayer('late', 'Late', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
+  expect(seeding).not.toHaveBeenCalled();
+  expect(() => engine.advanceOneFrame(clock.now())).toThrow('The world failed to pause');
 
   // A test reset starts a fresh world, so the latch does not outlive it.
   engine.resetForTesting();

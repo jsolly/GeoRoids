@@ -75,9 +75,10 @@ export class WorldPause {
       this.pause();
     } else if (humans > 0) {
       // A latched failure leaves a half-cleared world the next frame stops:
-      // refuse the arrival loudly rather than seed it.
+      // never seed it. No throw here, because removals reach this branch
+      // after they have taken effect, some from socket listeners.
       if (this.failure) {
-        throw this.failure;
+        return;
       }
       if (this.state) {
         this.state = false;

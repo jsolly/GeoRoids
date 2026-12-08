@@ -71,7 +71,6 @@ export type ContactCombatInputs = {
     'collectAsteroidPickupHits' | 'collectShipAsteroidHits' | 'collectTowedAsteroidHits'
   >;
   readonly spiders: Pick<SpiderField, 'drainAttacks' | 'isAttackActive'>;
-  readonly paused: () => boolean;
   readonly serverNow: () => number;
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
 };

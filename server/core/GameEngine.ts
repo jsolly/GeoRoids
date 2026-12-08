@@ -113,7 +113,9 @@ export class GameEngine {
    * The pause steps are a declared list: the fleet spills its holds, then
    * transient combat and feedback clear, spiders suspend, and the final
    * checkpoint writes every awake sector in full, since nothing flushes
-   * while paused.
+   * while paused. A pause requested inside a frame runs these after the
+   * frame's last step, so that checkpoint also holds the frame's changes;
+   * a frame that throws never reaches them.
    */
   public readonly pause = new WorldPause({
     humans: () => this.getPlayerCount(),
@@ -166,7 +168,7 @@ export class GameEngine {
     (frame) => this.asteroidField.advanceRegions(frame),
     (frame) => this.checkpointOnCadence(frame),
   ];
-  /** The test-only combat frame: rescue always; no hazards, failed-commit check or belt motion. */
+  /** The test-only combat frame: rescue always; no hazards or belt motion. */
   private readonly combatAlwaysSteps: readonly FrameStep[] = [
     (_frame, now) => this.crewRescue.advance(now),
   ];
@@ -376,7 +378,6 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       loot: this.lootManager,
       ledger: this.pilotLedger,
-      paused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
     this.spiderManager = new TerrainSpiderManager(
@@ -515,7 +516,6 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       collisions: this.collisionAuthority,
       spiders: this.spiderField,
-      paused: () => this.pause.paused(),
       serverNow: () => this.getServerTime(),
       asteroidHits: this.asteroidHitFeedback,
     });
@@ -654,6 +654,7 @@ export class GameEngine {
    * fire, which froze explode/respawn and made /health.world.gameTime look stuck.
    */
   public stepClock(nowMs?: number): number {
+    this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!this.clockPrimed) {
       this.lastTickAtMs = serverNow;
@@ -712,6 +713,7 @@ export class GameEngine {
 
   /** One 60 Hz frame: clock always ticks; combat/field only while a player is in. */
   public advanceOneFrame(nowMs?: number): void {
+    this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!serverPerformanceMetrics.enabled) {
       this.advanceOneFrameInternal(serverNow);
@@ -726,21 +728,32 @@ export class GameEngine {
   }
 
   private advanceOneFrameInternal(serverNow: number): void {
-    this.checkpointer.throwIfFailed();
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
   }
 
   /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
   public advanceCombatFrame(): void {
+    this.admitFrame();
     this.gameTime++;
     this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
   }
 
   /**
+   * Refuse a frame before it touches either clock: a latched commit failure,
+   * a nested frame or a latched pause failure. Both frame kinds can reach the
+   * pause's checkpoint, so both check the commit latch.
+   */
+  private admitFrame(): void {
+    this.checkpointer.throwIfFailed();
+    this.pause.admitFrame();
+  }
+
+  /**
    * Run one frame's declared lists: every always step, then the single pause
-   * gate, then every active step in order. Nothing re-checks the pause inside
-   * the active list, so a departure that empties the world finishes its frame.
+   * gate, then every active step in order. A departure that empties the world
+   * only requests the pause, so the frame finishes unpaused and the pause,
+   * with its final checkpoint, runs after the frame's last step.
    */
   private runFrame(
     always: readonly FrameStep[],
@@ -748,23 +761,29 @@ export class GameEngine {
     serverNow: number
   ): void {
     const frame = this.gameTime;
-    for (const step of always) {
-      step(frame, serverNow);
-    }
-    if (this.pause.paused()) {
-      return;
-    }
-    for (const step of active) {
-      step(frame, serverNow);
-    }
+    this.pause.frame(() => {
+      for (const step of always) {
+        step(frame, serverNow);
+      }
+      if (this.pause.paused()) {
+        return;
+      }
+      for (const step of active) {
+        step(frame, serverNow);
+      }
+    });
   }
 
   /**
    * Write-behind: everything that changed this second leaves the loop as one
    * batch. A commit still in flight means the next second carries the change.
+   * A pending pause skips it: the pause's full checkpoint after this frame's
+   * last step carries the same changes, so the frame pays for one checkpoint.
+   * That holds only while this is the last active step: a step after it could
+   * request the pause once this checkpoint has already run.
    */
   private checkpointOnCadence(frame: number): void {
-    if (frame % WORLD_FLUSH_FRAMES === 0 && this.checkpointer.idle()) {
+    if (frame % WORLD_FLUSH_FRAMES === 0 && !this.pause.pending() && this.checkpointer.idle()) {
       this.checkpointer.checkpoint();
     }
   }

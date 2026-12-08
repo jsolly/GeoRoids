@@ -36,6 +36,8 @@ const BELT_PASSES_PER_FRAME = 1;
  */
 const SECTOR_PASS_BELT_COPIES = 3;
 const PERSISTED_SECTOR_BELT_COPIES = 7;
+/** One `WorldCheckpointer.checkpoint`, the part only a persisting world pays. */
+const CHECKPOINT_BELT_COPIES = PERSISTED_SECTOR_BELT_COPIES - SECTOR_PASS_BELT_COPIES;
 
 function cargo(id: string, position: { x: number; y: number }): AsteroidData {
   return {
@@ -263,6 +265,64 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     expect(costly.beltCopies).toBeLessThanOrEqual(PERSISTED_SECTOR_BELT_COPIES);
     expect(costly.beltPasses).toBe(BELT_PASSES_PER_FRAME + costly.beltCopies);
   });
+
+  test.each([
+    ['an ordinary frame', 0],
+    ['the once-a-second frame', GAME.FPS - 1],
+  ])(
+    'the last pilot leaving on %s costs one motion pass and one checkpoint, then the paused world walks nothing',
+    (_label, framesBefore) => {
+      // A cost guard only: the pause's full checkpoint is the one cost outside
+      // the once-a-second frame, and it replaces that frame's cadence checkpoint
+      // rather than adding to it. That the checkpoint runs after the motion pass
+      // is pinned by the pausing-frame scenario in
+      // world-writes-leave-the-game-loop-once-a-second.test.ts.
+      const store = new WorldStore(':memory:');
+      let elapsed = 0;
+      const clock = new ServerClock({ wallNow: () => 10_000, monotonicNow: () => elapsed });
+      const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+      const socket = new RecordingSocket();
+      const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+      expect(engine.pilotSessions.register({ actor: miner, socket: socket }).ok).toBe(true);
+      for (const existing of engine.asteroidManager.getAllAsteroids()) {
+        engine.asteroidLifecycle.remove(existing.id);
+      }
+      for (let i = 0; i < 40; i++) {
+        engine.asteroidLifecycle.insert(cargo(`pausing-${i}`, { x: 300 + i * 120, y: 0 }));
+      }
+      const persisted = instrumentBeltTraversals(engine);
+      try {
+        for (let frame = 0; frame < framesBefore; frame++) {
+          elapsed += 1000 / GAME.FPS;
+          engine.advanceOneFrame(clock.now());
+        }
+        expect(engine.pause.paused()).toBe(false);
+        // Silent past the stale limit, so this frame drops the last pilot.
+        persisted.reset();
+        elapsed += 31_000;
+        engine.advanceOneFrame(clock.now());
+        expect(engine.getDiagnostics().gameTime).toBe(framesBefore + 1);
+        expect(engine.pause.paused()).toBe(true);
+        const pausing = persisted.snapshot();
+        // A ceiling, as on the once-a-second frame: making the checkpoint
+        // cheaper is the recorded next move. Its rows are pinned elsewhere.
+        expect(pausing.beltCopies).toBeGreaterThan(0);
+        expect(pausing.beltCopies).toBeLessThanOrEqual(CHECKPOINT_BELT_COPIES);
+        expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + pausing.beltCopies);
+
+        for (let frame = 0; frame < GAME.FPS; frame++) {
+          persisted.reset();
+          elapsed += 1000 / GAME.FPS;
+          engine.advanceOneFrame(clock.now());
+          expect(persisted.snapshot()).toMatchObject({ beltPasses: 0, beltCopies: 0 });
+        }
+      } finally {
+        persisted.dispose();
+        engine.stopGameLoop();
+        store.close();
+      }
+    }
+  );
 
   test('a boost set through the manager is delivered', () => {
     // `updateAsteroid` takes an arbitrary row patch, so it must keep its own

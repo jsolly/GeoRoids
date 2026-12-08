@@ -1,8 +1,10 @@
 /* @vitest-environment node */
 import assert from 'node:assert/strict';
 import { afterEach, expect, test, vi } from 'vitest';
+import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
+import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
 import type {
@@ -14,6 +16,7 @@ import type {
 import { logger } from '../../../setup/serverLogger';
 import { GAME } from '../../../shared/constants/gameplay';
 import { emptySettlement } from '../../../shared/economy';
+import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 
@@ -106,7 +109,7 @@ test('a mining break and a changed score reach the database on the next one-seco
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(999);
 });
 
-test('a last pilot dropped inside a frame pauses the world mid-frame, finishes that frame and saves the departure at once', () => {
+test('a last pilot dropped inside a frame finishes that frame, then pauses and saves everything the frame changed', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
   const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
@@ -123,7 +126,8 @@ test('a last pilot dropped inside a frame pauses the world mid-frame, finishes t
   engine.asteroidLifecycle.insert(drifter);
   commits.mockClear();
 
-  // Silent past the stale limit: the frame itself removes the last pilot.
+  // Silent past the stale limit: the frame's first step removes the last
+  // pilot while the deposit is still drifting.
   elapsed += 31_000;
   engine.advanceOneFrame(clock.now());
   expect(engine.pause.paused()).toBe(true);
@@ -131,9 +135,14 @@ test('a last pilot dropped inside a frame pauses the world mid-frame, finishes t
   expect(engine.drainDepartedPlayers()).toEqual([miner.id]);
   expect(commits).toHaveBeenCalledTimes(1);
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(41);
-  // The pause lands in the frame's first step, yet that frame still finishes:
-  // the belt takes the frame's drift, one step of the deposit's velocity.
+  // That frame still finishes: the belt takes the frame's drift, one step of
+  // the deposit's velocity. Only then does the world pause, so the pause's
+  // save holds the drift too and a restart resumes from what memory holds.
   expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+  expect(store.loadSector('0,0')?.find((rock) => rock.id === drifter.id)?.position).toEqual({
+    x: 403,
+    y: 298,
+  });
 
   // A paused world never writes again on its own, and its belt holds still.
   for (let tick = 0; tick < GAME.FPS * 2; tick++) {
@@ -142,6 +151,215 @@ test('a last pilot dropped inside a frame pauses the world mid-frame, finishes t
   }
   expect(commits).toHaveBeenCalledTimes(1);
   expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+});
+
+test('a last pilot whose reconnect grace expires inside a frame finishes that frame, then pauses and saves it', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  elapsed += 1000 / GAME.FPS;
+  engine.advanceOneFrame(clock.now());
+  // The socket drops, but the session keeps a reconnect grace window.
+  expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
+  expect(engine.getPlayer(miner.id)).toBeDefined();
+  const drifter = { ...metalDeposit('drifting-deposit'), velocity: { x: 3, y: -2 } };
+  engine.asteroidLifecycle.insert(drifter);
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+
+  // Grace runs out well inside the stale limit, so the frame's motion step,
+  // not the stale sweep, removes the last pilot while the deposit drifts.
+  elapsed += PLAYER_MOTION.reconnectGraceMs + 20;
+  expect(engine.entityManager.getStalePlayerIds()).toEqual([]);
+  engine.advanceOneFrame(clock.now());
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(engine.pause.paused()).toBe(true);
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+  expect(store.loadSector('0,0')?.find((rock) => rock.id === drifter.id)?.position).toEqual({
+    x: 403,
+    y: 298,
+  });
+});
+
+/** A solo miner whose next frame finds it silent past the stale limit. */
+function soloMinerGoingStale(store: WorldStore) {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  engine.checkpointer.checkpoint();
+  return {
+    engine,
+    miner,
+    frame: (ms: number) => {
+      elapsed += ms;
+      engine.advanceOneFrame(clock.now());
+    },
+  };
+}
+
+test('a frame that drops the last pilot and then throws surfaces its error and saves nothing through a pause', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, miner, frame } = soloMinerGoingStale(store);
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  // A later step of the same frame fails after the stale drop, so the frame
+  // is half run: what reaches disk now belongs to the crash path.
+  const deliveryFailure = new Error('furnace delivery failed');
+  vi.spyOn(engine.furnaceDeliveries, 'advance').mockImplementationOnce(() => {
+    throw deliveryFailure;
+  });
+
+  let thrown: unknown;
+  try {
+    frame(31_000);
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBe(deliveryFailure);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(engine.pause.pending()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
+  expect(commits).not.toHaveBeenCalled();
+
+  // The dropped pause is latched like a failed one: a later evaluation does
+  // not pause the half-run world, and the next frame stops the server.
+  engine.pause.evaluate();
+  expect(commits).not.toHaveBeenCalled();
+  expect(engine.pause.paused()).toBe(false);
+  let latched: unknown;
+  try {
+    frame(1000 / GAME.FPS);
+  } catch (error) {
+    latched = error;
+  }
+  assert(latched instanceof Error);
+  expect(latched.message).toBe('The world failed to pause');
+  expect(latched.cause).toBe(deliveryFailure);
+});
+
+test('a pause whose checkpoint fails after a clean frame surfaces the failure and leaves the world unpaused', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, frame } = soloMinerGoingStale(store);
+  vi.spyOn(WorldStore.prototype, 'checkpoint').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+
+  expect(() => frame(31_000)).toThrow('Persistent world checkpoint failed');
+  expect(engine.pause.paused()).toBe(false);
+  expect(engine.pause.pending()).toBe(false);
+});
+
+test('a pause that fails when the last pilot leaves by message stops the server on the next frame', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const errors = vi.spyOn(logger, 'error');
+  // A pause step after the fleet clear fails, so no AI ship is left either.
+  const suspendFailure = new Error('spider suspension failed');
+  vi.spyOn(engine.spiderManager, 'suspend').mockImplementationOnce(() => {
+    throw suspendFailure;
+  });
+
+  // The leave handler swallows the failure after logging it.
+  handler.handleMessage({ type: 'leave', id: miner.id, data: {} }, socket);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(errors).toHaveBeenCalledWith('Error handling message', expect.anything(), suspendFailure);
+  expect(engine.pause.paused()).toBe(false);
+
+  // A later evaluation before the next tick, such as another socket closing,
+  // does not pause the half-cleared world again: no write, no pause notice.
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  const notices = vi.spyOn(logger, 'info');
+  engine.pause.evaluate();
+  expect(commits).not.toHaveBeenCalled();
+  expect(notices).not.toHaveBeenCalledWith('🔄 Game paused - no players online');
+  expect(engine.pause.paused()).toBe(false);
+
+  // Nobody is left to evaluate the pause again, so the next frame stops the
+  // server rather than run an empty world unpaused, before its clock moves.
+  const gameTime = engine.getDiagnostics().gameTime;
+  elapsed += 1000 / GAME.FPS;
+  let thrown: unknown;
+  try {
+    engine.advanceOneFrame(clock.now());
+  } catch (error) {
+    thrown = error;
+  }
+  assert(thrown instanceof Error);
+  expect(thrown.message).toBe('The world failed to pause');
+  expect(thrown.cause).toBe(suspendFailure);
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
+  expect(engine.pause.paused()).toBe(false);
+  // The combat frame scenario tests drive is stopped by the latch too.
+  expect(() => engine.advanceCombatFrame()).toThrow('The world failed to pause');
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
+  // The production tick is refused before it reads the clock, so a refused
+  // tick far ahead cannot make the next real frame look backwards.
+  expect(() => engine.stepClock(clock.now() + 5_000)).toThrow('The world failed to pause');
+  // A pilot arriving in the half-cleared world does not seed it; the next
+  // frame still stops the server.
+  const seeding = vi.spyOn(engine.asteroidField, 'ensure');
+  engine.addPlayer('late', 'Late', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
+  expect(seeding).not.toHaveBeenCalled();
+  expect(() => engine.advanceOneFrame(clock.now())).toThrow('The world failed to pause');
+
+  // A test reset starts a fresh world, so the latch does not outlive it.
+  engine.resetForTesting();
+  elapsed += 1000 / GAME.FPS;
+  expect(() => engine.advanceOneFrame(clock.now())).not.toThrow();
+});
+
+test('frames do not nest, and a pilot cannot appear inside the frame that emptied the world', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, miner, frame } = soloMinerGoingStale(store);
+  const gameTime = engine.getDiagnostics().gameTime;
+  const ahead = engine.getServerTime() + 60_000;
+  expect(() => engine.pause.frame(() => engine.advanceOneFrame(ahead))).toThrow(
+    'A simulation frame cannot start inside another frame'
+  );
+  expect(() => engine.pause.frame(() => engine.advanceCombatFrame())).toThrow(
+    'A simulation frame cannot start inside another frame'
+  );
+  expect(() => engine.pause.frame(() => engine.pause.frame(() => {}))).toThrow(
+    'A simulation frame cannot start inside another frame'
+  );
+  // A refused frame moves neither clock: the frame count stays put, and the
+  // next real frame, earlier than the refused one's time, is not "backwards".
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
+  frame(1);
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime + 1);
+
+  // Pilots join only from message handlers, between frames; a frame that
+  // sees one return after its last pilot left breaks that rule loudly.
+  expect(() =>
+    engine.pause.frame(() => {
+      engine.removePlayer(miner.id);
+      engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 0, y: 0 });
+    })
+  ).toThrow('A pause requested inside a frame found pilots at its end');
+  expect(engine.pause.pending()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
+  // The broken invariant is latched, so the next frame stops the server.
+  expect(() => engine.advanceOneFrame()).toThrow('The world failed to pause');
 });
 
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {

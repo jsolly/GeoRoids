@@ -233,7 +233,9 @@ test.each([false, true])(
       expect(engine.getPlayer('pilot') === undefined).toBe(stale);
       expect(rows.filter((row) => row.phenomenon?.kind === 'reflective')).toHaveLength(6);
       expect(shot.hasExploded).toBe(false);
-      expect(shot.age).toBe(stale ? 0 : 1);
+      // The stale departure only requests the pause, so the shot still flies
+      // this frame; the pause after the frame's last step clears it.
+      expect(shot.age).toBe(1);
       expect(engine.laserCombat.shots().includes(shot)).toBe(!stale);
     } finally {
       engine.stopGameLoop();

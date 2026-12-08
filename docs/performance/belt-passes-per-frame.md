@@ -16,7 +16,19 @@ leaving the loop. Two blocks land on it together:
 `AsteroidField.ensure` remains the immediate entry point for joins and
 resumes; periodic frames call the field owner directly.
 
-So that frame costs **7 belt copies and 8 passes in production**, and 3 copies
+The one other frame that costs more is the frame inside which the last pilot
+leaves: a stale connection dropped by the stale sweep, or a closed
+socket whose reconnect grace expires in the motion step. The world pauses after
+that frame's last step, and the pause's full checkpoint adds its 4 copies
+after the frame's single motion pass; every paused frame after it walks
+nothing. When that frame is also the once-a-second frame, the pending pause
+skips the cadence checkpoint, so the frame still pays for one checkpoint (4
+copies), never 8. That is a departure's cost, not a recurring one; the guard
+below caps it at one checkpoint on both kinds of frame (a ceiling, like
+the once-a-second guard, so a cheaper checkpoint still passes), and
+`world-writes-leave-the-game-loop-once-a-second.test.ts` pins the order.
+
+So the once-a-second frame costs **7 belt copies and 8 passes in production**, and 3 copies
 in a fixture with no `WorldPersistence`, because
 `WorldCheckpointer.checkpoint` returns early without one. Both numbers are pinned, each against the world shape that
 reaches it: an earlier version of this note claimed only the first three, and

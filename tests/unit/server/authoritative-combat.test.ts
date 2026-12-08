@@ -69,11 +69,11 @@ describe('server-authoritative combat', () => {
     vi.restoreAllMocks();
   });
 
-  test('contact admission keeps an arranged hull untouched until the paused host resumes', () => {
+  test("a paused world's frames leave an arranged hull untouched until the host resumes", () => {
     engine.addPlayer('leaving', 'Leaving', new RecordingSocket(), { x: 0, y: 0 });
     engine.removePlayer('leaving');
     expect(engine.pause.paused()).toBe(true);
-    // Registry arrangement does not resume the host. Contact owns its live admission check.
+    // Registry arrangement does not resume the host, and a paused frame runs no contact.
     const pilot = engine.entityManager.addPlayer('arranged', 'Arranged', new RecordingSocket(), {
       x: 0,
       y: 0,
@@ -83,7 +83,7 @@ describe('server-authoritative combat', () => {
     engine.asteroidLifecycle.insert(testAsteroid({ id: 'paused-rock', position: { x: 0, y: 0 } }));
     const healthBefore = pilot.health;
 
-    expect(engine.contactCombat.advance()).toEqual([]);
+    engine.advanceOneFrame();
     expect(pilot.health).toBe(healthBefore);
     expect(engine.asteroidManager.getAsteroid('paused-rock')).toBeDefined();
     engine.pause.evaluate();

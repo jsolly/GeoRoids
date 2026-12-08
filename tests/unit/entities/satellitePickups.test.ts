@@ -48,11 +48,11 @@ describe('Satellite pickups', () => {
     });
   }
 
-  test('ticks project hardware only for collection and never while the world is paused', () => {
+  test("ticks project hardware only for collection and never in a paused world's frame", () => {
     addPilot('departed');
     gameEngine.removePlayer('departed');
     const project = vi.spyOn(SatellitePickupManager.prototype, 'getAllPickups');
-    gameEngine.satelliteField.advance();
+    gameEngine.advanceOneFrame();
     expect(project).not.toHaveBeenCalled();
 
     const pilot = addPilot();

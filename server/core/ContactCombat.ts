@@ -27,10 +27,6 @@ export class ContactCombat {
    * collision destroy path independently of mining damage.
    */
   public advance(): CombatBroadcast[] {
-    if (this.inputs.paused()) {
-      return [];
-    }
-
     const results: CombatBroadcast[] = [];
     const entities = this.inputs.actors.getAllEntities();
     for (const entity of entities) {

@@ -203,43 +203,6 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
   }
 });
 
-test('the first start after the Deep Scanner retirement deletes its row and keeps the world', () => {
-  const { db, path } = legacyFixture();
-  migrateCooperativeWorld(db, legacyWorldDigest(db));
-  db.exec('UPDATE cooperative_schema SET activated=1');
-  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
-    'project:deep-scanner',
-    JSON.stringify({
-      kind: 'project',
-      id: 'deep-scanner',
-      deliveredValue: 4_000,
-      completedAt: null,
-    })
-  );
-  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
-    `supply:${TOWN_HEARTH.id}`,
-    JSON.stringify({ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 })
-  );
-  const before = legacyRows(db);
-  const expected = {
-    schemaVersion: 1,
-    activated: true,
-    records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 }],
-  };
-  for (const start of ['first', 'restart']) {
-    const store = new WorldStore(path);
-    try {
-      expect(store.load().cooperative, start).toEqual(expected);
-    } finally {
-      store.close();
-    }
-  }
-  expect(
-    db.prepare("SELECT COUNT(*) AS n FROM cooperative_records WHERE id LIKE 'project:%'").get()
-  ).toEqual({ n: 0 });
-  expect(legacyRows(db)).toEqual(before);
-});
-
 test('CLI dry run is read-only, backup is exact and activation requires its current receipt', () => {
   const { path, db, before } = legacyFixture();
   const digest = legacyWorldDigest(db);

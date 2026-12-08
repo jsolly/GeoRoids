@@ -520,9 +520,9 @@ The retired Deep Scanner removes `campaign.projectValue`, also without a
 capability change. A newer client ignores the key an older server still sends.
 An older client's campaign validator requires it, so against a newer server
 that client rejects every frame carrying `campaign` and cannot play until it
-reloads the current client. The server release deletes the saved
-world's project row on its first start
-([Retire the Deep Scanner row](../cooperative-migration.md#retire-the-deep-scanner-row)).
+reloads the current client. Production's saved world held no Deep Scanner
+project row when that release first started, so the server carries no cleanup
+for one; a world that still holds a `project` record fails to load.
 
 The retired AI Raider narrows `botRole` to `worker`, also without a capability
 change. An older server spawns a raider beside every pilot, and a newer

@@ -1,0 +1,53 @@
+{
+  "note": "Reviewed the last resume round. Saved resumes are exempt from the MAX_PLAYERS seat limit again, so a pilot whose connection blips on a full server reconnects; seatAvailable serves only the plain join, and capacity now means full motion sessions. A resume on a socket carrying another pilot is answered as a conflict refusal. An invalid hull keeps its last good pose, velocity, angle and mass while the rest of the pilot (score, cargo, purchases, equipment, digest) is saved; a credential commit with such a hull throws so the arrival is undone. Refused joins are their own performance outcome (joinRefusals). The Can't join section is folded to two sentences and still says the server may be full and that a banner saying the pilot is saved means choose Enter Universe again; the other listed topics' rules are unchanged, and the cargo and hauler demonstrations fly valid hulls and show neither joining nor a save.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:829d7aa27bd039a2c7fa1a9993596791a4792baf2f989cdb914d134c3868f914",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:cbf32576562942137d33e581944d84235022832a24afa3bcaba370b999f62339",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:11284f7b23213febda47336ee432befc72fa9f269ef054a58e91b313e00f3be3",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "server/core/pilotSeats.ts": {
+      "reviewed": "sha256:f9bf7e5085dfd5cff4eb9a64a4e84a4d6e068d4005444bbed14ac193eb05444e",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:dc455fde1ed6356ecf195e2192b8688b13762a949f5fcd1b2c0cbfa7831141e0",
+      "replaces": ["20261208T202606518Z-6135b3cec6.json"]
+    },
+    "src/diagnostics/performanceMetrics.ts": {
+      "reviewed": "sha256:94f175c3e2c74d13d2fe9f237f513ba31e3eeb44e1c755cabeb596b7f84abb0a",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:65313e9dbff73434d175bc0b9e7c7128721b654741635bff68d59696902cb8a5",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:ad5c3271f3bd1a16ba67cc3bd195c5eb611a582af8544f1010d2cdf940324d36",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "server/core/pilotSeats.ts": "hud-network"
+  }
+}

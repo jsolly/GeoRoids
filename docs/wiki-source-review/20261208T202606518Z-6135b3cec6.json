@@ -1,0 +1,37 @@
+{
+  "note": "Reviewed the final resume-refusal round: the capacity reason's comment now names the seat limit and the motion-session limit; registering an AI ship as a pilot throws instead of refusing as a retryable conflict; an unknown refusal reason reaching the banner is logged as an error and shows the plain disconnect banner and loss cue. The hud-network Can't join text already covers both banners. AI worker behavior and the other listed topics' rules are unchanged, and no demonstration shows joining.",
+  "sources": {
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:ef9cc7b18787ccc8d035b8333a0f93dd927f1c684b62ab36dd41772d2f4dc2c8",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:bd6f7f4898d8a0edfb09770659463c507400933e8e7e82e73f5472c3ada36b94",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:e014aa9901d4bcd36159d27654438f1be97a1f41cf5c2ff306c1cb762c5b4c5c",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "tests/unit/server/a-friendly-ai-worker-hauls-for-the-crew.test.ts": {
+      "reviewed": "sha256:f30f97297a13580a5b7e94542fa7c090019a12f422c838a982e27f784869e213",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

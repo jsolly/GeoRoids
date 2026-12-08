@@ -7,15 +7,21 @@ import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
 import { getTerrainSeed } from '../../shared/terrainField';
-import type { AbilityUsedEvent, PlayerJoin, PlayerShotAcknowledgement } from '../../shared-types';
+import type {
+  AbilityUsedEvent,
+  PlayerJoin,
+  PlayerShotAcknowledgement,
+  ResumeRefusal,
+  ResumeRefused,
+} from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { MotionOutcome } from '../core/PlayerMotionService';
+import { seatAvailable } from '../core/pilotSeats';
 import type { AppliedAsteroidHit } from '../core/types';
 import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
-import { MAX_PLAYERS } from './connectionAdmission';
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -212,7 +218,7 @@ export class MessageHandler {
       // merge that session into a socket already carrying another pilot.
       const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
       if (socketPlayer && socketPlayer.id !== id) {
-        this.broadcaster.sendError(ws, 'Resume requires a dedicated gameplay socket');
+        this.refuseResume(ws, 'conflict');
         return;
       }
       const resumed = this.gameEngine.pilotSessions.resume({
@@ -223,7 +229,7 @@ export class MessageHandler {
         clientReleaseId: command.clientReleaseId,
       });
       if (!resumed.ok) {
-        this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+        this.refuseResume(ws, resumed.refusal);
         return;
       }
       player = resumed.actor;
@@ -247,7 +253,7 @@ export class MessageHandler {
         this.broadcaster.sendError(ws, 'This pilot requires its private resume token');
         return;
       }
-      if (this.gameEngine.getAllPlayers().length >= MAX_PLAYERS) {
+      if (!seatAvailable(this.gameEngine.getAllPlayers())) {
         this.broadcaster.sendError(ws, 'The game server is full');
         return;
       }
@@ -333,6 +339,23 @@ export class MessageHandler {
 
     this.broadcaster.broadcastGameState();
     logger.debug('📢 Broadcasted game state after join', { playerId: id });
+  }
+
+  /**
+   * Only a token that matches nothing expires the client's credential. Any
+   * other refusal kept the token valid, so the client keeps it to retry.
+   */
+  private refuseResume(ws: WebSocket, refusal: ResumeRefusal): void {
+    logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
+    if (refusal === 'unmatched') {
+      this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+      return;
+    }
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'resumeRefused',
+      data: { reason: refusal } satisfies ResumeRefused,
+      timestamp: Date.now(),
+    });
   }
 
   private handlePlayerUpdate(ws: WebSocket, command: CommandOf<'update'>): void {

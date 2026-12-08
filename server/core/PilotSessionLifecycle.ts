@@ -20,6 +20,7 @@ import type {
   PilotSessionJoin,
   PilotSessionRegistration,
   PilotSessionResume,
+  PilotSessionResumeOutcome,
 } from './types';
 
 // These private shapes each belong to exactly one private helper.
@@ -36,7 +37,7 @@ type SavedPilotArrival = {
   readonly flight: RestorableFlight | undefined;
 };
 type SavedPilotResumeOutcome =
-  | { readonly ok: false; readonly error: string }
+  | Extract<PilotSessionResumeOutcome, { ok: false }>
   | {
       readonly ok: true;
       readonly actor: GameEntity;
@@ -104,15 +105,20 @@ export class PilotSessionLifecycle {
     return session;
   }
 
+  /**
+   * Resume by token: the live session, else the saved pilot as one arrival.
+   * A refusal is `unmatched` only when neither holds the token; any other
+   * refusal leaves the old token able to resume once its reason clears.
+   */
   resume({
     token,
     socket,
     requestedKit,
     requestedName,
     clientReleaseId,
-  }: PilotSessionResume): ReturnType<PlayerMotionService['resume']> {
+  }: PilotSessionResume): PilotSessionResumeOutcome {
     if (!PILOT_RESUME_TOKEN_PATTERN.test(token)) {
-      return { ok: false, error: 'Invalid pilot resume token' };
+      return { ok: false, refusal: 'unmatched', error: 'Invalid pilot resume token' };
     }
     const hash = createHash('sha256').update(token).digest('hex');
     const saved = this.inputs.ledger.findByTokenHash(hash);
@@ -142,8 +148,11 @@ export class PilotSessionLifecycle {
       }
       return live;
     }
-    if (!saved || this.inputs.actors.getEntityBySocket(socket)) {
+    if (!saved) {
       return live;
+    }
+    if (this.inputs.actors.getEntityBySocket(socket)) {
+      return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
     }
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
@@ -160,7 +169,9 @@ export class PilotSessionLifecycle {
    * A held pilot cannot arrive again before the restart: no credential it got
    * could be saved. Refused before the arrival, so its registered actor stays.
    */
-  private refuseHeld(id: GameEntity['id']): { ok: false; error: string } | undefined {
+  private refuseHeld(
+    id: GameEntity['id']
+  ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
     if (!this.inputs.ledger.withheld().has(id)) {
       return undefined;
     }
@@ -169,7 +180,11 @@ export class PilotSessionLifecycle {
       observedAt: this.inputs.now(),
       playerId: id,
     });
-    return { ok: false, error: 'Pilot is held after a server failure until the server restarts' };
+    return {
+      ok: false,
+      refusal: 'conflict',
+      error: 'Pilot is held after a server failure until the server restarts',
+    };
   }
 
   /** The pilot's saved row and downing as they stand now, for `withhold`. */
@@ -300,8 +315,9 @@ export class PilotSessionLifecycle {
     actor: GameEntity,
     socket: WebSocket
   ): ReturnType<PlayerMotionService['register']> {
+    // No retry turns an AI ship into a pilot: a server fault, so throw.
     if (actor.botRole !== undefined) {
-      return { ok: false, error: 'AI ships cannot register pilot credentials' };
+      throw new Error(`AI ship ${actor.id} cannot register pilot credentials`);
     }
     return this.inputs.motion.register(actor, socket, this.inputs.now());
   }
@@ -355,6 +371,7 @@ export class PilotSessionLifecycle {
       this.inputs.travel.finish(traveler, this.inputs.now());
     }
     this.inputs.ledger.capture(id);
+    this.inputs.ledger.released(id);
     this.inputs.motion.forgetActor(id);
     const departing = this.inputs.actors.getEntity(id);
     if (departing) {
@@ -372,6 +389,7 @@ export class PilotSessionLifecycle {
    */
   abandon(id: string): void {
     this.inputs.rescue.cancel(id);
+    this.inputs.ledger.released(id);
     this.inputs.motion.forgetActor(id);
     this.inputs.pickups.releaseOwner(id);
   }

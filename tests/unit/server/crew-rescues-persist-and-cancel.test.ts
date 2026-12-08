@@ -539,6 +539,7 @@ test.for([
     } else {
       vi.spyOn(restarted.playerMotion, 'register').mockReturnValueOnce({
         ok: false,
+        refusal: 'capacity',
         error: 'Motion session capacity exhausted',
       });
     }
@@ -553,7 +554,11 @@ test.for([
 
     // The failure surfaces as itself: the step's own error, or the refusal.
     if (step === 'capacity') {
-      expect(outcome).toEqual({ ok: false, error: 'Motion session capacity exhausted' });
+      expect(outcome).toEqual({
+        ok: false,
+        refusal: 'capacity',
+        error: 'Motion session capacity exhausted',
+      });
     } else {
       expect(thrown).toBe(failure);
     }

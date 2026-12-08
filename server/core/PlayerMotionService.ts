@@ -18,7 +18,13 @@ import { capMotionVelocity, finiteMotionVector, PLAYER_MOTION } from '../../shar
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { terrainSpeedLimit } from '../../shared/terrainTravel';
-import type { ContourLockState, PlayerMotionState, Position } from '../../shared-types';
+import type {
+  ContourLockState,
+  PlayerMotionState,
+  Position,
+  ResumeRefusal,
+  RetryableResumeRefusal,
+} from '../../shared-types';
 import type { GameEntity } from './EntityManager';
 
 /** Which envelope check failed, with the numbers behind it.
@@ -66,6 +72,16 @@ export type MotionOutcome =
       envelope?: MotionEnvelopeRejection;
       contour?: ContourPoseRejection;
     };
+
+/** A new motion session and its token, or why none opened. */
+type MotionRegistration =
+  | { ok: true; resumeToken: string; state: PlayerMotionState }
+  | { ok: false; refusal: RetryableResumeRefusal; error: string };
+
+/** A live session taken over by token, or why the token took nothing over. */
+type MotionResume =
+  | { ok: true; actor: GameEntity; resumeToken: string; supersededSocket?: WebSocket }
+  | { ok: false; refusal: Exclude<ResumeRefusal, 'capacity'>; error: string };
 
 type FreePose = Pick<GameEntity, 'position' | 'velocity' | 'angle' | 'thrusting'> & {
   epoch: number;
@@ -238,22 +254,25 @@ export class PlayerMotionService {
     };
   }
 
-  public register(
-    actor: GameEntity,
-    socket: WebSocket,
-    now: number
-  ): { ok: true; resumeToken: string; state: PlayerMotionState } | { ok: false; error: string } {
+  public register(actor: GameEntity, socket: WebSocket, now: number): MotionRegistration {
     this.assertTime(now);
-    if (
-      !this.validActor(actor) ||
-      actor.ws !== socket ||
-      this.sessions.has(actor.id) ||
-      this.sockets.has(socket)
-    ) {
-      return { ok: false, error: 'Invalid or already registered authoritative motion owner' };
+    // A hull that cannot hold a session is a server fault, not a refusal a
+    // retry could clear: throw, so an arrival undoes itself and logs it.
+    if (!this.validActor(actor)) {
+      throw new Error(`Motion session owner ${actor.id} is not a live, finite hull`);
+    }
+    if (actor.ws !== socket) {
+      throw new Error(`Motion session owner ${actor.id} does not hold this socket`);
+    }
+    if (this.sessions.has(actor.id) || this.sockets.has(socket)) {
+      return {
+        ok: false,
+        refusal: 'conflict',
+        error: 'Motion session owner or socket is already registered',
+      };
     }
     if (this.sessions.size >= PLAYER_MOTION.maxSessions) {
-      return { ok: false, error: 'Motion session capacity exhausted' };
+      return { ok: false, refusal: 'capacity', error: 'Motion session capacity exhausted' };
     }
     const session: Session = {
       actor,
@@ -291,25 +310,23 @@ export class PlayerMotionService {
   }
 
   /** Atomic bearer-token takeover; root closes supersededSocket after rebinding. */
-  public resume(
-    token: unknown,
-    socket: WebSocket,
-    now: number
-  ):
-    | { ok: true; actor: GameEntity; resumeToken: string; supersededSocket?: WebSocket }
-    | { ok: false; error: string } {
+  public resume(token: unknown, socket: WebSocket, now: number): MotionResume {
     this.assertTime(now);
     if (typeof token !== 'string' || token.length !== 64) {
-      return { ok: false, error: 'Invalid motion resume request' };
+      return { ok: false, refusal: 'unmatched', error: 'Invalid motion resume request' };
     }
     const session = this.tokens.get(token);
     if (!session || (session.disconnectedUntil !== undefined && now >= session.disconnectedUntil)) {
-      return { ok: false, error: 'Motion resume token is absent or expired' };
+      return { ok: false, refusal: 'unmatched', error: 'Motion resume token is absent or expired' };
     }
     const existing = this.sockets.get(socket);
     if (existing) {
       if (existing !== session || this.owner(socket) !== session) {
-        return { ok: false, error: 'Socket already owns a different motion session' };
+        return {
+          ok: false,
+          refusal: 'conflict',
+          error: 'Socket already owns a different motion session',
+        };
       }
       return { ok: true, actor: session.actor, resumeToken: session.token };
     }

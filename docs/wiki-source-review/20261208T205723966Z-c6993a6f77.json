@@ -1,0 +1,50 @@
+{
+  "note": "Reviewed the blast-radius round. An invalid hull now refuses only that pilot's row: its last good row stays, the error names the pilot and bad fields once per invalid episode, and the checkpoint, departure and award carry on for everyone else; the read side shares hullFlightFaults through validHullFlight. A retryable resume refusal is logged with its reason and ends the join without counting a failed join or recovery in the opt-in performance recording. Player-visible behavior is unchanged: the Can't join text still holds, the performance-recording Diagnostics text names no join counters, the other listed topics' rules are unchanged, and the cargo and hauler demonstrations fly valid hulls and show neither joining nor a save.",
+  "sources": {
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:82be5dba9cf21c9c1beafb6b5f80aa09ee1d7c34e761367f0cc771cadae10fd3",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:40e6f74778dcc570fe642c8a76f2f59e72a5268856b7ad723fd03910fed203a3",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "server/world/worldDataValidation.ts": {
+      "reviewed": "sha256:b3848ba6fe4e10857610abb8563aea2bf30780d697e2a085b6285c7404545886",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "src/diagnostics/performanceMetrics.ts": {
+      "reviewed": "sha256:af09c4b9df9650326276209e0f526d18218b80fd1dbe1ce25b8e9a5c1f4a1e7c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:a68861be326ab92c989aff9379a748102db7c7fd9f7a41219b5221f88131bf84",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:a01354717ae2d0f40e4faaffb26534f0bd61c98d21748381f7365ee7775c0920",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:a83ff95dbd0da0b0972c599dcbdb7aee45e7257a43a52a6dad51dfc5502a6f8f",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "server/world/worldDataValidation.ts": "hud-network",
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

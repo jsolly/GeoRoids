@@ -1,0 +1,51 @@
+{
+  "note": "Reviewed the resume-refusal fix round. Saved resumes now count against the server's player limit and are refused as capacity, which the hud-network Can't join section already covers (the server is full; a saved pilot is kept and Enter Universe tries again). An invalid hull now fails as an internal error instead of a retry; the refusal's connection-lost cue now sounds; unknown banner refusals throw. Flight, towing, scans, satellites, rescue and scoring rules in the other listed topics are unchanged, and no demonstration shows joining.",
+  "sources": {
+    "server/communication/connectionAdmission.ts": {
+      "reviewed": "sha256:32d0b64c0a364681708011421690e3d92fdb148754e335d5e212557645e361df",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:ee3090ec3c832e55d208941578954618b21ad4a147a1d2bb60c8e94bed019bba",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:3040513f7e00bc07c85023a1d9596b3bd06eb5feb80ac890ffdb69fb9307b70d",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:27cd6e4233666e1fad2fcea147ca9896599b8a0e9a979cffdbd9e7602cdf2d01",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:99fc891c5c6a738b1fc694f5b0463f7e00c76a139328a3986ecfda7756529aa0",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:a92d5946a820a5969a0ea11a558113d58c3b74cf4b995d9274c70b3bafccf92f",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:87641619e1400490aeab045d3e247800ca1f5faf1b635833894cab9dbec7f00a",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "shared/pilotResume.ts": "hud-network",
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

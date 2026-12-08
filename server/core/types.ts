@@ -6,6 +6,7 @@ import type {
   CooperativeRecord,
   CrewAction,
   Position,
+  ResumeRefusal,
   ShipKitId,
 } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
@@ -144,6 +145,7 @@ export type PilotSessionInputs = {
     | 'rememberClientRelease'
     | 'recordRegistration'
     | 'capture'
+    | 'released'
     | 'withhold'
     | 'withheld'
   >;
@@ -222,6 +224,19 @@ export type PilotSessionRegistration = {
   readonly socket: WebSocket;
   readonly clientReleaseId?: string | undefined;
 };
+
+/**
+ * A resume's outcome. A refusal's `refusal` says whether the token matched
+ * nothing (`unmatched`) or still resumes once the reason clears.
+ */
+export type PilotSessionResumeOutcome =
+  | {
+      readonly ok: true;
+      readonly actor: GameEntity;
+      readonly resumeToken: string;
+      readonly supersededSocket?: WebSocket;
+    }
+  | { readonly ok: false; readonly refusal: ResumeRefusal; readonly error: string };
 
 export type PilotSessionResume = {
   readonly token: string;

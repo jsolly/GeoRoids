@@ -504,6 +504,7 @@ export class ClientPerformanceMetrics {
       | 'stalePongs'
       | 'joinAttempts'
       | 'joinFailures'
+      | 'joinRefusals'
       | 'messageFailures'
       | 'resyncs'
       | 'disconnects'
@@ -593,6 +594,18 @@ export class ClientPerformanceMetrics {
       return;
     }
     this.count('joinFailures');
+    this.joinStartedAt = undefined;
+  }
+
+  /**
+   * A retryable resume refusal ends the join attempt as its own outcome, so
+   * attempts still equal successes plus failures plus refusals.
+   */
+  joinRefused(): void {
+    if (this.joinStartedAt === undefined) {
+      return;
+    }
+    this.count('joinRefusals');
     this.joinStartedAt = undefined;
   }
 
@@ -806,7 +819,12 @@ export function mountPerformanceMetrics(): () => void {
   );
   window.addEventListener(
     'networkPermanentlyDisconnected',
-    () => {
+    (event) => {
+      const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      // A retryable refusal keeps the credential: the pilot retries, nothing failed.
+      if (typeof detail === 'object' && detail !== null && 'refusal' in detail) {
+        return;
+      }
       clientPerformance.joinFailed();
       clientPerformance.recoveryFailed();
     },

@@ -428,7 +428,16 @@ explicit matching acknowledgment. The joined socket alone receives its private r
 A physical gameplay socket close gives the live session a two-second neutral-input
 grace. A same-socket rejoin is idempotent, and a valid token can atomically
 supersede an old socket. After the live session expires, its persisted token hash
-can restore the pilot and rotates on successful recovery. Leaving preserves
+can restore the pilot and rotates on successful recovery. A refused resume is
+`sessionExpired` only when the token matches nothing; any other refusal is
+`resumeRefused` with a `capacity` or `conflict` reason, the token stays valid,
+and the browser keeps it: a join from the menu ends at the title screen with
+the refusal's banner, while an automatic reconnect counts the refusal as a
+failed attempt and keeps backing off, showing why. Unknown refusal bodies fail
+the join. Railway and Vercel deploy independently, so a cached older client
+that predates `resumeRefused` ignores it and waits out its 10 s join timeout;
+that window is accepted, with no capability flag, because the protocol has no
+opt-outs. Leaving preserves
 progress; resetting the test world invalidates it. The browser stores the private
 token locally. Unsupported joins are rejected before a pilot is created.
 

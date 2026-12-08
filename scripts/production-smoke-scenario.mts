@@ -580,7 +580,11 @@ export async function smoke({
             evidence.shot.projectileId = data['projectileId'];
             evidence.shot.acknowledged = true;
           }
-        } else if (message['type'] === 'error' || message['type'] === 'sessionExpired') {
+        } else if (
+          message['type'] === 'error' ||
+          message['type'] === 'sessionExpired' ||
+          message['type'] === 'resumeRefused'
+        ) {
           throw new SmokeFailure('Authoritative server rejected gameplay admission or command');
         }
       } catch (error) {

@@ -492,6 +492,7 @@ async function summarize(path: unknown, arm: ReturnType<typeof parseArm>) {
       'invalidSamples',
       'messageFailures',
       'joinFailures',
+      'joinRefusals',
       'frameFailures',
       'recoveryFailures',
     ]) {

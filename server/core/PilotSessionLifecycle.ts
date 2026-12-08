@@ -90,9 +90,11 @@ export class PilotSessionLifecycle {
     if (!saved || this.inputs.actors.getEntityBySocket(socket)) {
       return live;
     }
-    // Expired transport grace may still own an actor until the next simulation tick.
+    // Expired transport grace may still own an actor until the next simulation
+    // tick. The same pilot arrives again just below, so retiring it must not
+    // pause the world for a solo pilot and resume it a moment later.
     if (this.inputs.actors.getEntity(saved.id)) {
-      this.inputs.removeActor(saved.id);
+      this.inputs.retireActor(saved.id);
       saved = this.inputs.ledger.saved(saved.id) ?? saved;
     }
     const savedDowned = this.inputs.campaign.get('downed', saved.id);
@@ -159,10 +161,11 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * Release what a departing pilot's session holds. GameEngine.removePlayer
+   * Release what a departing pilot's session holds. GameEngine's removal
    * calls this while the actor is still registered, so the final capture reads
    * the live hull, and before the pause re-evaluation, so the last departure's
-   * checkpoint carries it. Call it only through GameEngine.removePlayer.
+   * checkpoint carries it. Call it only through that removal (`removeActor`,
+   * or `retireActor` for a rejoin's expired-grace actor).
    */
   depart(id: string): void {
     this.inputs.rescue.cancel(id);

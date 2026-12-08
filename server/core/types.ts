@@ -151,6 +151,12 @@ export type PilotSessionInputs = {
   }) => ReturnType<EntityManager['addPlayer']>;
   /** The engine's full removal: departure cleanup, registry entry, then the pause re-evaluation. */
   readonly removeActor: EntityManager['removeEntity'];
+  /**
+   * The same removal without the pause re-evaluation, for an expired-grace
+   * actor whose pilot `addActor` brings back at once, so the swap neither
+   * pauses nor resumes the world.
+   */
+  readonly retireActor: EntityManager['removeEntity'];
   readonly seedInteractions: () => void;
 };
 

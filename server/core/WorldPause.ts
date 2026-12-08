@@ -5,22 +5,27 @@ interface PauseInputs {
   readonly humans: () => number;
   /**
    * Run in order when the world pauses. Each step may remove actors and so
-   * re-enter `evaluate`, which is then a no-op because the pause is under way.
+   * re-enter `pauseIfEmpty`, which is then a no-op because the pause is under way.
    */
   readonly pauseSteps: readonly (() => void)[];
-  /** Run on every evaluation with at least one human, not only on resume. */
-  readonly whileInhabited: () => void;
+  /** Run on every arrival, not only on resume; arrivals come between frames. */
+  readonly onArrival: () => void;
 }
 
 /**
- * Owns whether the shared world is paused. The world starts unpaused, so the
- * first evaluation with nobody connected (server startup) runs the pause
- * steps, including the startup checkpoint. The world is marked paused only
- * once every step has succeeded; a step that throws leaves it unpaused, the
- * error propagates, and the next frame throws a latched failure.
+ * Owns whether the shared world is paused. Arrivals and departures are
+ * separate calls. `arrived` runs when a pilot joins or rejoins, always between
+ * frames: it resumes a paused world and runs the arrival work (the ambient
+ * world around the pilots). `pauseIfEmpty` runs after every removal and once
+ * at server startup: it only ever pauses, so a departure inside a frame while
+ * pilots remain does no sector admission there. The world starts unpaused, so
+ * the startup call with nobody connected runs the pause steps, including the
+ * startup checkpoint. The world is marked paused only once every step has
+ * succeeded; a step that throws leaves it unpaused, the error propagates, and
+ * the next frame throws a latched failure.
  *
- * A pause takes effect between frames, never inside one. An evaluation that
- * finds the world empty during a frame only records the request; the frame
+ * A pause takes effect between frames, never inside one. A removal that
+ * empties the world during a frame only records the request; the frame
  * finishes as an ordinary unpaused frame, and the pause runs after the
  * frame's last step, so its final checkpoint saves everything the frame
  * changed. A frame that throws after requesting a pause latches it as a
@@ -60,39 +65,53 @@ export class WorldPause {
     return this.requested;
   }
 
-  evaluate(): void {
-    const humans = this.inputs.humans();
-    if (humans === 0 && !this.state) {
-      // A latched failure means a half-cleared world: never pause it again;
-      // the next frame stops the server.
-      if (this.pausing || this.failure) {
-        return;
-      }
-      if (this.inFrame) {
-        this.requested = true;
-        return;
-      }
-      this.pause();
-    } else if (humans > 0) {
-      // A latched failure leaves a half-cleared world the next frame stops:
-      // never seed it. No throw here, because removals reach this branch
-      // after they have taken effect, some from socket listeners.
-      if (this.failure) {
-        return;
-      }
-      if (this.state) {
-        this.state = false;
-        logger.info('▶️ Game resumed - players are back online');
-      }
-      this.inputs.whileInhabited();
+  /**
+   * A pilot joined or rejoined. Pilots arrive only from message handlers,
+   * between frames, so an arrival inside a frame is a broken invariant: the
+   * arrival work would admit sectors inside the 60 Hz frame.
+   */
+  arrived(): void {
+    if (this.inFrame) {
+      throw new Error('A pilot cannot arrive inside a simulation frame');
     }
+    if (this.inputs.humans() === 0) {
+      throw new Error('An arrival found no pilot online');
+    }
+    // A latched failure leaves a half-cleared world the next frame stops:
+    // never seed it.
+    if (this.failure) {
+      return;
+    }
+    if (this.state) {
+      this.state = false;
+      logger.info('▶️ Game resumed - players are back online');
+    }
+    this.inputs.onArrival();
+  }
+
+  /**
+   * Pause the world if no human is left: after every removal, and once at
+   * server startup. A removal never seeds the world, so this does nothing
+   * while any pilot remains.
+   */
+  pauseIfEmpty(): void {
+    // A latched failure means a half-cleared world: never pause it again;
+    // the next frame stops the server.
+    if (this.inputs.humans() > 0 || this.state || this.pausing || this.failure) {
+      return;
+    }
+    if (this.inFrame) {
+      this.requested = true;
+      return;
+    }
+    this.pause();
   }
 
   /**
    * Run one simulation frame admitted by `admitFrame`, then apply any pause
-   * it requested. Pilots only join between frames, so a requested pause that
-   * finds one at the frame's end is a broken invariant, not a reason to skip
-   * the pause.
+   * it requested. `arrived` refuses a pilot inside a frame, so a requested
+   * pause that still finds one at the frame's end (a registry write that went
+   * around `arrived`) is a broken invariant, not a reason to skip the pause.
    */
   frame(run: () => void): void {
     this.admitFrame();

@@ -128,7 +128,7 @@ export class GameEngine {
       () => this.checkpointer.requestFullFlush(),
       () => this.checkpointer.checkpoint(),
     ],
-    whileInhabited: () => this.ensureAmbientWorld(),
+    onArrival: () => this.ensureAmbientWorld(),
   });
   /** Every frame, paused or not, after the failed-commit check and the tick. */
   private readonly alwaysSteps: readonly FrameStep[] = [
@@ -535,6 +535,7 @@ export class GameEngine {
       addActor: ({ id, name, socket, position, kitId }) =>
         this.addPlayer(id, name, socket, position, kitId),
       removeActor: (id) => this.removePlayer(id),
+      retireActor: (id) => this.retireActor(id),
       seedInteractions: () => this.asteroidField.seedFixtures(),
     });
 
@@ -969,7 +970,7 @@ export class GameEngine {
     if (this.localPlayground) {
       entity.score = 5_000;
     }
-    this.pause.evaluate();
+    this.pause.arrived();
     return entity;
   }
 
@@ -986,20 +987,31 @@ export class GameEngine {
   /**
    * Full removal. The pilot's session departs first, while the actor is still
    * registered; then the registry entry goes; the pause is re-evaluated last,
-   * so the final departure's checkpoint carries the capture. An AI ship's hold
-   * is already spilled by BotFleet before it asks for this removal, and the
+   * so the final departure's checkpoint carries the capture. A removal only
+   * ever pauses: it never re-admits sectors, so a departure inside a frame
+   * while pilots remain costs that frame nothing. An AI ship's hold is
+   * already spilled by BotFleet before it asks for this removal, and the
    * pause's own fleet clear spills the rest before that checkpoint.
    */
   public removePlayer(id: string): GameEntity | undefined {
+    const entity = this.retireActor(id);
+    this.pause.pauseIfEmpty();
+    return entity;
+  }
+
+  /**
+   * The removal without the pause re-evaluation, for an expired-grace actor
+   * its own pilot replaces at once: the arrival that follows keeps the world
+   * inhabited, so a solo pilot's rejoin neither pauses nor resumes it.
+   */
+  private retireActor(id: string): GameEntity | undefined {
     if (this.getPlayer(id)?.botRole && !this.bots.isDeparting(id)) {
       // Only the fleet spills a hold and drops its own entry; any other
       // removal would destroy the cargo and leave a ghost bot advancing.
       throw new Error(`AI ship ${id} can only be removed by its fleet`);
     }
     this.pilotSessions.depart(id);
-    const entity = this.entityManager.removeEntity(id);
-    this.pause.evaluate();
-    return entity;
+    return this.entityManager.removeEntity(id);
   }
 
   public drainDepartedPlayers(): string[] {

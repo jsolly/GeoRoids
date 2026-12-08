@@ -86,7 +86,7 @@ describe('server-authoritative combat', () => {
     engine.advanceOneFrame();
     expect(pilot.health).toBe(healthBefore);
     expect(engine.asteroidManager.getAsteroid('paused-rock')).toBeDefined();
-    engine.pause.evaluate();
+    engine.pause.arrived();
     expect(engine.pause.paused()).toBe(false);
     expect(engine.contactCombat.advance().map((result) => result.targetId)).toEqual([pilot.id]);
     expect(pilot.health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);

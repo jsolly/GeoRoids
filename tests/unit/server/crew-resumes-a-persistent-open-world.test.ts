@@ -12,6 +12,7 @@ import { sectorDeposits } from '../../../server/world/depositLayout';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidField';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { logger } from '../../../setup/serverLogger';
 import { DEPOSIT_FIELD } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { FURNACES } from '../../../shared/furnaces';
@@ -377,6 +378,45 @@ test('expired transport grace removes and recaptures the latest actor before sav
   expect(engine.getPlayerCount()).toBe(1);
   expect(engine.getPlayerBySocket(socket)).toBe(resumed.actor);
   expect(engine.getPlayerBySocket(original.socket)).toBeUndefined();
+});
+
+test('a solo pilot rejoining after its grace ran out keeps the world running: no pause, no pause save, spiders stay', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const store = database(':memory:');
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  const spider = engine.spiderManager.spawnSpider({ x: 400, y: 300 });
+  assert(spider);
+  const spiders = () => engine.spiderField.snapshot().spiders.map((body) => body.id);
+  expect(spiders()).toContain(spider.id);
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
+  // The grace window has closed, but no frame has run to remove the actor yet.
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  const notices = vi.spyOn(logger, 'info');
+
+  const resumed = engine.pilotSessions.resume({
+    token: original.token,
+    socket: new RecordingSocket(),
+  });
+
+  assert(resumed.ok);
+  expect(resumed.actor).not.toBe(original.actor);
+  expect(engine.getPlayerCount()).toBe(1);
+  // Swapping the expired actor for the rejoining one is not the world emptying:
+  // the pause's spider suspension and full save never run, and nothing resumes.
+  expect(engine.pause.paused()).toBe(false);
+  expect(commits).not.toHaveBeenCalled();
+  expect(notices).not.toHaveBeenCalledWith('🔄 Game paused - no players online');
+  expect(notices).not.toHaveBeenCalledWith('▶️ Game resumed - players are back online');
+  expect(spiders()).toContain(spider.id);
 });
 
 test('a resumed pilot cannot take another live human name or merge into that human socket', ({

@@ -217,7 +217,7 @@ export async function runServerSample(
     );
     // Match the production lifecycle: an empty engine first enters its paused
     // state, then the first public addPlayer call resumes and seeds the scene.
-    engine.pause.evaluate();
+    engine.pause.pauseIfEmpty();
     const participantIds: string[] = [];
     for (let index = 0; index < options.players; index++) {
       const id = `benchmark-player-${index}`;

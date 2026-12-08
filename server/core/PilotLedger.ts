@@ -171,6 +171,14 @@ export class PilotLedger {
    * half-made or half-settled actor or a token digest the client never
    * received. The first hold wins: returns false, changing nothing, when the
    * pilot is already held. A world reset releases it.
+   *
+   * With no `prior` row the pilot had none before the arrival, so only the
+   * in-memory row goes; nothing is deleted on disk. No row can be there: a
+   * pilot without one gets it only from the arrival's credential, its last
+   * step, and nothing between the restore point and a failed arrival's undo
+   * checkpoints. A settlement's restore point is the row the pilot already
+   * had; a pilot without one (a sessionless test or tool hull) has nothing on
+   * disk either.
    */
   withhold(id: PersistentPilot['id'], prior: Readonly<PersistentPilot> | undefined): boolean {
     if (this.withheldPilots.has(id)) {

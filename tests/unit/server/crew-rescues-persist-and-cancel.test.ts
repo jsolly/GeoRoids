@@ -411,10 +411,15 @@ test('a resumed pilot whose expired downing fails to settle stops the next frame
   expect(() =>
     restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() })
   ).toThrow(failure);
-  // The first hold wins: a later failure for the same pilot changes neither
-  // its held row nor its downing, and the latch keeps the first failure.
+  // The first hold wins: a later failure for the same pilot, with a different
+  // restore point, changes neither its held row nor its downing, and the latch
+  // keeps the first failure.
+  const held = restarted.pilotLedger.saved(downed.id);
+  if (!held) {
+    throw new Error('The held pilot has no saved row');
+  }
   restarted.pilotSessions.withhold(
-    { id: downed.id, pilot: undefined, downed: undefined },
+    { id: downed.id, pilot: { ...held, score: 1 }, downed: undefined },
     new Error('a later failure for the same pilot')
   );
   expect(() => restarted.advanceOneFrame()).toThrow(

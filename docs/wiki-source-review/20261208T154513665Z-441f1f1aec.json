@@ -1,0 +1,33 @@
+{
+  "note": "Server persistence fix, no player-visible rule change. WorldPause now takes effect between frames: when the last pilot is dropped inside a simulation frame (a stale connection), the frame finishes as an ordinary unpaused frame and the pause steps with their full checkpoint run after its last step, so the save holds everything the frame changed (asteroid drift, deliveries, offload, combat); a pending pause skips that frame's once-a-second cadence checkpoint. The AI ships are cleared within that same frame, when the fleet finds no pilots; BotFleet's comment now says a spilled hold lands before whichever checkpoint comes next, the pause's own checkpoint step when the fleet clears inside a pause or a later one otherwise. The world is marked paused only after every pause step succeeds. A failed pause, or a frame that throws after requesting one, is latched: the pause does not write the half-run frame (the crash path's shutdown flush still saves memory as it was), later evaluations do not retry it, the next frame throws it before its clock advances, and a test world reset clears it. The ricochet scenario now expects a stale pilot's last shot to fly that final frame before the pause clears it. No Wiki article describes the server pause. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork (AI Worker; restarts keep exploration, furnaces and the field), hud-network (a crash or restart can undo about the last second of play) and asteroids (belt recovery through restarts): all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:e5cfa95a6ddbd9adb2226a0c8a5243569235e28f9579e3afa0795a0c540d239e",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:d8b1e541c80c69ef25c8bbad51cbceb91fb60e5141339ee7c819c7541c3c57b7",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:dc329ba310d93b3e37a07c8296181d7d2fa0969e59cd38b6f3b8ef608ba26f1f",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:e50a5eb0f8990ae3c231e632d37c278749b850d71678bbc3f4256b0b686086fa",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

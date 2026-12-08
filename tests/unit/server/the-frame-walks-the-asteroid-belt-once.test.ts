@@ -304,9 +304,8 @@ describe('A frame walks the asteroid belt once, for physics', () => {
         expect(engine.getDiagnostics().gameTime).toBe(framesBefore + 1);
         expect(engine.pause.paused()).toBe(true);
         const pausing = persisted.snapshot();
-        expect(pausing.beltCopies).toBeGreaterThan(0);
-        expect(pausing.beltCopies).toBeLessThanOrEqual(CHECKPOINT_BELT_COPIES);
-        expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + pausing.beltCopies);
+        expect(pausing.beltCopies).toBe(CHECKPOINT_BELT_COPIES);
+        expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + CHECKPOINT_BELT_COPIES);
 
         for (let frame = 0; frame < GAME.FPS; frame++) {
           persisted.reset();

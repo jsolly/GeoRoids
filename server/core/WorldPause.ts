@@ -23,9 +23,9 @@ interface PauseInputs {
  * finds the world empty during a frame only records the request; the frame
  * finishes as an ordinary unpaused frame, and the pause runs after the
  * frame's last step, so its final checkpoint saves everything the frame
- * changed. A frame that throws drops its request instead, so the pause does
- * not write the half-run frame; the crash path's shutdown flush still saves
- * memory as that frame left it.
+ * changed. A frame that throws after requesting a pause latches it as a
+ * failed pause instead, so the pause does not write the half-run frame; the
+ * crash path's shutdown flush still saves memory as that frame left it.
  */
 export class WorldPause {
   private state = false;
@@ -39,6 +39,13 @@ export class WorldPause {
 
   paused(): boolean {
     return this.state;
+  }
+
+  /** Throws a latched pause failure; the engine calls this before advancing the clock. */
+  throwIfFailed(): void {
+    if (this.failure) {
+      throw this.failure;
+    }
   }
 
   /** True while a frame has asked for a pause that runs after its last step. */
@@ -74,9 +81,6 @@ export class WorldPause {
    * end is a broken invariant, not a reason to skip the pause.
    */
   frame(run: () => void): void {
-    if (this.failure) {
-      throw this.failure;
-    }
     if (this.inFrame) {
       throw new Error('A simulation frame cannot start inside another frame');
     }
@@ -84,7 +88,12 @@ export class WorldPause {
     try {
       run();
     } catch (error) {
-      this.requested = false;
+      // Never write a half-run frame through the pause; leave the world
+      // unpaused with the failure latched, as a failed pause would.
+      if (this.requested) {
+        this.requested = false;
+        this.failure ??= new Error('The world failed to pause', { cause: error });
+      }
       throw error;
     } finally {
       this.inFrame = false;

@@ -105,9 +105,10 @@ export class BotFleet {
 
   /**
    * The fleet is the only holder of AI holds, so it spills one while the
-   * actor is still registered, before asking the engine to remove it. That
-   * removal can request the pause; the pause's checkpoint runs after the
-   * frame and carries the spilled points. Callers drop the fleet's entry first.
+   * actor is still registered, before asking the engine to remove it. The
+   * spilled points land before whichever checkpoint comes next: the pause's
+   * own checkpoint step when `clear` runs inside a pause, or a later
+   * checkpoint otherwise. Callers drop the fleet's entry first.
    */
   private depart(actor: GameEntity): void {
     if (actor.cargo > 0) {

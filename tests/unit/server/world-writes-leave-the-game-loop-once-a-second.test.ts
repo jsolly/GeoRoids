@@ -195,6 +195,21 @@ test('a frame that drops the last pilot and then throws surfaces its error and s
   expect(engine.pause.pending()).toBe(false);
   expect(engine.pause.paused()).toBe(false);
   expect(commits).not.toHaveBeenCalled();
+
+  // The dropped pause is latched like a failed one: a later evaluation does
+  // not pause the half-run world, and the next frame stops the server.
+  engine.pause.evaluate();
+  expect(commits).not.toHaveBeenCalled();
+  expect(engine.pause.paused()).toBe(false);
+  let latched: unknown;
+  try {
+    frame(1000 / GAME.FPS);
+  } catch (error) {
+    latched = error;
+  }
+  assert(latched instanceof Error);
+  expect(latched.message).toBe('The world failed to pause');
+  expect(latched.cause).toBe(deliveryFailure);
 });
 
 test('a pause whose checkpoint fails after a clean frame surfaces the failure and leaves the world unpaused', () => {
@@ -244,7 +259,8 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   expect(engine.pause.paused()).toBe(false);
 
   // Nobody is left to evaluate the pause again, so the next frame stops the
-  // server rather than run an empty world unpaused.
+  // server rather than run an empty world unpaused, before its clock moves.
+  const gameTime = engine.getDiagnostics().gameTime;
   elapsed += 1000 / GAME.FPS;
   let thrown: unknown;
   try {
@@ -255,6 +271,7 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   assert(thrown instanceof Error);
   expect(thrown.message).toBe('The world failed to pause');
   expect(thrown.cause).toBe(suspendFailure);
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
   expect(engine.pause.paused()).toBe(false);
 
   // A test reset starts a fresh world, so the latch does not outlive it.

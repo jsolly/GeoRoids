@@ -729,6 +729,7 @@ export class GameEngine {
 
   private advanceOneFrameInternal(serverNow: number): void {
     this.checkpointer.throwIfFailed();
+    this.pause.throwIfFailed();
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
   }

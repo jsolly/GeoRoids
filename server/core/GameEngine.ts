@@ -727,15 +727,15 @@ export class GameEngine {
 
   private advanceOneFrameInternal(serverNow: number): void {
     this.checkpointer.throwIfFailed();
-    this.pause.throwIfFailed();
+    this.pause.admitFrame();
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
   }
 
   /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
   public advanceCombatFrame(): void {
-    // Test-only: it never checkpoints, so no failed-commit check; a latched pause still stops it.
-    this.pause.throwIfFailed();
+    // Test-only: it never checkpoints, so no failed-commit check; the pause still admits it.
+    this.pause.admitFrame();
     this.gameTime++;
     this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
   }

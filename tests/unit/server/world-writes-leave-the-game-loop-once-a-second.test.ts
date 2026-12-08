@@ -16,6 +16,7 @@ import type {
 import { logger } from '../../../setup/serverLogger';
 import { GAME } from '../../../shared/constants/gameplay';
 import { emptySettlement } from '../../../shared/economy';
+import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 
@@ -150,6 +151,40 @@ test('a last pilot dropped inside a frame finishes that frame, then pauses and s
   }
   expect(commits).toHaveBeenCalledTimes(1);
   expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+});
+
+test('a last pilot whose reconnect grace expires inside a frame finishes that frame, then pauses and saves it', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  elapsed += 1000 / GAME.FPS;
+  engine.advanceOneFrame(clock.now());
+  // The socket drops, but the session keeps a reconnect grace window.
+  expect(engine.pilotSessions.transportClosed(socket)).toBe(true);
+  expect(engine.getPlayer(miner.id)).toBeDefined();
+  const drifter = { ...metalDeposit('drifting-deposit'), velocity: { x: 3, y: -2 } };
+  engine.asteroidLifecycle.insert(drifter);
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+
+  // Grace runs out well inside the stale limit, so the frame's motion step,
+  // not the stale sweep, removes the last pilot while the deposit drifts.
+  elapsed += PLAYER_MOTION.reconnectGraceMs + 20;
+  expect(engine.entityManager.getStalePlayerIds()).toEqual([]);
+  engine.advanceOneFrame(clock.now());
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(engine.pause.paused()).toBe(true);
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+  expect(store.loadSector('0,0')?.find((rock) => rock.id === drifter.id)?.position).toEqual({
+    x: 403,
+    y: 298,
+  });
 });
 
 /** A solo miner whose next frame finds it silent past the stale limit. */
@@ -287,9 +322,15 @@ test('frames do not nest, and a pilot cannot appear inside the frame that emptie
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
   const { engine, miner } = soloMinerGoingStale(store);
+  const gameTime = engine.getDiagnostics().gameTime;
   expect(() => engine.pause.frame(() => engine.advanceOneFrame())).toThrow(
     'A simulation frame cannot start inside another frame'
   );
+  expect(() => engine.pause.frame(() => engine.advanceCombatFrame())).toThrow(
+    'A simulation frame cannot start inside another frame'
+  );
+  // A refused frame never moves the clock.
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
 
   // Pilots join only from message handlers, between frames; a frame that
   // sees one return after its last pilot left breaks that rule loudly.

@@ -41,8 +41,15 @@ export class WorldPause {
     return this.state;
   }
 
-  /** Throws a latched pause failure; the engine calls this before advancing the clock. */
-  throwIfFailed(): void {
+  /**
+   * Refuse a frame that may not start: one nested inside another frame, or
+   * any frame once a pause failure is latched. The engine calls this before
+   * advancing the clock, so a refused frame leaves the clock where it was.
+   */
+  admitFrame(): void {
+    if (this.inFrame) {
+      throw new Error('A simulation frame cannot start inside another frame');
+    }
     if (this.failure) {
       throw this.failure;
     }
@@ -76,14 +83,12 @@ export class WorldPause {
   }
 
   /**
-   * Run one simulation frame, then apply any pause it requested. Pilots only
-   * join between frames, so a requested pause that finds one at the frame's
-   * end is a broken invariant, not a reason to skip the pause.
+   * Run one simulation frame admitted by `admitFrame`, then apply any pause
+   * it requested. Pilots only join between frames, so a requested pause that
+   * finds one at the frame's end is a broken invariant, not a reason to skip
+   * the pause.
    */
   frame(run: () => void): void {
-    if (this.inFrame) {
-      throw new Error('A simulation frame cannot start inside another frame');
-    }
     this.inFrame = true;
     try {
       run();

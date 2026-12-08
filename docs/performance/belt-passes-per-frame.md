@@ -16,8 +16,9 @@ leaving the loop. Two blocks land on it together:
 `AsteroidField.ensure` remains the immediate entry point for joins and
 resumes; periodic frames call the field owner directly.
 
-The one other frame that costs more is the frame in which the last pilot
-leaves, when a stale connection is dropped inside it. The world pauses after
+The one other frame that costs more is the frame inside which the last pilot
+leaves: a stale connection dropped by the stale sweep, or a closed
+socket whose reconnect grace expires in the motion step. The world pauses after
 that frame's last step, and the pause's full checkpoint adds its 4 copies
 after the frame's single motion pass; every paused frame after it walks
 nothing. When that frame is also the once-a-second frame, the pending pause

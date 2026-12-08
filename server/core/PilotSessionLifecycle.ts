@@ -249,12 +249,9 @@ export class PilotSessionLifecycle {
     actor: GameEntity,
     socket: WebSocket
   ): ReturnType<PlayerMotionService['register']> {
+    // No retry turns an AI ship into a pilot: a server fault, so throw.
     if (actor.botRole !== undefined) {
-      return {
-        ok: false,
-        refusal: 'conflict',
-        error: 'AI ships cannot register pilot credentials',
-      };
+      throw new Error(`AI ship ${actor.id} cannot register pilot credentials`);
     }
     return this.inputs.motion.register(actor, socket, this.inputs.now());
   }

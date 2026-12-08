@@ -10,6 +10,7 @@ import {
   showNetworkBanner,
   subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
+import { logger } from '../../../src/utils/Logger';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
@@ -83,33 +84,28 @@ test('unchanged messages do not republish and disposing retires only the mounted
   unsubscribe();
 });
 
-test('a kept credential shows its retry banner; an unknown refusal fails loudly without announcing loss', () => {
+test('a kept credential shows its retry banner; an unknown refusal is logged and shows the plain loss banner', () => {
   const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const errors = vi.spyOn(logger, 'error');
   dispose = mountNetworkStatus();
-  const reported: unknown[] = [];
-  const capture = (event: ErrorEvent) => {
-    reported.push(event.error);
-    event.preventDefault();
-  };
-  window.addEventListener('error', capture);
-  try {
-    for (const refusal of ['maintenance', 'toString']) {
-      window.dispatchEvent(
-        new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal } })
-      );
-    }
-  } finally {
-    window.removeEventListener('error', capture);
-  }
-  expect(reported).toEqual([
-    new Error('Unknown resume refusal: maintenance'),
-    new Error('Unknown resume refusal: toString'),
-  ]);
-  expect(readNetworkStatus()).toBeNull();
-  expect(sound).not.toHaveBeenCalled();
   window.dispatchEvent(
     new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal: 'conflict' } })
   );
   expect(readNetworkStatus()).toEqual({ message: RESUME_REFUSED_BANNER_TEXT.conflict });
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+  expect(errors).not.toHaveBeenCalled();
+  for (const refusal of ['maintenance', 'toString']) {
+    window.dispatchEvent(new Event('networkConnected'));
+    window.dispatchEvent(
+      new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal } })
+    );
+    expect(readNetworkStatus()).toEqual({ message: DISCONNECT_BANNER_TEXT });
+    expect(errors).toHaveBeenLastCalledWith(
+      'NETWORK',
+      'Unknown resume refusal',
+      new Error(`Unknown resume refusal: ${refusal}`),
+      { refusal }
+    );
+  }
+  expect(sound).toHaveBeenCalledTimes(3);
 });

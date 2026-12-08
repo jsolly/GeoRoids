@@ -150,8 +150,9 @@ export interface PlayerJoin {
 export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
 
 /**
- * `capacity`: the motion-session table is full. `conflict`: the pilot or the
- * socket already holds another motion session.
+ * `capacity`: the server's seat limit (`MAX_PLAYERS`) or its motion-session
+ * limit was reached. `conflict`: the pilot or the socket already holds
+ * another motion session.
  */
 export type RetryableResumeRefusal = 'capacity' | 'conflict';
 

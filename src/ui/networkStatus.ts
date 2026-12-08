@@ -77,16 +77,22 @@ export function mountNetworkStatus(): () => void {
       const detail = (event as CustomEvent<{ reason?: unknown; refusal?: unknown } | null>).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
-      if (refusal !== undefined && !isRetryableResumeRefusal(refusal)) {
-        throw new Error(`Unknown resume refusal: ${String(refusal)}`);
+      // Play has already ended, so an unknown refusal still lands the pilot on
+      // the title screen: report it loudly and show the plain loss banner.
+      const retryable = isRetryableResumeRefusal(refusal);
+      if (refusal !== undefined && !retryable) {
+        logger.error(
+          'NETWORK',
+          'Unknown resume refusal',
+          new Error(`Unknown resume refusal: ${String(refusal)}`),
+          { refusal: String(refusal) }
+        );
       }
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
       }
-      showNetworkBanner(
-        refusal === undefined ? DISCONNECT_BANNER_TEXT : RESUME_REFUSED_BANNER_TEXT[refusal]
-      );
+      showNetworkBanner(retryable ? RESUME_REFUSED_BANNER_TEXT[refusal] : DISCONNECT_BANNER_TEXT);
       logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason });
     },
     { signal }

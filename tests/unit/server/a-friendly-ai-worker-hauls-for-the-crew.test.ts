@@ -75,9 +75,9 @@ test('one AI worker moves without becoming a human, stale socket or saved pilot'
   const start = { ...worker.position };
   expect(worker.ws).toBeUndefined();
   expect(worker.playerMotion).toBeUndefined();
-  expect(engine.pilotSessions.register({ actor: worker, socket: new RecordingSocket() }).ok).toBe(
-    false
-  );
+  expect(() =>
+    engine.pilotSessions.register({ actor: worker, socket: new RecordingSocket() })
+  ).toThrow(`AI ship ${worker.id} cannot register pilot credentials`);
   worker.lastUpdate = -100_000;
   frame(120);
   expect(engine.getPlayer(worker.id)).toBe(worker);

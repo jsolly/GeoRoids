@@ -38,7 +38,8 @@ function universeMap(page: Page): Locator {
 /**
  * Opens the map from the radar the way the pilot's device does: a click with a mouse, and on a
  * touch screen a finger held still on the radar until the map appears (a tap leaves it closed).
- * The hold is a real touch sequence, so the candidate sees `pointerType: 'touch'` pointer events.
+ * The hold is a real touch sequence, so the candidate sees `pointerType: 'touch'` pointer events;
+ * it ends in a cancel, so nothing taps the map that opened under the finger.
  */
 export async function openUniverseMap(page: Page, touch: boolean): Promise<Locator> {
   const radar = control(page, 'universe-map-toggle', 'button');
@@ -54,15 +55,23 @@ export async function openUniverseMap(page: Page, touch: boolean): Promise<Locat
   assert(box, 'The radar has no on-screen box to hold');
   const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
+  // When the hold itself failed, a cleanup error must not replace that failure in the receipt.
+  let held = false;
+  const cleanup = (error: unknown) => {
+    if (held) {
+      throw error;
+    }
+  };
   try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
-    try {
-      await map.waitFor({ state: 'visible' });
-    } finally {
-      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
+    await map.waitFor({ state: 'visible' });
+    held = true;
   } finally {
-    await session.detach();
+    // Cancel rather than lift the finger: a lift could land as a tap on the map now under it.
+    await session
+      .send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      .catch(cleanup);
+    await session.detach().catch(cleanup);
   }
   return map;
 }

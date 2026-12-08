@@ -202,9 +202,10 @@ candidate checkout. It checks desktop and mobile Chromium viewports, joins throu
 the start screen, sends playfield input, opens and closes the map, visits `/wiki/`
 and `/debug`, and fails on page or console errors. Because that script is older
 than the candidate it checks, `scripts/ci-browser-smoke-controls.ts` finds what it
-drives by the components' element ids plus the role each must keep, never by
-visible copy, so a candidate may rename a control and still pass before it lands;
-renaming one of those ids needs the script change on `main` first. The mobile
+drives by the components' element ids (plus the role each control must keep),
+never by visible copy, so a candidate may rename a control and still pass before
+it lands. To rename one of those ids, first land a script change that accepts the
+old and the new id, then the component change, then drop the old id. The mobile
 profile opens the map as a phone pilot does, holding a touch on the radar until
 the map appears, since a tap leaves it closed. It retains screenshots, short
 videos, the server log and a receipt, including on failures. It also prints the

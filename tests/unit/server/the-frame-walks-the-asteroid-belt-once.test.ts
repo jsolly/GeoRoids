@@ -3,10 +3,12 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { AI_SHIPS } from '../../../shared/aiShips';
 import { beltAsteroid } from '../../../shared/asteroidBelt';
 import { BELT_CRAWLER, isNativeCrawlerSlot } from '../../../shared/beltCrawler';
 import { GAME } from '../../../shared/constants/gameplay';
 import { TOWN_HEARTH } from '../../../shared/furnaces';
+import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import type { AsteroidData } from '../../../shared-types';
 import { instrumentBeltTraversals } from '../../support/beltTraversalInstrumentation';
 import { RecordingSocket } from '../../support/recordingSocket';
@@ -54,6 +56,48 @@ function cargo(id: string, position: { x: number; y: number }): AsteroidData {
     offsets: [1, 1, 1, 1],
     material: 'metal',
     ore: 'metal',
+  };
+}
+
+/**
+ * The world shape production runs: `WorldCheckpointer.checkpoint` returns
+ * early without a `WorldPersistence`, so a fixture without one never reaches
+ * its copies. One registered miner flies over a 40-rock belt; `frame` runs one
+ * frame `ms` of server time after the last.
+ */
+function persistingWorld(rockPrefix: string) {
+  const store = new WorldStore(':memory:');
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 10_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  function join(id: string, position: { x: number; y: number }) {
+    const socket = new RecordingSocket();
+    const actor = engine.addPlayer(id, id, socket, position, 'hauler');
+    expect(engine.pilotSessions.register({ actor, socket }).ok).toBe(true);
+    return { actor, socket };
+  }
+  const miner = join('miner', { x: 0, y: 0 });
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
+    engine.asteroidLifecycle.remove(existing.id);
+  }
+  for (let i = 0; i < 40; i++) {
+    engine.asteroidLifecycle.insert(cargo(`${rockPrefix}-${i}`, { x: 300 + i * 120, y: 0 }));
+  }
+  const probe = instrumentBeltTraversals(engine);
+  return {
+    engine,
+    miner,
+    probe,
+    join,
+    frame(ms = 1000 / GAME.FPS): void {
+      elapsed += ms;
+      engine.advanceOneFrame(clock.now());
+    },
+    dispose(): void {
+      probe.dispose();
+      engine.stopGameLoop();
+      store.close();
+    },
   };
 }
 
@@ -223,37 +267,23 @@ describe('A frame walks the asteroid belt once, for physics', () => {
   });
 
   test('a persisting world pays for its checkpoint on that same one frame', () => {
-    // The world shape production runs: `WorldCheckpointer.checkpoint` returns early without
-    // a `WorldPersistence`, so a fixture without one never reaches these.
-    const store = new WorldStore(':memory:');
-    let elapsed = 0;
-    const clock = new ServerClock({ wallNow: () => 10_000, monotonicNow: () => elapsed });
-    const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
-    const socket = new RecordingSocket();
-    const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
-    expect(engine.pilotSessions.register({ actor: miner, socket: socket }).ok).toBe(true);
-    for (const existing of engine.asteroidManager.getAllAsteroids()) {
-      engine.asteroidLifecycle.remove(existing.id);
-    }
-    for (let i = 0; i < 40; i++) {
-      engine.asteroidLifecycle.insert(cargo(`persisted-${i}`, { x: 300 + i * 120, y: 0 }));
-    }
-    const persisted = instrumentBeltTraversals(engine);
+    const persisting = persistingWorld('persisted');
     const busy: { frame: number; beltPasses: number; beltCopies: number }[] = [];
     try {
       for (let frame = 0; frame < 60; frame++) {
-        persisted.reset();
-        elapsed += 1000 / GAME.FPS;
-        engine.advanceOneFrame(clock.now());
-        const { beltPasses, beltCopies } = persisted.snapshot();
+        persisting.probe.reset();
+        persisting.frame();
+        const { beltPasses, beltCopies } = persisting.probe.snapshot();
         if (beltPasses > BELT_PASSES_PER_FRAME || beltCopies > 0) {
-          busy.push({ frame: engine.getDiagnostics().gameTime, beltPasses, beltCopies });
+          busy.push({
+            frame: persisting.engine.getDiagnostics().gameTime,
+            beltPasses,
+            beltCopies,
+          });
         }
       }
     } finally {
-      persisted.dispose();
-      engine.stopGameLoop();
-      store.close();
+      persisting.dispose();
     }
 
     const [costly] = busy;
@@ -277,33 +307,19 @@ describe('A frame walks the asteroid belt once, for physics', () => {
       // rather than adding to it. That the checkpoint runs after the motion pass
       // is pinned by the pausing-frame scenario in
       // world-writes-leave-the-game-loop-once-a-second.test.ts.
-      const store = new WorldStore(':memory:');
-      let elapsed = 0;
-      const clock = new ServerClock({ wallNow: () => 10_000, monotonicNow: () => elapsed });
-      const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
-      const socket = new RecordingSocket();
-      const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
-      expect(engine.pilotSessions.register({ actor: miner, socket: socket }).ok).toBe(true);
-      for (const existing of engine.asteroidManager.getAllAsteroids()) {
-        engine.asteroidLifecycle.remove(existing.id);
-      }
-      for (let i = 0; i < 40; i++) {
-        engine.asteroidLifecycle.insert(cargo(`pausing-${i}`, { x: 300 + i * 120, y: 0 }));
-      }
-      const persisted = instrumentBeltTraversals(engine);
+      const persisting = persistingWorld('pausing');
+      const { engine, probe: beltProbe } = persisting;
       try {
         for (let frame = 0; frame < framesBefore; frame++) {
-          elapsed += 1000 / GAME.FPS;
-          engine.advanceOneFrame(clock.now());
+          persisting.frame();
         }
         expect(engine.pause.paused()).toBe(false);
         // Silent past the stale limit, so this frame drops the last pilot.
-        persisted.reset();
-        elapsed += 31_000;
-        engine.advanceOneFrame(clock.now());
+        beltProbe.reset();
+        persisting.frame(31_000);
         expect(engine.getDiagnostics().gameTime).toBe(framesBefore + 1);
         expect(engine.pause.paused()).toBe(true);
-        const pausing = persisted.snapshot();
+        const pausing = beltProbe.snapshot();
         // A ceiling, as on the once-a-second frame: making the checkpoint
         // cheaper is the recorded next move. Its rows are pinned elsewhere.
         expect(pausing.beltCopies).toBeGreaterThan(0);
@@ -311,18 +327,87 @@ describe('A frame walks the asteroid belt once, for physics', () => {
         expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + pausing.beltCopies);
 
         for (let frame = 0; frame < GAME.FPS; frame++) {
-          persisted.reset();
-          elapsed += 1000 / GAME.FPS;
-          engine.advanceOneFrame(clock.now());
-          expect(persisted.snapshot()).toMatchObject({ beltPasses: 0, beltCopies: 0 });
+          beltProbe.reset();
+          persisting.frame();
+          expect(beltProbe.snapshot()).toMatchObject({ beltPasses: 0, beltCopies: 0 });
         }
       } finally {
-        persisted.dispose();
-        engine.stopGameLoop();
-        store.close();
+        persisting.dispose();
       }
     }
   );
+
+  test.each([
+    ['an ordinary frame', 0, 0],
+    ['the once-a-second frame', GAME.FPS - 1, PERSISTED_SECTOR_BELT_COPIES],
+  ])(
+    'a pilot whose reconnect grace runs out on %s while a crewmate flies on costs only that frame its own passes',
+    (_label, framesBefore, copiesAllowed) => {
+      // A departure that leaves pilots online never pauses, so it owes the
+      // frame nothing: no sector admission inside the 60 Hz frame, and on the
+      // once-a-second frame no more than that frame's sector pass and checkpoint.
+      const persisting = persistingWorld('crewed');
+      const { engine, probe: beltProbe } = persisting;
+      try {
+        const crewmate = persisting.join('crewmate', { x: 200, y: 0 });
+        for (let frame = 0; frame < framesBefore; frame++) {
+          persisting.frame();
+        }
+        // The miner's socket drops, and the grace runs out inside the next
+        // frame's motion step, well inside the stale limit.
+        expect(engine.pilotSessions.transportClosed(persisting.miner.socket)).toBe(true);
+        beltProbe.reset();
+        persisting.frame(PLAYER_MOTION.reconnectGraceMs + 20);
+        expect(engine.getDiagnostics().gameTime).toBe(framesBefore + 1);
+        expect(engine.getPlayer(persisting.miner.actor.id)).toBeUndefined();
+        expect(engine.drainDepartedPlayers()).toEqual([persisting.miner.actor.id]);
+        expect(engine.getPlayer(crewmate.actor.id)).toBe(crewmate.actor);
+        expect(engine.pause.paused()).toBe(false);
+
+        const departing = beltProbe.snapshot();
+        expect(departing.beltCopies).toBeLessThanOrEqual(copiesAllowed);
+        expect(departing.beltPasses).toBe(BELT_PASSES_PER_FRAME + departing.beltCopies);
+      } finally {
+        persisting.dispose();
+      }
+    }
+  );
+
+  test('the AI worker leaving with its only pilot in reconnect grace costs one motion pass', () => {
+    // The fleet retires its worker when no pilot is connected, inside the
+    // frame; the pilot in grace still counts as online, so nothing pauses and
+    // nothing may admit sectors there either.
+    const persisting = persistingWorld('fleet');
+    const { engine, probe: beltProbe } = persisting;
+    const worker = () => engine.entityManager.getAllEntities().find((actor) => actor.botRole);
+    try {
+      for (let frame = 0; frame <= AI_SHIPS.spawnDelayFrames && !worker(); frame++) {
+        persisting.frame();
+      }
+      const retiring = worker();
+      if (!retiring) {
+        throw new Error('Expected the AI worker to launch');
+      }
+      // Measure an ordinary frame, which owes the belt its motion pass alone:
+      // step past the once-a-second frame if the next one would be it.
+      if ((engine.getDiagnostics().gameTime + 1) % GAME.FPS === 0) {
+        persisting.frame();
+      }
+      expect(engine.pilotSessions.transportClosed(persisting.miner.socket)).toBe(true);
+      beltProbe.reset();
+      persisting.frame();
+      expect(engine.getDiagnostics().gameTime % GAME.FPS).not.toBe(0);
+      expect(engine.getPlayer(retiring.id)).toBeUndefined();
+      expect(engine.getPlayer(persisting.miner.actor.id)).toBe(persisting.miner.actor);
+      expect(engine.pause.paused()).toBe(false);
+      expect(beltProbe.snapshot()).toMatchObject({
+        beltPasses: BELT_PASSES_PER_FRAME,
+        beltCopies: 0,
+      });
+    } finally {
+      persisting.dispose();
+    }
+  });
 
   test('a boost set through the manager is delivered', () => {
     // `updateAsteroid` takes an arbitrary row patch, so it must keep its own

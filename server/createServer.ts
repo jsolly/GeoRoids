@@ -394,7 +394,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
   acquireServerPerformanceMetrics();
   // Ensure the server-side game loop runs
   gameEngine.startGameLoop();
-  gameEngine.pause.evaluate();
+  gameEngine.pause.pauseIfEmpty();
   const wsCore = new WebSocketCore(gameEngine);
   gameEngine.asteroidHitFeedback.setListener((hits) => {
     wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);

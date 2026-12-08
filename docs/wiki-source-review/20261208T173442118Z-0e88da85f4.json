@@ -1,0 +1,52 @@
+{
+  "note": "Server pause fix, no player-visible rule change. WorldPause.evaluate is split into arrived (addPlayer, between frames; throws inside a frame; resumes a paused world and re-ensures the ambient world) and pauseIfEmpty (every removal and server startup; only ever pauses). A pilot leaving inside a frame while others stay online (stale sweep, reconnect grace expiry) and the AI worker the fleet retires when no pilot is connected no longer admit sectors inside the 60 Hz frame. A solo pilot rejoining with a resume token while its expired-grace actor is still registered now retires that actor without the pause check (PilotSessionInputs.retireActor) and adds the returning one, so the swap no longer pauses the world (AI fleet clear, spider suspension, shot and feedback clear, full checkpoint) and resumes it a moment later; an empty world still pauses as before. Tests: the paused-host combat scenario resumes through arrived, the surge-ring scenario drops a redundant evaluation, and a new crew-resume scenario pins the rejoin. No Wiki article describes the server pause or sector admission timing. Re-read field-manual, controls, satellites, scout, terrain, combat-survival, teamwork, hud-network (reconnect and resume), hauler, loot-growth and asteroids: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:7fff1c643a55f6715ff5ff1b5da80a8ea9030b912ca0cbd3a94f09fd63a3ca28",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:42e2110277e3e583a02947153820aa7a251a9f6065a559ac65053c34167672e6",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:aa437a76cd9915e7084c8c7e876cf2d757dc9c0b1189cac477cf200440ccb26a",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:ba10c0633d1e2c5c9fb69c7d11cd554717bc3823f0a5c1a916b927328c725b32",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:f3f923a740309cf54030212745626c729f79bea3daf2b0491156cabdda0a6283",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:34642781640348a3853ea884c3373ca9457a55de23f77c5c617340eaac5bb00f",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:3b6187b70d51b0534a26894a8844ebabc08e19d98846ab9a514bd2749b4bea42",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "tests/unit/server/surge-rocks-push-nearby-crews-outward-once.test.ts": {
+      "reviewed": "sha256:9e879032e9ac0222ed378d2e34903d1cbdd850cf4e04f518886776fa03e5e2a1",
+      "replaces": ["20261207T211509379Z-7e4ef924e2.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

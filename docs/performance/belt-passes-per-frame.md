@@ -28,7 +28,7 @@ below caps it at one checkpoint on both kinds of frame (a ceiling, like
 the once-a-second guard, so a cheaper checkpoint still passes), and
 `world-writes-leave-the-game-loop-once-a-second.test.ts` pins the order.
 
-So that frame costs **7 belt copies and 8 passes in production**, and 3 copies
+So the once-a-second frame costs **7 belt copies and 8 passes in production**, and 3 copies
 in a fixture with no `WorldPersistence`, because
 `WorldCheckpointer.checkpoint` returns early without one. Both numbers are pinned, each against the world shape that
 reaches it: an earlier version of this note claimed only the first three, and

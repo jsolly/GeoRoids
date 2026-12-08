@@ -1,0 +1,16 @@
+{
+  "note": "Removed the one-release Deep Scanner row cleanup from WorldStore.load and its snapshot-v3 link; production never held the row. Startup behaviour for every real world is unchanged and no player-facing rule changed, so no Wiki page or GIF changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:793942b2322472420c43c575328b09357bc46e8697d6788ba18fbcc1b8571641",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:3f66ab3876d9c402d2db90a4b767cd725dc15528ecf1c8db7e99356c49ea475e",
+      "replaces": ["20261207T114715535Z-0cbd60f1c0.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

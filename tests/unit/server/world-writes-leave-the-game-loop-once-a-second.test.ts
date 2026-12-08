@@ -150,6 +150,84 @@ test('a last pilot dropped inside a frame finishes that frame, then pauses and s
   expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
 });
 
+/** A solo miner whose next frame finds it silent past the stale limit. */
+function soloMinerGoingStale(store: WorldStore) {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  engine.checkpointer.checkpoint();
+  return {
+    engine,
+    miner,
+    frame: (ms: number) => {
+      elapsed += ms;
+      engine.advanceOneFrame(clock.now());
+    },
+  };
+}
+
+test('a frame that fails after dropping the last pilot still pauses and saves that pilot, and the next frame starts clean', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, miner, frame } = soloMinerGoingStale(store);
+  miner.score = 52;
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  // A later step of the same frame fails after the stale drop.
+  const deliveryFailure = new Error('furnace delivery failed');
+  vi.spyOn(engine.furnaceDeliveries, 'advance').mockImplementationOnce(() => {
+    throw deliveryFailure;
+  });
+
+  expect(() => frame(31_000)).toThrow(deliveryFailure);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(engine.pause.paused()).toBe(true);
+  expect(engine.pause.pending()).toBe(false);
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(52);
+
+  // The next frame is an ordinary paused frame: no error and no write.
+  expect(() => frame(1000 / GAME.FPS)).not.toThrow();
+  expect(engine.pause.paused()).toBe(true);
+  expect(commits).toHaveBeenCalledTimes(1);
+});
+
+test('a frame that fails and whose pause then fails too surfaces and logs both errors', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, miner, frame } = soloMinerGoingStale(store);
+  miner.score = 52;
+  const errors = vi.spyOn(logger, 'error');
+  const deliveryFailure = new Error('furnace delivery failed');
+  vi.spyOn(engine.furnaceDeliveries, 'advance').mockImplementationOnce(() => {
+    throw deliveryFailure;
+  });
+  vi.spyOn(WorldStore.prototype, 'checkpoint').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+
+  let thrown: unknown;
+  try {
+    frame(31_000);
+  } catch (error) {
+    thrown = error;
+  }
+  assert(thrown instanceof AggregateError);
+  const [frameError, pauseError] = thrown.errors;
+  expect(frameError).toBe(deliveryFailure);
+  expect(thrown.cause).toBe(pauseError);
+  assert(pauseError instanceof Error);
+  expect(pauseError.message).toBe('Persistent world checkpoint failed');
+  expect(pauseError.cause).toEqual(new Error('disk full'));
+  expect(errors).toHaveBeenCalledWith('WORLD', 'world_pause_failed', expect.anything());
+  expect(engine.pause.pending()).toBe(false);
+  // The failed commit is latched, so the next frame stops the server as usual.
+  expect(() => frame(1000 / GAME.FPS)).toThrow('Persistent world checkpoint failed');
+});
+
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());

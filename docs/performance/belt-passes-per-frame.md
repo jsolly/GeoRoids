@@ -18,10 +18,13 @@ resumes; periodic frames call the field owner directly.
 
 The one other frame that costs more is the frame in which the last pilot
 leaves, when a stale connection is dropped inside it. The world pauses after
-that frame's last step, and the pause's final checkpoint adds its 4 copies
+that frame's last step, and the pause's full checkpoint adds its 4 copies
 after the frame's single motion pass; every paused frame after it walks
-nothing. That is a departure's cost, not a recurring one, and the guard below
-pins it.
+nothing. When that frame is also the once-a-second frame, the pending pause
+skips the cadence checkpoint, so the frame still pays for one checkpoint (4
+copies), never 8. That is a departure's cost, not a recurring one; the guard
+below pins it on both kinds of frame as a cost guard only, and
+`world-writes-leave-the-game-loop-once-a-second.test.ts` pins the order.
 
 So that frame costs **7 belt copies and 8 passes in production**, and 3 copies
 in a fixture with no `WorldPersistence`, because

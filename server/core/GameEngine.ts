@@ -766,9 +766,11 @@ export class GameEngine {
   /**
    * Write-behind: everything that changed this second leaves the loop as one
    * batch. A commit still in flight means the next second carries the change.
+   * A pending pause skips it: the pause's full checkpoint after this frame's
+   * last step carries the same changes, so the frame pays for one checkpoint.
    */
   private checkpointOnCadence(frame: number): void {
-    if (frame % WORLD_FLUSH_FRAMES === 0 && this.checkpointer.idle()) {
+    if (frame % WORLD_FLUSH_FRAMES === 0 && !this.pause.pending() && this.checkpointer.idle()) {
       this.checkpointer.checkpoint();
     }
   }

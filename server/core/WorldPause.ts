@@ -1,4 +1,5 @@
 import { logger } from '../../setup/serverLogger';
+import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 
 interface PauseInputs {
   /** Connected human pilots; AI ships never keep the world awake. */
@@ -11,6 +12,15 @@ interface PauseInputs {
   readonly pauseSteps: readonly (() => void)[];
   /** Run on every evaluation with at least one human, not only on resume. */
   readonly whileInhabited: () => void;
+}
+
+/** Neither error masks the other: the frame's comes first, the pause's is also the cause. */
+function bothFailed(frameError: unknown, pauseError: unknown): AggregateError {
+  return new AggregateError(
+    [frameError, pauseError],
+    'A simulation frame failed and so did the pause it requested',
+    { cause: pauseError }
+  );
 }
 
 /**
@@ -56,10 +66,17 @@ export class WorldPause {
     }
   }
 
+  /** True while a frame has asked for a pause that runs after its last step. */
+  pending(): boolean {
+    return this.requested;
+  }
+
   /**
    * Run one simulation frame, then apply any pause it requested. The request
    * is re-evaluated rather than trusted, so it pauses only a world that is
-   * still empty when the frame ends.
+   * still empty when the frame ends. A frame that throws still applies its
+   * pause, so the departure's capture and spilled cargo reach the writer, and
+   * the frame's own error propagates. If the pause fails too, both errors do.
    */
   frame(run: () => void): void {
     if (this.inFrame) {
@@ -68,17 +85,33 @@ export class WorldPause {
     this.inFrame = true;
     try {
       run();
-    } finally {
+    } catch (frameError) {
       this.inFrame = false;
+      try {
+        this.applyRequest();
+      } catch (pauseError) {
+        logger.error('WORLD', 'world_pause_failed', {
+          error: boundedDiagnosticError(pauseError, 'Unknown pause failure'),
+        });
+        throw bothFailed(frameError, pauseError);
+      }
+      throw frameError;
     }
-    if (this.requested) {
-      this.requested = false;
-      this.evaluate();
-    }
+    this.inFrame = false;
+    this.applyRequest();
   }
 
   /** World reset: paused without the steps, because the reset already cleared what they spill. */
   holdForReset(): void {
     this.state = true;
+  }
+
+  /** Clear the request before evaluating it, so a failing pause never leaves one behind. */
+  private applyRequest(): void {
+    if (!this.requested) {
+      return;
+    }
+    this.requested = false;
+    this.evaluate();
   }
 }

@@ -431,7 +431,13 @@ supersede an old socket. After the live session expires, its persisted token has
 can restore the pilot and rotates on successful recovery. A refused resume is
 `sessionExpired` only when the token matches nothing; any other refusal is
 `resumeRefused` with a `capacity` or `conflict` reason, the token stays valid,
-and the browser keeps it. Unknown refusal bodies fail the join. Leaving preserves
+and the browser keeps it: a join from the menu ends at the title screen with
+the refusal's banner, while an automatic reconnect counts the refusal as a
+failed attempt and keeps backing off, showing why. Unknown refusal bodies fail
+the join. Railway and Vercel deploy independently, so a cached older client
+that predates `resumeRefused` ignores it and waits out its 10 s join timeout;
+that window is accepted, with no capability flag, because the protocol has no
+opt-outs. Leaving preserves
 progress; resetting the test world invalidates it. The browser stores the private
 token locally. Unsupported joins are rejected before a pilot is created.
 

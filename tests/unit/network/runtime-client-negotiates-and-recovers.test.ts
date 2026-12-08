@@ -51,6 +51,7 @@ import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 import {
   mountNetworkStatus,
   RESUME_REFUSED_BANNER_TEXT,
+  RESUME_RETRYING_BANNER_TEXT,
   readNetworkStatus,
 } from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
@@ -2582,6 +2583,113 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(readStoredResumeToken() === resumed.resumeToken).toBe(true);
     } finally {
       setSound(false);
+      unmountStatus();
+      manager.disconnect({ newSession: true });
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
+    }
+  });
+
+  test('a refused automatic reconnect keeps retrying with backoff and resumes the same pilot in play', async () => {
+    let monotonic = 0;
+    const engine = new GameEngine(
+      82,
+      new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic })
+    );
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const unmountStatus = mountNetworkStatus();
+    // As GameController does, a reconnected socket re-joins the live field.
+    const rejoin = () => manager.initializeAsteroidSync();
+    const lost = vi.fn();
+    const delays: number[] = [];
+    const reconnecting = (event: Event) => {
+      const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      assert(typeof detail === 'object' && detail !== null && 'delayMs' in detail);
+      delays.push(Number(detail.delayMs));
+    };
+    window.addEventListener('networkReconnected', rejoin);
+    window.addEventListener('networkPermanentlyDisconnected', lost);
+    window.addEventListener('networkReconnecting', reconnecting);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    // Relay the server's answer to a join, as the wire would carry it.
+    function relayAnswer(from: RecordingSocket, to: Transport) {
+      const frame = from.sent[from.inbox.findIndex((message) => message.type !== 'snapshot')];
+      assert(frame !== undefined, 'the server answered the join');
+      to.receiveRaw(frame);
+    }
+    // The next backoff attempt opens a socket, which re-joins on its own.
+    async function nextAttempt() {
+      const delay = delays.at(-1);
+      assert(delay !== undefined, 'a reconnect is scheduled');
+      await vi.advanceTimersByTimeAsync(delay);
+      const socket = Transport.latest;
+      socket.onopen?.();
+      const join = socket.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join, 'the reconnect re-joins');
+      const server = new RecordingSocket();
+      handler.handleMessage(join, server);
+      return { socket, join, server };
+    }
+    try {
+      const ws = await connect();
+      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('blipping-pilot');
+      ws.receive('sessionExpired', {});
+      const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
+      assert(firstJoin);
+      const firstSocket = new RecordingSocket();
+      handler.handleMessage(firstJoin, firstSocket);
+      relayAnswer(firstSocket, ws);
+      const token = readStoredResumeToken();
+      assert(token !== undefined, 'the first join stored a resume token');
+      const pilot = engine.getPlayerBySocket(firstSocket);
+      assert(pilot, 'the pilot is online');
+      pilot.score = 4321;
+      const clientId = manager.getClientId();
+
+      // The pilot's network blips mid-flight. Its server grace runs out while
+      // the crew fills every motion session the server has.
+      ws.close();
+      engine.pilotSessions.transportClosed(firstSocket);
+      monotonic = 3000;
+      engine.advanceOneFrame();
+      for (let seat = 0; seat < PLAYER_MOTION.maxSessions; seat++) {
+        const socket = new RecordingSocket();
+        const crew = engine.addPlayer(`crew-${seat}`, `Crew ${seat}`, socket, { x: 0, y: 0 });
+        expect(engine.pilotSessions.register({ actor: crew, socket }).ok).toBe(true);
+      }
+
+      // The first attempt is refused: the client keeps its credential and
+      // its place in play, says why, and backs off further.
+      const refused = await nextAttempt();
+      expect(refused.join.data?.resumeToken === token).toBe(true);
+      relayAnswer(refused.server, refused.socket);
+      expect(refused.server.lastReceived('resumeRefused')?.data).toEqual({ reason: 'capacity' });
+      expect(lost).not.toHaveBeenCalled();
+      expect(refused.socket.close).toHaveBeenCalled();
+      expect(readStoredResumeToken() === token).toBe(true);
+      expect(manager.getClientId()).toBe(clientId);
+      expect(delays).toHaveLength(2);
+      expect(delays[1]).toBeGreaterThan(delays[0] ?? Number.POSITIVE_INFINITY);
+      expect(readNetworkStatus()?.message).toBe(RESUME_RETRYING_BANNER_TEXT.capacity);
+
+      // A session frees, and the next backoff attempt resumes the same pilot.
+      engine.removePlayer('crew-0');
+      const retry = await nextAttempt();
+      expect(retry.join.data?.resumeToken === token).toBe(true);
+      relayAnswer(retry.server, retry.socket);
+      expect(engine.getPlayerBySocket(retry.server)).toMatchObject({
+        id: 'blipping-pilot',
+        score: 4321,
+      });
+      expect(manager.getLocalPlayerId()).toBe('blipping-pilot');
+      expect(manager.getClientId()).toBe(clientId);
+      expect(lost).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      window.removeEventListener('networkReconnected', rejoin);
+      window.removeEventListener('networkPermanentlyDisconnected', lost);
+      window.removeEventListener('networkReconnecting', reconnecting);
       unmountStatus();
       manager.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();

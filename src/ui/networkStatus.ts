@@ -40,6 +40,33 @@ export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> 
   conflict: 'Rejoin refused. Your pilot is saved; select Enter Universe to try again.',
 };
 
+/** An automatic reconnect the server refused keeps retrying; the banner says why. */
+export const RESUME_RETRYING_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
+  capacity: 'Server full. Your pilot is saved; reconnecting…',
+  conflict: 'Rejoin refused. Your pilot is saved; reconnecting…',
+};
+
+/**
+ * The banner for a refusal reason, or `fallback` with an error logged when
+ * the reason names no entry: ConnectionManager validates before it
+ * dispatches, so a miss is a client fault.
+ */
+function refusalBanner(
+  texts: Record<RetryableResumeRefusal, string>,
+  refusal: unknown,
+  fallback: string
+): string {
+  if (typeof refusal === 'string' && Object.hasOwn(texts, refusal)) {
+    return texts[refusal as RetryableResumeRefusal];
+  }
+  logger.error(
+    'NETWORK',
+    'No banner for a resume refusal',
+    new Error(`Unknown resume refusal: ${String(refusal).slice(0, 64)}`)
+  );
+  return fallback;
+}
+
 export function showNetworkBanner(message: string): void {
   publish({ message: message.slice(0, 500) });
 }
@@ -65,18 +92,20 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener('networkReconnected', () => hideNetworkBanner(), { signal });
   window.addEventListener(
     'networkReconnecting',
-    () => {
-      showNetworkBanner(RECONNECTING_BANNER_TEXT);
+    (event) => {
+      const refusal = (event as CustomEvent<{ refusal?: unknown } | null>).detail?.refusal;
+      showNetworkBanner(
+        refusal === undefined
+          ? RECONNECTING_BANNER_TEXT
+          : refusalBanner(RESUME_RETRYING_BANNER_TEXT, refusal, RECONNECTING_BANNER_TEXT)
+      );
     },
     { signal }
   );
   window.addEventListener(
     'networkPermanentlyDisconnected',
     (event) => {
-      // ConnectionManager validates a refusal before it dispatches this event.
-      const detail = (
-        event as CustomEvent<{ reason?: string; refusal?: RetryableResumeRefusal } | null>
-      ).detail;
+      const detail = (event as CustomEvent<{ reason?: string; refusal?: unknown } | null>).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
       if (!lossAnnounced) {
@@ -84,7 +113,9 @@ export function mountNetworkStatus(): () => void {
         lossAnnounced = true;
       }
       showNetworkBanner(
-        refusal === undefined ? DISCONNECT_BANNER_TEXT : RESUME_REFUSED_BANNER_TEXT[refusal]
+        refusal === undefined
+          ? DISCONNECT_BANNER_TEXT
+          : refusalBanner(RESUME_REFUSED_BANNER_TEXT, refusal, DISCONNECT_BANNER_TEXT)
       );
       logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason, refusal });
     },

@@ -126,11 +126,12 @@ export class PilotLedger {
   }
 
   /**
-   * The flight fields to save. An invalid live hull is never saved: its
-   * pose, velocity, angle and mass stay at the last good flight (or the row
-   * keeps no flight when there is none), and everything else on the row is
-   * still saved from the live pilot. A credential commit refuses outright, so
-   * its arrival is undone instead of committed with a hull it never had.
+   * The flight fields to save. An invalid live hull is never saved: the row
+   * keeps the last good flight whole (its last-seen time, kit, pose, health
+   * and regen timing), or no flight when there is none, so a stale pose is
+   * never stamped as recent, and everything else on the row is still saved
+   * from the live pilot. A credential commit refuses outright, so its arrival
+   * is undone instead of committed with a hull it never had.
    */
   private savableHull(
     id: string,
@@ -153,25 +154,33 @@ export class PilotLedger {
         faults,
       });
     }
-    const { position, angle, mass, velocity } = previous ?? {};
+    const { lastSeenAt, kitId, position, velocity, angle, mass, health, healthRegenTimer } =
+      previous ?? {};
     if (
-      previous?.lastSeenAt === undefined ||
-      !position ||
+      lastSeenAt === undefined ||
+      kitId === undefined ||
+      position === undefined ||
       angle === undefined ||
-      mass === undefined
+      mass === undefined ||
+      health === undefined
     ) {
       return {};
     }
     return {
-      lastSeenAt: hull.lastSeenAt,
-      kitId: hull.kitId,
-      health: hull.health,
-      healthRegenTimer: hull.healthRegenTimer,
+      lastSeenAt,
+      kitId,
       position,
       angle,
       mass,
-      ...(velocity ? { velocity } : {}),
+      health,
+      ...(velocity === undefined ? {} : { velocity }),
+      ...(healthRegenTimer === undefined ? {} : { healthRegenTimer }),
     };
+  }
+
+  /** A departed or abandoned pilot's invalid-hull episode ends with its hull. */
+  released(id: PersistentPilot['id']): void {
+    this.invalidHulls.delete(id);
   }
 
   rememberClientRelease(id: string, clientReleaseId?: string): void {

@@ -135,7 +135,12 @@ export type PilotSessionInputs = {
   >;
   readonly ledger: Pick<
     PilotLedger,
-    'findByTokenHash' | 'saved' | 'rememberClientRelease' | 'recordRegistration' | 'capture'
+    | 'findByTokenHash'
+    | 'saved'
+    | 'rememberClientRelease'
+    | 'recordRegistration'
+    | 'capture'
+    | 'released'
   >;
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
   readonly rescue: Pick<

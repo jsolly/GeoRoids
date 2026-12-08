@@ -656,7 +656,9 @@ test.for([
 
 test('a hull with no mass is never saved, while the rest of its pilot is', ({ onTestFinished }) => {
   const store = database(':memory:');
-  const engine = new GameEngine(82, undefined, new InlineWorldPersistence(store));
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
   onTestFinished(() => engine.stopGameLoop());
   onTestFinished(() => {
     vi.restoreAllMocks();
@@ -667,10 +669,14 @@ test('a hull with no mass is never saved, while the rest of its pilot is', ({ on
   engine.checkpointer.checkpoint();
   const onDisk = () => store.loadPilots().find((row) => row.id === 'grace');
   const hull = (row: Partial<PersistentPilot> | undefined) => ({
+    lastSeenAt: row?.lastSeenAt,
+    kitId: row?.kitId,
     position: row?.position,
     velocity: row?.velocity,
     angle: row?.angle,
     mass: row?.mass,
+    health: row?.health,
+    healthRegenTimer: row?.healthRegenTimer,
   });
   const goodHull = hull(onDisk());
   expect(goodHull.mass).toBe(original.actor.mass);
@@ -679,14 +685,18 @@ test('a hull with no mass is never saved, while the rest of its pilot is', ({ on
   // A corrupt hull: whatever left it without mass, no write may keep it, but
   // the pilot's score is still saved and the checkpoint saves every other
   // pilot, every second.
+  // Time passes, so a stale hull stamped as recent would show a newer time.
+  elapsed = 1000;
   original.actor.mass = 0;
   original.actor.position = { x: 900, y: 900 };
+  original.actor.health = 1;
   original.actor.score = 900;
   crew.actor.score = 77;
   engine.checkpointer.checkpoint();
   engine.checkpointer.checkpoint();
   expect(onDisk()?.score).toBe(900);
   expect(hull(onDisk())).toEqual(goodHull);
+  expect(onDisk()?.lastSeenAt).toBe(100_000);
   expect(store.loadPilots().find((row) => row.id === 'hal')?.score).toBe(77);
   const refused = "❌ Refused to save an invalid hull; kept the pilot's last saved flight";
   expect(errors).toHaveBeenCalledTimes(1);

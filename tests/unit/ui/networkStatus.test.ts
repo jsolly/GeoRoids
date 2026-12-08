@@ -6,10 +6,12 @@ import {
   mountNetworkStatus,
   RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
+  RESUME_RETRYING_BANNER_TEXT,
   readNetworkStatus,
   showNetworkBanner,
   subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
+import { logger } from '../../../src/utils/Logger';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
@@ -91,4 +93,28 @@ test('a kept credential shows its retry banner and announces the loss once', () 
   );
   expect(readNetworkStatus()).toEqual({ message: RESUME_REFUSED_BANNER_TEXT.conflict });
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+});
+
+test('a refusal with no banner of its own logs an error and falls back to the plain text', () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const errors = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  dispose = mountNetworkStatus();
+  window.dispatchEvent(
+    new CustomEvent('networkReconnecting', { detail: { attempt: 1, refusal: 'capacity' } })
+  );
+  expect(readNetworkStatus()).toEqual({ message: RESUME_RETRYING_BANNER_TEXT.capacity });
+  window.dispatchEvent(
+    new CustomEvent('networkReconnecting', { detail: { attempt: 2, refusal: 'toString' } })
+  );
+  expect(readNetworkStatus()).toEqual({ message: RECONNECTING_BANNER_TEXT });
+  window.dispatchEvent(
+    new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal: 'constructor' } })
+  );
+  expect(readNetworkStatus()).toEqual({ message: DISCONNECT_BANNER_TEXT });
+  expect(errors).toHaveBeenCalledTimes(2);
+  expect(errors).toHaveBeenCalledWith(
+    'NETWORK',
+    'No banner for a resume refusal',
+    new Error('Unknown resume refusal: constructor')
+  );
 });

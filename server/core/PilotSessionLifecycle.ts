@@ -296,6 +296,7 @@ export class PilotSessionLifecycle {
       this.inputs.travel.finish(traveler, this.inputs.now());
     }
     this.inputs.ledger.capture(id);
+    this.inputs.ledger.released(id);
     this.inputs.motion.forgetActor(id);
     const departing = this.inputs.actors.getEntity(id);
     if (departing) {
@@ -313,6 +314,7 @@ export class PilotSessionLifecycle {
    */
   abandon(id: string): void {
     this.inputs.rescue.cancel(id);
+    this.inputs.ledger.released(id);
     this.inputs.motion.forgetActor(id);
     this.inputs.pickups.releaseOwner(id);
   }

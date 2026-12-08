@@ -1,0 +1,49 @@
+{
+  "note": "Reviewed the reconnect round. An automatic reconnect whose resume is refused now counts it as a failed attempt and keeps backing off with the credential kept, and the Reconnecting banner says the server is full; only a join from the menu ends at the title screen with the refusal banner. The Connection interruptions section now says the retry names a full server, and Can't join still covers the menu case. A refusal is read only for the current socket's current pending resume; a refusal with no banner falls back to the plain text with an error. An invalid hull keeps the whole last good flight, last-seen time included, and its log-once episode ends when the pilot departs or is abandoned. The protocol note records the accepted deploy-order window for cached clients. The other listed topics' rules are unchanged, and the cargo and hauler demonstrations fly valid hulls and show neither joining nor a save.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:6ede9e471890e9fc5edeb6eb3a0cf4ffa83c2a57297fe51026dfa4ffac965af7",
+      "replaces": ["20261208T200830796Z-686e0256d7.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:ad25bad7fd9c1739f62a8d93449a998348151c251ac74fefd6e96464178314e6",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:8f8b81cc4ecc5c795f09c6461b5c9b7dbbcaf8722be3c674a2245d4f96881469",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:57efba8954c94a4169c4aa14570c586d8fddfc78d031a939611646c47288c0cc",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:9d73428fd428041fd9f2d02b9c259682f1b24cb7ba17e254170cb2fd5b9b0714",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:27881a8b00da1e8b40afbfe88ae22c15c0c166a7329f165066c6781c18a65635",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:6426bffff5015871dc2ab769da841177578a4c3c95a88fe6688ebbd4c00dab0c",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

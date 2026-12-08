@@ -4,6 +4,12 @@ import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type Browser, chromium, type Page } from 'playwright';
+import {
+  closeUniverseMap,
+  enterUniverse,
+  openUniverseMap,
+  startScreen,
+} from './ci-browser-smoke-controls';
 import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-smoke-focus';
 import {
   type CandidateProtocol,
@@ -112,14 +118,11 @@ try {
       try {
         const response = await page.goto(origin);
         assert(response?.ok(), 'Game document failed');
-        await page.getByRole('heading', { name: 'GeoRoids', exact: true }).waitFor();
-        await page.getByLabel('Pilot name', { exact: true }).fill(`CI ${profile.name}`);
+        const start = startScreen(page);
+        await start.title.waitFor();
+        await start.pilotName.fill(`CI ${profile.name}`);
         await capture(page, `${profile.name}-title`);
-        await page.getByRole('button', { name: 'Enter Universe', exact: true }).click();
-        const canvas = page.getByLabel('GeoRoids playfield', { exact: true });
-        await canvas.waitFor({ state: 'visible' });
-        await page.keyboard.press('Space');
-        await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+        const canvas = await enterUniverse(page);
         assert(
           await canvas.evaluate(
             (element) =>
@@ -135,12 +138,9 @@ try {
         await capture(page, `${profile.name}-flight`);
         completed.push(`${profile.name}: join and playfield input sent`);
 
-        await page.getByRole('button', { name: /^Open universe map/u }).click();
-        const map = page.getByRole('dialog', { name: 'Universe map', exact: true });
-        await map.waitFor({ state: 'visible' });
+        await openUniverseMap(page, profile.hasTouch);
         await capture(page, `${profile.name}-map`);
-        await map.getByRole('button', { name: 'Close', exact: true }).click();
-        await map.waitFor({ state: 'hidden' });
+        await closeUniverseMap(page, profile.hasTouch);
         completed.push(`${profile.name}: map opened and closed`);
 
         for (const route of ['wiki/', 'debug']) {

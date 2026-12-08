@@ -5,6 +5,13 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, Page } from 'playwright';
 import { summarizePhoneRecording } from '../src/diagnostics/phoneRecordingSummary';
+import {
+  closeUniverseMap,
+  enterUniverse,
+  openUniverseMap,
+  playfield,
+  startScreen,
+} from './ci-browser-smoke-controls';
 import { CandidatePoseObserver, type CandidateProtocol } from './ci-browser-smoke-protocol';
 
 type Exercise = {
@@ -29,11 +36,8 @@ async function until(condition: () => boolean, description: string): Promise<voi
 }
 
 async function enter(page: Page, pilot: string): Promise<void> {
-  await page.getByLabel('Pilot name', { exact: true }).fill(pilot);
-  await page.getByRole('button', { name: 'Enter Universe', exact: true }).click();
-  await page.getByLabel('GeoRoids playfield', { exact: true }).waitFor({ state: 'visible' });
-  await page.keyboard.press('Space');
-  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+  await startScreen(page).pilotName.fill(pilot);
+  await enterUniverse(page);
 }
 
 // Passive protocol observations identify only the two owned pilots. No socket is replaced,
@@ -87,7 +91,7 @@ export async function runRemoteMotion(
     assert(before);
     await capture(observer, 'remote-observer-before');
     await capture(subject, 'remote-subject-before');
-    await subject.getByLabel('GeoRoids playfield', { exact: true }).focus();
+    await playfield(subject).focus();
     await subject.keyboard.down('ArrowRight');
     try {
       // Thrust is automatic; a short held turn supplies visual material and the received pose proves movement.
@@ -164,19 +168,14 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
     await metadataToggle.click();
     await collector.getByRole('button', { name: 'Start', exact: true }).click();
     await collector.getByRole('status').filter({ hasText: 'Performance: recording' }).waitFor();
-    await page
-      .getByLabel('GeoRoids playfield', { exact: true })
-      .tap({ position: { x: 200, y: 150 } });
+    await playfield(page).tap({ position: { x: 200, y: 150 } });
     // Explicit bounded collection windows, not frame-rate or speed assertions.
     await delay(1400);
     await capture(page, 'phone-recording-flight');
-    await page.getByRole('button', { name: /^Open universe map/u }).click();
-    const map = page.getByRole('dialog', { name: 'Universe map', exact: true });
-    await map.waitFor({ state: 'visible' });
+    await openUniverseMap(page, true);
     await capture(page, 'phone-recording-map');
     await delay(1100);
-    await map.getByRole('button', { name: 'Close', exact: true }).click();
-    await map.waitFor({ state: 'hidden' });
+    await closeUniverseMap(page, true);
     await collector.getByRole('button', { name: 'Stop', exact: true }).click();
     await capture(page, 'phone-recording-stopped');
     const pendingDownload = page.waitForEvent('download');

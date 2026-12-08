@@ -219,29 +219,24 @@ the server reads activation state only at startup. Verify a fresh genuine join
 with snapshot v3, asteroid interactions and cooperative capability 1; observe
 campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
-## Retire the Deep Scanner row
+## A leftover Deep Scanner row
 
-The Deep Scanner project is retired: Town Square deliveries now stock Town
-Square's supply ledger, and the outer hive frontier is open from the start. The
-saved-world validator no longer knows the `project` record kind, so a leftover
-`project:deep-scanner` row in `cooperative_records` would stop the world
-loading.
+The Deep Scanner project is retired, and the saved-world validator no longer
+knows the `project` record kind. A world that last ran a server older than
+PR #1064 and took a Town Square delivery there can still hold a
+`project:deep-scanner` row in `cooperative_records`, and then stops at startup
+with `Invalid cooperative record project:deep-scanner`. Production started on
+the #1064 release without logging a deletion by its one-time cleanup, which
+has since been removed, so this only happens after a rollback past #1064, on the
+shared Railway `preview` volume after a `/preview` of an older PR, or on a
+local `.data/world.sqlite`.
 
-The release that retires the project removes that row itself:
-`WorldStore.load` deletes it before reading the campaign and logs
-`Deleted the retired Deep Scanner project row`. No maintenance window or
-Console step is needed. Because the service has a volume, Railway stops the
-previous server (which writes its final checkpoint, possibly including the row)
-before the new one opens the world, so the old server cannot write the row back.
-`tests/unit/server/cooperative-migration-preserves-the-existing-world.test.ts`
-pins the deletion and that the rest of the world is kept.
-
-Deleting the row discards only the project's delivered-ore total. It never fed
-supply stock, so Town Square's supply ledger, hives, restoration and pilot
-banks are unchanged. An optional Railway volume backup (Backups tab) taken
-before the merge keeps that total recoverable; restoring it needs the previous
-release. Remove `retireDeepScannerRow` once production has started on this
-release.
+The row holds only the project's delivered-ore total, which never fed supply
+stock, so removing that one row changes nothing else. The world does not start
+until it is gone. For a local world, delete the row or the world file. The
+`preview` world is disposable: John replaces its volume in the Railway
+dashboard. Removing the row from production is a human-owned data change; John
+plans it with a backup and the maintenance procedure above.
 
 ## Recovery and permanence
 

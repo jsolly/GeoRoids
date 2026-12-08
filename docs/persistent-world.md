@@ -55,8 +55,10 @@ Older world rows without `civicModules` load with only Town Square burning. A le
 A private bearer token restores banked points, cargo, purchase receipts, and
 saved identity across reconnects and restarts. A join or resume saves the new
 token's digest only as its last step. One that fails or is refused at any step
-leaves no half-made pilot online, saves nothing of the attempt, and the server
-keeps accepting the old token. A rejoin that first retires the pilot's
+leaves no half-made pilot online, saves nothing of the attempt to the pilot's
+row, and the server keeps accepting the old token. World changes the arrival
+made (sectors it admitted and regrew, pickups it seeded) stay, and the pause
+checkpoint that follows may save them. A rejoin that first retires the pilot's
 expired-grace actor has already saved that actor's last flight (pose, last-seen
 time and so on), as any departure does. A downing whose deadline passed while
 the pilot was away is settled as a death only after the resume has saved its

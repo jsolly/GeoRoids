@@ -307,6 +307,8 @@
               wrapper.style.setProperty('--map-toggle-x', `${geometry.mapX}px`);
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
+              wrapper.style.setProperty('--collector-left', `${geometry.collectorLeft}px`);
+              wrapper.style.setProperty('--collector-room', `${geometry.collectorRoom}px`);
               syncBody();
             },
           },
@@ -423,7 +425,12 @@
           }
         }}><span class="radar-map-label">Open map</span></button
       >
-      <p class="radar-map-hint" class:is-visible={radarHintVisible} aria-hidden="true">
+      <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
+      <p
+        class="radar-map-hint"
+        class:is-visible={radarHintVisible && view.overlay === null}
+        aria-hidden="true"
+      >
         {touchControls
           ? 'Press and hold the radar to open the map'
           : 'Click the radar to open the map'}
@@ -597,7 +604,9 @@
   }
   .radar-map-hint {
     position: fixed;
-    z-index: 24;
+    /* Above the in-play performance collector (10000), which a phone's hint would otherwise
+       run under to its left. */
+    z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
     top: calc(var(--radar-y) - 40px);
     transform: translate(-100%, 6px);

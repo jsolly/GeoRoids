@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { flushSync, mount, unmount } from 'svelte';
+import { compile } from 'svelte/compiler';
 import { fromStore, writable } from 'svelte/store';
 import { afterEach, expect, test, vi } from 'vitest';
 import PhoneCollector from '../../../src/components/game/PhoneCollector.svelte';
@@ -118,6 +120,50 @@ test('phone controls submit bounded metadata and keep focus when recording hides
   ).toBe('Recovered phone');
   button('Recover last session').click();
   expect(onrecover).toHaveBeenCalledOnce();
+});
+
+// The component's own stylesheet, compiled as the app compiles it, so the cascade below is the
+// one a browser applies to the mounted panel.
+function collectorStylesheet(): HTMLStyleElement {
+  const filename = 'src/components/game/PhoneCollector.svelte';
+  const { css } = compile(readFileSync(filename, 'utf8'), { filename, css: 'external' });
+  const sheet = document.createElement('style');
+  sheet.textContent = css?.code ?? '';
+  return sheet;
+}
+
+test('in flight on a touch screen the collector takes the room GameShell leaves before the radar, up to 24rem', () => {
+  const sheet = collectorStylesheet();
+  document.head.append(sheet);
+  const root = document.documentElement;
+  try {
+    start();
+    const panel = document.querySelector<HTMLElement>('aside[aria-label="Performance collection"]');
+    if (!panel) {
+      throw new Error('Missing collector');
+    }
+    expect(getComputedStyle(panel).position).toBe('fixed');
+    // The variables GameShell writes from the HUD layout for a 320-pixel phone.
+    root.style.setProperty('--collector-left', '12px');
+    root.style.setProperty('--collector-room', '204px');
+    // Desktop keeps its 24rem panel whatever room the variables describe.
+    expect(getComputedStyle(panel).width).toBe('384px');
+    document.body.classList.add('touch-play');
+    // The 320-pixel phone's panel stops short of the radar; its buttons wrap onto more rows.
+    expect(getComputedStyle(panel).left).toBe('12px');
+    expect(getComputedStyle(panel).width).toBe('204px');
+    // A landscape phone has more room than the panel needs, so it keeps 24rem, at any root size.
+    root.style.setProperty('--collector-room', '744px');
+    expect(getComputedStyle(panel).width).toBe('384px');
+    root.style.fontSize = '20px';
+    expect(getComputedStyle(panel).width).toBe('480px');
+    root.style.setProperty('--collector-room', '0px');
+    expect(getComputedStyle(panel).width).toBe('0px');
+  } finally {
+    sheet.remove();
+    root.removeAttribute('style');
+    document.body.classList.remove('touch-play');
+  }
 });
 
 test('a storage rejection is presented in the mounted collector status', async () => {

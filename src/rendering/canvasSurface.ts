@@ -36,9 +36,9 @@ export interface PlayfieldGeometry {
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
   readonly radarSize: number;
-  /** The phone performance collector's left edge and width, which end short of the radar. */
+  /** The phone performance collector's left edge and the room it has before the radar. */
   readonly collectorLeft: number;
-  readonly collectorWidth: number;
+  readonly collectorRoom: number;
 }
 
 /** Time constants for the camera easing out to a wide view and back to flight. */
@@ -296,7 +296,7 @@ class CanvasManager {
       radarY: miniMap.y,
       radarSize: miniMap.size,
       collectorLeft: collector.left,
-      collectorWidth: collector.width,
+      collectorRoom: collector.room,
     });
   }
 

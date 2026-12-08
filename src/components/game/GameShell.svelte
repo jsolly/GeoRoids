@@ -308,7 +308,7 @@
               wrapper.style.setProperty('--radar-y', `${geometry.radarY}px`);
               wrapper.style.setProperty('--radar-size', `${geometry.radarSize}px`);
               wrapper.style.setProperty('--collector-left', `${geometry.collectorLeft}px`);
-              wrapper.style.setProperty('--collector-width', `${geometry.collectorWidth}px`);
+              wrapper.style.setProperty('--collector-room', `${geometry.collectorRoom}px`);
               syncBody();
             },
           },

@@ -188,7 +188,7 @@
      which the pilot presses and holds to open the map. */
   :global(body.touch-play) .phone-collector.in-play {
     left: var(--collector-left, max(12px, env(safe-area-inset-left)));
-    width: var(--collector-width, min(24rem, calc(100vw - 24px)));
+    width: min(24rem, var(--collector-room, calc(100vw - 24px)));
   }
   @media (max-width: 639px) {
     .phone-collector.in-play {

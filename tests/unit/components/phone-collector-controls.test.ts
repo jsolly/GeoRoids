@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { flushSync, mount, unmount } from 'svelte';
 import { compile } from 'svelte/compiler';
 import { fromStore, writable } from 'svelte/store';
@@ -122,11 +123,17 @@ test('phone controls submit bounded metadata and keep focus when recording hides
   expect(onrecover).toHaveBeenCalledOnce();
 });
 
-// The component's own stylesheet, compiled as the app compiles it, so the cascade below is the
-// one a browser applies to the mounted panel.
+// The component's own stylesheet, compiled as the app compiles it (under the same id, so its
+// scoping class matches the mounted panel), so the cascade below is the one a browser applies.
 function collectorStylesheet(): HTMLStyleElement {
-  const filename = 'src/components/game/PhoneCollector.svelte';
-  const { css } = compile(readFileSync(filename, 'utf8'), { filename, css: 'external' });
+  const source = readFileSync(
+    resolve(__dirname, '../../../src/components/game/PhoneCollector.svelte'),
+    'utf8'
+  );
+  const { css } = compile(source, {
+    filename: 'src/components/game/PhoneCollector.svelte',
+    css: 'external',
+  });
   const sheet = document.createElement('style');
   sheet.textContent = css?.code ?? '';
   return sheet;

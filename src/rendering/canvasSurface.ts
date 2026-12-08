@@ -11,7 +11,7 @@ import { watchDevicePixelRatio } from './devicePixelRatioWatcher';
 import { type GpuContourLayer, GpuRearRenderer } from './gpuRearRenderer';
 import {
   clearHudLayoutCache,
-  hudLayoutForCanvas,
+  type HudLayout,
   performanceCollectorSpan,
   refreshHudLayoutForCanvas,
 } from './hud/hudLayout';
@@ -221,8 +221,12 @@ class CanvasManager {
     this.viewport.width = width;
     this.viewport.height = height;
 
-    const { miniMap } = refreshHudLayoutForCanvas(this.viewport);
-    this.syncPlayfieldChrome(width, height, miniMap, touchControls);
+    this.syncPlayfieldChrome(
+      width,
+      height,
+      refreshHudLayoutForCanvas(this.viewport),
+      touchControls
+    );
 
     resizeBitmap(this.canvas, backingWidth, backingHeight, 'playfield');
 
@@ -275,13 +279,14 @@ class CanvasManager {
     return backingSizeChanged || devicePixelRatioChanged;
   }
 
+  /** Publishes the DOM chrome's placement from the HUD layout just refreshed for this size. */
   private syncPlayfieldChrome(
     width: number,
     height: number,
-    miniMap: { x: number; y: number; size: number },
+    hud: HudLayout,
     touchControls: boolean
   ): void {
-    const hud = hudLayoutForCanvas({ width, height });
+    const { miniMap } = hud;
     const collector = performanceCollectorSpan(hud);
     this.publishGeometry?.({
       width,

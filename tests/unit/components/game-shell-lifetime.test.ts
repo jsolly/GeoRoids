@@ -488,6 +488,13 @@ test('on desktop the radar opens the universe map and a brief hint points to it 
   }
   await settle();
   expect(hint.classList.contains('is-visible')).toBe(true);
+  // The hint draws above the performance collector, so an overlay opened meanwhile hides it.
+  publish({ ...initialView, inPlay: true, overlay: 'debug-report' });
+  await settle();
+  expect(hint.classList.contains('is-visible')).toBe(false);
+  publish({ ...initialView, inPlay: true });
+  await settle();
+  expect(hint.classList.contains('is-visible')).toBe(true);
   await vi.advanceTimersByTimeAsync(6_000);
   await settle();
   expect(hint.classList.contains('is-visible')).toBe(false);

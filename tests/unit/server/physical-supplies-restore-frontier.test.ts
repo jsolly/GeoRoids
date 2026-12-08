@@ -14,6 +14,7 @@ import {
 } from '../../../server/world/cooperativeSchema';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { AI_SHIPS } from '../../../shared/aiShips';
 import { DAMAGE } from '../../../shared/constants/gameplay';
 import { COOPERATIVE } from '../../../shared/cooperativeRules';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
@@ -22,6 +23,7 @@ import { FurnaceField } from '../../../shared/furnaceField';
 import { CIVIC_LOTS, TOWN_HEARTH } from '../../../shared/furnaces';
 import { litTravelDestinations } from '../../../shared/furnaceTravel';
 import { SnapshotDecoder } from '../../../shared/snapshotProtocol';
+import { isWithinWorldInterest, WORLD } from '../../../shared/world';
 import type { AsteroidData, CooperativeRecord } from '../../../shared-types';
 import { decodeSnapshotMessage } from '../../support/decodeSnapshotMessage';
 import { RecordingSocket } from '../../support/recordingSocket';
@@ -461,6 +463,44 @@ test('a launched Tow Cable pins the queen and real swept laser contact damages h
   expect(
     engine.snapshots.wholeWorld().campaign?.hives.find((h) => h.id === site.id)?.queenHealth
   ).toBe(500 - DAMAGE.LASER_HIT);
+});
+
+test('a supply depot reaches a pilot’s chart through a human pilot’s own radar circle, never an AI worker’s', () => {
+  const { engine, pilot, socket } = scenario([
+    { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 500, nextShipment: 0 },
+  ]);
+  for (let frame = 0; frame < AI_SHIPS.spawnDelayFrames; frame++) {
+    engine.advanceOneFrame();
+  }
+  const workerRow = engine.snapshots.state().entities.find((entry) => entry.botRole === 'worker');
+  const worker = workerRow ? engine.getPlayer(workerRow.id) : undefined;
+  if (!worker) {
+    throw new Error('Missing AI worker');
+  }
+  // Each look is a fresh join's keyframe, so it shows the pilot's whole chart.
+  const chartedSupplies = () => {
+    const broadcaster = new GameStateBroadcaster(engine);
+    broadcaster.negotiateSnapshot(socket);
+    const sent = socket.sent.length;
+    broadcaster.broadcastGameState();
+    const text = socket.sent.slice(sent).find((raw) => JSON.parse(raw).type === 'snapshot');
+    if (!text) {
+      throw new Error('Missing broadcast snapshot');
+    }
+    return decodeSnapshotMessage(new SnapshotDecoder('live'), text).campaign?.supplies;
+  };
+  // The AI worker idles on Town Square. The depot sits in a corner of the
+  // pilot's interest square, which the broadcaster would pass, but outside the
+  // pilot's own radar circle.
+  worker.position = { x: 40, y: 0 };
+  pilot.position = { x: 2_500, y: 2_500 };
+  expect(isWithinWorldInterest(TOWN_HEARTH.position, pilot.position)).toBe(true);
+  expect(Math.hypot(pilot.position.x, pilot.position.y)).toBeGreaterThan(WORLD.interestRadius);
+  expect(chartedSupplies()).toEqual([]);
+  // Once the pilot's own circle reaches the depot, it is charted with its stock.
+  pilot.position = { x: 1_900, y: 1_900 };
+  expect(Math.hypot(pilot.position.x, pilot.position.y)).toBeLessThan(WORLD.interestRadius);
+  expect(chartedSupplies()).toEqual([{ id: TOWN_HEARTH.id, value: 500 }]);
 });
 
 test('actual hive state reaches only nearby snapshot recipients and carries shield and damage changes', () => {

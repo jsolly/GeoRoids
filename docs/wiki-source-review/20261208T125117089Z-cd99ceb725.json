@@ -1,0 +1,12 @@
+{
+  "note": "Test-only: added a scenario pinning that campaign supply stock reaches a pilot's snapshot through a human pilot's own interest radius, never an AI worker's. No rule changed; re-read the teamwork (AI Workers, supply restoration), hud-network (radar and chart), combat-survival, controls and terrain articles and none needs a change, so no Wiki page or GIF changes.",
+  "sources": {
+    "tests/unit/server/physical-supplies-restore-frontier.test.ts": {
+      "reviewed": "sha256:7ba528ed6a886c2fef45fec584d638f3a0165197548a57c0e70db45f28bba294",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    }
+  },
+  "topics": ["combat-survival", "controls", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

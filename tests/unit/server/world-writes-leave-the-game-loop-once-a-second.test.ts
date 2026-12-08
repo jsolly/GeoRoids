@@ -11,6 +11,7 @@ import type {
   WorldPersistence,
   WorldPersistenceDiagnostics,
 } from '../../../server/world/worldPersistence';
+import { logger } from '../../../setup/serverLogger';
 import { GAME } from '../../../shared/constants/gameplay';
 import { emptySettlement } from '../../../shared/economy';
 import type { AsteroidData } from '../../../shared-types';
@@ -105,7 +106,7 @@ test('a mining break and a changed score reach the database on the next one-seco
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(999);
 });
 
-test('a last pilot dropped inside a frame pauses the world mid-frame and saves the departure at once', () => {
+test('a last pilot dropped inside a frame pauses the world mid-frame, finishes that frame and saves the departure at once', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
   const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
@@ -118,6 +119,8 @@ test('a last pilot dropped inside a frame pauses the world mid-frame and saves t
   assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
   expect(engine.pause.paused()).toBe(false);
   miner.score = 41;
+  const drifter = { ...metalDeposit('drifting-deposit'), velocity: { x: 3, y: -2 } };
+  engine.asteroidLifecycle.insert(drifter);
   commits.mockClear();
 
   // Silent past the stale limit: the frame itself removes the last pilot.
@@ -128,13 +131,17 @@ test('a last pilot dropped inside a frame pauses the world mid-frame and saves t
   expect(engine.drainDepartedPlayers()).toEqual([miner.id]);
   expect(commits).toHaveBeenCalledTimes(1);
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(41);
+  // The pause lands in the frame's first step, yet that frame still finishes:
+  // the belt takes the frame's drift, one step of the deposit's velocity.
+  expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
 
-  // A paused world never writes again on its own.
+  // A paused world never writes again on its own, and its belt holds still.
   for (let tick = 0; tick < GAME.FPS * 2; tick++) {
     elapsed += 1000 / GAME.FPS;
     engine.advanceOneFrame(clock.now());
   }
   expect(commits).toHaveBeenCalledTimes(1);
+  expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
 });
 
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {
@@ -178,6 +185,8 @@ class InFlightPersistence implements WorldPersistence {
   /** When set, the next hand-over throws this instead of accepting the batch. */
   rejectNextBatchWith: Error | undefined;
   private readonly idleWaiters: Array<() => void> = [];
+  private readonly failureListeners: Array<(error: Error) => void> = [];
+  private failure: Error | undefined;
   load(): LoadedWorld {
     return { world: undefined, sectors: new Map(), pilots: [] };
   }
@@ -190,7 +199,24 @@ class InFlightPersistence implements WorldPersistence {
     this.batches.push(batch);
   }
   reset(): void {}
-  onFailure(): void {}
+  onFailure(listener: (error: Error) => void): void {
+    this.failureListeners.push(listener);
+  }
+  /**
+   * The worker reports, after the hand-over, that a batch never committed.
+   * Like the real writer it drops what was pending, releases idle waiters,
+   * stays failed and reports once.
+   */
+  reportCommitFailure(cause: Error): void {
+    if (this.failure) {
+      return;
+    }
+    this.failure = cause;
+    this.drain();
+    for (const listener of this.failureListeners) {
+      listener(cause);
+    }
+  }
   whenIdle(): Promise<void> {
     if (this.pendingBatches === 0) {
       return Promise.resolve();
@@ -214,7 +240,7 @@ class InFlightPersistence implements WorldPersistence {
       mode: 'worker',
       pendingBatches: this.pendingBatches,
       committedBatches: 0,
-      failed: false,
+      failed: this.failure !== undefined,
     };
   }
 }
@@ -316,6 +342,42 @@ test('a commit still in flight defers the next flush, which then carries everyth
   expect(deferred.pilots.map((pilot) => [pilot.id, pilot.score])).toEqual([[miner.id, 123]]);
   expect(deferred.world).toBeUndefined();
   expect(engine.getDiagnostics().persistence).toMatchObject({ mode: 'worker', pendingBatches: 0 });
+});
+
+test('a commit that fails after the last pilot leaves stops the paused world on its next tick', () => {
+  const failureLog = vi.spyOn(logger, 'error').mockImplementation(() => {});
+  const persistence = new InFlightPersistence();
+  const { engine, miner, frame } = world(persistence);
+  for (let tick = 0; tick < GAME.FPS; tick++) {
+    frame();
+  }
+  expect(persistence.batches).toHaveLength(1);
+
+  // The last pilot leaves: the world pauses and hands the departure to the writer.
+  miner.score = 512;
+  engine.removePlayer(miner.id);
+  expect(engine.getDiagnostics().isPaused).toBe(true);
+  expect(persistence.batches).toHaveLength(2);
+  expect(persistence.batches[1]?.pilots.map((pilot) => [pilot.id, pilot.score])).toEqual([
+    [miner.id, 512],
+  ]);
+  // An empty world keeps ticking quietly until the writer answers.
+  frame();
+  const pausedTime = engine.getDiagnostics().gameTime;
+
+  // The worker then reports that the departure never reached the disk.
+  persistence.reportCommitFailure(new Error('disk I/O error'));
+  expect(engine.checkpointer.healthy()).toBe(false);
+  expect(failureLog).toHaveBeenCalledWith(
+    'WORLD',
+    'world_persistence_failed',
+    expect.objectContaining({ players: 0, persistence: expect.objectContaining({ failed: true }) })
+  );
+  // Nobody is connected, yet the next tick reaches the fatal path instead of
+  // idling on memory the database no longer matches, and it does not tick.
+  expect(frame).toThrow('Persistent world checkpoint failed');
+  expect(engine.getDiagnostics()).toMatchObject({ isPaused: true, gameTime: pausedTime });
+  expect(frame).toThrow('Persistent world checkpoint failed');
 });
 
 test('the last pilot leaving behind a busy writer still writes deferred chip damage', async () => {

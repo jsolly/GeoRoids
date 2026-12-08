@@ -1,0 +1,35 @@
+{
+  "note": "Second review round on the server pause fix, no player-visible rule change. The whole saved-pilot resume now runs inside GameEngine.replaceActor (PilotSessionInputs.replaceActor), which first calls WorldPause.admitArrival so an in-frame rejoin is refused before the expired-grace actor is removed, then drops that actor without the pause check. An arrival that throws after registering its hull, whether addPlayer's arrived or ambient-world seeding or any resume step through restoreDowned, is undone in one place: the engine drops the half-made actor without capturing it (PilotSessionLifecycle.abandon: rescue, motion session and satellites only, so a half-restored hull never overwrites the banked score), pauses the world if that emptied it, and rethrows the arrival's error unchanged; a cleanup failure is logged and a failed pause is latched. New crew-resume scenarios pin a failing first join, an in-frame rejoin refusal, and rejoins failing before the registry add, after it and after session registration. No Wiki article describes the server pause or reconnect internals. Re-read field-manual, controls, satellites, scout, terrain, combat-survival, teamwork, hud-network (reconnect and resume), hauler and loot-growth: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:8d597a42d50b26967ad94dce55d6249f0f6232b56a060d5ba6e9f261fabe28eb",
+      "replaces": ["20261208T174311405Z-0ff2616fb2.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:3da3d6eed3868ad701e80d3a52c72ae9967518333f56c157df0f67daf2ff9e72",
+      "replaces": ["20261208T174311405Z-0ff2616fb2.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:0ca6f038184a1b7bed79c106be14449960879dbbf8b39954660d776401518d43",
+      "replaces": ["20261208T174311405Z-0ff2616fb2.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:5b63fb547512a1ad4ebe798fc5f4f748ef39a4b8cd829eefae527f89548a7d29",
+      "replaces": ["20261208T174311405Z-0ff2616fb2.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

@@ -14,7 +14,12 @@ leaving the loop. Two blocks land on it together:
 | `WorldCheckpointer.checkpoint` | 4 | two in `RegionalAsteroidField.checkpoint`, two in `sleepDistantSectors` |
 
 `AsteroidField.ensure` remains the immediate entry point for joins and
-resumes; periodic frames call the field owner directly.
+resumes; periodic frames call the field owner directly. Only an arrival
+(`WorldPause.arrived`, always between frames) reaches it outside that cadence:
+a removal never does, so a pilot dropped inside a frame while others stay
+online, or the AI worker the fleet retires when no pilot is connected, costs
+that frame nothing beyond its own passes. The guard pins both departures, the
+first on an ordinary and on the once-a-second frame.
 
 The one other frame that costs more is the frame inside which the last pilot
 leaves: a stale connection dropped by the stale sweep, or a closed

@@ -1,0 +1,28 @@
+{
+  "note": "Third review round on the server pause fix, no player-visible rule change. GameEngine.abandonArrival, which undoes an arrival that threw after registering its hull, no longer only logs a failed undo: if PilotSessionLifecycle.abandon or the registry removal throws, the error is logged once and latched through the new WorldPause.latch, so the next frame stops the server instead of running a world the half-made pilot keeps awake; the arrival's own error is still the one rethrown. A new crew-resume scenario pins that latch. No Wiki article describes the server pause or reconnect internals. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork and hud-network (reconnect and resume): all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:4fb74425a9da30f81e4175e88252bede8db3f7dcce26750ac3895b5a30f1ae86",
+      "replaces": ["20261208T175117148Z-f2980d11e5.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:c354773d318c707fbe8c473bdd42d6cbdd14bd979afc91a0e1935de5018526ed",
+      "replaces": ["20261208T174311405Z-0ff2616fb2.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:98eb1db4efc8acf557714ec4e66707a530e959debd3368458f9b1e613d84ee02",
+      "replaces": ["20261208T175117148Z-f2980d11e5.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

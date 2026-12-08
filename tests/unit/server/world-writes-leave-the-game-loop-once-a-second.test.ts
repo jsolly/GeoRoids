@@ -231,9 +231,9 @@ test('a frame that drops the last pilot and then throws surfaces its error and s
   expect(engine.pause.paused()).toBe(false);
   expect(commits).not.toHaveBeenCalled();
 
-  // The dropped pause is latched like a failed one: a later evaluation does
+  // The dropped pause is latched like a failed one: a later removal's check does
   // not pause the half-run world, and the next frame stops the server.
-  engine.pause.evaluate();
+  engine.pause.pauseIfEmpty();
   expect(commits).not.toHaveBeenCalled();
   expect(engine.pause.paused()).toBe(false);
   let latched: unknown;
@@ -284,11 +284,11 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   expect(errors).toHaveBeenCalledWith('Error handling message', expect.anything(), suspendFailure);
   expect(engine.pause.paused()).toBe(false);
 
-  // A later evaluation before the next tick, such as another socket closing,
+  // A later removal's check before the next tick, such as another socket closing,
   // does not pause the half-cleared world again: no write, no pause notice.
   const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
   const notices = vi.spyOn(logger, 'info');
-  engine.pause.evaluate();
+  engine.pause.pauseIfEmpty();
   expect(commits).not.toHaveBeenCalled();
   expect(notices).not.toHaveBeenCalledWith('🔄 Game paused - no players online');
   expect(engine.pause.paused()).toBe(false);
@@ -349,17 +349,38 @@ test('frames do not nest, and a pilot cannot appear inside the frame that emptie
   expect(engine.getDiagnostics().gameTime).toBe(gameTime + 1);
 
   // Pilots join only from message handlers, between frames; a frame that
-  // sees one return after its last pilot left breaks that rule loudly.
+  // sees one return after its last pilot left breaks that rule loudly, at the
+  // arrival, before it can admit sectors inside the frame.
   expect(() =>
     engine.pause.frame(() => {
       engine.removePlayer(miner.id);
       engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 0, y: 0 });
     })
-  ).toThrow('A pause requested inside a frame found pilots at its end');
+  ).toThrow('A pilot cannot arrive inside a simulation frame');
+  // The refusal comes before registration, so no half-made pilot is left.
+  expect(engine.getPlayer('returning')).toBeUndefined();
+  expect(engine.getPlayerCount()).toBe(0);
   expect(engine.pause.pending()).toBe(false);
   expect(engine.pause.paused()).toBe(false);
   // The broken invariant is latched, so the next frame stops the server.
   expect(() => engine.advanceOneFrame()).toThrow('The world failed to pause');
+
+  // A pilot written straight into the registry skips the arrival; the frame's
+  // end still refuses to pause a world that has one.
+  const freshStore = new WorldStore(':memory:');
+  cleanups.push(() => freshStore.close());
+  const bypassed = soloMinerGoingStale(freshStore);
+  expect(() =>
+    bypassed.engine.pause.frame(() => {
+      bypassed.engine.removePlayer(bypassed.miner.id);
+      bypassed.engine.entityManager.addPlayer('registry', 'Registry', new RecordingSocket(), {
+        x: 0,
+        y: 0,
+      });
+    })
+  ).toThrow('A pause requested inside a frame found pilots at its end');
+  expect(bypassed.engine.pause.paused()).toBe(false);
+  expect(() => bypassed.engine.advanceOneFrame()).toThrow('The world failed to pause');
 });
 
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {

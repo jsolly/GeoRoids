@@ -128,7 +128,7 @@ export class GameEngine {
       () => this.checkpointer.requestFullFlush(),
       () => this.checkpointer.checkpoint(),
     ],
-    whileInhabited: () => this.ensureAmbientWorld(),
+    onArrival: () => this.ensureAmbientWorld(),
   });
   /** Every frame, paused or not, after the failed-commit check and the tick. */
   private readonly alwaysSteps: readonly FrameStep[] = [
@@ -535,6 +535,7 @@ export class GameEngine {
       addActor: ({ id, name, socket, position, kitId }) =>
         this.addPlayer(id, name, socket, position, kitId),
       removeActor: (id) => this.removePlayer(id),
+      replaceActor: (id, arrive) => this.replaceActor(id, arrive),
       seedInteractions: () => this.asteroidField.seedFixtures(),
     });
 
@@ -964,12 +965,18 @@ export class GameEngine {
     position?: Position,
     kitId?: ShipKitId
   ): GameEntity {
+    this.pause.admitArrival();
     const spawn = this.choosePilotSpawn(position);
     const entity = this.entityManager.addPlayer(id, name, ws, spawn, kitId);
-    if (this.localPlayground) {
-      entity.score = 5_000;
+    try {
+      if (this.localPlayground) {
+        entity.score = 5_000;
+      }
+      this.pause.arrived();
+    } catch (error) {
+      this.abandonArrival(id);
+      throw error;
     }
-    this.pause.evaluate();
     return entity;
   }
 
@@ -986,20 +993,78 @@ export class GameEngine {
   /**
    * Full removal. The pilot's session departs first, while the actor is still
    * registered; then the registry entry goes; the pause is re-evaluated last,
-   * so the final departure's checkpoint carries the capture. An AI ship's hold
-   * is already spilled by BotFleet before it asks for this removal, and the
+   * so the final departure's checkpoint carries the capture. A removal only
+   * ever pauses: it never re-admits sectors, so a departure inside a frame
+   * while pilots remain costs that frame nothing. An AI ship's hold is
+   * already spilled by BotFleet before it asks for this removal, and the
    * pause's own fleet clear spills the rest before that checkpoint.
    */
   public removePlayer(id: string): GameEntity | undefined {
+    const entity = this.retireActor(id);
+    this.pause.pauseIfEmpty();
+    return entity;
+  }
+
+  /**
+   * Bring a saved pilot back through `arrive`, which runs the whole resume.
+   * An expired-grace actor still registered under the id leaves first,
+   * without the pause re-evaluation, because the arrival keeps the world
+   * inhabited, so a solo pilot's rejoin neither pauses nor resumes it. An
+   * in-frame arrival is refused before anything is removed. If `arrive`
+   * throws, its half-made actor is abandoned and the world gets the pause
+   * check before the arrival's own error propagates unchanged.
+   */
+  private replaceActor<T>(id: string, arrive: () => T): T {
+    this.pause.admitArrival();
+    if (this.getPlayer(id)) {
+      this.retireActor(id);
+    }
+    try {
+      return arrive();
+    } catch (error) {
+      this.abandonArrival(id);
+      throw error;
+    }
+  }
+
+  /**
+   * Undo an arrival that threw after registering its actor: drop the actor
+   * without capturing it, since a half-restored hull would overwrite the
+   * pilot's saved record, then pause the world if that left it empty. The
+   * caller rethrows the arrival's error, so a cleanup failure is logged here
+   * and latched, as a failed pause latches itself: the next frame stops the
+   * server rather than run a world a half-made pilot keeps awake.
+   */
+  private abandonArrival(id: string): void {
+    try {
+      if (this.getPlayer(id)) {
+        this.pilotSessions.abandon(id);
+        this.entityManager.removeEntity(id);
+      }
+    } catch (cleanupError) {
+      // The half-made pilot may still be registered and keep the world
+      // awake, so no frame may run: latch it for the next frame to throw.
+      logger.error('❌ A failed arrival could not be undone:', cleanupError);
+      this.pause.latch(new Error('A failed arrival could not be undone', { cause: cleanupError }));
+      return;
+    }
+    try {
+      this.pause.pauseIfEmpty();
+    } catch (pauseError) {
+      // WorldPause latched it, so the next frame stops the server with it.
+      logger.error('❌ The world failed to pause after a failed arrival:', pauseError);
+    }
+  }
+
+  /** Departure cleanup and the registry entry; the caller owns the pause check. */
+  private retireActor(id: string): GameEntity | undefined {
     if (this.getPlayer(id)?.botRole && !this.bots.isDeparting(id)) {
       // Only the fleet spills a hold and drops its own entry; any other
       // removal would destroy the cargo and leave a ghost bot advancing.
       throw new Error(`AI ship ${id} can only be removed by its fleet`);
     }
     this.pilotSessions.depart(id);
-    const entity = this.entityManager.removeEntity(id);
-    this.pause.evaluate();
-    return entity;
+    return this.entityManager.removeEntity(id);
   }
 
   public drainDepartedPlayers(): string[] {

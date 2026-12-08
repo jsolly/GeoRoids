@@ -62,11 +62,10 @@ test('a stripped active field does not refill within the next frame', () => {
 test('a stripped field does not refill across the last departure and an immediate rejoin', () => {
   const engine = new GameEngine(731);
   try {
-    engine.pause.evaluate();
+    engine.pause.pauseIfEmpty();
     expect(engine.pause.paused()).toBe(true);
     const initial = structuredClone(engine.asteroidField.createFixtures(5));
     expect(initial).toHaveLength(5);
-    engine.pause.evaluate();
     engine.advanceOneFrame();
     expect(engine.asteroidManager.getAllAsteroids()).toEqual(initial);
 

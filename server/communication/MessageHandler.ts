@@ -218,7 +218,7 @@ export class MessageHandler {
       // merge that session into a socket already carrying another pilot.
       const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
       if (socketPlayer && socketPlayer.id !== id) {
-        this.broadcaster.sendError(ws, 'Resume requires a dedicated gameplay socket');
+        this.refuseResume(ws, 'conflict');
         return;
       }
       const resumed = this.gameEngine.pilotSessions.resume({

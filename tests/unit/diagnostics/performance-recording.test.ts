@@ -374,7 +374,7 @@ test('intentional teardown cancels recovery without reporting a failure', () => 
   expect(recorder.read().counters['recoveryFailures']).toBeUndefined();
 });
 
-test('a retryable resume refusal ends the join without counting a failed join or recovery', async ({
+test('a retryable resume refusal ends the join as a refusal, never as a failed join or recovery', async ({
   onTestFinished,
 }) => {
   const page = window.location.href;
@@ -391,13 +391,19 @@ test('a retryable resume refusal ends the join without counting a failed join or
   clientPerformance.join(100);
   lose({ reason: 'Resume refused', refusal: 'capacity' });
   expect(clientPerformance.read()).toMatchObject({ pendingJoin: true });
-  clientPerformance.cancelJoin();
+  clientPerformance.joinRefused();
+  clientPerformance.joinRefused();
   expect(clientPerformance.read().pendingJoin).toBe(false);
   expect(clientPerformance.read().counters['joinFailures']).toBeUndefined();
 
+  // Every attempt ends in exactly one outcome.
   clientPerformance.join(200);
   lose({ reason: 'Join did not complete' });
-  expect(clientPerformance.read().counters).toMatchObject({ joinAttempts: 2, joinFailures: 1 });
+  expect(clientPerformance.read().counters).toMatchObject({
+    joinAttempts: 2,
+    joinFailures: 1,
+    joinRefusals: 1,
+  });
 });
 
 test('heartbeat observations distinguish successful, repeated, missing and legacy replies', () => {

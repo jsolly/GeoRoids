@@ -708,7 +708,7 @@ export class ConnectionManager {
     if (options?.refusal === undefined) {
       clientPerformance.joinFailed();
     } else {
-      clientPerformance.cancelJoin();
+      clientPerformance.joinRefused();
     }
     clientPerformance.cancelRecovery();
     this.clearJoinCompletionTimer();
@@ -866,8 +866,8 @@ export class ConnectionManager {
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
     } else {
-      // The server kept the credential: a retry, not a failed join or
-      // recovery, so disconnect() cancels both instead of counting them.
+      // The server kept the credential: a retry, so disconnect() records a
+      // refused join and cancels any recovery instead of counting failures.
       logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
     }
     this.disconnect(

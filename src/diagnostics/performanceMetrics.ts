@@ -504,6 +504,7 @@ export class ClientPerformanceMetrics {
       | 'stalePongs'
       | 'joinAttempts'
       | 'joinFailures'
+      | 'joinRefusals'
       | 'messageFailures'
       | 'resyncs'
       | 'disconnects'
@@ -596,8 +597,15 @@ export class ClientPerformanceMetrics {
     this.joinStartedAt = undefined;
   }
 
-  /** A retryable resume refusal ends the join attempt without counting a failure. */
-  cancelJoin(): void {
+  /**
+   * A retryable resume refusal ends the join attempt as its own outcome, so
+   * attempts still equal successes plus failures plus refusals.
+   */
+  joinRefused(): void {
+    if (this.joinStartedAt === undefined) {
+      return;
+    }
+    this.count('joinRefusals');
     this.joinStartedAt = undefined;
   }
 

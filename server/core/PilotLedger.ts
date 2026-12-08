@@ -10,6 +10,20 @@ import type { WorldCheckpoint } from '../world/worldPersistence';
 import type { GameEntity } from './EntityManager';
 import type { PilotLedgerInputs, PilotRegistration } from './types';
 
+type SavedHull = Required<
+  Pick<
+    PersistentPilot,
+    | 'lastSeenAt'
+    | 'kitId'
+    | 'position'
+    | 'velocity'
+    | 'angle'
+    | 'mass'
+    | 'health'
+    | 'healthRegenTimer'
+  >
+>;
+
 /** Saved pilot memory and write provenance; sessions own raw credentials and persistence owns I/O. */
 export class PilotLedger {
   private readonly pilots = new Map<string, PersistentPilot>();
@@ -32,8 +46,8 @@ export class PilotLedger {
   private snapshotPilot(
     actor: GameEntity,
     tokenHash: string,
-    clientReleaseId?: string
-  ): PersistentPilot | undefined {
+    { clientReleaseId, committing }: { clientReleaseId?: string | undefined; committing: boolean }
+  ): PersistentPilot {
     const previous = this.pilots.get(actor.id);
     const lastClientReleaseId = readReleaseId(clientReleaseId) ?? previous?.lastClientReleaseId;
     const now = this.now();
@@ -43,6 +57,21 @@ export class PilotLedger {
           actor.furnaceTransit.startedAt + actor.furnaceTransit.durationMs
         )
       : undefined;
+    const hull = this.savableHull(
+      actor.id,
+      {
+        lastSeenAt: now,
+        kitId: actor.kitId,
+        position: arrival?.position ?? { x: actor.position.x, y: actor.position.y },
+        velocity: arrival ? { x: 0, y: 0 } : { x: actor.velocity.x, y: actor.velocity.y },
+        angle: arrival?.angle ?? actor.angle,
+        mass: actor.mass,
+        health: actor.health,
+        healthRegenTimer: actor.healthRegenTimer,
+      },
+      previous,
+      committing
+    );
     const flight = {
       id: actor.id,
       tokenHash,
@@ -52,31 +81,10 @@ export class PilotLedger {
       purchases: [...actor.purchases],
       silk: actor.silk ?? 0,
       equipment: [...(actor.equipment ?? [])],
-      lastSeenAt: now,
-      kitId: actor.kitId,
-      position: arrival?.position ?? { x: actor.position.x, y: actor.position.y },
-      velocity: arrival ? { x: 0, y: 0 } : { x: actor.velocity.x, y: actor.velocity.y },
-      angle: arrival?.angle ?? actor.angle,
-      mass: actor.mass,
-      health: actor.health,
-      healthRegenTimer: actor.healthRegenTimer,
+      ...hull,
       ...(purchasedHullColor(actor.color) ? { hullColor: actor.color } : {}),
       ...releaseField('lastClientReleaseId', lastClientReleaseId),
     };
-    const faults = hullFlightFaults(flight);
-    if (Object.keys(faults).length > 0) {
-      // Only this pilot's row fails: keep its last good row and let the
-      // checkpoint, departure or award that asked carry on for everything else.
-      if (!this.invalidHulls.has(actor.id)) {
-        this.invalidHulls.add(actor.id);
-        logger.error('❌ Refused to save a pilot with an invalid hull; kept its last saved row', {
-          playerId: actor.id,
-          faults,
-        });
-      }
-      return undefined;
-    }
-    this.invalidHulls.delete(actor.id);
     if (previous === undefined) {
       return {
         ...flight,
@@ -114,6 +122,55 @@ export class PilotLedger {
             ...releaseField('scoreClientReleaseId', previous.scoreClientReleaseId),
             ...epochField('scoreUpdatedAt', previous.scoreUpdatedAt),
           }),
+    };
+  }
+
+  /**
+   * The flight fields to save. An invalid live hull is never saved: its
+   * pose, velocity, angle and mass stay at the last good flight (or the row
+   * keeps no flight when there is none), and everything else on the row is
+   * still saved from the live pilot. A credential commit refuses outright, so
+   * its arrival is undone instead of committed with a hull it never had.
+   */
+  private savableHull(
+    id: string,
+    hull: SavedHull,
+    previous: PersistentPilot | undefined,
+    committing: boolean
+  ): Partial<SavedHull> {
+    const faults = hullFlightFaults(hull);
+    if (Object.keys(faults).length === 0) {
+      this.invalidHulls.delete(id);
+      return hull;
+    }
+    if (committing) {
+      throw new Error(`Refused to register pilot ${id}: its hull is not finite or has no mass`);
+    }
+    if (!this.invalidHulls.has(id)) {
+      this.invalidHulls.add(id);
+      logger.error("❌ Refused to save an invalid hull; kept the pilot's last saved flight", {
+        playerId: id,
+        faults,
+      });
+    }
+    const { position, angle, mass, velocity } = previous ?? {};
+    if (
+      previous?.lastSeenAt === undefined ||
+      !position ||
+      angle === undefined ||
+      mass === undefined
+    ) {
+      return {};
+    }
+    return {
+      lastSeenAt: hull.lastSeenAt,
+      kitId: hull.kitId,
+      health: hull.health,
+      healthRegenTimer: hull.healthRegenTimer,
+      position,
+      angle,
+      mass,
+      ...(velocity ? { velocity } : {}),
     };
   }
 
@@ -168,17 +225,12 @@ export class PilotLedger {
     if (!previous || !actor) {
       return;
     }
-    const pilot = this.snapshotPilot(actor, previous.tokenHash);
-    if (pilot) {
-      this.setPilot(pilot);
-    }
+    this.setPilot(this.snapshotPilot(actor, previous.tokenHash, { committing: false }));
   }
 
+  /** Throws for an invalid hull, so the arrival that commits it is undone. */
   recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
-    const pilot = this.snapshotPilot(actor, tokenHash, clientReleaseId);
-    if (pilot) {
-      this.setPilot(pilot);
-    }
+    this.setPilot(this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true }));
   }
 
   has(id: PersistentPilot['id']): boolean {

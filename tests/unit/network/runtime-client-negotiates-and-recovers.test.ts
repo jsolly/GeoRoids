@@ -3,10 +3,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { observesPreparedFixture } from '../../../benchmarks/fixture-readiness';
 import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
-import { MAX_PLAYERS } from '../../../server/core/pilotSeats';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
+import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { TERRAIN } from '../../../shared/terrainConfig';
@@ -2504,8 +2504,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       engine.advanceOneFrame();
       expect(engine.getPlayerCount()).toBe(0);
 
-      // Meanwhile the crew fills every seat the server has.
-      for (let seat = 0; seat < MAX_PLAYERS; seat++) {
+      // Meanwhile the crew fills every motion session the server has.
+      for (let seat = 0; seat < PLAYER_MOTION.maxSessions; seat++) {
         const socket = new RecordingSocket();
         const crew = engine.addPlayer(`crew-${seat}`, `Crew ${seat}`, socket, { x: 0, y: 0 });
         expect(engine.pilotSessions.register({ actor: crew, socket }).ok).toBe(true);
@@ -2529,7 +2529,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const errors = vi.spyOn(logger, 'error');
       const warnings = vi.spyOn(logger, 'warn');
       const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
-      const cancelledJoins = vi.spyOn(clientPerformance, 'cancelJoin');
+      const refusedJoins = vi.spyOn(clientPerformance, 'joinRefused');
       relayAnswer(refusedSocket, refused.socket);
       setSound(false);
 
@@ -2553,12 +2553,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
         reason: 'Resume refused',
         refusal: 'capacity',
       });
-      // Nor is it counted as a failed join: the attempt simply ends.
+      // Nor is it counted as a failed join: the attempt ends as a refusal.
       expect(joinFailures).not.toHaveBeenCalled();
-      expect(cancelledJoins).toHaveBeenCalledOnce();
-      expect(engine.getPlayerCount()).toBe(MAX_PLAYERS);
+      expect(refusedJoins).toHaveBeenCalledOnce();
+      expect(engine.getPlayerCount()).toBe(PLAYER_MOTION.maxSessions);
 
-      // A seat frees up, and the next Enter Universe resumes the same pilot.
+      // A session frees up, and the next Enter Universe resumes the same pilot.
       engine.removePlayer('crew-0');
       const retry = await enterUniverse();
       expect(retry.join.data?.resumeToken === token).toBe(true);

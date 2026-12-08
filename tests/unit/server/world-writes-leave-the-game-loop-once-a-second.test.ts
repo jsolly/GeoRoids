@@ -170,43 +170,16 @@ function soloMinerGoingStale(store: WorldStore) {
   };
 }
 
-test('a frame that fails after dropping the last pilot still pauses and saves that pilot, and the next frame starts clean', () => {
+test('a frame that drops the last pilot and then throws surfaces its error and saves nothing through a pause', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
   const { engine, miner, frame } = soloMinerGoingStale(store);
-  miner.score = 52;
   const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
-  // A later step of the same frame fails after the stale drop.
+  // A later step of the same frame fails after the stale drop, so the frame
+  // is half run: what reaches disk now belongs to the crash path.
   const deliveryFailure = new Error('furnace delivery failed');
   vi.spyOn(engine.furnaceDeliveries, 'advance').mockImplementationOnce(() => {
     throw deliveryFailure;
-  });
-
-  expect(() => frame(31_000)).toThrow(deliveryFailure);
-  expect(engine.getPlayer(miner.id)).toBeUndefined();
-  expect(engine.pause.paused()).toBe(true);
-  expect(engine.pause.pending()).toBe(false);
-  expect(commits).toHaveBeenCalledTimes(1);
-  expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(52);
-
-  // The next frame is an ordinary paused frame: no error and no write.
-  expect(() => frame(1000 / GAME.FPS)).not.toThrow();
-  expect(engine.pause.paused()).toBe(true);
-  expect(commits).toHaveBeenCalledTimes(1);
-});
-
-test('a frame that fails and whose pause then fails too surfaces and logs both errors', () => {
-  const store = new WorldStore(':memory:');
-  cleanups.push(() => store.close());
-  const { engine, miner, frame } = soloMinerGoingStale(store);
-  miner.score = 52;
-  const errors = vi.spyOn(logger, 'error');
-  const deliveryFailure = new Error('furnace delivery failed');
-  vi.spyOn(engine.furnaceDeliveries, 'advance').mockImplementationOnce(() => {
-    throw deliveryFailure;
-  });
-  vi.spyOn(WorldStore.prototype, 'checkpoint').mockImplementationOnce(() => {
-    throw new Error('disk full');
   });
 
   let thrown: unknown;
@@ -215,17 +188,44 @@ test('a frame that fails and whose pause then fails too surfaces and logs both e
   } catch (error) {
     thrown = error;
   }
-  assert(thrown instanceof AggregateError);
-  const [frameError, pauseError] = thrown.errors;
-  expect(frameError).toBe(deliveryFailure);
-  expect(thrown.cause).toBe(pauseError);
-  assert(pauseError instanceof Error);
-  expect(pauseError.message).toBe('Persistent world checkpoint failed');
-  expect(pauseError.cause).toEqual(new Error('disk full'));
-  expect(errors).toHaveBeenCalledWith('WORLD', 'world_pause_failed', expect.anything());
+  expect(thrown).toBe(deliveryFailure);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
   expect(engine.pause.pending()).toBe(false);
-  // The failed commit is latched, so the next frame stops the server as usual.
-  expect(() => frame(1000 / GAME.FPS)).toThrow('Persistent world checkpoint failed');
+  expect(engine.pause.paused()).toBe(false);
+  expect(commits).not.toHaveBeenCalled();
+});
+
+test('a pause whose checkpoint fails after a clean frame surfaces the failure and leaves the world unpaused', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, frame } = soloMinerGoingStale(store);
+  vi.spyOn(WorldStore.prototype, 'checkpoint').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+
+  expect(() => frame(31_000)).toThrow('Persistent world checkpoint failed');
+  expect(engine.pause.paused()).toBe(false);
+  expect(engine.pause.pending()).toBe(false);
+});
+
+test('frames do not nest, and a pilot cannot appear inside the frame that emptied the world', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  const { engine, miner } = soloMinerGoingStale(store);
+  expect(() => engine.pause.frame(() => engine.advanceOneFrame())).toThrow(
+    'A simulation frame cannot start inside another frame'
+  );
+
+  // Pilots join only from message handlers, between frames; a frame that
+  // sees one return after its last pilot left breaks that rule loudly.
+  expect(() =>
+    engine.pause.frame(() => {
+      engine.removePlayer(miner.id);
+      engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 0, y: 0 });
+    })
+  ).toThrow('A pause requested inside a frame found pilots at its end');
+  expect(engine.pause.pending()).toBe(false);
+  expect(engine.pause.paused()).toBe(false);
 });
 
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {

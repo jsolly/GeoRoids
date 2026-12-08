@@ -1,41 +1,34 @@
 import { logger } from '../../setup/serverLogger';
-import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 
 interface PauseInputs {
   /** Connected human pilots; AI ships never keep the world awake. */
   readonly humans: () => number;
   /**
-   * Run in order when the world pauses, after the flag is set. Each step may
-   * remove actors and so re-enter `evaluate`, which is then a no-op because
-   * the world is already paused.
+   * Run in order when the world pauses. Each step may remove actors and so
+   * re-enter `evaluate`, which is then a no-op because the pause is under way.
    */
   readonly pauseSteps: readonly (() => void)[];
   /** Run on every evaluation with at least one human, not only on resume. */
   readonly whileInhabited: () => void;
 }
 
-/** Neither error masks the other: the frame's comes first, the pause's is also the cause. */
-function bothFailed(frameError: unknown, pauseError: unknown): AggregateError {
-  return new AggregateError(
-    [frameError, pauseError],
-    'A simulation frame failed and so did the pause it requested',
-    { cause: pauseError }
-  );
-}
-
 /**
  * Owns whether the shared world is paused. The world starts unpaused, so the
  * first evaluation with nobody connected (server startup) runs the pause
- * steps, including the startup checkpoint.
+ * steps, including the startup checkpoint. The world is marked paused only
+ * once every step has succeeded; a step that throws leaves it unpaused and
+ * the error propagates.
  *
  * A pause takes effect between frames, never inside one. An evaluation that
  * finds the world empty during a frame only records the request; the frame
- * finishes as an ordinary unpaused frame, and the pause and its steps run
- * after the frame's last step. So the pause's final checkpoint saves
- * everything that frame changed, and nothing changes after it.
+ * finishes as an ordinary unpaused frame, and the pause runs after the
+ * frame's last step, so its final checkpoint saves everything the frame
+ * changed. A frame that throws drops its request instead: a half-run frame is
+ * never written through a pause checkpoint.
  */
 export class WorldPause {
   private state = false;
+  private pausing = false;
   private inFrame = false;
   private requested = false;
 
@@ -45,18 +38,22 @@ export class WorldPause {
     return this.state;
   }
 
+  /** True while a frame has asked for a pause that runs after its last step. */
+  pending(): boolean {
+    return this.requested;
+  }
+
   evaluate(): void {
     const humans = this.inputs.humans();
     if (humans === 0 && !this.state) {
+      if (this.pausing) {
+        return;
+      }
       if (this.inFrame) {
         this.requested = true;
         return;
       }
-      this.state = true;
-      logger.info('🔄 Game paused - no players online');
-      for (const step of this.inputs.pauseSteps) {
-        step();
-      }
+      this.pause();
     } else if (humans > 0) {
       if (this.state) {
         this.state = false;
@@ -66,17 +63,10 @@ export class WorldPause {
     }
   }
 
-  /** True while a frame has asked for a pause that runs after its last step. */
-  pending(): boolean {
-    return this.requested;
-  }
-
   /**
-   * Run one simulation frame, then apply any pause it requested. The request
-   * is re-evaluated rather than trusted, so it pauses only a world that is
-   * still empty when the frame ends. A frame that throws still applies its
-   * pause, so the departure's capture and spilled cargo reach the writer, and
-   * the frame's own error propagates. If the pause fails too, both errors do.
+   * Run one simulation frame, then apply any pause it requested. Pilots only
+   * join between frames, so a requested pause that finds one at the frame's
+   * end is a broken invariant, not a reason to skip the pause.
    */
   frame(run: () => void): void {
     if (this.inFrame) {
@@ -85,20 +75,20 @@ export class WorldPause {
     this.inFrame = true;
     try {
       run();
-    } catch (frameError) {
+    } catch (error) {
+      this.requested = false;
+      throw error;
+    } finally {
       this.inFrame = false;
-      try {
-        this.applyRequest();
-      } catch (pauseError) {
-        logger.error('WORLD', 'world_pause_failed', {
-          error: boundedDiagnosticError(pauseError, 'Unknown pause failure'),
-        });
-        throw bothFailed(frameError, pauseError);
-      }
-      throw frameError;
     }
-    this.inFrame = false;
-    this.applyRequest();
+    if (!this.requested) {
+      return;
+    }
+    this.requested = false;
+    if (this.inputs.humans() > 0) {
+      throw new Error('A pause requested inside a frame found pilots at its end');
+    }
+    this.pause();
   }
 
   /** World reset: paused without the steps, because the reset already cleared what they spill. */
@@ -106,12 +96,16 @@ export class WorldPause {
     this.state = true;
   }
 
-  /** Clear the request before evaluating it, so a failing pause never leaves one behind. */
-  private applyRequest(): void {
-    if (!this.requested) {
-      return;
+  private pause(): void {
+    this.pausing = true;
+    try {
+      for (const step of this.inputs.pauseSteps) {
+        step();
+      }
+    } finally {
+      this.pausing = false;
     }
-    this.requested = false;
-    this.evaluate();
+    this.state = true;
+    logger.info('🔄 Game paused - no players online');
   }
 }

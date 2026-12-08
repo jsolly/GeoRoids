@@ -1,0 +1,24 @@
+{
+  "note": "Second round of review fixes to the server pause, no player-visible rule change. A frame that throws now drops its pause request and rethrows without pausing or checkpointing, leaving its state to the crash and shutdown path; the world is marked paused only after every pause step succeeds; a pending pause that finds a pilot at frame end throws as a broken invariant. The final unpaused frame with no humans lets AI ships take contact damage or spill cargo before the fleet clears, which only touches server-owned workers between pilots. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork (AI Worker; one worker while pilots are connected) and hud-network (a crash or restart can undo about the last second of play): all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:38befa2b154bf87adb084cb2e612739e47c18c3e0036f91ce9e86104582a93c6",
+      "replaces": ["20261208T150735426Z-1153467dbf.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:9e93b8f5aa1ca2574fdaf2d43409554cd3eb3649648c6aeca28e51e3e2dcc928",
+      "replaces": ["20261208T150735426Z-1153467dbf.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

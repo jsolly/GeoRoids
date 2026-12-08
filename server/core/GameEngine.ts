@@ -114,7 +114,8 @@ export class GameEngine {
    * transient combat and feedback clear, spiders suspend, and the final
    * checkpoint writes every awake sector in full, since nothing flushes
    * while paused. A pause requested inside a frame runs these after the
-   * frame's last step, so that checkpoint also holds the frame's changes.
+   * frame's last step, so that checkpoint also holds the frame's changes;
+   * a frame that throws never reaches them.
    */
   public readonly pause = new WorldPause({
     humans: () => this.getPlayerCount(),

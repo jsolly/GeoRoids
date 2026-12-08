@@ -1,8 +1,10 @@
 /* @vitest-environment node */
 import assert from 'node:assert/strict';
 import { afterEach, expect, test, vi } from 'vitest';
+import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
+import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
 import type {
@@ -206,6 +208,45 @@ test('a pause whose checkpoint fails after a clean frame surfaces the failure an
   expect(() => frame(31_000)).toThrow('Persistent world checkpoint failed');
   expect(engine.pause.paused()).toBe(false);
   expect(engine.pause.pending()).toBe(false);
+});
+
+test('a pause that fails when the last pilot leaves by message stops the server on the next frame', () => {
+  const store = new WorldStore(':memory:');
+  cleanups.push(() => store.close());
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => WALL_ORIGIN_MS, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => engine.stopGameLoop());
+  const socket = new RecordingSocket();
+  const miner = engine.addPlayer('miner', 'Miner', socket, { x: 0, y: 0 }, 'hauler');
+  assert(engine.pilotSessions.register({ actor: miner, socket: socket }).ok);
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const errors = vi.spyOn(logger, 'error');
+  // A pause step after the fleet clear fails, so no AI ship is left either.
+  const suspendFailure = new Error('spider suspension failed');
+  vi.spyOn(engine.spiderManager, 'suspend').mockImplementationOnce(() => {
+    throw suspendFailure;
+  });
+
+  // The leave handler swallows the failure after logging it.
+  handler.handleMessage({ type: 'leave', id: miner.id, data: {} }, socket);
+  expect(engine.getPlayer(miner.id)).toBeUndefined();
+  expect(errors).toHaveBeenCalledWith('Error handling message', expect.anything(), suspendFailure);
+  expect(engine.pause.paused()).toBe(false);
+
+  // Nobody is left to evaluate the pause again, so the next frame stops the
+  // server rather than run an empty world unpaused.
+  elapsed += 1000 / GAME.FPS;
+  let thrown: unknown;
+  try {
+    engine.advanceOneFrame(clock.now());
+  } catch (error) {
+    thrown = error;
+  }
+  assert(thrown instanceof Error);
+  expect(thrown.message).toBe('The world failed to pause');
+  expect(thrown.cause).toBe(suspendFailure);
+  expect(engine.pause.paused()).toBe(false);
 });
 
 test('frames do not nest, and a pilot cannot appear inside the frame that emptied the world', () => {

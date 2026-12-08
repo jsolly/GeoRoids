@@ -1,0 +1,29 @@
+{
+  "note": "Server persistence fix, no player-visible rule change. WorldPause now takes effect between frames: when the last pilot is dropped inside a simulation frame (a stale connection), the frame finishes as an ordinary unpaused frame and the pause steps with their full checkpoint run after its last step, so the save holds everything the frame changed (asteroid drift, deliveries, offload, combat); a pending pause skips that frame's once-a-second cadence checkpoint. The AI ships are cleared within that same frame, when the fleet finds no pilots. A frame that throws drops its request, so the pause does not write it; the crash path's shutdown flush still saves memory as it was. The world is marked paused only after every pause step succeeds; a failed pause is latched and stops the server on the next frame. The ricochet scenario now expects a stale pilot's last shot to fly that final frame before the pause clears it. No Wiki article describes the server pause. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork (AI Worker; restarts keep exploration, furnaces and the field), hud-network (a crash or restart can undo about the last second of play) and asteroids (belt recovery through restarts): all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:38befa2b154bf87adb084cb2e612739e47c18c3e0036f91ce9e86104582a93c6",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:2f9cd44ab8bc9d54198fb82588b401fab398a9d9936d6524f653050e3f423ef2",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:e50a5eb0f8990ae3c231e632d37c278749b850d71678bbc3f4256b0b686086fa",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

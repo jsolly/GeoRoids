@@ -1,0 +1,73 @@
+{
+  "note": "Reviewed the last resume-refusal round. A hull without a finite pose, velocity and angle or a positive mass is never saved (capture logs and throws, keeping the last good row) and never restored; a malformed resumeRefused with no pending resume is logged and ignored instead of disconnecting; the seat limit is one helper, seatAvailable, shared by plain joins and saved resumes, with MAX_PLAYERS moved to server/core/pilotSeats.ts; the banner no longer re-validates refusals. Player-visible behavior is unchanged from the reviewed Can't join text; the other listed topics' rules are unchanged, and the cargo and hauler demonstrations fly valid hulls and show neither joining nor a corrupt save.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:06f6ab0106932044640ab02670eba06c5532d6e546c00b2fbf0afed6b8e31cae",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "server/communication/connectionAdmission.ts": {
+      "reviewed": "sha256:099c04d817b130d50fab4b08548ac5858a8e4cad7875fe93058d42d10a567680",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:6eaf4e3000a37bbbbb92aa5543f101a99ea72f6bc5c4e3866d54f771db8bb5ef",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:584718393aaaf20fd78c287bf991fd4d9157200fb3eef3535f94e2ac9cf0ef68",
+      "replaces": ["20261208T202606518Z-6135b3cec6.json"]
+    },
+    "server/core/pilotSeats.ts": {
+      "reviewed": "sha256:996c5542d908269ce8b40563ff805cce219d8b926b65df091798e77e35d384f0",
+      "replaces": []
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:d00adb4a4ef819d1be29752fb9f041cbf2e0ddc35e0b215c51d494a93be85a5c",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:a9972e8ee1493855d772689f696d37869058290ee46f43392e63ab64cb583ec5",
+      "replaces": ["20261208T121918779Z-04f06447a4.json"]
+    },
+    "server/world/worldDataValidation.ts": {
+      "reviewed": "sha256:4b82bce43f279e3003b9519c138d47e5f51f74bac4882968bb0e6fb08e999d49",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:a1ec27d0e5bb92fb1556e604366e53a24c7d8ff7a0f56d45ad48bcc4445846ba",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:75244afff65b4e110224c7b6b3888c65f20bb10afbe93daa9224ca6aa1a9eeca",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:5561096a7552118551ac695b76765be94a85506e64ad5c6c755b383473c7304d",
+      "replaces": ["20261208T202606518Z-6135b3cec6.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:4ae2fb00574eaebccf312f5299d7c3f9bc73526cbe5297953a9bc3f0ed7ff52a",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/core/pilotSeats.ts": "hud-network",
+    "server/world/worldDataValidation.ts": "hud-network",
+    "shared/pilotResume.ts": "hud-network",
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

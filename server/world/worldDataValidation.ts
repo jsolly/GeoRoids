@@ -43,6 +43,37 @@ function readVector(value: unknown): Position | undefined {
   return { x, y };
 }
 
+type HullFlight = {
+  readonly position: Position;
+  readonly velocity?: Position | undefined;
+  readonly angle: number;
+  readonly mass: number;
+};
+
+/**
+ * The fields of a flight that no hull can hold: a non-finite pose, velocity
+ * or angle, or a mass that is not finite and positive. Each is returned with
+ * its bad value; an empty record means the hull is sound.
+ */
+export function hullFlightFaults(flight: HullFlight): Partial<HullFlight> {
+  return {
+    ...(finiteMotionVector(flight.position) ? {} : { position: flight.position }),
+    ...(flight.velocity === undefined || finiteMotionVector(flight.velocity)
+      ? {}
+      : { velocity: flight.velocity }),
+    ...(Number.isFinite(flight.angle) ? {} : { angle: flight.angle }),
+    ...(Number.isFinite(flight.mass) && flight.mass > 0 ? {} : { mass: flight.mass }),
+  };
+}
+
+/**
+ * A hull whose flight may be saved or restored. The ledger refuses to write a
+ * flight that fails this, and reading a saved row applies it too.
+ */
+export function validHullFlight(flight: HullFlight): boolean {
+  return Object.keys(hullFlightFaults(flight)).length === 0;
+}
+
 function readOptionalFlight(
   pilot: Record<string, unknown>
 ): Omit<PersistentPilot, 'id' | 'tokenHash' | 'name' | 'score'> | undefined {
@@ -63,10 +94,8 @@ function readOptionalFlight(
     !position ||
     !validWorldPosition(position) ||
     typeof angle !== 'number' ||
-    !Number.isFinite(angle) ||
     typeof mass !== 'number' ||
-    !Number.isFinite(mass) ||
-    mass <= 0 ||
+    !validHullFlight({ position, angle, mass }) ||
     typeof health !== 'number' ||
     !Number.isFinite(health) ||
     health < 0 ||

@@ -1,7 +1,13 @@
 import type { WebSocket } from 'ws';
 import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
-import type { AsteroidData, CrewAction, Position, ShipKitId } from '../../shared-types';
+import type {
+  AsteroidData,
+  CrewAction,
+  Position,
+  ResumeRefusal,
+  ShipKitId,
+} from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { MapAssets } from '../world/MapAssets';
 import type { RegionalAsteroidField } from '../world/RegionalAsteroidField';
@@ -129,7 +135,12 @@ export type PilotSessionInputs = {
   >;
   readonly ledger: Pick<
     PilotLedger,
-    'findByTokenHash' | 'saved' | 'rememberClientRelease' | 'recordRegistration' | 'capture'
+    | 'findByTokenHash'
+    | 'saved'
+    | 'rememberClientRelease'
+    | 'recordRegistration'
+    | 'capture'
+    | 'released'
   >;
   readonly campaign: Pick<CooperativeCampaign, 'get'>;
   readonly rescue: Pick<
@@ -195,6 +206,19 @@ export type PilotSessionRegistration = {
   readonly socket: WebSocket;
   readonly clientReleaseId?: string | undefined;
 };
+
+/**
+ * A resume's outcome. A refusal's `refusal` says whether the token matched
+ * nothing (`unmatched`) or still resumes once the reason clears.
+ */
+export type PilotSessionResumeOutcome =
+  | {
+      readonly ok: true;
+      readonly actor: GameEntity;
+      readonly resumeToken: string;
+      readonly supersededSocket?: WebSocket;
+    }
+  | { readonly ok: false; readonly refusal: ResumeRefusal; readonly error: string };
 
 export type PilotSessionResume = {
   readonly token: string;

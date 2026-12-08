@@ -224,17 +224,11 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       explorationVersion: 1,
       resumeToken: joined['resumeToken'],
     });
-    const error = await other.waitFor(
-      () =>
-        other.messages
-          .slice(after)
-          .find(
-            (message) =>
-              message.type === 'error' && String(message.data).includes('dedicated gameplay socket')
-          ),
+    const refusal = await other.waitFor(
+      () => other.messages.slice(after).find((message) => message.type === 'resumeRefused'),
       'current socket resume rejection'
     );
-    expect(error.type).toBe('error');
+    expect(refusal.data).toEqual({ reason: 'conflict' });
     expect(other.messages.slice(after).some((message) => message.type === 'joined')).toBe(false);
     expect(engine.getPlayer('other')?.ws).toBe(otherServerSocket);
     expect(engine.getPlayer('pilot')?.ws).toBe(pilotServerSocket);

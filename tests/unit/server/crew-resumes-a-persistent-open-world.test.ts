@@ -13,7 +13,11 @@ import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcas
 import { sectorDeposits } from '../../../server/world/depositLayout';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidField';
-import { WorldStore } from '../../../server/world/WorldStore';
+import {
+  type PersistentPilot,
+  restorableFlight,
+  WorldStore,
+} from '../../../server/world/WorldStore';
 import { logger } from '../../../setup/serverLogger';
 import { DEPOSIT_FIELD } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
@@ -649,6 +653,111 @@ test.for([
     expect(returned.actor).toMatchObject({ id: original.actor.id, score: 450 });
   }
 );
+
+test('a hull with no mass is never saved, while the rest of its pilot is', ({ onTestFinished }) => {
+  const store = database(':memory:');
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  const crew = pilot(engine, 'hal', 'hauler', { x: -200, y: 300 });
+  original.actor.score = 450;
+  engine.checkpointer.checkpoint();
+  const onDisk = () => store.loadPilots().find((row) => row.id === 'grace');
+  const hull = (row: Partial<PersistentPilot> | undefined) => ({
+    lastSeenAt: row?.lastSeenAt,
+    kitId: row?.kitId,
+    position: row?.position,
+    velocity: row?.velocity,
+    angle: row?.angle,
+    mass: row?.mass,
+    health: row?.health,
+    healthRegenTimer: row?.healthRegenTimer,
+  });
+  const goodHull = hull(onDisk());
+  expect(goodHull.mass).toBe(original.actor.mass);
+  const errors = vi.spyOn(logger, 'error');
+
+  // A corrupt hull: whatever left it without mass, no write may keep it, but
+  // the pilot's score is still saved and the checkpoint saves every other
+  // pilot, every second.
+  // Time passes, so a stale hull stamped as recent would show a newer time.
+  elapsed = 1000;
+  original.actor.mass = 0;
+  original.actor.position = { x: 900, y: 900 };
+  original.actor.health = 1;
+  original.actor.score = 900;
+  crew.actor.score = 77;
+  engine.checkpointer.checkpoint();
+  engine.checkpointer.checkpoint();
+  expect(onDisk()?.score).toBe(900);
+  expect(hull(onDisk())).toEqual(goodHull);
+  expect(onDisk()?.lastSeenAt).toBe(100_000);
+  expect(store.loadPilots().find((row) => row.id === 'hal')?.score).toBe(77);
+  const refused = "❌ Refused to save an invalid hull; kept the pilot's last saved flight";
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveBeenCalledWith(refused, { playerId: 'grace', faults: { mass: 0 } });
+
+  // An award to the pilot reaches disk, and its departure still removes it.
+  expect(engine.pilotLedger.awardPoints('grace', 5)).toBe(905);
+  engine.removePlayer('grace');
+  expect(engine.getPlayer('grace')).toBeUndefined();
+  engine.checkpointer.checkpoint();
+  expect(onDisk()?.score).toBe(905);
+  expect(hull(onDisk())).toEqual(goodHull);
+  expect(errors).toHaveBeenCalledTimes(1);
+
+  // The pilot returns on its last good hull with its banked score, and a
+  // later invalid episode is reported again.
+  const returned = engine.pilotSessions.resume({
+    token: original.token,
+    socket: new RecordingSocket(),
+  });
+  assert(returned.ok);
+  expect(returned.actor).toMatchObject({ id: 'grace', score: 905, mass: goodHull.mass });
+  returned.actor.mass = Number.NaN;
+  engine.pilotLedger.capture('grace');
+  expect(errors).toHaveBeenCalledTimes(2);
+  expect(errors).toHaveBeenLastCalledWith(refused, {
+    playerId: 'grace',
+    faults: { mass: Number.NaN },
+  });
+});
+
+test('a hull with no mass can neither return from a saved flight nor open a motion session', ({
+  onTestFinished,
+}) => {
+  const engine = new GameEngine(82);
+  onTestFinished(() => engine.stopGameLoop());
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  const saved = engine.pilotLedger.saved('grace');
+  const lastSeenAt = saved?.lastSeenAt;
+  assert(saved !== undefined && lastSeenAt !== undefined);
+
+  expect(() => restorableFlight({ ...saved, mass: 0 }, lastSeenAt)).toThrow(
+    'Saved flight for pilot grace is not a finite hull with positive mass'
+  );
+  const socket = new RecordingSocket();
+  const massless = engine.addPlayer('massless', 'Massless', socket, { x: 0, y: 0 }, 'scout');
+  massless.mass = 0;
+  expect(() => engine.pilotSessions.register({ actor: massless, socket })).toThrow(
+    'Motion session owner massless is not a live, finite hull'
+  );
+  // Nor can its credential be committed, so an arrival is undone instead.
+  expect(() =>
+    engine.pilotLedger.recordRegistration({
+      actor: massless,
+      tokenHash: 'a'.repeat(64),
+      clientReleaseId: undefined,
+    })
+  ).toThrow('Refused to register pilot massless: its hull is not finite or has no mass');
+  expect(engine.pilotLedger.has('massless')).toBe(false);
+  expect(original.actor.mass).toBeGreaterThan(0);
+});
 
 test('a resumed pilot cannot take another live human name or merge into that human socket', ({
   onTestFinished,

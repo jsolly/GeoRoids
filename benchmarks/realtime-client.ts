@@ -2481,6 +2481,7 @@ try {
             'invalidSamples',
             'messageFailures',
             'joinFailures',
+            'joinRefusals',
             'frameFailures',
             'recoveryFailures',
           ]) {
@@ -2586,6 +2587,7 @@ try {
         'invalidSamples',
         'messageFailures',
         'joinFailures',
+        'joinRefusals',
         'frameFailures',
         'recoveryFailures',
       ]) {

@@ -6,7 +6,7 @@ import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
-import { type RestorableFlight, restorableFlight } from '../world/WorldStore';
+import { type PersistentPilot, type RestorableFlight, restorableFlight } from '../world/WorldStore';
 import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
@@ -18,6 +18,12 @@ type RequestedPilotIdentity = {
   readonly requestedKit: ShipKitId | undefined;
   readonly requestedName: string | undefined;
   readonly invalidateMotionOnKitChange: boolean;
+};
+type SavedPilotArrival = {
+  readonly actor: GameEntity;
+  readonly saved: Readonly<PersistentPilot>;
+  readonly downed: boolean;
+  readonly flight: RestorableFlight | undefined;
 };
 type RecentPilotFlight = {
   readonly actor: GameEntity;
@@ -65,7 +71,7 @@ export class PilotSessionLifecycle {
       return { ok: false, error: 'Invalid pilot resume token' };
     }
     const hash = createHash('sha256').update(token).digest('hex');
-    let saved = this.inputs.ledger.findByTokenHash(hash);
+    const saved = this.inputs.ledger.findByTokenHash(hash);
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
       if (live.supersededSocket) {
@@ -91,23 +97,19 @@ export class PilotSessionLifecycle {
       return live;
     }
     // Expired transport grace may still own an actor until the next simulation
-    // tick. The same pilot arrives again just below, so retiring it must not
-    // pause the world for a solo pilot and resume it a moment later.
-    if (this.inputs.actors.getEntity(saved.id)) {
-      this.inputs.retireActor(saved.id);
-      saved = this.inputs.ledger.saved(saved.id) ?? saved;
-    }
-    const savedDowned = this.inputs.campaign.get('downed', saved.id);
-    const flight = restorableFlight(saved, this.inputs.now());
-    const actor = this.inputs.addActor({
-      id: saved.id,
-      name: saved.name,
-      socket,
-      position: flight?.position,
-      kitId: savedDowned != null ? saved.kitId : (requestedKit ?? flight?.kitId),
-    });
-    if (saved.hullColor != null && saved.hullColor !== '') {
-      actor.color = saved.hullColor;
+    // tick. The same pilot arrives in its place, so swapping it must not pause
+    // the world for a solo pilot and resume it a moment later.
+    const arrive = () => this.arriveFromSave(saved, socket, requestedKit);
+    const {
+      actor,
+      saved: current,
+      downed,
+      flight,
+    } = this.inputs.actors.getEntity(saved.id)
+      ? this.inputs.replaceActor(saved.id, arrive)
+      : arrive();
+    if (current.hullColor != null && current.hullColor !== '') {
+      actor.color = current.hullColor;
     }
     this.applyRequestedPilotIdentity({
       actor,
@@ -115,13 +117,13 @@ export class PilotSessionLifecycle {
       requestedName,
       invalidateMotionOnKitChange: false,
     });
-    actor.score = this.inputs.localPlayground ? Math.max(5_000, saved.score) : saved.score;
-    actor.cargo = saved.cargo ?? 0;
-    actor.purchases = [...(saved.purchases ?? [])];
+    actor.score = this.inputs.localPlayground ? Math.max(5_000, current.score) : current.score;
+    actor.cargo = current.cargo ?? 0;
+    actor.purchases = [...(current.purchases ?? [])];
     this.fitCargo(actor);
-    actor.silk = saved.silk ?? 0;
-    actor.equipment = [...(saved.equipment ?? [])];
-    if (flight && savedDowned == null) {
+    actor.silk = current.silk ?? 0;
+    actor.equipment = [...(current.equipment ?? [])];
+    if (flight && !downed) {
       this.restoreRecentFlight({ actor, flight, requestedKit });
     }
     const registered = this.register({ actor, socket, clientReleaseId });
@@ -130,12 +132,34 @@ export class PilotSessionLifecycle {
       return registered;
     }
     this.inputs.seedInteractions();
-    if (!this.inputs.rescue.restoreDowned(actor) && saved.health === 0) {
+    if (!this.inputs.rescue.restoreDowned(actor) && current.health === 0) {
       actor.health = 0;
       this.inputs.actors.scheduleShipRespawn(actor);
     }
     this.inputs.ledger.capture(actor.id);
     return { ok: true, actor, resumeToken: registered.resumeToken };
+  }
+
+  /**
+   * Bring a saved pilot back as a new actor. Reads the saved record after any
+   * expired-grace actor has left, since that removal captured its last flight.
+   */
+  private arriveFromSave(
+    record: Readonly<PersistentPilot>,
+    socket: WebSocket,
+    requestedKit: ShipKitId | undefined
+  ): SavedPilotArrival {
+    const saved = this.inputs.ledger.saved(record.id) ?? record;
+    const downed = this.inputs.campaign.get('downed', saved.id) != null;
+    const flight = restorableFlight(saved, this.inputs.now());
+    const actor = this.inputs.addActor({
+      id: saved.id,
+      name: saved.name,
+      socket,
+      position: flight?.position,
+      kitId: downed ? saved.kitId : (requestedKit ?? flight?.kitId),
+    });
+    return { actor, saved, downed, flight };
   }
 
   /**
@@ -165,7 +189,7 @@ export class PilotSessionLifecycle {
    * calls this while the actor is still registered, so the final capture reads
    * the live hull, and before the pause re-evaluation, so the last departure's
    * checkpoint carries it. Call it only through that removal (`removeActor`,
-   * or `retireActor` for a rejoin's expired-grace actor).
+   * or `replaceActor` for a rejoin's expired-grace actor).
    */
   depart(id: string): void {
     this.inputs.rescue.cancel(id);

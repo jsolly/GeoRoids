@@ -357,6 +357,9 @@ test('frames do not nest, and a pilot cannot appear inside the frame that emptie
       engine.addPlayer('returning', 'Returning', new RecordingSocket(), { x: 0, y: 0 });
     })
   ).toThrow('A pilot cannot arrive inside a simulation frame');
+  // The refusal comes before registration, so no half-made pilot is left.
+  expect(engine.getPlayer('returning')).toBeUndefined();
+  expect(engine.getPlayerCount()).toBe(0);
   expect(engine.pause.pending()).toBe(false);
   expect(engine.pause.paused()).toBe(false);
   // The broken invariant is latched, so the next frame stops the server.

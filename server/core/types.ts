@@ -152,11 +152,12 @@ export type PilotSessionInputs = {
   /** The engine's full removal: departure cleanup, registry entry, then the pause re-evaluation. */
   readonly removeActor: EntityManager['removeEntity'];
   /**
-   * The same removal without the pause re-evaluation, for an expired-grace
-   * actor whose pilot `addActor` brings back at once, so the swap neither
-   * pauses nor resumes the world.
+   * Swap an expired-grace actor for `arrive`, which brings its pilot back
+   * through `addActor`: the removal skips the pause re-evaluation, so the swap
+   * neither pauses nor resumes the world. If `arrive` throws, the world gets
+   * the removal's pause check and the arrival's error propagates unchanged.
    */
-  readonly retireActor: EntityManager['removeEntity'];
+  readonly replaceActor: <T>(id: GameEntity['id'], arrive: () => T) => T;
   readonly seedInteractions: () => void;
 };
 

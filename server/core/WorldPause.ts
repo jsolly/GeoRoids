@@ -66,14 +66,21 @@ export class WorldPause {
   }
 
   /**
-   * A pilot joined or rejoined. Pilots arrive only from message handlers,
-   * between frames, so an arrival inside a frame is a broken invariant: the
-   * arrival work would admit sectors inside the 60 Hz frame.
+   * Refuse a pilot arriving inside a frame. Pilots arrive only from message
+   * handlers, between frames; an arrival inside one is a broken invariant,
+   * because its arrival work would admit sectors inside the 60 Hz frame. The
+   * engine calls this before it registers the pilot, so a refused arrival
+   * registers nothing.
    */
-  arrived(): void {
+  admitArrival(): void {
     if (this.inFrame) {
       throw new Error('A pilot cannot arrive inside a simulation frame');
     }
+  }
+
+  /** A pilot admitted by `admitArrival` joined or rejoined and is now registered. */
+  arrived(): void {
+    this.admitArrival();
     if (this.inputs.humans() === 0) {
       throw new Error('An arrival found no pilot online');
     }

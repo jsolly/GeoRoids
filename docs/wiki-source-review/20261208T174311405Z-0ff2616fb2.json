@@ -1,0 +1,39 @@
+{
+  "note": "Review round on the server pause fix, no player-visible rule change. addPlayer now asks WorldPause.admitArrival before registering the pilot, so an arrival refused inside a simulation frame leaves no half-made pilot in the registry. The resume path's swap of an expired-grace actor is one engine call (PilotSessionInputs.replaceActor, GameEngine.replaceActor): the old actor leaves without the pause check, and if the arrival throws (saved-record read, downed read, flight restore, spawn or registry add) the empty world gets the removal's pause check, with its full save, before the arrival's error propagates unchanged; a pause that fails there is logged and latched. A new crew-resume scenario pins that failing rejoin. No Wiki article describes the server pause or reconnect internals. Re-read field-manual, controls, satellites, scout, terrain, combat-survival, teamwork, hud-network (reconnect and resume), hauler and loot-growth: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:b9ae02faefd9a491c42cdb253a072027dc810269fb381ab23218d00f398b988a",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:d944c958a61512bf5cd9072fb527d334c01f9699357bd4b77cb10a7d480ad40e",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:de041da1198b398de8468146bf01d39885be23253664208f5f648288a30c8f54",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:f8e45f6eac6e3458077b9df2f4701a9534cc96b74a20f7e4630e1d17e0b7a788",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:456e0fbb402ef88f9244fa003f4783fe44eee5dd9d4a20191e03b12d1808d4b3",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

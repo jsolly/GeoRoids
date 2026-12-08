@@ -535,7 +535,7 @@ export class GameEngine {
       addActor: ({ id, name, socket, position, kitId }) =>
         this.addPlayer(id, name, socket, position, kitId),
       removeActor: (id) => this.removePlayer(id),
-      retireActor: (id) => this.retireActor(id),
+      replaceActor: (id, arrive) => this.replaceActor(id, arrive),
       seedInteractions: () => this.asteroidField.seedFixtures(),
     });
 
@@ -965,6 +965,7 @@ export class GameEngine {
     position?: Position,
     kitId?: ShipKitId
   ): GameEntity {
+    this.pause.admitArrival();
     const spawn = this.choosePilotSpawn(position);
     const entity = this.entityManager.addPlayer(id, name, ws, spawn, kitId);
     if (this.localPlayground) {
@@ -1000,10 +1001,30 @@ export class GameEngine {
   }
 
   /**
-   * The removal without the pause re-evaluation, for an expired-grace actor
-   * its own pilot replaces at once: the arrival that follows keeps the world
-   * inhabited, so a solo pilot's rejoin neither pauses nor resumes it.
+   * Swap an expired-grace actor for its own pilot's arrival. The old actor
+   * leaves without the pause re-evaluation, because the arrival keeps the
+   * world inhabited, so a solo pilot's rejoin neither pauses nor resumes it.
+   * An arrival that throws leaves the world as the removal did, so it gets
+   * that removal's pause check before the arrival's own error propagates. A
+   * pause that fails there is latched, and the next frame throws it.
    */
+  private replaceActor<T>(id: string, arrive: () => T): T {
+    this.retireActor(id);
+    try {
+      return arrive();
+    } catch (error) {
+      try {
+        this.pause.pauseIfEmpty();
+      } catch (pauseError) {
+        // WorldPause latched it, so the next frame stops the server with it;
+        // the arrival's own error is the one this call reports.
+        logger.error('❌ The world failed to pause after a failed rejoin:', pauseError);
+      }
+      throw error;
+    }
+  }
+
+  /** Departure cleanup and the registry entry; the caller owns the pause check. */
   private retireActor(id: string): GameEntity | undefined {
     if (this.getPlayer(id)?.botRole && !this.bots.isDeparting(id)) {
       // Only the fleet spills a hold and drops its own entry; any other

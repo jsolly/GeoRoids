@@ -419,6 +419,43 @@ test('a solo pilot rejoining after its grace ran out keeps the world running: no
   expect(spiders()).toContain(spider.id);
 });
 
+test('a solo rejoin that fails after its expired actor left surfaces the failure and pauses the empty world', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const store = database(':memory:');
+  const engine = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
+  original.actor.score = 450;
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  const failure = new Error('registry refused the returning pilot');
+  vi.spyOn(engine.entityManager, 'addPlayer').mockImplementationOnce(() => {
+    throw failure;
+  });
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+
+  let thrown: unknown;
+  try {
+    engine.pilotSessions.resume({ token: original.token, socket: new RecordingSocket() });
+  } catch (error) {
+    thrown = error;
+  }
+
+  // The arrival's own error surfaces unchanged, and the world its expired
+  // actor left empty pauses at once with its full save, as a departure would.
+  expect(thrown).toBe(failure);
+  expect(engine.getPlayerCount()).toBe(0);
+  expect(engine.pause.paused()).toBe(true);
+  expect(commits).toHaveBeenCalledTimes(1);
+  expect(store.loadPilots().find((saved) => saved.id === original.actor.id)?.score).toBe(450);
+});
+
 test('a resumed pilot cannot take another live human name or merge into that human socket', ({
   onTestFinished,
 }) => {

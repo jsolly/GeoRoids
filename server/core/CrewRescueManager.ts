@@ -181,6 +181,11 @@ export class CrewRescueManager {
     }
   }
 
+  /**
+   * Put a saved downing back on a resuming hull, in memory only: a deadline
+   * that already passed is settled by `finishIfExpired`, which the resume
+   * runs once its credential is saved, so a failed resume settles nothing.
+   */
   restoreDowned(actor: GameEntity): boolean {
     const downed = this.inputs.campaign.get('downed', actor.id);
     if (downed == null) {
@@ -193,9 +198,6 @@ export class CrewRescueManager {
     actor.exploding = false;
     actor.velocity = { x: 0, y: 0 };
     delete actor.spawnProtectionTimer;
-    if (this.inputs.now() >= downed.deadline) {
-      this.finish(actor);
-    }
     this.inputs.motion.invalidateLife(actor.id, this.inputs.now());
     return true;
   }

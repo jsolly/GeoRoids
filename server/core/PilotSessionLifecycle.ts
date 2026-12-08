@@ -10,7 +10,14 @@ import { type PersistentPilot, type RestorableFlight, restorableFlight } from '.
 import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
-import type { PilotSessionInputs, PilotSessionRegistration, PilotSessionResume } from './types';
+import type {
+  PilotArrival,
+  PilotSessionArrival,
+  PilotSessionInputs,
+  PilotSessionJoin,
+  PilotSessionRegistration,
+  PilotSessionResume,
+} from './types';
 
 // These private shapes each belong to exactly one private helper.
 type RequestedPilotIdentity = {
@@ -39,32 +46,46 @@ type RecentPilotFlight = {
 };
 
 /**
- * Owns a pilot's session: registration, live/saved resume, requested identity,
- * saved-flight restoration, the socket close that decides resume grace versus
- * removal, the map/tool-picker overlay hold, and the departure cleanup that runs
- * before the engine drops the registry entry.
+ * Owns a pilot's session: the join, registration, live/saved resume, requested
+ * identity, saved-flight restoration, the socket close that decides resume
+ * grace versus removal, the map/tool-picker overlay hold, and the departure
+ * cleanup that runs before the engine drops the registry entry. A join and a
+ * saved resume each run as one engine arrival that saves the credential last.
  */
 export class PilotSessionLifecycle {
   constructor(private readonly inputs: PilotSessionInputs) {}
 
+  /**
+   * A new pilot's first arrival, run by the engine as one unit: the actor,
+   * then its motion session, then its saved credential last, so a refused or
+   * failed join leaves no pilot online and no saved row.
+   */
+  join({
+    id,
+    name,
+    socket,
+    position,
+    kitId,
+    clientReleaseId,
+  }: PilotSessionJoin): PilotSessionArrival {
+    return this.inputs.arrive(id, ({ place }) => {
+      const actor = place({ name, socket, position, kitId });
+      const registered = this.register({ actor, socket, clientReleaseId });
+      return registered.ok ? { ok: true, actor, resumeToken: registered.resumeToken } : registered;
+    });
+  }
+
+  /** Issue a credential to a registered actor: its motion session, then the saved token digest. */
   register({
     actor,
     socket,
     clientReleaseId,
   }: PilotSessionRegistration): ReturnType<PlayerMotionService['register']> {
-    if (actor.botRole !== undefined) {
-      return { ok: false, error: 'AI ships cannot register pilot credentials' };
+    const session = this.openSession(actor, socket);
+    if (session.ok) {
+      this.commitCredential(actor, session.resumeToken, clientReleaseId);
     }
-    const result = this.inputs.motion.register(actor, socket, this.inputs.now());
-    if (!result.ok) {
-      return result;
-    }
-    this.inputs.ledger.recordRegistration({
-      actor,
-      tokenHash: createHash('sha256').update(result.resumeToken).digest('hex'),
-      clientReleaseId,
-    });
-    return result;
+    return session;
   }
 
   resume({
@@ -85,7 +106,7 @@ export class PilotSessionLifecycle {
         this.inputs.charged.cancel(live.actor);
       }
       this.inputs.ledger.rememberClientRelease(live.actor.id, clientReleaseId);
-      this.inputs.rescue.finishIfExpired(live.actor);
+      this.settleExpiredDowning(live.actor);
       if (
         live.actor.downedUntil == null ||
         live.actor.downedUntil === 0 ||
@@ -103,23 +124,55 @@ export class PilotSessionLifecycle {
     if (!saved || this.inputs.actors.getEntityBySocket(socket)) {
       return live;
     }
-    // Expired transport grace may still own an actor until the next simulation
-    // tick. The same pilot arrives in its place, so swapping it must not pause
-    // the world for a solo pilot and resume it a moment later.
-    return this.inputs.replaceActor(saved.id, () =>
-      this.resumeSaved({ saved, socket, requestedKit, requestedName, clientReleaseId })
+    const resumed = this.inputs.arrive(saved.id, (arrival) =>
+      this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
     );
+    if (resumed.ok) {
+      this.settleExpiredDowning(resumed.actor);
+    }
+    return resumed;
   }
 
-  /** The saved-pilot resume, run by the engine in place of any expired-grace actor. */
-  private resumeSaved({
-    saved: record,
-    socket,
-    requestedKit,
-    requestedName,
-    clientReleaseId,
-  }: SavedPilotResume): ReturnType<PlayerMotionService['resume']> {
-    const { actor, saved, downed, flight } = this.arriveFromSave(record, socket, requestedKit);
+  /**
+   * Settle a downing whose deadline passed while the pilot was away, on a
+   * live or a saved resume. It saves the death (downed record, wreck, cargo,
+   * capture), so a saved resume runs it only after committing, outside the
+   * arrival's undo. A settlement that throws has half-applied a real death
+   * that no undo can reverse: it is latched so the next frame stops the
+   * server, and rethrown.
+   */
+  private settleExpiredDowning(actor: GameEntity): void {
+    try {
+      this.inputs.rescue.finishIfExpired(actor);
+    } catch (error) {
+      this.inputs.latch(
+        new Error('A resumed pilot’s expired downing failed to settle', { cause: error })
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * The saved-pilot resume, run by the engine as one arrival. The new token
+   * digest is saved last, after every step that can fail or refuse, so an
+   * undone resume saves nothing of itself and the old token still resumes;
+   * only a vacated expired-grace actor's departure capture stays. A downing
+   * restores in memory only; `resume` settles an expired one after this
+   * commits.
+   */
+  private resumeSaved(
+    arrival: PilotArrival,
+    { saved: record, socket, requestedKit, requestedName, clientReleaseId }: SavedPilotResume
+  ): ReturnType<PlayerMotionService['resume']> {
+    // Expired transport grace may still own an actor until the next
+    // simulation tick. The same pilot arrives in its place.
+    arrival.vacate();
+    const { actor, saved, downed, flight } = this.arriveFromSave(
+      arrival,
+      record,
+      socket,
+      requestedKit
+    );
     if (saved.hullColor != null && saved.hullColor !== '') {
       actor.color = saved.hullColor;
     }
@@ -138,18 +191,17 @@ export class PilotSessionLifecycle {
     if (flight && !downed) {
       this.restoreRecentFlight({ actor, flight, requestedKit });
     }
-    const registered = this.register({ actor, socket, clientReleaseId });
-    if (!registered.ok) {
-      this.inputs.removeActor(actor.id);
-      return registered;
+    const session = this.openSession(actor, socket);
+    if (!session.ok) {
+      return session;
     }
     this.inputs.seedInteractions();
     if (!this.inputs.rescue.restoreDowned(actor) && saved.health === 0) {
       actor.health = 0;
       this.inputs.actors.scheduleShipRespawn(actor);
     }
-    this.inputs.ledger.capture(actor.id);
-    return { ok: true, actor, resumeToken: registered.resumeToken };
+    this.commitCredential(actor, session.resumeToken, clientReleaseId);
+    return { ok: true, actor, resumeToken: session.resumeToken };
   }
 
   /**
@@ -157,6 +209,7 @@ export class PilotSessionLifecycle {
    * expired-grace actor has left, since that removal captured its last flight.
    */
   private arriveFromSave(
+    { place }: PilotArrival,
     record: Readonly<PersistentPilot>,
     socket: WebSocket,
     requestedKit: ShipKitId | undefined
@@ -164,14 +217,37 @@ export class PilotSessionLifecycle {
     const saved = this.inputs.ledger.saved(record.id) ?? record;
     const downed = this.inputs.campaign.get('downed', saved.id) != null;
     const flight = restorableFlight(saved, this.inputs.now());
-    const actor = this.inputs.addActor({
-      id: saved.id,
+    const actor = place({
       name: saved.name,
       socket,
       position: flight?.position,
       kitId: downed ? saved.kitId : (requestedKit ?? flight?.kitId),
     });
     return { actor, saved, downed, flight };
+  }
+
+  /** The motion session that mints the token; nothing is saved yet. */
+  private openSession(
+    actor: GameEntity,
+    socket: WebSocket
+  ): ReturnType<PlayerMotionService['register']> {
+    if (actor.botRole !== undefined) {
+      return { ok: false, error: 'AI ships cannot register pilot credentials' };
+    }
+    return this.inputs.motion.register(actor, socket, this.inputs.now());
+  }
+
+  /** Save the pilot as it now stands under the new token's digest. */
+  private commitCredential(
+    actor: GameEntity,
+    resumeToken: string,
+    clientReleaseId: string | undefined
+  ): void {
+    this.inputs.ledger.recordRegistration({
+      actor,
+      tokenHash: createHash('sha256').update(resumeToken).digest('hex'),
+      clientReleaseId,
+    });
   }
 
   /**
@@ -200,8 +276,8 @@ export class PilotSessionLifecycle {
    * Release what a departing pilot's session holds. GameEngine's removal
    * calls this while the actor is still registered, so the final capture reads
    * the live hull, and before the pause re-evaluation, so the last departure's
-   * checkpoint carries it. Call it only through that removal (`removeActor`,
-   * or `replaceActor` for a rejoin's expired-grace actor).
+   * checkpoint carries it. Call it only through that removal (`removePlayer`,
+   * or an arrival vacating a rejoin's expired-grace actor).
    */
   depart(id: string): void {
     this.inputs.rescue.cancel(id);
@@ -223,7 +299,7 @@ export class PilotSessionLifecycle {
   /**
    * Release what a failed arrival's session holds, without capturing it: the
    * actor may be half restored, and a capture would overwrite the pilot's
-   * saved record with it. Call it only through GameEngine's arrival cleanup.
+   * saved record with it. Call it only through GameEngine's arrival undo.
    */
   abandon(id: string): void {
     this.inputs.rescue.cancel(id);

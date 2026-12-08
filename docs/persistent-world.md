@@ -53,9 +53,19 @@ Furnace IDs retain their historical `street-<ring>-<slot>` addresses so existing
 Older world rows without `civicModules` load with only Town Square burning. A leftover `townCredit` value is ignored and dropped on the next world write. A leftover `builtFurnaces` key is ignored and dropped on the next world write. A leftover `scoreSeason` key is ignored and dropped on the next world write. An illegal set of named furnaces fails startup rather than silently dropping them. A present `builderId` must be a short public pilot id; omitting it leaves an older unnamed furnace valid. Pilots may store `hullColor` only when it is a catalog paint hex. A non-string value rejects the pilot row. An unknown string is ignored. Purchased paint stays with the pilot across restarts. Building a furnace spends that Scout's score and changes memory only; the existing worker checkpoint writes the world row. A spatial index bounds local intake, spider-safety, and guidance lookups instead of scanning every saved structure.
 
 A private bearer token restores banked points, cargo, purchase receipts, and
-saved identity across reconnects and restarts. Recent healthy flights restore
-pose; carrying cargo also preserves field position beyond the usual grace
-period. Dead saved pilots get the normal respawn countdown. Existing `score`
+saved identity across reconnects and restarts. A join or resume saves the new
+token's digest only as its last step. One that fails or is refused at any step
+leaves no half-made pilot online, saves nothing of the attempt to the pilot's
+row, and the server keeps accepting the old token. World changes the arrival
+made (sectors it admitted and regrew, pickups it seeded) stay, and the pause
+checkpoint that follows may save them. A rejoin that first retires the pilot's
+expired-grace actor has already saved that actor's last flight (pose, last-seen
+time and so on), as any departure does. A downing whose deadline passed while
+the pilot was away is settled as a death only after the resume has saved its
+credential; if that settlement fails, the new digest is already saved and never
+reached the client, so the old token stops working, and the server stops on the
+latched failure, as on main. Recent healthy flights restore pose; carrying
+cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
 values become banked points without a reset. Absent cargo and receipts default
 to zero and an empty list. Old owned paint remains readable; lives are no longer
 read or written. Unknown legacy JSON fields are harmless and no data is purged.

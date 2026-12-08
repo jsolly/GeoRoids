@@ -142,25 +142,53 @@ export type PilotSessionInputs = {
   readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
-  readonly addActor: (input: {
-    readonly id: GameEntity['id'];
+  /**
+   * Run `run`, one pilot's whole arrival under `id`, as a unit, between
+   * frames. If it throws or returns a refusal, the actor it placed is dropped
+   * without a capture and the world pauses if that left it empty, exactly
+   * once; a thrown error then propagates unchanged.
+   */
+  readonly arrive: <T extends PilotArrivalOutcome>(
+    id: GameEntity['id'],
+    run: (arrival: PilotArrival) => T
+  ) => T;
+  readonly seedInteractions: () => void;
+  /** Latch a failure no frame may run past; the next frame stops the server. */
+  readonly latch: (failure: Error) => void;
+};
+
+/** What an arrival reports: a refusal is undone like a throw, without one. */
+export type PilotArrivalOutcome = { readonly ok: boolean };
+
+/** The engine steps an arrival may take inside `PilotSessionInputs.arrive`, in this order. */
+export type PilotArrival = {
+  /**
+   * Retire an expired-grace actor the arriving id still holds, capturing its
+   * last flight, without the pause check: the same pilot arrives in its
+   * place, so a solo rejoin neither pauses nor resumes the world.
+   */
+  readonly vacate: () => void;
+  /** Register the arriving pilot's actor, resume a paused world and seed its surroundings. */
+  readonly place: (input: {
     readonly name: GameEntity['name'];
     readonly socket: WebSocket;
     readonly position: Position | undefined;
     readonly kitId: ShipKitId | undefined;
-  }) => ReturnType<EntityManager['addPlayer']>;
-  /** The engine's full removal: departure cleanup, registry entry, then the pause re-evaluation. */
-  readonly removeActor: EntityManager['removeEntity'];
-  /**
-   * Run `arrive`, the whole saved-pilot resume, in place of any expired-grace
-   * actor the id still holds: that actor leaves without the pause
-   * re-evaluation, so the swap neither pauses nor resumes the world. If
-   * `arrive` throws, its half-made actor is dropped uncaptured, the world gets
-   * the pause check, and the arrival's error propagates unchanged.
-   */
-  readonly replaceActor: <T>(id: GameEntity['id'], arrive: () => T) => T;
-  readonly seedInteractions: () => void;
+  }) => GameEntity;
 };
+
+export type PilotSessionJoin = {
+  readonly id: GameEntity['id'];
+  readonly name: GameEntity['name'];
+  readonly socket: WebSocket;
+  readonly position: Position | undefined;
+  readonly kitId: ShipKitId | undefined;
+  readonly clientReleaseId: string | undefined;
+};
+
+export type PilotSessionArrival =
+  | { readonly ok: true; readonly actor: GameEntity; readonly resumeToken: string }
+  | { readonly ok: false; readonly error: string };
 
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;

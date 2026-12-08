@@ -1,0 +1,31 @@
+{
+  "note": "Third round on join and resume atomicity, no player-visible rule change. The live resume path now settles an expired downing through PilotSessionLifecycle.settleExpiredDowning, like the saved resume, so a settlement that throws there is latched and the next frame stops the server; a new rescue scenario pins it. Source comments now claim only that an undone arrival saves nothing of itself, since a rejoin's vacated expired-grace actor has already written its departure capture. Re-read combat-survival (an expired countdown still causes the ordinary death and cargo loss even after reconnecting), teamwork, hud-network (Can't join, Reconnecting), field-manual, controls, terrain, satellites, scout, hauler and loot-growth: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:098e23a18aafb9d8a3bf0070b92fd741ba568033a56fa561fd55a6b72c7fd6e3",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:9bafa8fd93ed16c690dbe66d0406524d221b7958426e6568ef84d0c8b2443dce",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:1139591b5e90f1aa54c7ba5f9d375c860e2a2ea20b0817231c8711d791937ba4",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

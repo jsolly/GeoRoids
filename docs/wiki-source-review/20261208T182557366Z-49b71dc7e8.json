@@ -1,0 +1,43 @@
+{
+  "note": "Join and resume atomicity, no player-visible rule change. Every arrival (MessageHandler's plain join through PilotSessionLifecycle.join, a saved resume, and the sessionless GameEngine.addPlayer) now runs as one unit in GameEngine.arrive: it refuses an in-frame arrival, lets a resume vacate its expired-grace actor, places the actor, opens the motion session and saves the credential's ledger row last. A throw or a refused motion session runs one non-capturing undo and pauses an empty world, so a failed join leaves no pilot online and a failed resume leaves the saved record and the old token exactly as they were; MessageHandler's redundant second asteroidField.ensure is gone. New scenarios pin a downed pilot whose resume after a restart fails in seeding, rescue restoration or a full session table, a failed first join through MessageHandler, and a rejoin whose undo fails. Re-read hud-network (Reconnecting and Can't join: Enter Universe after an unexpected error now really returns the same saved pilot, as the article already says), combat-survival and teamwork (downed reconnect rules), field-manual, controls, terrain, satellites, scout, hauler and loot-growth (kit, cargo, tools and satellites restored on resume, unchanged): all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:bd115dd3a53a8a23868a790c432004daf251ea82bf1444cdbce07de65ba2c328",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:b9047f5ed80e2e3a6c1a20f1969e2a09e390af7c82d033c2da725c2aac5d47dc",
+      "replaces": ["20261208T175854771Z-ce07359737.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:c2534228321c68d60680bfd3df8b8d557c5512e8cb20551c969f94a475412210",
+      "replaces": ["20261208T175117148Z-f2980d11e5.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:53f96cdadd7328f1f748a58e611525f601b1ce7d4b95890613b311dc38203a8b",
+      "replaces": ["20261208T175117148Z-f2980d11e5.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:b809eb2bb1df839b062fd52aa21662d353b3bfceb59f44c082059829ffc3b166",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:c91ddd762d5c3041dccb5ca13c38c6a63697f6d8c4d82a56a8a95c4ed5e6ebcc",
+      "replaces": ["20261208T175854771Z-ce07359737.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

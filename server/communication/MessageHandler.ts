@@ -255,19 +255,20 @@ export class MessageHandler {
         command.position != null && isTownSquareArrival(command.position)
           ? command.position
           : undefined;
-      player = this.gameEngine.addPlayer(id, name, ws, arrival, command.kitId);
-      const registered = this.gameEngine.pilotSessions.register({
-        actor: player,
+      const joined = this.gameEngine.pilotSessions.join({
+        id,
+        name,
         socket: ws,
+        position: arrival,
+        kitId: command.kitId,
         clientReleaseId: command.clientReleaseId,
       });
-      if (!registered.ok) {
-        this.gameEngine.removePlayer(player.id);
-        this.broadcaster.sendError(ws, registered.error);
+      if (!joined.ok) {
+        this.broadcaster.sendError(ws, joined.error);
         return;
       }
-      resumeToken = registered.resumeToken;
-      this.gameEngine.asteroidField.ensure();
+      player = joined.actor;
+      resumeToken = joined.resumeToken;
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);

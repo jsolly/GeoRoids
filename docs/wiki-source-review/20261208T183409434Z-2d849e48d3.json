@@ -1,0 +1,43 @@
+{
+  "note": "Second round on join and resume atomicity, no player-visible rule change. CrewRescueManager.restoreDowned now restores a saved downing on the resuming hull in memory only; a deadline that passed while the pilot was away is settled as the ordinary death (downed record removed, wreck marker, cargo discarded, respawn, capture) by finishIfExpired only after the resume has saved its credential, outside the arrival undo, and a settlement that throws is latched so the next frame stops the server. GameEngine.arrive's undo now drops whatever the registry holds under an id the arrival found free, so a registry that throws after storing the hull leaves nothing behind. New scenarios pin an expired downing whose credential cannot be saved (downed record, saved row and wreck field unchanged, old token still resumes and then settles the death), a settlement that throws, and a registry that stores then throws. Re-read combat-survival (an expired countdown still causes the ordinary death and cargo loss even after reconnecting), teamwork, hud-network (Can't join, Reconnecting), field-manual, controls, terrain, satellites, scout, hauler and loot-growth: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:66b8a22d99309077482dbf9df18529d0d38c770f969908f1e42ee6ba1fecc4be",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:c4535ad14d9b3777c4b3a75638631ec9cf73ae5323857e0b72dd4e95b718eca1",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:8088edbc812adf777341ee93fb673435772de63ccb647bc39c75ae034410378d",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:49768955b1b97cce1f6cd61490f368ac4a0fa87d2140a317a1e55720617ccb9f",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:244dface64912755b674c0814a6fc4a5ece80f1ba5613c4647ddee299a69ce78",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:5e4b22b1ee45bfff88f9823de9e12ab20882f010babec0609713d9b194527dc3",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

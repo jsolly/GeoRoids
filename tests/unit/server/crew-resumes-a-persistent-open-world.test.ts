@@ -584,6 +584,7 @@ test('a rejoin inside a simulation frame is refused before the expired actor lea
 
 test.for([
   ['the registry refuses the returning hull', 'registry'],
+  ['the registry stores the returning hull, then throws', 'stored'],
   ['sector admission fails once the hull is registered', 'admission'],
   ['seeding fails after the pilot session opened', 'seeding'],
 ] as const)(
@@ -607,6 +608,12 @@ test.for([
     };
     if (step === 'registry') {
       vi.spyOn(engine.entityManager, 'addPlayer').mockImplementationOnce(fail);
+    } else if (step === 'stored') {
+      const register = engine.entityManager.addPlayer.bind(engine.entityManager);
+      vi.spyOn(engine.entityManager, 'addPlayer').mockImplementationOnce((...hull) => {
+        register(...hull);
+        throw failure;
+      });
     } else if (step === 'admission') {
       vi.spyOn(engine.asteroidField, 'ensure').mockImplementationOnce(fail);
     } else {
@@ -626,7 +633,7 @@ test.for([
     // online to keep the world awake, and the world its expired actor left
     // empty pauses at once with its full save, as a departure would. The saved
     // score is the expired actor's, never a half-restored hull's, and no new
-    // token digest replaced the one the client still holds.
+    // token digest replaced the old one, which the server still accepts.
     expect(thrown).toBe(failure);
     expect(registrations).not.toHaveBeenCalled();
     expect(engine.getPlayer(original.actor.id)).toBeUndefined();

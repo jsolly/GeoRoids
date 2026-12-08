@@ -534,6 +534,7 @@ export class GameEngine {
       localPlayground: this.localPlayground,
       arrive: (id, run) => this.arrive(id, run),
       seedInteractions: () => this.asteroidField.seedFixtures(),
+      latch: (failure) => this.pause.latch(failure),
     });
 
     this.checkpointer = new WorldCheckpointer({
@@ -1008,10 +1009,12 @@ export class GameEngine {
    */
   private arrive<T extends PilotArrivalOutcome>(id: string, run: (arrival: PilotArrival) => T): T {
     this.pause.admitArrival();
-    let placed: GameEntity | undefined;
+    // Set once `place` finds the id free: whatever the registry then holds
+    // under it is this arrival's, even if the registry threw after storing it.
+    let claimed = false;
     const arrival: PilotArrival = {
       vacate: () => {
-        if (placed) {
+        if (claimed) {
           throw new Error('An arrival vacates its id before placing its actor');
         }
         if (this.getPlayer(id)) {
@@ -1020,40 +1023,41 @@ export class GameEngine {
       },
       place: ({ name, socket, position, kitId }) => {
         const spawn = this.choosePilotSpawn(position);
-        placed = this.entityManager.addPlayer(id, name, socket, spawn, kitId);
+        claimed = this.getPlayer(id) === undefined;
+        const entity = this.entityManager.addPlayer(id, name, socket, spawn, kitId);
         if (this.localPlayground) {
-          placed.score = 5_000;
+          entity.score = 5_000;
         }
         this.pause.arrived();
-        return placed;
+        return entity;
       },
     };
     let outcome: T;
     try {
       outcome = run(arrival);
     } catch (error) {
-      this.abandonArrival(placed);
+      this.abandonArrival(claimed ? id : undefined);
       throw error;
     }
     if (!outcome.ok) {
-      this.abandonArrival(placed);
+      this.abandonArrival(claimed ? id : undefined);
     }
     return outcome;
   }
 
   /**
-   * Undo a failed or refused arrival: drop the actor it placed without
-   * capturing it, since a half-restored hull would overwrite the pilot's
-   * saved record, then pause the world if that left it empty. A cleanup
-   * failure is logged here and latched, as a failed pause latches itself:
-   * the next frame stops the server rather than run a world a half-made
-   * pilot keeps awake. The caller rethrows the arrival's own error.
+   * Undo a failed or refused arrival: drop whatever it registered under the
+   * id it claimed, without capturing it, since a half-restored hull would
+   * overwrite the pilot's saved record, then pause the world if that left it
+   * empty. A cleanup failure is logged here and latched, as a failed pause
+   * latches itself: the next frame stops the server rather than run a world
+   * a half-made pilot keeps awake. The caller rethrows the arrival's own error.
    */
-  private abandonArrival(placed: GameEntity | undefined): void {
+  private abandonArrival(claimed: string | undefined): void {
     try {
-      if (placed && this.getPlayer(placed.id) === placed) {
-        this.pilotSessions.abandon(placed.id);
-        this.entityManager.removeEntity(placed.id);
+      if (claimed !== undefined && this.getPlayer(claimed)) {
+        this.pilotSessions.abandon(claimed);
+        this.entityManager.removeEntity(claimed);
       }
     } catch (cleanupError) {
       // The half-made pilot may still be registered and keep the world

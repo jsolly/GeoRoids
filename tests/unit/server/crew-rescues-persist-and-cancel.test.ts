@@ -335,6 +335,76 @@ test('restart before the deadline restores cargo and kit, then connected bleed-o
   expect(store.load().cooperative?.records.some((row) => row.kind === 'downed')).toBe(false);
 });
 
+test('a downed pilot whose deadline passed offline keeps its downing when its resume fails to save the credential', () => {
+  const { engine, downed, store, token, clock, setElapsed } = scenario();
+  downed.cargo = 250;
+  engine.checkpointer.checkpoint();
+  engine.stopGameLoop();
+  const saved = store.loadPilots().find((row) => row.id === downed.id);
+  const downing = store.load().cooperative?.records.filter((row) => row.kind === 'downed');
+  expect(downing).toHaveLength(1);
+  setElapsed(30_001);
+  const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => restarted.stopGameLoop());
+  cleanups.push(() => {
+    vi.restoreAllMocks();
+  });
+  const wrecks = () =>
+    restarted.snapshots.state().mapAssets.filter((asset) => asset.kind === 'ship-remains');
+  expect(wrecks()).toEqual([]);
+  const failure = new Error('the resumed credential could not be saved');
+  vi.spyOn(restarted.pilotLedger, 'recordRegistration').mockImplementationOnce(() => {
+    throw failure;
+  });
+
+  expect(() =>
+    restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() })
+  ).toThrow(failure);
+
+  // The failed resume settled nothing: the downing, its hold and the wreck
+  // field are as saved, in memory and in the empty world's pause checkpoint.
+  expect(restarted.getPlayerCount()).toBe(0);
+  expect(restarted.pause.paused()).toBe(true);
+  expect(restarted.cooperative.get('downed', downed.id)).toBeDefined();
+  expect(store.load().cooperative?.records.filter((row) => row.kind === 'downed')).toEqual(downing);
+  expect(store.loadPilots().find((row) => row.id === downed.id)).toEqual(saved);
+  expect(wrecks()).toEqual([]);
+
+  // The old token still resumes; only that successful resume settles the death.
+  const returned = restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() });
+  if (!returned.ok) {
+    throw new Error(returned.error);
+  }
+  expect(returned.actor).toMatchObject({ id: downed.id, health: 0, downedUntil: null, cargo: 0 });
+  expect(restarted.cooperative.get('downed', downed.id)).toBeUndefined();
+  expect(wrecks()).toHaveLength(1);
+});
+
+test('a resumed pilot whose expired downing fails to settle stops the next frame', () => {
+  const { engine, store, token, clock, setElapsed } = scenario();
+  engine.checkpointer.checkpoint();
+  engine.stopGameLoop();
+  setElapsed(30_001);
+  const restarted = new GameEngine(82, clock, new InlineWorldPersistence(store));
+  cleanups.push(() => restarted.stopGameLoop());
+  cleanups.push(() => {
+    vi.restoreAllMocks();
+  });
+  const failure = new Error('the death could not be settled');
+  vi.spyOn(restarted.crewRescue, 'finishIfExpired').mockImplementationOnce(() => {
+    throw failure;
+  });
+
+  // The resume had committed, so no undo can reverse a half-settled death:
+  // the error surfaces, and the world refuses to run another frame.
+  expect(() =>
+    restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() })
+  ).toThrow(failure);
+  expect(() => restarted.advanceOneFrame()).toThrow(
+    'A resumed pilot’s expired downing failed to settle'
+  );
+});
+
 test.for([
   ['seeding the asteroid field throws', 'seeding'],
   ['restoring the rescue window throws', 'rescue'],
@@ -390,8 +460,8 @@ test.for([
     expect(restarted.pause.paused()).toBe(true);
     expect(store.loadPilots().find((row) => row.id === downed.id)).toEqual(saved);
 
-    // The token the client still holds brings the same pilot back, still
-    // downed, with its banked score and hold.
+    // The server still accepts the old token, which brings the same pilot
+    // back, still downed, with its banked score and hold.
     const returned = restarted.pilotSessions.resume({
       token: token,
       socket: new RecordingSocket(),

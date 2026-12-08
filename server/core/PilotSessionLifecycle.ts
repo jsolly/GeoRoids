@@ -124,16 +124,39 @@ export class PilotSessionLifecycle {
     if (!saved || this.inputs.actors.getEntityBySocket(socket)) {
       return live;
     }
-    return this.inputs.arrive(saved.id, (arrival) =>
+    const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
     );
+    if (resumed.ok) {
+      this.settleExpiredDowning(resumed.actor);
+    }
+    return resumed;
+  }
+
+  /**
+   * Settle a downing whose deadline passed while the pilot was away. It saves
+   * the death (downed record, wreck, cargo, capture), so it runs only after
+   * the resume has committed, outside the arrival's undo. A settlement that
+   * throws has half-applied a real death that no undo can reverse: it is
+   * latched so the next frame stops the server, and rethrown.
+   */
+  private settleExpiredDowning(actor: GameEntity): void {
+    try {
+      this.inputs.rescue.finishIfExpired(actor);
+    } catch (error) {
+      this.inputs.latch(
+        new Error('A resumed pilot’s expired downing failed to settle', { cause: error })
+      );
+      throw error;
+    }
   }
 
   /**
    * The saved-pilot resume, run by the engine as one arrival. The new token
    * digest is saved last, after every step that can fail or refuse, so an
-   * undone resume leaves the saved record, and the token the client still
-   * holds, exactly as they were.
+   * undone resume leaves the saved record exactly as it was and the old
+   * token still valid. A downing restores in memory only; `resume` settles an
+   * expired one after this commits.
    */
   private resumeSaved(
     arrival: PilotArrival,

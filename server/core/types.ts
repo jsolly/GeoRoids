@@ -153,6 +153,8 @@ export type PilotSessionInputs = {
     run: (arrival: PilotArrival) => T
   ) => T;
   readonly seedInteractions: () => void;
+  /** Latch a failure no frame may run past; the next frame stops the server. */
+  readonly latch: (failure: Error) => void;
 };
 
 /** What an arrival reports: a refusal is undone like a throw, without one. */

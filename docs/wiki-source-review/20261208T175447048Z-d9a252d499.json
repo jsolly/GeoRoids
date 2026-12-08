@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed the second collector follow-up: the radar's press-and-hold hint now draws above the in-play performance collector and hides while an overlay is open, and canvasSurface publishes the radar and collector placement from one refreshed HUD layout. The radar hold, minimap, map controls and Scout scan rules in controls and hud-network are unchanged and the Wiki does not describe the hint, so no article text changes. No demonstration shows the hint or the collector, so no media was regenerated.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:86557aa18309ec2e78b77a4f502be2fbf1ecc47a86daeb1b17f2221bc7b27c75",
+      "replaces": ["20261208T174547516Z-065581a8c6.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:843f50a3eb4d458d3b9b838cc751da42c54e1ba47845f3b5d167fdf5d4653352",
+      "replaces": ["20261208T174547516Z-065581a8c6.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {}
+}

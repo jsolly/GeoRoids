@@ -1,0 +1,26 @@
+{
+  "note": "Re-reviewed the phone performance collector placement after review: the HUD layout now publishes the collector's left edge and its room before the radar, clamped at zero, and the panel's touch-screen CSS caps that room at 24rem in rem. The radar hold, HUD painting, Scout scan and controls are unchanged, and hud-network's Diagnostics text (/?performance=collect, Start/Stop/Download) still holds, so no article text changes. No demonstration shows the collector, so no media was regenerated.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:70147ffb11d14a2540f7e9a7bff94ea200a2ef6655028059cad70a74c9137188",
+      "replaces": ["20261208T173423418Z-2e8c3a91cf.json"]
+    },
+    "src/components/game/PhoneCollector.svelte": {
+      "reviewed": "sha256:0fe7a51f499ac74b1284fd53340cf894d24aac8f58487dedc11f2ed78ec60329",
+      "replaces": ["20261208T173423418Z-2e8c3a91cf.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:827f0d4b4c877daec2b8a0c4655c6eac104f15251a60c129b821d1b0b57a8cf0",
+      "replaces": ["20261208T173423418Z-2e8c3a91cf.json"]
+    },
+    "src/rendering/hud/hudLayout.ts": {
+      "reviewed": "sha256:e7e75b781382bd2bec530de59c51621c8861cb59d59883b9da29e849d26ab107",
+      "replaces": ["20261208T173423418Z-2e8c3a91cf.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/game/PhoneCollector.svelte": "hud-network"
+  }
+}

@@ -11,7 +11,8 @@ import { watchDevicePixelRatio } from './devicePixelRatioWatcher';
 import { type GpuContourLayer, GpuRearRenderer } from './gpuRearRenderer';
 import {
   clearHudLayoutCache,
-  hudLayoutForCanvas,
+  type HudLayout,
+  performanceCollectorSpan,
   refreshHudLayoutForCanvas,
 } from './hud/hudLayout';
 import { drawStarLayers, type StarPoint } from './nativeStarPainter';
@@ -35,6 +36,9 @@ export interface PlayfieldGeometry {
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
   readonly radarSize: number;
+  /** The phone performance collector's left edge and the room it has before the radar. */
+  readonly collectorLeft: number;
+  readonly collectorRoom: number;
 }
 
 /** Time constants for the camera easing out to a wide view and back to flight. */
@@ -217,8 +221,12 @@ class CanvasManager {
     this.viewport.width = width;
     this.viewport.height = height;
 
-    const { miniMap } = refreshHudLayoutForCanvas(this.viewport);
-    this.syncPlayfieldChrome(width, height, miniMap, touchControls);
+    this.syncPlayfieldChrome(
+      width,
+      height,
+      refreshHudLayoutForCanvas(this.viewport),
+      touchControls
+    );
 
     resizeBitmap(this.canvas, backingWidth, backingHeight, 'playfield');
 
@@ -271,13 +279,15 @@ class CanvasManager {
     return backingSizeChanged || devicePixelRatioChanged;
   }
 
+  /** Publishes the DOM chrome's placement from the HUD layout just refreshed for this size. */
   private syncPlayfieldChrome(
     width: number,
     height: number,
-    miniMap: { x: number; y: number; size: number },
+    hud: HudLayout,
     touchControls: boolean
   ): void {
-    const hud = hudLayoutForCanvas({ width, height });
+    const { miniMap } = hud;
+    const collector = performanceCollectorSpan(hud);
     this.publishGeometry?.({
       width,
       height,
@@ -290,6 +300,8 @@ class CanvasManager {
       mapX: miniMap.x,
       radarY: miniMap.y,
       radarSize: miniMap.size,
+      collectorLeft: collector.left,
+      collectorRoom: collector.room,
     });
   }
 

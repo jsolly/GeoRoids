@@ -85,9 +85,7 @@ export class HiveEncounters {
       return;
     }
     this.inputs.population.refresh();
-    const players = this.inputs.actors
-      .getAllEntities()
-      .filter((actor) => actor.botRole === undefined);
+    const players = this.inputs.actors.getHumanPlayers();
     if (frame % 60 === 1) {
       this.refresh(players);
     }

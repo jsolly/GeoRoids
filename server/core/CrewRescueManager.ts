@@ -117,9 +117,7 @@ export class CrewRescueManager {
     if (!this.inputs.campaign.activated) {
       return;
     }
-    const players = this.inputs.actors
-      .getAllEntities()
-      .filter((actor) => actor.botRole === undefined);
+    const players = this.inputs.actors.getHumanPlayers();
     for (const actor of players) {
       if (
         actor.downedUntil != null &&
@@ -204,9 +202,7 @@ export class CrewRescueManager {
 
   transportClosed(id: string): void {
     this.cancel(id);
-    const players = this.inputs.actors
-      .getAllEntities()
-      .filter((actor) => actor.botRole === undefined);
+    const players = this.inputs.actors.getHumanPlayers();
     for (const rescuer of players) {
       if (rescuer.rescue?.targetId === id) {
         this.cancel(rescuer.id);

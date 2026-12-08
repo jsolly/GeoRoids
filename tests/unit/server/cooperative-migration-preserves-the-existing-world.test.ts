@@ -203,11 +203,12 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
   }
 });
 
-test('the first start after the Deep Scanner retirement deletes its row and keeps the world', () => {
+test('a world that still holds the retired Deep Scanner row refuses to start until it is removed', () => {
   const { db, path } = legacyFixture();
   migrateCooperativeWorld(db, legacyWorldDigest(db));
   db.exec('UPDATE cooperative_schema SET activated=1');
-  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
+  const insert = db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)');
+  insert.run(
     'project:deep-scanner',
     JSON.stringify({
       kind: 'project',
@@ -216,28 +217,23 @@ test('the first start after the Deep Scanner retirement deletes its row and keep
       completedAt: null,
     })
   );
-  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
-    `supply:${TOWN_HEARTH.id}`,
-    JSON.stringify({ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 })
-  );
+  const supply = { kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 };
+  insert.run(`supply:${TOWN_HEARTH.id}`, JSON.stringify(supply));
   const before = legacyRows(db);
-  const expected = {
-    schemaVersion: 1,
-    activated: true,
-    records: [{ kind: 'supply', id: TOWN_HEARTH.id, availableValue: 300, nextShipment: 2 }],
-  };
-  for (const start of ['first', 'restart']) {
-    const store = new WorldStore(path);
-    try {
-      expect(store.load().cooperative, start).toEqual(expected);
-    } finally {
-      store.close();
-    }
+  const store = new WorldStore(path);
+  try {
+    expect(() => store.load()).toThrow('Invalid cooperative record project:deep-scanner');
+    expect(legacyRows(db)).toEqual(before);
+    db.prepare("DELETE FROM cooperative_records WHERE id='project:deep-scanner'").run();
+    expect(store.load().cooperative).toEqual({
+      schemaVersion: 1,
+      activated: true,
+      records: [supply],
+    });
+    expect(legacyRows(db)).toEqual(before);
+  } finally {
+    store.close();
   }
-  expect(
-    db.prepare("SELECT COUNT(*) AS n FROM cooperative_records WHERE id LIKE 'project:%'").get()
-  ).toEqual({ n: 0 });
-  expect(legacyRows(db)).toEqual(before);
 });
 
 test('CLI dry run is read-only, backup is exact and activation requires its current receipt', () => {

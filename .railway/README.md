@@ -75,6 +75,10 @@ the new start command, which the next merge then uses.
 
 ### Recovering from a failed start
 
+A start that fails with `Invalid cooperative record project:deep-scanner` is
+a saved-world problem, not this one: see
+[A leftover Deep Scanner row](../docs/cooperative-migration.md#a-leftover-deep-scanner-row).
+
 A deployment whose log shows `✗ railway-start:` has left production down. The
 recovery has to outlast later merges: Railway auto-deploys every push to
 `main`, and each deploy uses the service's current start command, so a rollback

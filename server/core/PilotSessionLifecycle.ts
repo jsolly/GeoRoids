@@ -233,8 +233,7 @@ export class PilotSessionLifecycle {
       return;
     }
     const taken = this.inputs.actors
-      .getAllEntities()
-      .filter((candidate) => candidate.botRole === undefined)
+      .getHumanPlayers()
       .some(
         (candidate) =>
           candidate.id !== actor.id && candidate.name.toLowerCase() === name.toLowerCase()

@@ -234,6 +234,15 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   expect(errors).toHaveBeenCalledWith('Error handling message', expect.anything(), suspendFailure);
   expect(engine.pause.paused()).toBe(false);
 
+  // A later evaluation before the next tick, such as another socket closing,
+  // does not pause the half-cleared world again: no write, no pause notice.
+  const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
+  const notices = vi.spyOn(logger, 'info');
+  engine.pause.evaluate();
+  expect(commits).not.toHaveBeenCalled();
+  expect(notices).not.toHaveBeenCalledWith('🔄 Game paused - no players online');
+  expect(engine.pause.paused()).toBe(false);
+
   // Nobody is left to evaluate the pause again, so the next frame stops the
   // server rather than run an empty world unpaused.
   elapsed += 1000 / GAME.FPS;
@@ -247,6 +256,11 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   expect(thrown.message).toBe('The world failed to pause');
   expect(thrown.cause).toBe(suspendFailure);
   expect(engine.pause.paused()).toBe(false);
+
+  // A test reset starts a fresh world, so the latch does not outlive it.
+  engine.resetForTesting();
+  elapsed += 1000 / GAME.FPS;
+  expect(() => engine.advanceOneFrame(clock.now())).not.toThrow();
 });
 
 test('frames do not nest, and a pilot cannot appear inside the frame that emptied the world', () => {

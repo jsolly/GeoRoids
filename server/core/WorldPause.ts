@@ -49,7 +49,9 @@ export class WorldPause {
   evaluate(): void {
     const humans = this.inputs.humans();
     if (humans === 0 && !this.state) {
-      if (this.pausing) {
+      // A latched failure means a half-cleared world: never pause it again;
+      // the next frame stops the server.
+      if (this.pausing || this.failure) {
         return;
       }
       if (this.inFrame) {
@@ -97,9 +99,14 @@ export class WorldPause {
     this.pause();
   }
 
-  /** World reset: paused without the steps, because the reset already cleared what they spill. */
+  /**
+   * World reset: paused without the steps, because the reset already cleared
+   * what they spill. The reset world starts over, so no pause failure carries.
+   */
   holdForReset(): void {
     this.state = true;
+    this.requested = false;
+    this.failure = undefined;
   }
 
   private pause(): void {

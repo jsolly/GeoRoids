@@ -561,7 +561,12 @@ export class ConnectionManager {
               const message = result.message;
               // Events queued before this pilot joined may precede the baseline.
               // Apply their state, but do not announce a world not yet received.
-              if (this.lastAcceptedSnapshotSequence === 0 && message.type !== 'error') {
+              // A refused join is not world audio: its loss cue must sound.
+              if (
+                this.lastAcceptedSnapshotSequence === 0 &&
+                message.type !== 'error' &&
+                message.type !== 'resumeRefused'
+              ) {
                 withoutWorldAudio(() => this.handleServerMessage(message));
               } else {
                 this.handleServerMessage(message);
@@ -847,10 +852,16 @@ export class ConnectionManager {
     }
     this.clearJoinCompletionTimer();
     this.settleJoinWait(false);
-    // Settle recovery before intentional teardown clears it. disconnect()
-    // settles any pending join and leaves both methods idempotent when idle.
-    clientPerformance.recoveryFailed();
-    logger.error('NETWORK', 'Failed to complete server join', error);
+    if (refusal === undefined) {
+      // Settle recovery before intentional teardown clears it. disconnect()
+      // settles any pending join and leaves both methods idempotent when idle.
+      clientPerformance.recoveryFailed();
+      logger.error('NETWORK', 'Failed to complete server join', error);
+    } else {
+      // The server kept the credential: a retry, not a failed recovery, so
+      // disconnect() cancels any recovery in progress instead of counting it.
+      logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
+    }
     this.disconnect({ reason: 'join-failed' });
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
@@ -1276,11 +1287,7 @@ export class ConnectionManager {
       });
       return;
     }
-    this.failJoinCompletion(
-      new Error(`Server refused the resume for now: ${refused.reason}`),
-      false,
-      refused.reason
-    );
+    this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);
   }
 
   private resetSnapshotSession(): void {

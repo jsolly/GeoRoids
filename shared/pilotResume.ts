@@ -6,7 +6,8 @@ const RETRYABLE_RESUME_REFUSALS: Record<RetryableResumeRefusal, true> = {
   conflict: true,
 };
 
-function isRetryableResumeRefusal(value: unknown): value is RetryableResumeRefusal {
+/** True only for a retryable refusal the protocol names. */
+export function isRetryableResumeRefusal(value: unknown): value is RetryableResumeRefusal {
   return typeof value === 'string' && Object.hasOwn(RETRYABLE_RESUME_REFUSALS, value);
 }
 

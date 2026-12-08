@@ -6,6 +6,7 @@ import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
+import { MAX_PLAYERS } from '../communication/connectionAdmission';
 import { type PersistentPilot, type RestorableFlight, restorableFlight } from '../world/WorldStore';
 import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
@@ -132,6 +133,14 @@ export class PilotSessionLifecycle {
     }
     if (this.inputs.actors.getEntityBySocket(socket)) {
       return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
+    }
+    // A saved pilot arrives as a new hull, so it takes a seat as a plain join
+    // does; its own expired-grace hull leaves in its place and is not counted.
+    const seated = this.inputs.actors
+      .getHumanPlayers()
+      .filter((actor) => actor.id !== saved.id).length;
+    if (seated >= MAX_PLAYERS) {
+      return { ok: false, refusal: 'capacity', error: 'The game server is full' };
     }
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })

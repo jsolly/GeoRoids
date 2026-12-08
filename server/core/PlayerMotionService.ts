@@ -256,16 +256,19 @@ export class PlayerMotionService {
 
   public register(actor: GameEntity, socket: WebSocket, now: number): MotionRegistration {
     this.assertTime(now);
-    if (
-      !this.validActor(actor) ||
-      actor.ws !== socket ||
-      this.sessions.has(actor.id) ||
-      this.sockets.has(socket)
-    ) {
+    // A hull that cannot hold a session is a server fault, not a refusal a
+    // retry could clear: throw, so an arrival undoes itself and logs it.
+    if (!this.validActor(actor)) {
+      throw new Error(`Motion session owner ${actor.id} is not a live, finite hull`);
+    }
+    if (actor.ws !== socket) {
+      throw new Error(`Motion session owner ${actor.id} does not hold this socket`);
+    }
+    if (this.sessions.has(actor.id) || this.sockets.has(socket)) {
       return {
         ok: false,
         refusal: 'conflict',
-        error: 'Invalid or already registered authoritative motion owner',
+        error: 'Motion session owner or socket is already registered',
       };
     }
     if (this.sessions.size >= PLAYER_MOTION.maxSessions) {

@@ -1,6 +1,7 @@
 /** Shows reconnecting and terminal-loss status; clears it on a successful connection. */
 let listenerScope: AbortController | null = null;
 
+import { isRetryableResumeRefusal } from '../../shared/pilotResume';
 import type { RetryableResumeRefusal } from '../../shared-types';
 import { playFeedback } from '../audio/feedbackSounds';
 import { logger } from '../utils/Logger';
@@ -73,17 +74,18 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener(
     'networkPermanentlyDisconnected',
     (event) => {
+      const detail = (event as CustomEvent<{ reason?: unknown; refusal?: unknown } | null>).detail;
+      const reason = detail?.reason;
+      const refusal = detail?.refusal;
+      if (refusal !== undefined && !isRetryableResumeRefusal(refusal)) {
+        throw new Error(`Unknown resume refusal: ${String(refusal)}`);
+      }
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
       }
-      const detail = (event as CustomEvent<{ reason?: string; refusal?: RetryableResumeRefusal }>)
-        .detail;
-      const reason = detail?.reason;
       showNetworkBanner(
-        detail?.refusal === undefined
-          ? DISCONNECT_BANNER_TEXT
-          : RESUME_REFUSED_BANNER_TEXT[detail.refusal]
+        refusal === undefined ? DISCONNECT_BANNER_TEXT : RESUME_REFUSED_BANNER_TEXT[refusal]
       );
       logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason });
     },

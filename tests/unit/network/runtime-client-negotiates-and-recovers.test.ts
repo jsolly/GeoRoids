@@ -1,12 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { observesPreparedFixture } from '../../../benchmarks/fixture-readiness';
+import { MAX_PLAYERS } from '../../../server/communication/connectionAdmission';
 import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
-import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { TERRAIN } from '../../../shared/terrainConfig';
@@ -64,6 +64,7 @@ const SURVEY_SCAN_SOUND_PATH_PATTERN = /survey-scan\.m4a$/u;
 const ORBITAL_PICKUP_SOUND_PATH_PATTERN = /orbital-pickup\.m4a$/u;
 const HIT_SOUND_PATH_PATTERN = /sounds\/hit\.m4a$/u;
 const BOOST_IGNITE_SOUND_PATH_PATTERN = /sounds\/boost-ignite\.m4a$/u;
+const CONNECTION_LOST_SOUND_PATH_PATTERN = /sounds\/connection-lost\.m4a$/u;
 const CLIENT_RELEASE_ID_PATTERN = /^(dev|[a-f0-9]{40})$/u;
 const RESUME_TOKEN_PATTERN = /^[a-z0-9]{64}$/u;
 const JOIN_ACK_ORDER_ERROR_PATTERN = /before.*join ack/u;
@@ -2503,8 +2504,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       engine.advanceOneFrame();
       expect(engine.getPlayerCount()).toBe(0);
 
-      // Meanwhile the crew fills every motion session the server has.
-      for (let seat = 0; seat < PLAYER_MOTION.maxSessions; seat++) {
+      // Meanwhile the crew fills every seat the server has.
+      for (let seat = 0; seat < MAX_PLAYERS; seat++) {
         const socket = new RecordingSocket();
         const crew = engine.addPlayer(`crew-${seat}`, `Crew ${seat}`, socket, { x: 0, y: 0 });
         expect(engine.pilotSessions.register({ actor: crew, socket }).ok).toBe(true);
@@ -2515,7 +2516,19 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const clientId = manager.getClientId();
       const refusedSocket = new RecordingSocket();
       handler.handleMessage(refused.join, refusedSocket);
+      setSound(true);
+      const played: string[] = [];
+      vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
+        played.push(this.src);
+        return Promise.resolve();
+      });
+      vi.spyOn(Sound.prototype, 'playNote').mockImplementation(function (this: Sound) {
+        played.push(this.src);
+        return true;
+      });
+      const errors = vi.spyOn(logger, 'error');
       relayAnswer(refusedSocket, refused.socket);
+      setSound(false);
 
       // The refusal kept the token valid, so the browser keeps its credential
       // and its client id, returns to the title screen and offers a retry.
@@ -2525,7 +2538,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(refusedSocket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'capacity' });
       expect(refusedSocket.lastReceived('sessionExpired')).toBeUndefined();
       expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
-      expect(engine.getPlayerCount()).toBe(PLAYER_MOTION.maxSessions);
+      // The refusal arrives before any world, yet its loss cue still sounds,
+      // and a retry the server invited is not logged as a failed join.
+      expect(played.filter((src) => CONNECTION_LOST_SOUND_PATH_PATTERN.test(src))).toHaveLength(1);
+      expect(errors).not.toHaveBeenCalledWith(
+        'NETWORK',
+        'Failed to complete server join',
+        expect.anything()
+      );
+      expect(engine.getPlayerCount()).toBe(MAX_PLAYERS);
 
       // A seat frees up, and the next Enter Universe resumes the same pilot.
       engine.removePlayer('crew-0');
@@ -2550,6 +2571,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(manager.getLocalPlayerId()).toBe('returning-pilot');
       expect(readStoredResumeToken() === resumed.resumeToken).toBe(true);
     } finally {
+      setSound(false);
       unmountStatus();
       manager.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();

@@ -650,6 +650,55 @@ test.for([
   }
 );
 
+test('a saved pilot whose restored hull cannot hold a motion session fails loudly instead of asking for a retry', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock);
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  // A corrupt hull: its departure captures a recent flight with no mass.
+  original.actor.mass = 0;
+  expect(engine.pilotSessions.transportClosed(original.socket)).toBe(true);
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  const errors = vi.spyOn(logger, 'error');
+  const socket = new RecordingSocket();
+
+  handler.handleMessage(
+    {
+      type: 'join',
+      id: 'grace',
+      data: {
+        name: 'grace',
+        position: { x: 0, y: 0 },
+        kitId: 'scout',
+        snapshotVersion: 3,
+        asteroidInteractions: 1,
+        explorationVersion: 1,
+        resumeToken: original.token,
+      },
+    },
+    socket
+  );
+
+  // A retry would restore the same hull and fail the same way, so the server
+  // reports its own fault rather than inviting the client to try again.
+  expect(errors).toHaveBeenCalledWith(
+    'Error handling message',
+    expect.anything(),
+    new Error('Motion session owner grace is not a live, finite hull')
+  );
+  expect(socket.received('resumeRefused')).toEqual([]);
+  expect(socket.received('joined')).toEqual([]);
+  expect(socket.lastReceived('error')?.data).toBe('Internal server error');
+  expect(engine.getPlayerCount()).toBe(0);
+});
+
 test('a resumed pilot cannot take another live human name or merge into that human socket', ({
   onTestFinished,
 }) => {

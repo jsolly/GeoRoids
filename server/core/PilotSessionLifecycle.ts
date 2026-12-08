@@ -168,6 +168,8 @@ export class PilotSessionLifecycle {
   /**
    * A held pilot cannot arrive again before the restart: no credential it got
    * could be saved. Refused before the arrival, so its registered actor stays.
+   * The refusal is retryable (`restarting`): the old token resumes the saved
+   * row once the server is back, so a resume's client keeps it.
    */
   private refuseHeld(
     id: GameEntity['id']
@@ -182,7 +184,7 @@ export class PilotSessionLifecycle {
     });
     return {
       ok: false,
-      refusal: 'conflict',
+      refusal: 'restarting',
       error: 'Pilot is held after a server failure until the server restarts',
     };
   }

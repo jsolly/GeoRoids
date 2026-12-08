@@ -4,6 +4,7 @@ import type { ResumeRefused, RetryableResumeRefusal } from '../shared-types';
 const RETRYABLE_RESUME_REFUSALS: Record<RetryableResumeRefusal, true> = {
   capacity: true,
   conflict: true,
+  restarting: true,
 };
 
 function isRetryableResumeRefusal(value: unknown): value is RetryableResumeRefusal {

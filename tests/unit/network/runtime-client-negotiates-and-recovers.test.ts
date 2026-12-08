@@ -2722,6 +2722,20 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   );
 
+  test('a server restarting refuses the resume for now and the browser keeps its credential', async () => {
+    let ws = await connect();
+    acknowledge(ws);
+    const id = manager.getClientId();
+    manager.disconnect();
+    ws = await connect();
+    const errors = vi.spyOn(logger, 'error');
+    ws.receive('resumeRefused', { reason: 'restarting' });
+    expect(manager.isConnected).toBe(false);
+    expect(readStoredResumeToken()).toBe('a'.repeat(64));
+    expect(manager.getClientId()).toBe(id);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   test('a resume refusal with no pending resume leaves a healthy session connected', async () => {
     const ws = await connect();
     acknowledge(ws);

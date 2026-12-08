@@ -613,20 +613,35 @@ test('a resume whose undo also fails leaves the pilot’s saved row on disk thro
   // The half-made hull is still registered, with none of the banked progress.
   const halfMade = restarted.getPlayer('banked');
   expect(halfMade).toMatchObject({ score: 0, cargo: 0 });
-  // A retry before the server stops is refused up front, without running an
-  // arrival that would vacate that hull, since no credential could be saved.
-  expect(
-    restarted.pilotSessions.resume({ token: banked.token, socket: new RecordingSocket() })
-  ).toEqual({
-    ok: false,
-    refusal: 'conflict',
-    error: 'Pilot is held after a server failure until the server restarts',
-  });
+  // The client's automatic retry before the server stops is refused up front,
+  // without running an arrival that would vacate that hull, since no
+  // credential could be saved. The refusal is retryable, so the browser keeps
+  // the token that resumes the saved row after the restart.
+  const handler = new MessageHandler(restarted, new GameStateBroadcaster(restarted));
+  const retry = new RecordingSocket();
+  handler.handleMessage(
+    {
+      type: 'join',
+      id: 'banked',
+      data: {
+        name: 'banked',
+        resumeToken: banked.token,
+        snapshotVersion: 3,
+        asteroidInteractions: 1,
+        explorationVersion: 1,
+      },
+    },
+    retry
+  );
+  expect(retry.lastReceived('resumeRefused')?.data).toEqual({ reason: 'restarting' });
+  expect(retry.received('sessionExpired')).toEqual([]);
+  expect(retry.received('joined')).toEqual([]);
   expect(errors).toHaveBeenCalledWith(
     'WORLD',
     'held_pilot_arrival_refused',
     expect.objectContaining({ playerId: 'banked' })
   );
+  expect([...restarted.pilotLedger.withheld()]).toEqual(['banked']);
   expect(restarted.getPlayer('banked')).toBe(halfMade);
   // Nor does a delivery credit it: the shared total counts no points that no
   // saved pilot holds.

@@ -76,7 +76,8 @@ client; and a bleed-out or Give Up whose settlement fails part-way. Each one put
 digest) and its downing back as they were just before the arrival placed its
 actor (after any vacated actor's departure), or before a live resume or the
 settlement, and holds them there until the restart. The first such failure for
-a pilot wins. Until the restart, a retry is refused and awards to that pilot
+a pilot wins. Until the restart, a retry is refused (a resume with the
+retryable `restarting` reason, so the browser keeps its token) and awards to that pilot
 add nothing to its score or the settlement. The crash path's shutdown flush
 writes that row rather than the actor, logs `world_flush_withheld_pilots` at
 error level, and saves everything else as usual, so the old token still brings

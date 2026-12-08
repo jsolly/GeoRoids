@@ -38,12 +38,14 @@ export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
   conflict: 'Rejoin refused. Your pilot is saved; select Enter Universe to try again.',
+  restarting: 'Server restarting. Your pilot is saved; select Enter Universe to try again.',
 };
 
 /** An automatic reconnect the server refused keeps retrying; the banner says why. */
 export const RESUME_RETRYING_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; reconnecting…',
   conflict: 'Rejoin refused. Your pilot is saved; reconnecting…',
+  restarting: 'Server restarting. Your pilot is saved; reconnecting…',
 };
 
 /**

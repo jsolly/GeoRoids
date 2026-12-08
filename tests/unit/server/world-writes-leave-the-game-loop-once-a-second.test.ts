@@ -186,6 +186,7 @@ class InFlightPersistence implements WorldPersistence {
   rejectNextBatchWith: Error | undefined;
   private readonly idleWaiters: Array<() => void> = [];
   private readonly failureListeners: Array<(error: Error) => void> = [];
+  private failure: Error | undefined;
   load(): LoadedWorld {
     return { world: undefined, sectors: new Map(), pilots: [] };
   }
@@ -201,9 +202,17 @@ class InFlightPersistence implements WorldPersistence {
   onFailure(listener: (error: Error) => void): void {
     this.failureListeners.push(listener);
   }
-  /** The worker reports, after the hand-over, that a batch never committed. */
+  /**
+   * The worker reports, after the hand-over, that a batch never committed.
+   * Like the real writer it drops what was pending, releases idle waiters,
+   * stays failed and reports once.
+   */
   reportCommitFailure(cause: Error): void {
-    this.pendingBatches = 0;
+    if (this.failure) {
+      return;
+    }
+    this.failure = cause;
+    this.drain();
     for (const listener of this.failureListeners) {
       listener(cause);
     }
@@ -231,7 +240,7 @@ class InFlightPersistence implements WorldPersistence {
       mode: 'worker',
       pendingBatches: this.pendingBatches,
       committedBatches: 0,
-      failed: false,
+      failed: this.failure !== undefined,
     };
   }
 }
@@ -352,8 +361,7 @@ test('a commit that fails after the last pilot leaves stops the paused world on 
   expect(persistence.batches[1]?.pilots.map((pilot) => [pilot.id, pilot.score])).toEqual([
     [miner.id, 512],
   ]);
-  persistence.pendingBatches = 1;
-  // An empty world keeps ticking quietly while the commit is still in flight.
+  // An empty world keeps ticking quietly until the writer answers.
   frame();
   const pausedTime = engine.getDiagnostics().gameTime;
 
@@ -363,7 +371,7 @@ test('a commit that fails after the last pilot leaves stops the paused world on 
   expect(failureLog).toHaveBeenCalledWith(
     'WORLD',
     'world_persistence_failed',
-    expect.objectContaining({ players: 0 })
+    expect.objectContaining({ players: 0, persistence: expect.objectContaining({ failed: true }) })
   );
   // Nobody is connected, yet the next tick reaches the fatal path instead of
   // idling on memory the database no longer matches, and it does not tick.

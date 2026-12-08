@@ -1,0 +1,39 @@
+{
+  "note": "Merge of main (#1082 typed resume refusals) into the shutdown-flush hold, reconciling both reviews. The ledger keeps #1082's invalid-hull handling beside the hold: a held pilot is captured not at all, recordRegistration still refuses both a held pilot and an invalid hull, and released only ends an invalid-hull episode, never a hold. A held pilot's refusal now carries a typed reason. No player-visible change beyond each side's own review; re-read hud-network (Connection interruptions, Can't join), combat-survival, teamwork, field-manual, controls, terrain, satellites, scout, hauler and loot-growth: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:d117abcba8e5ac3184df3ba1b05009a9218de98c672357d1e0ab97acdb934166",
+      "replaces": ["20261208T203428516Z-35e46e5faa.json", "20261208T212109913Z-73b71ce97e.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:829509e4e4df1f0a463d0ab6f0e3de96a5d9ac3534eeeebd01a9288025eeb0f5",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json", "20261208T212109913Z-73b71ce97e.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:3b2bf8bc8d305a7c8fa3f3a89c7d14ddff8294bdb7a86b8a4927e792ab3496a6",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json", "20261208T212109913Z-73b71ce97e.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:d402cd5d53d9d01f247dffedcad97c635d2dfb8775d39ec0ba2544229f6892c7",
+      "replaces": ["20261208T200825133Z-9cc8960620.json", "20261208T203428516Z-35e46e5faa.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:0b489395b64a565183e618b78ba3b8c95cc0487a833dac07333ef711a08552cc",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json", "20261208T212109913Z-73b71ce97e.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {}
+}

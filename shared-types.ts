@@ -154,8 +154,11 @@ export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
  * are exempt from the `MAX_PLAYERS` seat limit, so a pilot whose connection
  * blips on a full server reconnects. `conflict`: the pilot or the socket
  * already holds another motion session, or the socket carries another pilot.
+ * `restarting`: a failure the server could not undo holds this pilot's saved
+ * row until the server restarts, which it is about to do; the saved row and
+ * the token survive the restart.
  */
-export type RetryableResumeRefusal = 'capacity' | 'conflict';
+export type RetryableResumeRefusal = 'capacity' | 'conflict' | 'restarting';
 
 /** The `resumeRefused` reply: the token still resumes, but not right now. */
 export interface ResumeRefused {

@@ -563,6 +563,118 @@ test('a rejoin whose undo also fails reports that failure once and stops the nex
   expect(() => engine.advanceOneFrame()).toThrow('A failed arrival could not be undone');
 });
 
+test('a resume whose undo also fails leaves the pilot’s saved row on disk through the crash-path shutdown, while the crew’s progress still saves', async ({
+  onTestFinished,
+}) => {
+  const directory = mkdtempSync(join(tmpdir(), 'georoids-world-'));
+  directories.push(directory);
+  const path = join(directory, 'world.sqlite');
+  const savedPilot = (id: string) => {
+    const reader = new WorldStore(path);
+    try {
+      return reader.loadPilots().find((row) => row.id === id);
+    } finally {
+      reader.close();
+    }
+  };
+  const first = new GameEngine(82, undefined, new InlineWorldPersistence(new WorldStore(path)));
+  onTestFinished(() => first.stopGameLoop());
+  const banked = pilot(first, 'banked', 'hauler', { x: 640, y: -320 });
+  banked.actor.score = 450;
+  banked.actor.cargo = 120;
+  banked.actor.health = banked.actor.maxHealth / 2;
+  first.removePlayer('banked');
+  expect(first.pause.paused()).toBe(true);
+  await first.checkpointer.shutdown();
+  const saved = savedPilot('banked');
+  expect(saved).toMatchObject({ score: 450, cargo: 120, position: { x: 640, y: -320 } });
+
+  const restarted = new GameEngine(82, undefined, new InlineWorldPersistence(new WorldStore(path)));
+  onTestFinished(() => restarted.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const crewmate = pilot(restarted, 'crewmate', 'scout');
+  const failure = new Error('the registry stored the returning hull, then threw');
+  const cleanupFailure = new Error('the half-made session could not be released');
+  const register = restarted.entityManager.addPlayer.bind(restarted.entityManager);
+  vi.spyOn(restarted.entityManager, 'addPlayer').mockImplementationOnce((...hull) => {
+    register(...hull);
+    throw failure;
+  });
+  vi.spyOn(restarted.pilotSessions, 'abandon').mockImplementationOnce(() => {
+    throw cleanupFailure;
+  });
+  const errors = vi.spyOn(logger, 'error');
+
+  expect(() =>
+    restarted.pilotSessions.resume({ token: banked.token, socket: new RecordingSocket() })
+  ).toThrow(failure);
+  // The half-made hull is still registered, with none of the banked progress.
+  const halfMade = restarted.getPlayer('banked');
+  expect(halfMade).toMatchObject({ score: 0, cargo: 0 });
+  // The client's automatic retry before the server stops is refused up front,
+  // without running an arrival that would vacate that hull, since no
+  // credential could be saved. The refusal is retryable, so the browser keeps
+  // the token that resumes the saved row after the restart.
+  const handler = new MessageHandler(restarted, new GameStateBroadcaster(restarted));
+  const retry = new RecordingSocket();
+  handler.handleMessage(
+    {
+      type: 'join',
+      id: 'banked',
+      data: {
+        name: 'banked',
+        resumeToken: banked.token,
+        snapshotVersion: 3,
+        asteroidInteractions: 1,
+        explorationVersion: 1,
+      },
+    },
+    retry
+  );
+  expect(retry.lastReceived('resumeRefused')?.data).toEqual({ reason: 'restarting' });
+  expect(retry.received('sessionExpired')).toEqual([]);
+  expect(retry.received('joined')).toEqual([]);
+  expect(errors).toHaveBeenCalledWith(
+    'WORLD',
+    'held_pilot_arrival_refused',
+    expect.objectContaining({ playerId: 'banked' })
+  );
+  expect([...restarted.pilotLedger.withheld()]).toEqual(['banked']);
+  expect(restarted.getPlayer('banked')).toBe(halfMade);
+  // Nor does a delivery credit it: the shared total counts no points that no
+  // saved pilot holds.
+  const settled = restarted.snapshots.wholeWorld().settlement.points;
+  expect(restarted.pilotLedger.awardPoints('banked', 50)).toBeUndefined();
+  expect(restarted.snapshots.wholeWorld().settlement.points).toBe(settled);
+  expect(() => restarted.advanceOneFrame()).toThrow('A failed arrival could not be undone');
+
+  // The crash path stops the loop and flushes once more. The crew's progress
+  // still saves; the half-made hull is not captured over the banked row, which
+  // stays exactly as it was, token digest included, and the log says so.
+  crewmate.actor.score = 900;
+  restarted.stopGameLoop();
+  await restarted.checkpointer.shutdown();
+  expect(savedPilot('banked')).toEqual(saved);
+  expect(savedPilot('crewmate')).toMatchObject({ score: 900 });
+  expect(errors).toHaveBeenCalledWith(
+    'WORLD',
+    'world_flush_withheld_pilots',
+    expect.objectContaining({ pilots: ['banked'] })
+  );
+
+  // After the restart the old token still brings back the banked pilot.
+  const third = new GameEngine(82, undefined, new InlineWorldPersistence(database(path)));
+  onTestFinished(() => third.stopGameLoop());
+  const returned = third.pilotSessions.resume({
+    token: banked.token,
+    socket: new RecordingSocket(),
+  });
+  assert(returned.ok);
+  expect(returned.actor).toMatchObject({ id: 'banked', score: 450, cargo: 120 });
+});
+
 test('a rejoin inside a simulation frame is refused before the expired actor leaves', ({
   onTestFinished,
 }) => {

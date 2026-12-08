@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto';
 import type { WebSocket } from 'ws';
+import { logger } from '../../setup/serverLogger';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
 import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
+import { SERVER_RELEASE_ID } from '../release';
 import { type PersistentPilot, type RestorableFlight, restorableFlight } from '../world/WorldStore';
 import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
 import type {
   PilotArrival,
+  PilotRestorePoint,
   PilotSessionArrival,
   PilotSessionInputs,
   PilotSessionJoin,
@@ -33,6 +36,15 @@ type SavedPilotArrival = {
   readonly downed: boolean;
   readonly flight: RestorableFlight | undefined;
 };
+type SavedPilotResumeOutcome =
+  | Extract<PilotSessionResumeOutcome, { ok: false }>
+  | {
+      readonly ok: true;
+      readonly actor: GameEntity;
+      readonly resumeToken: string;
+      /** The pilot as saved before this resume committed its credential. */
+      readonly point: PilotRestorePoint;
+    };
 type SavedPilotResume = {
   readonly saved: Readonly<PersistentPilot>;
   readonly socket: WebSocket;
@@ -69,6 +81,10 @@ export class PilotSessionLifecycle {
     kitId,
     clientReleaseId,
   }: PilotSessionJoin): PilotSessionArrival {
+    const held = this.refuseHeld(id);
+    if (held) {
+      return held;
+    }
     return this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
       const registered = this.register({ actor, socket, clientReleaseId });
@@ -106,13 +122,18 @@ export class PilotSessionLifecycle {
     }
     const hash = createHash('sha256').update(token).digest('hex');
     const saved = this.inputs.ledger.findByTokenHash(hash);
+    const held = saved && this.refuseHeld(saved.id);
+    if (held) {
+      return held;
+    }
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
+      const point = this.restorePoint(live.actor.id);
       if (live.supersededSocket) {
         this.inputs.charged.cancel(live.actor);
       }
       this.inputs.ledger.rememberClientRelease(live.actor.id, clientReleaseId);
-      this.settleExpiredDowning(live.actor);
+      this.settleExpiredDowning(live.actor, point);
       if (
         live.actor.downedUntil == null ||
         live.actor.downedUntil === 0 ||
@@ -136,10 +157,63 @@ export class PilotSessionLifecycle {
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
     );
-    if (resumed.ok) {
-      this.settleExpiredDowning(resumed.actor);
+    if (!resumed.ok) {
+      return resumed;
     }
-    return resumed;
+    const { point, ...committed } = resumed;
+    this.settleExpiredDowning(committed.actor, point);
+    return committed;
+  }
+
+  /**
+   * A held pilot cannot arrive again before the restart: no credential it got
+   * could be saved. Refused before the arrival, so its registered actor stays.
+   * The refusal is retryable (`restarting`): the old token resumes the saved
+   * row once the server is back, so a resume's client keeps it.
+   */
+  private refuseHeld(
+    id: GameEntity['id']
+  ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
+    if (!this.inputs.ledger.withheld().has(id)) {
+      return undefined;
+    }
+    logger.error('WORLD', 'held_pilot_arrival_refused', {
+      releaseId: SERVER_RELEASE_ID,
+      observedAt: this.inputs.now(),
+      playerId: id,
+    });
+    return {
+      ok: false,
+      refusal: 'restarting',
+      error: 'Pilot is held after a server failure until the server restarts',
+    };
+  }
+
+  /** The pilot's saved row and downing as they stand now, for `withhold`. */
+  restorePoint(id: GameEntity['id']): PilotRestorePoint {
+    return {
+      id,
+      pilot: this.inputs.ledger.saved(id),
+      downed: this.inputs.campaign.get('downed', id),
+    };
+  }
+
+  /**
+   * Latch a failure that left this pilot past undoing: a half-made actor
+   * still registered, or a half-settled death behind a committed credential.
+   * The pilot's saved row and downing go back to `point` and stay there, so
+   * no later checkpoint, the crash path's shutdown flush included, saves the
+   * actor or a token digest the client never received; the next frame stops
+   * the server. The first hold on a pilot wins: a later one changes neither
+   * the row nor the downing, and the latch already holds the first failure.
+   * Only in-memory map writes, so it cannot mask the caller's error, and it is
+   * safe inside a frame.
+   */
+  withhold(point: PilotRestorePoint, failure: Error): void {
+    this.inputs.latch(failure);
+    if (this.inputs.ledger.withhold(point.id, point.pilot)) {
+      this.inputs.campaign.holdDowned(point.id, point.downed);
+    }
   }
 
   /**
@@ -147,14 +221,16 @@ export class PilotSessionLifecycle {
    * live or a saved resume. It saves the death (downed record, wreck, cargo,
    * capture), so a saved resume runs it only after committing, outside the
    * arrival's undo. A settlement that throws has half-applied a real death
-   * that no undo can reverse: it is latched so the next frame stops the
-   * server, and rethrown.
+   * that no undo can reverse: the pilot is withheld at `point`, from before
+   * the resume, so the next frame stops the server and no flush saves the
+   * half-settled death or the resume's credential; the error is rethrown.
    */
-  private settleExpiredDowning(actor: GameEntity): void {
+  private settleExpiredDowning(actor: GameEntity, point: PilotRestorePoint): void {
     try {
       this.inputs.rescue.finishIfExpired(actor);
     } catch (error) {
-      this.inputs.latch(
+      this.withhold(
+        point,
         new Error('A resumed pilot’s expired downing failed to settle', { cause: error })
       );
       throw error;
@@ -172,13 +248,15 @@ export class PilotSessionLifecycle {
   private resumeSaved(
     arrival: PilotArrival,
     { saved: record, socket, requestedKit, requestedName, clientReleaseId }: SavedPilotResume
-  ): PilotSessionResumeOutcome {
+  ): SavedPilotResumeOutcome {
     // Expired transport grace may still own an actor until the next
     // simulation tick. The same pilot arrives in its place.
     arrival.vacate();
+    // Read after that departure's capture, and before anything below changes the pilot.
+    const point = this.restorePoint(record.id);
     const { actor, saved, downed, flight } = this.arriveFromSave(
       arrival,
-      record,
+      point.pilot ?? record,
       socket,
       requestedKit
     );
@@ -210,20 +288,19 @@ export class PilotSessionLifecycle {
       this.inputs.actors.scheduleShipRespawn(actor);
     }
     this.commitCredential(actor, session.resumeToken, clientReleaseId);
-    return { ok: true, actor, resumeToken: session.resumeToken };
+    return { ok: true, actor, resumeToken: session.resumeToken, point };
   }
 
   /**
-   * Bring a saved pilot back as a new actor. Reads the saved record after any
-   * expired-grace actor has left, since that removal captured its last flight.
+   * Bring a saved pilot back as a new actor from its saved record, read after
+   * any expired-grace actor has left, since that removal captured its last flight.
    */
   private arriveFromSave(
     { place }: PilotArrival,
-    record: Readonly<PersistentPilot>,
+    saved: Readonly<PersistentPilot>,
     socket: WebSocket,
     requestedKit: ShipKitId | undefined
   ): SavedPilotArrival {
-    const saved = this.inputs.ledger.saved(record.id) ?? record;
     const downed = this.inputs.campaign.get('downed', saved.id) != null;
     const flight = restorableFlight(saved, this.inputs.now());
     const actor = place({

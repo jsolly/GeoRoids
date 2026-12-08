@@ -1,0 +1,46 @@
+{
+  "note": "A pilot held after a failure the server could not undo is now refused with a new retryable resume refusal, restarting, sent as resumeRefused rather than sessionExpired, so the browser keeps its token through the moments before the server restarts and shows 'Server restarting. Your pilot is saved; reconnecting…' (or '…; select Enter Universe to try again.' once it gives up). Updated hud-network's Can't join list to name a restarting server; its Connection interruptions text (retries about fifteen seconds, progress tied to the saved pilot) still holds. Re-read combat-survival, teamwork, field-manual, controls, terrain, satellites, scout, hauler and loot-growth: unaffected. No media change.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:edf39a335cc0e1540ae58c0e0bb85d6ee98afae623edd4ddcfda53572fb19b58",
+      "replaces": ["20261208T212109913Z-73b71ce97e.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:d17d5b134c07aaed6a3fd78c08f6218f5cac27ca22f57debc548e77ee91d9fb5",
+      "replaces": ["20261208T231918502Z-bc9c2d1122.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:b0b2d123fd370acb61e7efcc84a347f252c7b7dd9d9f643ba8d2ed52a04ef73f",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:ebd10d6816f9eaee79e025bebcd6274c59f1e3c96432b116be955293d5ff9879",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:0ae1617459d41f19640708f764d7bb668adfbb6c9a8ac6348db7b5cf1ef88bfe",
+      "replaces": ["20261208T212109913Z-73b71ce97e.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:fd450631d8ecfc327f4e4771c58afaff90a154b84b09fda58719a70dfbf11c12",
+      "replaces": ["20261208T231918502Z-bc9c2d1122.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "shared/pilotResume.ts": "hud-network",
+    "src/ui/networkStatus.ts": "hud-network"
+  }
+}

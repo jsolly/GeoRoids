@@ -1,0 +1,51 @@
+{
+  "note": "Crash-path persistence only, no player-visible rule change. After a join or resume fails past undoing (its undo throws, or an expired downing fails to settle after the resume saved its credential), the server already stopped on the next frame; now the pilot's saved row, token digest and downing are restored and withheld, so the crash path's shutdown flush no longer saves the half-made or half-settled actor and the old token still resumes after the restart. Re-read hud-network (reconnect after about fifteen seconds; progress tied to the browser's saved pilot; Can't join), combat-survival and teamwork (downed countdowns survive reconnects and restarts), field-manual, controls, terrain, satellites, scout, hauler and loot-growth: all still hold, and the saved-pilot claim now also holds through that double fault. The cargo and hauler demonstrations never fail an arrival, so the withheld set stays empty and the ledger behaves as before; articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:47277aa56bf61fecabb491ccabd6580252573ad3c54b25d2d48fbc8451e99914",
+      "replaces": ["20261208T184423710Z-161ea538c3.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:210d578ce513b6e6281d86acc1aa00798f2acd4987cf560706fef2ed27b5f682",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:817e9a6dbc732951ffab728a6a2e9c34973df0f5124c61117e6b6fe54c9f878c",
+      "replaces": ["20261208T184423710Z-161ea538c3.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:9c06894c6c4ed9961e928b430314f5adab17d3292c14a3ab61a513df2fa7af1a",
+      "replaces": ["20261206T005853006Z-56f3135fac.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:b0972c02633f9b5ebad7d658f1f4f2a18749ecc216d9a88b19959d73175bbeef",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    },
+    "server/world/CooperativeCampaign.ts": {
+      "reviewed": "sha256:c98aeb79338b3812692077849312cce1f6c1ab5bdd1c4570f5e03793ee75af7d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:14f3aaa6cb6ea6ba4c9e2b742c323d95c5d0d5314d923d7d6f462a54d2b69670",
+      "replaces": ["20261208T184423710Z-161ea538c3.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:ce7932bc98fba6459294359a12a51f7c4494f7ce2ee87fd6433079aeb9a6c644",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {}
+}

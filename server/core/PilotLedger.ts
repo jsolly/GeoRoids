@@ -30,6 +30,8 @@ export class PilotLedger {
   private readonly dirtyPilots = new Set<string>();
   /** Pilots whose live hull is invalid and already reported for this episode. */
   private readonly invalidHulls = new Set<string>();
+  /** Pilots whose rows are held at a restore point after a failure past undoing. */
+  private readonly withheldPilots = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
   private readonly now: PilotLedgerInputs['now'];
   private readonly settlementLedger: PilotLedgerInputs['settlementLedger'];
@@ -231,15 +233,63 @@ export class PilotLedger {
   capture(id: PersistentPilot['id']): void {
     const previous = this.pilots.get(id);
     const actor = this.actors.getEntity(id);
-    if (!previous || !actor) {
+    // A held pilot's row stays at its restore point; its actor is not read at all.
+    if (!previous || !actor || this.withheldPilots.has(id)) {
       return;
     }
     this.setPilot(this.snapshotPilot(actor, previous.tokenHash, { committing: false }));
   }
 
-  /** Throws for an invalid hull, so the arrival that commits it is undone. */
+  /**
+   * Throws for a held pilot or an invalid hull, so the arrival that commits
+   * it is undone.
+   */
   recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
+    if (this.withheldPilots.has(actor.id)) {
+      // A credential that cannot be saved must never reach the client.
+      throw new Error(`Pilot ${actor.id}'s saved row is withheld after a latched failure`);
+    }
     this.setPilot(this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true }));
+  }
+
+  /**
+   * Put a pilot's row back to `prior`, the row before an arrival or a
+   * settlement that failed past undoing, and hold it there: captures and
+   * score writes leave it alone from now on, and a new credential is refused,
+   * so no checkpoint, the crash path's shutdown flush included, saves the
+   * half-made or half-settled actor or a token digest the client never
+   * received. The first hold wins: returns false, changing nothing, when the
+   * pilot is already held. A world reset releases it.
+   *
+   * With no `prior` row the pilot had none before the arrival, so only the
+   * in-memory row goes; nothing is deleted on disk. No row can be there: a
+   * pilot without one gets it only from the arrival's credential, its last
+   * step, and nothing between the restore point and a failed arrival's undo
+   * checkpoints. A settlement's restore point is the row the pilot already
+   * had; a pilot without one (a sessionless test or tool hull) has nothing on
+   * disk either.
+   */
+  withhold(id: PersistentPilot['id'], prior: Readonly<PersistentPilot> | undefined): boolean {
+    if (this.withheldPilots.has(id)) {
+      return false;
+    }
+    this.withheldPilots.add(id);
+    if (this.pilots.get(id) === prior) {
+      return true;
+    }
+    if (prior) {
+      this.pilots.set(id, prior);
+      this.dirtyPilots.add(id);
+    } else {
+      this.pilots.delete(id);
+      this.dirtyPilots.delete(id);
+    }
+    return true;
+  }
+
+  /** The pilots `withhold` holds; empty unless a failure past undoing was latched. */
+  withheld(): ReadonlySet<PersistentPilot['id']> {
+    return this.withheldPilots;
   }
 
   has(id: PersistentPilot['id']): boolean {
@@ -260,8 +310,15 @@ export class PilotLedger {
     return this.pilots.get(id)?.name;
   }
 
-  /** Award a score to a live actor or to its saved offline pilot record. */
+  /**
+   * Award a score to a live actor or to its saved offline pilot record. A
+   * withheld pilot gets nothing, and neither does the settlement, so the shared
+   * total never counts points no saved pilot holds.
+   */
   awardPoints(entityId: string, points: number): number | undefined {
+    if (this.withheldPilots.has(entityId)) {
+      return undefined;
+    }
     const entity = this.actors.getEntity(entityId);
     if (entity) {
       if (entity.botRole === undefined) {
@@ -301,9 +358,13 @@ export class PilotLedger {
     this.pilots.clear();
     this.dirtyPilots.clear();
     this.invalidHulls.clear();
+    this.withheldPilots.clear();
   }
 
   private setPilot(pilot: PersistentPilot): void {
+    if (this.withheldPilots.has(pilot.id)) {
+      return;
+    }
     this.pilots.set(pilot.id, pilot);
     this.dirtyPilots.add(pilot.id);
   }

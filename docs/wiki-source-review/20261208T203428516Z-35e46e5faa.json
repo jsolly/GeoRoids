@@ -1,0 +1,25 @@
+{
+  "note": "Third round, test and comment only: the two-holds scenario now passes a different, defined restore row to the second hold and reads the first row back from disk, and PilotLedger.withhold documents why a hold without a prior row deletes only the in-memory row (no row can be on disk for that pilot). No behavior change; re-read combat-survival, teamwork, hud-network, field-manual, controls, terrain, hauler and loot-growth, which still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:8b5a44248a84f9d0e6ae2909a2289db5e0195ef0b55d22ff6f03a92a0ee89af9",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:5c046c364554822074da61ee46ef536b81ff7231c1c5ecda547cf670331eeaf3",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {}
+}

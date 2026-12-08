@@ -95,6 +95,23 @@ test('a kept credential shows its retry banner and announces the loss once', () 
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
 });
 
+test('a server restarting on a held pilot says so while it retries and after it gives up', () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  dispose = mountNetworkStatus();
+  window.dispatchEvent(
+    new CustomEvent('networkReconnecting', { detail: { attempt: 1, refusal: 'restarting' } })
+  );
+  expect(readNetworkStatus()).toEqual({
+    message: 'Server restarting. Your pilot is saved; reconnecting…',
+  });
+  window.dispatchEvent(
+    new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal: 'restarting' } })
+  );
+  expect(readNetworkStatus()).toEqual({
+    message: 'Server restarting. Your pilot is saved; select Enter Universe to try again.',
+  });
+});
+
 test('a refusal with no banner of its own logs an error and falls back to the plain text', () => {
   vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
   const errors = vi.spyOn(logger, 'error').mockImplementation(() => {});

@@ -3,6 +3,7 @@ import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
 import type {
   AsteroidData,
+  CooperativeRecord,
   CrewAction,
   Position,
   ResumeRefusal,
@@ -109,6 +110,10 @@ export type CrewRescueInputs = {
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
+  /** The pilot's saved state before a settlement changes it; see `PilotSessionLifecycle`. */
+  readonly restorePoint: (id: GameEntity['id']) => PilotRestorePoint;
+  /** Latch a failed settlement and hold the pilot at `point`; see `PilotSessionLifecycle`. */
+  readonly withhold: (point: PilotRestorePoint, failure: Error) => void;
 };
 
 export type PilotLedgerInputs = {
@@ -141,8 +146,10 @@ export type PilotSessionInputs = {
     | 'recordRegistration'
     | 'capture'
     | 'released'
+    | 'withhold'
+    | 'withheld'
   >;
-  readonly campaign: Pick<CooperativeCampaign, 'get'>;
+  readonly campaign: Pick<CooperativeCampaign, 'get' | 'holdDowned'>;
   readonly rescue: Pick<
     CrewRescueManager,
     'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'
@@ -166,6 +173,17 @@ export type PilotSessionInputs = {
   readonly seedInteractions: () => void;
   /** Latch a failure no frame may run past; the next frame stops the server. */
   readonly latch: (failure: Error) => void;
+};
+
+/**
+ * A pilot's saved state before an arrival or a downing settlement changes it:
+ * its ledger row (token digest included) and its downing. A failure past
+ * undoing puts both back and holds them there until the restart.
+ */
+export type PilotRestorePoint = {
+  readonly id: GameEntity['id'];
+  readonly pilot: Readonly<PersistentPilot> | undefined;
+  readonly downed: Extract<CooperativeRecord, { kind: 'downed' }> | undefined;
 };
 
 /** What an arrival reports: a refusal is undone like a throw, without one. */

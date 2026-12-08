@@ -62,7 +62,12 @@ import { SurgeRings } from './SurgeRings';
 import { SurveyProbeManager } from './SurveyProbeManager';
 import { TerrainSpiderManager } from './TerrainSpiderManager';
 import { ToolFlightManager } from './ToolFlightManager';
-import type { PilotArrival, PilotArrivalOutcome, SurveyProbeFrameInputs } from './types';
+import type {
+  PilotArrival,
+  PilotArrivalOutcome,
+  PilotRestorePoint,
+  SurveyProbeFrameInputs,
+} from './types';
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
@@ -453,6 +458,9 @@ export class GameEngine {
       ledger: this.pilotLedger,
       // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
       terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
+      // Deferred: the session lifecycle is constructed after CrewRescueManager and holds it.
+      restorePoint: (id) => this.pilotSessions.restorePoint(id),
+      withhold: (point, failure) => this.pilotSessions.withhold(point, failure),
     });
     this.shipDamage = new ShipDamage({
       actors: this.entityManager,
@@ -1011,10 +1019,11 @@ export class GameEngine {
     this.pause.admitArrival();
     // Set once `place` finds the id free: whatever the registry then holds
     // under it is this arrival's, even if the registry threw after storing it.
-    let claimed = false;
+    // It records the pilot as saved before the arrival placed anything.
+    let claim: PilotRestorePoint | undefined;
     const arrival: PilotArrival = {
       vacate: () => {
-        if (claimed) {
+        if (claim) {
           throw new Error('An arrival vacates its id before placing its actor');
         }
         if (this.getPlayer(id)) {
@@ -1023,7 +1032,7 @@ export class GameEngine {
       },
       place: ({ name, socket, position, kitId }) => {
         const spawn = this.choosePilotSpawn(position);
-        claimed = this.getPlayer(id) === undefined;
+        claim = this.getPlayer(id) === undefined ? this.pilotSessions.restorePoint(id) : undefined;
         const entity = this.entityManager.addPlayer(id, name, socket, spawn, kitId);
         if (this.localPlayground) {
           entity.score = 5_000;
@@ -1036,11 +1045,11 @@ export class GameEngine {
     try {
       outcome = run(arrival);
     } catch (error) {
-      this.abandonArrival(claimed ? id : undefined);
+      this.abandonArrival(claim);
       throw error;
     }
     if (!outcome.ok) {
-      this.abandonArrival(claimed ? id : undefined);
+      this.abandonArrival(claim);
     }
     return outcome;
   }
@@ -1051,20 +1060,23 @@ export class GameEngine {
    * overwrite the pilot's saved record, then pause the world if that left it
    * empty. A cleanup failure is logged here and latched, as a failed pause
    * latches itself: the next frame stops the server rather than run a world
-   * a half-made pilot keeps awake. The caller rethrows the arrival's own error.
+   * a half-made pilot keeps awake, and the pilot is withheld at the claim's
+   * restore point, so the crash path's shutdown flush cannot capture that
+   * pilot over its saved row. The caller rethrows the arrival's own error.
    */
-  private abandonArrival(claimed: string | undefined): void {
-    try {
-      if (claimed !== undefined && this.getPlayer(claimed)) {
-        this.pilotSessions.abandon(claimed);
-        this.entityManager.removeEntity(claimed);
+  private abandonArrival(claim: PilotRestorePoint | undefined): void {
+    if (claim !== undefined && this.getPlayer(claim.id)) {
+      try {
+        this.pilotSessions.abandon(claim.id);
+        this.entityManager.removeEntity(claim.id);
+      } catch (cleanupError) {
+        logger.error('❌ A failed arrival could not be undone:', cleanupError);
+        this.pilotSessions.withhold(
+          claim,
+          new Error('A failed arrival could not be undone', { cause: cleanupError })
+        );
+        return;
       }
-    } catch (cleanupError) {
-      // The half-made pilot may still be registered and keep the world
-      // awake, so no frame may run: latch it for the next frame to throw.
-      logger.error('❌ A failed arrival could not be undone:', cleanupError);
-      this.pause.latch(new Error('A failed arrival could not be undone', { cause: cleanupError }));
-      return;
     }
     try {
       this.pause.pauseIfEmpty();

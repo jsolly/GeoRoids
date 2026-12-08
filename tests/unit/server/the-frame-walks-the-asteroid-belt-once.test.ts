@@ -304,8 +304,11 @@ describe('A frame walks the asteroid belt once, for physics', () => {
         expect(engine.getDiagnostics().gameTime).toBe(framesBefore + 1);
         expect(engine.pause.paused()).toBe(true);
         const pausing = persisted.snapshot();
-        expect(pausing.beltCopies).toBe(CHECKPOINT_BELT_COPIES);
-        expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + CHECKPOINT_BELT_COPIES);
+        // A ceiling, as on the once-a-second frame: making the checkpoint
+        // cheaper is the recorded next move. Its rows are pinned elsewhere.
+        expect(pausing.beltCopies).toBeGreaterThan(0);
+        expect(pausing.beltCopies).toBeLessThanOrEqual(CHECKPOINT_BELT_COPIES);
+        expect(pausing.beltPasses).toBe(BELT_PASSES_PER_FRAME + pausing.beltCopies);
 
         for (let frame = 0; frame < GAME.FPS; frame++) {
           persisted.reset();

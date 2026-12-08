@@ -23,7 +23,8 @@ after the frame's single motion pass; every paused frame after it walks
 nothing. When that frame is also the once-a-second frame, the pending pause
 skips the cadence checkpoint, so the frame still pays for one checkpoint (4
 copies), never 8. That is a departure's cost, not a recurring one; the guard
-below pins it on both kinds of frame as a cost guard only, and
+below caps it at one checkpoint on both kinds of frame (a ceiling, like
+the once-a-second guard, so a cheaper checkpoint still passes), and
 `world-writes-leave-the-game-loop-once-a-second.test.ts` pins the order.
 
 So that frame costs **7 belt copies and 8 passes in production**, and 3 copies

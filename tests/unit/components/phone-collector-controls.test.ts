@@ -143,6 +143,7 @@ test('in flight on a touch screen the collector takes the room GameShell leaves 
   const sheet = collectorStylesheet();
   document.head.append(sheet);
   const root = document.documentElement;
+  const rootStyle = root.getAttribute('style');
   try {
     start();
     const panel = document.querySelector<HTMLElement>('aside[aria-label="Performance collection"]');
@@ -168,7 +169,11 @@ test('in flight on a touch screen the collector takes the room GameShell leaves 
     expect(getComputedStyle(panel).width).toBe('0px');
   } finally {
     sheet.remove();
-    root.removeAttribute('style');
+    if (rootStyle === null) {
+      root.removeAttribute('style');
+    } else {
+      root.setAttribute('style', rootStyle);
+    }
     document.body.classList.remove('touch-play');
   }
 });

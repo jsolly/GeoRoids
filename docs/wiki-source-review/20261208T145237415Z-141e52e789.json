@@ -1,0 +1,29 @@
+{
+  "note": "Server persistence fix, no player-visible rule change. WorldPause now applies a pause requested inside a simulation frame (the last pilot dropped as stale) after that frame's last step, so the pause's full checkpoint saves everything the frame changed (asteroid drift, deliveries, offload, combat); before, the checkpoint ran in the frame's first step and a redeploy while paused lost the rest of that frame. The ricochet scenario now expects a stale pilot's last shot to fly that final frame before the pause clears it. No Wiki article describes the server pause. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork (restarts keep exploration, furnaces and the field), hud-network (a crash or restart can undo about the last second of play) and asteroids (belt recovery through restarts): all still hold, and the fix only removes a loss beyond that window. Articles and media unchanged.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:c0fbb37d08edb0c64fad1472405647d17ebf912a1525243578604f831ca077dc",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:bbe528e702cf7f6cad9c2f512fc5e65b40961454853223ff7f0a443bd739f605",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:e50a5eb0f8990ae3c231e632d37c278749b850d71678bbc3f4256b0b686086fa",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

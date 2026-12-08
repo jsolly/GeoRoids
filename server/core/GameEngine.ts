@@ -113,7 +113,8 @@ export class GameEngine {
    * The pause steps are a declared list: the fleet spills its holds, then
    * transient combat and feedback clear, spiders suspend, and the final
    * checkpoint writes every awake sector in full, since nothing flushes
-   * while paused.
+   * while paused. A pause requested inside a frame runs these after the
+   * frame's last step, so that checkpoint also holds the frame's changes.
    */
   public readonly pause = new WorldPause({
     humans: () => this.getPlayerCount(),
@@ -739,8 +740,9 @@ export class GameEngine {
 
   /**
    * Run one frame's declared lists: every always step, then the single pause
-   * gate, then every active step in order. Nothing re-checks the pause inside
-   * the active list, so a departure that empties the world finishes its frame.
+   * gate, then every active step in order. A departure that empties the world
+   * only requests the pause, so the frame finishes unpaused and the pause,
+   * with its final checkpoint, runs after the frame's last step.
    */
   private runFrame(
     always: readonly FrameStep[],
@@ -748,15 +750,17 @@ export class GameEngine {
     serverNow: number
   ): void {
     const frame = this.gameTime;
-    for (const step of always) {
-      step(frame, serverNow);
-    }
-    if (this.pause.paused()) {
-      return;
-    }
-    for (const step of active) {
-      step(frame, serverNow);
-    }
+    this.pause.frame(() => {
+      for (const step of always) {
+        step(frame, serverNow);
+      }
+      if (this.pause.paused()) {
+        return;
+      }
+      for (const step of active) {
+        step(frame, serverNow);
+      }
+    });
   }
 
   /**

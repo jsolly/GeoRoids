@@ -106,7 +106,7 @@ test('a mining break and a changed score reach the database on the next one-seco
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(999);
 });
 
-test('a last pilot dropped inside a frame pauses the world mid-frame, finishes that frame and saves the departure at once', () => {
+test('a last pilot dropped inside a frame finishes that frame, then pauses and saves everything the frame changed', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
   const commits = vi.spyOn(WorldStore.prototype, 'checkpoint');
@@ -123,7 +123,8 @@ test('a last pilot dropped inside a frame pauses the world mid-frame, finishes t
   engine.asteroidLifecycle.insert(drifter);
   commits.mockClear();
 
-  // Silent past the stale limit: the frame itself removes the last pilot.
+  // Silent past the stale limit: the frame's first step removes the last
+  // pilot while the deposit is still drifting.
   elapsed += 31_000;
   engine.advanceOneFrame(clock.now());
   expect(engine.pause.paused()).toBe(true);
@@ -131,9 +132,14 @@ test('a last pilot dropped inside a frame pauses the world mid-frame, finishes t
   expect(engine.drainDepartedPlayers()).toEqual([miner.id]);
   expect(commits).toHaveBeenCalledTimes(1);
   expect(store.loadPilots().find((pilot) => pilot.id === miner.id)?.score).toBe(41);
-  // The pause lands in the frame's first step, yet that frame still finishes:
-  // the belt takes the frame's drift, one step of the deposit's velocity.
+  // That frame still finishes: the belt takes the frame's drift, one step of
+  // the deposit's velocity. Only then does the world pause, so the pause's
+  // save holds the drift too and a restart resumes from what memory holds.
   expect(engine.asteroidManager.getAsteroid(drifter.id)?.position).toEqual({ x: 403, y: 298 });
+  expect(store.loadSector('0,0')?.find((rock) => rock.id === drifter.id)?.position).toEqual({
+    x: 403,
+    y: 298,
+  });
 
   // A paused world never writes again on its own, and its belt holds still.
   for (let tick = 0; tick < GAME.FPS * 2; tick++) {

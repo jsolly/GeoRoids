@@ -1,0 +1,26 @@
+{
+  "note": "Reviewed the phone performance collector placement: on touch screens the in-play panel now starts at the HUD's left edge and ends 12 px short of the radar (performanceCollectorSpan), published with the playfield geometry. The radar hold, HUD painting, Scout scan and controls are unchanged, and hud-network's Diagnostics text (/?performance=collect, Start/Stop/Download) still holds, so no article text changes. No demonstration shows the collector, so no media was regenerated.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:6e6a5586431e577aa28628331467c7fbaec3107ca7c33d74a60e5d76242475c0",
+      "replaces": ["20261207T205102453Z-8154978824.json"]
+    },
+    "src/components/game/PhoneCollector.svelte": {
+      "reviewed": "sha256:5d340108a8eed857363e02c61be3b59b5d8fb8817188ae5a37c5f7fbb68746f5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:396a78de8351b48270368aa3c9be33aefac99c9ae1d6236c181fcace7ac232bd",
+      "replaces": ["20261207T165258978Z-7ddfbec001.json"]
+    },
+    "src/rendering/hud/hudLayout.ts": {
+      "reviewed": "sha256:0a74ee591c63d63e8aa12cfddb3fe0ec2a71b5f7df0172bb0c61f8ae6bd6c49e",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "scout"],
+  "media": [],
+  "owners": {
+    "src/components/game/PhoneCollector.svelte": "hud-network"
+  }
+}

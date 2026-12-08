@@ -325,6 +325,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     mapX: 300,
     radarY: 600,
     radarSize: 80,
+    collectorLeft: 12,
+    collectorWidth: 276,
   });
   expect(document.body.classList.contains('touch-play')).toBe(false);
   expect(document.body.classList.contains('game-overlay-open')).toBe(false);
@@ -344,6 +346,9 @@ test('play and geometry update body classes synchronously and preserve shell can
   const wrapper = element('#gameWrapper', HTMLElement);
   expect(wrapper.style.getPropertyValue('--mobile-controls-top')).toBe('120px');
   expect(wrapper.style.getPropertyValue('--map-toggle-x')).toBe('300px');
+  // The phone collector ends short of the radar, which the pilot holds for the map.
+  expect(wrapper.style.getPropertyValue('--collector-left')).toBe('12px');
+  expect(wrapper.style.getPropertyValue('--collector-width')).toBe('276px');
   expect(element('#start-screen', HTMLDivElement).hidden).toBe(true);
   publish({ ...initialView, failureNotice: 'Restart your flight.' });
   expect(document.body.classList.contains('in-play')).toBe(false);
@@ -368,6 +373,8 @@ test('play and geometry update body classes synchronously and preserve shell can
     mapX: 0,
     radarY: 0,
     radarSize: 0,
+    collectorLeft: 0,
+    collectorWidth: 0,
   });
   publish({ ...initialView, inPlay: true });
   expect(document.body.className).toBe('existing touch-play game-overlay-open');
@@ -504,6 +511,8 @@ test('on a phone a press and hold on the radar opens the universe map, and a tap
     mapX: 300,
     radarY: 600,
     radarSize: 80,
+    collectorLeft: 12,
+    collectorWidth: 276,
   });
   publish({ ...initialView, inPlay: true });
   await settle();
@@ -825,6 +834,8 @@ test('a report draft keeps its focused textarea across flight publications and k
     mapX: 0,
     radarY: 0,
     radarSize: 0,
+    collectorLeft: 0,
+    collectorWidth: 0,
   };
   hosts?.placeChrome(geometry);
   window.dispatchEvent(new Event('resize'));

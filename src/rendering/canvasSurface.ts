@@ -12,6 +12,7 @@ import { type GpuContourLayer, GpuRearRenderer } from './gpuRearRenderer';
 import {
   clearHudLayoutCache,
   hudLayoutForCanvas,
+  performanceCollectorSpan,
   refreshHudLayoutForCanvas,
 } from './hud/hudLayout';
 import { drawStarLayers, type StarPoint } from './nativeStarPainter';
@@ -35,6 +36,9 @@ export interface PlayfieldGeometry {
   /** The radar's top and size, so desktop can make the radar itself the map control. */
   readonly radarY: number;
   readonly radarSize: number;
+  /** The phone performance collector's left edge and width, which end short of the radar. */
+  readonly collectorLeft: number;
+  readonly collectorWidth: number;
 }
 
 /** Time constants for the camera easing out to a wide view and back to flight. */
@@ -278,6 +282,7 @@ class CanvasManager {
     touchControls: boolean
   ): void {
     const hud = hudLayoutForCanvas({ width, height });
+    const collector = performanceCollectorSpan(hud);
     this.publishGeometry?.({
       width,
       height,
@@ -290,6 +295,8 @@ class CanvasManager {
       mapX: miniMap.x,
       radarY: miniMap.y,
       radarSize: miniMap.size,
+      collectorLeft: collector.left,
+      collectorWidth: collector.width,
     });
   }
 

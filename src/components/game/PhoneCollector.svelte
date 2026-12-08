@@ -184,6 +184,12 @@
     overflow: auto;
     font-family: var(--font-sans);
   }
+  /* On a touch screen the panel starts at the HUD's left edge and stops short of the radar,
+     which the pilot presses and holds to open the map. */
+  :global(body.touch-play) .phone-collector.in-play {
+    left: var(--collector-left, max(12px, env(safe-area-inset-left)));
+    width: var(--collector-width, min(24rem, calc(100vw - 24px)));
+  }
   @media (max-width: 639px) {
     .phone-collector.in-play {
       max-height: min(30dvh, var(--mobile-diagnostic-max-height, 30dvh));

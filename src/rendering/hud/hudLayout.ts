@@ -133,6 +133,25 @@ export function computeHudLayout(
   };
 }
 
+/** The in-play performance collector's widest span (24rem) and its gap before the radar. */
+const COLLECTOR_MAX_WIDTH = 384;
+const COLLECTOR_RADAR_GAP = 12;
+
+/**
+ * Places the in-play performance collector on the HUD's left edge and stops it short of the
+ * radar, so a phone pilot recording diagnostics can still press and hold the radar for the map.
+ */
+export function performanceCollectorSpan(hud: Pick<HudLayout, 'balance' | 'miniMap'>): {
+  left: number;
+  width: number;
+} {
+  const left = hud.balance.x;
+  return {
+    left,
+    width: Math.min(COLLECTOR_MAX_WIDTH, hud.miniMap.x - COLLECTOR_RADAR_GAP - left),
+  };
+}
+
 let cachedLayout:
   | {
       width: number;

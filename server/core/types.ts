@@ -96,7 +96,7 @@ export type ShipDamageInputs = {
 };
 
 export type CrewRescueInputs = {
-  readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
+  readonly actors: Pick<EntityManager, 'getEntity' | 'getHumanPlayers'>;
   readonly campaign: Pick<CooperativeCampaign, 'activated' | 'get' | 'set' | 'removeDowned'>;
   readonly motion: Pick<PlayerMotionService, 'invalidateLife'>;
   readonly now: () => number;
@@ -122,7 +122,7 @@ export type PilotRegistration = {
 export type PilotSessionInputs = {
   readonly actors: Pick<
     EntityManager,
-    'getEntity' | 'getEntityBySocket' | 'getAllEntities' | 'scheduleShipRespawn'
+    'getEntity' | 'getEntityBySocket' | 'getHumanPlayers' | 'scheduleShipRespawn'
   >;
   readonly motion: Pick<
     PlayerMotionService,
@@ -263,7 +263,7 @@ export type HiveEncounterInputs = {
   readonly campaign: Pick<CooperativeCampaign, 'activated' | 'all' | 'get' | 'set'>;
   readonly population: Pick<SpiderPopulationBudget, 'refresh'>;
   readonly spiders: Pick<TerrainSpiderManager, 'getBody' | 'spawnSpider' | 'removeSpider'>;
-  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
 };
 
 export type SpiderFieldInputs = {

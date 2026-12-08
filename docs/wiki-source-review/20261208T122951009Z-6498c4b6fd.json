@@ -1,0 +1,12 @@
+{
+  "note": "snapshot-v3 now links the manual removal of a leftover Deep Scanner row instead of the removed self-cleanup; no player-facing rule changed, so no Wiki page or GIF changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:846dfd674a43c5d35e26f22424c19f9677d10704d61c933d250435c2d0a4c77e",
+      "replaces": ["20261208T121918779Z-04f06447a4.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network", "loot-growth", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,12 @@
+{
+  "note": "The inactive-campaign guard test now also spies on getHumanPlayers(); test-only, no rule changed, so no Wiki page or GIF changes.",
+  "sources": {
+    "tests/unit/server/campaign-spiders-share-reserved-population.test.ts": {
+      "reviewed": "sha256:6581445e3e1e7ee4cff004195d66b9c6b21fcb1cd90a1e9d011a248bb7fbb2e9",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    }
+  },
+  "topics": ["asteroids", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

@@ -1,0 +1,43 @@
+{
+  "note": "Five server owners now take the human view from EntityManager.getHumanPlayers(), which applies the same botRole === undefined filter in the same order, keeping each owner's extra rule. No rule, value or pickup behaviour changed, so no Wiki page or GIF changes.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:dc96a7739c994684a27055dcd2b072f7c10c6eaa179969728b4ab872a797c02e",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:c75138821f00741ac182cad65f8f2334ac0d5a172537cd4a49f6ea50d41ad294",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/HiveEncounters.ts": {
+      "reviewed": "sha256:e64c9a50dd58b7174a5c43778640a9a657cbb686a5fd1161b30ba1e619882a7d",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:696d5b254282d9f38a49d0884be0a2d3587c1f3d2e62dc52286cd35dccc56808",
+      "replaces": ["20261207T210432746Z-a936ecc04c.json"]
+    },
+    "server/core/SatellitePickupField.ts": {
+      "reviewed": "sha256:b296f68fc2091fd74e49a316fd1d9675a10297a07b294cf950a93fea874b354e",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:77015fbb609decaa00963c98208ca76e545f7f5f4da878a7f23d062e1f53ef76",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["pickups"],
+  "owners": {}
+}

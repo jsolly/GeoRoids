@@ -113,8 +113,12 @@ export function restorableFlight(
   ) {
     return undefined;
   }
-  // Saved flights pass the same check when written and read, so this is a
-  // fault upstream: refuse it here rather than hand it to a motion session.
+  // The ledger never writes a flight that fails validHullFlight. Reading a
+  // saved row applies validHullFlight too, with the world radius, a
+  // non-negative health, a known kit and valid last-seen and regen times, and
+  // drops a non-finite velocity rather than the row. A bad hull here is
+  // therefore a fault upstream: refuse it rather than hand it to a motion
+  // session.
   if (!validHullFlight({ position, velocity: pilot.velocity, angle, mass })) {
     throw new Error(`Saved flight for pilot ${pilot.id} is not a finite hull with positive mass`);
   }

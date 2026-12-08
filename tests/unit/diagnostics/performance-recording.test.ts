@@ -374,6 +374,32 @@ test('intentional teardown cancels recovery without reporting a failure', () => 
   expect(recorder.read().counters['recoveryFailures']).toBeUndefined();
 });
 
+test('a retryable resume refusal ends the join without counting a failed join or recovery', async ({
+  onTestFinished,
+}) => {
+  const page = window.location.href;
+  window.history.replaceState(null, '', '/?performance=1');
+  onTestFinished(() => window.history.replaceState(null, '', page));
+  vi.resetModules();
+  const { clientPerformance, mountPerformanceMetrics } = await import(
+    '../../../src/diagnostics/performanceMetrics'
+  );
+  onTestFinished(mountPerformanceMetrics());
+  const lose = (detail: object) =>
+    window.dispatchEvent(new CustomEvent('networkPermanentlyDisconnected', { detail }));
+
+  clientPerformance.join(100);
+  lose({ reason: 'Resume refused', refusal: 'capacity' });
+  expect(clientPerformance.read()).toMatchObject({ pendingJoin: true });
+  clientPerformance.cancelJoin();
+  expect(clientPerformance.read().pendingJoin).toBe(false);
+  expect(clientPerformance.read().counters['joinFailures']).toBeUndefined();
+
+  clientPerformance.join(200);
+  lose({ reason: 'Join did not complete' });
+  expect(clientPerformance.read().counters).toMatchObject({ joinAttempts: 2, joinFailures: 1 });
+});
+
 test('heartbeat observations distinguish successful, repeated, missing and legacy replies', () => {
   const recorder = new ClientPerformanceMetrics(true);
   const first = recorder.probe(10);

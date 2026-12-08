@@ -86,7 +86,7 @@ export function mountNetworkStatus(): () => void {
       showNetworkBanner(
         refusal === undefined ? DISCONNECT_BANNER_TEXT : RESUME_REFUSED_BANNER_TEXT[refusal]
       );
-      logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason });
+      logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason, refusal });
     },
     { signal }
   );

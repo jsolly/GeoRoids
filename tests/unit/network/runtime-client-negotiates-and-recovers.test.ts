@@ -2527,6 +2527,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
         return true;
       });
       const errors = vi.spyOn(logger, 'error');
+      const warnings = vi.spyOn(logger, 'warn');
+      const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
+      const cancelledJoins = vi.spyOn(clientPerformance, 'cancelJoin');
       relayAnswer(refusedSocket, refused.socket);
       setSound(false);
 
@@ -2546,6 +2549,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
         'Failed to complete server join',
         expect.anything()
       );
+      expect(warnings).toHaveBeenCalledWith('NETWORK', 'Displayed permanent disconnect banner', {
+        reason: 'Resume refused',
+        refusal: 'capacity',
+      });
+      // Nor is it counted as a failed join: the attempt simply ends.
+      expect(joinFailures).not.toHaveBeenCalled();
+      expect(cancelledJoins).toHaveBeenCalledOnce();
       expect(engine.getPlayerCount()).toBe(MAX_PLAYERS);
 
       // A seat frees up, and the next Enter Universe resumes the same pilot.

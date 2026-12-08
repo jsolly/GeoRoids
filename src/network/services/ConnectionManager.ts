@@ -698,10 +698,18 @@ export class ConnectionManager {
     }
   }
 
-  disconnect(options?: { newSession?: boolean; reason?: 'requested' | 'join-failed' }): void {
+  disconnect(options?: {
+    newSession?: boolean;
+    reason?: 'requested' | 'join-failed';
+    refusal?: RetryableResumeRefusal;
+  }): void {
     this.disconnectReason = options?.reason ?? 'requested';
     setWorldCampaign();
-    clientPerformance.joinFailed();
+    if (options?.refusal === undefined) {
+      clientPerformance.joinFailed();
+    } else {
+      clientPerformance.cancelJoin();
+    }
     clientPerformance.cancelRecovery();
     this.clearJoinCompletionTimer();
     this.cancelPendingConnect?.(new Error('WebSocket connection cancelled'));
@@ -858,11 +866,13 @@ export class ConnectionManager {
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
     } else {
-      // The server kept the credential: a retry, not a failed recovery, so
-      // disconnect() cancels any recovery in progress instead of counting it.
+      // The server kept the credential: a retry, not a failed join or
+      // recovery, so disconnect() cancels both instead of counting them.
       logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
     }
-    this.disconnect({ reason: 'join-failed' });
+    this.disconnect(
+      refusal === undefined ? { reason: 'join-failed' } : { reason: 'join-failed', refusal }
+    );
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
         detail:

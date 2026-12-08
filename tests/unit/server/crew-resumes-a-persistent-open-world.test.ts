@@ -650,7 +650,7 @@ test.for([
   }
 );
 
-test('a hull with no mass is never saved: its capture fails loudly and the last good row stays on disk', ({
+test('a hull with no mass is never saved, and only its own row is refused', ({
   onTestFinished,
 }) => {
   const store = database(':memory:');
@@ -660,6 +660,7 @@ test('a hull with no mass is never saved: its capture fails loudly and the last 
     vi.restoreAllMocks();
   });
   const original = pilot(engine, 'grace', 'scout', { x: 200, y: 300 });
+  const crew = pilot(engine, 'hal', 'hauler', { x: -200, y: 300 });
   original.actor.score = 450;
   engine.checkpointer.checkpoint();
   const onDisk = store.loadPilots().find((row) => row.id === 'grace');
@@ -667,22 +668,42 @@ test('a hull with no mass is never saved: its capture fails loudly and the last 
   const inMemory = engine.pilotLedger.saved('grace');
   const errors = vi.spyOn(logger, 'error');
 
-  // A corrupt hull: whatever left it without mass, no write may keep it.
+  // A corrupt hull: whatever left it without mass, no write may keep it, but
+  // the checkpoint still saves every other pilot, every second.
   original.actor.mass = 0;
   original.actor.score = 900;
-  expect(() => engine.pilotLedger.capture('grace')).toThrow(
-    'Refused to save pilot grace: its hull is not finite or has no mass'
-  );
-  expect(errors).toHaveBeenCalledWith(
-    '❌ Kept the last saved flight of a pilot with an invalid hull',
-    { playerId: 'grace', mass: 0 }
-  );
+  crew.actor.score = 77;
+  engine.checkpointer.checkpoint();
+  engine.checkpointer.checkpoint();
   expect(engine.pilotLedger.saved('grace')).toBe(inMemory);
-
-  // The periodic checkpoint captures every live pilot, so it fails too, and
-  // the row on disk is still the last good one.
-  expect(() => engine.checkpointer.checkpoint()).toThrow('Persistent world checkpoint failed');
   expect(store.loadPilots().find((row) => row.id === 'grace')).toEqual(onDisk);
+  expect(store.loadPilots().find((row) => row.id === 'hal')?.score).toBe(77);
+  const refused = '❌ Refused to save a pilot with an invalid hull; kept its last saved row';
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveBeenCalledWith(refused, { playerId: 'grace', faults: { mass: 0 } });
+
+  // An award to the pilot completes, and its departure still removes it.
+  expect(engine.pilotLedger.awardPoints('grace', 5)).toBe(905);
+  engine.removePlayer('grace');
+  expect(engine.getPlayer('grace')).toBeUndefined();
+  engine.checkpointer.checkpoint();
+  expect(store.loadPilots().find((row) => row.id === 'grace')).toEqual(onDisk);
+  expect(errors).toHaveBeenCalledTimes(1);
+
+  // The last good row returns, and a later invalid episode is reported again.
+  const returned = engine.pilotSessions.resume({
+    token: original.token,
+    socket: new RecordingSocket(),
+  });
+  assert(returned.ok);
+  expect(returned.actor).toMatchObject({ id: 'grace', score: 450 });
+  returned.actor.mass = Number.NaN;
+  engine.pilotLedger.capture('grace');
+  expect(errors).toHaveBeenCalledTimes(2);
+  expect(errors).toHaveBeenLastCalledWith(refused, {
+    playerId: 'grace',
+    faults: { mass: Number.NaN },
+  });
 });
 
 test('a hull with no mass can neither return from a saved flight nor open a motion session', ({

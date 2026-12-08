@@ -596,6 +596,11 @@ export class ClientPerformanceMetrics {
     this.joinStartedAt = undefined;
   }
 
+  /** A retryable resume refusal ends the join attempt without counting a failure. */
+  cancelJoin(): void {
+    this.joinStartedAt = undefined;
+  }
+
   recoveryFailed(): void {
     if (this.recoveryStartedAt === undefined) {
       return;
@@ -806,7 +811,12 @@ export function mountPerformanceMetrics(): () => void {
   );
   window.addEventListener(
     'networkPermanentlyDisconnected',
-    () => {
+    (event) => {
+      const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
+      // A retryable refusal keeps the credential: the pilot retries, nothing failed.
+      if (typeof detail === 'object' && detail !== null && 'refusal' in detail) {
+        return;
+      }
       clientPerformance.joinFailed();
       clientPerformance.recoveryFailed();
     },

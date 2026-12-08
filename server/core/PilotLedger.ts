@@ -5,7 +5,7 @@ import { readReleaseId, releaseField } from '../../shared/releaseId';
 import { purchasedHullColor } from '../../shared/townStore';
 import { SERVER_RELEASE_ID } from '../release';
 import type { PersistentPilot } from '../world/WorldStore';
-import { validHullFlight } from '../world/worldDataValidation';
+import { hullFlightFaults } from '../world/worldDataValidation';
 import type { WorldCheckpoint } from '../world/worldPersistence';
 import type { GameEntity } from './EntityManager';
 import type { PilotLedgerInputs, PilotRegistration } from './types';
@@ -14,6 +14,8 @@ import type { PilotLedgerInputs, PilotRegistration } from './types';
 export class PilotLedger {
   private readonly pilots = new Map<string, PersistentPilot>();
   private readonly dirtyPilots = new Set<string>();
+  /** Pilots whose live hull is invalid and already reported for this episode. */
+  private readonly invalidHulls = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
   private readonly now: PilotLedgerInputs['now'];
   private readonly settlementLedger: PilotLedgerInputs['settlementLedger'];
@@ -31,7 +33,7 @@ export class PilotLedger {
     actor: GameEntity,
     tokenHash: string,
     clientReleaseId?: string
-  ): PersistentPilot {
+  ): PersistentPilot | undefined {
     const previous = this.pilots.get(actor.id);
     const lastClientReleaseId = readReleaseId(clientReleaseId) ?? previous?.lastClientReleaseId;
     const now = this.now();
@@ -61,16 +63,20 @@ export class PilotLedger {
       ...(purchasedHullColor(actor.color) ? { hullColor: actor.color } : {}),
       ...releaseField('lastClientReleaseId', lastClientReleaseId),
     };
-    if (!validHullFlight(flight)) {
-      const failure = new Error(
-        `Refused to save pilot ${actor.id}: its hull is not finite or has no mass`
-      );
-      logger.error('❌ Kept the last saved flight of a pilot with an invalid hull', {
-        playerId: actor.id,
-        mass: actor.mass,
-      });
-      throw failure;
+    const faults = hullFlightFaults(flight);
+    if (Object.keys(faults).length > 0) {
+      // Only this pilot's row fails: keep its last good row and let the
+      // checkpoint, departure or award that asked carry on for everything else.
+      if (!this.invalidHulls.has(actor.id)) {
+        this.invalidHulls.add(actor.id);
+        logger.error('❌ Refused to save a pilot with an invalid hull; kept its last saved row', {
+          playerId: actor.id,
+          faults,
+        });
+      }
+      return undefined;
     }
+    this.invalidHulls.delete(actor.id);
     if (previous === undefined) {
       return {
         ...flight,
@@ -162,11 +168,17 @@ export class PilotLedger {
     if (!previous || !actor) {
       return;
     }
-    this.setPilot(this.snapshotPilot(actor, previous.tokenHash));
+    const pilot = this.snapshotPilot(actor, previous.tokenHash);
+    if (pilot) {
+      this.setPilot(pilot);
+    }
   }
 
   recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
-    this.setPilot(this.snapshotPilot(actor, tokenHash, clientReleaseId));
+    const pilot = this.snapshotPilot(actor, tokenHash, clientReleaseId);
+    if (pilot) {
+      this.setPilot(pilot);
+    }
   }
 
   has(id: PersistentPilot['id']): boolean {
@@ -227,6 +239,7 @@ export class PilotLedger {
   reset(): void {
     this.pilots.clear();
     this.dirtyPilots.clear();
+    this.invalidHulls.clear();
   }
 
   private setPilot(pilot: PersistentPilot): void {

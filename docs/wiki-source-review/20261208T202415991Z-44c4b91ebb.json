@@ -1,0 +1,51 @@
+{
+  "note": "Second round on withholding a pilot after a failure past undoing; no player-visible rule change. The hold is now first-wins in both the ledger and the campaign, which ignores later writes to a held pilot's downing; a join or resume for a held pilot is refused before its arrival and logged; an award to a held pilot adds nothing to its score or the settlement; and a bleed-out or Give Up whose settlement throws (CrewRescueManager.settle) is held at a restore point taken just before it, so the crash-path shutdown flush keeps that pilot's saved row and downing. Ordinary bleed-out, Give Up, revive and delivery credit run exactly as before: the held set is empty unless a failure was latched and the server is stopping. Re-read combat-survival and teamwork (downed countdown, Give Up and revive), hud-network (reconnect, Can't join), field-manual, controls, terrain, satellites, scout, hauler and loot-growth: all still hold. The cargo and hauler demonstrations never latch a failure, so they are unchanged; articles and media unchanged.",
+  "sources": {
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:fcd7268d0db5734ba64c8aa862bf8ec287ba9e09c6a0975ed23a4aab0a1c3b88",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:5eef36dc2fc01ca133b89f487731ed7db1fb01250534b0b1e2c317defe4ac543",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:29442bb87429e6367bd9851a9824f53aeb820ffbec5af344a809b23400da42e5",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:40e95f4b1b5d0def6dbf1bd50ac8844ee4bcfdf819d31f9e1cdf03151848cee3",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:853cce7f33ddcefca66d396cc8272344fbf723a9c09045f1405b6b3687f24192",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "server/world/CooperativeCampaign.ts": {
+      "reviewed": "sha256:08efc5f7af5b6200955c7d415183c049c64c0c3856f4e4acaedc010089a379a4",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:f3bbe31c18566623419acf48c4f26b6713229ef4131181df41a67106681287c5",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:3c1b979e02913a666653de6bdb2e343d18a89a486fed90e9a60841d61780d31c",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {}
+}

@@ -62,13 +62,15 @@ checkpoint that follows may save them. A rejoin that first retires the pilot's
 expired-grace actor has already saved that actor's last flight (pose, last-seen
 time and so on), as any departure does. A downing whose deadline passed while
 the pilot was away is settled as a death only after the resume has saved its
-credential. Two double faults stop the server on the next frame: an undo that
-itself fails, which can leave the half-made actor registered, and a settlement
-that fails after the credential was saved, whose new digest never reached the
-client. Either one puts the pilot's row (score, cargo, health, pose, token
+credential. Some double faults stop the server on the next frame: an undo that
+itself fails, which can leave the half-made actor registered; a settlement that
+fails after the resume saved its credential, whose new digest never reached the
+client; and a bleed-out or Give Up whose settlement fails part-way. Each one puts the pilot's row (score, cargo, health, pose, token
 digest) and its downing back as they were just before the arrival placed its
-actor (after any vacated actor's departure), or before a live resume, and holds
-them there until the restart; a retry before then is refused. The crash path's shutdown flush
+actor (after any vacated actor's departure), or before a live resume or the
+settlement, and holds them there until the restart. The first such failure for
+a pilot wins. Until the restart, a retry is refused and awards to that pilot
+add nothing to its score or the settlement. The crash path's shutdown flush
 writes that row rather than the actor, logs `world_flush_withheld_pilots` at
 error level, and saves everything else as usual, so the old token still brings
 the pilot back after the restart. Recent healthy flights restore pose; carrying

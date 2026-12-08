@@ -607,7 +607,24 @@ test('a resume whose undo also fails leaves the pilot’s saved row on disk thro
     restarted.pilotSessions.resume({ token: banked.token, socket: new RecordingSocket() })
   ).toThrow(failure);
   // The half-made hull is still registered, with none of the banked progress.
-  expect(restarted.getPlayer('banked')).toMatchObject({ score: 0, cargo: 0 });
+  const halfMade = restarted.getPlayer('banked');
+  expect(halfMade).toMatchObject({ score: 0, cargo: 0 });
+  // A retry before the server stops is refused up front, without running an
+  // arrival that would vacate that hull, since no credential could be saved.
+  expect(
+    restarted.pilotSessions.resume({ token: banked.token, socket: new RecordingSocket() })
+  ).toEqual({ ok: false, error: 'Pilot is held after a server failure until the server restarts' });
+  expect(errors).toHaveBeenCalledWith(
+    'WORLD',
+    'held_pilot_arrival_refused',
+    expect.objectContaining({ playerId: 'banked' })
+  );
+  expect(restarted.getPlayer('banked')).toBe(halfMade);
+  // Nor does a delivery credit it: the shared total counts no points that no
+  // saved pilot holds.
+  const settled = restarted.snapshots.wholeWorld().settlement.points;
+  expect(restarted.pilotLedger.awardPoints('banked', 50)).toBeUndefined();
+  expect(restarted.snapshots.wholeWorld().settlement.points).toBe(settled);
   expect(() => restarted.advanceOneFrame()).toThrow('A failed arrival could not be undone');
 
   // The crash path stops the loop and flushes once more. The crew's progress
@@ -623,11 +640,6 @@ test('a resume whose undo also fails leaves the pilot’s saved row on disk thro
     'world_flush_withheld_pilots',
     expect.objectContaining({ pilots: ['banked'] })
   );
-  // A retry on the stopping server is refused rather than handed a token no
-  // flush would save.
-  expect(() =>
-    restarted.pilotSessions.resume({ token: banked.token, socket: new RecordingSocket() })
-  ).toThrow('saved row is withheld after a latched failure');
 
   // After the restart the old token still brings back the banked pilot.
   const third = new GameEngine(82, undefined, new InlineWorldPersistence(database(path)));

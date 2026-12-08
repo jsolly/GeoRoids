@@ -109,6 +109,10 @@ export type CrewRescueInputs = {
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly ledger: Pick<PilotLedger, 'capture'>;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
+  /** The pilot's saved state before a settlement changes it; see `PilotSessionLifecycle`. */
+  readonly restorePoint: (id: GameEntity['id']) => PilotRestorePoint;
+  /** Latch a failed settlement and hold the pilot at `point`; see `PilotSessionLifecycle`. */
+  readonly withhold: (point: PilotRestorePoint, failure: Error) => void;
 };
 
 export type PilotLedgerInputs = {
@@ -141,8 +145,9 @@ export type PilotSessionInputs = {
     | 'recordRegistration'
     | 'capture'
     | 'withhold'
+    | 'withheld'
   >;
-  readonly campaign: Pick<CooperativeCampaign, 'get' | 'revertDowned'>;
+  readonly campaign: Pick<CooperativeCampaign, 'get' | 'holdDowned'>;
   readonly rescue: Pick<
     CrewRescueManager,
     'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'

@@ -169,15 +169,16 @@ export class PilotLedger {
    * score writes leave it alone from now on, and a new credential is refused,
    * so no checkpoint, the crash path's shutdown flush included, saves the
    * half-made or half-settled actor or a token digest the client never
-   * received. The first hold wins; a world reset releases it.
+   * received. The first hold wins: returns false, changing nothing, when the
+   * pilot is already held. A world reset releases it.
    */
-  withhold(id: PersistentPilot['id'], prior: Readonly<PersistentPilot> | undefined): void {
+  withhold(id: PersistentPilot['id'], prior: Readonly<PersistentPilot> | undefined): boolean {
     if (this.withheldPilots.has(id)) {
-      return;
+      return false;
     }
     this.withheldPilots.add(id);
     if (this.pilots.get(id) === prior) {
-      return;
+      return true;
     }
     if (prior) {
       this.pilots.set(id, prior);
@@ -186,6 +187,7 @@ export class PilotLedger {
       this.pilots.delete(id);
       this.dirtyPilots.delete(id);
     }
+    return true;
   }
 
   /** The pilots `withhold` holds; empty unless a failure past undoing was latched. */
@@ -211,8 +213,15 @@ export class PilotLedger {
     return this.pilots.get(id)?.name;
   }
 
-  /** Award a score to a live actor or to its saved offline pilot record. */
+  /**
+   * Award a score to a live actor or to its saved offline pilot record. A
+   * withheld pilot gets nothing, and neither does the settlement, so the shared
+   * total never counts points no saved pilot holds.
+   */
   awardPoints(entityId: string, points: number): number | undefined {
+    if (this.withheldPilots.has(entityId)) {
+      return undefined;
+    }
     const entity = this.actors.getEntity(entityId);
     if (entity) {
       if (entity.botRole === undefined) {

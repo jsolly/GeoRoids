@@ -23,7 +23,7 @@ export class CrewRescueManager {
       if (actor.downedUntil == null || actor.downedUntil === 0 || Number.isNaN(actor.downedUntil)) {
         return false;
       }
-      this.finish(actor);
+      this.settle(actor);
       return true;
     }
     const target = this.inputs.actors.getEntity(action.targetId);
@@ -100,6 +100,27 @@ export class CrewRescueManager {
     this.inputs.ledger.capture(actor.id);
   }
 
+  /**
+   * Settle a live pilot's downing (bleed-out in the frame, or Give Up). A
+   * settlement that throws has half-applied a death no undo reverses, so the
+   * pilot is held at its saved state from just before, which latches the
+   * failure for the next frame; only in-memory writes, so it is safe inside
+   * the frame. A resume settles through `finishIfExpired` instead, holding
+   * its own earlier restore point.
+   */
+  private settle(actor: GameEntity): void {
+    const point = this.inputs.restorePoint(actor.id);
+    try {
+      this.finish(actor);
+    } catch (error) {
+      this.inputs.withhold(
+        point,
+        new Error('A downed pilot’s death failed to settle', { cause: error })
+      );
+      throw error;
+    }
+  }
+
   private finish(actor: GameEntity): void {
     if (actor.downedUntil == null || actor.downedUntil === 0 || Number.isNaN(actor.downedUntil)) {
       return;
@@ -125,7 +146,7 @@ export class CrewRescueManager {
         !Number.isNaN(actor.downedUntil) &&
         actor.downedUntil <= now
       ) {
-        this.finish(actor);
+        this.settle(actor);
       }
     }
     for (const actor of players) {

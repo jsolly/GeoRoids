@@ -411,6 +411,12 @@ test('a resumed pilot whose expired downing fails to settle stops the next frame
   expect(() =>
     restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() })
   ).toThrow(failure);
+  // The first hold wins: a later failure for the same pilot changes neither
+  // its held row nor its downing, and the latch keeps the first failure.
+  restarted.pilotSessions.withhold(
+    { id: downed.id, pilot: undefined, downed: undefined },
+    new Error('a later failure for the same pilot')
+  );
   expect(() => restarted.advanceOneFrame()).toThrow(
     'A resumed pilot’s expired downing failed to settle'
   );
@@ -438,6 +444,46 @@ test('a resumed pilot whose expired downing fails to settle stops the next frame
     throw new Error(returned.error);
   }
   expect(returned.actor).toMatchObject({ id: downed.id, score: 450, downedUntil: null, cargo: 0 });
+});
+
+test('a bleed-out that fails to settle in the frame stops the server, and the shutdown flush keeps the pilot’s saved row and downing', async () => {
+  const { engine, downed, store, path, token, clock, setElapsed } = scenario();
+  downed.score = 450;
+  downed.cargo = 250;
+  engine.checkpointer.checkpoint();
+  engine.stopGameLoop();
+  // The pilot comes back before its deadline, still downed, and that resume is saved.
+  const restarted = new GameEngine(82, clock, new InlineWorldPersistence(new WorldStore(path)));
+  cleanups.push(() => restarted.stopGameLoop());
+  cleanups.push(() => {
+    vi.restoreAllMocks();
+  });
+  const resumed = restarted.pilotSessions.resume({ token: token, socket: new RecordingSocket() });
+  if (!resumed.ok) {
+    throw new Error(resumed.error);
+  }
+  expect(resumed.actor).toMatchObject({ health: 0, downedUntil: 130_000, cargo: 250 });
+  restarted.checkpointer.checkpoint();
+  const saved = store.loadPilots().find((row) => row.id === downed.id);
+  const downing = store.load().cooperative?.records.filter((row) => row.kind === 'downed');
+  expect(downing).toHaveLength(1);
+  const failure = new Error('the death could not be settled');
+  // The bleed-out gets as far as dropping the downing and the hold, then throws.
+  vi.spyOn(restarted.shipDamage, 'terminalDeath').mockImplementationOnce((actor) => {
+    actor.cargo = 0;
+    throw failure;
+  });
+
+  setElapsed(30_001);
+  expect(() => restarted.advanceOneFrame()).toThrow(failure);
+  expect(() => restarted.advanceOneFrame()).toThrow('A downed pilot’s death failed to settle');
+
+  // The crash path's shutdown flush saves neither the half-settled death nor
+  // the dropped downing.
+  restarted.stopGameLoop();
+  await restarted.checkpointer.shutdown();
+  expect(store.loadPilots().find((row) => row.id === downed.id)).toEqual(saved);
+  expect(store.load().cooperative?.records.filter((row) => row.kind === 'downed')).toEqual(downing);
 });
 
 test('a live resume whose downing fails to settle stops the next frame', () => {

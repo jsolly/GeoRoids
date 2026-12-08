@@ -458,6 +458,9 @@ export class GameEngine {
       ledger: this.pilotLedger,
       // Deferred: ShipDamage is constructed after CrewRescueManager and holds it.
       terminalDeath: (actor, cause) => this.shipDamage.terminalDeath(actor, cause),
+      // Deferred: the session lifecycle is constructed after CrewRescueManager and holds it.
+      restorePoint: (id) => this.pilotSessions.restorePoint(id),
+      withhold: (point, failure) => this.pilotSessions.withhold(point, failure),
     });
     this.shipDamage = new ShipDamage({
       actors: this.entityManager,

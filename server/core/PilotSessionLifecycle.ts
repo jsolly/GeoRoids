@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { WebSocket } from 'ws';
+import { logger } from '../../setup/serverLogger';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
 import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
+import { SERVER_RELEASE_ID } from '../release';
 import { type PersistentPilot, type RestorableFlight, restorableFlight } from '../world/WorldStore';
 import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
@@ -78,6 +80,10 @@ export class PilotSessionLifecycle {
     kitId,
     clientReleaseId,
   }: PilotSessionJoin): PilotSessionArrival {
+    const held = this.refuseHeld(id);
+    if (held) {
+      return held;
+    }
     return this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
       const registered = this.register({ actor, socket, clientReleaseId });
@@ -110,6 +116,10 @@ export class PilotSessionLifecycle {
     }
     const hash = createHash('sha256').update(token).digest('hex');
     const saved = this.inputs.ledger.findByTokenHash(hash);
+    const held = saved && this.refuseHeld(saved.id);
+    if (held) {
+      return held;
+    }
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
       const point = this.restorePoint(live.actor.id);
@@ -146,6 +156,22 @@ export class PilotSessionLifecycle {
     return committed;
   }
 
+  /**
+   * A held pilot cannot arrive again before the restart: no credential it got
+   * could be saved. Refused before the arrival, so its registered actor stays.
+   */
+  private refuseHeld(id: GameEntity['id']): { ok: false; error: string } | undefined {
+    if (!this.inputs.ledger.withheld().has(id)) {
+      return undefined;
+    }
+    logger.error('WORLD', 'held_pilot_arrival_refused', {
+      releaseId: SERVER_RELEASE_ID,
+      observedAt: this.inputs.now(),
+      playerId: id,
+    });
+    return { ok: false, error: 'Pilot is held after a server failure until the server restarts' };
+  }
+
   /** The pilot's saved row and downing as they stand now, for `withhold`. */
   restorePoint(id: GameEntity['id']): PilotRestorePoint {
     return {
@@ -161,12 +187,16 @@ export class PilotSessionLifecycle {
    * The pilot's saved row and downing go back to `point` and stay there, so
    * no later checkpoint, the crash path's shutdown flush included, saves the
    * actor or a token digest the client never received; the next frame stops
-   * the server. Only in-memory map writes, so it cannot mask the caller's error.
+   * the server. The first hold on a pilot wins: a later one changes neither
+   * the row nor the downing, and the latch already holds the first failure.
+   * Only in-memory map writes, so it cannot mask the caller's error, and it is
+   * safe inside a frame.
    */
   withhold(point: PilotRestorePoint, failure: Error): void {
     this.inputs.latch(failure);
-    this.inputs.ledger.withhold(point.id, point.pilot);
-    this.inputs.campaign.revertDowned(point.id, point.downed);
+    if (this.inputs.ledger.withhold(point.id, point.pilot)) {
+      this.inputs.campaign.holdDowned(point.id, point.downed);
+    }
   }
 
   /**

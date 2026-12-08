@@ -10,6 +10,8 @@ export class CooperativeCampaign {
   private readonly records = new Map<string, CooperativeRecord>();
   private readonly dirty = new Set<string>();
   private readonly removed = new Set<string>();
+  /** Pilots whose downing `holdDowned` holds until the restart. */
+  private readonly heldDowned = new Set<string>();
 
   constructor(saved?: CooperativeWorld) {
     this.enabled = saved?.activated ?? false;
@@ -34,6 +36,9 @@ export class CooperativeCampaign {
     if (!this.activated) {
       throw new Error('Cooperative campaign requires migration and activation');
     }
+    if (record.kind === 'downed' && this.heldDowned.has(record.id)) {
+      return;
+    }
     const key = `${record.kind}:${record.id}`;
     this.records.set(key, record);
     this.dirty.add(key);
@@ -41,25 +46,25 @@ export class CooperativeCampaign {
   }
 
   removeDowned(id: string): void {
-    const key = `downed:${id}`;
-    if (!this.records.delete(key)) {
+    if (this.heldDowned.has(id)) {
       return;
     }
-    this.dirty.delete(key);
-    this.removed.add(key);
+    this.dropDowned(id);
   }
 
   /**
-   * Put a pilot's downing back as a restore point recorded it: `downed`, or
-   * none. A record already in place is left as it is.
+   * Put a held pilot's downing back as its restore point recorded it,
+   * `downed` or none, and keep it there: `set` and `removeDowned` leave that
+   * pilot's downing alone from now on. The first hold wins; a reset releases it.
    */
-  revertDowned(
-    id: string,
-    downed: Extract<CooperativeRecord, { kind: 'downed' }> | undefined
-  ): void {
+  holdDowned(id: string, downed: Extract<CooperativeRecord, { kind: 'downed' }> | undefined): void {
+    if (this.heldDowned.has(id)) {
+      return;
+    }
+    this.heldDowned.add(id);
     const key = `downed:${id}`;
     if (downed === undefined) {
-      this.removeDowned(id);
+      this.dropDowned(id);
       return;
     }
     if (this.records.get(key) === downed) {
@@ -68,6 +73,15 @@ export class CooperativeCampaign {
     this.records.set(key, downed);
     this.dirty.add(key);
     this.removed.delete(key);
+  }
+
+  private dropDowned(id: string): void {
+    const key = `downed:${id}`;
+    if (!this.records.delete(key)) {
+      return;
+    }
+    this.dirty.delete(key);
+    this.removed.add(key);
   }
 
   checkpoint(): WorldCheckpoint['cooperative'] {
@@ -92,6 +106,7 @@ export class CooperativeCampaign {
     this.records.clear();
     this.dirty.clear();
     this.removed.clear();
+    this.heldDowned.clear();
   }
 
   saved(): void {

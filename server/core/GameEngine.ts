@@ -968,10 +968,15 @@ export class GameEngine {
     this.pause.admitArrival();
     const spawn = this.choosePilotSpawn(position);
     const entity = this.entityManager.addPlayer(id, name, ws, spawn, kitId);
-    if (this.localPlayground) {
-      entity.score = 5_000;
+    try {
+      if (this.localPlayground) {
+        entity.score = 5_000;
+      }
+      this.pause.arrived();
+    } catch (error) {
+      this.abandonArrival(id);
+      throw error;
     }
-    this.pause.arrived();
     return entity;
   }
 
@@ -1001,26 +1006,43 @@ export class GameEngine {
   }
 
   /**
-   * Swap an expired-grace actor for its own pilot's arrival. The old actor
-   * leaves without the pause re-evaluation, because the arrival keeps the
-   * world inhabited, so a solo pilot's rejoin neither pauses nor resumes it.
-   * An arrival that throws leaves the world as the removal did, so it gets
-   * that removal's pause check before the arrival's own error propagates. A
-   * pause that fails there is latched, and the next frame throws it.
+   * Bring a saved pilot back through `arrive`, which runs the whole resume.
+   * An expired-grace actor still registered under the id leaves first,
+   * without the pause re-evaluation, because the arrival keeps the world
+   * inhabited, so a solo pilot's rejoin neither pauses nor resumes it. An
+   * in-frame arrival is refused before anything is removed. If `arrive`
+   * throws, its half-made actor is abandoned and the world gets the pause
+   * check before the arrival's own error propagates unchanged.
    */
   private replaceActor<T>(id: string, arrive: () => T): T {
-    this.retireActor(id);
+    this.pause.admitArrival();
+    if (this.getPlayer(id)) {
+      this.retireActor(id);
+    }
     try {
       return arrive();
     } catch (error) {
-      try {
-        this.pause.pauseIfEmpty();
-      } catch (pauseError) {
-        // WorldPause latched it, so the next frame stops the server with it;
-        // the arrival's own error is the one this call reports.
-        logger.error('❌ The world failed to pause after a failed rejoin:', pauseError);
-      }
+      this.abandonArrival(id);
       throw error;
+    }
+  }
+
+  /**
+   * Undo an arrival that threw after registering its actor: drop the actor
+   * without capturing it, since a half-restored hull would overwrite the
+   * pilot's saved record, then pause the world if that left it empty. The
+   * caller rethrows the arrival's error, so a cleanup failure is logged here;
+   * a failed pause is also latched, and the next frame stops the server.
+   */
+  private abandonArrival(id: string): void {
+    try {
+      if (this.getPlayer(id)) {
+        this.pilotSessions.abandon(id);
+        this.entityManager.removeEntity(id);
+      }
+      this.pause.pauseIfEmpty();
+    } catch (cleanupError) {
+      logger.error('❌ A failed arrival could not be undone:', cleanupError);
     }
   }
 

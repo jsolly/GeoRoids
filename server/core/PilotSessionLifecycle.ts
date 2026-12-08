@@ -25,6 +25,13 @@ type SavedPilotArrival = {
   readonly downed: boolean;
   readonly flight: RestorableFlight | undefined;
 };
+type SavedPilotResume = {
+  readonly saved: Readonly<PersistentPilot>;
+  readonly socket: WebSocket;
+  readonly requestedKit: ShipKitId | undefined;
+  readonly requestedName: string | undefined;
+  readonly clientReleaseId: string | undefined;
+};
 type RecentPilotFlight = {
   readonly actor: GameEntity;
   readonly flight: RestorableFlight;
@@ -99,17 +106,22 @@ export class PilotSessionLifecycle {
     // Expired transport grace may still own an actor until the next simulation
     // tick. The same pilot arrives in its place, so swapping it must not pause
     // the world for a solo pilot and resume it a moment later.
-    const arrive = () => this.arriveFromSave(saved, socket, requestedKit);
-    const {
-      actor,
-      saved: current,
-      downed,
-      flight,
-    } = this.inputs.actors.getEntity(saved.id)
-      ? this.inputs.replaceActor(saved.id, arrive)
-      : arrive();
-    if (current.hullColor != null && current.hullColor !== '') {
-      actor.color = current.hullColor;
+    return this.inputs.replaceActor(saved.id, () =>
+      this.resumeSaved({ saved, socket, requestedKit, requestedName, clientReleaseId })
+    );
+  }
+
+  /** The saved-pilot resume, run by the engine in place of any expired-grace actor. */
+  private resumeSaved({
+    saved: record,
+    socket,
+    requestedKit,
+    requestedName,
+    clientReleaseId,
+  }: SavedPilotResume): ReturnType<PlayerMotionService['resume']> {
+    const { actor, saved, downed, flight } = this.arriveFromSave(record, socket, requestedKit);
+    if (saved.hullColor != null && saved.hullColor !== '') {
+      actor.color = saved.hullColor;
     }
     this.applyRequestedPilotIdentity({
       actor,
@@ -117,12 +129,12 @@ export class PilotSessionLifecycle {
       requestedName,
       invalidateMotionOnKitChange: false,
     });
-    actor.score = this.inputs.localPlayground ? Math.max(5_000, current.score) : current.score;
-    actor.cargo = current.cargo ?? 0;
-    actor.purchases = [...(current.purchases ?? [])];
+    actor.score = this.inputs.localPlayground ? Math.max(5_000, saved.score) : saved.score;
+    actor.cargo = saved.cargo ?? 0;
+    actor.purchases = [...(saved.purchases ?? [])];
     this.fitCargo(actor);
-    actor.silk = current.silk ?? 0;
-    actor.equipment = [...(current.equipment ?? [])];
+    actor.silk = saved.silk ?? 0;
+    actor.equipment = [...(saved.equipment ?? [])];
     if (flight && !downed) {
       this.restoreRecentFlight({ actor, flight, requestedKit });
     }
@@ -132,7 +144,7 @@ export class PilotSessionLifecycle {
       return registered;
     }
     this.inputs.seedInteractions();
-    if (!this.inputs.rescue.restoreDowned(actor) && current.health === 0) {
+    if (!this.inputs.rescue.restoreDowned(actor) && saved.health === 0) {
       actor.health = 0;
       this.inputs.actors.scheduleShipRespawn(actor);
     }
@@ -205,6 +217,17 @@ export class PilotSessionLifecycle {
       departing.harpoonTargetId = null;
       delete departing.harpoonLatchPos;
     }
+    this.inputs.pickups.releaseOwner(id);
+  }
+
+  /**
+   * Release what a failed arrival's session holds, without capturing it: the
+   * actor may be half restored, and a capture would overwrite the pilot's
+   * saved record with it. Call it only through GameEngine's arrival cleanup.
+   */
+  abandon(id: string): void {
+    this.inputs.rescue.cancel(id);
+    this.inputs.motion.forgetActor(id);
     this.inputs.pickups.releaseOwner(id);
   }
 

@@ -103,7 +103,9 @@ export class WorldPause {
     }
     this.requested = false;
     if (this.inputs.humans() > 0) {
-      throw new Error('A pause requested inside a frame found pilots at its end');
+      const broken = new Error('A pause requested inside a frame found pilots at its end');
+      this.failure ??= new Error('The world failed to pause', { cause: broken });
+      throw broken;
     }
     this.pause();
   }

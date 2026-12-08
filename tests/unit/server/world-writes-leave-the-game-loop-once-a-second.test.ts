@@ -273,6 +273,9 @@ test('a pause that fails when the last pilot leaves by message stops the server 
   expect(thrown.cause).toBe(suspendFailure);
   expect(engine.getDiagnostics().gameTime).toBe(gameTime);
   expect(engine.pause.paused()).toBe(false);
+  // The combat frame scenario tests drive is stopped by the latch too.
+  expect(() => engine.advanceCombatFrame()).toThrow('The world failed to pause');
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime);
 
   // A test reset starts a fresh world, so the latch does not outlive it.
   engine.resetForTesting();
@@ -298,6 +301,8 @@ test('frames do not nest, and a pilot cannot appear inside the frame that emptie
   ).toThrow('A pause requested inside a frame found pilots at its end');
   expect(engine.pause.pending()).toBe(false);
   expect(engine.pause.paused()).toBe(false);
+  // The broken invariant is latched, so the next frame stops the server.
+  expect(() => engine.advanceOneFrame()).toThrow('The world failed to pause');
 });
 
 test('a pilot who leaves while the crew keeps flying reaches the database on the next one-second flush, not on the leave', () => {

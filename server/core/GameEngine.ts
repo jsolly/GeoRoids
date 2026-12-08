@@ -378,7 +378,6 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       loot: this.lootManager,
       ledger: this.pilotLedger,
-      paused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
     this.spiderManager = new TerrainSpiderManager(
@@ -517,7 +516,6 @@ export class GameEngine {
       pickups: this.satellitePickupManager,
       collisions: this.collisionAuthority,
       spiders: this.spiderField,
-      paused: () => this.pause.paused(),
       serverNow: () => this.getServerTime(),
       asteroidHits: this.asteroidHitFeedback,
     });
@@ -736,6 +734,8 @@ export class GameEngine {
 
   /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
   public advanceCombatFrame(): void {
+    // Test-only: it never checkpoints, so no failed-commit check; a latched pause still stops it.
+    this.pause.throwIfFailed();
     this.gameTime++;
     this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
   }

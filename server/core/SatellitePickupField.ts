@@ -15,7 +15,6 @@ type SatelliteFieldInputs = Readonly<{
   pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equipSpares'>;
   loot: Pick<LootManager, 'spawnPoints'>;
   ledger: Pick<PilotLedger, 'capture'>;
-  paused: () => boolean;
   now: () => number;
 }>;
 
@@ -29,9 +28,6 @@ export class SatellitePickupField {
   constructor(private readonly inputs: SatelliteFieldInputs) {}
 
   advance(): void {
-    if (this.inputs.paused()) {
-      return;
-    }
     const owners = this.inputs.actors.getHumanPlayers().map((entity) => ({
       id: entity.id,
       position: entity.position,

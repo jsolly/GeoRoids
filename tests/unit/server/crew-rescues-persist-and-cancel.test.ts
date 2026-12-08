@@ -405,6 +405,24 @@ test('a resumed pilot whose expired downing fails to settle stops the next frame
   );
 });
 
+test('a live resume whose downing fails to settle stops the next frame', () => {
+  const { engine, token } = scenario();
+  cleanups.push(() => {
+    vi.restoreAllMocks();
+  });
+  const failure = new Error('the death could not be settled');
+  vi.spyOn(engine.crewRescue, 'finishIfExpired').mockImplementationOnce(() => {
+    throw failure;
+  });
+
+  expect(() =>
+    engine.pilotSessions.resume({ token: token, socket: new RecordingSocket() })
+  ).toThrow(failure);
+  expect(() => engine.advanceOneFrame()).toThrow(
+    'A resumed pilot’s expired downing failed to settle'
+  );
+});
+
 test.for([
   ['seeding the asteroid field throws', 'seeding'],
   ['restoring the rescue window throws', 'rescue'],

@@ -55,11 +55,15 @@ Older world rows without `civicModules` load with only Town Square burning. A le
 A private bearer token restores banked points, cargo, purchase receipts, and
 saved identity across reconnects and restarts. A join or resume saves the new
 token's digest only as its last step. One that fails or is refused at any step
-leaves no half-made pilot online and the pilot's saved record exactly as it was,
-and the server keeps the old token valid. A downing whose deadline passed while
+leaves no half-made pilot online, saves nothing of the attempt, and the server
+keeps accepting the old token. A rejoin that first retires the pilot's
+expired-grace actor has already saved that actor's last flight (pose, last-seen
+time and so on), as any departure does. A downing whose deadline passed while
 the pilot was away is settled as a death only after the resume has saved its
-credential. Recent healthy flights restore pose; carrying cargo also preserves field position beyond the usual grace
-period. Dead saved pilots get the normal respawn countdown. Existing `score`
+credential; if that settlement fails, the new digest is already saved and never
+reached the client, so the old token stops working, and the server stops on the
+latched failure, as on main. Recent healthy flights restore pose; carrying
+cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
 values become banked points without a reset. Absent cargo and receipts default
 to zero and an empty list. Old owned paint remains readable; lives are no longer
 read or written. Unknown legacy JSON fields are harmless and no data is purged.

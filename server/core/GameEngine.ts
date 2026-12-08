@@ -1005,7 +1005,7 @@ export class GameEngine {
    * returns a refusal, the one undo below drops the actor it placed and
    * pauses the world if that left it empty; a thrown error then propagates
    * unchanged. Steps that save anything (the credential's ledger row) come
-   * last in `run`, so an undone arrival leaves the saved pilot as it was.
+   * last in `run`, so an undone arrival saves nothing of itself.
    */
   private arrive<T extends PilotArrivalOutcome>(id: string, run: (arrival: PilotArrival) => T): T {
     this.pause.admitArrival();

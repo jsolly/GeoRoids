@@ -106,7 +106,7 @@ export class PilotSessionLifecycle {
         this.inputs.charged.cancel(live.actor);
       }
       this.inputs.ledger.rememberClientRelease(live.actor.id, clientReleaseId);
-      this.inputs.rescue.finishIfExpired(live.actor);
+      this.settleExpiredDowning(live.actor);
       if (
         live.actor.downedUntil == null ||
         live.actor.downedUntil === 0 ||
@@ -134,11 +134,12 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * Settle a downing whose deadline passed while the pilot was away. It saves
-   * the death (downed record, wreck, cargo, capture), so it runs only after
-   * the resume has committed, outside the arrival's undo. A settlement that
-   * throws has half-applied a real death that no undo can reverse: it is
-   * latched so the next frame stops the server, and rethrown.
+   * Settle a downing whose deadline passed while the pilot was away, on a
+   * live or a saved resume. It saves the death (downed record, wreck, cargo,
+   * capture), so a saved resume runs it only after committing, outside the
+   * arrival's undo. A settlement that throws has half-applied a real death
+   * that no undo can reverse: it is latched so the next frame stops the
+   * server, and rethrown.
    */
   private settleExpiredDowning(actor: GameEntity): void {
     try {
@@ -154,9 +155,10 @@ export class PilotSessionLifecycle {
   /**
    * The saved-pilot resume, run by the engine as one arrival. The new token
    * digest is saved last, after every step that can fail or refuse, so an
-   * undone resume leaves the saved record exactly as it was and the old
-   * token still valid. A downing restores in memory only; `resume` settles an
-   * expired one after this commits.
+   * undone resume saves nothing of itself and the old token still resumes;
+   * only a vacated expired-grace actor's departure capture stays. A downing
+   * restores in memory only; `resume` settles an expired one after this
+   * commits.
    */
   private resumeSaved(
     arrival: PilotArrival,

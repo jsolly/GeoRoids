@@ -654,6 +654,7 @@ export class GameEngine {
    * fire, which froze explode/respawn and made /health.world.gameTime look stuck.
    */
   public stepClock(nowMs?: number): number {
+    this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!this.clockPrimed) {
       this.lastTickAtMs = serverNow;

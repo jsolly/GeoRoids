@@ -11,7 +11,7 @@ import type { SatellitePickupManager } from './SatellitePickupManager';
 const MAX_PENDING_COLLECTIONS = 32;
 
 type SatelliteFieldInputs = Readonly<{
-  actors: Pick<EntityManager, 'getAllEntities'>;
+  actors: Pick<EntityManager, 'getHumanPlayers'>;
   pickups: Pick<SatellitePickupManager, 'update' | 'getAllPickups' | 'collect' | 'equipSpares'>;
   loot: Pick<LootManager, 'spawnPoints'>;
   ledger: Pick<PilotLedger, 'capture'>;
@@ -28,15 +28,11 @@ export class SatellitePickupField {
 
   constructor(private readonly inputs: SatelliteFieldInputs) {}
 
-  private humans(): GameEntity[] {
-    return this.inputs.actors.getAllEntities().filter((actor) => actor.botRole === undefined);
-  }
-
   advance(): void {
     if (this.inputs.paused()) {
       return;
     }
-    const owners = this.humans().map((entity) => ({
+    const owners = this.inputs.actors.getHumanPlayers().map((entity) => ({
       id: entity.id,
       position: entity.position,
       radius: hullRadiusForKit(entity.kitId),
@@ -55,7 +51,8 @@ export class SatellitePickupField {
    */
   private equipSpares(): void {
     this.inputs.pickups.equipSpares(
-      this.humans()
+      this.inputs.actors
+        .getHumanPlayers()
         .filter(
           (entity) =>
             entity.ws !== undefined && !entity.furnaceTransit && entity.respawnTimer === undefined
@@ -71,7 +68,8 @@ export class SatellitePickupField {
   }
 
   private collect(): void {
-    const players = this.humans()
+    const players = this.inputs.actors
+      .getHumanPlayers()
       .filter(
         (entity) =>
           entity.health > 0 &&

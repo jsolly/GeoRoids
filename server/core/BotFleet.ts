@@ -13,7 +13,7 @@ import type { EntityManager, GameEntity } from './EntityManager';
 import type { LootManager } from './LootManager';
 
 interface FleetInputs {
-  readonly actors: Pick<EntityManager, 'getAllEntities' | 'addBot' | 'removeEntity'>;
+  readonly actors: Pick<EntityManager, 'getHumanPlayers' | 'addBot' | 'removeEntity'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'spawnPoints'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
@@ -145,13 +145,8 @@ export class BotFleet {
 
   advance(): void {
     const humans = this.inputs.actors
-      .getAllEntities()
-      .filter(
-        (entity) =>
-          entity.botRole === undefined &&
-          entity.ws !== undefined &&
-          entity.playerMotion !== undefined
-      );
+      .getHumanPlayers()
+      .filter((entity) => entity.ws !== undefined && entity.playerMotion !== undefined);
     if (!humans.length) {
       this.clear();
       return;

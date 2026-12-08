@@ -94,6 +94,7 @@ test('an inactive campaign leaves awake belt occupants and ordinary spiders at t
   actors.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 12_500, y: 2500 });
   const hives = new HiveEncounters({ campaign, population: budget, spiders, actors });
   const reads = vi.spyOn(actors, 'getAllEntities');
+  const humanReads = vi.spyOn(actors, 'getHumanPlayers');
   const hazards = new WorldHazards({
     campaign,
     population: budget,
@@ -128,8 +129,10 @@ test('an inactive campaign leaves awake belt occupants and ordinary spiders at t
     expect(hazards.snapshot()).toEqual([]);
     // The real registry allocates its full actor array on every read, even with no event.
     expect(reads).not.toHaveBeenCalled();
+    expect(humanReads).not.toHaveBeenCalled();
   } finally {
     reads.mockRestore();
+    humanReads.mockRestore();
   }
 });
 

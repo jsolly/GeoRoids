@@ -219,6 +219,35 @@ the server reads activation state only at startup. Verify a fresh genuine join
 with snapshot v3, asteroid interactions and cooperative capability 1; observe
 campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
+## A leftover Deep Scanner row
+
+The Deep Scanner project is retired, and the saved-world validator no longer
+knows the `project` record kind. A world that last ran a server older than
+PR #1064 and took a Town Square delivery there can still hold a
+`project:deep-scanner` row in `cooperative_records`. Such a world stops at
+startup with `Invalid cooperative record project:deep-scanner`. That can be the
+shared Railway `preview` volume after a `/preview` of an older PR, a local
+`.data/world.sqlite`, or production after a rollback past #1064. Production
+started on #1064 without logging a deletion by that release's one-time
+cleanup, which has since been removed.
+
+The row holds only the project's delivered-ore total, which never fed supply
+stock, so removing it changes nothing else. On a production volume, John takes
+a Railway volume backup first; production data changes stay human-owned. Then,
+with the maintenance start command deployed
+([Keep the container available without starting gameplay](#keep-the-container-available-without-starting-gameplay))
+and the PID 1 `node` put on the Console's PATH as in
+[Verify the existing production target](#verify-the-existing-production-target),
+run:
+
+```sh
+node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/world.sqlite'); console.log(db.prepare(\"DELETE FROM cooperative_records WHERE id = 'project:deep-scanner'\").run().changes); db.close();"
+```
+
+It prints `1` when it removed the row and `0` when there was none. Restore the game server's start command.
+For a local world, run the same command with its path. The preview world is
+disposable, so it can also be replaced.
+
 ## Recovery and permanence
 
 Campaign rows and changed pilots/asteroids share the existing checkpoint

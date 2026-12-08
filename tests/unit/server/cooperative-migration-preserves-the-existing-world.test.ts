@@ -203,6 +203,29 @@ test('campaign progress and pilot credit commit atomically and invalid rows neve
   }
 });
 
+test('a world that still holds the retired Deep Scanner row refuses to start until it is removed', () => {
+  const { db, path } = legacyFixture();
+  migrateCooperativeWorld(db, legacyWorldDigest(db));
+  db.exec('UPDATE cooperative_schema SET activated=1');
+  db.prepare('INSERT INTO cooperative_records(id,json) VALUES(?,?)').run(
+    'project:deep-scanner',
+    JSON.stringify({
+      kind: 'project',
+      id: 'deep-scanner',
+      deliveredValue: 4_000,
+      completedAt: null,
+    })
+  );
+  const store = new WorldStore(path);
+  try {
+    expect(() => store.load()).toThrow('Invalid cooperative record project:deep-scanner');
+    db.prepare("DELETE FROM cooperative_records WHERE id='project:deep-scanner'").run();
+    expect(store.load().cooperative).toMatchObject({ activated: true, records: [] });
+  } finally {
+    store.close();
+  }
+});
+
 test('CLI dry run is read-only, backup is exact and activation requires its current receipt', () => {
   const { path, db, before } = legacyFixture();
   const digest = legacyWorldDigest(db);

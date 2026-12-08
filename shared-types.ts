@@ -141,6 +141,25 @@ export interface PlayerJoin {
   terrainSeed: number;
 }
 
+/**
+ * Why the server refused a join's resume token. Only `unmatched`, where no
+ * saved pilot or live session holds the token, retires the credential, and
+ * the server answers it with `sessionExpired`. Every other refusal leaves the
+ * token valid and is sent as `resumeRefused`, so the client keeps it to retry.
+ */
+export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
+
+/**
+ * `capacity`: the motion-session table is full. `conflict`: the pilot or the
+ * socket already holds another motion session.
+ */
+export type RetryableResumeRefusal = 'capacity' | 'conflict';
+
+/** The `resumeRefused` reply: the token still resumes, but not right now. */
+export interface ResumeRefused {
+  reason: RetryableResumeRefusal;
+}
+
 export interface PlayerLeave {
   id: string;
 }

@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed the protocol note on refused resumes (sessionExpired only for a token that matches nothing, resumeRefused otherwise); the hud-network Can't join section already describes the player-visible retry.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:b794fd6ce4c580b3af24676c009d464859c7778230766a88e5fbeaf64ba18fec",
+      "replaces": ["20261208T122951009Z-6498c4b6fd.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

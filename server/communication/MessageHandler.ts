@@ -7,7 +7,13 @@ import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
 import { getTerrainSeed } from '../../shared/terrainField';
-import type { AbilityUsedEvent, PlayerJoin, PlayerShotAcknowledgement } from '../../shared-types';
+import type {
+  AbilityUsedEvent,
+  PlayerJoin,
+  PlayerShotAcknowledgement,
+  ResumeRefusal,
+  ResumeRefused,
+} from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { MotionOutcome } from '../core/PlayerMotionService';
@@ -223,7 +229,7 @@ export class MessageHandler {
         clientReleaseId: command.clientReleaseId,
       });
       if (!resumed.ok) {
-        this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+        this.refuseResume(ws, resumed.refusal);
         return;
       }
       player = resumed.actor;
@@ -333,6 +339,23 @@ export class MessageHandler {
 
     this.broadcaster.broadcastGameState();
     logger.debug('📢 Broadcasted game state after join', { playerId: id });
+  }
+
+  /**
+   * Only a token that matches nothing expires the client's credential. Any
+   * other refusal kept the token valid, so the client keeps it to retry.
+   */
+  private refuseResume(ws: WebSocket, refusal: ResumeRefusal): void {
+    logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
+    if (refusal === 'unmatched') {
+      this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+      return;
+    }
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'resumeRefused',
+      data: { reason: refusal } satisfies ResumeRefused,
+      timestamp: Date.now(),
+    });
   }
 
   private handlePlayerUpdate(ws: WebSocket, command: CommandOf<'update'>): void {

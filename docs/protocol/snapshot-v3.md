@@ -428,7 +428,10 @@ explicit matching acknowledgment. The joined socket alone receives its private r
 A physical gameplay socket close gives the live session a two-second neutral-input
 grace. A same-socket rejoin is idempotent, and a valid token can atomically
 supersede an old socket. After the live session expires, its persisted token hash
-can restore the pilot and rotates on successful recovery. Leaving preserves
+can restore the pilot and rotates on successful recovery. A refused resume is
+`sessionExpired` only when the token matches nothing; any other refusal is
+`resumeRefused` with a `capacity` or `conflict` reason, the token stays valid,
+and the browser keeps it. Unknown refusal bodies fail the join. Leaving preserves
 progress; resetting the test world invalidates it. The browser stores the private
 token locally. Unsupported joins are rejected before a pilot is created.
 

@@ -1,6 +1,7 @@
 /** Shows reconnecting and terminal-loss status; clears it on a successful connection. */
 let listenerScope: AbortController | null = null;
 
+import type { RetryableResumeRefusal } from '../../shared-types';
 import { playFeedback } from '../audio/feedbackSounds';
 import { logger } from '../utils/Logger';
 
@@ -33,6 +34,11 @@ function publish(next: NetworkStatusView | null): void {
 export const DISCONNECT_BANNER_TEXT =
   'Disconnected from game server. Select Enter Universe to try again.';
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
+/** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
+export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
+  capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
+  conflict: 'Rejoin refused. Your pilot is saved; select Enter Universe to try again.',
+};
 
 export function showNetworkBanner(message: string): void {
   publish({ message: message.slice(0, 500) });
@@ -71,8 +77,14 @@ export function mountNetworkStatus(): () => void {
         playFeedback('connectionLost');
         lossAnnounced = true;
       }
-      const reason = (event as CustomEvent<{ reason?: string }>).detail?.reason;
-      showNetworkBanner(DISCONNECT_BANNER_TEXT);
+      const detail = (event as CustomEvent<{ reason?: string; refusal?: RetryableResumeRefusal }>)
+        .detail;
+      const reason = detail?.reason;
+      showNetworkBanner(
+        detail?.refusal === undefined
+          ? DISCONNECT_BANNER_TEXT
+          : RESUME_REFUSED_BANNER_TEXT[detail.refusal]
+      );
       logger.warn('NETWORK', 'Displayed permanent disconnect banner', { reason });
     },
     { signal }

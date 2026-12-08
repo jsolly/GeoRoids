@@ -1,3 +1,4 @@
+import { readResumeRefused } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
@@ -29,6 +30,7 @@ import type {
   PlayerLeave,
   PlayerUpdate,
   Position,
+  RetryableResumeRefusal,
   SatellitePickupCollected,
   ServerGameSnapshot,
 } from '../../../shared-types';
@@ -838,7 +840,8 @@ export class ConnectionManager {
     }, JOIN_COMPLETION_TIMEOUT_MS);
   }
 
-  private failJoinCompletion(error: Error, force = false): void {
+  /** `refusal` names a resume the server kept valid, so the banner offers a retry. */
+  private failJoinCompletion(error: Error, force = false, refusal?: RetryableResumeRefusal): void {
     if (!force && !this.joinCompletionPending) {
       return;
     }
@@ -851,7 +854,10 @@ export class ConnectionManager {
     this.disconnect({ reason: 'join-failed' });
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
-        detail: { reason: 'Join did not complete' },
+        detail:
+          refusal === undefined
+            ? { reason: 'Join did not complete' }
+            : { reason: 'Resume refused', refusal },
       })
     );
   }
@@ -1170,6 +1176,9 @@ export class ConnectionManager {
         this.initializeAsteroidSync();
         break;
       }
+      case 'resumeRefused':
+        this.handleResumeRefused(data);
+        break;
       case 'joined':
         this.handleJoined(data);
         break;
@@ -1243,6 +1252,35 @@ export class ConnectionManager {
       default:
         logger.debug('NETWORK', 'Unhandled server message type', { type: message.type });
     }
+  }
+
+  /**
+   * The server kept this credential valid but could not resume it now. Keep
+   * the token, its owner and the client id, and end the join, so the next
+   * Enter Universe resumes the same pilot. A reason the protocol does not
+   * name fails the join closed instead of guessing what the server kept.
+   */
+  private handleResumeRefused(data: unknown): void {
+    const refused = readResumeRefused(data);
+    if (!refused) {
+      this.failCurrentProtocol(new Error('Server sent an unknown resume refusal'));
+      return;
+    }
+    if (
+      !this.joinCompletionPending ||
+      this.joinAcknowledged ||
+      this.pendingJoin?.identity.kind !== 'resume'
+    ) {
+      logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
+        refusal: refused.reason,
+      });
+      return;
+    }
+    this.failJoinCompletion(
+      new Error(`Server refused the resume for now: ${refused.reason}`),
+      false,
+      refused.reason
+    );
   }
 
   private resetSnapshotSession(): void {

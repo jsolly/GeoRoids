@@ -1,0 +1,62 @@
+{
+  "note": "Reviewed the resume refusal reply. A token that matches no saved pilot or live session still gets sessionExpired and the browser starts a new pilot; any other refusal (a full motion-session table, a socket conflict) is now resumeRefused with a typed reason, the browser keeps its credential and client id, and its banner offers Enter Universe again. Updated Can't join in hud-network. The other listed topics cite these sources for unrelated rules (flight, towing, scans, satellites, rescue, scoring), which are unchanged; the crew-rescue test only gained the typed refusal field. The scout demonstration does not show joining or reconnecting, so no media changed.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:610f2a25001e3e8728aa763b41cfb7be7c6e9a1c4460654004c869999ea5d0c4",
+      "replaces": ["20261208T182557366Z-49b71dc7e8.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:8a650116c7cab372058bc436d94bf62df3e37f7b4bb6c26118b2bdcca0882394",
+      "replaces": ["20261208T184423710Z-161ea538c3.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:f7209db7529349f4c2325374f8ae48edc216cc44f784ff47e1bd80baa99d6105",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:bf3d3123c07d53497d79b9e33a6335b9b039999462d7a764c6a4a249cf6fc945",
+      "replaces": ["20261208T183409434Z-2d849e48d3.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:44cd29fcbce68e6cbd4d5680b0cf05289897bb8f39b1070ecd385e7128d88c74",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:4e398608b7d1bda862dafdf14c453452422cbee104e30baa157d9c1103cc7204",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:a1ec27d0e5bb92fb1556e604366e53a24c7d8ff7a0f56d45ad48bcc4445846ba",
+      "replaces": []
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:2e7bd4328617ad482a8e091dbad61af886c020e23fed961ebb5f0930668d96a4",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:ad489652f08a157bc0d6bcc93c9229ae4893794f7421383585ccfaffa3285e5c",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:9332219d3a3c73cc0fa474a06005825d558ba29db7cc7bf05541f5916e122e7b",
+      "replaces": ["20261208T184423710Z-161ea538c3.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["scout"],
+  "owners": {
+    "src/ui/networkStatus.ts": "hud-network",
+    "shared/pilotResume.ts": "hud-network"
+  }
+}

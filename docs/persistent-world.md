@@ -56,7 +56,11 @@ A private bearer token restores banked points, cargo, purchase receipts, and
 saved identity across reconnects and restarts. A join or resume saves the new
 token's digest only as its last step. One that fails or is refused at any step
 leaves no half-made pilot online, saves nothing of the attempt to the pilot's
-row, and the server keeps accepting the old token. World changes the arrival
+row, and the server keeps accepting the old token. Only a token that matches no
+saved pilot or live session is answered with `sessionExpired`, which makes the
+browser drop its credential; any other refusal, such as a full motion-session
+table, is answered with `resumeRefused` and its typed reason, and the browser
+keeps the credential so Enter Universe can try again. World changes the arrival
 made (sectors it admitted and regrew, pickups it seeded) stay, and the pause
 checkpoint that follows may save them. A rejoin that first retires the pilot's
 expired-grace actor has already saved that actor's last flight (pose, last-seen

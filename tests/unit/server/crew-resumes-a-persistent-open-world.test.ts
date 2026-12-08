@@ -443,6 +443,37 @@ test('a first pilot whose arrival fails leaves no pilot behind and the world pau
   expect(engine.pause.paused()).toBe(true);
 });
 
+test('an arrival whose undo also fails reports the arrival and stops the next frame', ({
+  onTestFinished,
+}) => {
+  const engine = new GameEngine(82);
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  engine.pause.pauseIfEmpty();
+  const failure = new Error('sector admission failed for the first pilot');
+  const cleanupFailure = new Error('the half-made session could not be released');
+  vi.spyOn(engine.asteroidField, 'ensure').mockImplementationOnce(() => {
+    throw failure;
+  });
+  vi.spyOn(engine.pilotSessions, 'abandon').mockImplementationOnce(() => {
+    throw cleanupFailure;
+  });
+  const errors = vi.spyOn(logger, 'error');
+
+  // The arrival's own error is the one the join reports; the failed undo is
+  // logged once.
+  expect(() => engine.addPlayer('newcomer', 'Newcomer', new RecordingSocket())).toThrow(failure);
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveBeenCalledWith('❌ A failed arrival could not be undone:', cleanupFailure);
+
+  // The half-made pilot is still registered and would keep the world awake,
+  // so the next frame stops the server instead of running it.
+  expect(engine.getPlayer('newcomer')).toBeDefined();
+  expect(() => engine.advanceOneFrame()).toThrow('A failed arrival could not be undone');
+});
+
 test('a rejoin inside a simulation frame is refused before the expired actor leaves', ({
   onTestFinished,
 }) => {

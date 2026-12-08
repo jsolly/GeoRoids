@@ -60,6 +60,15 @@ export class WorldPause {
     }
   }
 
+  /**
+   * Latch a failure that leaves the world in a state no frame may run, such
+   * as a half-made pilot that could not be removed: the next frame throws it
+   * and stops the server. The first latched failure wins.
+   */
+  latch(failure: Error): void {
+    this.failure ??= failure;
+  }
+
   /** True while a frame has asked for a pause that runs after its last step. */
   pending(): boolean {
     return this.requested;

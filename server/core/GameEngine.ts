@@ -1031,8 +1031,9 @@ export class GameEngine {
    * Undo an arrival that threw after registering its actor: drop the actor
    * without capturing it, since a half-restored hull would overwrite the
    * pilot's saved record, then pause the world if that left it empty. The
-   * caller rethrows the arrival's error, so a cleanup failure is logged here;
-   * a failed pause is also latched, and the next frame stops the server.
+   * caller rethrows the arrival's error, so a cleanup failure is logged here
+   * and latched, as a failed pause latches itself: the next frame stops the
+   * server rather than run a world a half-made pilot keeps awake.
    */
   private abandonArrival(id: string): void {
     try {
@@ -1040,9 +1041,18 @@ export class GameEngine {
         this.pilotSessions.abandon(id);
         this.entityManager.removeEntity(id);
       }
-      this.pause.pauseIfEmpty();
     } catch (cleanupError) {
+      // The half-made pilot may still be registered and keep the world
+      // awake, so no frame may run: latch it for the next frame to throw.
       logger.error('❌ A failed arrival could not be undone:', cleanupError);
+      this.pause.latch(new Error('A failed arrival could not be undone', { cause: cleanupError }));
+      return;
+    }
+    try {
+      this.pause.pauseIfEmpty();
+    } catch (pauseError) {
+      // WorldPause latched it, so the next frame stops the server with it.
+      logger.error('❌ The world failed to pause after a failed arrival:', pauseError);
     }
   }
 

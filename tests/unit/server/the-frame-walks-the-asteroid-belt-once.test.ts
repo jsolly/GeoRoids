@@ -388,10 +388,14 @@ describe('A frame walks the asteroid belt once, for physics', () => {
       if (!retiring) {
         throw new Error('Expected the AI worker to launch');
       }
+      // Measure an ordinary frame, which owes the belt its motion pass alone:
+      // step past the once-a-second frame if the next one would be it.
+      if ((engine.getDiagnostics().gameTime + 1) % GAME.FPS === 0) {
+        persisting.frame();
+      }
       expect(engine.pilotSessions.transportClosed(persisting.miner.socket)).toBe(true);
       beltProbe.reset();
       persisting.frame();
-      // Not the once-a-second frame, so the frame owes the belt its motion pass alone.
       expect(engine.getDiagnostics().gameTime % GAME.FPS).not.toBe(0);
       expect(engine.getPlayer(retiring.id)).toBeUndefined();
       expect(engine.getPlayer(persisting.miner.actor.id)).toBe(persisting.miner.actor);

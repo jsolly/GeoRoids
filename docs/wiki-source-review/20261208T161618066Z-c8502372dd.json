@@ -1,0 +1,55 @@
+{
+  "note": "Server persistence fix, no player-visible rule change. WorldPause now takes effect between frames: when the last pilot leaves inside a simulation frame (a stale connection dropped by the stale sweep, or a closed socket whose reconnect grace expires in the motion step), the frame finishes as an ordinary unpaused frame and the pause steps with their full checkpoint run after its last step, so the save holds everything the frame changed (asteroid drift, deliveries, offload, combat); a pending pause skips that frame's once-a-second cadence checkpoint. The AI ships are cleared within that same frame, when the fleet finds no pilots; BotFleet's comment says a spilled hold lands before whichever checkpoint comes next. The world is marked paused only after every pause step succeeds. A failed pause, a frame that throws after requesting one, or a pilot found at the end of the emptying frame is latched: the pause does not write the half-run frame (the crash path's shutdown flush still saves memory as it was), later evaluations do not retry it, and a test world reset clears it. Before it reads or moves either clock, every simulation or combat frame refuses a latched commit failure, a nested frame or a latched pause failure (WorldPause.admitFrame). ContactCombat and SatellitePickupField lose their paused() early returns, which no production frame could reach because a paused world never runs the active steps; contact, ramming and satellite collection in a running world are unchanged, so the pickups demonstration still holds. The paused-host combat scenario and the satellite projection test now drive a paused frame instead of calling those owners directly. The ricochet scenario expects a stale pilot's last shot to fly that final frame before the pause clears it. No Wiki article describes the server pause. Re-read field-manual, controls, satellites, terrain, combat-survival, teamwork, hud-network (a crash or restart can undo about the last second of play), hauler, loot-growth and asteroids: all still hold. Articles and media unchanged.",
+  "sources": {
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:e5cfa95a6ddbd9adb2226a0c8a5243569235e28f9579e3afa0795a0c540d239e",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/ContactCombat.ts": {
+      "reviewed": "sha256:a124950ae8e64230b51d9c4255f534bd8006e11f1a731aba8f28553c126e7721",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:cd505a4924342a10d9951d31bc56e2c47e63956c4b3c6b28f2c0257b4a984420",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "server/core/SatellitePickupField.ts": {
+      "reviewed": "sha256:c6c588aabf03e48d1be95ad6169d992a799f52f26f039ba3dbf20d57f15e7d1c",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/WorldPause.ts": {
+      "reviewed": "sha256:9cb6ba0c97223516cd406383f8652acc9e3c97b5316b636488b041d277934231",
+      "replaces": ["20261206T025022097Z-73af96729d.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:068be5c71d88dd9dac143737da359c33ae71ab3336bd05800b77bcb045b9a666",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "tests/unit/entities/satellitePickups.test.ts": {
+      "reviewed": "sha256:66d91681375579962328cae2e2f0b1851bc1fd90677dd2e0a95809acc518e1b0",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:fcf8d81b784205369d80467283b189299318610849618f9f385c44f541b715a4",
+      "replaces": ["20261207T211509379Z-7e4ef924e2.json"]
+    },
+    "tests/unit/server/pilots-ricochet-through-reflective-clusters.test.ts": {
+      "reviewed": "sha256:e50a5eb0f8990ae3c231e632d37c278749b850d71678bbc3f4256b0b686086fa",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["pickups"],
+  "owners": {}
+}

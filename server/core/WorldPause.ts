@@ -44,7 +44,7 @@ export class WorldPause {
   /**
    * Refuse a frame that may not start: one nested inside another frame, or
    * any frame once a pause failure is latched. The engine calls this before
-   * advancing the clock, so a refused frame leaves the clock where it was.
+   * reading or advancing either clock, so a refused frame leaves both alone.
    */
   admitFrame(): void {
     if (this.inFrame) {

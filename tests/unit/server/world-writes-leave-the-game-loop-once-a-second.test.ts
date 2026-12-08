@@ -321,16 +321,20 @@ test('a pause that fails when the last pilot leaves by message stops the server 
 test('frames do not nest, and a pilot cannot appear inside the frame that emptied the world', () => {
   const store = new WorldStore(':memory:');
   cleanups.push(() => store.close());
-  const { engine, miner } = soloMinerGoingStale(store);
+  const { engine, miner, frame } = soloMinerGoingStale(store);
   const gameTime = engine.getDiagnostics().gameTime;
-  expect(() => engine.pause.frame(() => engine.advanceOneFrame())).toThrow(
+  const ahead = engine.getServerTime() + 60_000;
+  expect(() => engine.pause.frame(() => engine.advanceOneFrame(ahead))).toThrow(
     'A simulation frame cannot start inside another frame'
   );
   expect(() => engine.pause.frame(() => engine.advanceCombatFrame())).toThrow(
     'A simulation frame cannot start inside another frame'
   );
-  // A refused frame never moves the clock.
+  // A refused frame moves neither clock: the frame count stays put, and the
+  // next real frame, earlier than the refused one's time, is not "backwards".
   expect(engine.getDiagnostics().gameTime).toBe(gameTime);
+  frame(1);
+  expect(engine.getDiagnostics().gameTime).toBe(gameTime + 1);
 
   // Pilots join only from message handlers, between frames; a frame that
   // sees one return after its last pilot left breaks that rule loudly.

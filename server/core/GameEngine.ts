@@ -168,7 +168,7 @@ export class GameEngine {
     (frame) => this.asteroidField.advanceRegions(frame),
     (frame) => this.checkpointOnCadence(frame),
   ];
-  /** The test-only combat frame: rescue always; no hazards, failed-commit check or belt motion. */
+  /** The test-only combat frame: rescue always; no hazards or belt motion. */
   private readonly combatAlwaysSteps: readonly FrameStep[] = [
     (_frame, now) => this.crewRescue.advance(now),
   ];
@@ -712,6 +712,7 @@ export class GameEngine {
 
   /** One 60 Hz frame: clock always ticks; combat/field only while a player is in. */
   public advanceOneFrame(nowMs?: number): void {
+    this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!serverPerformanceMetrics.enabled) {
       this.advanceOneFrameInternal(serverNow);
@@ -726,18 +727,25 @@ export class GameEngine {
   }
 
   private advanceOneFrameInternal(serverNow: number): void {
-    this.checkpointer.throwIfFailed();
-    this.pause.admitFrame();
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
   }
 
   /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
   public advanceCombatFrame(): void {
-    // Test-only: it never checkpoints, so no failed-commit check; the pause still admits it.
-    this.pause.admitFrame();
+    this.admitFrame();
     this.gameTime++;
     this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
+  }
+
+  /**
+   * Refuse a frame before it touches either clock: a latched commit failure,
+   * a nested frame or a latched pause failure. Both frame kinds can reach the
+   * pause's checkpoint, so both check the commit latch.
+   */
+  private admitFrame(): void {
+    this.checkpointer.throwIfFailed();
+    this.pause.admitFrame();
   }
 
   /**
@@ -770,6 +778,8 @@ export class GameEngine {
    * batch. A commit still in flight means the next second carries the change.
    * A pending pause skips it: the pause's full checkpoint after this frame's
    * last step carries the same changes, so the frame pays for one checkpoint.
+   * That holds only while this is the last active step: a step after it could
+   * request the pause once this checkpoint has already run.
    */
   private checkpointOnCadence(frame: number): void {
     if (frame % WORLD_FLUSH_FRAMES === 0 && !this.pause.pending() && this.checkpointer.idle()) {

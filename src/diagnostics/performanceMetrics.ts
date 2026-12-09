@@ -513,6 +513,7 @@ export class ClientPerformanceMetrics {
       | 'invalidSamples'
       | 'recoveryAttempts'
       | 'recoveryFailures'
+      | 'recoveryRefusals'
       | 'scanSceneryHits'
       | 'scanSceneryMisses'
       | 'scanSceneryBuilds'
@@ -614,6 +615,19 @@ export class ClientPerformanceMetrics {
       return;
     }
     this.count('recoveryFailures');
+    this.recoveryStartedAt = undefined;
+  }
+
+  /**
+   * A reconnect run whose last attempt the server refused with the pilot's
+   * credential kept ends the recovery as its own outcome, as `joinRefused`
+   * does for a join.
+   */
+  recoveryRefused(): void {
+    if (this.recoveryStartedAt === undefined) {
+      return;
+    }
+    this.count('recoveryRefusals');
     this.recoveryStartedAt = undefined;
   }
 

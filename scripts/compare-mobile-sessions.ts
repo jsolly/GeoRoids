@@ -495,6 +495,7 @@ async function summarize(path: unknown, arm: ReturnType<typeof parseArm>) {
       'joinRefusals',
       'frameFailures',
       'recoveryFailures',
+      'recoveryRefusals',
     ]) {
       assert.equal(counters[name] ?? 0, 0, `Session recorded ${name}`);
     }

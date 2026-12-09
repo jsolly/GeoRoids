@@ -155,6 +155,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
     });
   }
 
+  /**
+   * The server answers a resume of a token it no longer holds. It sends
+   * `sessionExpired` only in reply to a resume, so one is made pending first.
+   */
+  function expireResume(ws: Transport) {
+    manager.initializeAsteroidSync();
+    ws.receive('sessionExpired', {});
+  }
+
   test('decoded human and bot snapshots move between packets and removal discards their baseline', async () => {
     vi.spyOn(performance, 'now').mockReturnValue(0);
     const ws = await connect();
@@ -346,7 +355,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       if (lifetime === 'disconnect') {
         manager.disconnect();
       } else {
-        ws.receive('sessionExpired', { reason: 'expired' });
+        expireResume(ws);
       }
       expect(getRolyPolys()).toEqual([]);
       expect(getContourBridges()).toEqual([]);
@@ -477,7 +486,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       if (lifetime === 'disconnect') {
         manager.disconnect();
       } else {
-        ws.receive('sessionExpired', { reason: 'expired' });
+        expireResume(ws);
       }
       expect(cooperativeActive()).toBe(false);
       expect(getWorldCampaign()).toBeUndefined();
@@ -1619,7 +1628,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         },
       ],
     });
-    ws.receive('sessionExpired', {});
+    expireResume(ws);
     expect(getSpiderField()).toEqual({ spiders: [], nests: [] });
     const freshJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
     assert.ok(freshJoin, 'fresh join message');
@@ -2402,8 +2411,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
       try {
         let ws = await connect();
         // This story starts a real new pilot, independent of other singleton cases.
+        acknowledge(ws);
         vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        ws.receive('sessionExpired', {});
+        expireResume(ws);
         const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
         assert(firstJoin);
         expect(firstJoin.id).toBe(id);
@@ -2486,8 +2496,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     try {
       // This story starts a real new pilot, independent of other singleton cases.
       const ws = await connect();
+      acknowledge(ws);
       vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('returning-pilot');
-      ws.receive('sessionExpired', {});
+      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2639,8 +2650,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
     try {
       const ws = await connect();
+      acknowledge(ws);
       vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('blipping-pilot');
-      ws.receive('sessionExpired', {});
+      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2766,6 +2778,53 @@ describe('actual ConnectionManager WebSocket message path', () => {
     );
   });
 
+  test('a joined pilot keeps its credential and its socket when the server expires a dead token sent on that socket', async () => {
+    const engine = new GameEngine(82);
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const serverSocket = new RecordingSocket();
+    try {
+      const ws = await connect();
+      acknowledge(ws);
+      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('steady-pilot');
+      expireResume(ws);
+      const join = ws.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join);
+      handler.handleMessage(join, serverSocket);
+      const joined = serverSocket.lastReceived('joined');
+      assert(joined);
+      ws.receive('joined', joined.data);
+      const token = readStoredResumeToken();
+      assert(token !== undefined);
+      const joinsBefore = ws.sent.filter((message) => message.type === 'join').length;
+
+      // A resume with a dead token reaches the server on this pilot's socket
+      // (a crossed or forged join); the server classifies the token first and
+      // answers that it is dead.
+      handler.handleMessage(
+        { ...join, data: { ...join.data, resumeToken: 'f'.repeat(64) } },
+        serverSocket
+      );
+      const expiry = serverSocket.lastReceived('sessionExpired');
+      assert(expiry, 'the server expired the dead token');
+      ws.receive('sessionExpired', expiry.data);
+
+      // That answers no resume this client is waiting on: the joined pilot
+      // keeps its token, id and socket, and sends no fresh join the server
+      // would refuse on a socket it still binds to this pilot.
+      expect(readStoredResumeToken() === token).toBe(true);
+      expect(manager.getClientId()).toBe('steady-pilot');
+      expect(manager.getLocalPlayerId()).toBe('steady-pilot');
+      expect(manager.isConnected).toBe(true);
+      expect(ws.sent.filter((message) => message.type === 'join')).toHaveLength(joinsBefore);
+      expect(engine.getPlayerBySocket(serverSocket)?.id).toBe('steady-pilot');
+    } finally {
+      manager.disconnect({ newSession: true });
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
+    }
+  });
+
   test.each(['a'.repeat(129), 'é'.repeat(65)])(
     'server and browser reject an over-128-byte pilot ID: %s',
     async (id) => {
@@ -2775,8 +2834,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const serverSocket = new RecordingSocket();
       try {
         const ws = await connect();
+        acknowledge(ws);
         vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        ws.receive('sessionExpired', {});
+        expireResume(ws);
         const join = ws.sent.filter((message) => message.type === 'join').at(-1);
         assert(join);
         expect(join.id).toBe(id);

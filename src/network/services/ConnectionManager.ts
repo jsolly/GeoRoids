@@ -795,10 +795,12 @@ export class ConnectionManager {
         ...(refusal === null ? {} : { refusal }),
       });
       if (refusal !== null) {
-        // The last attempt was refused with the credential kept: a refusal,
-        // as a refused menu join records it, not a failed join or recovery.
-        clientPerformance.joinRefused();
-        clientPerformance.cancelRecovery();
+        // The last attempt was refused with the credential kept: the run's
+        // recovery, and a menu join riding it, end as refusals, not failures.
+        if (this.joinWait !== undefined) {
+          clientPerformance.joinRefused();
+        }
+        clientPerformance.recoveryRefused();
       }
       // A menu join that rode these retries ends at the title screen.
       this.settleJoinWait(false);
@@ -1206,6 +1208,12 @@ export class ConnectionManager {
         }
         break;
       case 'sessionExpired': {
+        // Only an answer to this socket's pending resume expires the
+        // credential; a stray one must not cost a joined pilot its token.
+        if (this.pendingResume() === undefined) {
+          logger.warn('NETWORK', 'Ignored a session expiry without a pending resume');
+          break;
+        }
         setSpiderField(undefined);
         setWorldCampaign();
         setRolyPolys();
@@ -1326,15 +1334,8 @@ export class ConnectionManager {
    */
   private handleResumeRefused(data: unknown): void {
     const refused = readResumeRefused(data);
-    const pending = this.pendingJoin;
-    const resumePending =
-      pending !== undefined &&
-      pending.socket === this.state.socket &&
-      pending.generation === this.joinGeneration &&
-      this.joinCompletionPending &&
-      !this.joinAcknowledged &&
-      pending.identity.kind === 'resume';
-    if (!resumePending) {
+    const pending = this.pendingResume();
+    if (pending === undefined) {
       if (refused) {
         logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
           refusal: refused.reason,
@@ -1367,6 +1368,19 @@ export class ConnectionManager {
       return;
     }
     this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);
+  }
+
+  /** This socket's current join, if it is a resume the server has not answered yet. */
+  private pendingResume(): ConnectionManager['pendingJoin'] {
+    const pending = this.pendingJoin;
+    return pending !== undefined &&
+      pending.socket === this.state.socket &&
+      pending.generation === this.joinGeneration &&
+      this.joinCompletionPending &&
+      !this.joinAcknowledged &&
+      pending.identity.kind === 'resume'
+      ? pending
+      : undefined;
   }
 
   private resetSnapshotSession(): void {

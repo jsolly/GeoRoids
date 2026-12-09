@@ -433,12 +433,15 @@ can restore the pilot and rotates on successful recovery. A refused resume is
 carrying another pilot, since the server classifies the token first; any other refusal is
 `resumeRefused` with a `capacity`, `conflict` or `restarting` reason (the last
 for a pilot held after a failure the server is about to restart on), the token stays valid,
-and the browser keeps it: a join from the menu ends at the title screen with
-the refusal's banner, while an automatic reconnect counts the refusal as a
-failed attempt and keeps backing off, showing why until an attempt fails for
-another reason. If the last attempt is refused, the run ends at the title
-screen with the refusal's banner. The browser announces a reconnect only when
-the resume is `joined`, not when its socket opens. Unknown refusal bodies fail
+and the browser keeps it. A menu join refused on its own socket ends at the
+title screen at once with the refusal's banner. An automatic reconnect,
+including a menu join whose socket dropped before `joined`, counts the refusal
+as a failed attempt and keeps backing off, showing why until an attempt fails
+for another reason; when the run is exhausted it reaches the title screen, with
+the refusal's banner if its last attempt was refused. The browser announces a
+reconnect only when the resume is `joined`, not when its socket opens. It acts
+on `sessionExpired` or `resumeRefused` only as the answer to a resume pending on
+that socket; a stray one is logged and ignored. Unknown refusal bodies fail
 the join. Railway and Vercel deploy independently, so a cached older client
 that predates `resumeRefused` ignores it and waits out its 10 s join timeout;
 that window is accepted, with no capability flag, because the protocol has no

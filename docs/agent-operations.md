@@ -482,7 +482,7 @@ the tested independent graphs do not represent two complete games or sockets.
 - `src/core/eventLoop.ts` — injected render/update loop with owned RAF and visibility/start listeners; `dispose()` cancels its work and removes those listeners. `src/runtime/gameRuntime.ts` owns browser startup and the production HUD callback.
 - `src/entities/{player,ship,roid,laser,satellite,satellitePickup,loot}/` — entity classes and their managers/renderers. Ship motion and combat live in `Ship.ts` and its ship helpers.
 - `src/physics/CollisionManager.ts` — client collision system; boundary checks live in `shared/boundary.ts`.
-- `src/network/services/ConnectionManager.ts` — WS lifecycle, reconnection, message dispatch. A reopened socket re-joins on its own; `networkReconnected` fires only once that resume is `joined`, and a run of reconnects that runs out settles a pending menu join (`joinAndWaitForWorld`) as failed.
+- `src/network/services/ConnectionManager.ts` — WS lifecycle, reconnection, message dispatch. A reopened socket re-joins on its own; `networkReconnected` fires only once that resume is `joined`, and a run of reconnects that runs out settles a pending menu join (`joinAndWaitForWorld`) as failed. `sessionExpired` and `resumeRefused` count only as answers to a resume pending on the current socket (`pendingResume`); a stray one is logged and ignored.
 
 - `src/rendering/{canvas,boundaryRenderer,hud/}` — canvas + HUD; `GameController.renderGame` calls `canvasManager.drawGame`.
 - `src/input/{keybindings,mouse,touchControls,controlSources}.ts` — input sources; `reconcilePlayerInput` applies controls to the local ship.

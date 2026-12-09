@@ -899,3 +899,132 @@ test('a resumed pilot cannot take another live human name or merge into that hum
   expect(resumed.resumeToken).toBe(original.token);
   expect(engine.getPlayerCount()).toBe(2);
 });
+
+test('a resume on a socket already carrying a pilot expires a dead token, and refuses a live, saved or held one as a conflict', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock);
+  onTestFinished(() => engine.stopGameLoop());
+  const handler = new MessageHandler(engine, new GameStateBroadcaster(engine));
+  const live = pilot(engine, 'alice', 'scout');
+  const away = pilot(engine, 'carol', 'scout', { x: 400, y: 0 });
+  const carrier = pilot(engine, 'bob', 'scout', { x: 800, y: 0 });
+  // Carol's grace runs out and a frame retires her actor: only her saved row holds her token.
+  expect(engine.pilotSessions.transportClosed(away.socket)).toBe(true);
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  engine.advanceOneFrame();
+  expect(engine.getPlayer('carol')).toBeUndefined();
+  const resumeOnCarrier = (resumeToken: string) =>
+    handler.handleMessage(
+      {
+        type: 'join',
+        id: 'forged',
+        data: {
+          name: 'Forged',
+          resumeToken,
+          snapshotVersion: 3,
+          asteroidInteractions: 1,
+          explorationVersion: 1,
+        },
+      },
+      carrier.socket
+    );
+
+  // A token that matches nothing is dead wherever it arrives: the client
+  // drops it rather than hear that a pilot is saved.
+  resumeOnCarrier('f'.repeat(64));
+  expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
+  expect(carrier.socket.received('resumeRefused')).toEqual([]);
+
+  // A live or saved pilot's token is kept, but never merged into Bob's socket.
+  for (const token of [live.token, away.token]) {
+    resumeOnCarrier(token);
+    expect(carrier.socket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'conflict' });
+  }
+  // A held pilot's token is still another pilot's: a conflict here, not the
+  // `restarting` refusal or the held-arrival error its own socket would get.
+  engine.pilotSessions.withhold(
+    engine.pilotSessions.restorePoint('carol'),
+    new Error('carol’s arrival could not be undone')
+  );
+  const errors = vi.spyOn(logger, 'error');
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  resumeOnCarrier(away.token);
+  expect(carrier.socket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'conflict' });
+  expect(errors).not.toHaveBeenCalledWith('WORLD', 'held_pilot_arrival_refused', expect.anything());
+  expect(carrier.socket.received('resumeRefused')).toHaveLength(3);
+  expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
+  expect(carrier.socket.received('joined')).toEqual([]);
+  expect(engine.getPlayerBySocket(carrier.socket)).toBe(carrier.actor);
+  expect(engine.getPlayerBySocket(live.socket)).toBe(live.actor);
+  expect(engine.getPlayer('carol')).toBeUndefined();
+});
+
+test('a saved pilot returning to a full session table is refused before its arrival runs, and its token still resumes once a session frees', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock);
+  onTestFinished(() => engine.stopGameLoop());
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  const away = pilot(engine, 'away', 'scout', { x: 200, y: 300 });
+  away.actor.score = 450;
+  expect(engine.pilotSessions.transportClosed(away.socket)).toBe(true);
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+  engine.advanceOneFrame();
+  expect(engine.getPlayer('away')).toBeUndefined();
+  for (let seat = 0; seat < PLAYER_MOTION.maxSessions; seat++) {
+    pilot(engine, `crew-${seat}`, 'scout');
+  }
+  const admissions = vi.spyOn(engine.pause, 'admitArrival');
+  const placements = vi.spyOn(engine.entityManager, 'addPlayer');
+
+  const refused = engine.pilotSessions.resume({ token: away.token, socket: new RecordingSocket() });
+
+  expect(refused).toEqual({
+    ok: false,
+    refusal: 'capacity',
+    error: 'Motion session capacity exhausted',
+  });
+  // No arrival ran: nothing was admitted, vacated or placed for the refusal.
+  expect(admissions).not.toHaveBeenCalled();
+  expect(placements).not.toHaveBeenCalled();
+  expect(engine.getPlayerCount()).toBe(PLAYER_MOTION.maxSessions);
+
+  engine.removePlayer('crew-0');
+  const resumed = engine.pilotSessions.resume({ token: away.token, socket: new RecordingSocket() });
+  assert(resumed.ok);
+  expect(resumed.actor).toMatchObject({ id: 'away', score: 450 });
+});
+
+test('a pilot whose expired-grace session holds the last seat still resumes from its saved row', ({
+  onTestFinished,
+}) => {
+  let elapsed = 0;
+  const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
+  const engine = new GameEngine(82, clock);
+  onTestFinished(() => engine.stopGameLoop());
+  const away = pilot(engine, 'away', 'scout', { x: 200, y: 300 });
+  away.actor.score = 450;
+  for (let seat = 1; seat < PLAYER_MOTION.maxSessions; seat++) {
+    pilot(engine, `crew-${seat}`, 'scout');
+  }
+  expect(engine.pilotSessions.transportClosed(away.socket)).toBe(true);
+  // The grace has run out, but no frame has retired the actor, so its session
+  // still fills the table; the arrival vacates it before registering.
+  elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
+
+  const resumed = engine.pilotSessions.resume({ token: away.token, socket: new RecordingSocket() });
+
+  assert(resumed.ok);
+  expect(resumed.actor).not.toBe(away.actor);
+  expect(resumed.actor).toMatchObject({ id: 'away', score: 450 });
+  expect(engine.getPlayerCount()).toBe(PLAYER_MOTION.maxSessions);
+});

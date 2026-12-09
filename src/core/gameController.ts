@@ -385,17 +385,8 @@ export class GameController {
   }
 
   private setupNetworkDisconnectionHandler(signal: AbortSignal): void {
-    // Listen for successful reconnection
-    window.addEventListener(
-      'networkReconnected',
-      () => {
-        logger.info('NETWORK', 'Successfully reconnected to server - re-joining the live field');
-        this.networkManager.initializeAsteroidSync();
-      },
-      { signal }
-    );
-
-    // Terminal join, protocol or reconnect failure leaves play.
+    // ConnectionManager re-joins a reopened socket itself. A terminal join,
+    // protocol or reconnect failure leaves play.
     window.addEventListener(
       'networkPermanentlyDisconnected',
       () => {

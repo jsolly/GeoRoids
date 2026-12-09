@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
+import * as feedback from '../../../src/audio/feedbackSounds';
 import { readDebugHudMetrics } from '../../../src/diagnostics/debugHudMetrics';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { createPlayer } from '../../../src/entities/player/createPlayer';
@@ -10,6 +11,15 @@ import {
   HEARTBEAT_INTERVAL_MS,
   JOIN_COMPLETION_TIMEOUT_MS,
 } from '../../../src/network/services/connectionHealth';
+import { RECONNECT_DELAYS_MS } from '../../../src/network/services/connectionReconnect';
+import {
+  DISCONNECT_BANNER_TEXT,
+  mountNetworkStatus,
+  RECONNECTING_BANNER_TEXT,
+  RESUME_REFUSED_BANNER_TEXT,
+  RESUME_RETRYING_BANNER_TEXT,
+  readNetworkStatus,
+} from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { snapshotFixture } from './snapshotFixture';
@@ -203,7 +213,10 @@ test('a thrown gameplay send reports failure and reconnects without replaying th
   replacement.open();
   await Promise.resolve();
   expect(manager.isConnected).toBe(true);
-  expect(replacement.send).not.toHaveBeenCalled();
+  // The reopened socket re-joins; the failed command is never replayed.
+  expect(
+    replacement.send.mock.calls.map(([text]) => (JSON.parse(text) as { type: string }).type)
+  ).toEqual(['join']);
 });
 
 test('a socket close failure still clears local state and never retries an intentional leave', async () => {
@@ -259,6 +272,334 @@ test('five failed reconnect handshakes end in one permanent disconnect with no r
     expect(Transport.created).toHaveLength(6);
   } finally {
     window.removeEventListener('networkPermanentlyDisconnected', permanentlyDisconnected);
+  }
+});
+
+function joinMessages(socket: Transport): { type: string; data?: { resumeToken?: string } }[] {
+  return socket.send.mock.calls
+    .map(([text]) => JSON.parse(text) as { type: string; data?: { resumeToken?: string } })
+    .filter((message) => message.type === 'join');
+}
+/** A pilot that joined once, then left: its saved credential resumes the next join. */
+async function savedPilot(token: string): Promise<void> {
+  const socket = await open();
+  manager.setLocalPlayerName('Runtime pilot');
+  manager.initializeAsteroidSync();
+  socket.receive('joined', {
+    id: manager.getClientId(),
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: token,
+  });
+  manager.disconnect();
+}
+function recordLifecycle() {
+  const lost: unknown[] = [];
+  const reconnecting: unknown[] = [];
+  const onLost = (event: Event) => lost.push((event as CustomEvent).detail);
+  const onReconnecting = (event: Event) => reconnecting.push((event as CustomEvent).detail);
+  window.addEventListener('networkPermanentlyDisconnected', onLost);
+  window.addEventListener('networkReconnecting', onReconnecting);
+  return {
+    lost,
+    reconnecting,
+    stop: () => {
+      window.removeEventListener('networkPermanentlyDisconnected', onLost);
+      window.removeEventListener('networkReconnecting', onReconnecting);
+    },
+  };
+}
+
+test('a menu join whose socket drops before joined returns to the title screen once every reconnect fails', async () => {
+  const socket = await open();
+  const lifecycle = recordLifecycle();
+  try {
+    let joined: boolean | undefined;
+    void manager.joinAndWaitForWorld().then((ok) => {
+      joined = ok;
+    });
+    socket.close();
+    for (const delay of RECONNECT_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      await vi.advanceTimersByTimeAsync(CONNECTION_HANDSHAKE_TIMEOUT_MS);
+    }
+    expect(lifecycle.lost).toEqual([{ reason: 'Reconnect exhausted' }]);
+    // startGame awaits this: it must end, or Enter Universe never returns.
+    expect(joined).toBe(false);
+  } finally {
+    lifecycle.stop();
+  }
+});
+
+test('a menu join whose reconnects are all refused ends at the title screen with its pilot saved', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const unmountStatus = mountNetworkStatus();
+  const token = 'b'.repeat(64);
+  await savedPilot(token);
+  const socket = await open();
+  const lifecycle = recordLifecycle();
+  try {
+    let joined: boolean | undefined;
+    void manager.joinAndWaitForWorld().then((ok) => {
+      joined = ok;
+    });
+    expect(joinMessages(socket).at(-1)?.data?.resumeToken).toBe(token);
+    // The socket drops before the server answers, and every retry is refused.
+    socket.close();
+    for (const delay of RECONNECT_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      const attempt = latest();
+      attempt.open();
+      expect(joinMessages(attempt).map((message) => message.data?.resumeToken)).toEqual([token]);
+      attempt.receive('resumeRefused', { reason: 'capacity' });
+      expect(attempt.close).toHaveBeenCalled();
+    }
+    expect(lifecycle.lost).toEqual([{ reason: 'Reconnect exhausted', refusal: 'capacity' }]);
+    expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
+    await Promise.resolve();
+    expect(joined).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    lifecycle.stop();
+    unmountStatus();
+  }
+});
+
+test('a menu join whose every reconnect opens and then drops before joined still runs out and returns to the title screen', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const unmountStatus = mountNetworkStatus();
+  const socket = await open();
+  const lifecycle = recordLifecycle();
+  try {
+    let joined: boolean | undefined;
+    void manager.joinAndWaitForWorld().then((ok) => {
+      joined = ok;
+    });
+    socket.close();
+    // As during a deploy: every upgrade succeeds, then the server closes the
+    // socket before it answers the join.
+    for (const delay of RECONNECT_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      const attempt = latest();
+      attempt.open();
+      expect(joinMessages(attempt)).toHaveLength(1);
+      attempt.close();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lifecycle.reconnecting).toHaveLength(RECONNECT_DELAYS_MS.length);
+    expect(lifecycle.lost).toEqual([{ reason: 'Reconnect exhausted' }]);
+    expect(readNetworkStatus()?.message).toBe(DISCONNECT_BANNER_TEXT);
+    expect(joined).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    lifecycle.stop();
+    unmountStatus();
+  }
+});
+
+test('a reconnect is announced only once its resumed join completes, never for one that fails completion', async () => {
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  vi.spyOn(Date, 'now').mockReturnValue(1000);
+  manager.setLocalPlayerName('Runtime pilot');
+  const joinedAs = (socket: Transport) =>
+    socket.receive('joined', {
+      id: manager.getClientId(),
+      name: 'Runtime pilot',
+      position: { x: 0, y: 0 },
+      color: '#fff',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+      terrainSeed: 7,
+      resumeToken: 'e'.repeat(64),
+    });
+  const firstWorld = (socket: Transport) => {
+    const state = snapshotFixture();
+    const local = state.entities[0];
+    if (!local) {
+      throw new Error('Expected a local snapshot fixture entity');
+    }
+    local.id = manager.getClientId();
+    local.name = 'Runtime pilot';
+    socket.receive('snapshot', new SnapshotEncoder(state).encode(1));
+  };
+  const reconnected = vi.fn();
+  window.addEventListener('networkReconnected', reconnected);
+  const lifecycle = recordLifecycle();
+  try {
+    const playing = await open();
+    manager.initializeAsteroidSync();
+    joinedAs(playing);
+    firstWorld(playing);
+
+    // The socket drops; the reconnect's resume is joined, then its world arrives.
+    playing.close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    const resumed = latest();
+    resumed.open();
+    joinedAs(resumed);
+    expect(reconnected).not.toHaveBeenCalled();
+    firstWorld(resumed);
+    expect(reconnected).toHaveBeenCalledOnce();
+
+    // It drops again; this resume is joined but its world never arrives.
+    resumed.close();
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    const stalled = latest();
+    stalled.open();
+    joinedAs(stalled);
+    await vi.advanceTimersByTimeAsync(JOIN_COMPLETION_TIMEOUT_MS);
+    expect(lifecycle.lost).toEqual([{ reason: 'Join did not complete' }]);
+    expect(reconnected).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener('networkReconnected', reconnected);
+    lifecycle.stop();
+  }
+});
+
+test('a reconnect run whose last attempt is refused records a refused recovery, and a refused join only for a menu join riding it', async ({
+  onTestFinished,
+}) => {
+  // Collect performance as `/?performance=1` does, on a fresh client.
+  const page = window.location.href;
+  window.history.replaceState(null, '', '/?performance=1');
+  onTestFinished(() => window.history.replaceState(null, '', page));
+  vi.resetModules();
+  const { clientPerformance: recorder, mountPerformanceMetrics } = await import(
+    '../../../src/diagnostics/performanceMetrics'
+  );
+  const { ConnectionManager: Client } = await import(
+    '../../../src/network/services/ConnectionManager'
+  );
+  const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+  const client = Client.getInstance();
+  Players.getInstance({ networkPort: client, combatNetwork: client.combatNetwork });
+  onTestFinished(mountPerformanceMetrics());
+  onTestFinished(() => client.disconnect());
+  expect(recorder.enabled).toBe(true);
+  const token = 'd'.repeat(64);
+  const connected = async () => {
+    const connecting = client.connect();
+    latest().open();
+    await connecting;
+    return latest();
+  };
+  const refuseEveryRetry = async () => {
+    for (const delay of RECONNECT_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      const attempt = latest();
+      attempt.open();
+      expect(joinMessages(attempt).map((message) => message.data?.resumeToken)).toEqual([token]);
+      attempt.receive('resumeRefused', { reason: 'capacity' });
+    }
+  };
+
+  // In play: the pilot's socket drops and the server refuses every retry.
+  const playing = await connected();
+  client.setLocalPlayerName('Runtime pilot');
+  client.initializeAsteroidSync();
+  playing.receive('joined', {
+    id: client.getClientId(),
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: token,
+  });
+  playing.close();
+  await refuseEveryRetry();
+  expect(recorder.read()).toMatchObject({
+    pendingRecovery: false,
+    counters: { recoveryAttempts: 1, recoveryRefusals: 1 },
+  });
+  expect(recorder.read().counters['recoveryFailures']).toBeUndefined();
+  // Play had started: no join was pending, so none is refused.
+  expect(recorder.read().counters['joinRefusals']).toBeUndefined();
+
+  // From the menu: Enter Universe starts a join whose socket drops before
+  // joined, and every retry is refused.
+  client.disconnect();
+  recorder.join(performance.now());
+  const entering = await connected();
+  void client.joinAndWaitForWorld();
+  entering.close();
+  await refuseEveryRetry();
+  expect(recorder.read()).toMatchObject({
+    pendingJoin: false,
+    pendingRecovery: false,
+    counters: { joinAttempts: 1, joinRefusals: 1, recoveryAttempts: 2, recoveryRefusals: 2 },
+  });
+  expect(recorder.read().counters['joinFailures']).toBeUndefined();
+  expect(recorder.read().counters['recoveryFailures']).toBeUndefined();
+});
+
+test('an attempt that fails for another reason drops the last refusal from the reconnect banner', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const unmountStatus = mountNetworkStatus();
+  const token = 'c'.repeat(64);
+  await savedPilot(token);
+  const socket = await open();
+  manager.initializeAsteroidSync();
+  socket.receive('joined', {
+    id: manager.getClientId(),
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: token,
+  });
+  const lifecycle = recordLifecycle();
+  const refusals = () =>
+    lifecycle.reconnecting.map((detail) => (detail as { refusal?: string }).refusal);
+  // Each backoff slot opens one attempt, and every attempt keeps its place
+  // in the backoff until a resume completes, whether or not its socket opened.
+  const next = async (slot: number) => {
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[slot] ?? Number.NaN);
+    return latest();
+  };
+  const refuse = (attempt: Transport) => {
+    attempt.open();
+    attempt.receive('resumeRefused', { reason: 'capacity' });
+  };
+  try {
+    socket.close();
+    refuse(await next(0));
+    expect(readNetworkStatus()?.message).toBe(RESUME_RETRYING_BANNER_TEXT.capacity);
+    // The refusal retired the attempt's join deadline with its socket: only
+    // the backoff remains.
+    expect(vi.getTimerCount()).toBe(1);
+    // A socket that opens and drops without an answer is no refusal.
+    const dropped = await next(1);
+    dropped.open();
+    dropped.close();
+    expect(refusals()).toEqual([undefined, 'capacity', undefined]);
+    expect(readNetworkStatus()?.message).toBe(RECONNECTING_BANNER_TEXT);
+    // Refused again, then the server goes down: a handshake that never opens.
+    refuse(await next(2));
+    (await next(3)).close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refusals()).toEqual([undefined, 'capacity', undefined, 'capacity', undefined]);
+    expect(readNetworkStatus()?.message).toBe(RECONNECTING_BANNER_TEXT);
+    // The last attempt errors: the run ends on the generic loss, not "Server full".
+    (await next(4)).onerror?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lifecycle.lost).toEqual([{ reason: 'Reconnect exhausted' }]);
+    expect(readNetworkStatus()?.message).not.toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
+  } finally {
+    lifecycle.stop();
+    unmountStatus();
   }
 });
 

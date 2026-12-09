@@ -1,0 +1,24 @@
+{
+  "note": "Review round 1 on the reconnect polish, no player-visible text change. The browser now acts on sessionExpired only as the answer to a resume pending on its socket (as it already did for resumeRefused), so a stray expiry no longer costs a joined pilot its saved credential; hud-network's Connection interruptions and Can't join text is unchanged and still accurate. Performance collection gains a recoveryRefusals counter: a reconnect run whose last attempt is refused ends its recovery as a refusal, and joinRefusals counts only when a menu join rode the run; hud-network's Diagnostics section names no counters, so it needs no edit. snapshot-v3 now says a menu join refused on its own socket ends at once while one that dropped into a reconnect run reaches the title screen when the run is exhausted. Re-read teamwork (rescue beacons, crew): unaffected. No media change.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:e6633ceea5727d1fed1ebef5df2d0ed09dddf981176eedea6edc5731519247da",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "src/diagnostics/performanceMetrics.ts": {
+      "reviewed": "sha256:5511eb3bcf7e3119ffe33ef63a10a29ff5acc5eebb1dc237b0c93d9c5adc6521",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:6e10eedb8f0af5cacd5190f4f71a7ac61d0b866b0ccb91596e62e7c8310eff1a",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:9133d4195f241b855e50e17d9c140b5d93b10bc941197039f50592de95950969",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    }
+  },
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

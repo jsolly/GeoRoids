@@ -2484,6 +2484,7 @@ try {
             'joinRefusals',
             'frameFailures',
             'recoveryFailures',
+            'recoveryRefusals',
           ]) {
             assert.equal(interval.counters[name] ?? 0, 0, `Client recorded ${name}`);
           }
@@ -2590,6 +2591,7 @@ try {
         'joinRefusals',
         'frameFailures',
         'recoveryFailures',
+        'recoveryRefusals',
       ]) {
         assert.equal(
           measurementBoundary.interval.counters[name] ?? 0,

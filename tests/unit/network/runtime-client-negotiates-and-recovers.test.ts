@@ -50,9 +50,11 @@ import { sendCrewAction } from '../../../src/runtime/crewRescue';
 import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 import {
   mountNetworkStatus,
+  RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
   RESUME_RETRYING_BANNER_TEXT,
   readNetworkStatus,
+  subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
@@ -151,6 +153,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
       terrainSeed: 7,
       resumeToken,
     });
+  }
+
+  /**
+   * The server answers a resume of a token it no longer holds. It sends
+   * `sessionExpired` only in reply to a resume, so one is made pending first.
+   */
+  function expireResume(ws: Transport) {
+    manager.initializeAsteroidSync();
+    ws.receive('sessionExpired', {});
   }
 
   test('decoded human and bot snapshots move between packets and removal discards their baseline', async () => {
@@ -344,7 +355,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       if (lifetime === 'disconnect') {
         manager.disconnect();
       } else {
-        ws.receive('sessionExpired', { reason: 'expired' });
+        expireResume(ws);
       }
       expect(getRolyPolys()).toEqual([]);
       expect(getContourBridges()).toEqual([]);
@@ -475,7 +486,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       if (lifetime === 'disconnect') {
         manager.disconnect();
       } else {
-        ws.receive('sessionExpired', { reason: 'expired' });
+        expireResume(ws);
       }
       expect(cooperativeActive()).toBe(false);
       expect(getWorldCampaign()).toBeUndefined();
@@ -1617,7 +1628,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         },
       ],
     });
-    ws.receive('sessionExpired', {});
+    expireResume(ws);
     expect(getSpiderField()).toEqual({ spiders: [], nests: [] });
     const freshJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
     assert.ok(freshJoin, 'fresh join message');
@@ -2400,8 +2411,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
       try {
         let ws = await connect();
         // This story starts a real new pilot, independent of other singleton cases.
+        acknowledge(ws);
         vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        ws.receive('sessionExpired', {});
+        expireResume(ws);
         const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
         assert(firstJoin);
         expect(firstJoin.id).toBe(id);
@@ -2484,8 +2496,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     try {
       // This story starts a real new pilot, independent of other singleton cases.
       const ws = await connect();
+      acknowledge(ws);
       vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('returning-pilot');
-      ws.receive('sessionExpired', {});
+      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2590,7 +2603,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a refused automatic reconnect keeps retrying with backoff and resumes the same pilot in play', async () => {
+  test('a refused automatic reconnect keeps retrying with backoff, announcing the reconnect only when the same pilot resumes in play', async () => {
     let monotonic = 0;
     const engine = new GameEngine(
       82,
@@ -2599,8 +2612,11 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const broadcaster = new GameStateBroadcaster(engine);
     const handler = new MessageHandler(engine, broadcaster);
     const unmountStatus = mountNetworkStatus();
-    // As GameController does, a reconnected socket re-joins the live field.
-    const rejoin = () => manager.initializeAsteroidSync();
+    const banners: (string | undefined)[] = [];
+    const unsubscribeStatus = subscribeNetworkStatus(() =>
+      banners.push(readNetworkStatus()?.message)
+    );
+    const reconnected = vi.fn();
     const lost = vi.fn();
     const delays: number[] = [];
     const reconnecting = (event: Event) => {
@@ -2608,7 +2624,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       assert(typeof detail === 'object' && detail !== null && 'delayMs' in detail);
       delays.push(Number(detail.delayMs));
     };
-    window.addEventListener('networkReconnected', rejoin);
+    window.addEventListener('networkReconnected', reconnected);
     window.addEventListener('networkPermanentlyDisconnected', lost);
     window.addEventListener('networkReconnecting', reconnecting);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -2618,7 +2634,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       assert(frame !== undefined, 'the server answered the join');
       to.receiveRaw(frame);
     }
-    // The next backoff attempt opens a socket, which re-joins on its own.
+    // The next backoff attempt opens a socket, which re-joins on its own:
+    // no GameController is mounted here.
     async function nextAttempt() {
       const delay = delays.at(-1);
       assert(delay !== undefined, 'a reconnect is scheduled');
@@ -2631,10 +2648,20 @@ describe('actual ConnectionManager WebSocket message path', () => {
       handler.handleMessage(join, server);
       return { socket, join, server };
     }
+    // The pilot's own ship, so its first world after a resume completes the join.
+    const ship = createPlayer({
+      name: 'Runtime pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      combatNetwork: manager.combatNetwork,
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
     try {
       const ws = await connect();
+      acknowledge(ws);
       vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('blipping-pilot');
-      ws.receive('sessionExpired', {});
+      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2672,12 +2699,27 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(delays).toHaveLength(2);
       expect(delays[1]).toBeGreaterThan(delays[0] ?? Number.POSITIVE_INFINITY);
       expect(readNetworkStatus()?.message).toBe(RESUME_RETRYING_BANNER_TEXT.capacity);
+      // Opening the socket was not a reconnect: the banner never cleared and
+      // nothing announced one while the server was deciding.
+      expect(banners).toEqual([RECONNECTING_BANNER_TEXT, RESUME_RETRYING_BANNER_TEXT.capacity]);
+      expect(reconnected).not.toHaveBeenCalled();
 
       // A session frees, and the next backoff attempt resumes the same pilot.
       engine.removePlayer('crew-0');
       const retry = await nextAttempt();
       expect(retry.join.data?.resumeToken === token).toBe(true);
+      expect(reconnected).not.toHaveBeenCalled();
       relayAnswer(retry.server, retry.socket);
+      // Joined is not yet a completed join: the reconnect is announced only
+      // once the pilot's first world arrives.
+      expect(reconnected).not.toHaveBeenCalled();
+      for (const frame of retry.server.sent.filter(
+        (_frame, index) => retry.server.inbox[index]?.type === 'snapshot'
+      )) {
+        retry.socket.receiveRaw(frame);
+      }
+      expect(reconnected).toHaveBeenCalledOnce();
+      expect(readNetworkStatus()).toBeNull();
       expect(engine.getPlayerBySocket(retry.server)).toMatchObject({
         id: 'blipping-pilot',
         score: 4321,
@@ -2687,7 +2729,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(lost).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
-      window.removeEventListener('networkReconnected', rejoin);
+      unsubscribeStatus();
+      window.removeEventListener('networkReconnected', reconnected);
       window.removeEventListener('networkPermanentlyDisconnected', lost);
       window.removeEventListener('networkReconnecting', reconnecting);
       unmountStatus();
@@ -2752,6 +2795,53 @@ describe('actual ConnectionManager WebSocket message path', () => {
     );
   });
 
+  test('a joined pilot keeps its credential and its socket when the server expires a dead token sent on that socket', async () => {
+    const engine = new GameEngine(82);
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const serverSocket = new RecordingSocket();
+    try {
+      const ws = await connect();
+      acknowledge(ws);
+      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('steady-pilot');
+      expireResume(ws);
+      const join = ws.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join);
+      handler.handleMessage(join, serverSocket);
+      const joined = serverSocket.lastReceived('joined');
+      assert(joined);
+      ws.receive('joined', joined.data);
+      const token = readStoredResumeToken();
+      assert(token !== undefined);
+      const joinsBefore = ws.sent.filter((message) => message.type === 'join').length;
+
+      // A resume with a dead token reaches the server on this pilot's socket
+      // (a crossed or forged join); the server classifies the token first and
+      // answers that it is dead.
+      handler.handleMessage(
+        { ...join, data: { ...join.data, resumeToken: 'f'.repeat(64) } },
+        serverSocket
+      );
+      const expiry = serverSocket.lastReceived('sessionExpired');
+      assert(expiry, 'the server expired the dead token');
+      ws.receive('sessionExpired', expiry.data);
+
+      // That answers no resume this client is waiting on: the joined pilot
+      // keeps its token, id and socket, and sends no fresh join the server
+      // would refuse on a socket it still binds to this pilot.
+      expect(readStoredResumeToken() === token).toBe(true);
+      expect(manager.getClientId()).toBe('steady-pilot');
+      expect(manager.getLocalPlayerId()).toBe('steady-pilot');
+      expect(manager.isConnected).toBe(true);
+      expect(ws.sent.filter((message) => message.type === 'join')).toHaveLength(joinsBefore);
+      expect(engine.getPlayerBySocket(serverSocket)?.id).toBe('steady-pilot');
+    } finally {
+      manager.disconnect({ newSession: true });
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
+    }
+  });
+
   test.each(['a'.repeat(129), 'é'.repeat(65)])(
     'server and browser reject an over-128-byte pilot ID: %s',
     async (id) => {
@@ -2761,8 +2851,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const serverSocket = new RecordingSocket();
       try {
         const ws = await connect();
+        acknowledge(ws);
         vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        ws.receive('sessionExpired', {});
+        expireResume(ws);
         const join = ws.sent.filter((message) => message.type === 'join').at(-1);
         assert(join);
         expect(join.id).toBe(id);

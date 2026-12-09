@@ -215,12 +215,9 @@ export class MessageHandler {
     let resumedSession = false;
     if (command.resumeRequested) {
       // A bearer token may move a session between sockets, but it must never
-      // merge that session into a socket already carrying another pilot.
-      const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
-      if (socketPlayer && socketPlayer.id !== id) {
-        this.refuseResume(ws, 'conflict');
-        return;
-      }
+      // merge that session into a socket already carrying another pilot. The
+      // lifecycle classifies the token first, so a dead token on such a socket
+      // still expires (`unmatched`) instead of reading as a saved pilot.
       const resumed = this.gameEngine.pilotSessions.resume({
         token: command.resumeToken ?? '',
         socket: ws,

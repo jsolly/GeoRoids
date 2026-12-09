@@ -376,11 +376,12 @@ export class ConnectionManager {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private hasConnectedOnce: boolean = false;
   /**
-   * The socket an automatic reconnect opened, with the attempts it took. A
-   * resume refused on it keeps retrying with backoff instead of ending play.
+   * The socket an automatic reconnect opened. A resume refused on it keeps
+   * retrying with backoff instead of ending play; the run's attempt count
+   * resets only once a resume on it completes its join.
    */
-  private reconnectedSocket: { socket: WebSocket; attempts: number } | null = null;
-  /** Why the server last refused an automatic reconnect's resume, until one succeeds. */
+  private reconnectedSocket: WebSocket | null = null;
+  /** Why the server refused the latest automatic reconnect attempt's resume, if it did. */
   private reconnectRefusal: RetryableResumeRefusal | null = null;
   private connectPromise: Promise<void> | null = null;
   private cancelPendingConnect: ((error: Error) => void) | null = null;
@@ -506,22 +507,26 @@ export class ConnectionManager {
           const completedReconnectAttempts = this.reconnectAttempt;
           this.state.isConnected = true;
           this.lastServerMessageAt = Date.now();
-          this.reconnectAttempt = 0;
           this.startHeartbeat();
           this.hasConnectedOnce = true;
-          this.reconnectedSocket = wasReconnect
-            ? { socket, attempts: completedReconnectAttempts }
-            : null;
-          logger.info('NETWORK', wasReconnect ? 'Reconnected to server' : 'Connected to server');
+          this.reconnectedSocket = wasReconnect ? socket : null;
+          logger.info(
+            'NETWORK',
+            wasReconnect ? 'Reopened the server connection; resuming' : 'Connected to server'
+          );
           logger.info('STATE', 'transport_connected', {
             connectedAt: Date.now(),
             connectionAttempt: completedReconnectAttempts + 1,
             reconnected: wasReconnect,
           });
           finish();
-          window.dispatchEvent(
-            new CustomEvent(wasReconnect ? 'networkReconnected' : 'networkConnected')
-          );
+          if (wasReconnect) {
+            // Re-join the live field; `networkReconnected` waits for the join
+            // to complete, since the server may still refuse this resume.
+            this.initializeAsteroidSync();
+          } else {
+            window.dispatchEvent(new CustomEvent('networkConnected'));
+          }
         };
         socket.onerror = (): void => {
           if (this.state.socket !== socket) {
@@ -781,13 +786,28 @@ export class ConnectionManager {
     }
     const delay = nextReconnectDelayMs(this.reconnectAttempt);
     if (delay === null) {
+      const refusal = this.reconnectRefusal;
       logger.warn('STATE', 'reconnect_exhausted', {
         observedAt: Date.now(),
         attempts: this.reconnectAttempt,
+        ...(refusal === null ? {} : { refusal }),
       });
+      if (refusal !== null) {
+        // The last attempt was refused with the credential kept: the run's
+        // recovery, and a menu join riding it, end as refusals, not failures.
+        if (this.joinWait !== undefined) {
+          clientPerformance.joinRefused();
+        }
+        clientPerformance.recoveryRefused();
+      }
+      // A menu join that rode these retries ends at the title screen.
+      this.settleJoinWait(false);
       window.dispatchEvent(
         new CustomEvent('networkPermanentlyDisconnected', {
-          detail: { reason: 'Reconnect exhausted' },
+          detail:
+            refusal === null
+              ? { reason: 'Reconnect exhausted' }
+              : { reason: 'Reconnect exhausted', refusal },
         })
       );
       return;
@@ -809,6 +829,9 @@ export class ConnectionManager {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.reconnectAttempt += 1;
+      // Each attempt reports its own outcome: only a refusal of this one
+      // keeps the banner on the refusal's reason.
+      this.reconnectRefusal = null;
       void this.connect().catch(() => {
         if (!this.state.socket && this.disconnectReason === null) {
           this.scheduleReconnect();
@@ -1183,6 +1206,12 @@ export class ConnectionManager {
         }
         break;
       case 'sessionExpired': {
+        // Only an answer to this socket's pending resume expires the
+        // credential; a stray one must not cost a joined pilot its token.
+        if (this.pendingResume() === undefined) {
+          logger.warn('NETWORK', 'Ignored a session expiry without a pending resume');
+          break;
+        }
         setSpiderField(undefined);
         setWorldCampaign();
         setRolyPolys();
@@ -1303,15 +1332,8 @@ export class ConnectionManager {
    */
   private handleResumeRefused(data: unknown): void {
     const refused = readResumeRefused(data);
-    const pending = this.pendingJoin;
-    const resumePending =
-      pending !== undefined &&
-      pending.socket === this.state.socket &&
-      pending.generation === this.joinGeneration &&
-      this.joinCompletionPending &&
-      !this.joinAcknowledged &&
-      pending.identity.kind === 'resume';
-    if (!resumePending) {
+    const pending = this.pendingResume();
+    if (pending === undefined) {
       if (refused) {
         logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
           refusal: refused.reason,
@@ -1329,21 +1351,47 @@ export class ConnectionManager {
       this.failCurrentProtocol(new Error('Server sent an unknown resume refusal'));
       return;
     }
-    const reconnect = this.reconnectedSocket;
-    if (reconnect !== null && reconnect.socket === pending.socket) {
+    if (this.reconnectedSocket === pending.socket) {
       // An automatic reconnect keeps play: this attempt failed, so the
       // backoff continues from it with the credential kept, and the banner
       // says why until a later attempt resumes the pilot.
       logger.warn('NETWORK', 'Server refused the reconnect for now; retrying', {
         refusal: refused.reason,
-        attempt: reconnect.attempts,
+        attempt: this.reconnectAttempt,
       });
       this.reconnectRefusal = refused.reason;
-      this.reconnectAttempt = reconnect.attempts;
-      this.retireSocket(reconnect.socket);
+      this.retireSocket(pending.socket);
       return;
     }
     this.failJoinCompletion(new Error('Server refused the resume for now'), false, refused.reason);
+  }
+
+  /**
+   * A join on a reconnected socket completed: the run is over, so its
+   * backoff starts afresh and the reconnect is announced. A socket that
+   * drops before this keeps the run's attempt count, so the run can end.
+   */
+  private completeReconnect(): void {
+    if (this.reconnectedSocket === null || this.reconnectedSocket !== this.state.socket) {
+      return;
+    }
+    this.reconnectedSocket = null;
+    this.reconnectAttempt = 0;
+    logger.info('NETWORK', 'Reconnected to server; the pilot rejoined the live field');
+    window.dispatchEvent(new CustomEvent('networkReconnected'));
+  }
+
+  /** This socket's current join, if it is a resume the server has not answered yet. */
+  private pendingResume(): ConnectionManager['pendingJoin'] {
+    const pending = this.pendingJoin;
+    return pending !== undefined &&
+      pending.socket === this.state.socket &&
+      pending.generation === this.joinGeneration &&
+      this.joinCompletionPending &&
+      !this.joinAcknowledged &&
+      pending.identity.kind === 'resume'
+      ? pending
+      : undefined;
   }
 
   private resetSnapshotSession(): void {
@@ -1501,6 +1549,7 @@ export class ConnectionManager {
     if (this.joinCompletionPending && this.joinAcknowledged && localStateApplied) {
       this.clearJoinCompletionTimer();
       this.settleJoinWait(true);
+      this.completeReconnect();
     }
     if (!wasDead) {
       return;

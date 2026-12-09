@@ -1,0 +1,39 @@
+{
+  "note": "Review round 2 on the reconnect polish, no player-visible text change. A reconnect run now keeps its attempt count until a resumed join completes, so sockets that open and drop before joined (as during a deploy) still exhaust the backoff and return a pending menu join to the title screen instead of leaving Reconnecting up forever; hud-network's Connection interruptions (retries about fifteen seconds, then the title screen; choose Enter Universe) now holds in that case too. The reconnect is announced (banner cleared, log) only once the resumed join completes with the pilot's first world. Server: a held pilot's token on a socket already carrying another pilot is refused as conflict before the held-pilot refusal, as the docs said. Re-read combat-survival, controls, field-manual, hauler, loot-growth, satellites, scout, teamwork and terrain: unaffected. No media change.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:f9e8948945d5f41aa7eab7d30452bfb6e6cd8bbadc5221ecc1d63792dfd0ba89",
+      "replaces": ["20261209T002613565Z-f3cbff6fe1.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:17027aebbfe541d4222b805bb4d73a870ace10c7bc13c5d5c170321e3e9a9b46",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:974b994c64d3c31c2e9479832c2be1d6e0e6154b60bf70c22b6f5ae978480b14",
+      "replaces": ["20261209T002613565Z-f3cbff6fe1.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:dedcf0f0a6d5303f007214e1df0ca0416bcdab33638b43b82f27dcf2b08d6a51",
+      "replaces": ["20261209T002613565Z-f3cbff6fe1.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:86796fda813341103b0d91997ca41557fd565c147f961ccd00aaa35d81be8b40",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

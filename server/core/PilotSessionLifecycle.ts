@@ -108,9 +108,10 @@ export class PilotSessionLifecycle {
   /**
    * Resume by token: the live session, else the saved pilot as one arrival.
    * The token is classified before the socket: a refusal is `unmatched` only
-   * when neither holds the token, even on a socket carrying another pilot;
-   * any other refusal leaves the old token able to resume once its reason
-   * clears.
+   * when neither holds the token, even on a socket carrying another pilot,
+   * and a matched token on such a socket is `conflict` before any other
+   * refusal; any other refusal leaves the old token able to resume once its
+   * reason clears.
    */
   resume({
     token,
@@ -124,6 +125,12 @@ export class PilotSessionLifecycle {
     }
     const hash = createHash('sha256').update(token).digest('hex');
     const saved = this.inputs.ledger.findByTokenHash(hash);
+    // A matched token never moves a pilot onto a socket carrying another
+    // one, whatever else would refuse it.
+    const occupant = this.inputs.actors.getEntityBySocket(socket);
+    if (saved && occupant && occupant.id !== saved.id) {
+      return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
+    }
     const held = saved && this.refuseHeld(saved.id);
     if (held) {
       return held;
@@ -153,7 +160,7 @@ export class PilotSessionLifecycle {
     if (!saved) {
       return live;
     }
-    if (this.inputs.actors.getEntityBySocket(socket)) {
+    if (occupant) {
       return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
     }
     // A full session table refuses before the arrival admits, vacates or

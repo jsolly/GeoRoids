@@ -2648,6 +2648,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
       handler.handleMessage(join, server);
       return { socket, join, server };
     }
+    // The pilot's own ship, so its first world after a resume completes the join.
+    const ship = createPlayer({
+      name: 'Runtime pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      combatNetwork: manager.combatNetwork,
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
     try {
       const ws = await connect();
       acknowledge(ws);
@@ -2701,6 +2710,14 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(retry.join.data?.resumeToken === token).toBe(true);
       expect(reconnected).not.toHaveBeenCalled();
       relayAnswer(retry.server, retry.socket);
+      // Joined is not yet a completed join: the reconnect is announced only
+      // once the pilot's first world arrives.
+      expect(reconnected).not.toHaveBeenCalled();
+      for (const frame of retry.server.sent.filter(
+        (_frame, index) => retry.server.inbox[index]?.type === 'snapshot'
+      )) {
+        retry.socket.receiveRaw(frame);
+      }
       expect(reconnected).toHaveBeenCalledOnce();
       expect(readNetworkStatus()).toBeNull();
       expect(engine.getPlayerBySocket(retry.server)).toMatchObject({

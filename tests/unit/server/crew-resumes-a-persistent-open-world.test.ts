@@ -900,7 +900,7 @@ test('a resumed pilot cannot take another live human name or merge into that hum
   expect(engine.getPlayerCount()).toBe(2);
 });
 
-test('a resume on a socket already carrying a pilot expires a dead token, and refuses a live or saved one as a conflict', ({
+test('a resume on a socket already carrying a pilot expires a dead token, and refuses a live, saved or held one as a conflict', ({
   onTestFinished,
 }) => {
   let elapsed = 0;
@@ -943,7 +943,20 @@ test('a resume on a socket already carrying a pilot expires a dead token, and re
     resumeOnCarrier(token);
     expect(carrier.socket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'conflict' });
   }
-  expect(carrier.socket.received('resumeRefused')).toHaveLength(2);
+  // A held pilot's token is still another pilot's: a conflict here, not the
+  // `restarting` refusal or the held-arrival error its own socket would get.
+  engine.pilotSessions.withhold(
+    engine.pilotSessions.restorePoint('carol'),
+    new Error('carol’s arrival could not be undone')
+  );
+  const errors = vi.spyOn(logger, 'error');
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+  resumeOnCarrier(away.token);
+  expect(carrier.socket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'conflict' });
+  expect(errors).not.toHaveBeenCalledWith('WORLD', 'held_pilot_arrival_refused', expect.anything());
+  expect(carrier.socket.received('resumeRefused')).toHaveLength(3);
   expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
   expect(carrier.socket.received('joined')).toEqual([]);
   expect(engine.getPlayerBySocket(carrier.socket)).toBe(carrier.actor);

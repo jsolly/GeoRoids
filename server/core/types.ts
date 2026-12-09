@@ -136,7 +136,7 @@ export type PilotSessionInputs = {
   >;
   readonly motion: Pick<
     PlayerMotionService,
-    'register' | 'resume' | 'invalidateLife' | 'transportClosed' | 'forgetActor'
+    'register' | 'resume' | 'hasRoomFor' | 'invalidateLife' | 'transportClosed' | 'forgetActor'
   >;
   readonly ledger: Pick<
     PilotLedger,

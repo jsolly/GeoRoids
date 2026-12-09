@@ -380,7 +380,7 @@ export class ConnectionManager {
    * resume refused on it keeps retrying with backoff instead of ending play.
    */
   private reconnectedSocket: { socket: WebSocket; attempts: number } | null = null;
-  /** Why the server last refused an automatic reconnect's resume, until one succeeds. */
+  /** Why the server refused the latest automatic reconnect attempt's resume, if it did. */
   private reconnectRefusal: RetryableResumeRefusal | null = null;
   private connectPromise: Promise<void> | null = null;
   private cancelPendingConnect: ((error: Error) => void) | null = null;
@@ -512,16 +512,23 @@ export class ConnectionManager {
           this.reconnectedSocket = wasReconnect
             ? { socket, attempts: completedReconnectAttempts }
             : null;
-          logger.info('NETWORK', wasReconnect ? 'Reconnected to server' : 'Connected to server');
+          logger.info(
+            'NETWORK',
+            wasReconnect ? 'Reopened the server connection; resuming' : 'Connected to server'
+          );
           logger.info('STATE', 'transport_connected', {
             connectedAt: Date.now(),
             connectionAttempt: completedReconnectAttempts + 1,
             reconnected: wasReconnect,
           });
           finish();
-          window.dispatchEvent(
-            new CustomEvent(wasReconnect ? 'networkReconnected' : 'networkConnected')
-          );
+          if (wasReconnect) {
+            // Re-join the live field; `networkReconnected` waits for `joined`,
+            // since the server may still refuse this resume.
+            this.initializeAsteroidSync();
+          } else {
+            window.dispatchEvent(new CustomEvent('networkConnected'));
+          }
         };
         socket.onerror = (): void => {
           if (this.state.socket !== socket) {
@@ -781,13 +788,26 @@ export class ConnectionManager {
     }
     const delay = nextReconnectDelayMs(this.reconnectAttempt);
     if (delay === null) {
+      const refusal = this.reconnectRefusal;
       logger.warn('STATE', 'reconnect_exhausted', {
         observedAt: Date.now(),
         attempts: this.reconnectAttempt,
+        ...(refusal === null ? {} : { refusal }),
       });
+      if (refusal !== null) {
+        // The last attempt was refused with the credential kept: a refusal,
+        // as a refused menu join records it, not a failed join or recovery.
+        clientPerformance.joinRefused();
+        clientPerformance.cancelRecovery();
+      }
+      // A menu join that rode these retries ends at the title screen.
+      this.settleJoinWait(false);
       window.dispatchEvent(
         new CustomEvent('networkPermanentlyDisconnected', {
-          detail: { reason: 'Reconnect exhausted' },
+          detail:
+            refusal === null
+              ? { reason: 'Reconnect exhausted' }
+              : { reason: 'Reconnect exhausted', refusal },
         })
       );
       return;
@@ -809,6 +829,9 @@ export class ConnectionManager {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.reconnectAttempt += 1;
+      // Each attempt reports its own outcome: only a refusal of this one
+      // keeps the banner on the refusal's reason.
+      this.reconnectRefusal = null;
       void this.connect().catch(() => {
         if (!this.state.socket && this.disconnectReason === null) {
           this.scheduleReconnect();
@@ -1858,6 +1881,8 @@ export class ConnectionManager {
     this.motionReconciliation.awaitAuthoritativePose();
     this.joinAcknowledged = true;
     this.reconnectRefusal = null;
+    const reconnected = this.reconnectedSocket?.socket === pending.socket;
+    this.reconnectedSocket = null;
     this.chargedWeapons = data.chargedWeapons === 1;
     this.currentProtocolReady = true;
     if (data.serverReleaseId != null && data.serverReleaseId !== '') {
@@ -1941,6 +1966,10 @@ export class ConnectionManager {
           data: { utilityId: utility },
         });
       }
+    }
+    if (reconnected) {
+      logger.info('NETWORK', 'Reconnected to server; the pilot rejoined the live field');
+      window.dispatchEvent(new CustomEvent('networkReconnected'));
     }
   }
 

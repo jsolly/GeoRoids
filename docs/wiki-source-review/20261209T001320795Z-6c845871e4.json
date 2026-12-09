@@ -1,0 +1,55 @@
+{
+  "note": "Reconnect and resume polish, no player-visible text change. A menu join whose socket drops before joined now returns to the title screen when the reconnect backoff runs out; a run whose last attempt is refused now ends on the existing saved-pilot banner (RESUME_REFUSED_BANNER_TEXT) instead of the generic one; the reconnect banner drops 'Server full' once an attempt fails for another reason; the banner no longer flickers on each refused retry because the client announces a reconnect only once joined (ConnectionManager re-joins a reopened socket itself; GameController's rejoin listener is gone). Server: a dead token on a socket already carrying a pilot now gets sessionExpired, and a saved resume on a full motion session table is refused as capacity before its arrival runs. hud-network's Connection interruptions (retries about fifteen seconds, saying so if the server is full, then the title screen) and Can't join (if it says your pilot is saved, choose Enter Universe again) already describe these outcomes. Re-read combat-survival, controls (chart fills in after joining or reconnecting), field-manual (brief disconnect returns you), hauler, loot-growth (tools survive reconnects), satellites (brief or long disconnect), scout, teamwork and terrain: unaffected. No media change.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:8fa441d33b1d4a7a8963d070c1b2acdb97951eed553bd17782f5d5a1facfa119",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:091cc0e1c72ddcf2b39224c50f295af24543bcef91a4dabbc9946ad6191c325a",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:2b4e4060f0a37d1e68d5c6806c7f9f937007da0faab4b9f3f8785c1f2c1c4b13",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:0310aed7f79864ad1d704d0d29d76e28ad359a10eb4861d0c9a6381378aa819a",
+      "replaces": ["20261208T201842705Z-fe850030d9.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:3a3234c7a33618c929fddf5b039adc205dea282115e5b7f17fe608d514c50752",
+      "replaces": ["20261208T231918502Z-bc9c2d1122.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:66c69aa6578769422c9ebb0f5199b0652c04b7e59e4baa39d51409911bd5d181",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:7bb585c5f4285848d5c1e17f8b1afbb1b45270f7bd567abef86af7e8c6247910",
+      "replaces": ["20261208T212109913Z-73b71ce97e.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:3149f27ddfb906a7023985b5f060c66d9d8ba765e2ea32d54d5eb99150614266",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:98207a928454995ff145237e5a3da0eeb6480c88f61bc4d39b857ea701946720",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

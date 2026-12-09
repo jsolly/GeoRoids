@@ -61,7 +61,10 @@ saved pilot or live session is answered with `sessionExpired`, which makes the
 browser drop its credential; any other refusal, such as full motion sessions,
 is answered with `resumeRefused` and its typed reason, and the browser keeps the
 credential: an automatic reconnect keeps retrying with backoff, and a join from
-the menu ends so Enter Universe can try again. A saved resume is exempt from the
+the menu ends so Enter Universe can try again. A run of reconnects whose last
+attempt is refused ends the same way, with the saved-pilot banner. A full motion
+session table refuses a saved resume before its arrival admits, vacates or
+places anything. A saved resume is exempt from the
 `MAX_PLAYERS` seat limit that plain joins obey, so a pilot whose connection
 blips on a full server reconnects. World changes the arrival
 made (sectors it admitted and regrew, pickups it seeded) stay, and the pause

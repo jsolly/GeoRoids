@@ -50,9 +50,11 @@ import { sendCrewAction } from '../../../src/runtime/crewRescue';
 import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 import {
   mountNetworkStatus,
+  RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
   RESUME_RETRYING_BANNER_TEXT,
   readNetworkStatus,
+  subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
@@ -2590,7 +2592,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a refused automatic reconnect keeps retrying with backoff and resumes the same pilot in play', async () => {
+  test('a refused automatic reconnect keeps retrying with backoff, announcing the reconnect only when the same pilot resumes in play', async () => {
     let monotonic = 0;
     const engine = new GameEngine(
       82,
@@ -2599,8 +2601,11 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const broadcaster = new GameStateBroadcaster(engine);
     const handler = new MessageHandler(engine, broadcaster);
     const unmountStatus = mountNetworkStatus();
-    // As GameController does, a reconnected socket re-joins the live field.
-    const rejoin = () => manager.initializeAsteroidSync();
+    const banners: (string | undefined)[] = [];
+    const unsubscribeStatus = subscribeNetworkStatus(() =>
+      banners.push(readNetworkStatus()?.message)
+    );
+    const reconnected = vi.fn();
     const lost = vi.fn();
     const delays: number[] = [];
     const reconnecting = (event: Event) => {
@@ -2608,7 +2613,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       assert(typeof detail === 'object' && detail !== null && 'delayMs' in detail);
       delays.push(Number(detail.delayMs));
     };
-    window.addEventListener('networkReconnected', rejoin);
+    window.addEventListener('networkReconnected', reconnected);
     window.addEventListener('networkPermanentlyDisconnected', lost);
     window.addEventListener('networkReconnecting', reconnecting);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -2618,7 +2623,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       assert(frame !== undefined, 'the server answered the join');
       to.receiveRaw(frame);
     }
-    // The next backoff attempt opens a socket, which re-joins on its own.
+    // The next backoff attempt opens a socket, which re-joins on its own:
+    // no GameController is mounted here.
     async function nextAttempt() {
       const delay = delays.at(-1);
       assert(delay !== undefined, 'a reconnect is scheduled');
@@ -2672,12 +2678,19 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(delays).toHaveLength(2);
       expect(delays[1]).toBeGreaterThan(delays[0] ?? Number.POSITIVE_INFINITY);
       expect(readNetworkStatus()?.message).toBe(RESUME_RETRYING_BANNER_TEXT.capacity);
+      // Opening the socket was not a reconnect: the banner never cleared and
+      // nothing announced one while the server was deciding.
+      expect(banners).toEqual([RECONNECTING_BANNER_TEXT, RESUME_RETRYING_BANNER_TEXT.capacity]);
+      expect(reconnected).not.toHaveBeenCalled();
 
       // A session frees, and the next backoff attempt resumes the same pilot.
       engine.removePlayer('crew-0');
       const retry = await nextAttempt();
       expect(retry.join.data?.resumeToken === token).toBe(true);
+      expect(reconnected).not.toHaveBeenCalled();
       relayAnswer(retry.server, retry.socket);
+      expect(reconnected).toHaveBeenCalledOnce();
+      expect(readNetworkStatus()).toBeNull();
       expect(engine.getPlayerBySocket(retry.server)).toMatchObject({
         id: 'blipping-pilot',
         score: 4321,
@@ -2687,7 +2700,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(lost).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
-      window.removeEventListener('networkReconnected', rejoin);
+      unsubscribeStatus();
+      window.removeEventListener('networkReconnected', reconnected);
       window.removeEventListener('networkPermanentlyDisconnected', lost);
       window.removeEventListener('networkReconnecting', reconnecting);
       unmountStatus();

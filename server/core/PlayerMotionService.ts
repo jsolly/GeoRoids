@@ -271,7 +271,7 @@ export class PlayerMotionService {
         error: 'Motion session owner or socket is already registered',
       };
     }
-    if (this.sessions.size >= PLAYER_MOTION.maxSessions) {
+    if (!this.hasRoomFor(actor.id)) {
       return { ok: false, refusal: 'capacity', error: 'Motion session capacity exhausted' };
     }
     const session: Session = {
@@ -307,6 +307,14 @@ export class PlayerMotionService {
         ...(session.anchor ? { anchor: { ...session.anchor } } : {}),
       },
     };
+  }
+
+  /**
+   * Whether a session for `actorId` would fit: one is free, or `actorId`
+   * already holds one that its arrival vacates before registering.
+   */
+  public hasRoomFor(actorId: string): boolean {
+    return this.sessions.size < PLAYER_MOTION.maxSessions || this.sessions.has(actorId);
   }
 
   /** Atomic bearer-token takeover; root closes supersededSocket after rebinding. */

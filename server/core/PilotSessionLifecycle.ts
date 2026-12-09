@@ -107,8 +107,10 @@ export class PilotSessionLifecycle {
 
   /**
    * Resume by token: the live session, else the saved pilot as one arrival.
-   * A refusal is `unmatched` only when neither holds the token; any other
-   * refusal leaves the old token able to resume once its reason clears.
+   * The token is classified before the socket: a refusal is `unmatched` only
+   * when neither holds the token, even on a socket carrying another pilot;
+   * any other refusal leaves the old token able to resume once its reason
+   * clears.
    */
   resume({
     token,
@@ -153,6 +155,11 @@ export class PilotSessionLifecycle {
     }
     if (this.inputs.actors.getEntityBySocket(socket)) {
       return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
+    }
+    // A full session table refuses before the arrival admits, vacates or
+    // places anything; `register` inside it stays the backstop.
+    if (!this.inputs.motion.hasRoomFor(saved.id)) {
+      return { ok: false, refusal: 'capacity', error: 'Motion session capacity exhausted' };
     }
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
       this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })

@@ -29,6 +29,11 @@ import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
 
+/** The prefix of every pilot id the server mints. */
+const SERVER_PILOT_ID_PREFIX = 'pilot-';
+/** An id in the shape the server mints, `pilot-<uuid>`; no client chooses one. */
+const SERVER_PILOT_ID = /^pilot-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
 export class MessageHandler {
@@ -447,7 +452,9 @@ export class MessageHandler {
    * cached older client checks that `joined` names the id it sent for a new
    * pilot, and only its keyless join makes one, so that join keeps its id
    * when no pilot, live or saved, has it and is refused when one does, since
-   * any other id would fail on that client. A socket carries one pilot, and
+   * any other id would fail on that client. It is also refused an id in the
+   * shape only the server mints (`pilot-<uuid>`): a forgotten unsaved
+   * pilot's id is not in the ledger, and no client may take it. A socket carries one pilot, and
    * a new pilot may not take a name another live pilot flies under.
    */
   private newPilotId(
@@ -470,13 +477,18 @@ export class MessageHandler {
       this.gameEngine.getPlayer(candidate) !== undefined ||
       this.gameEngine.pilotLedger.has(candidate);
     if (claim.kind === 'legacy') {
-      return taken(requested)
-        ? { ok: false, error: 'This pilot id is taken; refresh GeoRoids' }
+      if (taken(requested)) {
+        return { ok: false, error: 'This pilot id is taken; refresh GeoRoids' };
+      }
+      // Older clients mint `client-<uuid>` ids; only the server mints this
+      // shape, so such a request names a pilot the server made and forgot.
+      return SERVER_PILOT_ID.test(requested)
+        ? { ok: false, error: 'Player ID or name is missing or invalid' }
         : { ok: true, id: requested };
     }
-    let id = `pilot-${randomUUID()}`;
+    let id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
     while (taken(id)) {
-      id = `pilot-${randomUUID()}`;
+      id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
     }
     return { ok: true, id };
   }

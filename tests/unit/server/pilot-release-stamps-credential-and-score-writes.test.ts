@@ -111,6 +111,60 @@ test('registering a pilot stamps the current server and joining client on the cr
   expect(JSON.stringify(engine.snapshots.state())).not.toContain(saved.tokenHash);
 });
 
+test.for([
+  {
+    saving: 'a world record names it',
+    save: (engine: GameEngine) => engine.pilotLedger.retain('scout'),
+  },
+  {
+    saving: 'it banks points',
+    save: (engine: GameEngine) => engine.pilotLedger.awardPoints('scout', 5),
+  },
+])(
+  'a new pilot’s credential and score are stamped when $saving and it is first saved, not when it joined',
+  ({ save }) => {
+    const joinedAt = Date.parse('2026-09-15T12:00:00.000Z');
+    let monotonicMs = 0;
+    const store = worldStore();
+    const engine = engineWithStore(
+      store,
+      new ServerClock({ wallNow: () => joinedAt, monotonicNow: () => monotonicMs })
+    );
+    const broadcaster = new GameStateBroadcaster(engine);
+    new MessageHandler(engine, broadcaster).handleMessage(
+      {
+        type: 'join',
+        data: {
+          id: 'scout',
+          name: 'Bob',
+          position: { x: 100, y: 100 },
+          snapshotVersion: SNAPSHOT_VERSION,
+          asteroidInteractions: 1,
+          explorationVersion: 1,
+          clientReleaseId: CLIENT_RELEASE,
+        },
+      },
+      new RecordingSocket()
+    );
+    expect(engine.pilotLedger.unsaved('scout')).toBe(true);
+    monotonicMs = 60_000;
+    save(engine);
+    engine.checkpointer.checkpoint();
+    expect(store.loadPilots()).toMatchObject([
+      {
+        id: 'scout',
+        credentialReleaseId: SERVER_RELEASE_ID,
+        credentialClientReleaseId: CLIENT_RELEASE,
+        credentialIssuedAt: joinedAt + 60_000,
+        scoreReleaseId: SERVER_RELEASE_ID,
+        scoreClientReleaseId: CLIENT_RELEASE,
+        scoreUpdatedAt: joinedAt + 60_000,
+      },
+    ]);
+    broadcaster.stopPeriodicBroadcast();
+  }
+);
+
 test('a later score write updates score provenance without rotating the credential', () => {
   let monotonicMs = 0;
   const clock = new ServerClock({

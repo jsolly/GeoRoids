@@ -53,11 +53,12 @@ export class PilotLedger {
   /**
    * New pilots with no progress yet (`pilotHasProgress`) that no saved world
    * record names: their rows live in `pilots` and their digests name them,
-   * but they are never written. The first row with progress, or the first
-   * world record naming the pilot (`retain`), takes the pilot out of this set
-   * and the next checkpoint writes it like any change. One still here once
-   * its holder memory ends is forgotten (`forgetUnsaved`), so a
-   * join-and-leave loop saves nothing.
+   * but they are never written. The first row with progress, the first world
+   * record naming the pilot, or the shutdown flush finding it online
+   * (`retain`) takes the pilot out of this set, stamps its row as first saved
+   * now (`firstSaved`), and the next checkpoint writes it like any change.
+   * One still here once its holder memory ends is forgotten
+   * (`forgetUnsaved`), so a join-and-leave loop saves nothing.
    */
   private readonly unsavedPilots = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
@@ -250,7 +251,8 @@ export class PilotLedger {
 
   /**
    * The saved row's release and time stamps. A pilot not saved yet has none:
-   * nothing has saved its key's digest, so nothing is reported.
+   * nothing has saved its key's digest, so nothing is reported; its first
+   * save stamps them (`firstSaved`).
    */
   provenance(
     id: PersistentPilot['id']
@@ -323,20 +325,25 @@ export class PilotLedger {
   }
 
   /**
-   * A world record that is saved (an asteroid's surveyors, miners or boost
-   * crew, a downing, a hive's contributors, a civic module's builder) now
-   * names pilot `id`, so the pilot is saved from now on, progress or not:
-   * the saved world never names a pilot that has no row, and points the
-   * record pays later always find one. O(1), and a no-op for a saved pilot,
-   * an AI ship or an unknown id.
+   * Pilot `id` is saved from now on, progress or not: a world record that is
+   * saved (an asteroid's surveyors, miners or boost crew, a downing, a hive's
+   * contributors, a civic module's builder) now names it, so the saved world
+   * never names a pilot that has no row and points the record pays later
+   * always find one; or the shutdown flush finds it online, so a deploy keeps
+   * its ship. O(1), and a no-op for a saved pilot, an AI ship or an unknown
+   * id. A held pilot's row is its restore point, so that row is what is
+   * saved; captures still leave it alone.
    */
   retain(id: PersistentPilot['id']): void {
-    if (!this.unsavedPilots.delete(id) || !this.pilots.has(id)) {
+    if (!this.unsavedPilots.delete(id)) {
       return;
     }
-    if (!this.withheldPilots.has(id)) {
-      this.dirtyPilots.add(id);
+    const row = this.pilots.get(id);
+    if (!row) {
+      return;
     }
+    this.putPilot(this.firstSaved(row));
+    this.dirtyPilots.add(id);
   }
 
   /**
@@ -389,6 +396,7 @@ export class PilotLedger {
     } else {
       this.dropPilot(id);
       this.dirtyPilots.delete(id);
+      this.unsavedPilots.delete(id);
     }
     return true;
   }
@@ -489,14 +497,41 @@ export class PilotLedger {
     if (this.withheldPilots.has(pilot.id)) {
       return;
     }
-    this.putPilot(pilot);
-    if (this.unsavedPilots.has(pilot.id)) {
-      if (!pilotHasProgress(pilot)) {
-        return;
-      }
-      this.unsavedPilots.delete(pilot.id);
+    if (!this.unsavedPilots.has(pilot.id)) {
+      this.putPilot(pilot);
+      this.dirtyPilots.add(pilot.id);
+      return;
     }
+    if (!pilotHasProgress(pilot)) {
+      this.putPilot(pilot);
+      return;
+    }
+    this.unsavedPilots.delete(pilot.id);
+    this.putPilot(this.firstSaved(pilot));
     this.dirtyPilots.add(pilot.id);
+  }
+
+  /**
+   * A new pilot's row as it is first saved: its credential and score stamps
+   * say this release and the client it last flew with saved them now, not
+   * when it joined, since nothing saved its key's digest before.
+   */
+  private firstSaved(pilot: PersistentPilot): PersistentPilot {
+    const now = this.now();
+    const next: PersistentPilot = {
+      ...pilot,
+      credentialReleaseId: SERVER_RELEASE_ID,
+      credentialIssuedAt: now,
+      scoreReleaseId: SERVER_RELEASE_ID,
+      scoreUpdatedAt: now,
+    };
+    delete next.credentialClientReleaseId;
+    delete next.scoreClientReleaseId;
+    return {
+      ...next,
+      ...releaseField('credentialClientReleaseId', pilot.lastClientReleaseId),
+      ...releaseField('scoreClientReleaseId', pilot.lastClientReleaseId),
+    };
   }
 
   /**

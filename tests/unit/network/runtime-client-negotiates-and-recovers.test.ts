@@ -2819,6 +2819,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const pilot = first.engine.getPlayerBySocket(firstSocket);
       assert(pilot, 'the pilot is online');
       expect(manager.getLocalPlayerId()).toBe(pilot.id);
+      // Nothing has saved the new pilot's key, so the page stores no release for it.
+      expect(readStoredResumeProvenance()?.credentialReleaseId).toBeUndefined();
       // A Scout's survey earns credit on a rock's later delivery, and no score.
       const rock: AsteroidData = {
         id: 'surveyed-rock',
@@ -2849,6 +2851,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
         .filter((message) => message.type === 'snapshot');
       expect(saved).toHaveLength(1);
       expect(readNetworkStatus()).toBeNull();
+      // The world that shows it saved updates the stored provenance at once.
+      const release = manager.getServerReleaseId();
+      assert(release !== undefined);
+      expect(readStoredResumeProvenance()).toMatchObject({
+        credentialReleaseId: release,
+        scoreReleaseId: release,
+      });
 
       // The world is reset: the next server knows no key. The page's ship
       // (no canvas here) stands in for the one its world would place.

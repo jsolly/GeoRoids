@@ -121,6 +121,7 @@ import {
   guestKeyForJoin,
   readStoredResumeProvenance,
   readStoredResumeToken,
+  storeFirstSavedRelease,
   storeResumeIdentity,
 } from './resumeCredential';
 
@@ -1768,7 +1769,12 @@ export class ConnectionManager {
       for (const entityData of data.entities) {
         const isLocalPlayer = entityData.id === this.localPlayerId;
         if (entityData.id === this.flownPilotId) {
-          this.flownPilotSaved = entityData.unsaved !== true;
+          const saved = entityData.unsaved !== true;
+          if (saved && !this.flownPilotSaved) {
+            // Saved since its joined: this server's release first saved it.
+            storeFirstSavedRelease(this.serverReleaseId);
+          }
+          this.flownPilotSaved = saved;
         }
 
         let entity = this.allPlayers.get(entityData.id);

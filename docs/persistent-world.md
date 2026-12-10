@@ -127,7 +127,14 @@ live pilot) marks the row, and so does the event that writes the pilot's id
 into a saved record (`PilotLedger.retain`, O(1), never a world scan); the next
 once-a-second batch writes the row with its digest like any other change, and
 from then on it is an ordinary saved pilot, whatever it later spends or loses.
-So the saved world never names an unsaved pilot, and points a record pays
+A pilot online when the server shuts down is kept too: the shutdown flush, off
+the game loop after the transports close, saves every pilot still live or in
+its reconnect grace, progress or not, so a deploy or restart keeps its ship
+and pose as it keeps a saved pilot's. That is at most the live seats once per
+shutdown; a pilot whose grace ran out before it is not online and is not
+saved. A pilot's first save stamps its credential and score provenance with
+the release and time of that save and the client it last flew with, since
+nothing saved its key's digest before. So the saved world never names an unsaved pilot, and points a record pays
 later, such as a surveyed rock delivered after its surveyor left, always reach
 a saved row and the settlement total. A pilot that departs without progress
 (Leave, or a reconnect grace that runs out) stays in memory, never on disk,
@@ -147,15 +154,19 @@ the saved world, and the pilots they leave in memory are bounded by the join
 rate over 124 seconds; live seats stay capped by `MAX_PLAYERS` and the motion
 session table. Any action that names a pilot in the world does save it: a
 scan, a mining hit, a boost coupling, a launched probe, a downing, a hive
-contribution or a built civic module. There is no rate cap on those, so a client that joins
-under fresh keys and takes one such action each time still adds one saved row
-per pilot.
+contribution or a built civic module. There is no rate cap on those, so a
+client that joins under fresh keys and takes one such action each time still
+adds one saved row per pilot. Being online when the server shuts down saves a
+pilot too, at most the live seats per shutdown.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
-working: their join's own id is kept when no live or saved pilot has it,
-because those clients accept only that id in `joined`; a keyless older join
-whose id is taken is refused with "This pilot id is taken; refresh GeoRoids".
+working: their join's own id (`client-<uuid>`) is kept when no live or saved
+pilot has it, because those clients accept only that id in `joined`; a keyless
+older join whose id is taken is refused with "This pilot id is taken; refresh
+GeoRoids", and one that asks for an id in the shape only the server mints
+(`pilot-` and a UUID) is refused as "Player ID or name is missing or invalid",
+so it cannot take the id of a pilot the server made and forgot.
 A new pilot may not take a name another live pilot flies under.
 
 A pilot flies on one connection at a time, and the last tab to press Play
@@ -192,7 +203,8 @@ provenance (`credentialReleaseId`, `credentialClientReleaseId`,
 current digest; a resume under the same key leaves it alone. While a new pilot
 is unsaved, its `joined` says `unsaved: true` and carries no credential or
 score provenance, and neither does the server's `player_joined` record; the
-browser stores no credential release for it. One that fails or
+browser stores no credential or score release for it until a state it applies
+shows the pilot saved, when it stores that server's release for both. One that fails or
 is refused at any step leaves no half-made pilot online and saves nothing of the
 attempt to the pilot's row, and the key still names the pilot. A refusal is
 answered with `resumeRefused` and its typed reason, and the browser keeps its
@@ -269,7 +281,11 @@ every pilot, so every replacement is reported there. The server logs
 (`takeover` or `automatic`) but never the key, whenever a current client's key
 makes a new pilot. A first visit and a return after a pilot without progress
 was forgotten both log it, so its count is routine and is no deploy-skew
-signal; `pilot_replaced` is. An older server ignores
+signal; `pilot_replaced` is, with one exception right after the release that
+added the marker: a tab still running the previous release's client does not
+know it, so once its pilot without progress is forgotten and it rejoins as a
+new one, it shows the banner and logs `pilot_replaced` though nothing was
+lost. Those reports stop once such tabs reload. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made

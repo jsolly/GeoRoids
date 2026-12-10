@@ -57,7 +57,10 @@ interface CheckpointInputs {
   >;
   readonly rocks: AsteroidManager;
   readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
-  readonly ledger: Pick<PilotLedger, 'capture' | 'checkpointRows' | 'submitted' | 'withheld'>;
+  readonly ledger: Pick<
+    PilotLedger,
+    'capture' | 'checkpointRows' | 'retain' | 'submitted' | 'withheld'
+  >;
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly loot: Pick<LootManager, 'pointRevision' | 'savedPoints'>;
   readonly bots: Pick<BotFleet, 'savedCargo'>;
@@ -131,6 +134,17 @@ export class WorldCheckpointer {
    * failure, because fixture worlds regrow their belt through this call.
    */
   checkpoint(): void {
+    this.flush({ final: false });
+  }
+
+  /**
+   * `checkpoint`, and for the shutdown flush (`final`) every pilot still
+   * online, live or in its reconnect grace, is saved first, progress or not,
+   * so a deploy or restart keeps its ship as main did. That is at most the
+   * live seats, once per shutdown; a pilot that left before it, whose grace
+   * ran out, is not online and is not saved.
+   */
+  private flush({ final }: { final: boolean }): void {
     const { persistence, regional, rocks, field } = this.inputs;
     if (field.mode === 'regional') {
       regional.reconcileBelt(rocks, this.inputs.now());
@@ -147,6 +161,9 @@ export class WorldCheckpointer {
       const { ledger, settlement, loot, campaign } = this.inputs;
       this.reportWithheldPilots();
       for (const actor of this.inputs.actors.getHumanPlayers()) {
+        if (final) {
+          ledger.retain(actor.id);
+        }
         ledger.capture(actor.id);
       }
       const pilots = ledger.checkpointRows();
@@ -231,7 +248,7 @@ export class WorldCheckpointer {
       drained = await this.whenIdle(SHUTDOWN_IDLE_WAIT_MS);
       if (drained && !this.failure) {
         this.requestFullFlush();
-        this.checkpoint();
+        this.flush({ final: true });
       }
     } finally {
       await persistence.shutdown();

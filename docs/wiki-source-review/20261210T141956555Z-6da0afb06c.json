@@ -1,0 +1,46 @@
+{
+  "note": "Round 5: the shutdown flush (WorldCheckpointer, off the game loop after the transports close) now saves every pilot still live or in its reconnect grace through PilotLedger.retain, progress or not, so a deploy keeps a no-progress pilot's ship and pose as main did; that keeps hud-network's Connection interruptions true ('a brief interruption restores your ship', 'a crash or restart can undo about the last second', since the crash path's shutdown also flushes), and gameReference's pilot row now adds 'One online when the server restarts is kept too.' PilotLedger stamps a new pilot's credential and score provenance when it is first saved, not at join, and withhold/retain handle a held unsaved pilot; the join provenance reference line still reads right. ConnectionManager and resumeCredential store the server's release as the credential and score release once an applied state shows the flown pilot saved. MessageHandler refuses a cached older client's keyless join that asks for a server-shaped pilot-<uuid> id. No banner, control, or visible behavior text changes besides the reference row; re-read hud-network (Connection interruptions and the replaced-pilot line) and field-manual, which owns the gameReference rows. controls, hauler, loot-growth, scout and teamwork are flagged through PilotLedger, WorldCheckpointer, MessageHandler and ConnectionManager, whose changes here touch only when a pilot's row is saved and stamped, the shutdown flush and the joined id check; no control, towing, cargo, tool, scan or teamwork rule changes (loot-growth's 'tools survive server restarts' stays true and now also holds for a pilot without progress online at the restart), so the hauler and cargo GIFs are unaffected.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:ef4632943f217be4165e1261d250201af5ebeace4ef42e4b704be44ae687c66a",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:23996098185ce880ad0be4997603a0e144060c8bdadcd558fba153364af2145b",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:107945715ea36adc35c367aba0a1df67c9159329ad1709290727588d632323ea",
+      "replaces": ["20261208T201028753Z-84254fa46e.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:69aedfeee6abcd4713491fd7731a66c822980f1f2d94fb04a0a37e0924163bbb",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "src/network/services/resumeCredential.ts": {
+      "reviewed": "sha256:54316ea23e36c6017565f38ebf17748cbaa98d43b67b11cc25bf030b417de9ba",
+      "replaces": ["20261210T031237846Z-2117512d4f.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:e5f5044011d4ef6e652e457fc31c76e0c82d3d1b03f4568f8a6a90e35776aaf9",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:868148c112aed10b406d55b2689e0f84f0734b466e7cc7acf921e12f4f5ae466",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    }
+  },
+  "topics": [
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "src/wiki/gameReference.ts": "field-manual"
+  }
+}

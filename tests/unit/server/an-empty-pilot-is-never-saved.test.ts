@@ -597,3 +597,88 @@ test('a mining hit names the miner in the rock’s saved history, so a miner wit
   world.holderWindowPasses();
   expect(world.named(key)).toBe(visit.joined.id);
 });
+
+test('a pilot without progress online when the server shuts down is kept, so the restart resumes it by its key at its pose; one whose grace ran out before is not', async () => {
+  const directory = mkdtempSync(joinPath(tmpdir(), 'georoids-shutdown-'));
+  directories.push(directory);
+  const path = joinPath(directory, 'world.sqlite');
+  const first = server(new WorldStore(path));
+  const goneKey = createGuestKey();
+  const gone = first.play(goneKey);
+  assert(gone.joined);
+  first.dropUntilGone(gone.socket);
+  const onlineKey = createGuestKey();
+  const online = first.play(onlineKey);
+  assert(online.joined);
+  const id = online.joined.id;
+  const ship = first.actor(id);
+  ship.position.x = 1234;
+  ship.position.y = -567;
+  expect(first.savedRows()).toEqual([]);
+
+  // A deploy's SIGTERM: the loop stops, the transports close (the pilot is in
+  // its reconnect grace), and the shutdown flush runs and closes the store.
+  first.engine.stopGameLoop();
+  expect(first.engine.pilotSessions.transportClosed(online.socket)).toBe(true);
+  await first.engine.checkpointer.shutdown();
+  stores.splice(stores.indexOf(first.store), 1);
+
+  const restarted = server(new WorldStore(path));
+  expect(restarted.store.loadPilots()).toMatchObject([
+    { id, tokenHash: digest(onlineKey), position: { x: 1234, y: -567 } },
+  ]);
+  // The new server's clock runs on from the old one's, a few seconds later.
+  restarted.advance(GRACE_RUNS_OUT_MS + 5_000);
+  const back = restarted.play(onlineKey);
+  assert(back.joined);
+  expect(back.joined.id).toBe(id);
+  expect(restarted.actor(id).position).toEqual({ x: 1234, y: -567 });
+  // The pilot that had left was never online at shutdown: its key names nothing.
+  expect(restarted.named(goneKey)).toBeUndefined();
+});
+
+test('a held pilot whose row goes is no longer unsaved, and a world record naming a held unsaved pilot writes its restore point', () => {
+  const world = server();
+  const ledger = world.engine.pilotLedger;
+  const dropped = world.play(createGuestKey());
+  assert(dropped.joined);
+  expect(ledger.withhold(dropped.joined.id, undefined)).toBe(true);
+  expect(ledger.unsaved(dropped.joined.id)).toBe(false);
+  expect(world.remembered().unsaved).toBe(0);
+  world.leave(dropped.socket);
+
+  const key = createGuestKey();
+  const held = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+    name: 'Held pilot',
+  });
+  assert(held.joined);
+  const restorePoint = ledger.saved(held.joined.id);
+  expect(ledger.withhold(held.joined.id, restorePoint)).toBe(true);
+  expect(ledger.unsaved(held.joined.id)).toBe(true);
+  ledger.retain(held.joined.id);
+  expect(ledger.unsaved(held.joined.id)).toBe(false);
+  expect(world.savedRows()).toMatchObject([{ id: held.joined.id, tokenHash: digest(key) }]);
+});
+
+test('a cached older client’s keyless join cannot take a forgotten pilot’s server-made id, and still keeps its own client id', () => {
+  const world = server();
+  const visit = world.play(createGuestKey());
+  assert(visit.joined);
+  const forgotten = visit.joined.id;
+  expect(forgotten.startsWith('pilot-')).toBe(true);
+  world.leave(visit.socket);
+  world.holderWindowPasses();
+  expect(world.engine.pilotLedger.has(forgotten)).toBe(false);
+
+  const taking = world.join({}, forgotten);
+  expect(taking.joined).toBeUndefined();
+  expect(taking.error).toBe('Player ID or name is missing or invalid');
+  expect(world.engine.getPlayer(forgotten)).toBeUndefined();
+
+  const own = world.join({}, 'client-0f4c1d2e-older-tab');
+  assert(own.joined);
+  expect(own.joined.id).toBe('client-0f4c1d2e-older-tab');
+});

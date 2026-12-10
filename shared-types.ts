@@ -124,6 +124,12 @@ export interface PlayerJoin {
   resumeToken: string;
   /** Private server build identifier for correlating client and server diagnostics. */
   serverReleaseId?: string;
+  /**
+   * A new pilot the server has not saved yet, as the snapshot row's marker
+   * says; such a joined carries no credential or score provenance. An
+   * additive key: an older server, which saves every pilot, never sends it.
+   */
+  unsaved?: true;
   /** Server release that first saved this guest key's digest. */
   credentialReleaseId?: string;
   /** Client release present when this guest key's digest was first saved. */
@@ -475,6 +481,12 @@ export type BotRole = 'worker';
 export interface ServerEntityData {
   /** Server-controlled hull; omitted for human pilots. */
   botRole?: BotRole;
+  /**
+   * A new pilot the server has not saved yet (it has no progress). An
+   * additive key, present only while it holds: a saved pilot's row omits it,
+   * as every row from an older server, which saved every pilot, does.
+   */
+  unsaved?: true;
   downedUntil?: number | null;
   rescue?: RescueState | null;
   furnaceTransit?: FurnaceTransit | null;

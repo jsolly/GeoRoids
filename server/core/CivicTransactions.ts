@@ -96,6 +96,8 @@ export class CivicTransactions {
     scout.score -= lot.cost;
     this.inputs.ledger.capture(scout.id);
     this.inputs.furnaces.light(lot.id, builderName, scout.id);
+    // The saved module names its builder, so the builder is saved too.
+    this.inputs.ledger.retain(scout.id);
     this.lastFurnaceBuildNotice = `${civicModuleName(builderName, lot.name)} is burning`;
     return true;
   }

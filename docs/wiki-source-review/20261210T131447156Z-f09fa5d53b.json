@@ -1,0 +1,83 @@
+{
+  "note": "Round 2 of saving a new pilot only with progress. An unsaved pilot that departs is no longer forgotten at once: PilotLedger keeps its row in memory (never on disk) and its key names it like a saved pilot's, PilotSessionLifecycle keeps its page holder, and forgetLapsed (an amortized O(1) frame step in GameEngine) forgets it PILOT_HOLDER_MEMORY_MS after it departed. So a reconnect within that window resumes the same pilot and pose, and another tab's automatic join meets the same holder rules as for a saved pilot; MessageHandler's lapsed-pilot retirement and PlayerMotionService.lapsedOwner are gone, the guest_key_new_pilot comment no longer calls a run of them deploy skew, and pilotNamedBy is removed. Progress now also covers any saved world record naming the pilot: ShipAbilityManager (survey credit, boost coupling, probe launch), AsteroidManager (mining history), CrewRescueManager (downing), CooperativeSupplyRestoration (hive contributors) and CivicTransactions (builder) call PilotLedger.retain on the event, so the saved world never names an unsaved pilot and later payouts reach a saved row; shared/pilotProgress.ts documents the full definition. None of these changes what surveying, coupling, mining, downing, hive restoration or building does in play. Updated hud-network: Connection interruptions keeps 'A brief interruption restores your ship', which is true again, and says a pilot is kept once it has progress such as banked points, cargo or survey credit, and one with none is forgotten about two minutes after it leaves; the generated reference restores main's 30-second return sentence, lists holdings and world marks as progress, and says a pilot with none is forgotten PILOT_HOLDER_MEMORY_MS seconds after it leaves. Re-read field-manual (a brief disconnect returns the same ship: true for every pilot again) and combat-survival (downing, rescue and returning after a disconnect: unchanged in play; a downed pilot is now always saved, which the page does not need to say). scout and hauler describe survey, probes, boost coupling and towing; their rules and payouts are unchanged, only whether a pilot that earned the credit is saved, so their text stays. asteroids (mining, metal and colossal deposits, delivery contributors sharing rewards) is unchanged: a mining hit still records history and pays nothing, and contributors share rewards as before. teamwork (hive restoration, contributors) and loot-growth, satellites, controls and terrain are untouched in behavior. The hauler, cargo, scout and surge demonstrations show live pilots coupling, delivering, surveying and mining, which still pays and behaves the same; whether an otherwise empty pilot's row is written is not visible in any of them, so no GIF changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:f120c91b7ead6423c7fe177e278aef393b9678c740b6cdf220122c4abe10d845",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:f105e5dca5bdfdbdccd4706bc46a101c1a33a18085b6a8267536b9cefe633e8a",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/core/AsteroidManager.ts": {
+      "reviewed": "sha256:a72b00963541486493927778f337dbf1e139f40552dc310366bbb84b3f2dca55",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/CivicTransactions.ts": {
+      "reviewed": "sha256:19785b83ee215eacc7c7bb9e0d6bb5f9d0254e79def46860cf4d0fdbbe2813be",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/CooperativeSupplyRestoration.ts": {
+      "reviewed": "sha256:c262df27ddfd95ce1213565facc89c09ed7bb0f946d7f1a23c6339a11e659cf6",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:bdd1599c2dc9931e239fec7f61b89511874792ff264ec0a254885eb97a37b74f",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:aef4ffc975dd8b0ca95296082d39f143ce5e4058d78a7acf1fc66680c9b6553e",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:6b02f3bc447cff57aed1424ec839c97b72c52b24447d741f2aa051ae93e6d486",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:e149f8ee075cbe0bc88b5e6db71846c352e0cb59ce49cf47c09d45a96aa8911e",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:6024a32da555d9af824eba88183ca0d5e283c5524e2a92fbeadc5f4229c9c84f",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "server/core/ShipAbilityManager.ts": {
+      "reviewed": "sha256:2a720cce8b18de2df0b07fc6ea73a9203c117dda8925c177a79cd69e06c4a900",
+      "replaces": ["20261206T234458395Z-8df6ffe6c3.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:3b639271896fa64f678c9c224f4b84ea8bdf2d624fc888616694080ff40aff30",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "shared/pilotProgress.ts": {
+      "reviewed": "sha256:a0f818b340bda6b17149f632ee469cb6102267031f7df856611bdf632bce5714",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:060a3434ac8093c0cd1f3a0c7d91c3432fcfe6f12d682ed233e06af73e28fb48",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:d74522624b4f4d35b28c014b99f45b67c0eba0269a7dc1fe6db5443a75158a50",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout", "surge"],
+  "owners": {
+    "shared/pilotProgress.ts": "hud-network",
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

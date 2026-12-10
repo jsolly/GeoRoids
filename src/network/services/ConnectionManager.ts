@@ -121,6 +121,7 @@ import {
   guestKeyForJoin,
   readStoredResumeProvenance,
   readStoredResumeToken,
+  storeFirstSavedRelease,
   storeResumeIdentity,
 } from './resumeCredential';
 
@@ -212,7 +213,8 @@ function readJoined(value: unknown): JoinedRead {
     typeof terrainSeed !== 'number' ||
     !Number.isFinite(terrainSeed) ||
     (kit !== undefined && !isShipKitId(kit)) ||
-    (charge !== undefined && charge !== 1)
+    (charge !== undefined && charge !== 1) ||
+    (fields['unsaved'] !== undefined && fields['unsaved'] !== true)
   ) {
     return { kind: 'invalid' };
   }
@@ -253,6 +255,7 @@ function readJoined(value: unknown): JoinedRead {
       asteroidInteractions: ASTEROID_INTERACTIONS_CAPABILITY,
       ...(kit === undefined ? {} : { kitId: kit }),
       ...(charge === 1 ? { chargedWeapons: 1 } : {}),
+      ...(fields['unsaved'] === true ? { unsaved: true } : {}),
       ...releaseField('serverReleaseId', fields['serverReleaseId']),
       ...releaseField('credentialReleaseId', fields['credentialReleaseId']),
       ...releaseField('credentialClientReleaseId', fields['credentialClientReleaseId']),
@@ -348,6 +351,15 @@ export class ConnectionManager {
    * pilot was lost), and it lets the page adopt a key issued for that pilot.
    */
   private flownPilotId: string | undefined;
+  /**
+   * Whether `flownPilotId` is saved, as the server last said: its `joined`
+   * and every applied row carry the `unsaved` marker until it is. The server
+   * decides (a new pilot is saved once it has progress, and forgotten some
+   * time after it leaves without it); an older server saves every pilot and
+   * sends no marker. Replacing a pilot the server had not saved lost nothing
+   * and is not reported.
+   */
+  private flownPilotSaved = false;
   /** This join replaced `flownPilotId` with a new pilot; announced once the join completes. */
   private pilotReplaced = false;
   /** This page load's session id, sent with every join; it decides who holds the pilot. */
@@ -1756,6 +1768,14 @@ export class ConnectionManager {
       // Update entities in place so remotes stay attached across snapshots.
       for (const entityData of data.entities) {
         const isLocalPlayer = entityData.id === this.localPlayerId;
+        if (entityData.id === this.flownPilotId) {
+          const saved = entityData.unsaved !== true;
+          if (saved && !this.flownPilotSaved) {
+            // Saved since its joined: this server's release first saved it.
+            storeFirstSavedRelease(this.serverReleaseId);
+          }
+          this.flownPilotSaved = saved;
+        }
 
         let entity = this.allPlayers.get(entityData.id);
 
@@ -2011,7 +2031,10 @@ export class ConnectionManager {
     this.legacyKeylessJoin = false;
     // The page flew another pilot and the server could not find it: a lost
     // key, a reset world, or an older server during deploy skew made a new one.
-    const replaced = this.flownPilotId !== undefined && this.flownPilotId !== data.id;
+    // A pilot the server never saved was forgotten after it left, and a new
+    // one under the same key lost nothing.
+    const replaced =
+      this.flownPilotId !== undefined && this.flownPilotId !== data.id && this.flownPilotSaved;
     this.pilotReplaced ||= replaced;
     if (replaced) {
       logger.error(
@@ -2020,9 +2043,15 @@ export class ConnectionManager {
         new Error(`Joined pilot ${data.id} replaced ${this.flownPilotId ?? ''}`)
       );
     }
+    // The server says at once whether this pilot is saved, so a socket that
+    // drops before any world still knows; an older server saves every pilot.
+    this.flownPilotSaved = data.unsaved !== true;
     this.flownPilotId = data.id;
     storeResumeIdentity(data.name, {
-      ...releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId),
+      // An unsaved pilot has no saved credential, so no release saved its key.
+      ...(data.unsaved === true
+        ? {}
+        : releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId)),
       ...releaseField('scoreReleaseId', data.scoreReleaseId),
       ...releaseField('clientReleaseId', getClientReleaseId()),
     });
@@ -2052,6 +2081,7 @@ export class ConnectionManager {
       joinedAt: Date.now(),
       playerId: data.id,
       snapshotVersion: SNAPSHOT_VERSION,
+      ...(data.unsaved === true ? { unsaved: true } : {}),
       ...(data.serverReleaseId != null && data.serverReleaseId !== ''
         ? { serverReleaseId: data.serverReleaseId }
         : {}),

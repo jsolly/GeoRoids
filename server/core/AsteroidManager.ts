@@ -62,7 +62,9 @@ export class AsteroidManager {
   constructor(
     rngService: RNGService,
     private readonly furnaces = new FurnaceField(),
-    private readonly onDestroyed?: (rock: AsteroidData) => void
+    private readonly onDestroyed?: (rock: AsteroidData) => void,
+    /** A rock's saved mining history newly names this pilot. */
+    private readonly onMinerNamed?: (minerId: string) => void
   ) {
     this.rng = rngService;
   }
@@ -351,6 +353,7 @@ export class AsteroidManager {
     if (!contributors.includes(minerId)) {
       contributors.push(minerId);
       asteroid.miningContributors = contributors;
+      this.onMinerNamed?.(minerId);
     }
   }
 

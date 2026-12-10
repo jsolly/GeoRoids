@@ -93,19 +93,14 @@ const PLAYER_CLAIM: PilotClaim = { kind: 'player', holder: 'server' };
  */
 export class PilotSessionLifecycle {
   private readonly holders = new Map<GameEntity['id'], PilotHolder>();
+  /**
+   * New pilots that departed unsaved (`PilotLedger.unsaved`), with when, in
+   * departure order. Each is forgotten `PILOT_HOLDER_MEMORY_MS` after it
+   * departed (`forgetLapsed`), so this holds only recent departures.
+   */
+  private readonly lapsing = new Map<GameEntity['id'], number>();
 
   constructor(private readonly inputs: PilotSessionInputs) {}
-
-  /**
-   * The pilot a guest key names: its unexpired live session, else its saved
-   * row. Undefined means a join presenting this key makes a new pilot.
-   */
-  pilotNamedBy(key: string): GameEntity['id'] | undefined {
-    return (
-      this.inputs.motion.liveOwner(key, this.inputs.now()) ??
-      this.inputs.ledger.findByTokenHash(digest(key))?.id
-    );
-  }
 
   /**
    * The saved pilots that share this key's digest, which is copied data: the
@@ -195,13 +190,58 @@ export class PilotSessionLifecycle {
   /** A world reset forgets every holder with the pilots. */
   reset(): void {
     this.holders.clear();
+    this.lapsing.clear();
+  }
+
+  /**
+   * The pilots that departed unsaved less than `PILOT_HOLDER_MEMORY_MS` ago,
+   * whose keys still resume them. Only the shutdown flush reads this, off
+   * the game loop, so it may walk every recent departure.
+   */
+  recentlyDeparted(): GameEntity['id'][] {
+    const now = this.inputs.now();
+    const recent: GameEntity['id'][] = [];
+    for (const [id, departedAt] of this.lapsing) {
+      if (now - departedAt < PILOT_HOLDER_MEMORY_MS) {
+        recent.push(id);
+      }
+    }
+    return recent;
+  }
+
+  /**
+   * Forget each pilot that departed unsaved `PILOT_HOLDER_MEMORY_MS` ago or
+   * more and is still unsaved and offline. Until then its key resumes the
+   * same pilot and pose, under the same holder rules as a saved pilot's, so
+   * a page that loses its socket cannot be displaced by another page's
+   * automatic join. Run every frame; it reads the oldest departures first
+   * and stops at the first still inside the window, so a frame's work is
+   * amortized O(1) and never touches the disk.
+   */
+  forgetLapsed(): void {
+    const now = this.inputs.now();
+    for (const [id, departedAt] of this.lapsing) {
+      if (now - departedAt < PILOT_HOLDER_MEMORY_MS) {
+        return;
+      }
+      this.lapsing.delete(id);
+      // One that came back is live again; its next departure starts over.
+      if (this.inputs.actors.getEntity(id) === undefined && this.inputs.ledger.forgetUnsaved(id)) {
+        this.holders.delete(id);
+      }
+    }
   }
 
   /**
    * A new pilot's first arrival under its guest key, run by the engine as one
    * unit: the actor, then its motion session, then its saved row last, so a
    * refused or failed join leaves no pilot online and no saved row. The
-   * caller has established that the key names no pilot.
+   * caller has established that the key names no pilot. Every new pilot is
+   * made here, for current and older clients alike, and its row stays in
+   * memory, unwritten, until it first has progress (`pilotHasProgress`) or a
+   * saved world record names it (`PilotLedger.retain`). One that departs
+   * before either is forgotten `PILOT_HOLDER_MEMORY_MS` later
+   * (`forgetLapsed`), so a join-and-leave loop saves nothing.
    */
   join({
     id,
@@ -219,10 +259,12 @@ export class PilotSessionLifecycle {
     }
     const joined = this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
-      const registered = this.register({ actor, socket, key, clientReleaseId });
-      return registered.ok
-        ? { ok: true as const, actor, resumeToken: registered.resumeToken }
-        : registered;
+      const session = this.openSession(actor, socket, key);
+      if (!session.ok) {
+        return session;
+      }
+      this.commitCredential(actor, session.resumeToken, clientReleaseId, true);
+      return { ok: true as const, actor, resumeToken: session.resumeToken };
     });
     if (joined.ok) {
       this.hold(id, claim);
@@ -523,16 +565,21 @@ export class PilotSessionLifecycle {
     return this.inputs.motion.register(actor, socket, this.inputs.now(), key);
   }
 
-  /** Save the pilot as it now stands under its guest key's digest. */
+  /**
+   * Save the pilot as it now stands under its guest key's digest; a new
+   * pilot's row waits in memory until it has progress.
+   */
   private commitCredential(
     actor: GameEntity,
     resumeToken: string,
-    clientReleaseId: string | undefined
+    clientReleaseId: string | undefined,
+    newPilot = false
   ): void {
     this.inputs.ledger.recordRegistration({
       actor,
       tokenHash: digest(resumeToken),
       clientReleaseId,
+      ...(newPilot ? { unsavedUntilProgress: true as const } : {}),
     });
   }
 
@@ -575,6 +622,11 @@ export class PilotSessionLifecycle {
     }
     this.inputs.ledger.capture(id);
     this.inputs.ledger.released(id);
+    if (this.inputs.ledger.unsaved(id)) {
+      // Kept in memory only, under its key and holder, until `forgetLapsed`.
+      this.lapsing.delete(id);
+      this.lapsing.set(id, this.inputs.now());
+    }
     this.inputs.motion.forgetActor(id);
     const departing = this.inputs.actors.getEntity(id);
     if (departing) {

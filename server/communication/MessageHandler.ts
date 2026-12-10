@@ -17,8 +17,8 @@ import type {
   AbilityUsedEvent,
   PlayerJoin,
   PlayerShotAcknowledgement,
-  ResumeRefusal,
   ResumeRefused,
+  ResumeRefusedReason,
 } from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
@@ -28,6 +28,11 @@ import type { AppliedAsteroidHit, PilotClaim } from '../core/types';
 import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
+
+/** The prefix of every pilot id the server mints. */
+const SERVER_PILOT_ID_PREFIX = 'pilot-';
+/** An id in the shape the server mints, `pilot-<uuid>`; no client chooses one. */
+const SERVER_PILOT_ID = /^pilot-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -270,25 +275,38 @@ export class MessageHandler {
       return;
     }
     const key = command.resumeToken;
-    if (key !== undefined && this.refuseUnnamedKey(ws, key, claim)) {
+    if (key !== undefined && this.refuseSharedKey(ws, key)) {
       return;
     }
     let resumeToken: string;
     let player: GameEntity;
     let resumedSession = false;
-    if (key !== undefined && this.gameEngine.pilotSessions.pilotNamedBy(key) !== undefined) {
-      const resumed = this.gameEngine.pilotSessions.resume({
-        token: key,
-        claim,
-        socket: ws,
-        requestedKit: command.kitId,
-        requestedName: name,
-        clientReleaseId: command.clientReleaseId,
-      });
-      if (!resumed.ok) {
-        this.refuseResume(ws, resumed.refusal, resumed.error);
-        return;
-      }
+    // The resume itself reads which pilot the key names, at one instant, so
+    // no separate earlier reading can disagree with it.
+    const resumed =
+      key === undefined
+        ? undefined
+        : this.gameEngine.pilotSessions.resume({
+            token: key,
+            claim,
+            socket: ws,
+            requestedKit: command.kitId,
+            requestedName: name,
+            clientReleaseId: command.clientReleaseId,
+          });
+    if (resumed?.ok === false && resumed.refusal === 'unmatched' && claim.kind === 'legacy') {
+      // A cached older client's key that names nothing is answered
+      // `sessionExpired`, as that client's own server did: it clears its key
+      // and joins again without one, under a fresh id. Making it a pilot here
+      // instead would answer an id it rejects, and it would retry forever.
+      this.expireOlderClientKey(ws);
+      return;
+    }
+    if (resumed?.ok === false && resumed.refusal !== 'unmatched') {
+      this.refuseResume(ws, resumed.refusal);
+      return;
+    }
+    if (resumed?.ok === true) {
       player = resumed.actor;
       resumedSession = true;
       id = player.id;
@@ -324,9 +342,11 @@ export class MessageHandler {
       player = joined.actor;
       resumeToken = joined.resumeToken;
       if (key !== undefined && claim.kind !== 'legacy') {
-        // A current client's key named no pilot. Expected for a first visit;
-        // a run of these from returning players during deploy skew means a
-        // key stopped reaching its pilot. Pilot id and origin only, never the key.
+        // A current client's key named no pilot: a first visit, or a return
+        // after a pilot with no progress was forgotten, both routine, so a
+        // count of these says nothing about deploy skew. A key that stopped
+        // reaching a pilot with progress is the client's `pilot_replaced`
+        // error instead. Pilot id and origin only, never the key.
         logger.info('STATE', 'guest_key_new_pilot', {
           playerId: id,
           origin: claim.kind === 'player' ? 'takeover' : 'automatic',
@@ -335,6 +355,8 @@ export class MessageHandler {
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
+    // A pilot not saved yet has no provenance: no release has written its row.
+    const unsaved = this.gameEngine.pilotLedger.unsaved(id) ? { unsaved: true as const } : {};
     const provenance = this.gameEngine.pilotLedger.provenance(id);
 
     // Send confirmation to the joining player
@@ -353,6 +375,7 @@ export class MessageHandler {
         terrainSeed: getTerrainSeed(),
         serverReleaseId: SERVER_RELEASE_ID,
         snapshotVersion,
+        ...unsaved,
         ...provenance,
       } satisfies PlayerJoin,
       timestamp: Date.now(),
@@ -364,6 +387,7 @@ export class MessageHandler {
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       resumed: resumedSession,
       snapshotVersion,
+      ...unsaved,
       ...provenance,
       ...(command.clientReleaseId != null && command.clientReleaseId !== ''
         ? { clientReleaseId: command.clientReleaseId }
@@ -382,18 +406,9 @@ export class MessageHandler {
     logger.debug('📢 Broadcasted game state after join', { playerId: id });
   }
 
-  /**
-   * The key named a pilot this join may not resume now; the key stays valid.
-   * `unmatched` cannot reach here, since the join resumes only a key that
-   * names a pilot, so it is a server fault answered as an error.
-   */
-  private refuseResume(ws: WebSocket, refusal: ResumeRefusal | 'elsewhere', error: string): void {
+  /** The key named a pilot this join may not resume now; the key stays valid. */
+  private refuseResume(ws: WebSocket, refusal: ResumeRefusedReason): void {
     logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
-    if (refusal === 'unmatched') {
-      logger.error('STATE', 'pilot_resume_unmatched', new Error(error));
-      this.broadcaster.sendError(ws, 'Internal server error');
-      return;
-    }
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
@@ -402,30 +417,22 @@ export class MessageHandler {
   }
 
   /**
-   * Whether this join's key was answered without a pilot. A key that saved
-   * rows share (copied data) names none of them and may not make another,
-   * so it is refused loudly. A cached older client's key that names nothing
-   * is answered `sessionExpired`, as that client's own server did: it clears
-   * its key and joins again without one, under a fresh id. Making it a pilot
-   * here instead would answer an id it rejects, and it would retry forever.
+   * Whether this join's key was refused before any resume: a key that saved
+   * rows share (copied data) names none of them and may not make another, so
+   * it is refused loudly.
    */
-  private refuseUnnamedKey(ws: WebSocket, key: string, claim: PilotClaim): boolean {
-    const sessions = this.gameEngine.pilotSessions;
-    const sharing = sessions.pilotsSharing(key);
-    if (sharing !== undefined) {
-      logger.error(
-        'STATE',
-        'join_guest_key_shared',
-        new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
-      );
-      this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
-      return true;
+  private refuseSharedKey(ws: WebSocket, key: string): boolean {
+    const sharing = this.gameEngine.pilotSessions.pilotsSharing(key);
+    if (sharing === undefined) {
+      return false;
     }
-    if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {
-      this.expireOlderClientKey(ws);
-      return true;
-    }
-    return false;
+    logger.error(
+      'STATE',
+      'join_guest_key_shared',
+      new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
+    );
+    this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
+    return true;
   }
 
   /**
@@ -445,7 +452,9 @@ export class MessageHandler {
    * cached older client checks that `joined` names the id it sent for a new
    * pilot, and only its keyless join makes one, so that join keeps its id
    * when no pilot, live or saved, has it and is refused when one does, since
-   * any other id would fail on that client. A socket carries one pilot, and
+   * any other id would fail on that client. It is also refused an id in the
+   * shape only the server mints (`pilot-<uuid>`): a forgotten unsaved
+   * pilot's id is not in the ledger, and no client may take it. A socket carries one pilot, and
    * a new pilot may not take a name another live pilot flies under.
    */
   private newPilotId(
@@ -468,13 +477,18 @@ export class MessageHandler {
       this.gameEngine.getPlayer(candidate) !== undefined ||
       this.gameEngine.pilotLedger.has(candidate);
     if (claim.kind === 'legacy') {
-      return taken(requested)
-        ? { ok: false, error: 'This pilot id is taken; refresh GeoRoids' }
+      if (taken(requested)) {
+        return { ok: false, error: 'This pilot id is taken; refresh GeoRoids' };
+      }
+      // Older clients mint `client-<uuid>` ids; only the server mints this
+      // shape, so such a request names a pilot the server made and forgot.
+      return SERVER_PILOT_ID.test(requested)
+        ? { ok: false, error: 'Player ID or name is missing or invalid' }
         : { ok: true, id: requested };
     }
-    let id = `pilot-${randomUUID()}`;
+    let id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
     while (taken(id)) {
-      id = `pilot-${randomUUID()}`;
+      id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
     }
     return { ok: true, id };
   }

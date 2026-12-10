@@ -25,6 +25,7 @@ import type { CivicTransactions } from './CivicTransactions';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { HiveEncounters } from './HiveEncounters';
 import type { LootManager } from './LootManager';
+import type { PilotLedger } from './PilotLedger';
 import type { SatellitePickupManager } from './SatellitePickupManager';
 import type { SurveyProbeManager } from './SurveyProbeManager';
 import type { TerrainSpiderManager } from './TerrainSpiderManager';
@@ -44,6 +45,8 @@ interface ShipAbilityInputs {
   furnaces: FurnaceField;
   civic: Pick<CivicTransactions, 'build'>;
   probes: Pick<SurveyProbeManager, 'prune' | 'launch'>;
+  /** A rock's saved surveyors and boost crew name pilots, which are then saved. */
+  ledger: Pick<PilotLedger, 'retain'>;
   /**
    * Target admission stays with the tool-flight owner, which is constructed
    * after this manager. Only `use` calls it, from a socket command, so the
@@ -75,12 +78,14 @@ function tapLootEjection(
   };
 }
 
+/** Returns whether any rock newly names `ownerId` among its surveyors. */
 function markSurveyedAsteroids(
   ownerId: string,
   position: Position,
   asteroids: readonly AsteroidData[],
   range: number
-): void {
+): boolean {
+  let named = false;
   for (const rock of asteroids) {
     if (
       rock.health <= 0 ||
@@ -92,8 +97,10 @@ function markSurveyedAsteroids(
     rock.surveyedBy ??= [];
     if (!rock.surveyedBy.includes(ownerId)) {
       rock.surveyedBy.push(ownerId);
+      named = true;
     }
   }
+  return named;
 }
 
 /**
@@ -113,7 +120,19 @@ export class ShipAbilityManager {
     range: number
   ): void {
     this.inputs.revealArea(position, range);
-    markSurveyedAsteroids(ownerId, position, asteroids, range);
+    this.markSurveyed(ownerId, position, asteroids, range);
+  }
+
+  /** Survey credit is a claim on a later delivery's points, so it saves the surveyor. */
+  private markSurveyed(
+    ownerId: string,
+    position: Position,
+    asteroids: readonly AsteroidData[],
+    range: number
+  ): void {
+    if (markSurveyedAsteroids(ownerId, position, asteroids, range)) {
+      this.inputs.ledger.retain(ownerId);
+    }
   }
 
   advance(): void {
@@ -153,7 +172,7 @@ export class ShipAbilityManager {
             maxX: entity.position.x + scanRange,
             maxY: entity.position.y + scanRange,
           });
-          markSurveyedAsteroids(entity.id, entity.position, nearbyAsteroids, scanRange);
+          this.markSurveyed(entity.id, entity.position, nearbyAsteroids, scanRange);
         }
       }
       const spider =
@@ -283,6 +302,11 @@ export class ShipAbilityManager {
     };
     const priorTargetId = entity.harpoonTargetId;
     const activation = activateAbilityOnHost(entity, world);
+    if (activation.activated && haulerUtilityOf(entity) === 'boost_coupling') {
+      // Every coupling that activates names this Hauler in a rock's boost
+      // crew, a claim on the delivery's points, so the Hauler is saved.
+      this.inputs.ledger.retain(entity.id);
+    }
     // Arming and ignition write `boost` straight onto the row, so the manager
     // hears about both the rock just latched and the one left burning.
     for (const id of [priorTargetId, entity.harpoonTargetId]) {
@@ -318,7 +342,13 @@ export class ShipAbilityManager {
       now,
       (hostId) => this.inputs.rocks.getAsteroid(hostId) ?? this.inputs.spiders.getBody(hostId)
     );
-    return this.inputs.probes.launch(scout);
+    const launched = this.inputs.probes.launch(scout);
+    if (launched) {
+      // A probe names its Scout on every rock it later scans, which may be
+      // after the Scout has left, so the Scout is saved at launch.
+      this.inputs.ledger.retain(scout.id);
+    }
+    return launched;
   }
 
   public setHaulerUtility(entityId: string, utilityId: unknown): boolean {

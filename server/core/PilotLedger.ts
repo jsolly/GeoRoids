@@ -1,6 +1,7 @@
 import { logger } from '../../setup/serverLogger';
 import { epochField } from '../../shared/epochField';
 import { furnaceTravelPose } from '../../shared/furnaceTravel';
+import { pilotHasProgress } from '../../shared/pilotProgress';
 import { readReleaseId, releaseField } from '../../shared/releaseId';
 import { purchasedHullColor } from '../../shared/townStore';
 import { SERVER_RELEASE_ID } from '../release';
@@ -49,6 +50,17 @@ export class PilotLedger {
   private readonly invalidHulls = new Set<string>();
   /** Pilots whose rows are held at a restore point after a failure past undoing. */
   private readonly withheldPilots = new Set<string>();
+  /**
+   * New pilots with no progress yet (`pilotHasProgress`) that no saved world
+   * record names: their rows live in `pilots` and their digests name them,
+   * but they are never written. The first row with progress, the first world
+   * record naming the pilot, or the shutdown flush finding it online
+   * (`retain`) takes the pilot out of this set, stamps its row as first saved
+   * now (`firstSaved`), and the next checkpoint writes it like any change.
+   * One still here once its holder memory ends is forgotten
+   * (`forgetUnsaved`), so a join-and-leave loop saves nothing.
+   */
+  private readonly unsavedPilots = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
   private readonly now: PilotLedgerInputs['now'];
   private readonly settlementLedger: PilotLedgerInputs['settlementLedger'];
@@ -237,6 +249,11 @@ export class PilotLedger {
     return next;
   }
 
+  /**
+   * The saved row's release and time stamps. A pilot not saved yet has none:
+   * nothing has saved its key's digest, so nothing is reported; its first
+   * save stamps them (`firstSaved`).
+   */
   provenance(
     id: PersistentPilot['id']
   ): Pick<
@@ -249,7 +266,7 @@ export class PilotLedger {
     | 'scoreUpdatedAt'
   > {
     const saved = this.pilots.get(id);
-    if (!saved) {
+    if (!saved || this.unsavedPilots.has(id)) {
       return {};
     }
     return {
@@ -276,7 +293,12 @@ export class PilotLedger {
    * Throws for a held pilot, a digest another pilot holds, or an invalid
    * hull, before changing anything, so the arrival that commits it is undone.
    */
-  recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
+  recordRegistration({
+    actor,
+    tokenHash,
+    clientReleaseId,
+    unsavedUntilProgress,
+  }: PilotRegistration): void {
     if (this.withheldPilots.has(actor.id)) {
       // A pilot that cannot be saved must never reach the client.
       throw new Error(`Pilot ${actor.id}'s saved row is withheld after a latched failure`);
@@ -290,7 +312,55 @@ export class PilotLedger {
       // Joins refuse such a key first, so this too is a fault.
       throw new Error(`Pilot ${actor.id}'s guest key is shared by saved pilots`);
     }
-    this.setPilot(this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true }));
+    const row = this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true });
+    if (unsavedUntilProgress === true && !this.pilots.has(actor.id) && !pilotHasProgress(row)) {
+      this.unsavedPilots.add(actor.id);
+    }
+    this.setPilot(row);
+  }
+
+  /** Whether pilot `id` is a new pilot nothing has saved yet. */
+  unsaved(id: PersistentPilot['id']): boolean {
+    return this.unsavedPilots.has(id);
+  }
+
+  /**
+   * Pilot `id` is saved from now on, progress or not: a world record that is
+   * saved (an asteroid's surveyors, miners or boost crew, a downing, a hive's
+   * contributors, a civic module's builder) now names it, so the saved world
+   * never names a pilot that has no row and points the record pays later
+   * always find one; or the shutdown flush finds it online, so a deploy keeps
+   * its ship. O(1), and a no-op for a saved pilot, an AI ship or an unknown
+   * id. A held pilot's row is its restore point, so that row is what is
+   * saved; captures still leave it alone.
+   */
+  retain(id: PersistentPilot['id']): void {
+    if (!this.unsavedPilots.delete(id)) {
+      return;
+    }
+    const row = this.pilots.get(id);
+    if (!row) {
+      return;
+    }
+    this.putPilot(this.firstSaved(row));
+    this.dirtyPilots.add(id);
+  }
+
+  /**
+   * Forget a departed pilot that never had progress and that no saved world
+   * record names: its in-memory row and digest entry go, and nothing was or
+   * will be written for it, so the same key then names nothing. Returns
+   * whether it was such a pilot; a pilot with a written row is never
+   * forgotten, and no row on disk is touched.
+   */
+  forgetUnsaved(id: PersistentPilot['id']): boolean {
+    if (!this.unsavedPilots.delete(id)) {
+      return false;
+    }
+    this.dropPilot(id);
+    this.dirtyPilots.delete(id);
+    this.invalidHulls.delete(id);
+    return true;
   }
 
   /**
@@ -320,10 +390,13 @@ export class PilotLedger {
     }
     if (prior) {
       this.putPilot(prior);
-      this.dirtyPilots.add(id);
+      if (!this.unsavedPilots.has(id)) {
+        this.dirtyPilots.add(id);
+      }
     } else {
       this.dropPilot(id);
       this.dirtyPilots.delete(id);
+      this.unsavedPilots.delete(id);
     }
     return true;
   }
@@ -342,7 +415,11 @@ export class PilotLedger {
     return this.ambiguousPilots.get(hash);
   }
 
-  /** The saved pilot a guest-key digest names, read from the digest index in O(1). */
+  /**
+   * The pilot a guest-key digest names, read from the digest index in O(1):
+   * a saved pilot, or a new one still in memory, which the key names the same
+   * way until the pilot is forgotten.
+   */
   findByTokenHash(hash: PersistentPilot['tokenHash']): Readonly<PersistentPilot> | undefined {
     const id = this.pilotByTokenHash.get(hash);
     return id === undefined ? undefined : this.pilots.get(id);
@@ -408,14 +485,53 @@ export class PilotLedger {
     this.dirtyPilots.clear();
     this.invalidHulls.clear();
     this.withheldPilots.clear();
+    this.unsavedPilots.clear();
   }
 
+  /**
+   * Change a row in memory and mark it for the next checkpoint. An unsaved
+   * pilot's row is marked only once it has progress, and from then on it is
+   * an ordinary saved pilot, whatever it later spends or loses.
+   */
   private setPilot(pilot: PersistentPilot): void {
     if (this.withheldPilots.has(pilot.id)) {
       return;
     }
-    this.putPilot(pilot);
+    if (!this.unsavedPilots.has(pilot.id)) {
+      this.putPilot(pilot);
+      this.dirtyPilots.add(pilot.id);
+      return;
+    }
+    if (!pilotHasProgress(pilot)) {
+      this.putPilot(pilot);
+      return;
+    }
+    this.unsavedPilots.delete(pilot.id);
+    this.putPilot(this.firstSaved(pilot));
     this.dirtyPilots.add(pilot.id);
+  }
+
+  /**
+   * A new pilot's row as it is first saved: its credential and score stamps
+   * say this release and the client it last flew with saved them now, not
+   * when it joined, since nothing saved its key's digest before.
+   */
+  private firstSaved(pilot: PersistentPilot): PersistentPilot {
+    const now = this.now();
+    const next: PersistentPilot = {
+      ...pilot,
+      credentialReleaseId: SERVER_RELEASE_ID,
+      credentialIssuedAt: now,
+      scoreReleaseId: SERVER_RELEASE_ID,
+      scoreUpdatedAt: now,
+    };
+    delete next.credentialClientReleaseId;
+    delete next.scoreClientReleaseId;
+    return {
+      ...next,
+      ...releaseField('credentialClientReleaseId', pilot.lastClientReleaseId),
+      ...releaseField('scoreClientReleaseId', pilot.lastClientReleaseId),
+    };
   }
 
   /**

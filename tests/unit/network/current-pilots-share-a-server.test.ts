@@ -210,10 +210,12 @@ describe('current pilots share the production handler and broadcaster', () => {
         terrainSeed: baseline.terrainSeed,
         resumeToken: expect.stringMatching(RESUME_TOKEN_PATTERN),
         serverReleaseId: expect.any(String),
-        credentialReleaseId: expect.any(String),
-        scoreReleaseId: expect.any(String),
+        // A new pilot is not saved yet, so no release has saved its key or score.
+        unsaved: true,
       },
     });
+    expect(joined.data).not.toHaveProperty('credentialReleaseId');
+    expect(joined.data).not.toHaveProperty('scoreReleaseId');
     expect(pilot.messages[0]?.type).toBe('joined');
     const snapshot = applySnapshots(pilot, handler)[0];
     assert.ok(snapshot, 'snapshot-v3 state');
@@ -291,6 +293,8 @@ describe('current pilots share the production handler and broadcaster', () => {
     });
     applySnapshots(a, handler);
     applySnapshots(b, handler);
+    // Nothing saved pilot a: its unwritten row brings it back within the holder window.
+    expect(engine.pilotLedger.unsaved('a')).toBe(true);
     engine.removePlayer('a');
     const reconnected = socket();
     joinPilot(handler, reconnected.ws, 'a', resumeTokenA as string);

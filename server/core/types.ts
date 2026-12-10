@@ -35,7 +35,6 @@ import type { ServerLaser } from './LaserCombat';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
 import type { PlayerMotionService } from './PlayerMotionService';
-import type { NewPilotBudget } from './pilotSeats';
 import type { RNGService } from './RNGService';
 import type { RolyPolyManager } from './RolyPolyManager';
 import type { SatellitePickupManager } from './SatellitePickupManager';
@@ -128,6 +127,11 @@ export type PilotRegistration = {
   readonly actor: GameEntity;
   readonly tokenHash: PersistentPilot['tokenHash'];
   readonly clientReleaseId: string | undefined;
+  /**
+   * A new pilot's first registration (`PilotSessionLifecycle.join`): its row
+   * stays in memory, unwritten, until it first has progress.
+   */
+  readonly unsavedUntilProgress?: true;
 };
 
 export type PilotSessionInputs = {
@@ -139,6 +143,7 @@ export type PilotSessionInputs = {
     PlayerMotionService,
     | 'register'
     | 'liveOwner'
+    | 'lapsedOwner'
     | 'resume'
     | 'hasRoomFor'
     | 'invalidateLife'
@@ -154,10 +159,11 @@ export type PilotSessionInputs = {
     | 'recordRegistration'
     | 'capture'
     | 'released'
+    | 'forgetUnsaved'
     | 'withhold'
     | 'withheld'
   >;
-  readonly campaign: Pick<CooperativeCampaign, 'get' | 'holdDowned'>;
+  readonly campaign: Pick<CooperativeCampaign, 'get' | 'holdDowned' | 'removeDowned'>;
   readonly rescue: Pick<
     CrewRescueManager,
     'finishIfExpired' | 'restoreDowned' | 'transportClosed' | 'cancel'
@@ -166,8 +172,6 @@ export type PilotSessionInputs = {
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
-  /** The process-wide pace of new pilots; resumes never spend from it. */
-  readonly newPilots: Pick<NewPilotBudget, 'available' | 'spend'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
   /**
@@ -253,15 +257,7 @@ export type PilotSessionJoin = {
 
 export type PilotSessionArrival =
   | { readonly ok: true; readonly actor: GameEntity; readonly resumeToken: string }
-  | {
-      readonly ok: false;
-      readonly error: string;
-      /**
-       * Set when the new-pilot budget was spent: nothing was made, and the
-       * same join makes the pilot once the budget refills.
-       */
-      readonly paced?: true;
-    };
+  | { readonly ok: false; readonly error: string };
 
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;

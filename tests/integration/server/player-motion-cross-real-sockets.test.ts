@@ -293,6 +293,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     const { pilot, observer, joined, engine } = await world();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
+    // A pilot is kept after it leaves only once it has progress.
+    expect(engine.pilotLedger.awardPoints('pilot', 10)).toBe(10);
     pilot.send('leave');
     expect((await observer.state()).entities.some((row) => row.id === 'pilot')).toBe(false);
     expect(engine.getPlayerCount()).toBe(1);

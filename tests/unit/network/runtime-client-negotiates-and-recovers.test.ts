@@ -3,11 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { observesPreparedFixture } from '../../../benchmarks/fixture-readiness';
 import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
-import { NewPilotBudget } from '../../../server/core/pilotSeats';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
+import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
+import { WorldStore } from '../../../server/world/WorldStore';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
-import { createGuestKey, createPageSessionId } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
@@ -2443,6 +2443,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(original.resumeToken === key).toBe(true);
       ws.receive('joined', original);
       expect(manager.getLocalPlayerId()).toBe(original.id);
+      // It banks a score, so it is saved and outlives its grace.
+      engine.pilotLedger.awardPoints(original.id, 10);
       manager.disconnect();
       engine.pilotSessions.transportClosed(serverSocket);
       monotonic = 3000;
@@ -2613,18 +2615,16 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a first visit refused while the server paces new pilots keeps the key it made, and the next Enter Universe makes the pilot under that key', async () => {
+  test('a first visit that leaves before it has progress saves nothing, and the next Enter Universe makes a fresh pilot under the same key without an error', async () => {
     let monotonic = 0;
+    const store = new WorldStore(':memory:');
     const engine = new GameEngine(
       82,
       new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic }),
-      undefined,
-      false,
-      new NewPilotBudget({ burst: 1, refillMs: 20_000 })
+      new InlineWorldPersistence(store)
     );
     const broadcaster = new GameStateBroadcaster(engine);
     const handler = new MessageHandler(engine, broadcaster);
-    const unmountStatus = mountNetworkStatus();
     // Enter Universe, as GameController.startGame runs it.
     async function enterUniverse() {
       manager.disconnect({ newSession: true });
@@ -2633,77 +2633,70 @@ describe('actual ConnectionManager WebSocket message path', () => {
       socket.onopen?.();
       await connecting;
       manager.setLocalPlayerName('Runtime pilot');
-      const joined = manager.joinAndWaitForWorld();
+      void manager.joinAndWaitForWorld();
       const join = socket.sent.filter((message) => message.type === 'join').at(-1);
       assert(join, 'Enter Universe sends a join');
-      return { socket, join, joined };
+      return { socket, join };
+    }
+    function joinedPilot(from: RecordingSocket) {
+      const joined = from.lastReceived('joined')?.data;
+      assert(
+        joined !== null &&
+          typeof joined === 'object' &&
+          'id' in joined &&
+          typeof joined.id === 'string' &&
+          'resumeToken' in joined &&
+          typeof joined.resumeToken === 'string'
+      );
+      return joined;
     }
     try {
-      // Another browser's first visit spends the server's whole budget.
-      const otherPage = createPageSessionId();
-      const otherSocket = new RecordingSocket();
-      handler.handleMessage(
-        {
-          type: 'join',
-          id: otherPage,
-          data: {
-            name: 'Other pilot',
-            snapshotVersion: SNAPSHOT_VERSION,
-            asteroidInteractions: 1,
-            explorationVersion: 1,
-            resumeToken: createGuestKey(),
-            pageSession: otherPage,
-            takeover: true,
-          },
-        },
-        otherSocket
-      );
-      assert(otherSocket.lastReceived('joined'), 'the other browser made its pilot');
-
-      const refused = await enterUniverse();
-      const key = refused.join.data?.resumeToken;
+      // A first visit: the browser's new key makes a pilot.
+      const first = await enterUniverse();
+      const key = first.join.data?.resumeToken;
       assert(typeof key === 'string', 'a first visit joins with the key it made');
-      const refusedSocket = new RecordingSocket();
-      handler.handleMessage(refused.join, refusedSocket);
-      expect(refusedSocket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'capacity' });
+      const firstSocket = new RecordingSocket();
+      handler.handleMessage(first.join, firstSocket);
+      const made = joinedPilot(firstSocket);
+      expect(made.resumeToken === key).toBe(true);
+      first.socket.receive('joined', made);
+      expect(manager.getLocalPlayerId()).toBe(made.id);
+
+      // It banks nothing, the tab closes and its grace runs out: no row was
+      // ever written, and the key names nothing.
+      manager.disconnect();
+      engine.pilotSessions.transportClosed(firstSocket);
+      monotonic = 3000;
+      engine.advanceOneFrame();
+      expect(engine.getPlayerCount()).toBe(0);
+      engine.checkpointer.checkpoint();
+      expect(store.loadPilots()).toEqual([]);
+      expect(engine.pilotSessions.pilotNamedBy(key)).toBeUndefined();
+
+      // The same browser comes back with the same key: a fresh pilot, no error.
+      const errors = vi.spyOn(logger, 'error');
+      const again = await enterUniverse();
       const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
       const refusedJoins = vi.spyOn(clientPerformance, 'joinRefused');
-      const frame = refusedSocket.sent[refusedSocket.inbox.findIndex((m) => m.type !== 'snapshot')];
-      assert(frame !== undefined);
-      refused.socket.receiveRaw(frame);
-
-      // Nothing was made and nothing is lost: the browser keeps its new key,
-      // returns to the title screen and says the server is busy.
-      await expect(refused.joined).resolves.toBe(false);
-      expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
+      expect(again.join.data?.resumeToken === key).toBe(true);
+      const againSocket = new RecordingSocket();
+      handler.handleMessage(again.join, againSocket);
+      expect(againSocket.received('error')).toEqual([]);
+      expect(againSocket.received('resumeRefused')).toEqual([]);
+      const fresh = joinedPilot(againSocket);
+      expect(fresh.id).not.toBe(made.id);
+      expect(fresh.resumeToken === key).toBe(true);
+      again.socket.receive('joined', fresh);
+      expect(manager.getLocalPlayerId()).toBe(fresh.id);
       expect(readStoredResumeToken() === key).toBe(true);
+      expect(errors).not.toHaveBeenCalled();
       expect(joinFailures).not.toHaveBeenCalled();
-      expect(refusedJoins).toHaveBeenCalledOnce();
-      expect(engine.getPlayerCount()).toBe(1);
-
-      // The budget refills, and the next Enter Universe makes the pilot under that key.
-      monotonic = 20_000;
-      const retry = await enterUniverse();
-      expect(retry.join.data?.resumeToken === key).toBe(true);
-      const madeSocket = new RecordingSocket();
-      handler.handleMessage(retry.join, madeSocket);
-      const made = madeSocket.lastReceived('joined')?.data;
-      assert(
-        made !== null &&
-          typeof made === 'object' &&
-          'id' in made &&
-          typeof made.id === 'string' &&
-          'resumeToken' in made
-      );
-      expect(made.resumeToken === key).toBe(true);
-      retry.socket.receive('joined', made);
-      expect(manager.getLocalPlayerId()).toBe(made.id);
-      expect(readStoredResumeToken() === key).toBe(true);
+      expect(refusedJoins).not.toHaveBeenCalled();
     } finally {
-      unmountStatus();
       manager.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();
       engine.stopGameLoop();
+      store.close();
     }
   });
 

@@ -1,0 +1,91 @@
+{
+  "note": "The process-wide new-pilot bucket is removed; instead a new pilot is saved only once it has progress (shared/pilotProgress.ts: banked score above 0, cargo, purchase receipts, a bought catalog hull paint, silk or salvaged equipment; pose, health and recent flight are not). PilotLedger keeps such a pilot's row in memory unwritten, PilotSessionLifecycle forgets it (row, digest entry, holder, downing) when it departs without progress, MessageHandler resolves a key with one resume read and retires a lapsed unsaved pilot before making a new one, and the client reports pilot_replaced and its banner only for a pilot that had progress. Updated hud-network: Connection interruptions says a pilot is kept once it has progress and one that leaves with none is forgotten; the generated reference says the 30-second return applies to a pilot with progress, that one without is forgotten when it leaves or its grace ends, and that 'Your previous pilot could not be found' refers to a pilot that had progress. Can't join is unchanged at three sentences: capacity refusals now reach only resumes, so 'your pilot is saved' reads right again and the banner text is back to main's. Re-read field-manual (a brief disconnect returns the same ship; bank and tools survive a kit change: both still true, the grace and saved progress cover them) and combat-survival (returning after a brief disconnect, banked points/tools/silk safe: unchanged). controls, hauler, loot-growth, satellites, scout, teamwork and terrain describe flight, tools, loot and cooperation rules this change does not touch. The hauler and cargo demonstrations award points to live pilots, which PilotLedger still does unchanged; the change only decides whether an empty pilot's row is written, which neither demonstration shows, so neither GIF changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:3810ca162cbcadab0eaac6affde952baf3bba0d4061d54aed8ed857c7c421e34",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:a51b8b179d5ad3d43e951e13faad254fe2f064e3c9a9b930683b7b0588afbf15",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:3b6d10db741305adc8ce6cc1cd52a92879b4a04dee24fd8be04c859b303179eb",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:785ac63428c72bf6b71d7366a5bb462f5cca3769ab392be3f345beb4d3dcce17",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:544321917cf6e7cd7f06f1b478323c6d4eecc57294e2753de4906cdc8e80299b",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:b96e4141666c87144329f70e2957df3846d05432afae3128ac1e981ebd471462",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    },
+    "server/core/pilotSeats.ts": {
+      "reviewed": "sha256:f9bf7e5085dfd5cff4eb9a64a4e84a4d6e068d4005444bbed14ac193eb05444e",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:1d04f63cfa2e3c716b044c5336f6639f0bf7fe5b7812c5989d9665dd052dbd3c",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:d00adb4a4ef819d1be29752fb9f041cbf2e0ddc35e0b215c51d494a93be85a5c",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:fcb9d39eec4dd6acdfe56d973c30633ead2848f5c8ca31c30562b5ce3f4da845",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "shared/pilotProgress.ts": {
+      "reviewed": "sha256:6c1298e37ac1509aa4fbef2e78893668335c984c733f29495501aa8d9037ee2c",
+      "replaces": []
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:3c745477af1b14b8683183ba1574bcf413566f8cd599ead5c50347b1ff52a79c",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:cecdb56b801f8832d13415c06109db951659e18ad380f970fbcb44c03f30ceeb",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:cca8eeee383fb0dda0997007facc2b60286e7f1a4bd516be436ee575a2f4537e",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:56a0912c362922e9d592da6e199594e0f12dd3f6afee67ada137f1be643c8135",
+      "replaces": ["20261210T121717544Z-26b00e342d.json"]
+    },
+    "tests/unit/server/health-regeneration.test.ts": {
+      "reviewed": "sha256:50ed5356a162456b3d6deaa97a8ff11089436465853d721e963292e3ca742825",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:b597c51f69cbb006fac00017986687f3d349284832fd274e81c18ff423718179",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "server/core/pilotSeats.ts": "hud-network",
+    "shared/pilotProgress.ts": "hud-network",
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

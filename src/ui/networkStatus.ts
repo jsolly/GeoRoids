@@ -44,21 +44,16 @@ export const PILOT_REPLACED_BANNER_TEXT =
 /** A guest key saved rows share: the server refuses it, and only new site data plays on. */
 export const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
   "This browser's saved pilot can't be loaded. Close other GeoRoids tabs, then clear this site's data to start a new pilot; the saved pilot is kept for repair.";
-/**
- * The server kept the pilot's credential; Enter Universe resumes the same
- * pilot. `capacity` also answers a first visit while the server paces new
- * pilots, when there is no saved pilot yet, so its text promises only that
- * nothing is lost.
- */
+/** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
-  capacity: 'Server busy. Nothing is lost; select Enter Universe to try again.',
+  capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
   conflict: 'Rejoin refused. Your pilot is saved; select Enter Universe to try again.',
   restarting: 'Server restarting. Your pilot is saved; select Enter Universe to try again.',
 };
 
 /** An automatic reconnect the server refused keeps retrying; the banner says why. */
 export const RESUME_RETRYING_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
-  capacity: 'Server busy. Nothing is lost; reconnecting…',
+  capacity: 'Server full. Your pilot is saved; reconnecting…',
   conflict: 'Rejoin refused. Your pilot is saved; reconnecting…',
   restarting: 'Server restarting. Your pilot is saved; reconnecting…',
 };

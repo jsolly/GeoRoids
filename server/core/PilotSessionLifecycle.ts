@@ -108,6 +108,15 @@ export class PilotSessionLifecycle {
   }
 
   /**
+   * The pilot whose grace under this key ran out a moment ago, before the
+   * frame's sweep departed it. Its key names nothing now, so a join under it
+   * makes a new pilot, which retires this one first, as the sweep would have.
+   */
+  lapsedPilot(key: string): GameEntity['id'] | undefined {
+    return this.inputs.motion.lapsedOwner(key, this.inputs.now());
+  }
+
+  /**
    * The saved pilots that share this key's digest, which is copied data: the
    * key names none of them, and a join presenting it must not make another.
    */
@@ -201,11 +210,12 @@ export class PilotSessionLifecycle {
    * A new pilot's first arrival under its guest key, run by the engine as one
    * unit: the actor, then its motion session, then its saved row last, so a
    * refused or failed join leaves no pilot online and no saved row. The
-   * caller has established that the key names no pilot. Every new pilot is
-   * made here, for current and older clients alike, so this is where the
-   * process-wide new-pilot budget is checked: once it is empty the join is
-   * refused as `paced` before its arrival places, registers or holds
-   * anything, and only a join that made its pilot spends from it.
+   * caller has established that the key names no pilot and retired its
+   * `lapsedPilot`, if any. Every new pilot is
+   * made here, for current and older clients alike, and its row stays in
+   * memory, unwritten, until it first has progress (`pilotHasProgress`): a
+   * pilot that departs before then is forgotten, so a join-and-leave loop
+   * saves nothing.
    */
   join({
     id,
@@ -221,18 +231,16 @@ export class PilotSessionLifecycle {
     if (held) {
       return held;
     }
-    if (!this.inputs.newPilots.available(this.inputs.now())) {
-      return { ok: false, paced: true, error: 'The server is making new pilots too fast' };
-    }
     const joined = this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
-      const registered = this.register({ actor, socket, key, clientReleaseId });
-      return registered.ok
-        ? { ok: true as const, actor, resumeToken: registered.resumeToken }
-        : registered;
+      const session = this.openSession(actor, socket, key);
+      if (!session.ok) {
+        return session;
+      }
+      this.commitCredential(actor, session.resumeToken, clientReleaseId, true);
+      return { ok: true as const, actor, resumeToken: session.resumeToken };
     });
     if (joined.ok) {
-      this.inputs.newPilots.spend(this.inputs.now());
       this.hold(id, claim);
     }
     return joined;
@@ -531,16 +539,21 @@ export class PilotSessionLifecycle {
     return this.inputs.motion.register(actor, socket, this.inputs.now(), key);
   }
 
-  /** Save the pilot as it now stands under its guest key's digest. */
+  /**
+   * Save the pilot as it now stands under its guest key's digest; a new
+   * pilot's row waits in memory until it has progress.
+   */
   private commitCredential(
     actor: GameEntity,
     resumeToken: string,
-    clientReleaseId: string | undefined
+    clientReleaseId: string | undefined,
+    newPilot = false
   ): void {
     this.inputs.ledger.recordRegistration({
       actor,
       tokenHash: digest(resumeToken),
       clientReleaseId,
+      ...(newPilot ? { unsavedUntilProgress: true as const } : {}),
     });
   }
 
@@ -583,6 +596,12 @@ export class PilotSessionLifecycle {
     }
     this.inputs.ledger.capture(id);
     this.inputs.ledger.released(id);
+    if (this.inputs.ledger.forgetUnsaved(id)) {
+      // It never had progress, so nothing of it is kept: no row, no page
+      // holding it and no downing to come back to. Its key names nothing.
+      this.holders.delete(id);
+      this.inputs.campaign.removeDowned(id);
+    }
     this.inputs.motion.forgetActor(id);
     const departing = this.inputs.actors.getEntity(id);
     if (departing) {

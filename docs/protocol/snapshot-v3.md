@@ -443,11 +443,11 @@ session. A physical gameplay socket close gives the live session a two-second
 neutral-input grace. A same-socket rejoin is idempotent, and the key can
 atomically supersede an old socket, which is closed with code 4001. After the
 live session expires, the saved digest restores the pilot under the same key;
-the key never rotates. A key that names nothing makes a new pilot under it,
-unless the server's new-pilot pace is spent: then it is refused as `capacity`
-and the same key makes the pilot once the pace refills (a cached older
-client's keyless join is refused with an error instead, since that client
-ignores a refusal for a join that held no key); only a join with no `pageSession` (a cached older client) is answered
+the key never rotates. A new pilot is saved only once it has progress (banked
+score, cargo, a purchase, a bought hull paint, silk or salvaged equipment): one
+that leaves, or whose grace runs out, before then is forgotten, and its key
+then names nothing. A key that names nothing makes a new pilot under it;
+only a join with no `pageSession` (a cached older client) is answered
 `sessionExpired` for such a key, as its own server did, so that client joins
 again without a key under a fresh id and no pilot is made for the id it would
 reject. A key that two saved rows share (copied data) names neither and is

@@ -102,6 +102,10 @@ function server(store = new WorldStore(':memory:')) {
       engine.checkpointer.checkpoint();
       return store.loadPilots();
     },
+    /** The pilot banks a score, which is progress: its row is saved from now on. */
+    progress(id: string) {
+      expect(engine.pilotLedger.awardPoints(id, 10)).toBeGreaterThan(0);
+    },
   };
 }
 
@@ -117,6 +121,9 @@ test('a well-formed key that names nothing makes a pilot under that key, with a 
   expect(first.joined.id).not.toBe(page);
   expect(first.joined.resumeToken).toBe(key);
   expect(first.socket.received('sessionExpired')).toEqual([]);
+  // Nothing is saved until the pilot has progress; then its row carries the key's digest.
+  expect(world.savedRows()).toEqual([]);
+  world.progress(first.joined.id);
   expect(world.savedRows()).toMatchObject([{ id: first.joined.id, tokenHash: digest(key) }]);
 });
 
@@ -150,7 +157,7 @@ test('a current client’s key that makes a new pilot is logged with its origin 
   expect(JSON.stringify(info.mock.calls)).not.toContain(automatic);
 });
 
-test('a first join whose socket drops before joined is resumed by its retry: same pilot, one saved row', () => {
+test('a first join whose socket drops before joined is resumed by its retry: same pilot, no row until progress', () => {
   const world = server();
   const key = createGuestKey();
   const page = createPageSessionId();
@@ -165,7 +172,9 @@ test('a first join whose socket drops before joined is resumed by its retry: sam
   expect(retry.joined.id).toBe(lost.joined.id);
   expect(retry.joined.resumeToken).toBe(key);
   expect(world.engine.getPlayerCount()).toBe(1);
-  expect(world.savedRows()).toHaveLength(1);
+  expect(world.savedRows()).toEqual([]);
+  world.progress(retry.joined.id);
+  expect(world.savedRows()).toMatchObject([{ id: lost.joined.id, tokenHash: digest(key) }]);
 });
 
 test('a resumed pilot whose joined was lost is resumed again by the reconnect, under the same key and digest', () => {
@@ -174,6 +183,7 @@ test('a resumed pilot whose joined was lost is resumed again by the reconnect, u
   const page = createPageSessionId();
   const first = world.join({ resumeToken: key, pageSession: page, takeover: true });
   assert(first.joined);
+  world.progress(first.joined.id);
   world.drop(first.socket);
   // The grace runs out: only the saved row holds the pilot.
   world.advance(Math.max(PLAYER_MOTION.reconnectGraceMs, PLAYER_MOTION.returnToShipMs) + 1);
@@ -203,6 +213,9 @@ test('the last tab to press Play takes the pilot, and the tab it left cannot tak
   const tabB = createPageSessionId();
   const a = world.join({ resumeToken: key, pageSession: tabA, takeover: true });
   assert(a.joined);
+  // A saved pilot: its holder outlasts its grace. (One without progress is
+  // forgotten when its grace ends; its key then names nothing.)
+  world.progress(a.joined.id);
   const b = world.join({ resumeToken: key, pageSession: tabB, takeover: true });
   assert(b.joined);
   expect(b.joined.id).toBe(a.joined.id);
@@ -240,6 +253,7 @@ test('a cached older client is refused with a reason it retries while another pa
   const page = createPageSessionId();
   const current = world.join({ resumeToken: key, pageSession: page, takeover: true });
   assert(current.joined);
+  world.progress(current.joined.id);
   // An older client sends no page session; its join id is its own tab's id.
   const older = world.join({ resumeToken: key }, 'old-tab');
   expect(older.refusal).toBe('conflict');
@@ -269,6 +283,7 @@ test('a cached older tab that leaves comes straight back under the new id it min
   const first = world.join({}, 'old-tab-1');
   assert(first.joined);
   const key = first.joined.resumeToken;
+  world.progress(first.joined.id);
   // A reload or kit change: the socket closes and the older client mints a
   // new join id for the next Enter Universe.
   world.drop(first.socket);
@@ -319,6 +334,7 @@ test('a live session that refuses the socket as a conflict never falls through t
   assert(flying.joined);
   const actor = world.engine.getPlayer(flying.joined.id);
   assert(actor);
+  world.progress(flying.joined.id);
   expect(world.savedRows()).toHaveLength(1);
   // The live session refuses this socket; the pilot also has a saved row.
   vi.spyOn(world.engine.playerMotion, 'resume').mockReturnValueOnce({
@@ -344,6 +360,8 @@ test('a cached older client’s keyless join keeps the id it asked for and gets 
   assert(first.joined);
   expect(first.joined.id).toBe('old-client-id');
   expect(first.joined.resumeToken).toMatch(GUEST_KEY_PATTERN);
+  expect(world.savedRows()).toEqual([]);
+  world.progress(first.joined.id);
   expect(world.savedRows()).toMatchObject([
     { id: 'old-client-id', tokenHash: digest(first.joined.resumeToken) },
   ]);
@@ -492,6 +510,7 @@ test('saved rows that share a key digest still load, are logged, and the key res
     takeover: true,
   });
   assert(original.joined);
+  first.progress(original.joined.id);
   const [row] = first.savedRows();
   assert(row);
   // Copied data: a second row under the same digest.
@@ -537,6 +556,7 @@ test('a shared digest forgets each dropped sharer, and names the pilot left once
     takeover: true,
   });
   assert(original.joined);
+  first.progress(original.joined.id);
   const [row] = first.savedRows();
   assert(row);
   first.store.checkpoint(undefined, new Map(), [
@@ -578,6 +598,7 @@ test('a returning pilot whose key a prior release saved joins without a prior-re
     takeover: true,
   });
   assert(original.joined);
+  first.progress(original.joined.id);
   const [row] = first.savedRows();
   assert(row);
   // The key never rotates, so a returning pilot's credential is always older
@@ -701,12 +722,18 @@ test('a hull swept early by a join that reused its key, then departed another wa
   world.drop(strayed);
   // Its grace has run out, and it has sent nothing for long enough to be stale.
   world.advance(PLAYER_MOTION.reconnectGraceMs + 30_001);
-  const joined = world.join({
-    resumeToken: key,
-    pageSession: createPageSessionId(),
-    takeover: true,
+  // The join's own registration sweeps it. (The message handler retires such
+  // a hull before it makes a pilot; this is the sweep that stays behind it.)
+  const joined = world.engine.pilotSessions.join({
+    id: 'pilot-under-reused-key',
+    name: 'Runtime pilot',
+    socket: new RecordingSocket(),
+    position: undefined,
+    kitId: undefined,
+    clientReleaseId: undefined,
+    key,
   });
-  assert(joined.joined);
+  expect(joined.ok).toBe(true);
   world.engine.drainDepartedPlayers();
   // The frame's stale sweep departs the hull before the motion step would.
   world.engine.advanceOneFrame();

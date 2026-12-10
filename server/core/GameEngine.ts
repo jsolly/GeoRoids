@@ -47,7 +47,6 @@ import { LootManager } from './LootManager';
 import { PilotLedger } from './PilotLedger';
 import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
-import { NewPilotBudget } from './pilotSeats';
 import { RNGService } from './RNGService';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
@@ -283,8 +282,7 @@ export class GameEngine {
     rngSeed?: number,
     private readonly serverClock = new ServerClock(),
     private readonly persistence?: WorldPersistence,
-    private readonly localPlayground = false,
-    newPilots = new NewPilotBudget()
+    private readonly localPlayground = false
   ) {
     const loaded = readSavedWorld(persistence);
     this.settlementLedger = new SettlementLedger(
@@ -540,7 +538,6 @@ export class GameEngine {
       abilities: this.abilities,
       charged: this.chargedWeapons,
       pickups: this.satellitePickupManager,
-      newPilots,
       now: () => this.getServerTime(),
       localPlayground: this.localPlayground,
       arrive: (id, run) => this.arrive(id, run),

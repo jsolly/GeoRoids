@@ -4,7 +4,6 @@ import { Session } from 'node:inspector/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
-import { NEW_PILOT_PACE, NewPilotBudget } from '../server/core/pilotSeats';
 import { createServerInstance } from '../server/createServer';
 import { serverPerformanceMetrics } from '../server/performanceMetrics';
 import { flushServerLogs } from '../setup/serverLogger';
@@ -28,8 +27,6 @@ const server = createServerInstance({
   nodeEnv: 'test',
   seed: 42,
   debugReports: false,
-  // Every loaded pilot is new and they arrive together: pace them as one burst.
-  newPilots: new NewPilotBudget({ burst: participants, refillMs: NEW_PILOT_PACE.refillMs }),
   ...(process.env['GEOROIDS_LOADED_PERSISTENCE'] === '1'
     ? { worldPath: join(directory, 'world.sqlite') }
     : {}),

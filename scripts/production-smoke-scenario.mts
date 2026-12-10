@@ -420,7 +420,10 @@ export async function smoke({
   });
   // The smoke's one pilot joins as a current client does: a client-made guest
   // key, a page session id (also the join id) and `takeover`. A current server
-  // makes one saved pilot for the unknown key and names it in `joined`.
+  // makes a pilot for the unknown key and names it in `joined`. A pilot is
+  // saved only once it has progress, which this one is not meant to earn, so
+  // it is normally forgotten when it leaves; healthy persistence is read from
+  // `/health` (worker mode, no failure), never from this pilot's row.
   const guestKey = randomBytes(32).toString('hex'),
     pageSession = randomBytes(16).toString('hex'),
     shotRequestId = randomUUID();

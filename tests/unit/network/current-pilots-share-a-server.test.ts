@@ -291,6 +291,8 @@ describe('current pilots share the production handler and broadcaster', () => {
     });
     applySnapshots(a, handler);
     applySnapshots(b, handler);
+    // A pilot with progress is saved, so its key brings it back after it leaves.
+    engine.pilotLedger.awardPoints('a', 10);
     engine.removePlayer('a');
     const reconnected = socket();
     joinPilot(handler, reconnected.ws, 'a', resumeTokenA as string);

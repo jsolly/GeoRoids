@@ -81,7 +81,8 @@ The server stores only the key's SHA-256 digest, in the pilot row's
 `tokenHash`, and keeps an in-memory digest-to-pilot index (`PilotLedger`), so
 finding a pilot is one lookup; the raw key lives only in the live motion
 session map. A join whose key names a live session or a saved row resumes that
-pilot. A well-formed key that names nothing makes a new pilot under its digest,
+pilot. A well-formed key that names nothing makes a new pilot under its digest
+(written only once it has progress; see below),
 with no "this pilot requires its private resume token"; only a cached older
 client's join (no `pageSession`) is answered `sessionExpired` for such a key
 (see deploy skew below). A malformed key or page session from a current client is refused loudly with an error and a
@@ -104,8 +105,35 @@ back). The page
 lets go of the key it held, so its next join reads storage afresh: once the
 player clears site data, even without a reload, that join makes a new key
 rather than writing the refused one back. A join that reuses a key whose live session's grace has expired but
-that the frame has not swept yet sweeps it then; that pilot departs on the
-next frame as it would have.
+that the frame has not swept yet does not wait for the sweep: a saved pilot's
+resume retires that actor before it arrives, and a pilot without progress,
+which the key no longer names, departs at once, freeing its callsign and seat
+for the new pilot the join makes under the key.
+
+A new pilot is kept once it has progress. `PilotSessionLifecycle.join`, where
+every new pilot is made (a current client's unknown key or a cached older
+client's keyless join), keeps its row in memory only: no checkpoint writes it,
+and its key names it only through its live session. Progress
+(`pilotHasProgress` in `shared/pilotProgress.ts`) is anything its player would
+lose: a banked score above zero, cargo in the hold, a Town Square purchase
+receipt, a bought catalog hull paint, silk, or salvaged equipment. The id, key
+digest, callsign, ship kit, pose, velocity, health, recent flight and release
+stamps are not, since a fresh pilot under the same key starts the same way.
+The first capture that finds progress (a score award, a pickup or purchase, or
+the once-a-second checkpoint's capture of every live pilot) marks the row, and
+the next once-a-second batch writes it with its digest like any other change;
+from then on it is an ordinary saved pilot, whatever it later spends or loses.
+A pilot that departs without progress (Leave, or a reconnect grace that runs
+out) is forgotten: its actor, in-memory row, digest-index entry, page holder
+and any downing go, so its key names nothing and the next join under it makes
+a fresh pilot, which loses nothing. While its grace lasts a reconnect resumes
+it as usual, including the retry of a first join whose socket dropped before
+`joined`. Rows already on disk, empty ones included, are never deleted,
+rewritten into something else, pruned or migrated: they load, resume by key
+and are saved as before. So joins with fresh keys that leave again write no
+rows and leave nothing in memory; live seats stay capped by `MAX_PLAYERS` and
+the motion session table. Survey credit owed to such a pilot for a rock
+delivered after it left is dropped, as for any pilot the server does not know.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
@@ -113,26 +141,6 @@ working: their join's own id is kept when no live or saved pilot has it,
 because those clients accept only that id in `joined`; a keyless older join
 whose id is taken is refused with "This pilot id is taken; refresh GeoRoids".
 A new pilot may not take a name another live pilot flies under.
-
-New pilots are paced, because a saved row is permanent: `leave` keeps it,
-every row loads at startup and lives in `PilotLedger`, and live seats cap
-only pilots online. `PilotSessionLifecycle.join`, where every new pilot is
-made (a current client's unknown key or an older client's keyless join),
-checks one process-wide token bucket (`NewPilotBudget`, `NEW_PILOT_PACE` in
-`server/core/pilotSeats.ts`): a burst of 20, then one more every 20 s. It is
-one bucket, not one per address, since every client shares Railway's edge
-address; it refills lazily from the server clock, touches no disk and starts
-full after a restart. Resumes, live or saved, never spend from it, and only
-a join that made its pilot does. A refused join makes no actor, saved row or
-holder. A current client gets `resumeRefused` with `capacity` and keeps its
-key, so its reconnect retries and its next Enter Universe makes the pilot
-under that key; a cached older client gets the error "The game server is
-busy; try again in a minute", which ends its join at once, and its retry
-keeps its id. While refusals continue the server logs `new_pilots_paced` at
-warn at most once a minute, with the count it suppressed. A world reset makes
-every returning browser a new pilot at once, so past the first 20 they wait
-their turn. Tests and benchmarks pass their own budget to `GameEngine` or
-`createServerInstance` (`newPilots`); production has no override.
 
 A pilot flies on one connection at a time, and the last tab to press Play
 wins. Each page load makes a random page session id (32 hex characters, in
@@ -161,7 +169,8 @@ join only when a join the player started was still waiting for its answer, and
 as a refused recovery when it ends a reconnect run. An Enter Universe that ends
 this way shows that banner alone, without the generic join error.
 
-A join or resume saves the key's digest only as its last step. Credential
+A join or resume records the key's digest only as its last step (a new
+pilot's row is written once it has progress). Credential
 provenance (`credentialReleaseId`, `credentialClientReleaseId`,
 `credentialIssuedAt`) records the releases and time that first saved the
 current digest; a resume under the same key leaves it alone. One that fails or
@@ -227,9 +236,11 @@ instead of writing its own back, and a tab that has flown no pilot (its
 joins went unanswered) reads the stored key rather than writing its own over
 it, while a key with no matching record (an older
 release's tab writes none) never moves a current tab off its pilot. A current
-page that has flown a pilot and is then joined as a different one shows "Your
+page that has flown a pilot with progress (in a state the page applied) and is
+then joined as a different one shows "Your
 previous pilot could not be found; you're flying a new pilot." and logs
-`pilot_replaced` at error level, and the server logs `guest_key_new_pilot` at
+`pilot_replaced` at error level; a pilot that never had progress was never
+saved, so its replacement lost nothing and is not reported, and the server logs `guest_key_new_pilot` at
 info, with the pilot id and the join's origin (`takeover` or `automatic`) but
 never the key, whenever a current client's key makes a new pilot. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
@@ -251,7 +262,7 @@ behave as on main. The production smoke pilot joins as a current client does;
 the benchmark pilots send keyless joins with their own ids, which both
 releases accept.
 
-Recent healthy flights restore pose; carrying
+A saved pilot's recent healthy flight restores pose; carrying
 cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
 values become banked points without a reset. Absent cargo and receipts default
 to zero and an empty list. Old owned paint remains readable; lives are no longer

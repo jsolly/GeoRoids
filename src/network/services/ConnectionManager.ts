@@ -1,3 +1,4 @@
+import { pilotHasProgress } from '../../../shared/pilotProgress';
 import {
   createPageSessionId,
   isGuestKey,
@@ -348,6 +349,13 @@ export class ConnectionManager {
    * pilot was lost), and it lets the page adopt a key issued for that pilot.
    */
   private flownPilotId: string | undefined;
+  /**
+   * Whether `flownPilotId` has had progress (`pilotHasProgress`) in a state
+   * this page applied. The server saves a new pilot only once it has, and
+   * forgets one that leaves without it, so replacing a pilot that never had
+   * progress lost nothing and is not reported.
+   */
+  private flownPilotHadProgress = false;
   /** This join replaced `flownPilotId` with a new pilot; announced once the join completes. */
   private pilotReplaced = false;
   /** This page load's session id, sent with every join; it decides who holds the pilot. */
@@ -1637,6 +1645,25 @@ export class ConnectionManager {
     }
   }
 
+  /** Constant work per snapshot: it reads only the local pilot's holdings. */
+  private noteFlownPilotProgress(): void {
+    if (this.flownPilotHadProgress) {
+      return;
+    }
+    const local = PlayerManager.getInstance().getLocalPlayer();
+    if (local === null || local.id !== this.flownPilotId) {
+      return;
+    }
+    this.flownPilotHadProgress = pilotHasProgress({
+      score: local.score,
+      cargo: local.cargo,
+      purchases: local.purchases,
+      hullColor: local.color,
+      silk: local.silk,
+      equipment: local.ship.equipment,
+    });
+  }
+
   private applyReceivedSnapshot(data: ServerGameSnapshot): void {
     const localBefore = PlayerManager.getInstance().getLocalPlayer();
     const wasDead = Boolean(
@@ -1644,6 +1671,7 @@ export class ConnectionManager {
     );
     const applyStarted = clientPerformance.enabled ? performance.now() : 0;
     this.handleSnapshotState(data);
+    this.noteFlownPilotProgress();
     const localStateApplied =
       (clientPerformance.enabled || this.joinCompletionPending) &&
       Boolean(
@@ -2011,7 +2039,12 @@ export class ConnectionManager {
     this.legacyKeylessJoin = false;
     // The page flew another pilot and the server could not find it: a lost
     // key, a reset world, or an older server during deploy skew made a new one.
-    const replaced = this.flownPilotId !== undefined && this.flownPilotId !== data.id;
+    // A pilot that never had progress was never saved: it was forgotten when
+    // it left, and a new one under the same key lost nothing.
+    const replaced =
+      this.flownPilotId !== undefined &&
+      this.flownPilotId !== data.id &&
+      this.flownPilotHadProgress;
     this.pilotReplaced ||= replaced;
     if (replaced) {
       logger.error(
@@ -2019,6 +2052,9 @@ export class ConnectionManager {
         'pilot_replaced',
         new Error(`Joined pilot ${data.id} replaced ${this.flownPilotId ?? ''}`)
       );
+    }
+    if (this.flownPilotId !== data.id) {
+      this.flownPilotHadProgress = false;
     }
     this.flownPilotId = data.id;
     storeResumeIdentity(data.name, {

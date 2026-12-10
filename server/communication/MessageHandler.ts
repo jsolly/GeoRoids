@@ -17,8 +17,8 @@ import type {
   AbilityUsedEvent,
   PlayerJoin,
   PlayerShotAcknowledgement,
-  ResumeRefusal,
   ResumeRefused,
+  ResumeRefusedReason,
 } from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
@@ -30,12 +30,6 @@ import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
-
-/** At most one `new_pilots_paced` warning per minute while new pilots are refused. */
-const NEW_PILOTS_PACED_LOG_MS = 60_000;
-
-/** A cached older client's keyless join, refused while the new-pilot budget refills. */
-export const NEW_PILOTS_PACED_ERROR = 'The game server is busy; try again in a minute';
 
 export class MessageHandler {
   private gameEngine: GameEngine;
@@ -50,8 +44,6 @@ export class MessageHandler {
     WebSocket,
     { lastThrottleAt: number; suppressed: number }
   >();
-  /** The last `new_pilots_paced` warning, shared by every socket since the budget is. */
-  private pacedNewPilotLog: { lastThrottleAt: number; suppressed: number } | undefined;
 
   constructor(gameEngine: GameEngine, broadcaster: GameStateBroadcaster) {
     this.gameEngine = gameEngine;
@@ -278,25 +270,39 @@ export class MessageHandler {
       return;
     }
     const key = command.resumeToken;
-    if (key !== undefined && this.refuseUnnamedKey(ws, key, claim)) {
+    if (key !== undefined && this.refuseSharedKey(ws, key)) {
       return;
     }
     let resumeToken: string;
     let player: GameEntity;
     let resumedSession = false;
-    if (key !== undefined && this.gameEngine.pilotSessions.pilotNamedBy(key) !== undefined) {
-      const resumed = this.gameEngine.pilotSessions.resume({
-        token: key,
-        claim,
-        socket: ws,
-        requestedKit: command.kitId,
-        requestedName: name,
-        clientReleaseId: command.clientReleaseId,
-      });
-      if (!resumed.ok) {
-        this.refuseResume(ws, resumed.refusal, resumed.error);
-        return;
-      }
+    // The resume itself reads which pilot the key names, at one instant: an
+    // unsaved pilot's key names it only while its grace lasts, so a separate
+    // earlier reading could find it live and the resume then find nothing.
+    const resumed =
+      key === undefined
+        ? undefined
+        : this.gameEngine.pilotSessions.resume({
+            token: key,
+            claim,
+            socket: ws,
+            requestedKit: command.kitId,
+            requestedName: name,
+            clientReleaseId: command.clientReleaseId,
+          });
+    if (resumed?.ok === false && resumed.refusal === 'unmatched' && claim.kind === 'legacy') {
+      // A cached older client's key that names nothing is answered
+      // `sessionExpired`, as that client's own server did: it clears its key
+      // and joins again without one, under a fresh id. Making it a pilot here
+      // instead would answer an id it rejects, and it would retry forever.
+      this.expireOlderClientKey(ws);
+      return;
+    }
+    if (resumed?.ok === false && resumed.refusal !== 'unmatched') {
+      this.refuseResume(ws, resumed.refusal);
+      return;
+    }
+    if (resumed?.ok === true) {
       player = resumed.actor;
       resumedSession = true;
       id = player.id;
@@ -304,6 +310,14 @@ export class MessageHandler {
       resumeToken = resumed.resumeToken;
       resumed.supersededSocket?.close(PILOT_MOVED_CLOSE_CODE, 'Session moved to another socket');
     } else {
+      const lapsed = key === undefined ? undefined : this.gameEngine.pilotSessions.lapsedPilot(key);
+      if (lapsed !== undefined) {
+        // A pilot without progress whose grace has just run out: it departs
+        // now rather than at the frame's sweep, so its callsign and seat are
+        // free for the new pilot this key makes.
+        this.gameEngine.removePlayer(lapsed);
+        this.broadcaster.broadcastPlayerLeft(lapsed);
+      }
       const created = this.newPilotId(ws, id, name, claim);
       if (!created.ok) {
         this.broadcaster.sendError(ws, created.error);
@@ -326,11 +340,7 @@ export class MessageHandler {
         claim,
       });
       if (!joined.ok) {
-        if (joined.paced === true) {
-          this.refuseNewPilot(ws, claim);
-        } else {
-          this.broadcaster.sendError(ws, joined.error);
-        }
+        this.broadcaster.sendError(ws, joined.error);
         return;
       }
       player = joined.actor;
@@ -394,18 +404,9 @@ export class MessageHandler {
     logger.debug('📢 Broadcasted game state after join', { playerId: id });
   }
 
-  /**
-   * The key named a pilot this join may not resume now; the key stays valid.
-   * `unmatched` cannot reach here, since the join resumes only a key that
-   * names a pilot, so it is a server fault answered as an error.
-   */
-  private refuseResume(ws: WebSocket, refusal: ResumeRefusal | 'elsewhere', error: string): void {
+  /** The key named a pilot this join may not resume now; the key stays valid. */
+  private refuseResume(ws: WebSocket, refusal: ResumeRefusedReason): void {
     logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
-    if (refusal === 'unmatched') {
-      logger.error('STATE', 'pilot_resume_unmatched', new Error(error));
-      this.broadcaster.sendError(ws, 'Internal server error');
-      return;
-    }
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
@@ -414,67 +415,22 @@ export class MessageHandler {
   }
 
   /**
-   * The new-pilot budget is spent, so this join made nothing: no actor, no
-   * saved row, no holder. A current client gets `resumeRefused` with
-   * `capacity`, a reason every current and older client knows: it keeps its
-   * key, an automatic reconnect retries with backoff, and a menu join ends so
-   * Enter Universe tries again. A cached older client's new pilot comes only
-   * from a keyless join, and that client ignores a resume refusal for one, so
-   * it gets an error instead, which ends its join at once; its id stays free,
-   * and its next Enter Universe makes the pilot once the budget refills. A
-   * flood logs one warning per `NEW_PILOTS_PACED_LOG_MS` at most, carrying
-   * the refusals it suppressed, so the limiter cannot flood the log itself.
+   * Whether this join's key was refused before any resume: a key that saved
+   * rows share (copied data) names none of them and may not make another, so
+   * it is refused loudly.
    */
-  private refuseNewPilot(ws: WebSocket, claim: PilotClaim): void {
-    const now = this.gameEngine.getServerTime();
-    const previous = this.pacedNewPilotLog;
-    if (previous !== undefined && now - previous.lastThrottleAt < NEW_PILOTS_PACED_LOG_MS) {
-      previous.suppressed += 1;
-    } else {
-      logger.warn('STATE', 'new_pilots_paced', {
-        releaseId: SERVER_RELEASE_ID,
-        ...(previous !== undefined && previous.suppressed > 0
-          ? { suppressed: previous.suppressed }
-          : {}),
-      });
-      this.pacedNewPilotLog = { lastThrottleAt: now, suppressed: 0 };
+  private refuseSharedKey(ws: WebSocket, key: string): boolean {
+    const sharing = this.gameEngine.pilotSessions.pilotsSharing(key);
+    if (sharing === undefined) {
+      return false;
     }
-    if (claim.kind === 'legacy') {
-      this.broadcaster.sendError(ws, NEW_PILOTS_PACED_ERROR);
-      return;
-    }
-    this.broadcaster.sendToWebSocket(ws, {
-      type: 'resumeRefused',
-      data: { reason: 'capacity' } satisfies ResumeRefused,
-      timestamp: Date.now(),
-    });
-  }
-
-  /**
-   * Whether this join's key was answered without a pilot. A key that saved
-   * rows share (copied data) names none of them and may not make another,
-   * so it is refused loudly. A cached older client's key that names nothing
-   * is answered `sessionExpired`, as that client's own server did: it clears
-   * its key and joins again without one, under a fresh id. Making it a pilot
-   * here instead would answer an id it rejects, and it would retry forever.
-   */
-  private refuseUnnamedKey(ws: WebSocket, key: string, claim: PilotClaim): boolean {
-    const sessions = this.gameEngine.pilotSessions;
-    const sharing = sessions.pilotsSharing(key);
-    if (sharing !== undefined) {
-      logger.error(
-        'STATE',
-        'join_guest_key_shared',
-        new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
-      );
-      this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
-      return true;
-    }
-    if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {
-      this.expireOlderClientKey(ws);
-      return true;
-    }
-    return false;
+    logger.error(
+      'STATE',
+      'join_guest_key_shared',
+      new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
+    );
+    this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
+    return true;
   }
 
   /**

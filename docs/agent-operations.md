@@ -178,6 +178,14 @@ the definition because the platform importer omits these default values.
 
 Smoke: `curl -i https://georoids-production-2403.up.railway.app/health`. The player count is `world.players`, alongside `world.loop` and `world.persistence`; `/status` reads that same count. The server exposes `RAILWAY_GIT_COMMIT_SHA` in health JSON `releaseId` for diagnostics; host deployment status and gameplay smoke establish production verification.
 
+A `new_pilots_paced` warning (at most one a minute, with the `suppressed`
+count since the last) means joins that make new pilots are arriving faster than
+`NEW_PILOT_PACE` allows (20 at once, then one per 20 s) and are being refused;
+resumes are unaffected. Outside a world reset, a run of them suggests a
+join-and-leave script. A production smoke whose join is refused as `capacity`
+meanwhile is unverified, not failed: rerun it once the warnings stop. The pace
+has no environment override ([pilot identity](persistent-world.md#pilot-identity)).
+
 The former `geoasteroids-production-2403.up.railway.app` hostname returns a Railway edge 404. Use the current `georoids-production-2403.up.railway.app` host for client configuration and verification.
 
 ### Railway preview

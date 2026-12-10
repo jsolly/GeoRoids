@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import process from 'node:process';
+import { MAX_PLAYERS, NEW_PILOT_PACE, NewPilotBudget } from '../server/core/pilotSeats';
 import { createServerInstance } from '../server/createServer';
 import { flushServerLogs } from '../setup/serverLogger';
 import { startFixtureControl } from './fixture-control';
@@ -9,7 +10,13 @@ import { readBenchmarkCompression } from './websocket-compression';
 const seed = Number(process.env['GEOROIDS_BENCHMARK_SEED'] ?? 42);
 assert(Number.isSafeInteger(seed) && seed > 0, 'Benchmark seed must be a positive safe integer');
 const compression = readBenchmarkCompression(process.env['GEOROIDS_BENCHMARK_COMPRESSION']);
-const server = createServerInstance({ seed, perMessageDeflate: compression.perMessageDeflate });
+const server = createServerInstance({
+  seed,
+  perMessageDeflate: compression.perMessageDeflate,
+  // Every benchmark pilot joins as a new pilot (load admits up to 50): a full
+  // fleet's worth may arrive at once.
+  newPilots: new NewPilotBudget({ burst: MAX_PLAYERS, refillMs: NEW_PILOT_PACE.refillMs }),
+});
 await server.listening;
 const session = process.env['GEOROIDS_BENCHMARK_SESSION'];
 assert(session, 'Benchmark server requires an owned session');

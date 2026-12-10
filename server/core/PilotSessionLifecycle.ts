@@ -201,7 +201,11 @@ export class PilotSessionLifecycle {
    * A new pilot's first arrival under its guest key, run by the engine as one
    * unit: the actor, then its motion session, then its saved row last, so a
    * refused or failed join leaves no pilot online and no saved row. The
-   * caller has established that the key names no pilot.
+   * caller has established that the key names no pilot. Every new pilot is
+   * made here, for current and older clients alike, so this is where the
+   * process-wide new-pilot budget is checked: once it is empty the join is
+   * refused as `paced` before its arrival places, registers or holds
+   * anything, and only a join that made its pilot spends from it.
    */
   join({
     id,
@@ -217,6 +221,9 @@ export class PilotSessionLifecycle {
     if (held) {
       return held;
     }
+    if (!this.inputs.newPilots.available(this.inputs.now())) {
+      return { ok: false, paced: true, error: 'The server is making new pilots too fast' };
+    }
     const joined = this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
       const registered = this.register({ actor, socket, key, clientReleaseId });
@@ -225,6 +232,7 @@ export class PilotSessionLifecycle {
         : registered;
     });
     if (joined.ok) {
+      this.inputs.newPilots.spend(this.inputs.now());
       this.hold(id, claim);
     }
     return joined;

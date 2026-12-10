@@ -14,7 +14,7 @@ import { GameplayMessageBudget } from './communication/messageBudget';
 import { WebSocketCore } from './communication/WebSocketCore';
 import { readServerConfiguration } from './configuration';
 import { GameEngine } from './core/GameEngine';
-import { MAX_PLAYERS } from './core/pilotSeats';
+import { MAX_PLAYERS, type NewPilotBudget } from './core/pilotSeats';
 import { DebugReportWorker } from './debugReports/client';
 import {
   type DebugReportConfiguration,
@@ -55,6 +55,11 @@ type CreateServerOptions = {
   connectionAdmission?: ReturnType<typeof createConnectionAdmission>;
   /** Explicit client log ingress service for owned tests; production uses the shared ClientLogger. */
   clientLogger?: ReturnType<typeof createClientLogger>;
+  /**
+   * Explicit new-pilot pace for owned tests and benchmarks that make many
+   * pilots; production always paces at `NEW_PILOT_PACE`, whatever NODE_ENV says.
+   */
+  newPilots?: NewPilotBudget;
 };
 
 function serveServerBanner(req: IncomingMessage, res: ServerResponse): void {
@@ -389,7 +394,8 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     options.seed,
     undefined,
     persistence,
-    NODE_ENV === 'development' && options.localPlayground === true
+    NODE_ENV === 'development' && options.localPlayground === true,
+    options.newPilots
   );
   acquireServerPerformanceMetrics();
   // Ensure the server-side game loop runs

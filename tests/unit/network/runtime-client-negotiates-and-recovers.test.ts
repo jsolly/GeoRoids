@@ -3,9 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { observesPreparedFixture } from '../../../benchmarks/fixture-readiness';
 import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
+import { NewPilotBudget } from '../../../server/core/pilotSeats';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
+import { createGuestKey, createPageSessionId } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
@@ -2604,6 +2606,100 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(readStoredResumeToken() === token).toBe(true);
     } finally {
       setSound(false);
+      unmountStatus();
+      manager.disconnect({ newSession: true });
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
+    }
+  });
+
+  test('a first visit refused while the server paces new pilots keeps the key it made, and the next Enter Universe makes the pilot under that key', async () => {
+    let monotonic = 0;
+    const engine = new GameEngine(
+      82,
+      new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic }),
+      undefined,
+      false,
+      new NewPilotBudget({ burst: 1, refillMs: 20_000 })
+    );
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const unmountStatus = mountNetworkStatus();
+    // Enter Universe, as GameController.startGame runs it.
+    async function enterUniverse() {
+      manager.disconnect({ newSession: true });
+      const connecting = manager.connect();
+      const socket = Transport.latest;
+      socket.onopen?.();
+      await connecting;
+      manager.setLocalPlayerName('Runtime pilot');
+      const joined = manager.joinAndWaitForWorld();
+      const join = socket.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join, 'Enter Universe sends a join');
+      return { socket, join, joined };
+    }
+    try {
+      // Another browser's first visit spends the server's whole budget.
+      const otherPage = createPageSessionId();
+      const otherSocket = new RecordingSocket();
+      handler.handleMessage(
+        {
+          type: 'join',
+          id: otherPage,
+          data: {
+            name: 'Other pilot',
+            snapshotVersion: SNAPSHOT_VERSION,
+            asteroidInteractions: 1,
+            explorationVersion: 1,
+            resumeToken: createGuestKey(),
+            pageSession: otherPage,
+            takeover: true,
+          },
+        },
+        otherSocket
+      );
+      assert(otherSocket.lastReceived('joined'), 'the other browser made its pilot');
+
+      const refused = await enterUniverse();
+      const key = refused.join.data?.resumeToken;
+      assert(typeof key === 'string', 'a first visit joins with the key it made');
+      const refusedSocket = new RecordingSocket();
+      handler.handleMessage(refused.join, refusedSocket);
+      expect(refusedSocket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'capacity' });
+      const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
+      const refusedJoins = vi.spyOn(clientPerformance, 'joinRefused');
+      const frame = refusedSocket.sent[refusedSocket.inbox.findIndex((m) => m.type !== 'snapshot')];
+      assert(frame !== undefined);
+      refused.socket.receiveRaw(frame);
+
+      // Nothing was made and nothing is lost: the browser keeps its new key,
+      // returns to the title screen and says the server is busy.
+      await expect(refused.joined).resolves.toBe(false);
+      expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
+      expect(readStoredResumeToken() === key).toBe(true);
+      expect(joinFailures).not.toHaveBeenCalled();
+      expect(refusedJoins).toHaveBeenCalledOnce();
+      expect(engine.getPlayerCount()).toBe(1);
+
+      // The budget refills, and the next Enter Universe makes the pilot under that key.
+      monotonic = 20_000;
+      const retry = await enterUniverse();
+      expect(retry.join.data?.resumeToken === key).toBe(true);
+      const madeSocket = new RecordingSocket();
+      handler.handleMessage(retry.join, madeSocket);
+      const made = madeSocket.lastReceived('joined')?.data;
+      assert(
+        made !== null &&
+          typeof made === 'object' &&
+          'id' in made &&
+          typeof made.id === 'string' &&
+          'resumeToken' in made
+      );
+      expect(made.resumeToken === key).toBe(true);
+      retry.socket.receive('joined', made);
+      expect(manager.getLocalPlayerId()).toBe(made.id);
+      expect(readStoredResumeToken() === key).toBe(true);
+    } finally {
       unmountStatus();
       manager.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();

@@ -114,6 +114,26 @@ because those clients accept only that id in `joined`; a keyless older join
 whose id is taken is refused with "This pilot id is taken; refresh GeoRoids".
 A new pilot may not take a name another live pilot flies under.
 
+New pilots are paced, because a saved row is permanent: `leave` keeps it,
+every row loads at startup and lives in `PilotLedger`, and live seats cap
+only pilots online. `PilotSessionLifecycle.join`, where every new pilot is
+made (a current client's unknown key or an older client's keyless join),
+checks one process-wide token bucket (`NewPilotBudget`, `NEW_PILOT_PACE` in
+`server/core/pilotSeats.ts`): a burst of 20, then one more every 20 s. It is
+one bucket, not one per address, since every client shares Railway's edge
+address; it refills lazily from the server clock, touches no disk and starts
+full after a restart. Resumes, live or saved, never spend from it, and only
+a join that made its pilot does. A refused join makes no actor, saved row or
+holder. A current client gets `resumeRefused` with `capacity` and keeps its
+key, so its reconnect retries and its next Enter Universe makes the pilot
+under that key; a cached older client gets the error "The game server is
+busy; try again in a minute", which ends its join at once, and its retry
+keeps its id. While refusals continue the server logs `new_pilots_paced` at
+warn at most once a minute, with the count it suppressed. A world reset makes
+every returning browser a new pilot at once, so past the first 20 they wait
+their turn. Tests and benchmarks pass their own budget to `GameEngine` or
+`createServerInstance` (`newPilots`); production has no override.
+
 A pilot flies on one connection at a time, and the last tab to press Play
 wins. Each page load makes a random page session id (32 hex characters, in
 memory only) and sends it with every join as `pageSession`; a player join also

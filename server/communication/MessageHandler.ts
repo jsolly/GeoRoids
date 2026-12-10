@@ -31,6 +31,12 @@ import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder'
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
+/** At most one `new_pilots_paced` warning per minute while new pilots are refused. */
+const NEW_PILOTS_PACED_LOG_MS = 60_000;
+
+/** A cached older client's keyless join, refused while the new-pilot budget refills. */
+export const NEW_PILOTS_PACED_ERROR = 'The game server is busy; try again in a minute';
+
 export class MessageHandler {
   private gameEngine: GameEngine;
   private broadcaster: GameStateBroadcaster;
@@ -44,6 +50,8 @@ export class MessageHandler {
     WebSocket,
     { lastThrottleAt: number; suppressed: number }
   >();
+  /** The last `new_pilots_paced` warning, shared by every socket since the budget is. */
+  private pacedNewPilotLog: { lastThrottleAt: number; suppressed: number } | undefined;
 
   constructor(gameEngine: GameEngine, broadcaster: GameStateBroadcaster) {
     this.gameEngine = gameEngine;
@@ -318,7 +326,11 @@ export class MessageHandler {
         claim,
       });
       if (!joined.ok) {
-        this.broadcaster.sendError(ws, joined.error);
+        if (joined.paced === true) {
+          this.refuseNewPilot(ws, claim);
+        } else {
+          this.broadcaster.sendError(ws, joined.error);
+        }
         return;
       }
       player = joined.actor;
@@ -397,6 +409,43 @@ export class MessageHandler {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
+      timestamp: Date.now(),
+    });
+  }
+
+  /**
+   * The new-pilot budget is spent, so this join made nothing: no actor, no
+   * saved row, no holder. A current client gets `resumeRefused` with
+   * `capacity`, a reason every current and older client knows: it keeps its
+   * key, an automatic reconnect retries with backoff, and a menu join ends so
+   * Enter Universe tries again. A cached older client's new pilot comes only
+   * from a keyless join, and that client ignores a resume refusal for one, so
+   * it gets an error instead, which ends its join at once; its id stays free,
+   * and its next Enter Universe makes the pilot once the budget refills. A
+   * flood logs one warning per `NEW_PILOTS_PACED_LOG_MS` at most, carrying
+   * the refusals it suppressed, so the limiter cannot flood the log itself.
+   */
+  private refuseNewPilot(ws: WebSocket, claim: PilotClaim): void {
+    const now = this.gameEngine.getServerTime();
+    const previous = this.pacedNewPilotLog;
+    if (previous !== undefined && now - previous.lastThrottleAt < NEW_PILOTS_PACED_LOG_MS) {
+      previous.suppressed += 1;
+    } else {
+      logger.warn('STATE', 'new_pilots_paced', {
+        releaseId: SERVER_RELEASE_ID,
+        ...(previous !== undefined && previous.suppressed > 0
+          ? { suppressed: previous.suppressed }
+          : {}),
+      });
+      this.pacedNewPilotLog = { lastThrottleAt: now, suppressed: 0 };
+    }
+    if (claim.kind === 'legacy') {
+      this.broadcaster.sendError(ws, NEW_PILOTS_PACED_ERROR);
+      return;
+    }
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'resumeRefused',
+      data: { reason: 'capacity' } satisfies ResumeRefused,
       timestamp: Date.now(),
     });
   }

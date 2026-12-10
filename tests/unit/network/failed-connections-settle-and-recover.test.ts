@@ -963,7 +963,7 @@ test('an attempt that fails for another reason drops the last refusal from the r
     await vi.advanceTimersByTimeAsync(0);
     expect(refusals()).toEqual([undefined, 'capacity', undefined, 'capacity', undefined]);
     expect(readNetworkStatus()?.message).toBe(RECONNECTING_BANNER_TEXT);
-    // The last attempt errors: the run ends on the generic loss, not "Server full".
+    // The last attempt errors: the run ends on the generic loss, not "Server busy".
     (await next(4)).onerror?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(lifecycle.lost).toEqual([{ reason: 'Reconnect exhausted' }]);

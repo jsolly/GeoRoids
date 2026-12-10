@@ -35,6 +35,7 @@ import type { ServerLaser } from './LaserCombat';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
 import type { PlayerMotionService } from './PlayerMotionService';
+import type { NewPilotBudget } from './pilotSeats';
 import type { RNGService } from './RNGService';
 import type { RolyPolyManager } from './RolyPolyManager';
 import type { SatellitePickupManager } from './SatellitePickupManager';
@@ -165,6 +166,8 @@ export type PilotSessionInputs = {
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly pickups: Pick<SatellitePickupManager, 'releaseOwner'>;
+  /** The process-wide pace of new pilots; resumes never spend from it. */
+  readonly newPilots: Pick<NewPilotBudget, 'available' | 'spend'>;
   readonly now: () => number;
   readonly localPlayground: boolean;
   /**
@@ -250,7 +253,15 @@ export type PilotSessionJoin = {
 
 export type PilotSessionArrival =
   | { readonly ok: true; readonly actor: GameEntity; readonly resumeToken: string }
-  | { readonly ok: false; readonly error: string };
+  | {
+      readonly ok: false;
+      readonly error: string;
+      /**
+       * Set when the new-pilot budget was spent: nothing was made, and the
+       * same join makes the pilot once the budget refills.
+       */
+      readonly paced?: true;
+    };
 
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;

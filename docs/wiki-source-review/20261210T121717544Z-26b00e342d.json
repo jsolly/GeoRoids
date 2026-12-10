@@ -1,0 +1,61 @@
+{
+  "note": "New saved pilots are now paced by a process-wide token bucket (NEW_PILOT_PACE in server/core/pilotSeats.ts: a burst of 20, then one per 20 s), checked in PilotSessionLifecycle.join; resumes are never paced. A current client's refused first visit gets resumeRefused capacity, which it already retries with backoff or ends on the title-screen banner; an older client's keyless join gets an error and its Enter Universe retries. The capacity banners now read 'Server busy. Nothing is lost; ...' because a first visit has no saved pilot yet. Updated hud-network: Connection interruptions now says the retry names a busy server, and Can't join says a busy server is full or admitting new pilots slowly, so a first visit may wait a minute, and lists 'nothing is lost' beside 'your pilot is saved'. Re-read the rest of hud-network and field-manual's Enter Universe paragraph (names unique among online pilots, new pilots launch at Town Square): unaffected. combat-survival, controls, hauler, loot-growth, satellites, scout, teamwork and terrain describe flight, combat, tools and cooperation rules this change does not touch. No demonstration shows joining, so no media change.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:0bff67d89992ce1fe29979c84d258a49b4ef32059b062202e42638c5d4cdb368",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:1e0d0878436afc9975ba2695469cdad9514c32a52ccd04497dab9abfbf1054eb",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:572cf252751cdd18abafc29051247b9eb5c2b910cc04ed896262a4fcaf6ae128",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:4c9f83cdfecfc3eb0f33a456bd5cdb2684b428eb07472d9dbd1f4f98fcf1507c",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    },
+    "server/core/pilotSeats.ts": {
+      "reviewed": "sha256:fae6e401da93d8d6b2106f028ed65624aeb48fa8cc71eabab21f4f7d301cd483",
+      "replaces": ["20261208T210807294Z-5a45a8b015.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:0fc0cb9508d1b782292eb22f5fa16fa9fdb17fbaf9cb10feeb52d5271ebb3de1",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:16de2f11a81f83925e32b1ae248b65765390a29e95d96e754251f39a440120e5",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:77529c130bf5953e22e83b92b10de14d5f93b9489321cb90391cd9fddd4eb4f0",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:9c2bfc18faba56f5530c8ff5e487e3ddf2d7b056c01b8a91c0acaeab1feb7594",
+      "replaces": ["20261210T035430305Z-3f2032f12b.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:bd81795335051816eb4e8bb3594939fe5e9eb18323ce4ea9aac2ec10011850fc",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "server/core/pilotSeats.ts": "hud-network"
+  }
+}

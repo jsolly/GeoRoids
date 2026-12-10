@@ -431,7 +431,10 @@ in `joined.resumeToken`.
 Every current join carries the browser's guest key (`resumeToken`, 64 lowercase
 hex), the page's session id (`pageSession`, 32 lowercase hex, also the join's
 `id`) and, for a join the player started, `takeover: true`; a malformed key,
-page session or takeover is refused with an error. The server names the pilot:
+page session or takeover is refused with an error. A join with no
+`pageSession` (a cached older client) whose `resumeToken` is not a guest key,
+such as a stored token from before guest keys or one in uppercase hex, names
+no pilot and is answered `sessionExpired`, as its own server did. The server names the pilot:
 `joined.id` is a server-made `pilot-<uuid>` for a new pilot, never the page
 session. A physical gameplay socket close gives the live session a two-second
 neutral-input grace. A same-socket rejoin is idempotent, and the key can

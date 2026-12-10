@@ -313,6 +313,9 @@ function captureClientPlayerState(player: Player) {
   });
 }
 
+/** How a join the player started ended; see `joinAndWaitForWorld`. */
+export type PlayerJoinOutcome = boolean | 'elsewhere';
+
 export class ConnectionManager {
   private static instance: ConnectionManager;
   private state: ConnectionState;
@@ -374,7 +377,7 @@ export class ConnectionManager {
   private joinCompletionTimer: ReturnType<typeof setTimeout> | null = null;
   private joinCompletionPending: boolean = false;
   private joinAcknowledged: boolean = false;
-  private joinWait?: { resolve: (ok: boolean) => void };
+  private joinWait?: { resolve: (outcome: PlayerJoinOutcome) => void };
 
   // Only unexpected closes retry; terminal join failures already report an error.
   private disconnectReason: 'requested' | 'join-failed' | null = null;
@@ -693,11 +696,11 @@ export class ConnectionManager {
     // for its answer ends as a refused join; a reconnect's own join and a
     // pilot moved away mid-play are not the player's join.
     clientPerformance.recoveryRefused();
-    this.disconnect({
-      reason: 'join-failed',
-      refusal: 'elsewhere',
-      joinPending: this.joinWait !== undefined,
-    });
+    const joinPending = this.joinWait !== undefined;
+    // The waiting join ends as `elsewhere`, so the menu shows the Play here
+    // banner alone, not a generic join error beside it.
+    this.settleJoinWait('elsewhere');
+    this.disconnect({ reason: 'join-failed', refusal: 'elsewhere', joinPending });
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
         detail: { reason: 'Pilot playing in another tab', refusal: 'elsewhere' },
@@ -896,14 +899,19 @@ export class ConnectionManager {
     this.joinCompletionPending = false;
   }
 
-  private settleJoinWait(ok: boolean): void {
+  private settleJoinWait(outcome: PlayerJoinOutcome): void {
     const wait = this.joinWait;
     delete this.joinWait;
-    wait?.resolve(ok);
+    wait?.resolve(outcome);
   }
 
-  /** The join the player started (Enter Universe or Play here): it takes the pilot over. */
-  joinAndWaitForWorld(): Promise<boolean> {
+  /**
+   * The join the player started (Enter Universe or Play here): it takes the
+   * pilot over. It resolves `true` once the pilot is in its world, `'elsewhere'`
+   * when another tab took the pilot first (the Play here banner says so), and
+   * `false` for any other end.
+   */
+  joinAndWaitForWorld(): Promise<PlayerJoinOutcome> {
     return new Promise((resolve) => {
       this.joinWait = { resolve };
       this.initializeAsteroidSync(true);

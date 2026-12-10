@@ -418,21 +418,47 @@ export class PilotLedger {
     this.dirtyPilots.add(pilot.id);
   }
 
-  /** The only writer of a row, so the digest index moves with it. */
+  /**
+   * The only writer of a row, so the digest index moves with it. A row whose
+   * digest is unchanged keeps its place in the index, a shared one included.
+   */
   private putPilot(pilot: PersistentPilot): void {
-    this.dropPilot(pilot.id);
-    this.pilots.set(pilot.id, pilot);
-    if (!this.ambiguousPilots.has(pilot.tokenHash)) {
-      this.pilotByTokenHash.set(pilot.tokenHash, pilot.id);
+    if (this.pilots.get(pilot.id)?.tokenHash !== pilot.tokenHash) {
+      this.dropPilot(pilot.id);
+      if (!this.ambiguousPilots.has(pilot.tokenHash)) {
+        this.pilotByTokenHash.set(pilot.tokenHash, pilot.id);
+      }
     }
+    this.pilots.set(pilot.id, pilot);
   }
 
-  /** The only remover of a single row, so its digest stops naming the pilot. */
+  /**
+   * The only remover of a single row, so its digest stops naming the pilot.
+   * A shared digest forgets the dropped pilot; once one sharer remains, the
+   * key names that pilot again.
+   */
   private dropPilot(id: PersistentPilot['id']): void {
     const previous = this.pilots.get(id);
-    if (previous && this.pilotByTokenHash.get(previous.tokenHash) === id) {
-      this.pilotByTokenHash.delete(previous.tokenHash);
-    }
     this.pilots.delete(id);
+    if (!previous) {
+      return;
+    }
+    const hash = previous.tokenHash;
+    if (this.pilotByTokenHash.get(hash) === id) {
+      this.pilotByTokenHash.delete(hash);
+    }
+    const sharing = this.ambiguousPilots.get(hash);
+    if (sharing === undefined || !sharing.includes(id)) {
+      return;
+    }
+    const rest = sharing.filter((pilot) => pilot !== id);
+    const [only] = rest;
+    if (rest.length === 1 && only !== undefined) {
+      this.ambiguousPilots.delete(hash);
+      this.pilotByTokenHash.set(hash, only);
+      logger.info('STATE', 'saved_pilot_guest_key_unshared', { playerId: only });
+    } else {
+      this.ambiguousPilots.set(hash, rest);
+    }
   }
 }

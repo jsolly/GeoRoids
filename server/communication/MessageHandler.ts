@@ -230,6 +230,10 @@ export class MessageHandler {
       command.pageSession === undefined
         ? { kind: 'legacy', holder: `legacy:${id}` }
         : { kind: command.takeover ? 'player' : 'automatic', holder: command.pageSession };
+    if (command.staleResumeToken === true) {
+      this.expireOlderClientKey(ws);
+      return;
+    }
     const key = command.resumeToken;
     if (key !== undefined && this.refuseUnnamedKey(ws, key, claim)) {
       return;
@@ -309,22 +313,6 @@ export class MessageHandler {
       } satisfies PlayerJoin,
       timestamp: Date.now(),
     });
-    if (
-      provenance.credentialReleaseId !== undefined &&
-      provenance.credentialReleaseId !== SERVER_RELEASE_ID
-    ) {
-      logger.info('STATE', 'pilot_credential_from_prior_release', {
-        releaseId: SERVER_RELEASE_ID,
-        playerId: id,
-        credentialReleaseId: provenance.credentialReleaseId,
-        ...(provenance.scoreReleaseId != null && provenance.scoreReleaseId !== ''
-          ? { scoreReleaseId: provenance.scoreReleaseId }
-          : {}),
-        ...(command.clientReleaseId != null && command.clientReleaseId !== ''
-          ? { clientReleaseId: command.clientReleaseId }
-          : {}),
-      });
-    }
     logger.info('STATE', 'player_joined', {
       releaseId: SERVER_RELEASE_ID,
       playerId: id,
@@ -390,14 +378,22 @@ export class MessageHandler {
       return true;
     }
     if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {
-      logger.info('STATE', 'pilot_resume_refused', {
-        releaseId: SERVER_RELEASE_ID,
-        refusal: 'unmatched',
-      });
-      this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+      this.expireOlderClientKey(ws);
       return true;
     }
     return false;
+  }
+
+  /**
+   * A cached older client's key names no pilot: answer `sessionExpired`, as
+   * its own server did, so it clears the key and joins again without one.
+   */
+  private expireOlderClientKey(ws: WebSocket): void {
+    logger.info('STATE', 'pilot_resume_refused', {
+      releaseId: SERVER_RELEASE_ID,
+      refusal: 'unmatched',
+    });
+    this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
   }
 
   /**

@@ -35,7 +35,7 @@ import {
   bindAsteroidFieldApply,
   unbindAsteroidFieldApply,
 } from '../network/services/asteroidFieldSync';
-import { ConnectionManager } from '../network/services/ConnectionManager';
+import { ConnectionManager, type PlayerJoinOutcome } from '../network/services/ConnectionManager';
 import { CollisionManager } from '../physics/CollisionManager';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
@@ -192,7 +192,11 @@ export class GameController {
     // startGame waits for the authoritative asteroid field.
   }
 
-  async startGame(playerName?: string, kitId?: ShipKitId): Promise<void> {
+  /**
+   * Start a game and join it. Resolves how the player's join ended (see
+   * `joinAndWaitForWorld`), or undefined when a newer start superseded it.
+   */
+  async startGame(playerName?: string, kitId?: ShipKitId): Promise<PlayerJoinOutcome | undefined> {
     logger.debug('GAME_CONTROLLER', 'startGame called', { kitId });
     this.attachRuntime();
     const generation = ++this.joinGeneration;
@@ -205,7 +209,7 @@ export class GameController {
       // Connect before joining the server-owned world.
       await this.networkManager.connect();
       if (generation !== this.joinGeneration) {
-        return;
+        return undefined;
       }
 
       logger.debug('NETWORK', 'Connected to server, using server-authoritative game state');
@@ -215,12 +219,12 @@ export class GameController {
       this.setupServerAsteroidListeners();
       const joined = await this.networkManager.joinAndWaitForWorld();
       if (generation !== this.joinGeneration) {
-        return;
+        return undefined;
       }
-      if (!joined) {
+      if (joined !== true) {
         this.gameStateManager.setIsGameRunning(false);
         setPlayView(false);
-        return;
+        return joined;
       }
       setPlayView(true);
       this.gameStateManager.setIsGameRunning(true);
@@ -237,9 +241,10 @@ export class GameController {
       playRespawn();
       playSpawnFlyIn();
       window.dispatchEvent(new CustomEvent('gameStart'));
+      return true;
     } catch (error) {
       if (generation !== this.joinGeneration) {
-        return;
+        return undefined;
       }
       clientPerformance.joinFailed();
       this.gameStateManager.setIsGameRunning(false);

@@ -600,28 +600,9 @@ for (const [label, initialState] of [
   });
 }
 
-test('an older server during deploy skew expires the current client’s unknown key, which is recorded, not failed', async () => {
-  await fixture(async (artifacts, reports) => {
-    const transport = codedSocket('accepted', {}, 'older'),
-      clock = controlledClock();
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
-      env,
-      fetcher: clientHttp(),
-      clock,
-      createSocket: transport.createSocket,
-      artifacts,
-      report: (error) => reports.push(error),
-    });
-    assert.equal(receipt.success, true);
-    assert.deepEqual(reports, []);
-    assert.equal(clock.pending(), 0);
-    const evidence = parseRecord(await readFile(join(artifacts, 'gameplay-server.json'), 'utf8'));
-    assert.equal(evidence['guestKeyAdmission'], 'older');
-  });
-});
-
 for (const [guestKeyServer, error] of [
+  // A server from before guest keys means the server release is not live.
+  ['older', 'Server predates guest keys: the server release is not live'],
   ['wrong-key', 'Current-client admission did not echo its guest key'],
   ['rejected', 'Authoritative server rejected a current-client admission'],
   ['no-answer', 'Missing authoritative current-client admission'],

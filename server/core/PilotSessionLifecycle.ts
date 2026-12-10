@@ -74,6 +74,9 @@ function digest(key: string): string {
   return createHash('sha256').update(key).digest('hex');
 }
 
+/** Holder entries one join looks at besides its own, so a join's holder work is O(1). */
+const HOLDER_SWEEP_PER_HOLD = 2;
+
 /** The claim a programmatic join or resume makes when its caller names none. */
 const PLAYER_CLAIM: PilotClaim = { kind: 'player', holder: 'server' };
 
@@ -128,17 +131,12 @@ export class PilotSessionLifecycle {
     id: GameEntity['id'],
     claim: PilotClaim
   ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
-    const held = this.holders.get(id);
+    const held = this.liveHolder(id);
     if (claim.kind === 'player' || held === undefined || held.holder === claim.holder) {
       return undefined;
     }
-    if (held.departedAt !== undefined) {
-      if (this.inputs.now() - held.departedAt >= PILOT_HOLDER_MEMORY_MS) {
-        return undefined;
-      }
-      if (claim.kind === 'legacy' && held.legacy) {
-        return undefined;
-      }
+    if (held.departedAt !== undefined && claim.kind === 'legacy' && held.legacy) {
+      return undefined;
     }
     return {
       ok: false,
@@ -147,12 +145,40 @@ export class PilotSessionLifecycle {
     };
   }
 
-  /** `claim`'s page holds pilot `id` from now on, and forgets holders long gone. */
+  /** Whether a holder's socket left `PILOT_HOLDER_MEMORY_MS` ago or more. */
+  private gone(held: PilotHolder, now: number): boolean {
+    return held.departedAt !== undefined && now - held.departedAt >= PILOT_HOLDER_MEMORY_MS;
+  }
+
+  /** Pilot `id`'s holder, unless it is gone; a gone holder is forgotten as it is read. */
+  private liveHolder(id: GameEntity['id']): PilotHolder | undefined {
+    const held = this.holders.get(id);
+    if (held !== undefined && this.gone(held, this.inputs.now())) {
+      this.holders.delete(id);
+      return undefined;
+    }
+    return held;
+  }
+
+  /**
+   * `claim`'s page holds pilot `id` from now on. A join does O(1) holder work:
+   * besides its own entry it looks at `HOLDER_SWEEP_PER_HOLD` entries at the
+   * front of the map, forgets each that is gone and moves the rest to the
+   * back, so every entry is visited in turn and the map holds only pilots
+   * held recently, never the whole saved world.
+   */
   private hold(id: GameEntity['id'], claim: PilotClaim): void {
     const now = this.inputs.now();
-    for (const [pilot, held] of this.holders) {
-      if (held.departedAt !== undefined && now - held.departedAt >= PILOT_HOLDER_MEMORY_MS) {
-        this.holders.delete(pilot);
+    this.holders.delete(id);
+    for (let visited = 0; visited < HOLDER_SWEEP_PER_HOLD; visited++) {
+      const front = this.holders.entries().next();
+      if (front.done === true) {
+        break;
+      }
+      const [pilot, held] = front.value;
+      this.holders.delete(pilot);
+      if (!this.gone(held, now)) {
+        this.holders.set(pilot, held);
       }
     }
     this.holders.set(id, { holder: claim.holder, legacy: claim.kind === 'legacy' });
@@ -252,7 +278,7 @@ export class PilotSessionLifecycle {
     if (refused) {
       return refused;
     }
-    const resumed = this.resumeNamed(saved, {
+    const resumed = this.resumeNamed(saved, occupant, {
       token,
       socket,
       requestedKit,
@@ -268,6 +294,7 @@ export class PilotSessionLifecycle {
   /** `resume` once the key's pilot may arrive on this socket under this claim. */
   private resumeNamed(
     saved: Readonly<PersistentPilot> | undefined,
+    occupant: GameEntity | undefined,
     {
       token,
       socket,
@@ -298,8 +325,15 @@ export class PilotSessionLifecycle {
       }
       return live;
     }
-    if (!saved) {
+    // A live session that refuses this socket, or a socket already carrying
+    // a pilot, never falls through to a saved arrival: that arrival would
+    // vacate the live actor the key names. The key resumes it once the
+    // conflict clears.
+    if (!saved || live.refusal === 'conflict') {
       return live;
+    }
+    if (occupant) {
+      return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
     }
     // A full session table refuses before the arrival admits, vacates or
     // places anything; `register` inside it stays the backstop.
@@ -370,6 +404,8 @@ export class PilotSessionLifecycle {
    */
   withhold(point: PilotRestorePoint, failure: Error): void {
     this.inputs.latch(failure);
+    // A held pilot refuses every arrival until the restart, so no page holds it.
+    this.holders.delete(point.id);
     if (this.inputs.ledger.withhold(point.id, point.pilot)) {
       this.inputs.campaign.holdDowned(point.id, point.downed);
     }

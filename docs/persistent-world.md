@@ -84,7 +84,7 @@ session map. A join whose key names a live session or a saved row resumes that
 pilot. A well-formed key that names nothing makes a new pilot under its digest,
 with no "this pilot requires its private resume token"; only a cached older
 client's join (no `pageSession`) is answered `sessionExpired` for such a key
-(see deploy skew below). A malformed key or page session is refused loudly with an error and a
+(see deploy skew below). A malformed key or page session from a current client is refused loudly with an error and a
 `join_rejected` warning. A keyless join, which only a cached older client sends,
 gets a key the server makes, returned in `joined.resumeToken`. Saved rows load
 unchanged, since their `tokenHash` is already a key's digest. Rows that share
@@ -93,7 +93,10 @@ is logged at error level with the pilot ids (never the digest), and the key
 names none of them. A join presenting it is refused with an error
 (`SHARED_GUEST_KEY_ERROR`) and `join_guest_key_shared` at error level, which
 is the operator's alert, and makes no pilot, so no third row joins them; the
-rows stay saved for a human to repair. The browser keeps the key in storage
+rows stay saved for a human to repair. If the server drops one of those rows
+while running, the digest forgets it, and once one sharer remains the key
+names that pilot again, logged as `saved_pilot_guest_key_unshared` with its
+id. The browser keeps the key in storage
 and its banner says the saved pilot can't be loaded and that clearing this
 site's data starts a new pilot while the saved one is kept for repair. The page
 lets go of the key it held, so its next join reads storage afresh: once the
@@ -123,12 +126,15 @@ saved flight's 30-second return window, which outlasts a reconnect run whose
 attempts fail fast (backoff 15.5 s plus one 10 s join deadline; a test pins
 this). A run slowed by stalled handshakes can outlast it; then the holder's own
 tab is refused and offers Play here. Holders live in memory, so after a
-restart the first join wins. A tab that gets 4001 or an `elsewhere` refusal
+restart the first join wins. A join does constant holder work: a holder gone
+for the whole window is forgotten when it is read, and each join sweeps two
+more entries, so the message path never walks every held pilot. A tab that gets 4001 or an `elsewhere` refusal
 shows "Your pilot is playing in another tab." with a **Play here** button and
 never reconnects on its own, so two tabs cannot take the pilot back and forth.
 Nothing was lost, so it plays no connection-lost cue. It counts as a refused
 join only when a join the player started was still waiting for its answer, and
-as a refused recovery when it ends a reconnect run.
+as a refused recovery when it ends a reconnect run. An Enter Universe that ends
+this way shows that banner alone, without the generic join error.
 
 A join or resume saves the key's digest only as its last step. Credential
 provenance (`credentialReleaseId`, `credentialClientReleaseId`,
@@ -192,8 +198,8 @@ different key that server returns on a saved resume. An older server ignores
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made
 key, and its keyed join resumes. A key of its that names nothing (a stale one,
-or one from a world since reset) is answered `sessionExpired`, as its own server
-did: it clears the key, makes a new client id and joins without a key, so no
+one from a world since reset, or a stored token that is not a guest key, such
+as uppercase hex) is answered `sessionExpired`, as its own server did: it clears the key, makes a new client id and joins without a key, so no
 pilot is made under an id it would reject. Its join is refused as `conflict`,
 a reason it retries five times with backoff and then shows its rejoin banner,
 while another holder's socket is connected, or while a current page's socket

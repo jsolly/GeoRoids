@@ -273,6 +273,36 @@ test('a holder whose socket is connected keeps its pilot from another older tab,
   expect(currentHolder.socket.close).not.toHaveBeenCalled();
 });
 
+test('a live session that refuses the socket as a conflict never falls through to a saved arrival that vacates its pilot', () => {
+  const world = server();
+  const key = createGuestKey();
+  const flying = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(flying.joined);
+  const actor = world.engine.getPlayer(flying.joined.id);
+  assert(actor);
+  expect(world.savedRows()).toHaveLength(1);
+  // The live session refuses this socket; the pilot also has a saved row.
+  vi.spyOn(world.engine.playerMotion, 'resume').mockReturnValueOnce({
+    ok: false,
+    refusal: 'conflict',
+    error: 'Socket already owns a different motion session',
+  });
+  const refused = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  expect(refused.refusal).toBe('conflict');
+  expect(world.engine.getPlayer(flying.joined.id)).toBe(actor);
+  expect(actor.ws).toBe(flying.socket);
+  expect(flying.socket.close).not.toHaveBeenCalled();
+  expect(world.engine.getPlayerCount()).toBe(1);
+});
+
 test('a cached older client’s keyless join keeps the id it asked for and gets a key the server made', () => {
   const world = server();
   const first = world.join({}, 'old-client-id');
@@ -307,6 +337,23 @@ test('a malformed key or page session is refused loudly and makes no pilot', () 
   }
   expect(world.engine.getPlayerCount()).toBe(0);
   expect(warnings).toHaveBeenCalledWith('STATE', 'join_rejected', expect.anything());
+});
+
+test('a cached older client’s malformed stored token is expired, as its own server did, so its keyless rejoin flies', () => {
+  const world = server();
+  for (const [index, resumeToken] of ['A'.repeat(64), 'a'.repeat(63), ''].entries()) {
+    const stale = world.join({ resumeToken }, `old-tab-${index}`);
+    expect(stale.socket.lastReceived('sessionExpired')).toBeDefined();
+    expect(stale.error).toBeUndefined();
+    expect(stale.joined).toBeUndefined();
+  }
+  expect(world.engine.getPlayerCount()).toBe(0);
+  expect(world.savedRows()).toEqual([]);
+  // That client clears its token, makes a new id and joins without a key.
+  const rejoined = world.join({}, 'old-tab-fresh');
+  assert(rejoined.joined);
+  expect(rejoined.joined.id).toBe('old-tab-fresh');
+  expect(rejoined.joined.resumeToken).toMatch(GUEST_KEY_PATTERN);
 });
 
 test('saved rows that share a key digest still load, are logged, and the key resumes or makes no pilot', () => {
@@ -352,6 +399,120 @@ test('saved rows that share a key digest still load, are logged, and the key res
   const rows = restarted.savedRows();
   expect(rows.map((saved) => saved.id).sort()).toEqual([original.joined.id, 'copied-pilot'].sort());
   expect(rows.filter((saved) => saved.tokenHash === digest(key))).toHaveLength(2);
+});
+
+test('a shared digest forgets each dropped sharer, and names the pilot left once only one remains', () => {
+  const first = server();
+  const key = createGuestKey();
+  const original = first.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(original.joined);
+  const [row] = first.savedRows();
+  assert(row);
+  first.store.checkpoint(undefined, new Map(), [
+    { ...row, id: 'copied-pilot' },
+    { ...row, id: 'second-copy' },
+  ]);
+  first.engine.stopGameLoop();
+  vi.spyOn(logger, 'error');
+  const info = vi.spyOn(logger, 'info');
+  const sharers = (saved: typeof first.engine.pilotLedger) =>
+    [...(saved.pilotsSharing(digest(key)) ?? [])].sort();
+
+  // A sharer's own rewrite under the same digest keeps the key shared.
+  const rewritten = server(first.store).engine.pilotLedger;
+  expect(rewritten.withhold('second-copy', { ...row, id: 'second-copy', score: 1 })).toBe(true);
+  expect(sharers(rewritten)).toEqual([original.joined.id, 'copied-pilot', 'second-copy'].sort());
+  expect(rewritten.findByTokenHash(digest(key))).toBeUndefined();
+
+  // Dropping sharers: two left still name none; one left is named again.
+  const ledger = server(first.store).engine.pilotLedger;
+  expect(ledger.withhold('copied-pilot', undefined)).toBe(true);
+  expect(sharers(ledger)).toEqual([original.joined.id, 'second-copy'].sort());
+  expect(ledger.findByTokenHash(digest(key))).toBeUndefined();
+  expect(ledger.withhold('second-copy', undefined)).toBe(true);
+  expect(ledger.pilotsSharing(digest(key))).toBeUndefined();
+  expect(ledger.findByTokenHash(digest(key))?.id).toBe(original.joined.id);
+  expect(info).toHaveBeenCalledWith('STATE', 'saved_pilot_guest_key_unshared', {
+    playerId: original.joined.id,
+  });
+  expect(JSON.stringify(info.mock.calls)).not.toContain(digest(key));
+});
+
+test('a returning pilot whose key a prior release saved joins without a prior-release credential log', () => {
+  const first = server();
+  const key = createGuestKey();
+  const original = first.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(original.joined);
+  const [row] = first.savedRows();
+  assert(row);
+  // The key never rotates, so a returning pilot's credential is always older
+  // than the running release.
+  first.store.checkpoint(undefined, new Map(), [{ ...row, credentialReleaseId: '1'.repeat(40) }]);
+  first.engine.stopGameLoop();
+  const info = vi.spyOn(logger, 'info');
+  const restarted = server(first.store);
+  const back = restarted.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(back.joined);
+  expect(back.joined.id).toBe(original.joined.id);
+  expect(info.mock.calls.map((call) => call[1])).toContain('player_joined');
+  expect(info.mock.calls.map((call) => call[1])).not.toContain(
+    'pilot_credential_from_prior_release'
+  );
+});
+
+test('a join does constant holder work however many pilots were held before', () => {
+  const world = server();
+  const lifecycle = world.engine.pilotSessions as unknown as { holders: Map<string, unknown> };
+  // Count every entry a join reads or walks in the holder map.
+  let touched = 0;
+  class CountingHolders<K, V> extends Map<K, V> {
+    override get(key: K): V | undefined {
+      touched++;
+      return super.get(key);
+    }
+    override entries(): MapIterator<[K, V]> {
+      const inner = super.entries();
+      return Object.assign(Object.create(inner) as MapIterator<[K, V]>, {
+        next: () => {
+          touched++;
+          return inner.next();
+        },
+      });
+    }
+    override [Symbol.iterator](): MapIterator<[K, V]> {
+      return this.entries();
+    }
+  }
+  const holders = new CountingHolders<string, unknown>();
+  // A thousand pilots whose pages left long ago.
+  for (let index = 0; index < 1000; index++) {
+    holders.set(`pilot-gone-${index}`, { holder: `page-${index}`, legacy: false, departedAt: 0 });
+  }
+  Object.assign(lifecycle, { holders });
+  world.advance(PILOT_HOLDER_MEMORY_MS + 1);
+  touched = 0;
+  const joined = world.join({
+    resumeToken: createGuestKey(),
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(joined.joined);
+  expect(touched).toBeLessThanOrEqual(8);
+  // Gone holders are still forgotten, a few per join, and on being read.
+  expect(holders.size).toBeLessThan(1001);
+  expect(holders.has(joined.joined.id)).toBe(true);
 });
 
 test('a cached older client’s key that names nothing is expired, as its own server did, and makes no pilot', () => {

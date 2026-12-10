@@ -538,7 +538,7 @@ export async function runWireLedgerSample(
         assert(record(decoded.message) && typeof decoded.message['type'] === 'string');
         type = decoded.message['type'];
         assert(
-          type !== 'error' && type !== 'resumeRefused',
+          type !== 'error' && type !== 'sessionExpired' && type !== 'resumeRefused',
           'Broadcaster reported failed gameplay'
         );
       }

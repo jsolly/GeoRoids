@@ -230,11 +230,10 @@ export async function waitForClientAssets({
  * A current client's join on its own socket: a client-made guest key, a page
  * session id (also the join id) and `takeover`. A current server makes a pilot
  * for the unknown key and answers `joined` with that same key and a `pilot-`
- * id it made. The smoke follows a Railway deployment, but a manual run or the
- * moment a deployment switches over can still reach the server before it: an
- * older server answers the unknown key with `sessionExpired`. That answer is
- * the protocol's own statement that the server predates guest keys, so it is
- * recorded as `older` rather than failed; any other answer fails. The pilot
+ * id it made. A server from before guest keys answers the unknown key with
+ * `sessionExpired`; that fails the smoke with its own message, because a smoke
+ * that reached an older server has not proved the server release is live (a
+ * client deployment cannot prove it). Any other answer fails too. The pilot
  * leaves and the socket must close normally.
  */
 async function admitCurrentClient({ createSocket, origin, expectedSha, clock, signal }) {
@@ -323,7 +322,7 @@ async function admitCurrentClient({ createSocket, origin, expectedSha, clock, si
         failure ??= new SmokeFailure('Current-client admission did not echo its guest key');
       }
     } else if (message['type'] === 'sessionExpired') {
-      answer = 'older';
+      failure ??= new SmokeFailure('Server predates guest keys: the server release is not live');
     } else if (message['type'] === 'error' || message['type'] === 'resumeRefused') {
       failure ??= new SmokeFailure('Authoritative server rejected a current-client admission');
     }

@@ -47,6 +47,12 @@ export type ClientCommand =
       resumeToken?: string;
       /** This page load's session id; a cached older client sends none. */
       pageSession?: string;
+      /**
+       * A cached older client (no page session) sent a key that is not a
+       * guest key, such as an old stored token: it names no pilot, so the
+       * join is answered `sessionExpired`, as that client's own server did.
+       */
+      staleResumeToken?: true;
       /** The player started this join, so it takes the pilot over. */
       takeover: boolean;
       clientReleaseId?: string;
@@ -239,13 +245,18 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (remainsOffer !== undefined && remainsOffer !== 1) {
         return invalid(type, 'Invalid world remains capability');
       }
-      const rawToken = message['resumeToken'] ?? payload['resumeToken'];
-      if (rawToken !== undefined && !isGuestKey(rawToken)) {
-        return invalid(type, 'Invalid guest key');
-      }
       const pageSession = message['pageSession'] ?? payload['pageSession'];
       if (pageSession !== undefined && !isPageSessionId(pageSession)) {
         return invalid(type, 'Invalid page session');
+      }
+      // A current client's key is always well formed, so a malformed one is
+      // refused loudly. A cached older client may hold a token from before
+      // guest keys (uppercase hex included); it matches no pilot, as on main.
+      const rawToken = message['resumeToken'] ?? payload['resumeToken'];
+      const resumeToken = isGuestKey(rawToken) ? rawToken : undefined;
+      const staleResumeToken = rawToken !== undefined && resumeToken === undefined;
+      if (staleResumeToken && pageSession !== undefined) {
+        return invalid(type, 'Invalid guest key');
       }
       const takeover = message['takeover'] ?? payload['takeover'];
       if (takeover !== undefined && takeover !== true) {
@@ -275,7 +286,8 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
           ...(isShipKitId(kitOffer) ? { kitId: kitOffer } : {}),
           ...(payload['cooperativeVersion'] === 1 ? { cooperativeVersion: 1 as const } : {}),
           ...(remainsOffer === 1 ? { worldRemains: 1 } : {}),
-          ...(rawToken === undefined ? {} : { resumeToken: rawToken }),
+          ...(resumeToken === undefined ? {} : { resumeToken }),
+          ...(staleResumeToken ? { staleResumeToken: true as const } : {}),
           ...(pageSession === undefined ? {} : { pageSession }),
           takeover: takeover === true,
           ...(clientReleaseId != null && clientReleaseId !== '' ? { clientReleaseId } : {}),

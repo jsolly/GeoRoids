@@ -227,7 +227,7 @@ test('nested joins keep finite positions once the required capabilities are offe
   });
 });
 
-test('a join carries a well-formed guest key, page session and takeover, or is refused loudly', () => {
+test('a join carries a well-formed guest key, page session and takeover, or is refused loudly; an older client’s malformed key is stale', () => {
   const join = (fields: Record<string, unknown>) =>
     decodeClientCommand({
       type: 'join',
@@ -248,11 +248,17 @@ test('a join carries a well-formed guest key, page session and takeover, or is r
     command: { resumeToken: key, pageSession: page, takeover: true },
   });
   for (const resumeToken of ['', 'D'.repeat(64), 'd'.repeat(63), 7, null]) {
-    expect(join({ resumeToken })).toEqual({
+    // A current client (page session) never sends one, so it is refused.
+    expect(join({ resumeToken, pageSession: page })).toEqual({
       ok: false,
       messageType: 'join',
       error: 'Invalid guest key',
     });
+    // A cached older client's stored token from before guest keys names no
+    // pilot: the command carries no key, only that it was stale.
+    const older = join({ resumeToken });
+    expect(older).toMatchObject({ ok: true, command: { staleResumeToken: true } });
+    expect(older.ok && 'resumeToken' in older.command).toBe(false);
   }
   for (const pageSession of ['', 'e'.repeat(31), 'E'.repeat(32), 3]) {
     expect(join({ resumeToken: key, pageSession })).toEqual({

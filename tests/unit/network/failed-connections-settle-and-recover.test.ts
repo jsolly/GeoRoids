@@ -6,7 +6,10 @@ import { readDebugHudMetrics } from '../../../src/diagnostics/debugHudMetrics';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { createPlayer } from '../../../src/entities/player/createPlayer';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
-import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
+import {
+  ConnectionManager,
+  type PlayerJoinOutcome,
+} from '../../../src/network/services/ConnectionManager';
 import {
   CONNECTION_HANDSHAKE_TIMEOUT_MS,
   HEARTBEAT_INTERVAL_MS,
@@ -325,7 +328,7 @@ test('a menu join whose socket drops before joined returns to the title screen o
   const socket = await open();
   const lifecycle = recordLifecycle();
   try {
-    let joined: boolean | undefined;
+    let joined: PlayerJoinOutcome | undefined;
     void manager.joinAndWaitForWorld().then((ok) => {
       joined = ok;
     });
@@ -350,7 +353,7 @@ test('a menu join whose reconnects are all refused ends at the title screen with
   const socket = await open();
   const lifecycle = recordLifecycle();
   try {
-    let joined: boolean | undefined;
+    let joined: PlayerJoinOutcome | undefined;
     void manager.joinAndWaitForWorld().then((ok) => {
       joined = ok;
     });
@@ -399,7 +402,7 @@ test('a menu join whose every reconnect opens and then drops before joined still
   const socket = await open();
   const lifecycle = recordLifecycle();
   try {
-    let joined: boolean | undefined;
+    let joined: PlayerJoinOutcome | undefined;
     void manager.joinAndWaitForWorld().then((ok) => {
       joined = ok;
     });
@@ -608,7 +611,7 @@ test('a pilot moved to another tab mid-play ends no join as refused; one moved w
   // A join still waiting for joined when another tab takes the pilot is refused.
   const waiting = await enter();
   moved(waiting.socket);
-  await expect(waiting.joined).resolves.toBe(false);
+  await expect(waiting.joined).resolves.toBe('elsewhere');
   expect(recorder.read().counters['joinRefusals']).toBe(1);
 });
 
@@ -685,7 +688,7 @@ test('another tab ending a reconnect run records a refused recovery, and a refus
   const entering = await enter();
   entering.socket.close();
   await refuseTheReconnect();
-  await expect(entering.joined).resolves.toBe(false);
+  await expect(entering.joined).resolves.toBe('elsewhere');
   expect(recorder.read()).toMatchObject({
     pendingJoin: false,
     pendingRecovery: false,
@@ -1080,7 +1083,7 @@ test('join waits for the joined pose and first snapshot before play can start', 
     resumeToken: 'a'.repeat(64),
   });
   expect(player.ship.position).toEqual({ x: 500, y: 600 });
-  let settled: boolean | undefined;
+  let settled: PlayerJoinOutcome | undefined;
   void waiting.then((ok) => {
     settled = ok;
   });

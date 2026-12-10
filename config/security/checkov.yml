@@ -1,0 +1,30 @@
+---
+# Checkov for the prepared CloudFormation template at
+# config/aws/static-assets/template.json. YAML syntax stays with yamllint.
+# scripts/security-scan.sh requires the template and this file before invoking
+# uvx, because checkov exits 0 on a missing -f path. No CKV_* wildcards.
+# Resource-level comments would mute the same IDs; keep justifications here.
+framework:
+  - cloudformation
+soft-fail: false
+compact: true
+download-external-modules: false
+skip-framework:
+  - yaml
+  - secrets
+
+# The stack is prepared and not applied (docs/aws-static-assets.md). It has no
+# custom domain, DNS or certificate, and no second bucket for access logs.
+skip-check:
+  # Access logging needs a second bucket. The media bucket keeps SSE-S3,
+  # versioning and all four public-access blocks.
+  - CKV_AWS_18
+  # The distribution uses the default CloudFront certificate. There is no
+  # custom domain or ACM certificate on which to set a minimum TLS version.
+  - CKV_AWS_174
+  # A WAF WebACL is a separate applied product. This distribution serves
+  # immutable published media and has no custom domain.
+  - CKV_AWS_68
+  # Distribution access logging needs a second bucket, the same choice as
+  # CKV_AWS_18.
+  - CKV_AWS_86

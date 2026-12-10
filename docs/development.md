@@ -72,7 +72,8 @@ shell (`mise activate`) or `mise exec`. The hooks and the gate run `gate_use_mis
 stops with setup's fix when `mise ls --current --missing` lists a pinned tool that is not
 installed, then puts the locked tools first on PATH with `mise env`. Without mise on PATH (as in
 CI, where `jdx/mise-action` installs the locked tools) it only checks that each tool resolves.
-Semgrep runs through uv's `uvx`, at the gate library's `GATE_SEMGREP_VERSION`. Setup's last line
+Semgrep and Checkov run through uv's `uvx`, at the gate library's `GATE_SEMGREP_VERSION` and
+`GATE_CHECKOV_VERSION`. Setup's last line
 is one `export PATH="…/mise/shims:$PATH"` line; run it in each new shell, or activate mise. In a
 cloud session the setup hook appends a guarded form of that line to `CLAUDE_ENV_FILE` once, so
 every later command of the session runs the locked tools.
@@ -137,12 +138,28 @@ commits. A change to a hook, `gate/gate-lib.sh` or setup takes effect on the nex
 commit, with nothing to approve or reinstall. The warm session hook sets the same
 path.
 
-Pre-commit runs only fast checks, in about 15 seconds: the staged gitleaks scan, an offline
-zizmor audit, staged Markdown lint, the Bash floor and Biome lint. Before a push, run
+Pre-commit runs only fast checks, in about 15 seconds. Before a push, run
 `npm run check:changed`: types, Astro/Svelte diagnostics, the Wiki review, unused-code checks
-and the unit tests affected since `origin/main`. CI runs every step of the complete battery,
-`npm run gate` (`gate/run.sh`), and is required to merge. Pre-push runs a ranged gitleaks scan only. Semgrep and osv-scanner run in CI and must
-pass before a pull request can merge; CI is the backstop for everything the hooks check.
+and the unit tests affected since `origin/main`. CI is required to merge and is the backstop
+for everything the hooks check. `npm run gate` (`gate/run.sh`) runs the complete battery locally.
+
+Secrets and known-bad code stop at four points. Every scan fails closed: a missing tool, a
+missing `refs/remotes/origin/main`, an unreachable rule or advisory service, or any finding
+exits non-zero.
+
+| Where | Scans |
+| --- | --- |
+| `pre-commit` | offline gitleaks on the staged index, from `gate_begin_commit` (`gitleaks git --pre-commit --staged`); offline zizmor; staged Markdown; the Bash floor; Biome lint |
+| `pre-push` | gitleaks over each outgoing ref range. No Semgrep, OSV-Scanner or Checkov |
+| Full local gate | gitleaks over `refs/remotes/origin/main..HEAD` (`gate_secrets_scan_unpushed`), Semgrep `p/default`, OSV-Scanner over `package-lock.json`, Checkov on `config/aws/static-assets/template.json`, then the rest of the battery |
+| Pull-request CI | one gitleaks range scan in the `ci` job, then Semgrep, OSV-Scanner and zizmor online, through `scripts/security-scan.sh` |
+
+Semgrep needs semgrep.dev and OSV-Scanner needs api.osv.dev. Both fail closed when those hosts
+cannot be reached, so the commit hook and `.git-hooks/pre-push` stay offline. `npm run gate` and
+CI run both scans and never skip them. Checkov runs in the full local gate because this
+repository has a CloudFormation template and no Terraform. It does not run in CI. Trivy stays
+excluded (CVE-2026-33634). The full gate's gitleaks range uses the same log options as pre-push,
+including `--root`, over the range CI selects for a pull request.
 
 Never check out or execute third-party/fork PR code in a trusted clone; review its
 diff through GitHub. Use a separate disposable environment when execution of

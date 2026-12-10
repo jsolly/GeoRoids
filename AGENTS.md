@@ -43,7 +43,7 @@ Report both links, and say which one exercises the server. The Railway `preview`
 
 ## CI
 
-Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run check:changed` runs the pre-push checks scaled to the change. `npm run gate` (`gate/run.sh`) runs the complete battery: lint, unused-code checks, contracts, types, unit tests, build and complete server integration checks; CI runs every one of its steps and is the required gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
+Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run check:changed` runs the pre-push checks scaled to the change. `npm run gate` (`gate/run.sh`) runs the complete battery: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, Checkov on the CloudFormation template, then lint, unused-code checks, contracts, types, unit tests, build and complete server integration checks. CI runs that battery's validation lanes plus its own gitleaks range, Semgrep and OSV-Scanner, and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
 
 ## Commands
 
@@ -295,8 +295,11 @@ This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
 `core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
 pre-commit and pre-push straight from its own working tree, linked worktrees
 included. Local agents are trusted: there is no hook snapshot, digest or approval
-step. Pre-push is the ranged gitleaks scan only. Semgrep and osv-scanner run in
-required PR CI, the backstop. See [development and release](docs/development.md#git-hooks).
+step. Pre-push is the ranged gitleaks scan only: no Semgrep, OSV-Scanner or Checkov.
+`npm run gate` adds Semgrep `p/default`, the OSV-Scanner lockfile scan, a gitleaks
+range over `refs/remotes/origin/main..HEAD`, and Checkov on the CloudFormation
+template. Semgrep and osv-scanner also run in required PR CI, the backstop. Trivy
+stays excluded. See [development and release](docs/development.md#git-hooks).
 
 ## Agent environment
 

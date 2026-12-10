@@ -56,10 +56,12 @@ gate__on_commit_err() {
   echo "✗ pre-commit checks failed — commit aborted (use 'git commit -n' only to bypass a WIP commit; CI still gates the push)" >&2
 }
 
-# Semgrep is a Python distribution, not a mise tool: scripts/security-scan.sh runs exactly this
-# release through uvx.
+# Semgrep and Checkov are Python distributions, not mise tools: scripts/security-scan.sh runs
+# exactly these releases through uvx.
 # shellcheck disable=SC2034 # read by scripts/security-scan.sh, which sources this file
 GATE_SEMGREP_VERSION=1.185.0
+# shellcheck disable=SC2034 # read by scripts/security-scan.sh, which sources this file
+GATE_CHECKOV_VERSION=3.3.18
 
 # Staged secrets scan: gitleaks over the index (what the commit will capture), not a
 # ref range. `--pre-commit --staged` is gitleaks' documented pre-commit mode ("scan
@@ -98,6 +100,18 @@ gate_secrets_scan_log() { # <revision-range>
     return 1
   fi
   gitleaks git --no-banner --no-color --redact --verbose --log-opts="--root --text --diff-merges=remerge --no-color --no-textconv ${range}"
+}
+
+# Full-gate range: commits on HEAD that refs/remotes/origin/main does not contain, the selection CI
+# uses for a pull request. Missing origin/main fails closed (status 3). Log options are
+# gate_secrets_scan_log's, including --root, so a root commit stays visible when log.showRoot is
+# false. Pre-push keeps its own per-ref selection and does not call this.
+gate_secrets_scan_unpushed() {
+  if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
+    echo "✗ the range scan starts at refs/remotes/origin/main, which is missing. Fix: git fetch origin main:refs/remotes/origin/main" >&2
+    return 3
+  fi
+  gate_secrets_scan_log "refs/remotes/origin/main..HEAD"
 }
 
 # Markdown lint when any path on stdin (added/changed, one per line) is authored

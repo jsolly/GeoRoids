@@ -2,13 +2,13 @@
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 set -euo pipefail
 # Local and CI entry for the scanners that are not already the staged gitleaks check.
-# Pre-commit and the gate call `zizmor`. Pre-push calls `pre-push`. CI calls semgrep, osv and
-# zizmor-online; CI's one Gitleaks range scan is in .github/workflows/ci.yml.
-# Pre-push runs ranged gitleaks only. Semgrep and osv-scanner remain required in CI.
+# Pre-commit calls `zizmor`. Pre-push calls `pre-push` and runs ranged gitleaks only.
+# The full local gate calls semgrep, osv and checkov, plus gate_secrets_scan_unpushed.
+# CI calls semgrep, osv and zizmor-online; CI's one Gitleaks range scan is in .github/workflows/ci.yml.
 # Every mode but zizmor-online runs its scanner at the mise.lock version (gate_use_mise_tools); in CI
-# the job's mise-action step installed it. Semgrep is a Python distribution, run at
-# GATE_SEMGREP_VERSION through uvx. zizmor-online runs in a job that runs no action, so it downloads
-# zizmor itself, from the URL and checksum mise.lock records.
+# the job's mise-action step installed it. Semgrep and Checkov are Python distributions, run at
+# GATE_SEMGREP_VERSION and GATE_CHECKOV_VERSION through uvx. zizmor-online runs in a job that runs no
+# action, so it downloads zizmor itself, from the URL and checksum mise.lock records.
 
 here="${BASH_SOURCE[0]}"
 [[ "$here" == */* ]] || here="./$here"
@@ -118,6 +118,30 @@ run_osv() {
   osv-scanner scan source --lockfile "$root/package-lock.json" --config "$root/config/security/osv-scanner.toml"
 }
 
+# checkov exits 0 when -f names a path that is not there, so a missing template or config is a
+# failed scan rather than a pass. YAML syntax stays with yamllint; this framework is CloudFormation.
+run_checkov() {
+  local template="$root/config/aws/static-assets/template.json" config="$root/config/security/checkov.yml"
+  use_tools uv
+  if [[ ! -f "$template" ]]; then
+    echo "✗ $template not found — Checkov exits 0 on a missing -f path, so a missing template is a failed scan" >&2
+    return 1
+  fi
+  if [[ ! -f "$config" ]]; then
+    echo "✗ $config not found — refuse to scan without the Checkov config" >&2
+    return 1
+  fi
+  if ! command -v uvx >/dev/null 2>&1; then
+    echo "✗ uvx is not on PATH. Fix: bash scripts/setup-agent-environment.sh, which installs mise and the mise.lock tools" >&2
+    return 1
+  fi
+  echo "• checkov (cloudformation)"
+  uvx --from "checkov==$GATE_CHECKOV_VERSION" checkov \
+    --config-file "$config" \
+    --framework cloudformation \
+    -f "$template"
+}
+
 run_pre_push() {
   local local_ref local_sha remote_sha range count
   use_tools gitleaks
@@ -153,9 +177,10 @@ case "${1:-}" in
   zizmor-online) run_zizmor_online ;;
   semgrep) run_semgrep ;;
   osv) run_osv ;;
+  checkov) run_checkov ;;
   pre-push) run_pre_push ;;
   *)
-    echo "Usage: $0 {zizmor|zizmor-online|semgrep|osv|pre-push}" >&2
+    echo "Usage: $0 {zizmor|zizmor-online|semgrep|osv|checkov|pre-push}" >&2
     exit 2
     ;;
 esac

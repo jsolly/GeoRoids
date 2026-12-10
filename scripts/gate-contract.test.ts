@@ -983,9 +983,13 @@ run_step() { printf 'step:%s\\n' "$1" >> "$CALLS"; }
       'step:lint',
     ]);
     assert.deepEqual(run('gate/run.sh'), [
-      'tools:node uv zizmor',
+      'tools:node uv zizmor gitleaks osv-scanner',
       'step:bash floor',
       'security-scan:zizmor',
+      'step:gitleaks (range)',
+      'security-scan:semgrep',
+      'security-scan:osv',
+      'security-scan:checkov',
       'core',
     ]);
     const packageJson = objectValue(

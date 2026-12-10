@@ -120,6 +120,7 @@ import {
   adoptGuestKey,
   guestKeyForJoin,
   readStoredResumeProvenance,
+  readStoredResumeToken,
   storeResumeIdentity,
 } from './resumeCredential';
 
@@ -686,10 +687,17 @@ export class ConnectionManager {
    */
   private endPlayingElsewhere(): void {
     logger.info('NETWORK', 'Another tab holds this pilot');
-    // Only a join still waiting for its answer ends as a refused join; a
-    // pilot moved away mid-play had already joined.
-    const joinPending = this.joinWait !== undefined || this.pendingJoin !== undefined;
-    this.disconnect({ reason: 'join-failed', refusal: 'elsewhere', joinPending });
+    // A recovery in flight, such as an automatic reconnect run, ends refused:
+    // the server kept the pilot for another tab. `disconnect` would otherwise
+    // cancel it uncounted. Only a join the player started and that still waits
+    // for its answer ends as a refused join; a reconnect's own join and a
+    // pilot moved away mid-play are not the player's join.
+    clientPerformance.recoveryRefused();
+    this.disconnect({
+      reason: 'join-failed',
+      refusal: 'elsewhere',
+      joinPending: this.joinWait !== undefined,
+    });
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
         detail: { reason: 'Pilot playing in another tab', refusal: 'elsewhere' },
@@ -1003,6 +1011,18 @@ export class ConnectionManager {
   setLocalPlayerName(name: string): void {
     logger.debug('NETWORK', 'Setting local player name');
     this.localPlayerName = name;
+  }
+
+  /**
+   * Every guest key this page could know, for diagnostics to redact: the key
+   * it flies under and the browser's stored key, which differ while another
+   * release's tab has changed storage. Neither is ever logged; this is the
+   * backstop for text that quotes one anyway.
+   */
+  guestKeySecrets(): string[] {
+    return [this.guestKey, readStoredResumeToken()].filter(
+      (key): key is string => key !== undefined
+    );
   }
 
   getServerReleaseId(): string | undefined {
@@ -1355,7 +1375,12 @@ export class ConnectionManager {
         if (this.joinCompletionPending && !this.joinAcknowledged) {
           const messageText = typeof data === 'string' ? data : 'Server rejected the join request';
           // Saved rows share this page's key: no retry or join can load it,
-          // so the banner tells the player what to do.
+          // so the banner tells the player what to do. The page lets go of
+          // the key, so once the player clears this site's data the next
+          // join makes a new one instead of writing this one back.
+          if (data === SHARED_GUEST_KEY_ERROR) {
+            this.guestKey = undefined;
+          }
           this.failJoinCompletion(
             new Error(messageText),
             false,

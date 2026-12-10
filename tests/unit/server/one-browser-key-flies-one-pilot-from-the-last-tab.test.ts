@@ -232,6 +232,47 @@ test('a cached older client is refused with a reason it retries while another pa
   assert(world.join({ resumeToken: key }, 'old-tab').joined);
 });
 
+test('a cached older tab that leaves comes straight back under the new id it mints, within the holder window', () => {
+  const world = server();
+  // An older client's first join sends no key; the server makes one.
+  const first = world.join({}, 'old-tab-1');
+  assert(first.joined);
+  const key = first.joined.resumeToken;
+  // A reload or kit change: the socket closes and the older client mints a
+  // new join id for the next Enter Universe.
+  world.drop(first.socket);
+  const reloaded = world.join({ resumeToken: key }, 'old-tab-2');
+  assert(reloaded.joined);
+  expect(reloaded.joined.id).toBe(first.joined.id);
+  // Back to the menu, which removes the pilot, then in again a moment later.
+  world.engine.removePlayer(reloaded.joined.id);
+  world.advance(1);
+  const again = world.join({ resumeToken: key }, 'old-tab-3');
+  assert(again.joined);
+  expect(again.joined.id).toBe(first.joined.id);
+  expect(world.savedRows()).toHaveLength(1);
+});
+
+test('a holder whose socket is connected keeps its pilot from another older tab, whichever kind of page it is', () => {
+  const world = server();
+  // An older tab holds the pilot: another older tab and a current tab's
+  // reconnect are both refused while its socket is connected.
+  const olderHolder = world.join({}, 'old-tab-1');
+  assert(olderHolder.joined);
+  const key = olderHolder.joined.resumeToken;
+  expect(world.join({ resumeToken: key }, 'old-tab-2').refusal).toBe('conflict');
+  expect(world.join({ resumeToken: key, pageSession: createPageSessionId() }).refusal).toBe(
+    'elsewhere'
+  );
+  expect(olderHolder.socket.close).not.toHaveBeenCalled();
+  // A current page takes it with Play here, and holds it the same way.
+  const page = createPageSessionId();
+  const currentHolder = world.join({ resumeToken: key, pageSession: page, takeover: true });
+  assert(currentHolder.joined);
+  expect(world.join({ resumeToken: key }, 'old-tab-3').refusal).toBe('conflict');
+  expect(currentHolder.socket.close).not.toHaveBeenCalled();
+});
+
 test('a cached older client’s keyless join keeps the id it asked for and gets a key the server made', () => {
   const world = server();
   const first = world.join({}, 'old-client-id');

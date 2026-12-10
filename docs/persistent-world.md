@@ -93,9 +93,12 @@ is logged at error level with the pilot ids (never the digest), and the key
 names none of them. A join presenting it is refused with an error
 (`SHARED_GUEST_KEY_ERROR`) and `join_guest_key_shared` at error level, which
 is the operator's alert, and makes no pilot, so no third row joins them; the
-rows stay saved for a human to repair. The browser keeps its key and its
-banner says the saved pilot can't be loaded and that clearing this site's data
-starts a new pilot while the saved one is kept for repair. A join that reuses a key whose live session's grace has expired but
+rows stay saved for a human to repair. The browser keeps the key in storage
+and its banner says the saved pilot can't be loaded and that clearing this
+site's data starts a new pilot while the saved one is kept for repair. The page
+lets go of the key it held, so its next join reads storage afresh: once the
+player clears site data, even without a reload, that join makes a new key
+rather than writing the refused one back. A join that reuses a key whose live session's grace has expired but
 that the frame has not swept yet sweeps it then; that pilot departs on the
 next frame as it would have.
 
@@ -123,8 +126,9 @@ tab is refused and offers Play here. Holders live in memory, so after a
 restart the first join wins. A tab that gets 4001 or an `elsewhere` refusal
 shows "Your pilot is playing in another tab." with a **Play here** button and
 never reconnects on its own, so two tabs cannot take the pilot back and forth.
-Nothing was lost, so it plays no connection-lost cue, and it counts as a
-refused join only when a join was still waiting for its answer.
+Nothing was lost, so it plays no connection-lost cue. It counts as a refused
+join only when a join the player started was still waiting for its answer, and
+as a refused recovery when it ends a reconnect run.
 
 A join or resume saves the key's digest only as its last step. Credential
 provenance (`credentialReleaseId`, `credentialClientReleaseId`,
@@ -167,6 +171,18 @@ forgets storage, blocked storage, or another browser or device starts a new
 pilot, and the old one cannot be reached again from there; its row stays saved
 under a digest nobody holds.
 
+The key never rotating is a deliberate trade-off: a returning browser always
+finds its pilot, and nothing can strand it by losing a rotated key. The cost
+is that the key is a bearer credential for as long as the pilot exists.
+Anyone who copies it (from localStorage, a synced profile, or a shared
+machine) keeps that pilot for good, and a join they make with Enter Universe
+or Play here takes the pilot over and closes the owner's tab with 4001. There
+is no revocation short of an operator repair of the saved row; the server
+cannot tell the two browsers apart. So the key stays out of every log,
+diagnostic, debug report and performance receipt on both sides: the client's
+reports redact both the stored key and the key the page holds, and the server
+logs pilot ids, never keys or digests.
+
 During a deploy the client and server can be different releases. A current
 client on an older server: that server answers a key it never issued with
 `sessionExpired`, so the client clears the old pilot's world, joins again
@@ -178,12 +194,15 @@ server keeps working: its keyless first join keeps its id and gets a server-made
 key, and its keyed join resumes. A key of its that names nothing (a stale one,
 or one from a world since reset) is answered `sessionExpired`, as its own server
 did: it clears the key, makes a new client id and joins without a key, so no
-pilot is made under an id it would reject. While another page holds the
-pilot, through that holder's `PILOT_HOLDER_MEMORY_MS` after its socket left,
-as for a current tab's reconnect, its join is refused as `conflict`, a reason it
-retries five times with backoff and then shows its rejoin banner; after a
-4001 it reconnects automatically, is refused the same way, and stops, so two
-old tabs cannot take the pilot back and forth. The production smoke and
+pilot is made under an id it would reject. Its join is refused as `conflict`,
+a reason it retries five times with backoff and then shows its rejoin banner,
+while another holder's socket is connected, or while a current page's socket
+left less than `PILOT_HOLDER_MEMORY_MS` ago, so a current tab's brief drop
+keeps its pilot. An older client mints a new join id on every Enter Universe,
+so a departed older holder never blocks it: its own reload, kit change or
+return from the menu resumes the pilot at once. After a 4001 it reconnects
+automatically, is refused the same way, and stops, so two old tabs cannot
+take the pilot back and forth. The production smoke and
 benchmark pilots send keyless joins with their own ids, which both releases
 accept.
 

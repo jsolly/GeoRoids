@@ -5,7 +5,7 @@ import { readAudioDiagnostics } from '../audio/audioRuntime';
 import { readMusicDiagnostics } from '../audio/musicBeds';
 import { GameController } from '../core/gameController';
 import { readTouchControlDiagnostics } from '../input/touchControls';
-import { readStoredResumeName, readStoredResumeToken } from '../network/services/resumeCredential';
+import { readStoredResumeName } from '../network/services/resumeCredential';
 import { readBitmapBudget } from '../rendering/bitmapBudget';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getClientReleaseId } from '../utils/buildInfo';
@@ -102,7 +102,7 @@ export function captureClientDiagnostics(): DebugDiagnosticSnapshot {
       state: JSON.parse(JSON.stringify(state)),
       recentLogs: logger.getRecentDiagnostics().slice(-80),
     },
-    [readStoredResumeName(), readStoredResumeToken()].filter((value): value is string =>
+    [readStoredResumeName(), ...network.guestKeySecrets()].filter((value): value is string =>
       Boolean(value)
     )
   );

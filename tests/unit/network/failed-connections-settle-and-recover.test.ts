@@ -612,6 +612,87 @@ test('a pilot moved to another tab mid-play ends no join as refused; one moved w
   expect(recorder.read().counters['joinRefusals']).toBe(1);
 });
 
+test('another tab ending a reconnect run records a refused recovery, and a refused join only for a join the player started', async ({
+  onTestFinished,
+}) => {
+  // Collect performance as `/?performance=1` does, on a fresh client.
+  const page = window.location.href;
+  window.history.replaceState(null, '', '/?performance=1');
+  onTestFinished(() => window.history.replaceState(null, '', page));
+  vi.resetModules();
+  const { clientPerformance: recorder, mountPerformanceMetrics } = await import(
+    '../../../src/diagnostics/performanceMetrics'
+  );
+  const { ConnectionManager: Client } = await import(
+    '../../../src/network/services/ConnectionManager'
+  );
+  const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+  const client = Client.getInstance();
+  Players.getInstance({ networkPort: client, combatNetwork: client.combatNetwork });
+  onTestFinished(mountPerformanceMetrics());
+  onTestFinished(() => client.disconnect());
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(Players.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  client.setLocalPlayerName('Runtime pilot');
+  const enter = async () => {
+    client.disconnect();
+    recorder.join(performance.now());
+    const connecting = client.connect();
+    latest().open();
+    await connecting;
+    return { socket: latest(), joined: client.joinAndWaitForWorld() };
+  };
+  const refuseTheReconnect = async () => {
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    const attempt = latest();
+    attempt.open();
+    attempt.receive('resumeRefused', { reason: 'elsewhere' });
+  };
+
+  // In play, before the first frame drew: the socket drops, and the server
+  // refuses the automatic reconnect's own join because another tab holds the pilot.
+  const playing = await enter();
+  playing.socket.receive('joined', {
+    id: ACCEPTED_PILOT_ID,
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: 'b'.repeat(64),
+  });
+  const state = snapshotFixture();
+  const local = state.entities[0];
+  if (!local) {
+    throw new Error('Expected a local snapshot fixture entity');
+  }
+  local.id = ACCEPTED_PILOT_ID;
+  local.name = 'Runtime pilot';
+  playing.socket.receive('snapshot', new SnapshotEncoder(state).encode(1));
+  await expect(playing.joined).resolves.toBe(true);
+  playing.socket.close();
+  await refuseTheReconnect();
+  expect(recorder.read()).toMatchObject({
+    pendingRecovery: false,
+    counters: { recoveryAttempts: 1, recoveryRefusals: 1 },
+  });
+  expect(recorder.read().counters['joinRefusals']).toBeUndefined();
+
+  // From the menu: Enter Universe's socket drops before joined, and the
+  // reconnect carrying that join is refused the same way.
+  const entering = await enter();
+  entering.socket.close();
+  await refuseTheReconnect();
+  await expect(entering.joined).resolves.toBe(false);
+  expect(recorder.read()).toMatchObject({
+    pendingJoin: false,
+    pendingRecovery: false,
+    counters: { joinRefusals: 1, recoveryAttempts: 2, recoveryRefusals: 2 },
+  });
+});
+
 test('an automatic reconnect refused because another tab holds the pilot stops at once and offers Play here', async () => {
   vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
   const unmountStatus = mountNetworkStatus();
@@ -1184,4 +1265,36 @@ test('a key the server cannot load ends the join with a banner saying what to do
   } finally {
     unmountStatus();
   }
+});
+
+test('once this site’s data is cleared after a key the server cannot load, the next Enter Universe makes a new key', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const storageName = 'georoids-resume-token';
+  const shared = '6'.repeat(64);
+  await savedPilot(shared);
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  const enterUniverse = async () => {
+    const socket = await open();
+    const joined = manager.joinAndWaitForWorld();
+    return { socket, joined };
+  };
+  const refused = await enterUniverse();
+  refused.socket.receive('error', SHARED_GUEST_KEY_ERROR);
+  await expect(refused.joined).resolves.toBe(false);
+  // The player clears this site's data without reloading the page.
+  localStorage.clear();
+  const fresh = await enterUniverse();
+  const presented = joinMessages(fresh.socket).at(-1)?.data?.resumeToken;
+  expect(presented).toMatch(/^[0-9a-f]{64}$/u);
+  expect(presented).not.toBe(shared);
+  expect(localStorage.getItem(storageName)).toBe(presented);
+  // Later joins keep the new key; nothing writes the refused one back.
+  fresh.socket.close();
+  await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+  const reconnect = latest();
+  reconnect.open();
+  expect(joinMessages(reconnect).at(-1)?.data?.resumeToken).toBe(presented);
+  expect(localStorage.getItem(storageName)).toBe(presented);
+  localStorage.removeItem(storageName);
 });

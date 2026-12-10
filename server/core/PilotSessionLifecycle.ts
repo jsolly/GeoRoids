@@ -54,9 +54,13 @@ type SavedPilotResume = {
   readonly requestedName: string | undefined;
   readonly clientReleaseId: string | undefined;
 };
-/** A pilot's holder: the page (or older client) that last took it, and when its socket left. */
+/**
+ * A pilot's holder: the page (or older client) that last took it, whether it
+ * was an older client, and when its socket left.
+ */
 type PilotHolder = {
   readonly holder: string;
+  readonly legacy: boolean;
   departedAt?: number;
 };
 type RecentPilotFlight = {
@@ -113,9 +117,12 @@ export class PilotSessionLifecycle {
    * always may. An automatic one may take a pilot its own page holds, one
    * no page holds, or one whose holder's socket left `PILOT_HOLDER_MEMORY_MS`
    * ago; any other is refused as `elsewhere`, and the client shows Play here.
-   * An older client's join may take a pilot it holds, one no page holds, or
-   * one whose holder's socket left `PILOT_HOLDER_MEMORY_MS` ago; any other is
-   * refused as `conflict`, a reason it knows and retries a few times.
+   * An older client's join is refused as `conflict`, a reason it knows and
+   * retries a few times, only while another holder's socket is connected or a
+   * current page's socket left less than `PILOT_HOLDER_MEMORY_MS` ago. An
+   * older client mints a new join id on every Enter Universe, so a departed
+   * older holder never blocks one: its own reload, kit change or return from
+   * the menu would otherwise wait out the whole window.
    */
   private refuseClaim(
     id: GameEntity['id'],
@@ -125,11 +132,13 @@ export class PilotSessionLifecycle {
     if (claim.kind === 'player' || held === undefined || held.holder === claim.holder) {
       return undefined;
     }
-    if (
-      held.departedAt !== undefined &&
-      this.inputs.now() - held.departedAt >= PILOT_HOLDER_MEMORY_MS
-    ) {
-      return undefined;
+    if (held.departedAt !== undefined) {
+      if (this.inputs.now() - held.departedAt >= PILOT_HOLDER_MEMORY_MS) {
+        return undefined;
+      }
+      if (claim.kind === 'legacy' && held.legacy) {
+        return undefined;
+      }
     }
     return {
       ok: false,
@@ -146,7 +155,7 @@ export class PilotSessionLifecycle {
         this.holders.delete(pilot);
       }
     }
-    this.holders.set(id, { holder: claim.holder });
+    this.holders.set(id, { holder: claim.holder, legacy: claim.kind === 'legacy' });
   }
 
   /** The pilot's socket left: its holder's claim now lasts `PILOT_HOLDER_MEMORY_MS`. */

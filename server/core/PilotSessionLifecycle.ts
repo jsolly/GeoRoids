@@ -194,6 +194,22 @@ export class PilotSessionLifecycle {
   }
 
   /**
+   * The pilots that departed unsaved less than `PILOT_HOLDER_MEMORY_MS` ago,
+   * whose keys still resume them. Only the shutdown flush reads this, off
+   * the game loop, so it may walk every recent departure.
+   */
+  recentlyDeparted(): GameEntity['id'][] {
+    const now = this.inputs.now();
+    const recent: GameEntity['id'][] = [];
+    for (const [id, departedAt] of this.lapsing) {
+      if (now - departedAt < PILOT_HOLDER_MEMORY_MS) {
+        recent.push(id);
+      }
+    }
+    return recent;
+  }
+
+  /**
    * Forget each pilot that departed unsaved `PILOT_HOLDER_MEMORY_MS` ago or
    * more and is still unsaved and offline. Until then its key resumes the
    * same pilot and pose, under the same holder rules as a saved pilot's, so

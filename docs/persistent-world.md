@@ -127,12 +127,14 @@ live pilot) marks the row, and so does the event that writes the pilot's id
 into a saved record (`PilotLedger.retain`, O(1), never a world scan); the next
 once-a-second batch writes the row with its digest like any other change, and
 from then on it is an ordinary saved pilot, whatever it later spends or loses.
-A pilot online when the server shuts down is kept too: the shutdown flush, off
-the game loop after the transports close, saves every pilot still live or in
-its reconnect grace, progress or not, so a deploy or restart keeps its ship
-and pose as it keeps a saved pilot's. That is at most the live seats once per
-shutdown; a pilot whose grace ran out before it is not online and is not
-saved. A pilot's first save stamps its credential and score provenance with
+A pilot online, or that left in the last two minutes, when the server shuts
+down is kept too: the shutdown flush, off the game loop after the transports
+close, saves every pilot still live or in its reconnect grace and every pilot
+that departed unsaved inside its `PILOT_HOLDER_MEMORY_MS` holder window,
+progress or not, so a deploy or restart keeps the ship its key was promised,
+as it keeps a saved pilot's. That is at most the live seats plus the joins of
+the last 124 seconds, once per shutdown; a pilot already past its window was
+forgotten and is not saved. A pilot's first save stamps its credential and score provenance with
 the release and time of that save and the client it last flew with, since
 nothing saved its key's digest before. So the saved world never names an unsaved pilot, and points a record pays
 later, such as a surveyed rock delivered after its surveyor left, always reach
@@ -156,8 +158,9 @@ session table. Any action that names a pilot in the world does save it: a
 scan, a mining hit, a boost coupling, a launched probe, a downing, a hive
 contribution or a built civic module. There is no rate cap on those, so a
 client that joins under fresh keys and takes one such action each time still
-adds one saved row per pilot. Being online when the server shuts down saves a
-pilot too, at most the live seats per shutdown.
+adds one saved row per pilot. Being online, or having left in the last two
+minutes, when the server shuts down saves a pilot too, at most the live seats
+plus the joins of the last 124 seconds per shutdown.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients

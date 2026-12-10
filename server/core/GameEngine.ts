@@ -561,6 +561,7 @@ export class GameEngine {
       rocks: this.asteroidManager,
       actors: this.entityManager,
       ledger: this.pilotLedger,
+      departed: this.pilotSessions,
       settlement: this.settlementLedger,
       loot: this.lootManager,
       bots: this.bots,

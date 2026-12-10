@@ -20,7 +20,7 @@ import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersist
 import { WorldStore } from '../../../server/world/WorldStore';
 import { logger } from '../../../setup/serverLogger';
 import { frontierSite } from '../../../shared/frontier';
-import { furnaceReward, TOWN_HEARTH } from '../../../shared/furnaces';
+import { civicLot, furnaceReward, nearestFurnace, TOWN_HEARTH } from '../../../shared/furnaces';
 import {
   createGuestKey,
   createPageSessionId,
@@ -30,6 +30,7 @@ import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import type { AsteroidData, CooperativeRecord, ShipKitId } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
+import { resolveToolFlights } from '../../support/tool-flight';
 
 const stores: WorldStore[] = [];
 const engines: GameEngine[] = [];
@@ -598,7 +599,7 @@ test('a mining hit names the miner in the rock’s saved history, so a miner wit
   expect(world.named(key)).toBe(visit.joined.id);
 });
 
-test('a pilot without progress online when the server shuts down is kept, so the restart resumes it by its key at its pose; one whose grace ran out before is not', async () => {
+test('a pilot without progress online when the server shuts down is kept, so the restart resumes it by its key at its pose; one that left more than two minutes before is not', async () => {
   const directory = mkdtempSync(joinPath(tmpdir(), 'georoids-shutdown-'));
   directories.push(directory);
   const path = joinPath(directory, 'world.sqlite');
@@ -607,6 +608,7 @@ test('a pilot without progress online when the server shuts down is kept, so the
   const gone = first.play(goneKey);
   assert(gone.joined);
   first.dropUntilGone(gone.socket);
+  first.holderWindowPasses();
   const onlineKey = createGuestKey();
   const online = first.play(onlineKey);
   assert(online.joined);
@@ -628,12 +630,12 @@ test('a pilot without progress online when the server shuts down is kept, so the
     { id, tokenHash: digest(onlineKey), position: { x: 1234, y: -567 } },
   ]);
   // The new server's clock runs on from the old one's, a few seconds later.
-  restarted.advance(GRACE_RUNS_OUT_MS + 5_000);
+  restarted.advance(GRACE_RUNS_OUT_MS + PILOT_HOLDER_MEMORY_MS + 5_000);
   const back = restarted.play(onlineKey);
   assert(back.joined);
   expect(back.joined.id).toBe(id);
   expect(restarted.actor(id).position).toEqual({ x: 1234, y: -567 });
-  // The pilot that had left was never online at shutdown: its key names nothing.
+  // The pilot that left before its holder window ended was forgotten: its key names nothing.
   expect(restarted.named(goneKey)).toBeUndefined();
 });
 
@@ -681,4 +683,154 @@ test('a cached older client’s keyless join cannot take a forgotten pilot’s s
   const own = world.join({}, 'client-0f4c1d2e-older-tab');
   assert(own.joined);
   expect(own.joined.id).toBe('client-0f4c1d2e-older-tab');
+});
+
+/** A pilot with a banked point, online so the field stays awake while another pilot is away. */
+function bystander(world: ReturnType<typeof server>, kitId: ShipKitId = 'hauler') {
+  const joined = world.join({
+    resumeToken: createGuestKey(),
+    pageSession: createPageSessionId(),
+    takeover: true,
+    kitId,
+    name: 'Bystander',
+  });
+  assert(joined.joined);
+  world.engine.pilotLedger.awardPoints(joined.joined.id, 1);
+  return joined.joined.id;
+}
+
+test('a coupling Hauler without progress is saved when its coupling activates, so the burn it launched pays its row after it leaves and a restart', () => {
+  const first = server();
+  bystander(first);
+  const key = createGuestKey();
+  const visit = first.play(key, 'hauler');
+  assert(visit.joined);
+  const id = visit.joined.id;
+  const hauler = first.actor(id);
+  // The utility alone, with no tool in the hold, so nothing else is progress.
+  hauler.haulerUtility = 'boost_coupling';
+  hauler.position = { x: 0, y: 0 };
+  hauler.angle = 0;
+  const rock = { ...ore('coupled-rock'), position: { x: 150, y: 0 } };
+  first.engine.asteroidLifecycle.insert(rock);
+  expect(first.engine.abilities.use(id)).toBe(true);
+  expect(first.savedRows().map((row) => row.id)).toContain(id);
+  expect(first.engine.abilities.use(id)).toBe(true);
+  expect(rock.boost?.phase).toBe('burning');
+  first.leave(visit.socket);
+  first.holderWindowPasses();
+  const furnace = nearestFurnace(rock.position);
+  rock.position = { x: furnace.position.x + furnace.radius, y: furnace.position.y };
+  first.engine.furnaceDeliveries.advance();
+  expect(first.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
+  const reward = furnaceReward(rock);
+  expect(first.savedRows().find((row) => row.id === id)).toMatchObject({
+    tokenHash: digest(key),
+    score: reward,
+  });
+  first.engine.stopGameLoop();
+
+  const restarted = server(first.store);
+  const back = restarted.play(key, 'hauler');
+  assert(back.joined);
+  expect(back.joined.id).toBe(id);
+  expect(restarted.actor(id).score).toBe(reward);
+});
+
+test('a Scout without progress is saved when it launches a probe, before the probe names it anywhere, so the rock it scans pays its row after it leaves and a restart', () => {
+  const first = server();
+  const launcher = bystander(first);
+  const key = createGuestKey();
+  const visit = first.play(key, 'scout');
+  assert(visit.joined);
+  const id = visit.joined.id;
+  const scout = first.actor(id);
+  // The utility alone, with no probe tool in the hold, so nothing else is progress.
+  scout.scoutUtility = 'survey_probe';
+  scout.position = { x: 0, y: 0 };
+  scout.angle = 0;
+  const rock = { ...ore('probed-rock'), position: { x: 200, y: 0 } };
+  first.engine.asteroidLifecycle.insert(rock);
+  expect(first.engine.abilities.use(id)).toBe(true);
+  // The probe is still in flight: only the launch can have saved the Scout.
+  expect(rock.surveyedBy ?? []).toEqual([]);
+  expect(first.savedRows().map((row) => row.id)).toContain(id);
+  resolveToolFlights(first.engine);
+  expect(rock.surveyedBy).toEqual([id]);
+  first.leave(visit.socket);
+  first.holderWindowPasses();
+  rock.position = { x: 0, y: 0 };
+  rock.boost = { phase: 'burning', ownerId: launcher, angle: 0 };
+  first.engine.asteroidManager.noteBoost(rock.id);
+  first.engine.furnaceDeliveries.advance();
+  expect(first.engine.asteroidManager.getAsteroid(rock.id)).toBeUndefined();
+  const reward = furnaceReward(rock);
+  expect(first.savedRows().find((row) => row.id === id)).toMatchObject({
+    tokenHash: digest(key),
+    score: reward,
+  });
+  first.engine.stopGameLoop();
+
+  const restarted = server(first.store);
+  const back = restarted.play(key, 'scout');
+  assert(back.joined);
+  expect(back.joined.id).toBe(id);
+  expect(restarted.actor(id).score).toBe(reward);
+});
+
+test('a Scout that spends its last points on a civic furnace is saved as its builder, so a restart finds no module that names a missing pilot', () => {
+  const lot = civicLot('street-1-0');
+  assert(lot);
+  const first = server();
+  const key = createGuestKey();
+  const visit = first.play(key, 'scout');
+  assert(visit.joined);
+  const id = visit.joined.id;
+  const scout = first.actor(id);
+  scout.position = { ...lot.position };
+  // Exactly the cost, never checkpointed: after the build the Scout holds nothing.
+  scout.score = lot.cost;
+  expect(first.engine.civicTransactions.build(scout)).toBe(true);
+  expect(scout.score).toBe(0);
+  expect(first.savedRows().map((row) => row.id)).toEqual([id]);
+  first.leave(visit.socket);
+  first.holderWindowPasses();
+  expect(first.named(key)).toBe(id);
+  first.engine.stopGameLoop();
+
+  const restarted = server(first.store);
+  const builders = (restarted.store.loadWorld()?.civicModules ?? []).map(
+    (module) => module.builderId
+  );
+  expect(builders).toEqual([id]);
+  const saved = new Set(restarted.store.loadPilots().map((row) => row.id));
+  expect(saved.has(id)).toBe(true);
+});
+
+test('a pilot without progress that left in the last two minutes when the server shuts down is kept, so the restart resumes it by its key', async () => {
+  const directory = mkdtempSync(joinPath(tmpdir(), 'georoids-lapsing-'));
+  directories.push(directory);
+  const path = joinPath(directory, 'world.sqlite');
+  const first = server(new WorldStore(path));
+  const key = createGuestKey();
+  const visit = first.play(key);
+  assert(visit.joined);
+  const id = visit.joined.id;
+  // Its Wi-Fi drops; the grace runs out and the pilot departs, still unsaved.
+  first.dropUntilGone(visit.socket);
+  expect(first.engine.getPlayer(id)).toBeUndefined();
+  expect(first.named(key)).toBe(id);
+  expect(first.savedRows()).toEqual([]);
+
+  // A deploy a few seconds later, well inside its holder window.
+  first.advance(5_000);
+  first.engine.stopGameLoop();
+  await first.engine.checkpointer.shutdown();
+  stores.splice(stores.indexOf(first.store), 1);
+
+  const restarted = server(new WorldStore(path));
+  expect(restarted.store.loadPilots()).toMatchObject([{ id, tokenHash: digest(key) }]);
+  const back = restarted.play(key);
+  assert(back.joined);
+  expect(back.joined.id).toBe(id);
 });

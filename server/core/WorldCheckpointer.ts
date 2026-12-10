@@ -16,6 +16,7 @@ import type { BotFleet } from './BotFleet';
 import type { EntityManager } from './EntityManager';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
+import type { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import type { SettlementLedger } from './SettlementLedger';
 
 /**
@@ -61,6 +62,7 @@ interface CheckpointInputs {
     PilotLedger,
     'capture' | 'checkpointRows' | 'retain' | 'submitted' | 'withheld'
   >;
+  readonly departed: Pick<PilotSessionLifecycle, 'recentlyDeparted'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly loot: Pick<LootManager, 'pointRevision' | 'savedPoints'>;
   readonly bots: Pick<BotFleet, 'savedCargo'>;
@@ -139,10 +141,12 @@ export class WorldCheckpointer {
 
   /**
    * `checkpoint`, and for the shutdown flush (`final`) every pilot still
-   * online, live or in its reconnect grace, is saved first, progress or not,
-   * so a deploy or restart keeps its ship as main did. That is at most the
-   * live seats, once per shutdown; a pilot that left before it, whose grace
-   * ran out, is not online and is not saved.
+   * online, live or in its reconnect grace, and every pilot that departed
+   * unsaved inside its holder window, is saved first, progress or not, so a
+   * deploy or restart keeps the ship its key was promised, as main did. That
+   * is at most the live seats plus the joins of the last
+   * `PILOT_HOLDER_MEMORY_MS`, once per shutdown; a pilot already past its
+   * window is not saved.
    */
   private flush({ final }: { final: boolean }): void {
     const { persistence, regional, rocks, field } = this.inputs;
@@ -165,6 +169,11 @@ export class WorldCheckpointer {
           ledger.retain(actor.id);
         }
         ledger.capture(actor.id);
+      }
+      if (final) {
+        for (const id of this.inputs.departed.recentlyDeparted()) {
+          ledger.retain(id);
+        }
       }
       const pilots = ledger.checkpointRows();
       const worldRow = this.worldRowIfChanged();

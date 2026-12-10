@@ -137,6 +137,7 @@ export class GameEngine {
   });
   /** Every frame, paused or not, after the failed-commit check and the tick. */
   private readonly alwaysSteps: readonly FrameStep[] = [
+    () => this.pilotSessions.forgetLapsed(),
     (_frame, now) => this.crewRescue.advance(now),
     (_frame, now) => this.hazards.advance(now),
   ];
@@ -326,9 +327,15 @@ export class GameEngine {
       fire: (ownerId, start, velocity) => this.laserCombat.spawnPlayer(ownerId, start, velocity),
     });
     this.surgeRings = new SurgeRings({ actors: this.entityManager, motion: this.playerMotion });
-    this.asteroidManager = new AsteroidManager(this.rngService, this.furnaces, (rock) => {
-      this.asteroidLifecycle.afterDestruction(rock);
-    });
+    this.asteroidManager = new AsteroidManager(
+      this.rngService,
+      this.furnaces,
+      (rock) => {
+        this.asteroidLifecycle.afterDestruction(rock);
+      },
+      // The saved mining history names the miner, so the miner is saved too.
+      (minerId) => this.pilotLedger.retain(minerId)
+    );
     this.asteroidLifecycle = new AsteroidLifecycle({
       rocks: this.asteroidManager,
       probes: this.surveyProbeManager,
@@ -429,6 +436,7 @@ export class GameEngine {
       furnaces: this.furnaces,
       civic: this.civicTransactions,
       probes: this.surveyProbeManager,
+      ledger: this.pilotLedger,
       canTarget: (entity, asteroid, cargo) => this.toolFlights.canTarget(entity, asteroid, cargo),
       frame: () => this.gameTime,
       now: () => this.getServerTime(),
@@ -492,6 +500,7 @@ export class GameEngine {
       clock: this.serverClock,
       insertAsteroid: (rock) => this.asteroidLifecycle.insert(rock),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
+      ledger: this.pilotLedger,
     });
 
     this.furnaceDeliveries = new FurnaceDeliveryManager({

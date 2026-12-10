@@ -356,13 +356,6 @@ export class PlayerMotionService {
     return session && !this.expired(session, now) ? session.actor.id : undefined;
   }
 
-  /** The pilot whose session `token` keys has expired but `step` has not swept yet. */
-  public lapsedOwner(token: string, now: number): GameEntity['id'] | undefined {
-    this.assertTime(now);
-    const session = this.tokens.get(token);
-    return session && this.expired(session, now) ? session.actor.id : undefined;
-  }
-
   /** Atomic guest-key takeover; root closes supersededSocket after rebinding. */
   public resume(token: string, socket: WebSocket, now: number): MotionResume {
     this.assertTime(now);

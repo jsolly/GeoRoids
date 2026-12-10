@@ -8,6 +8,7 @@ import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcas
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
+import { PILOT_HOLDER_MEMORY_MS } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
@@ -2615,7 +2616,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a first visit that leaves before it has progress saves nothing, and the next Enter Universe makes a fresh pilot under the same key without an error', async () => {
+  test('a first visit that leaves before it has progress saves nothing: a return within the holder window flies the same pilot, and a later one a fresh pilot under the same key, without an error', async () => {
     let monotonic = 0;
     const store = new WorldStore(':memory:');
     const engine = new GameEngine(
@@ -2662,8 +2663,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       first.socket.receive('joined', made);
       expect(manager.getLocalPlayerId()).toBe(made.id);
 
-      // It banks nothing, the tab closes and its grace runs out: no row was
-      // ever written, and the key names nothing.
+      // It banks nothing, the tab closes and its grace runs out: no row is
+      // written, but the key still names the pilot in memory.
       manager.disconnect();
       engine.pilotSessions.transportClosed(firstSocket);
       monotonic = 3000;
@@ -2671,10 +2672,30 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(engine.getPlayerCount()).toBe(0);
       engine.checkpointer.checkpoint();
       expect(store.loadPilots()).toEqual([]);
-      expect(engine.pilotSessions.pilotNamedBy(key)).toBeUndefined();
+      const errors = vi.spyOn(logger, 'error');
+      const back = await enterUniverse();
+      const backSocket = new RecordingSocket();
+      handler.handleMessage(back.join, backSocket);
+      const same = joinedPilot(backSocket);
+      expect(same.id).toBe(made.id);
+      back.socket.receive('joined', same);
+      expect(manager.getLocalPlayerId()).toBe(made.id);
+
+      // It leaves again, and the holder window passes: now the key names nothing.
+      manager.disconnect();
+      engine.pilotSessions.transportClosed(backSocket);
+      monotonic += PLAYER_MOTION.reconnectGraceMs;
+      engine.advanceOneFrame();
+      expect(engine.getPlayerCount()).toBe(0);
+      monotonic += PILOT_HOLDER_MEMORY_MS;
+      engine.advanceOneFrame();
+      engine.checkpointer.checkpoint();
+      expect(store.loadPilots()).toEqual([]);
+      expect(
+        engine.pilotSessions.resume({ token: key, socket: new RecordingSocket() })
+      ).toMatchObject({ ok: false, refusal: 'unmatched' });
 
       // The same browser comes back with the same key: a fresh pilot, no error.
-      const errors = vi.spyOn(logger, 'error');
       const again = await enterUniverse();
       const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
       const refusedJoins = vi.spyOn(clientPerformance, 'joinRefused');

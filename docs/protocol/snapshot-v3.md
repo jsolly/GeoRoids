@@ -444,9 +444,11 @@ neutral-input grace. A same-socket rejoin is idempotent, and the key can
 atomically supersede an old socket, which is closed with code 4001. After the
 live session expires, the saved digest restores the pilot under the same key;
 the key never rotates. A new pilot is saved only once it has progress (banked
-score, cargo, a purchase, a bought hull paint, silk or salvaged equipment): one
-that leaves, or whose grace runs out, before then is forgotten, and its key
-then names nothing. A key that names nothing makes a new pilot under it;
+score, cargo, a purchase, a bought hull paint, silk or salvaged equipment, or a
+saved world record that names it, such as survey credit or a downing): one
+that leaves, or whose grace runs out, before then is kept in memory and
+resumed by its key for `PILOT_HOLDER_MEMORY_MS` (124 s), then forgotten, and
+its key then names nothing. A key that names nothing makes a new pilot under it;
 only a join with no `pageSession` (a cached older client) is answered
 `sessionExpired` for such a key, as its own server did, so that client joins
 again without a key under a fresh id and no pilot is made for the id it would

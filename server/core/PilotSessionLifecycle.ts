@@ -93,28 +93,14 @@ const PLAYER_CLAIM: PilotClaim = { kind: 'player', holder: 'server' };
  */
 export class PilotSessionLifecycle {
   private readonly holders = new Map<GameEntity['id'], PilotHolder>();
+  /**
+   * New pilots that departed unsaved (`PilotLedger.unsaved`), with when, in
+   * departure order. Each is forgotten `PILOT_HOLDER_MEMORY_MS` after it
+   * departed (`forgetLapsed`), so this holds only recent departures.
+   */
+  private readonly lapsing = new Map<GameEntity['id'], number>();
 
   constructor(private readonly inputs: PilotSessionInputs) {}
-
-  /**
-   * The pilot a guest key names: its unexpired live session, else its saved
-   * row. Undefined means a join presenting this key makes a new pilot.
-   */
-  pilotNamedBy(key: string): GameEntity['id'] | undefined {
-    return (
-      this.inputs.motion.liveOwner(key, this.inputs.now()) ??
-      this.inputs.ledger.findByTokenHash(digest(key))?.id
-    );
-  }
-
-  /**
-   * The pilot whose grace under this key ran out a moment ago, before the
-   * frame's sweep departed it. Its key names nothing now, so a join under it
-   * makes a new pilot, which retires this one first, as the sweep would have.
-   */
-  lapsedPilot(key: string): GameEntity['id'] | undefined {
-    return this.inputs.motion.lapsedOwner(key, this.inputs.now());
-  }
 
   /**
    * The saved pilots that share this key's digest, which is copied data: the
@@ -204,18 +190,42 @@ export class PilotSessionLifecycle {
   /** A world reset forgets every holder with the pilots. */
   reset(): void {
     this.holders.clear();
+    this.lapsing.clear();
+  }
+
+  /**
+   * Forget each pilot that departed unsaved `PILOT_HOLDER_MEMORY_MS` ago or
+   * more and is still unsaved and offline. Until then its key resumes the
+   * same pilot and pose, under the same holder rules as a saved pilot's, so
+   * a page that loses its socket cannot be displaced by another page's
+   * automatic join. Run every frame; it reads the oldest departures first
+   * and stops at the first still inside the window, so a frame's work is
+   * amortized O(1) and never touches the disk.
+   */
+  forgetLapsed(): void {
+    const now = this.inputs.now();
+    for (const [id, departedAt] of this.lapsing) {
+      if (now - departedAt < PILOT_HOLDER_MEMORY_MS) {
+        return;
+      }
+      this.lapsing.delete(id);
+      // One that came back is live again; its next departure starts over.
+      if (this.inputs.actors.getEntity(id) === undefined && this.inputs.ledger.forgetUnsaved(id)) {
+        this.holders.delete(id);
+      }
+    }
   }
 
   /**
    * A new pilot's first arrival under its guest key, run by the engine as one
    * unit: the actor, then its motion session, then its saved row last, so a
    * refused or failed join leaves no pilot online and no saved row. The
-   * caller has established that the key names no pilot and retired its
-   * `lapsedPilot`, if any. Every new pilot is
+   * caller has established that the key names no pilot. Every new pilot is
    * made here, for current and older clients alike, and its row stays in
-   * memory, unwritten, until it first has progress (`pilotHasProgress`): a
-   * pilot that departs before then is forgotten, so a join-and-leave loop
-   * saves nothing.
+   * memory, unwritten, until it first has progress (`pilotHasProgress`) or a
+   * saved world record names it (`PilotLedger.retain`). One that departs
+   * before either is forgotten `PILOT_HOLDER_MEMORY_MS` later
+   * (`forgetLapsed`), so a join-and-leave loop saves nothing.
    */
   join({
     id,
@@ -596,11 +606,10 @@ export class PilotSessionLifecycle {
     }
     this.inputs.ledger.capture(id);
     this.inputs.ledger.released(id);
-    if (this.inputs.ledger.forgetUnsaved(id)) {
-      // It never had progress, so nothing of it is kept: no row, no page
-      // holding it and no downing to come back to. Its key names nothing.
-      this.holders.delete(id);
-      this.inputs.campaign.removeDowned(id);
+    if (this.inputs.ledger.unsaved(id)) {
+      // Kept in memory only, under its key and holder, until `forgetLapsed`.
+      this.lapsing.delete(id);
+      this.lapsing.set(id, this.inputs.now());
     }
     this.inputs.motion.forgetActor(id);
     const departing = this.inputs.actors.getEntity(id);

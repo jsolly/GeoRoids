@@ -96,6 +96,9 @@ export class CrewRescueManager {
       deadline,
       cause,
     });
+    // The downing is saved, so the pilot it names is too: a reconnect or a
+    // restart finds both, and nothing saved names a forgotten pilot.
+    this.inputs.ledger.retain(actor.id);
     this.inputs.motion.invalidateLife(actor.id, this.inputs.now());
     this.inputs.ledger.capture(actor.id);
   }

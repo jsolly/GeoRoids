@@ -105,35 +105,47 @@ back). The page
 lets go of the key it held, so its next join reads storage afresh: once the
 player clears site data, even without a reload, that join makes a new key
 rather than writing the refused one back. A join that reuses a key whose live session's grace has expired but
-that the frame has not swept yet does not wait for the sweep: a saved pilot's
-resume retires that actor before it arrives, and a pilot without progress,
-which the key no longer names, departs at once, freeing its callsign and seat
-for the new pilot the join makes under the key.
+that the frame has not swept yet sweeps it then; that pilot departs on the
+next frame as it would have.
 
 A new pilot is kept once it has progress. `PilotSessionLifecycle.join`, where
 every new pilot is made (a current client's unknown key or a cached older
 client's keyless join), keeps its row in memory only: no checkpoint writes it,
-and its key names it only through its live session. Progress
-(`pilotHasProgress` in `shared/pilotProgress.ts`) is anything its player would
-lose: a banked score above zero, cargo in the hold, a Town Square purchase
-receipt, a bought catalog hull paint, silk, or salvaged equipment. The id, key
-digest, callsign, ship kit, pose, velocity, health, recent flight and release
-stamps are not, since a fresh pilot under the same key starts the same way.
-The first capture that finds progress (a score award, a pickup or purchase, or
-the once-a-second checkpoint's capture of every live pilot) marks the row, and
-the next once-a-second batch writes it with its digest like any other change;
+though its key names it as it names a saved pilot. Progress is anything its
+player would lose. Its holdings count (`pilotHasProgress` in
+`shared/pilotProgress.ts`): a banked score above zero, cargo in the hold, a
+Town Square purchase receipt, a bought catalog hull paint, silk, or salvaged
+equipment. So does any saved world record that names it: a rock's surveyors,
+boost crew or mining history (survey and boost credit is a claim on that
+rock's delivery points), a launched survey probe, which names its Scout on
+whatever it scans, a downing, a hive's contributors, or a civic module's
+builder. The id, key digest, callsign, ship kit, pose, velocity, health,
+recent flight and release stamps are not, since a fresh pilot under the same
+key starts the same way. The first capture that finds such holdings (a score
+award, a pickup or purchase, or the once-a-second checkpoint's capture of every
+live pilot) marks the row, and so does the event that writes the pilot's id
+into a saved record (`PilotLedger.retain`, O(1), never a world scan); the next
+once-a-second batch writes the row with its digest like any other change, and
 from then on it is an ordinary saved pilot, whatever it later spends or loses.
-A pilot that departs without progress (Leave, or a reconnect grace that runs
-out) is forgotten: its actor, in-memory row, digest-index entry, page holder
-and any downing go, so its key names nothing and the next join under it makes
-a fresh pilot, which loses nothing. While its grace lasts a reconnect resumes
-it as usual, including the retry of a first join whose socket dropped before
-`joined`. Rows already on disk, empty ones included, are never deleted,
-rewritten into something else, pruned or migrated: they load, resume by key
-and are saved as before. So joins with fresh keys that leave again write no
-rows and leave nothing in memory; live seats stay capped by `MAX_PLAYERS` and
-the motion session table. Survey credit owed to such a pilot for a rock
-delivered after it left is dropped, as for any pilot the server does not know.
+So the saved world never names an unsaved pilot, and points a record pays
+later, such as a surveyed rock delivered after its surveyor left, always reach
+a saved row and the settlement total. A pilot that departs without progress
+(Leave, or a reconnect grace that runs out) stays in memory, never on disk,
+for `PILOT_HOLDER_MEMORY_MS` (124 seconds): its key and page holder work as a
+saved pilot's do, so a reconnect resumes the same pilot and pose, and another
+page's automatic join cannot take it while the page that held it may return.
+After that window `PilotSessionLifecycle.forgetLapsed`, an O(1)-amortized step
+of every frame, forgets it: its in-memory row, digest-index entry and page
+holder go, so its key names nothing and the next join under it makes a fresh
+pilot, which loses nothing. Rows already on disk, empty ones included, are
+never deleted, rewritten into something else, pruned or migrated: they load,
+resume by key and are saved as before. So joins with fresh keys that leave
+again write no rows, and the pilots they leave in memory are bounded by the
+join rate over 124 seconds; live seats stay capped by `MAX_PLAYERS` and the
+motion session table. A downing or hive contributor record that an earlier
+release saved for a pilot it then forgot is left alone: such a downing is read
+only when that id resumes, which it cannot, and a contributor list is only
+shown and pays nothing.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
@@ -239,10 +251,13 @@ release's tab writes none) never moves a current tab off its pilot. A current
 page that has flown a pilot with progress (in a state the page applied) and is
 then joined as a different one shows "Your
 previous pilot could not be found; you're flying a new pilot." and logs
-`pilot_replaced` at error level; a pilot that never had progress was never
-saved, so its replacement lost nothing and is not reported, and the server logs `guest_key_new_pilot` at
-info, with the pilot id and the join's origin (`takeover` or `automatic`) but
-never the key, whenever a current client's key makes a new pilot. An older server ignores
+`pilot_replaced` at error level; a pilot with no holdings the page could see
+is not reported, since one that was never saved lost nothing. The server logs
+`guest_key_new_pilot` at info, with the pilot id and the join's origin
+(`takeover` or `automatic`) but never the key, whenever a current client's key
+makes a new pilot. A first visit and a return after a pilot without progress
+was forgotten both log it, so its count is routine and is no deploy-skew
+signal; `pilot_replaced` is. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made
@@ -262,7 +277,8 @@ behave as on main. The production smoke pilot joins as a current client does;
 the benchmark pilots send keyless joins with their own ids, which both
 releases accept.
 
-A saved pilot's recent healthy flight restores pose; carrying
+A recent healthy flight restores pose, for a saved pilot or one still in
+memory; carrying
 cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
 values become banked points without a reset. Absent cargo and receipts default
 to zero and an empty list. Old owned paint remains readable; lives are no longer

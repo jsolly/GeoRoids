@@ -51,11 +51,13 @@ export class PilotLedger {
   /** Pilots whose rows are held at a restore point after a failure past undoing. */
   private readonly withheldPilots = new Set<string>();
   /**
-   * New pilots with no progress yet (`pilotHasProgress`): their rows live in
-   * `pilots` but are never written, and their digests name them only through
-   * their live session. The first row with progress leaves this set and is
-   * written by the next checkpoint like any change; one that departs first
-   * is forgotten (`forgetUnsaved`), so a join-and-leave loop saves nothing.
+   * New pilots with no progress yet (`pilotHasProgress`) that no saved world
+   * record names: their rows live in `pilots` and their digests name them,
+   * but they are never written. The first row with progress, or the first
+   * world record naming the pilot (`retain`), takes the pilot out of this set
+   * and the next checkpoint writes it like any change. One still here once
+   * its holder memory ends is forgotten (`forgetUnsaved`), so a
+   * join-and-leave loop saves nothing.
    */
   private readonly unsavedPilots = new Set<string>();
   private readonly actors: PilotLedgerInputs['actors'];
@@ -311,11 +313,34 @@ export class PilotLedger {
     this.setPilot(row);
   }
 
+  /** Whether pilot `id` is a new pilot nothing has saved yet. */
+  unsaved(id: PersistentPilot['id']): boolean {
+    return this.unsavedPilots.has(id);
+  }
+
   /**
-   * Forget a departing pilot that never had progress: its in-memory row and
-   * digest entry go, and nothing was or will be written for it, so the same
-   * key then names nothing. Returns whether it was such a pilot; a pilot
-   * with a written row is never forgotten, and no row on disk is touched.
+   * A world record that is saved (an asteroid's surveyors, miners or boost
+   * crew, a downing, a hive's contributors, a civic module's builder) now
+   * names pilot `id`, so the pilot is saved from now on, progress or not:
+   * the saved world never names a pilot that has no row, and points the
+   * record pays later always find one. O(1), and a no-op for a saved pilot,
+   * an AI ship or an unknown id.
+   */
+  retain(id: PersistentPilot['id']): void {
+    if (!this.unsavedPilots.delete(id) || !this.pilots.has(id)) {
+      return;
+    }
+    if (!this.withheldPilots.has(id)) {
+      this.dirtyPilots.add(id);
+    }
+  }
+
+  /**
+   * Forget a departed pilot that never had progress and that no saved world
+   * record names: its in-memory row and digest entry go, and nothing was or
+   * will be written for it, so the same key then names nothing. Returns
+   * whether it was such a pilot; a pilot with a written row is never
+   * forgotten, and no row on disk is touched.
    */
   forgetUnsaved(id: PersistentPilot['id']): boolean {
     if (!this.unsavedPilots.delete(id)) {
@@ -379,13 +404,13 @@ export class PilotLedger {
   }
 
   /**
-   * The saved pilot a guest-key digest names, read from the digest index in
-   * O(1). A pilot with no progress yet is not saved, so its key names it
-   * only through its live session, never here.
+   * The pilot a guest-key digest names, read from the digest index in O(1):
+   * a saved pilot, or a new one still in memory, which the key names the same
+   * way until the pilot is forgotten.
    */
   findByTokenHash(hash: PersistentPilot['tokenHash']): Readonly<PersistentPilot> | undefined {
     const id = this.pilotByTokenHash.get(hash);
-    return id === undefined || this.unsavedPilots.has(id) ? undefined : this.pilots.get(id);
+    return id === undefined ? undefined : this.pilots.get(id);
   }
 
   /** Re-read after complete actor removal captures its last flight into memory. */

@@ -276,9 +276,8 @@ export class MessageHandler {
     let resumeToken: string;
     let player: GameEntity;
     let resumedSession = false;
-    // The resume itself reads which pilot the key names, at one instant: an
-    // unsaved pilot's key names it only while its grace lasts, so a separate
-    // earlier reading could find it live and the resume then find nothing.
+    // The resume itself reads which pilot the key names, at one instant, so
+    // no separate earlier reading can disagree with it.
     const resumed =
       key === undefined
         ? undefined
@@ -310,14 +309,6 @@ export class MessageHandler {
       resumeToken = resumed.resumeToken;
       resumed.supersededSocket?.close(PILOT_MOVED_CLOSE_CODE, 'Session moved to another socket');
     } else {
-      const lapsed = key === undefined ? undefined : this.gameEngine.pilotSessions.lapsedPilot(key);
-      if (lapsed !== undefined) {
-        // A pilot without progress whose grace has just run out: it departs
-        // now rather than at the frame's sweep, so its callsign and seat are
-        // free for the new pilot this key makes.
-        this.gameEngine.removePlayer(lapsed);
-        this.broadcaster.broadcastPlayerLeft(lapsed);
-      }
       const created = this.newPilotId(ws, id, name, claim);
       if (!created.ok) {
         this.broadcaster.sendError(ws, created.error);
@@ -346,9 +337,11 @@ export class MessageHandler {
       player = joined.actor;
       resumeToken = joined.resumeToken;
       if (key !== undefined && claim.kind !== 'legacy') {
-        // A current client's key named no pilot. Expected for a first visit;
-        // a run of these from returning players during deploy skew means a
-        // key stopped reaching its pilot. Pilot id and origin only, never the key.
+        // A current client's key named no pilot: a first visit, or a return
+        // after a pilot with no progress was forgotten, both routine, so a
+        // count of these says nothing about deploy skew. A key that stopped
+        // reaching a pilot with progress is the client's `pilot_replaced`
+        // error instead. Pilot id and origin only, never the key.
         logger.info('STATE', 'guest_key_new_pilot', {
           playerId: id,
           origin: claim.kind === 'player' ? 'takeover' : 'automatic',

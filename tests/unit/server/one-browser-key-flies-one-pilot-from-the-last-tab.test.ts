@@ -708,7 +708,7 @@ test('a key whose expired session the frame has not swept yet still makes its pi
   world.engine.advanceOneFrame();
   expect(world.engine.getPlayer('stray-hull')).toBeUndefined();
   expect(world.engine.getPlayer(joined.joined.id)?.ws).toBe(joined.socket);
-  expect(world.engine.pilotSessions.pilotNamedBy(key)).toBe(joined.joined.id);
+  expect(world.engine.pilotLedger.findByTokenHash(digest(key))?.id).toBe(joined.joined.id);
 });
 
 test('a hull swept early by a join that reused its key, then departed another way, leaves once', () => {
@@ -722,18 +722,12 @@ test('a hull swept early by a join that reused its key, then departed another wa
   world.drop(strayed);
   // Its grace has run out, and it has sent nothing for long enough to be stale.
   world.advance(PLAYER_MOTION.reconnectGraceMs + 30_001);
-  // The join's own registration sweeps it. (The message handler retires such
-  // a hull before it makes a pilot; this is the sweep that stays behind it.)
-  const joined = world.engine.pilotSessions.join({
-    id: 'pilot-under-reused-key',
-    name: 'Runtime pilot',
-    socket: new RecordingSocket(),
-    position: undefined,
-    kitId: undefined,
-    clientReleaseId: undefined,
-    key,
+  const joined = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
   });
-  expect(joined.ok).toBe(true);
+  assert(joined.joined);
   world.engine.drainDepartedPlayers();
   // The frame's stale sweep departs the hull before the motion step would.
   world.engine.advanceOneFrame();

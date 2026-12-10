@@ -213,9 +213,6 @@ test('the last tab to press Play takes the pilot, and the tab it left cannot tak
   const tabB = createPageSessionId();
   const a = world.join({ resumeToken: key, pageSession: tabA, takeover: true });
   assert(a.joined);
-  // A saved pilot: its holder outlasts its grace. (One without progress is
-  // forgotten when its grace ends; its key then names nothing.)
-  world.progress(a.joined.id);
   const b = world.join({ resumeToken: key, pageSession: tabB, takeover: true });
   assert(b.joined);
   expect(b.joined.id).toBe(a.joined.id);

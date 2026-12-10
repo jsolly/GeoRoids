@@ -450,6 +450,8 @@ export type SnapshotProjectionInputs = {
   readonly rolyPolys: Pick<RolyPolyManager, 'snapshot'>;
   readonly bridges: Pick<CooperativeContourBridges, 'snapshot'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
+  /** Marks a pilot row `unsaved` in O(1), so the page flying it knows. */
+  readonly ledger: Pick<PilotLedger, 'unsaved'>;
   readonly assets: Pick<MapAssets, 'snapshot'>;
   readonly remains: Pick<WorldRemains, 'snapshot'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'chargeFrames'>;

@@ -98,6 +98,7 @@ export class SnapshotProjection {
           ({
             id: entity.id,
             ...(entity.botRole ? { botRole: entity.botRole } : {}),
+            ...(this.inputs.ledger.unsaved(entity.id) ? { unsaved: true as const } : {}),
             furnaceTransit: entity.furnaceTransit ?? null,
             downedUntil: entity.downedUntil ?? null,
             rescue: entity.rescue ?? null,

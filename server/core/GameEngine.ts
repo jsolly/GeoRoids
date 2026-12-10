@@ -584,6 +584,7 @@ export class GameEngine {
       rolyPolys: this.rolyPolys,
       bridges: this.contourBridges,
       settlement: this.settlementLedger,
+      ledger: this.pilotLedger,
       assets: this.mapAssets,
       remains: this.remains,
       charged: this.chargedWeapons,

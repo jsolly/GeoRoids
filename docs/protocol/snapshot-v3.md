@@ -250,6 +250,18 @@ shared exploration tiles use the shared DTO contract. Public state must be finit
 unsupported values fail loudly and close the negotiated socket instead of
 silently dropping state. Unknown valid JSON fields remain intact.
 
+A player row carries the additive key `unsaved: true` while the server has not
+saved that pilot (it has no progress yet; see
+[pilot identity](../persistent-world.md#pilot-identity)), validated as exactly
+`true` and omitted otherwise. The server reads it from the pilot ledger in
+O(1) per row, and the delta drops the key when the pilot is saved; it never
+comes back for that pilot. The page that flew a pilot reports a later `joined`
+naming another one ("previous pilot could not be found", `pilot_replaced`)
+only if a state it applied showed that pilot without the key. Like `surge`, it
+needs no capability or version: an older client ignores it, and an older
+server, which saves every pilot, never sends it, so its replacements are all
+reported.
+
 Before encoding, the server rounds selected kinematics in its detached wire
 world to four decimal places: asteroid position, velocity and rotation; loot
 position; satellite pickup position, velocity and angle; spider position and

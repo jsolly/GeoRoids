@@ -143,6 +143,8 @@ const transit = shape<FurnaceTransit>({
 });
 const entity = shape<ServerEntityData>({
   botRole: optional(choice('worker')),
+  // Additive marker, exactly `true`: readers that predate it ignore the key.
+  unsaved: optional((value) => value === true),
   downedUntil: optional((value) => value === null || counter(value)),
   rescue: optional(
     (value) => value === null || shape({ targetId: string, completesAt: counter })(value)

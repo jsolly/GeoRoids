@@ -475,6 +475,12 @@ export type BotRole = 'worker';
 export interface ServerEntityData {
   /** Server-controlled hull; omitted for human pilots. */
   botRole?: BotRole;
+  /**
+   * A new pilot the server has not saved yet (it has no progress). An
+   * additive key, present only while it holds: a saved pilot's row omits it,
+   * as every row from an older server, which saved every pilot, does.
+   */
+  unsaved?: true;
   downedUntil?: number | null;
   rescue?: RescueState | null;
   furnaceTransit?: FurnaceTransit | null;

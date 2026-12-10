@@ -489,8 +489,8 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     assert.equal(record(evidence['shot'])['projectileId'], 'accepted-bolt');
     assert.equal(evidence['socketClosed'], true);
     assert.equal(evidence['closeCode'], 1000);
-    // One genuine join, a current client's with its own guest key, so a run
-    // leaves one saved row, named as a smoke pilot's.
+    // One genuine join, a current client's with its own guest key, named as a
+    // smoke pilot's. It earns no progress, so the run normally saves no row.
     assert.equal(evidence['guestKeyAdmission'], 'current');
     assert.equal(transport.guestKeyJoins().length, 1);
     assert.equal(transport.sent().filter((message) => message['type'] === 'join').length, 1);

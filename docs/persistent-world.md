@@ -248,11 +248,14 @@ instead of writing its own back, and a tab that has flown no pilot (its
 joins went unanswered) reads the stored key rather than writing its own over
 it, while a key with no matching record (an older
 release's tab writes none) never moves a current tab off its pilot. A current
-page that has flown a pilot with progress (in a state the page applied) and is
-then joined as a different one shows "Your
+page that has flown a pilot the server had saved (a state the page applied
+showed its row without the `unsaved` marker) and is then joined as a different
+one shows "Your
 previous pilot could not be found; you're flying a new pilot." and logs
-`pilot_replaced` at error level; a pilot with no holdings the page could see
-is not reported, since one that was never saved lost nothing. The server logs
+`pilot_replaced` at error level. The server decides, so a pilot saved only by
+a world record, such as survey credit, counts; a pilot it never saved is not
+reported, since it lost nothing. An older server sends no marker and saves
+every pilot, so every replacement is reported there. The server logs
 `guest_key_new_pilot` at info, with the pilot id and the join's origin
 (`takeover` or `automatic`) but never the key, whenever a current client's key
 makes a new pilot. A first visit and a return after a pilot without progress

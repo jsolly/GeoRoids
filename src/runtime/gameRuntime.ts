@@ -20,7 +20,7 @@ import {
 } from '../input/touchControls';
 import { ConnectionManager } from '../network/services/ConnectionManager';
 
-import { readStoredResumeName, readStoredResumeToken } from '../network/services/resumeCredential';
+import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
 import { initTitleTerrain } from '../rendering/titleTerrain';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
@@ -449,8 +449,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         const metrics = snapshot.state['metrics'];
         const performance = sanitizeDebugDiagnostics(
           { state: phone.readDiagnostics(), recentLogs: [] },
-          [readStoredResumeName(), readStoredResumeToken()].filter((value): value is string =>
-            Boolean(value)
+          [readStoredResumeName(), ...ConnectionManager.getInstance().guestKeySecrets()].filter(
+            (value): value is string => Boolean(value)
           )
         ).state;
         snapshot.state['metrics'] = {
@@ -509,8 +509,15 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         void controller
           .startGame(pilotName, getSelectedShipKitId())
           .then(
-            () => {
-              if (!disposed && !controller.getIsGameRunning()) {
+            (outcome) => {
+              // Another tab took the pilot, or its key cannot be loaded: a
+              // banner says so, so no generic error is added beside it.
+              if (
+                !disposed &&
+                outcome !== 'elsewhere' &&
+                outcome !== 'unloadable' &&
+                !controller.getIsGameRunning()
+              ) {
                 joinError = 'The game could not join the server. Please try again.';
               }
             },

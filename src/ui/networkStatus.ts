@@ -7,6 +7,8 @@ import { logger } from '../utils/Logger';
 
 export interface NetworkStatusView {
   readonly message: string;
+  /** `play-here`: another tab holds the pilot, and the banner offers to take it back. */
+  readonly action?: 'play-here';
 }
 let lossAnnounced = false;
 let current: NetworkStatusView | null = null;
@@ -22,7 +24,7 @@ export function subscribeNetworkStatus(listener: () => void): () => void {
 }
 
 function publish(next: NetworkStatusView | null): void {
-  if (current?.message === next?.message) {
+  if (current?.message === next?.message && current?.action === next?.action) {
     return;
   }
   current = next ? Object.freeze(next) : null;
@@ -34,6 +36,14 @@ function publish(next: NetworkStatusView | null): void {
 export const DISCONNECT_BANNER_TEXT =
   'Disconnected from game server. Select Enter Universe to try again.';
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
+/** Another tab or window of this browser holds the pilot; Play here takes it back. */
+export const PLAYING_ELSEWHERE_BANNER_TEXT = 'Your pilot is playing in another tab.';
+/** A join made a new pilot in place of one this page flew; the old one was not found. */
+export const PILOT_REPLACED_BANNER_TEXT =
+  "Your previous pilot could not be found; you're flying a new pilot.";
+/** A guest key saved rows share: the server refuses it, and only new site data plays on. */
+export const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
+  "This browser's saved pilot can't be loaded. Close other GeoRoids tabs, then clear this site's data to start a new pilot; the saved pilot is kept for repair.";
 /** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
@@ -69,8 +79,8 @@ function refusalBanner(
   return fallback;
 }
 
-export function showNetworkBanner(message: string): void {
-  publish({ message: message.slice(0, 500) });
+export function showNetworkBanner(message: string, action?: 'play-here'): void {
+  publish({ message: message.slice(0, 500), ...(action === undefined ? {} : { action }) });
 }
 
 export function hideNetworkBanner(): void {
@@ -93,6 +103,11 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener('networkConnected', () => hideNetworkBanner(), { signal });
   window.addEventListener('networkReconnected', () => hideNetworkBanner(), { signal });
   window.addEventListener(
+    'networkPilotReplaced',
+    () => showNetworkBanner(PILOT_REPLACED_BANNER_TEXT),
+    { signal }
+  );
+  window.addEventListener(
     'networkReconnecting',
     (event) => {
       const refusal = (event as CustomEvent<{ refusal?: unknown } | null>).detail?.refusal;
@@ -107,12 +122,25 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener(
     'networkPermanentlyDisconnected',
     (event) => {
-      const detail = (event as CustomEvent<{ reason?: string; refusal?: unknown } | null>).detail;
+      const detail = (
+        event as CustomEvent<{ reason?: string; refusal?: unknown; unloadable?: unknown } | null>
+      ).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
+      if (refusal === 'elsewhere') {
+        // The pilot flies on in another tab: nothing was lost, so no loss cue.
+        showNetworkBanner(PLAYING_ELSEWHERE_BANNER_TEXT, 'play-here');
+        logger.info('NETWORK', 'Displayed the pilot-in-another-tab banner', { reason });
+        return;
+      }
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
+      }
+      if (detail?.unloadable === true) {
+        showNetworkBanner(SAVED_PILOT_UNLOADABLE_BANNER_TEXT);
+        logger.warn('NETWORK', 'Displayed the unloadable saved pilot banner', { reason });
+        return;
       }
       showNetworkBanner(
         refusal === undefined

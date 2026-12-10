@@ -48,15 +48,19 @@ The title screen has separate Sound, Music, and Haptics settings, saved in this 
 
 Crew ships and AI craft keep moving briefly between network updates. If updates stop, their displayed movement stops until updates resume.
 
-The game retries about fifteen seconds, saying so if the server is full, then returns to the title screen; choose Enter Universe. A brief interruption restores your ship, and carrying cargo preserves your field position even after a longer absence. Progress is tied to this browser's saved pilot, so a private window, cleared site data, blocked storage, or another device starts a new pilot. A crash or restart can undo about the last second of play, with no warning beyond the Reconnecting banner.
+The game retries about fifteen seconds, saying so if the server is full, then returns to the title screen; choose Enter Universe. A brief interruption restores your ship, and carrying cargo preserves your field position even after a longer absence. Progress is tied to this browser's saved pilot, so a private window, cleared site data, blocked storage, or another device starts a new pilot; clearing site data loses the old pilot for good, since there is no recovery code yet. A crash or restart can undo about the last second of play, with no warning beyond the Reconnecting banner.
 
 When an update is available, choose **Later** to keep playing or finish your input; **Update available** reopens the notice. Choose **Update and reload** and confirm when ready; it loads the latest version, disconnects your flight and clears unfinished input, while other tabs stay open. This tab never reloads automatically, but a server update may disconnect you or require a reload before you can rejoin.
 
 Generated scripts and styles remain available across website updates for at least 30 days, so deferred tabs can still load audio and other features. A server update can still require you to reload before joining.
 
+## Playing in another tab
+
+Your pilot flies in one tab at a time: the last tab where you choose Enter Universe or **Play here** takes it. The tab it left says your pilot is playing in another tab and offers **Play here** to take it back; it never reconnects on its own.
+
 ## Can't join
 
-A disconnected-from-server banner can mean your nickname is in use by an online pilot (try another), the server is full or restarting, or your tab is outdated (reload); if it says your pilot is saved, choose Enter Universe again to return with its banked points. An "unexpected error" notice returns you to the title screen; choose Enter Universe to restart, or reload if the problem repeats.
+A disconnected-from-server banner names the cause: your nickname is in use (try another), the server is full or restarting, or your tab is outdated (reload). If it says your pilot is saved, or after an "unexpected error", choose Enter Universe again; reload if it repeats. Two banners mean this browser lost its saved pilot: one says it can't be loaded (close other GeoRoids tabs, then clear site data), the other that you're flying a new pilot (see the reference below).
 
 ## Diagnostics
 

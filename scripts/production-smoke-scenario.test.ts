@@ -178,8 +178,15 @@ function clientHttp({
     return Promise.resolve(result);
   };
 }
-function codedSocket(outcome = 'accepted', initialState: Record<string, unknown> = {}) {
+/** How the fake server answers a current client's guest-key join. */
+type GuestKeyServer = 'current' | 'older' | 'wrong-key' | 'rejected' | 'no-answer';
+function codedSocket(
+  outcome = 'accepted',
+  initialState: Record<string, unknown> = {},
+  guestKeyServer: GuestKeyServer = 'current'
+) {
   let socket: ControlledSocket | undefined;
+  const guestKeyJoins: Record<string, unknown>[] = [];
   const sent: Record<string, unknown>[] = [];
   const transportFailure = new Error('Controlled socket transport failure');
   const createSocket = (url: string, options: WebSocket.ClientOptions) => {
@@ -217,13 +224,31 @@ function codedSocket(outcome = 'accepted', initialState: Record<string, unknown>
       );
       sent.push(message);
       if (message['type'] === 'join') {
+        // The smoke's one join is a current client's: a client-made guest key,
+        // a page session id (also the join id) and `takeover`.
+        socket = owned;
         const data = record(message['data']);
-        id = text(message['id']);
+        guestKeyJoins.push(message);
+        assert.match(text(data['resumeToken']), /^[0-9a-f]{64}$/u);
+        assert.match(text(data['pageSession']), /^[0-9a-f]{32}$/u);
+        assert.equal(message['id'], data['pageSession']);
+        assert.equal(data['takeover'], true);
         assert.equal(data['snapshotVersion'], 3);
         assert.equal(data['asteroidInteractions'], 1);
         assert.equal(data['cooperativeVersion'], 1);
         assert.equal(data['clientReleaseId'], release);
-        assert.equal(data['resumeToken'], undefined);
+        if (guestKeyServer === 'older') {
+          receive('sessionExpired', {});
+          return;
+        }
+        if (guestKeyServer === 'rejected') {
+          receive('error', 'Invalid guest key');
+          return;
+        }
+        if (guestKeyServer === 'no-answer') {
+          return;
+        }
+        id = 'pilot-00000000-0000-4000-8000-000000000000';
         const base = snapshotFixture().entities[0];
         assert(base);
         player = {
@@ -243,7 +268,7 @@ function codedSocket(outcome = 'accepted', initialState: Record<string, unknown>
           snapshotVersion: outcome === 'old-protocol' ? 2 : 3,
           asteroidInteractions: 1,
           explorationVersion: 1,
-          resumeToken: 'private-resume-token',
+          resumeToken: guestKeyServer === 'wrong-key' ? 'f'.repeat(64) : data['resumeToken'],
           serverReleaseId: outcome === 'stale-server' ? oldRelease : release,
         });
         if (outcome === 'malformed-json') {
@@ -318,7 +343,7 @@ function codedSocket(outcome = 'accepted', initialState: Record<string, unknown>
       owned.emit('close', 1006);
     };
     owned = new ControlledSocket(send, close, terminate);
-    socket = owned;
+    socket ??= owned;
     queueMicrotask(() => {
       owned.readyState = WebSocket.OPEN;
       owned.emit('open');
@@ -335,6 +360,7 @@ function codedSocket(outcome = 'accepted', initialState: Record<string, unknown>
       return socket;
     },
     sent: () => sent,
+    guestKeyJoins: () => guestKeyJoins,
     failure: transportFailure,
   };
 }
@@ -453,13 +479,30 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     const evidence = parseRecord(await readFile(join(artifacts, 'gameplay-server.json'), 'utf8'));
     assert.equal(evidence['acceptedSnapshots'], 3);
     assert.equal(record(evidence['admission'])['snapshotVersion'], 3);
-    assert.match(text(record(evidence['admission'])['playerId']), /^smoke-/u);
+    // The receipt's evidence comes from the one pilot the server made.
+    assert.equal(
+      record(evidence['admission'])['playerId'],
+      'pilot-00000000-0000-4000-8000-000000000000'
+    );
     assert.equal(record(evidence['movement'])['acknowledged'], 1);
     assert.equal(record(evidence['movement'])['displacement'], 6);
     assert.equal(record(evidence['shot'])['projectileId'], 'accepted-bolt');
     assert.equal(evidence['socketClosed'], true);
     assert.equal(evidence['closeCode'], 1000);
+    // One genuine join, a current client's with its own guest key, so a run
+    // leaves one saved row, named as a smoke pilot's.
+    assert.equal(evidence['guestKeyAdmission'], 'current');
+    assert.equal(transport.guestKeyJoins().length, 1);
+    assert.equal(transport.sent().filter((message) => message['type'] === 'join').length, 1);
+    assert.match(
+      text(record(transport.guestKeyJoins()[0]?.['data'])['name']),
+      /^Smoke[0-9a-f]{12}$/u
+    );
     const retained = JSON.stringify(receipt) + JSON.stringify(evidence);
+    assert.doesNotMatch(
+      retained,
+      new RegExp(text(record(transport.guestKeyJoins()[0]?.['data'])['resumeToken']), 'u')
+    );
     assert.doesNotMatch(
       retained,
       /private-resume-token|private-github-token|resumeToken|authorization|privateHealthField|private-volume-detail|private-campaign|frontier:2,0|frontier:0,2|frontier:3,0|supplies|contributors/u
@@ -551,6 +594,42 @@ for (const [label, initialState] of [
           (await readFile(join(artifacts, 'receipt.json'), 'utf8')) +
           (await readFile(join(artifacts, 'gameplay-server.json'), 'utf8')),
         /private-campaign/u
+      );
+    });
+  });
+}
+
+for (const [guestKeyServer, error] of [
+  // A server from before guest keys means the server release is not live.
+  ['older', 'Server predates guest keys: the server release is not live'],
+  ['wrong-key', 'Current-client admission did not echo its guest key'],
+  ['rejected', 'Authoritative server rejected gameplay admission or command'],
+  ['no-answer', 'Missing authoritative join and snapshots'],
+] as const) {
+  test(`a current client's guest-key join that is ${guestKeyServer} fails the smoke and closes its socket`, async () => {
+    await fixture(async (artifacts, reports) => {
+      const transport = codedSocket('accepted', {}, guestKeyServer),
+        clock = controlledClock();
+      const receipt = await runNetworkSmoke({
+        scenario: { productionUrl, smoke },
+        env,
+        fetcher: clientHttp(),
+        clock,
+        createSocket: transport.createSocket,
+        artifacts,
+        report: (failure) => reports.push(failure),
+      });
+      assert.equal(receipt.success, false);
+      assert.deepEqual(receipt.errors, [error]);
+      assert.equal(transport.socket().readyState, WebSocket.CLOSED);
+      assert.equal(clock.pending(), 0);
+      assert.equal(transport.guestKeyJoins().length, 1);
+      const evidence = parseRecord(await readFile(join(artifacts, 'gameplay-server.json'), 'utf8'));
+      assert.equal(evidence['guestKeyAdmission'], null);
+      assert.equal(evidence['closeCode'], 1000);
+      assert.doesNotMatch(
+        JSON.stringify(receipt) + JSON.stringify(evidence),
+        new RegExp(text(record(transport.guestKeyJoins()[0]?.['data'])['resumeToken']), 'u')
       );
     });
   });

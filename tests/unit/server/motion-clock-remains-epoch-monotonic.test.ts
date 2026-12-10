@@ -1,10 +1,12 @@
 /* @vitest-environment node */
+
 import { performance as nodePerformance } from 'node:perf_hooks';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { PLAYER_LASER_MAX_LIFETIME_MS } from '../../../server/core/LaserCombat';
 import { ServerClock } from '../../../server/core/ServerClock';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { RecordingSocket } from '../../support/recordingSocket';
 
@@ -34,7 +36,7 @@ describe('server motion clock', () => {
   test('a wall-clock rollback cannot stop an active session grace deadline', () => {
     const socket = {} as WebSocket;
     const player = engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 }, undefined);
-    const registered = engine.playerMotion.register(player, socket, Date.now());
+    const registered = engine.playerMotion.register(player, socket, Date.now(), createGuestKey());
     expect(registered.ok).toBe(true);
 
     engine.advanceOneFrame();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { PILOT_MOVED_CLOSE_CODE, SHARED_GUEST_KEY_ERROR } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import * as audioRuntime from '../../../src/audio/audioRuntime';
 import * as feedbackSounds from '../../../src/audio/feedbackSounds';
@@ -20,10 +21,17 @@ import {
 } from '../../../src/runtime/gameRuntime';
 import { getOpenGameOverlay, openGameOverlay } from '../../../src/runtime/overlayState';
 import type { GamePresentation } from '../../../src/runtime/uiTypes';
+import {
+  PLAYING_ELSEWHERE_BANNER_TEXT,
+  SAVED_PILOT_UNLOADABLE_BANNER_TEXT,
+} from '../../../src/ui/networkStatus';
 import { setPlayView } from '../../../src/ui/uiUtils';
 import { drawSpawnChart } from '../../../src/ui/universeMap';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { snapshotFixture } from '../network/snapshotFixture';
+
+/** The public id the server assigns the pilot in these exchanges. */
+const ACCEPTED_PILOT_ID = 'pilot-accepted';
 
 // Logging transport is external to the gameplay runtime under test.
 vi.mock('../../../src/utils/logForwarder', () => ({
@@ -250,7 +258,7 @@ async function acceptTransportJoin(socket: RecordingTransport, name: string): Pr
   socket.onopen?.();
   await settle();
   expect(socket.send.mock.calls.map(([text]) => JSON.parse(text).type)).toContain('join');
-  const id = ConnectionManager.getInstance().getClientId();
+  const id = ACCEPTED_PILOT_ID;
   socket.receive('joined', {
     id,
     name,
@@ -759,6 +767,55 @@ test('a failed rendered frame closes an open map and publishes a restart notice 
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test('an Enter Universe another tab takes over while it waits shows the Play here banner alone, not a join error', async () => {
+  RecordingTransport.created = [];
+  vi.stubGlobal('WebSocket', RecordingTransport);
+  current = mountRuntime(scope.signal);
+  const views: GamePresentation[] = [];
+  current.subscribe((view) => views.push(view));
+  const enterUniverse = async (name: string) => {
+    current?.commands.join(name);
+    const socket = RecordingTransport.created.at(-1);
+    if (!socket) {
+      throw new Error('Expected a socket owned by this runtime');
+    }
+    socket.readyState = RecordingTransport.OPEN;
+    socket.onopen?.();
+    await settle();
+    expect(socket.send.mock.calls.map(([text]) => JSON.parse(text).type)).toContain('join');
+    return socket;
+  };
+
+  // The join waits for joined when another tab's Play here moves the pilot (4001).
+  const moved = await enterUniverse('Moved Pilot');
+  moved.readyState = 3;
+  const closeWith = moved.onclose as ((event: { code: number }) => void) | null;
+  closeWith?.({ code: PILOT_MOVED_CLOSE_CODE });
+  await settle();
+  expect(views.at(-1)).toMatchObject({
+    joining: false,
+    joinError: null,
+    network: { message: PLAYING_ELSEWHERE_BANNER_TEXT, action: 'play-here' },
+  });
+  expect(GameController.getInstance().getIsGameRunning()).toBe(false);
+
+  // A key the server cannot load shows its banner alone, as well.
+  const unloadable = await enterUniverse('Shared Key Pilot');
+  unloadable.receive('error', SHARED_GUEST_KEY_ERROR);
+  await settle();
+  expect(views.at(-1)).toMatchObject({
+    joining: false,
+    joinError: null,
+    network: { message: SAVED_PILOT_UNLOADABLE_BANNER_TEXT },
+  });
+
+  // Any other failed join still says so.
+  const failed = await enterUniverse('Failed Pilot');
+  failed.receive('error', 'Server rejected the join request');
+  await settle();
+  expect(views.at(-1)?.joinError).toBe('The game could not join the server. Please try again.');
+});
+
 test('wall-clock poses survive recovery and stop when play ends', async () => {
   RecordingTransport.created = [];
   vi.stubGlobal('WebSocket', RecordingTransport);
@@ -804,7 +861,7 @@ test('wall-clock poses survive recovery and stop when play ends', async () => {
   await vi.advanceTimersByTimeAsync(50);
   expect(updates(recovered)).toHaveLength(3);
 
-  ConnectionManager.getInstance().initializeAsteroidSync();
+  ConnectionManager.getInstance().initializeAsteroidSync(true);
   recovered.receive('joined', {
     id: acceptedId,
     name: 'Pose Pilot',

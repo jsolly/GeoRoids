@@ -1,11 +1,14 @@
+import { strict as assert } from 'node:assert';
 import { webcrypto } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
 import { parseDebugReportSubmission } from '../../../shared/debugReports';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
-import { storeResumeCredential } from '../../../src/network/services/resumeCredential';
+import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
+import { adoptGuestKey, storeResumeIdentity } from '../../../src/network/services/resumeCredential';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { createGameRuntime, type GameRuntime } from '../../../src/runtime/gameRuntime';
 import type { GamePresentation } from '../../../src/runtime/uiTypes';
+import { logger } from '../../../src/utils/Logger';
 import { installPhoneRecordingStorage } from '../../support/phoneRecordingStorage';
 
 // Set the real feature flag before the metrics singleton and runtime are imported.
@@ -77,8 +80,46 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   expect(views.at(-1)?.phone?.phase).toBe('ready');
   const nameCanary = 'TabletSecretPilot';
   const tokenCanary = 'bc'.repeat(32);
-  storeResumeCredential(tokenCanary, nameCanary);
-  runtime.commands.startPhoneCollection(`KFTUWI ${nameCanary}`, `Token canary ${tokenCanary}`);
+  const pageKeyCanary = 'de'.repeat(32);
+  // This page joins under the browser's key, then an older release's tab
+  // stores another one: the page keeps its own, which storage no longer holds.
+  const sockets: PageSocket[] = [];
+  class PageSocket {
+    static OPEN = 1;
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onmessage: (() => void) | null = null;
+    send = vi.fn();
+    close = vi.fn(() => {
+      this.readyState = 3;
+    });
+    constructor() {
+      sockets.push(this);
+    }
+  }
+  vi.stubGlobal('WebSocket', PageSocket);
+  adoptGuestKey(pageKeyCanary, 'pilot-canary');
+  const network = ConnectionManager.getInstance();
+  const connecting = network.connect();
+  const socket = sockets[0];
+  assert(socket);
+  socket.readyState = PageSocket.OPEN;
+  socket.onopen?.();
+  await connecting;
+  network.initializeAsteroidSync(true);
+  expect(JSON.stringify(socket.send.mock.calls)).toContain(pageKeyCanary);
+  network.disconnect();
+  adoptGuestKey(tokenCanary, 'pilot-canary');
+  // Any free-standing 64-hex word is redacted by shape; one glued to other
+  // word characters is caught only because the page names its keys as secrets.
+  logger.warn('NETWORK', `Diagnostics canary key_${pageKeyCanary}_end`);
+  storeResumeIdentity(nameCanary);
+  runtime.commands.startPhoneCollection(
+    `KFTUWI ${nameCanary}`,
+    `Token canary ${tokenCanary} key_${pageKeyCanary}_end`
+  );
   await vi.advanceTimersByTimeAsync(0);
   expect(views.at(-1)?.phone?.phase).toBe('recording');
   clientPerformance.setPhase('play');
@@ -122,6 +163,7 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   });
   expect(wire).not.toContain(nameCanary);
   expect(wire).not.toContain(tokenCanary);
+  expect(wire).not.toContain(pageKeyCanary);
   const parsed = parseDebugReportSubmission(JSON.parse(wire));
   expect(parsed.diagnostics.state['graphics']).toMatchObject({
     scanScenery: 'cache',
@@ -132,7 +174,7 @@ test('stopping the runtime recorder attaches a private, parseable performance su
       complete: true,
       stopped: true,
       device: 'KFTUWI *',
-      conditions: 'Token canary [redacted]',
+      conditions: 'Token canary [redacted] key_*_end',
       provenance: {
         graphics: {
           scanScenery: 'cache',

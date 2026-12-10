@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { isTownSquareArrival } from '../../shared/furnaces';
 import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
+import {
+  createGuestKey,
+  PILOT_MOVED_CLOSE_CODE,
+  SHARED_GUEST_KEY_ERROR,
+} from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
@@ -18,7 +24,7 @@ import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { MotionOutcome } from '../core/PlayerMotionService';
 import { seatAvailable } from '../core/pilotSeats';
-import type { AppliedAsteroidHit } from '../core/types';
+import type { AppliedAsteroidHit, PilotClaim } from '../core/types';
 import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
@@ -29,6 +35,7 @@ export class MessageHandler {
   private gameEngine: GameEngine;
   private broadcaster: GameStateBroadcaster;
   private joinAttempts = new WeakMap<WebSocket, { startedAt: number; count: number }>();
+  private outdatedJoinLogged = new WeakSet<WebSocket>();
   private motionRejections = new WeakMap<
     WebSocket,
     { lastThrottleAt: number; suppressed: number }
@@ -52,6 +59,27 @@ export class MessageHandler {
     if (!decoded.ok) {
       if (decoded.logUnknown === true) {
         logger.warn(`Unknown message type: ${decoded.messageType}`);
+      }
+      if (decoded.messageType === 'join') {
+        if (decoded.reason === 'outdated-protocol') {
+          // A cached client from before this deploy: routine, answered with
+          // its refresh message, and not counted toward the join limit.
+          // Logged once per socket: these joins are uncounted, so a stuck tab
+          // could otherwise write a line per message forever.
+          if (!this.outdatedJoinLogged.has(ws)) {
+            this.outdatedJoinLogged.add(ws);
+            logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
+          }
+        } else {
+          if (!this.admitJoinAttempt(ws)) {
+            return;
+          }
+          // A malformed guest key, page session or takeover is refused loudly.
+          logger.warn('STATE', 'join_rejected', {
+            releaseId: SERVER_RELEASE_ID,
+            error: decoded.error ?? 'Invalid join',
+          });
+        }
       }
       if (decoded.error != null && decoded.error !== '') {
         this.broadcaster.sendError(ws, decoded.error);
@@ -180,9 +208,12 @@ export class MessageHandler {
     }
   }
 
-  private handleJoin(ws: WebSocket, command: CommandOf<'join'>): void {
-    let { id, name } = command;
-    logger.debug('Handling join message', { playerId: id });
+  /**
+   * Count one join attempt on this socket, a malformed one included: past
+   * five in ten seconds the socket is closed, so a flood of joins, valid or
+   * not, neither runs nor logs per message.
+   */
+  private admitJoinAttempt(ws: WebSocket): boolean {
     const now = Date.now();
     let attempts = this.joinAttempts.get(ws);
     if (!attempts || now - attempts.startedAt >= 10_000) {
@@ -191,8 +222,20 @@ export class MessageHandler {
     }
     if (++attempts.count > 5) {
       ws.close(1008, 'Too many join requests');
+      return false;
+    }
+    return true;
+  }
+
+  private handleJoin(ws: WebSocket, command: CommandOf<'join'>): void {
+    let { id, name } = command;
+    if (!this.admitJoinAttempt(ws)) {
       return;
     }
+    logger.debug(
+      'Handling join message',
+      command.pageSession === undefined ? { joinId: id } : { pageSession: command.pageSession }
+    );
 
     if (this.gameEngine.cooperative.activated && command.cooperativeVersion !== 1) {
       this.broadcaster.sendError(ws, 'Refresh this client to join the cooperative campaign');
@@ -204,29 +247,46 @@ export class MessageHandler {
       return;
     }
 
+    // The join's id names the page (a current client's page session) or an
+    // older client's own join id, not a pilot; `playerId` is logged only once
+    // the pilot is known.
     logger.debug('Player join', {
-      id,
+      ...(command.pageSession === undefined
+        ? { joinId: id }
+        : { pageSession: command.pageSession }),
       position: command.position,
       kitId: command.kitId,
     });
 
-    let resumeToken: string | undefined;
+    // A page session id marks a current client: it says whether the player
+    // started this join. A cached older client sends none, and the holder it
+    // claims as is its own join id.
+    const claim: PilotClaim =
+      command.pageSession === undefined
+        ? { kind: 'legacy', holder: `legacy:${id}` }
+        : { kind: command.takeover ? 'player' : 'automatic', holder: command.pageSession };
+    if (command.staleResumeToken === true) {
+      this.expireOlderClientKey(ws);
+      return;
+    }
+    const key = command.resumeToken;
+    if (key !== undefined && this.refuseUnnamedKey(ws, key, claim)) {
+      return;
+    }
+    let resumeToken: string;
     let player: GameEntity;
     let resumedSession = false;
-    if (command.resumeRequested) {
-      // A bearer token may move a session between sockets, but it must never
-      // merge that session into a socket already carrying another pilot. The
-      // lifecycle classifies the token first, so a dead token on such a socket
-      // still expires (`unmatched`) instead of reading as a saved pilot.
+    if (key !== undefined && this.gameEngine.pilotSessions.pilotNamedBy(key) !== undefined) {
       const resumed = this.gameEngine.pilotSessions.resume({
-        token: command.resumeToken ?? '',
+        token: key,
+        claim,
         socket: ws,
         requestedKit: command.kitId,
         requestedName: name,
         clientReleaseId: command.clientReleaseId,
       });
       if (!resumed.ok) {
-        this.refuseResume(ws, resumed.refusal);
+        this.refuseResume(ws, resumed.refusal, resumed.error);
         return;
       }
       player = resumed.actor;
@@ -234,26 +294,14 @@ export class MessageHandler {
       id = player.id;
       name = player.name;
       resumeToken = resumed.resumeToken;
-      resumed.supersededSocket?.close(4001, 'Session moved to another socket');
+      resumed.supersededSocket?.close(PILOT_MOVED_CLOSE_CODE, 'Session moved to another socket');
     } else {
-      const socketPlayer = this.gameEngine.getPlayerBySocket(ws);
-      if (socketPlayer && socketPlayer.id !== id) {
-        this.broadcaster.sendError(ws, 'A gameplay socket can only own one pilot');
+      const created = this.newPilotId(ws, id, name, claim);
+      if (!created.ok) {
+        this.broadcaster.sendError(ws, created.error);
         return;
       }
-      const conflictingPilot = this.gameEngine
-        .getAllPlayers()
-        .find(
-          (candidate) => candidate.id === id || candidate.name.toLowerCase() === name.toLowerCase()
-        );
-      if (conflictingPilot || this.gameEngine.pilotLedger.has(id)) {
-        this.broadcaster.sendError(ws, 'This pilot requires its private resume token');
-        return;
-      }
-      if (!seatAvailable(this.gameEngine.getAllPlayers())) {
-        this.broadcaster.sendError(ws, 'The game server is full');
-        return;
-      }
+      id = created.id;
       const arrival =
         command.position != null && isTownSquareArrival(command.position)
           ? command.position
@@ -265,6 +313,9 @@ export class MessageHandler {
         position: arrival,
         kitId: command.kitId,
         clientReleaseId: command.clientReleaseId,
+        // A cached older client's first join has no key: the server makes one.
+        key: key ?? createGuestKey(),
+        claim,
       });
       if (!joined.ok) {
         this.broadcaster.sendError(ws, joined.error);
@@ -272,6 +323,15 @@ export class MessageHandler {
       }
       player = joined.actor;
       resumeToken = joined.resumeToken;
+      if (key !== undefined && claim.kind !== 'legacy') {
+        // A current client's key named no pilot. Expected for a first visit;
+        // a run of these from returning players during deploy skew means a
+        // key stopped reaching its pilot. Pilot id and origin only, never the key.
+        logger.info('STATE', 'guest_key_new_pilot', {
+          playerId: id,
+          origin: claim.kind === 'player' ? 'takeover' : 'automatic',
+        });
+      }
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
@@ -297,22 +357,6 @@ export class MessageHandler {
       } satisfies PlayerJoin,
       timestamp: Date.now(),
     });
-    if (
-      provenance.credentialReleaseId !== undefined &&
-      provenance.credentialReleaseId !== SERVER_RELEASE_ID
-    ) {
-      logger.info('STATE', 'pilot_credential_from_prior_release', {
-        releaseId: SERVER_RELEASE_ID,
-        playerId: id,
-        credentialReleaseId: provenance.credentialReleaseId,
-        ...(provenance.scoreReleaseId != null && provenance.scoreReleaseId !== ''
-          ? { scoreReleaseId: provenance.scoreReleaseId }
-          : {}),
-        ...(command.clientReleaseId != null && command.clientReleaseId !== ''
-          ? { clientReleaseId: command.clientReleaseId }
-          : {}),
-      });
-    }
     logger.info('STATE', 'player_joined', {
       releaseId: SERVER_RELEASE_ID,
       playerId: id,
@@ -339,13 +383,15 @@ export class MessageHandler {
   }
 
   /**
-   * Only a token that matches nothing expires the client's credential. Any
-   * other refusal kept the token valid, so the client keeps it to retry.
+   * The key named a pilot this join may not resume now; the key stays valid.
+   * `unmatched` cannot reach here, since the join resumes only a key that
+   * names a pilot, so it is a server fault answered as an error.
    */
-  private refuseResume(ws: WebSocket, refusal: ResumeRefusal): void {
+  private refuseResume(ws: WebSocket, refusal: ResumeRefusal | 'elsewhere', error: string): void {
     logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
     if (refusal === 'unmatched') {
-      this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+      logger.error('STATE', 'pilot_resume_unmatched', new Error(error));
+      this.broadcaster.sendError(ws, 'Internal server error');
       return;
     }
     this.broadcaster.sendToWebSocket(ws, {
@@ -353,6 +399,84 @@ export class MessageHandler {
       data: { reason: refusal } satisfies ResumeRefused,
       timestamp: Date.now(),
     });
+  }
+
+  /**
+   * Whether this join's key was answered without a pilot. A key that saved
+   * rows share (copied data) names none of them and may not make another,
+   * so it is refused loudly. A cached older client's key that names nothing
+   * is answered `sessionExpired`, as that client's own server did: it clears
+   * its key and joins again without one, under a fresh id. Making it a pilot
+   * here instead would answer an id it rejects, and it would retry forever.
+   */
+  private refuseUnnamedKey(ws: WebSocket, key: string, claim: PilotClaim): boolean {
+    const sessions = this.gameEngine.pilotSessions;
+    const sharing = sessions.pilotsSharing(key);
+    if (sharing !== undefined) {
+      logger.error(
+        'STATE',
+        'join_guest_key_shared',
+        new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
+      );
+      this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
+      return true;
+    }
+    if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {
+      this.expireOlderClientKey(ws);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * A cached older client's key names no pilot: answer `sessionExpired`, as
+   * its own server did, so it clears the key and joins again without one.
+   */
+  private expireOlderClientKey(ws: WebSocket): void {
+    logger.info('STATE', 'pilot_resume_refused', {
+      releaseId: SERVER_RELEASE_ID,
+      refusal: 'unmatched',
+    });
+    this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+  }
+
+  /**
+   * The public id a new pilot gets, or why none: the server mints it. A
+   * cached older client checks that `joined` names the id it sent for a new
+   * pilot, and only its keyless join makes one, so that join keeps its id
+   * when no pilot, live or saved, has it and is refused when one does, since
+   * any other id would fail on that client. A socket carries one pilot, and
+   * a new pilot may not take a name another live pilot flies under.
+   */
+  private newPilotId(
+    ws: WebSocket,
+    requested: string,
+    name: string,
+    claim: PilotClaim
+  ): { ok: true; id: string } | { ok: false; error: string } {
+    if (this.gameEngine.getPlayerBySocket(ws)) {
+      return { ok: false, error: 'A gameplay socket can only own one pilot' };
+    }
+    const lowered = name.toLowerCase();
+    if (this.gameEngine.getAllPlayers().some((pilot) => pilot.name.toLowerCase() === lowered)) {
+      return { ok: false, error: 'Another pilot is flying under that name' };
+    }
+    if (!seatAvailable(this.gameEngine.getAllPlayers())) {
+      return { ok: false, error: 'The game server is full' };
+    }
+    const taken = (candidate: string): boolean =>
+      this.gameEngine.getPlayer(candidate) !== undefined ||
+      this.gameEngine.pilotLedger.has(candidate);
+    if (claim.kind === 'legacy') {
+      return taken(requested)
+        ? { ok: false, error: 'This pilot id is taken; refresh GeoRoids' }
+        : { ok: true, id: requested };
+    }
+    let id = `pilot-${randomUUID()}`;
+    while (taken(id)) {
+      id = `pilot-${randomUUID()}`;
+    }
+    return { ok: true, id };
   }
 
   private handlePlayerUpdate(ws: WebSocket, command: CommandOf<'update'>): void {

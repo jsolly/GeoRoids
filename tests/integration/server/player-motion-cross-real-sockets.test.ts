@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../../server/createServer';
+import { createPageSessionId } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
 import type { ServerEntityData, ServerGameSnapshot } from '../../../shared-types';
@@ -288,7 +289,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     });
   });
 
-  test('preserves a pilot after explicit leave, rotates its token, and retires the old token', async () => {
+  test('preserves a pilot after explicit leave, resumes it under the same key, lets another older page take it, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
     const { pilot, observer, joined, engine } = await world();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
@@ -298,15 +299,15 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
 
     const replacement = await connect();
     const resumed = await replacement.join('pilot', 100, token);
-    expect(resumed).toMatchObject({ id: 'pilot' });
-    expect(resumed['resumeToken']).toMatch(RESUME_TOKEN_PATTERN);
-    expect(resumed['resumeToken']).not.toBe(token);
+    expect(resumed).toMatchObject({ id: 'pilot', resumeToken: token });
     expect(engine.getPlayerCount()).toBe(2);
 
-    const retired = await connect();
-    retired.send('join', {
-      id: 'retired',
-      name: 'retired',
+    // Another older page presenting the same key while this older one is still
+    // connected takes the pilot, as on main: an older holder never blocks it.
+    const elsewhere = await connect();
+    elsewhere.send('join', {
+      id: 'elsewhere',
+      name: 'elsewhere',
       position: { x: 100, y: 0 },
       kitId: 'hauler',
       snapshotVersion: SNAPSHOT_VERSION,
@@ -314,10 +315,55 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       explorationVersion: 1,
       resumeToken: token,
     });
-    await retired.waitFor(
-      () => retired.messages.find((message) => message.type === 'sessionExpired'),
-      'retired token rejection after explicit-leave resume'
+    const moved = await elsewhere.waitFor(() => {
+      const data = elsewhere.messages.find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, 'older page takes the pilot from an older holder');
+    expect(moved).toMatchObject({ id: 'pilot', resumeToken: token });
+    expect(elsewhere.messages.some((message) => message.type === 'resumeRefused')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(2);
+
+    // From a cached older client, a key that names nothing is expired, as
+    // that client's own server did, and makes no pilot.
+    const stale = await connect();
+    stale.send('join', {
+      id: 'stale',
+      name: 'stale',
+      position: { x: 200, y: 0 },
+      kitId: 'hauler',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+      resumeToken: 'b'.repeat(64),
+    });
+    await stale.waitFor(
+      () => stale.messages.find((message) => message.type === 'sessionExpired'),
+      'older client key expiry'
     );
-    expect(retired.messages.some((message) => message.type === 'joined')).toBe(false);
+    expect(stale.messages.some((message) => message.type === 'joined')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(2);
+
+    // From a current client, a well-formed key that names nothing makes a pilot under it.
+    const unknownKey = 'c'.repeat(64);
+    const fresh = await connect();
+    fresh.send('join', {
+      id: createPageSessionId(),
+      name: 'fresh',
+      position: { x: 300, y: 0 },
+      kitId: 'hauler',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+      resumeToken: unknownKey,
+      pageSession: createPageSessionId(),
+      takeover: true,
+    });
+    const made = await fresh.waitFor(() => {
+      const data = fresh.messages.find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, 'join with an unknown key');
+    expect(made).toMatchObject({ name: 'fresh', resumeToken: unknownKey });
+    expect(fresh.messages.some((message) => message.type === 'sessionExpired')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(3);
   });
 });

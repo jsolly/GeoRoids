@@ -13,3 +13,15 @@ reason = "katex 0.16.47 is dev-only; the fixed release is 0.18.2."
 [[IgnoredVulns]]
 id = "GHSA-9wv6-86v2-598j"
 reason = "@vercel/routing-utils pins path-to-regexp exactly at 6.1.0."
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+reason = "astro 7.4.7 pins svgo 4.1.0 (svgo's latest), which pins css-what ^7; config/app/astro.ts never enables svgoOptimizer, so no build or runtime path loads svgo."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+reason = "astro 7.4.7 pins svgo 4.1.0 (svgo's latest), which pins css-what ^7; config/app/astro.ts never enables svgoOptimizer, so no build or runtime path loads svgo."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+reason = "astro 7.4.7 pins svgo 4.1.0 (svgo's latest), which pins css-what ^7; config/app/astro.ts never enables svgoOptimizer, so no build or runtime path loads svgo."

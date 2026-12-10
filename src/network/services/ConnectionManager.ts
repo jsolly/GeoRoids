@@ -1,4 +1,11 @@
-import { readResumeRefused } from '../../../shared/pilotResume';
+import {
+  createPageSessionId,
+  isGuestKey,
+  isRetryableResumeRefusal,
+  PILOT_MOVED_CLOSE_CODE,
+  readResumeRefused,
+  SHARED_GUEST_KEY_ERROR,
+} from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
 import { setScoutUtilityOnHost } from '../../../shared/shipAbilities';
@@ -30,6 +37,7 @@ import type {
   PlayerLeave,
   PlayerUpdate,
   Position,
+  ResumeRefusedReason,
   RetryableResumeRefusal,
   SatellitePickupCollected,
   ServerGameSnapshot,
@@ -92,7 +100,6 @@ import {
   partitionAsteroidSnapshot,
   readAsteroidBelt,
 } from './asteroidFieldSync';
-import { readOrCreateClientId, replaceStoredClientId } from './clientIdentity';
 import {
   CONNECTION_HANDSHAKE_TIMEOUT_MS,
   CONNECTION_STALE_TIMEOUT_MS,
@@ -107,16 +114,14 @@ import { PlayerListCache } from './playerListCache';
 import {
   bindPageHideDisconnect,
   fillSnapshotEntityIds,
-  isLocalGameEntity,
   pruneStaleRemotePlayers,
 } from './playerPresence';
 import {
-  clearResumeCredential,
-  isValidResumeToken,
-  readStoredResumeName,
+  adoptGuestKey,
+  guestKeyForJoin,
   readStoredResumeProvenance,
   readStoredResumeToken,
-  storeResumeCredential,
+  storeResumeIdentity,
 } from './resumeCredential';
 
 interface ConnectionState {
@@ -157,18 +162,10 @@ function isFinitePosition(value: unknown): value is Position {
   );
 }
 
-type JoinIdentity =
-  | { kind: 'new'; id: string; name: string }
-  | {
-      kind: 'resume';
-      id: string;
-      knownId: string | null;
-      name: string;
-      previousName: string | null;
-    };
 type JoinedRead =
   | { kind: 'supported'; data: PlayerJoin }
-  | { kind: 'unsupported-exploration'; data: Omit<PlayerJoin, 'explorationVersion'> }
+  /** A server too old for the shared atlas; its key may still be one it rotated. */
+  | { kind: 'unsupported-exploration'; id: string; resumeToken: string }
   | { kind: 'invalid' };
 function hasJoinControlCharacters(value: string): boolean {
   return [...value].some(
@@ -176,8 +173,14 @@ function hasJoinControlCharacters(value: string): boolean {
   );
 }
 
-/** One boundary parser for gameplay admission and skew-safe credential retention. */
-function readJoined(value: unknown, identity: JoinIdentity): JoinedRead {
+/**
+ * The boundary parser for gameplay admission. The server chooses the pilot's
+ * public id, so any well-formed id is accepted. A server without the shared
+ * atlas cannot admit this client and the join fails, but `handleJoined` first
+ * stores the different key such a server issued (with its issued-key record),
+ * so a rolled-back server's rotated key still reaches the pilot.
+ */
+function readJoined(value: unknown): JoinedRead {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return { kind: 'invalid' };
   }
@@ -205,28 +208,11 @@ function readJoined(value: unknown, identity: JoinIdentity): JoinedRead {
     color.length === 0 ||
     color.length > 64 ||
     hasJoinControlCharacters(color) ||
-    !isValidResumeToken(token) ||
+    !isGuestKey(token) ||
     typeof terrainSeed !== 'number' ||
     !Number.isFinite(terrainSeed) ||
     (kit !== undefined && !isShipKitId(kit)) ||
     (charge !== undefined && charge !== 1)
-  ) {
-    return { kind: 'invalid' };
-  }
-  const knownIdentity =
-    identity.kind === 'new'
-      ? id === identity.id && name === identity.name
-      : id === (identity.knownId ?? identity.id) &&
-        (name === identity.name || name === identity.previousName);
-  // A supported server can restore an old token whose owner predates this tab.
-  // An unsupported server may retain credentials only for a correlated identity.
-  if (fields['explorationVersion'] !== 1 && !knownIdentity) {
-    return { kind: 'invalid' };
-  }
-  if (
-    fields['explorationVersion'] === 1 &&
-    id !== identity.id &&
-    (identity.kind === 'new' || (identity.knownId !== null && id !== identity.knownId))
   ) {
     return { kind: 'invalid' };
   }
@@ -251,28 +237,32 @@ function readJoined(value: unknown, identity: JoinIdentity): JoinedRead {
   ) {
     return { kind: 'invalid' };
   }
-  const base: Omit<PlayerJoin, 'explorationVersion'> = {
-    id,
-    name,
-    position: { ...position },
-    color,
-    resumeToken: token,
-    terrainSeed,
-    snapshotVersion: SNAPSHOT_VERSION,
-    asteroidInteractions: ASTEROID_INTERACTIONS_CAPABILITY,
-    ...(kit === undefined ? {} : { kitId: kit }),
-    ...(charge === 1 ? { chargedWeapons: 1 } : {}),
-    ...releaseField('serverReleaseId', fields['serverReleaseId']),
-    ...releaseField('credentialReleaseId', fields['credentialReleaseId']),
-    ...releaseField('credentialClientReleaseId', fields['credentialClientReleaseId']),
-    ...releaseField('scoreReleaseId', fields['scoreReleaseId']),
-    ...releaseField('scoreClientReleaseId', fields['scoreClientReleaseId']),
-    ...(issued === undefined ? {} : { credentialIssuedAt: issued }),
-    ...(scored === undefined ? {} : { scoreUpdatedAt: scored }),
+  if (fields['explorationVersion'] !== 1) {
+    return { kind: 'unsupported-exploration', id, resumeToken: token };
+  }
+  return {
+    kind: 'supported',
+    data: {
+      id,
+      name,
+      position: { ...position },
+      color,
+      resumeToken: token,
+      terrainSeed,
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: ASTEROID_INTERACTIONS_CAPABILITY,
+      ...(kit === undefined ? {} : { kitId: kit }),
+      ...(charge === 1 ? { chargedWeapons: 1 } : {}),
+      ...releaseField('serverReleaseId', fields['serverReleaseId']),
+      ...releaseField('credentialReleaseId', fields['credentialReleaseId']),
+      ...releaseField('credentialClientReleaseId', fields['credentialClientReleaseId']),
+      ...releaseField('scoreReleaseId', fields['scoreReleaseId']),
+      ...releaseField('scoreClientReleaseId', fields['scoreClientReleaseId']),
+      ...(issued === undefined ? {} : { credentialIssuedAt: issued }),
+      ...(scored === undefined ? {} : { scoreUpdatedAt: scored }),
+      explorationVersion: 1,
+    },
   };
-  return fields['explorationVersion'] === 1
-    ? { kind: 'supported', data: { ...base, explorationVersion: 1 } }
-    : { kind: 'unsupported-exploration', data: base };
 }
 
 function isLootCollectedEvent(value: unknown): value is LootCollected {
@@ -326,6 +316,9 @@ function captureClientPlayerState(player: Player) {
   });
 }
 
+/** How a join the player started ended; see `joinAndWaitForWorld`. */
+export type PlayerJoinOutcome = boolean | 'elsewhere' | 'unloadable';
+
 export class ConnectionManager {
   private static instance: ConnectionManager;
   private state: ConnectionState;
@@ -335,16 +328,43 @@ export class ConnectionManager {
   // the prior acknowledgment without reopening compatibility fallback.
   private currentProtocolReady: boolean = false;
   private chargedWeapons = false;
-  private resumeToken?: string;
-  private resumeOwnerId: string | null = null;
+  /**
+   * The guest key this page flies under, once a join presented it. Every
+   * later join, a player's included, presents it, so the page's pilot never
+   * changes under it even if another release's tab rewrites storage; only an
+   * older server's different key in `joined` replaces it.
+   */
+  private guestKey: string | undefined;
+  /**
+   * An older server answered this page's key with `sessionExpired`: it does
+   * not know client-made keys, so the next join on this socket sends none and
+   * adopts the key that server makes. Only during deploy skew. It lasts as
+   * long as that socket: a later socket presents the browser's key again.
+   */
+  private legacyKeylessJoin = false;
+  /**
+   * The pilot this page load last flew. It outlives disconnects and the title
+   * screen, so a later `joined` naming another pilot is reported (the saved
+   * pilot was lost), and it lets the page adopt a key issued for that pilot.
+   */
+  private flownPilotId: string | undefined;
+  /** This join replaced `flownPilotId` with a new pilot; announced once the join completes. */
+  private pilotReplaced = false;
+  /** This page load's session id, sent with every join; it decides who holds the pilot. */
+  private readonly pageSessionId = createPageSessionId();
   private joinGeneration = 0;
   private pendingJoin:
-    | { socket: WebSocket; generation: number; identity: JoinIdentity }
+    | {
+        socket: WebSocket;
+        generation: number;
+        /** The guest key the join presented; none for a keyless join to an older server. */
+        presented: string | undefined;
+        takeover: boolean;
+      }
     | undefined;
   private readonly motionReconciliation = new PlayerMotionReconciliation();
   private snapshotResyncPending: boolean = false;
 
-  private clientId: string;
   private localPlayerName: string = '';
   private localPlayerId: string = '';
   private allPlayers: Map<string, Player> = new Map();
@@ -368,7 +388,7 @@ export class ConnectionManager {
   private joinCompletionTimer: ReturnType<typeof setTimeout> | null = null;
   private joinCompletionPending: boolean = false;
   private joinAcknowledged: boolean = false;
-  private joinWait?: { resolve: (ok: boolean) => void };
+  private joinWait?: { resolve: (outcome: PlayerJoinOutcome) => void };
 
   // Only unexpected closes retry; terminal join failures already report an error.
   private disconnectReason: 'requested' | 'join-failed' | null = null;
@@ -410,13 +430,6 @@ export class ConnectionManager {
       isConnected: false,
       socket: null,
     };
-    this.clientId = readOrCreateClientId(
-      typeof sessionStorage === 'undefined' ? null : sessionStorage
-    );
-    const storedResumeToken = readStoredResumeToken();
-    if (storedResumeToken != null && storedResumeToken !== '') {
-      this.resumeToken = storedResumeToken;
-    }
   }
 
   /** The mounted browser runtime owns tab-close/bfcache socket cleanup. */
@@ -433,10 +446,6 @@ export class ConnectionManager {
 
   getSocket(): WebSocket | null {
     return this.state.socket;
-  }
-
-  getClientId(): string {
-    return this.clientId;
   }
 
   get isConnected(): boolean {
@@ -471,8 +480,10 @@ export class ConnectionManager {
         settled = true;
         clearTimeout(timeout);
         this.cancelPendingConnect = null;
+        // A failed handshake ends no join's metrics here: a menu join's own
+        // connect failure ends in startGame, and a join riding a reconnect
+        // run ends only when the run settles.
         if (error) {
-          clientPerformance.joinFailed();
           reject(error);
         } else {
           resolve();
@@ -522,8 +533,9 @@ export class ConnectionManager {
           finish();
           if (wasReconnect) {
             // Re-join the live field; `networkReconnected` waits for the join
-            // to complete, since the server may still refuse this resume.
-            this.initializeAsteroidSync();
+            // to complete, since the server may still refuse this resume. A
+            // menu join riding this run still acts for the player.
+            this.initializeAsteroidSync(this.joinWait !== undefined);
           } else {
             window.dispatchEvent(new CustomEvent('networkConnected'));
           }
@@ -537,11 +549,15 @@ export class ConnectionManager {
           finish(error);
           this.retireSocket(socket);
         };
-        socket.onclose = (): void => {
+        socket.onclose = (event?: CloseEvent): void => {
           if (this.state.socket !== socket) {
             return;
           }
           finish(new Error('WebSocket closed before connecting'));
+          if (event?.code === PILOT_MOVED_CLOSE_CODE) {
+            this.endPlayingElsewhere();
+            return;
+          }
           this.handleSocketClosed(socket);
         };
         socket.onmessage = (event: MessageEvent): void => {
@@ -639,6 +655,7 @@ export class ConnectionManager {
     if (this.state.socket !== socket) {
       return;
     }
+    this.legacyKeylessJoin = false;
     const wasConnected = this.state.isConnected;
     const serverReleaseId = this.serverReleaseId;
     const lastAcceptedSnapshotSequence = this.lastAcceptedSnapshotSequence;
@@ -674,6 +691,32 @@ export class ConnectionManager {
     if (wasConnected && this.disconnectReason === null && this.hasConnectedOnce) {
       this.scheduleReconnect();
     }
+  }
+
+  /**
+   * Another page of this browser holds the pilot: the server moved it there
+   * (close code 4001) or refused this page's automatic reconnect. Retrying
+   * would only take it back and start two tabs trading it, so play ends here
+   * without a failure, and the player chooses Play here to take it back.
+   */
+  private endPlayingElsewhere(): void {
+    logger.info('NETWORK', 'Another tab holds this pilot');
+    // A recovery in flight, such as an automatic reconnect run, ends refused:
+    // the server kept the pilot for another tab. `disconnect` would otherwise
+    // cancel it uncounted. Only a join the player started and that still waits
+    // for its answer ends as a refused join; a reconnect's own join and a
+    // pilot moved away mid-play are not the player's join.
+    clientPerformance.recoveryRefused();
+    const joinPending = this.joinWait !== undefined;
+    // The waiting join ends as `elsewhere`, so the menu shows the Play here
+    // banner alone, not a generic join error beside it.
+    this.settleJoinWait('elsewhere');
+    this.disconnect({ reason: 'join-failed', refusal: 'elsewhere', joinPending });
+    window.dispatchEvent(
+      new CustomEvent('networkPermanentlyDisconnected', {
+        detail: { reason: 'Pilot playing in another tab', refusal: 'elsewhere' },
+      })
+    );
   }
 
   private retireSocket(socket: WebSocket): void {
@@ -716,13 +759,15 @@ export class ConnectionManager {
   disconnect(options?: {
     newSession?: boolean;
     reason?: 'requested' | 'join-failed';
-    refusal?: RetryableResumeRefusal;
+    refusal?: ResumeRefusedReason | 'unloadable';
+    /** For a refusal: whether a join was waiting for its answer; assumed so. */
+    joinPending?: boolean;
   }): void {
     this.disconnectReason = options?.reason ?? 'requested';
     setWorldCampaign();
     if (options?.refusal === undefined) {
       clientPerformance.joinFailed();
-    } else {
+    } else if (options.joinPending !== false) {
       clientPerformance.joinRefused();
     }
     clientPerformance.cancelRecovery();
@@ -735,6 +780,7 @@ export class ConnectionManager {
     this.reconnectAttempt = 0;
     this.reconnectedSocket = null;
     this.reconnectRefusal = null;
+    this.legacyKeylessJoin = false;
     this.stopHeartbeat();
     const socket = this.state.socket;
     if (socket) {
@@ -761,14 +807,10 @@ export class ConnectionManager {
     this.localPlayerId = '';
     this.lastDamageStateLogAt = 0;
     setClientLogContext({});
-    // pagehide / unexpected close keep the stored id (#467). A new game may
-    // still resume the private pilot credential so progress survives a return
-    // to the menu or a kit change.
+    // The guest key outlives every disconnect, so a new game, a return to
+    // the menu or a kit change resumes the same pilot.
     this.hasConnectedOnce = false;
     if (options?.newSession === true) {
-      this.clientId = replaceStoredClientId(
-        typeof sessionStorage === 'undefined' ? null : sessionStorage
-      );
       resetWorldExploration();
     }
   }
@@ -802,6 +844,13 @@ export class ConnectionManager {
       }
       // A menu join that rode these retries ends at the title screen.
       this.settleJoinWait(false);
+      // The run is over and the transport ended, as a failed join ends it: a
+      // later connect opens a first connection, not attempt six of this run.
+      // The key and the last refusal stay for the next join.
+      this.disconnectReason = 'join-failed';
+      this.hasConnectedOnce = false;
+      this.reconnectAttempt = 0;
+      this.reconnectedSocket = null;
       window.dispatchEvent(
         new CustomEvent('networkPermanentlyDisconnected', {
           detail:
@@ -861,16 +910,23 @@ export class ConnectionManager {
     this.joinCompletionPending = false;
   }
 
-  private settleJoinWait(ok: boolean): void {
+  private settleJoinWait(outcome: PlayerJoinOutcome): void {
     const wait = this.joinWait;
     delete this.joinWait;
-    wait?.resolve(ok);
+    wait?.resolve(outcome);
   }
 
-  joinAndWaitForWorld(): Promise<boolean> {
+  /**
+   * The join the player started (Enter Universe or Play here): it takes the
+   * pilot over. It resolves `true` once the pilot is in its world, `'elsewhere'`
+   * when another tab took the pilot first (the Play here banner says so),
+   * `'unloadable'` when saved rows share this browser's key (its banner says
+   * what to do), and `false` for any other end.
+   */
+  joinAndWaitForWorld(): Promise<PlayerJoinOutcome> {
     return new Promise((resolve) => {
       this.joinWait = { resolve };
-      this.initializeAsteroidSync();
+      this.initializeAsteroidSync(true);
       if (!this.joinCompletionPending) {
         this.settleJoinWait(false);
       }
@@ -886,6 +942,19 @@ export class ConnectionManager {
       if (!this.joinCompletionPending || generation !== this.joinGeneration) {
         return;
       }
+      const socket = this.state.socket;
+      if (socket !== null && socket === this.reconnectedSocket) {
+        // A server can accept a connection and not finish its join, as one
+        // still loading the world during a deploy does: this attempt failed,
+        // so its socket retires and the run's backoff tries again. The key
+        // reaches whatever pilot the server made meanwhile.
+        logger.warn('NETWORK', 'A reconnect attempt did not complete its join; retrying', {
+          attempt: this.reconnectAttempt,
+        });
+        this.clearJoinCompletionTimer();
+        this.retireSocket(socket);
+        return;
+      }
       this.failJoinCompletion(
         new Error('Timed out waiting for the joined acknowledgment and authoritative state')
       );
@@ -893,29 +962,41 @@ export class ConnectionManager {
   }
 
   /** `refusal` names a resume the server kept valid, so the banner offers a retry. */
-  private failJoinCompletion(error: Error, force = false, refusal?: RetryableResumeRefusal): void {
+  private failJoinCompletion(
+    error: Error,
+    force = false,
+    refusal?: RetryableResumeRefusal,
+    unloadable = false
+  ): void {
     if (!force && !this.joinCompletionPending) {
       return;
     }
     this.clearJoinCompletionTimer();
-    this.settleJoinWait(false);
-    if (refusal === undefined) {
+    // A key the server cannot load ends the join as `unloadable`: the banner
+    // says what to do, so the menu adds no generic join error beside it.
+    this.settleJoinWait(unloadable ? 'unloadable' : false);
+    if (unloadable) {
+      // The server kept the saved pilots: a refused join and recovery, not failures.
+      logger.warn('NETWORK', 'Server cannot load this browser’s saved pilot', { error });
+      clientPerformance.recoveryRefused();
+      this.disconnect({ reason: 'join-failed', refusal: 'unloadable' });
+    } else if (refusal === undefined) {
       // Settle recovery before intentional teardown clears it. disconnect()
       // settles any pending join and leaves both methods idempotent when idle.
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
+      this.disconnect({ reason: 'join-failed' });
     } else {
       // The server kept the credential: a retry, so disconnect() records a
       // refused join and cancels any recovery instead of counting failures.
       logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
+      this.disconnect({ reason: 'join-failed', refusal });
     }
-    this.disconnect(
-      refusal === undefined ? { reason: 'join-failed' } : { reason: 'join-failed', refusal }
-    );
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
-        detail:
-          refusal === undefined
+        detail: unloadable
+          ? { reason: 'Saved pilot cannot be loaded', unloadable: true }
+          : refusal === undefined
             ? { reason: 'Join did not complete' }
             : { reason: 'Resume refused', refusal },
       })
@@ -958,13 +1039,25 @@ export class ConnectionManager {
     this.localPlayerName = name;
   }
 
+  /**
+   * Every guest key this page could know, for diagnostics to redact: the key
+   * it flies under and the browser's stored key, which differ while another
+   * release's tab has changed storage. Neither is ever logged; this is the
+   * backstop for text that quotes one anyway.
+   */
+  guestKeySecrets(): string[] {
+    return [this.guestKey, readStoredResumeToken()].filter(
+      (key): key is string => key !== undefined
+    );
+  }
+
   getServerReleaseId(): string | undefined {
     return this.serverReleaseId;
   }
 
+  /** The pilot's public id, which the server chooses; empty until `joined` names it. */
   getLocalPlayerId(): string {
-    // Join uses clientId until the server `joined` echo sets localPlayerId (same value).
-    return this.localPlayerId || this.clientId;
+    return this.localPlayerId;
   }
 
   private getLocalPlayerPosition(): { x: number; y: number } {
@@ -1061,7 +1154,7 @@ export class ConnectionManager {
     const requestId = field.trackShot(ship, laser);
     const message: Extract<ClientWireMessage, { type: 'shoot' }> = {
       type: 'shoot',
-      id: this.localPlayerId || this.clientId,
+      id: this.localPlayerId,
       data: {
         laserStart: laser.position,
         laserDirection: laser.velocity,
@@ -1074,8 +1167,15 @@ export class ConnectionManager {
     }
   }
 
-  // Initialize asteroid sync
-  initializeAsteroidSync(): void {
+  /**
+   * Send this page's join under its guest key (`guestKeyForJoin`): the key
+   * this page already flies under, else the browser's stored key, else a new
+   * one, stored first. `takeover` marks a join the player started (Enter
+   * Universe, Play here, or a retry of one still waiting): it takes the pilot
+   * over from any other tab. Every other join is an automatic reconnect, which
+   * the server refuses as `elsewhere` when another tab holds the pilot.
+   */
+  initializeAsteroidSync(takeover: boolean): void {
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1087,11 +1187,8 @@ export class ConnectionManager {
 
     logger.debug('NETWORK', 'Initializing asteroid sync');
 
-    // Align local player id with join id before the first snapshot (avoids a
-    // transient remote duplicate keyed by clientId).
     const localPlayer = PlayerManager.getInstance().getLocalPlayer();
     if (localPlayer) {
-      localPlayer.id = this.clientId;
       const selectedKit = getSelectedShipKitId();
       if (localPlayer.ship.kitId !== selectedKit) {
         applyShipKitToShip(localPlayer.ship, selectedKit);
@@ -1101,10 +1198,18 @@ export class ConnectionManager {
     // Get the player's current position
     const playerPosition = this.getLocalPlayerPosition();
 
-    // First join the game
+    // A page that flew a pilot keeps its key and restores it to storage if
+    // another release's tab changed it; a page that flew none reads storage.
+    this.guestKey = guestKeyForJoin(this.guestKey, this.flownPilotId);
+    const presented = this.legacyKeylessJoin ? undefined : this.guestKey;
+
+    // First join the game. A current server chooses the pilot's id, and `id`
+    // names this page. An older server takes a keyless join's `id` as the new
+    // pilot's id and refuses one already taken, so each keyless join sends a
+    // fresh random id, as that server's own client minted one per join.
     const joinMessage: Extract<ClientWireMessage, { type: 'join' }> = {
       type: 'join',
-      id: this.clientId,
+      id: presented === undefined ? createPageSessionId() : this.pageSessionId,
       data: {
         name: this.localPlayerName,
         position: playerPosition,
@@ -1116,15 +1221,15 @@ export class ConnectionManager {
         worldRemains: 1,
 
         clientReleaseId: getClientReleaseId(),
-        ...(this.resumeToken != null && this.resumeToken !== ''
-          ? { resumeToken: this.resumeToken }
-          : {}),
+        ...(presented === undefined ? {} : { resumeToken: presented }),
+        pageSession: this.pageSessionId,
+        ...(takeover ? { takeover: true as const } : {}),
       },
     };
 
     logger.debug('NETWORK', 'Sending join message', {
-      id: this.clientId,
-      resumable: Boolean(this.resumeToken),
+      takeover,
+      keyless: presented === undefined,
       clientReleaseId: getClientReleaseId(),
       ...readStoredResumeProvenance(),
     });
@@ -1136,16 +1241,8 @@ export class ConnectionManager {
     this.pendingJoin = {
       socket: this.state.socket,
       generation: this.joinGeneration,
-      identity:
-        this.resumeToken !== undefined
-          ? {
-              kind: 'resume',
-              id: this.clientId,
-              knownId: this.resumeOwnerId,
-              name: sanitizePlayerName(this.localPlayerName),
-              previousName: readStoredResumeName() ?? null,
-            }
-          : { kind: 'new', id: this.clientId, name: sanitizePlayerName(this.localPlayerName) },
+      presented,
+      takeover,
     };
     if (!this.sendPayload(joinMessage)) {
       this.failJoinCompletion(new Error('Failed to send join message'), true);
@@ -1206,22 +1303,24 @@ export class ConnectionManager {
         }
         break;
       case 'sessionExpired': {
-        // Only an answer to this socket's pending resume expires the
-        // credential; a stray one must not cost a joined pilot its token.
-        if (this.pendingResume() === undefined) {
-          logger.warn('NETWORK', 'Ignored a session expiry without a pending resume');
+        // Only an older server sends this, for a key it did not make. It
+        // answers this socket's pending keyed join: join again without a key,
+        // and keep the key that server makes. A stray one is ignored.
+        const pending = this.unansweredJoin();
+        if (pending === undefined || pending.presented === undefined) {
+          logger.warn('NETWORK', 'Ignored a session expiry without a pending keyed join');
           break;
         }
+        logger.warn('NETWORK', 'An older server does not know this guest key; joining without it');
+        // That server makes a new pilot, so nothing of the old one's world stays.
         setSpiderField(undefined);
         setWorldCampaign();
         setRolyPolys();
         setContourBridges();
         resetRouteMusic();
         setBeltRecovery();
-        // Remove the previous map key before initializeAsteroidSync changes
-        // the local Player object's id for the replacement session.
         const localPlayer = PlayerManager.getInstance().getLocalPlayer();
-        if (localPlayer?.id != null && localPlayer?.id !== '') {
+        if (localPlayer?.id != null && localPlayer.id !== '') {
           this.forgetPlayer(localPlayer.id);
         }
         if (this.localPlayerId) {
@@ -1229,17 +1328,12 @@ export class ConnectionManager {
         }
         this.localPlayerId = '';
         setClientLogContext({ connectionId: this.connectionId });
-        // The server explicitly rejected this credential; discard it so the
-        // next menu join creates a fresh pilot instead of retrying forever.
-        delete this.resumeToken;
-        this.resumeOwnerId = null;
-        clearResumeCredential();
         this.motionReconciliation.reset();
+        this.legacyKeylessJoin = true;
         this.joinAcknowledged = false;
         this.currentProtocolReady = false;
         this.chargedWeapons = false;
-        this.clientId = replaceStoredClientId();
-        this.initializeAsteroidSync();
+        this.initializeAsteroidSync(pending.takeover);
         break;
       }
       case 'resumeRefused':
@@ -1308,7 +1402,20 @@ export class ConnectionManager {
       case 'error':
         if (this.joinCompletionPending && !this.joinAcknowledged) {
           const messageText = typeof data === 'string' ? data : 'Server rejected the join request';
-          this.failJoinCompletion(new Error(messageText));
+          // Saved rows share this page's key: no retry or join can load it,
+          // so the banner tells the player what to do. The page lets go of
+          // the key, so once the player clears this site's data the next
+          // join makes a new one instead of writing this one back.
+          if (data === SHARED_GUEST_KEY_ERROR) {
+            this.guestKey = undefined;
+            this.flownPilotId = undefined;
+          }
+          this.failJoinCompletion(
+            new Error(messageText),
+            false,
+            undefined,
+            data === SHARED_GUEST_KEY_ERROR
+          );
           break;
         }
         // Post-join command errors are expected to be reported without
@@ -1321,18 +1428,19 @@ export class ConnectionManager {
   }
 
   /**
-   * The server kept this credential valid but could not resume it now. Keep
-   * the token, its owner and the client id. An automatic reconnect counts it
-   * as a failed attempt and retries with backoff; a join started from the
-   * menu ends, so the next Enter Universe resumes the same pilot. A reason the
-   * protocol does not name fails the pending join closed instead of guessing
-   * what the server kept; a refusal for no current pending resume (another
-   * socket, an older join, or none) answers nothing here, so it is logged and
-   * a healthy session carries on.
+   * The server could not resume the pilot by this join; the key stays valid.
+   * `elsewhere` (another tab holds the pilot) ends play with Play here, since
+   * retrying would only be refused again. Otherwise an automatic reconnect
+   * counts it as a failed attempt and retries with backoff, and a join
+   * started from the menu ends, so the next Enter Universe resumes the same
+   * pilot. A reason the protocol does not name fails the pending join closed
+   * instead of guessing what the server kept; a refusal for no current
+   * pending join (another socket, an older join, or none) answers nothing
+   * here, so it is logged and a healthy session carries on.
    */
   private handleResumeRefused(data: unknown): void {
     const refused = readResumeRefused(data);
-    const pending = this.pendingResume();
+    const pending = this.unansweredJoin();
     if (pending === undefined) {
       if (refused) {
         logger.warn('NETWORK', 'Ignored a resume refusal without a pending resume', {
@@ -1349,6 +1457,10 @@ export class ConnectionManager {
     }
     if (!refused) {
       this.failCurrentProtocol(new Error('Server sent an unknown resume refusal'));
+      return;
+    }
+    if (!isRetryableResumeRefusal(refused.reason)) {
+      this.endPlayingElsewhere();
       return;
     }
     if (this.reconnectedSocket === pending.socket) {
@@ -1381,15 +1493,14 @@ export class ConnectionManager {
     window.dispatchEvent(new CustomEvent('networkReconnected'));
   }
 
-  /** This socket's current join, if it is a resume the server has not answered yet. */
-  private pendingResume(): ConnectionManager['pendingJoin'] {
+  /** This socket's current join, if the server has not answered it yet. */
+  private unansweredJoin(): ConnectionManager['pendingJoin'] {
     const pending = this.pendingJoin;
     return pending !== undefined &&
       pending.socket === this.state.socket &&
       pending.generation === this.joinGeneration &&
       this.joinCompletionPending &&
-      !this.joinAcknowledged &&
-      pending.identity.kind === 'resume'
+      !this.joinAcknowledged
       ? pending
       : undefined;
   }
@@ -1550,6 +1661,10 @@ export class ConnectionManager {
       this.clearJoinCompletionTimer();
       this.settleJoinWait(true);
       this.completeReconnect();
+      if (this.pilotReplaced) {
+        this.pilotReplaced = false;
+        window.dispatchEvent(new CustomEvent('networkPilotReplaced'));
+      }
     }
     if (!wasDead) {
       return;
@@ -1640,10 +1755,7 @@ export class ConnectionManager {
 
       // Update entities in place so remotes stay attached across snapshots.
       for (const entityData of data.entities) {
-        const isLocalPlayer = isLocalGameEntity(entityData, {
-          clientId: this.clientId,
-          localPlayerId: this.localPlayerId,
-        });
+        const isLocalPlayer = entityData.id === this.localPlayerId;
 
         let entity = this.allPlayers.get(entityData.id);
 
@@ -1875,26 +1987,45 @@ export class ConnectionManager {
     ) {
       return;
     }
-    const joined = readJoined(value, pending.identity);
+    const joined = readJoined(value);
     this.pendingJoin = undefined;
     if (joined.kind === 'invalid') {
       this.failCurrentProtocol(new Error('Joined acknowledgment is invalid for the pending join'));
       return;
     }
-    const data = joined.data;
-    // Preserve a genuine rotated credential even when the other host is older.
-    // This grants no gameplay readiness and emits no applied snapshot ACK.
-    this.resumeToken = data.resumeToken;
-    this.resumeOwnerId = data.id;
-    storeResumeCredential(data.resumeToken, data.name, {
-      ...releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId),
-      ...releaseField('scoreReleaseId', data.scoreReleaseId),
-      ...releaseField('clientReleaseId', getClientReleaseId()),
-    });
+    // A current server answers with the key the join presented. An older one
+    // made a key for a keyless join or rotated it on a saved resume; only
+    // that key reaches the pilot there, so the browser keeps it, even from a
+    // server too old for the shared atlas: after a roll-forward it is still
+    // the key that reaches the pilot.
+    const issued = joined.kind === 'supported' ? joined.data.resumeToken : joined.resumeToken;
+    if (issued !== pending.presented) {
+      adoptGuestKey(issued, joined.kind === 'supported' ? joined.data.id : joined.id);
+    }
+    this.guestKey = issued;
     if (joined.kind === 'unsupported-exploration') {
       this.failCurrentProtocol(new Error('Server update required for the shared atlas protocol'));
       return;
     }
+    const data = joined.data;
+    this.legacyKeylessJoin = false;
+    // The page flew another pilot and the server could not find it: a lost
+    // key, a reset world, or an older server during deploy skew made a new one.
+    const replaced = this.flownPilotId !== undefined && this.flownPilotId !== data.id;
+    this.pilotReplaced ||= replaced;
+    if (replaced) {
+      logger.error(
+        'NETWORK',
+        'pilot_replaced',
+        new Error(`Joined pilot ${data.id} replaced ${this.flownPilotId ?? ''}`)
+      );
+    }
+    this.flownPilotId = data.id;
+    storeResumeIdentity(data.name, {
+      ...releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId),
+      ...releaseField('scoreReleaseId', data.scoreReleaseId),
+      ...releaseField('clientReleaseId', getClientReleaseId()),
+    });
     AuthoritativeProjectileField.getInstance().clear();
     this.snapshotDecoder.reset();
     resetAtlasState();

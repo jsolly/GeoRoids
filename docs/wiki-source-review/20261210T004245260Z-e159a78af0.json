@@ -1,0 +1,12 @@
+{
+  "note": "Re-reviewed the guest-key scenario test after a lint-only change to how it reads the logged error; no rule, article or demonstration is affected.",
+  "sources": {
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:6174a45eefe184237609fbe3f792f8e1aeeda8ad42af8f8b8f0c6db3c8b21213",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

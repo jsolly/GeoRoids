@@ -1,0 +1,40 @@
+{
+  "note": "Reviewed the Can't join entry and Connection reference: the other-tab holder window generated from PILOT_HOLDER_MEMORY_MS now reads 124 s because it includes the heartbeat poll, and a key the server cannot load now shows its banner without a generic join error; page text states no other changed value. Outdated-client join logging and protocol-doc wording are server and documentation only. The controls, satellites and teamwork pages cite these sources but their rules and GIFs are unchanged.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:0611f1e329d56ff99f5a4e1b2fc2342f0ea2a220d845e343501ef3b612bafe46",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:1db1a8b61793ff91cad58ae1bee3d5bf586070f6fffea9417e35d3237c021851",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "server/communication/clientCommandDecoder.ts": {
+      "reviewed": "sha256:e851caa618cbe8b7b7c529421efa0b8b25d1115a6768aa7ce8285673a93c973f",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:ab73c044b24c0636f09e3421cc838fe0fdca6fc4a685ede76ef7eff3d88daf85",
+      "replaces": ["20261210T031237846Z-2117512d4f.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:144883635e95b8b873dc93ee7945dafecad6ff95ec33e669ebd2cd73dacf7450",
+      "replaces": ["20261210T031237846Z-2117512d4f.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:ec2c4e53cca07f76e51c2e76d76966feb0f1c3588be2a90839b5a96dda9e5d84",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:56a0912c362922e9d592da6e199594e0f12dd3f6afee67ada137f1be643c8135",
+      "replaces": ["20261210T031237846Z-2117512d4f.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:e9c68faf883196109315c8ce3370536fdbd93600b9381d24827441d2dafd7721",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "satellites", "teamwork"],
+  "media": [],
+  "owners": {}
+}

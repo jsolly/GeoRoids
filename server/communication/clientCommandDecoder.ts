@@ -1,5 +1,6 @@
 import { EXPLORATION_VERSION } from '../../shared/atlasTransport';
 import { isContourLockState } from '../../shared/contourLock';
+import { isGuestKey, isPageSessionId } from '../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES } from '../../shared/player';
 import { readReleaseId } from '../../shared/releaseId';
 import { isShipKitId } from '../../shared/shipKits';
@@ -40,11 +41,20 @@ export type ClientCommand =
       name: string;
       position: Position;
       kitId?: ShipKitId;
-      resumeRequested: boolean;
       cooperativeVersion?: 1;
       worldRemains?: 1;
-
+      /** The browser's guest key; only a cached older client's first join omits it. */
       resumeToken?: string;
+      /** This page load's session id; a cached older client sends none. */
+      pageSession?: string;
+      /**
+       * A cached older client (no page session) sent a key that is not a
+       * guest key, such as an old stored token: it names no pilot, so the
+       * join is answered `sessionExpired`, as that client's own server did.
+       */
+      staleResumeToken?: true;
+      /** The player started this join, so it takes the pilot over. */
+      takeover: boolean;
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
@@ -92,6 +102,12 @@ type ClientCommandDecodeResult =
       messageType?: string;
       error?: string;
       logUnknown?: boolean;
+      /**
+       * Why a join failed to decode when the cause is routine, not malformed
+       * input: a cached client built for an older protocol, which every deploy
+       * produces.
+       */
+      reason?: 'outdated-protocol';
     };
 
 function isRecord(value: unknown): value is WireRecord {
@@ -135,11 +151,16 @@ function readJoinPosition(value: unknown): Position | undefined {
   return position && Math.hypot(position.x, position.y) <= WORLD.radius ? position : undefined;
 }
 
-function invalid(messageType: string, error?: string): ClientCommandDecodeResult {
+function invalid(
+  messageType: string,
+  error?: string,
+  reason?: 'outdated-protocol'
+): ClientCommandDecodeResult {
   return {
     ok: false,
     messageType,
     ...(error !== undefined ? { error } : {}),
+    ...(reason !== undefined ? { reason } : {}),
   };
 }
 
@@ -235,13 +256,29 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       if (remainsOffer !== undefined && remainsOffer !== 1) {
         return invalid(type, 'Invalid world remains capability');
       }
+      const pageSession = message['pageSession'] ?? payload['pageSession'];
+      if (pageSession !== undefined && !isPageSessionId(pageSession)) {
+        return invalid(type, 'Invalid page session');
+      }
+      // A current client's key is always well formed, so a malformed one is
+      // refused loudly. A cached older client may hold a token from before
+      // guest keys (uppercase hex included); it matches no pilot, as on main.
       const rawToken = message['resumeToken'] ?? payload['resumeToken'];
+      const resumeToken = isGuestKey(rawToken) ? rawToken : undefined;
+      const staleResumeToken = rawToken !== undefined && resumeToken === undefined;
+      if (staleResumeToken && pageSession !== undefined) {
+        return invalid(type, 'Invalid guest key');
+      }
+      const takeover = message['takeover'] ?? payload['takeover'];
+      if (takeover !== undefined && takeover !== true) {
+        return invalid(type, 'Invalid takeover request');
+      }
       if (
         snapshotOffer !== SNAPSHOT_VERSION ||
         (message['explorationVersion'] ?? payload['explorationVersion']) !== EXPLORATION_VERSION ||
         asteroidInteractionsOffer !== ASTEROID_INTERACTIONS_CAPABILITY
       ) {
-        return invalid(type, 'Client update required; refresh GeoRoids');
+        return invalid(type, 'Client update required; refresh GeoRoids', 'outdated-protocol');
       }
       const position = readJoinPosition(fields['position']);
       if (!position) {
@@ -258,11 +295,12 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
           name,
           position,
           ...(isShipKitId(kitOffer) ? { kitId: kitOffer } : {}),
-          resumeRequested: rawToken !== undefined,
           ...(payload['cooperativeVersion'] === 1 ? { cooperativeVersion: 1 as const } : {}),
           ...(remainsOffer === 1 ? { worldRemains: 1 } : {}),
-
-          ...(typeof rawToken === 'string' ? { resumeToken: rawToken } : {}),
+          ...(resumeToken === undefined ? {} : { resumeToken }),
+          ...(staleResumeToken ? { staleResumeToken: true as const } : {}),
+          ...(pageSession === undefined ? {} : { pageSession }),
+          takeover: takeover === true,
           ...(clientReleaseId != null && clientReleaseId !== '' ? { clientReleaseId } : {}),
         },
       };

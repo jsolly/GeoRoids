@@ -136,11 +136,18 @@ export type PilotSessionInputs = {
   >;
   readonly motion: Pick<
     PlayerMotionService,
-    'register' | 'resume' | 'hasRoomFor' | 'invalidateLife' | 'transportClosed' | 'forgetActor'
+    | 'register'
+    | 'liveOwner'
+    | 'resume'
+    | 'hasRoomFor'
+    | 'invalidateLife'
+    | 'transportClosed'
+    | 'forgetActor'
   >;
   readonly ledger: Pick<
     PilotLedger,
     | 'findByTokenHash'
+    | 'pilotsSharing'
     | 'saved'
     | 'rememberClientRelease'
     | 'recordRegistration'
@@ -206,13 +213,39 @@ export type PilotArrival = {
   }) => GameEntity;
 };
 
+/**
+ * Who a join would make the pilot's holder, and how it may take the pilot.
+ * `holder` is the page session id, or `legacy:` and the join's id for a
+ * cached older client that sends no page session id.
+ *
+ * - `player`: Enter Universe or Play here; it always takes the pilot over.
+ * - `automatic`: a reconnect; it resumes only a pilot this holder holds, one
+ *   with no holder, or one whose holder departed `PILOT_HOLDER_MEMORY_MS` ago.
+ * - `legacy`: an older client's join, which cannot say which kind it is and
+ *   mints a new id on every Enter Universe. It resumes a pilot unless a
+ *   current page (a page session holder) holds it: connected, or departed
+ *   less than `PILOT_HOLDER_MEMORY_MS` ago. An older holder never blocks it,
+ *   as on main, so an older tab's reload, kit change or return from the menu
+ *   works even before its old socket closes, and a current tab's brief drop
+ *   keeps its pilot.
+ */
+export type PilotClaim = {
+  readonly kind: 'player' | 'automatic' | 'legacy';
+  readonly holder: string;
+};
+
 export type PilotSessionJoin = {
+  /** The new pilot's public id, which the server chose. */
   readonly id: GameEntity['id'];
   readonly name: GameEntity['name'];
   readonly socket: WebSocket;
   readonly position: Position | undefined;
   readonly kitId: ShipKitId | undefined;
   readonly clientReleaseId: string | undefined;
+  /** The guest key the pilot is saved under; a fresh one when omitted. */
+  readonly key?: string;
+  /** Who holds the new pilot; a `player` claim when omitted. */
+  readonly claim?: PilotClaim;
 };
 
 export type PilotSessionArrival =
@@ -222,12 +255,14 @@ export type PilotSessionArrival =
 export type PilotSessionRegistration = {
   readonly actor: GameEntity;
   readonly socket: WebSocket;
+  /** The guest key to save the pilot under; a fresh one when omitted. */
+  readonly key?: string;
   readonly clientReleaseId?: string | undefined;
 };
 
 /**
- * A resume's outcome. A refusal's `refusal` says whether the token matched
- * nothing (`unmatched`) or still resumes once the reason clears.
+ * A resume's outcome. A refusal's `refusal` says whether the key named no
+ * pilot (`unmatched`), or why this join may not resume the pilot it names.
  */
 export type PilotSessionResumeOutcome =
   | {
@@ -236,10 +271,17 @@ export type PilotSessionResumeOutcome =
       readonly resumeToken: string;
       readonly supersededSocket?: WebSocket;
     }
-  | { readonly ok: false; readonly refusal: ResumeRefusal; readonly error: string };
+  | {
+      readonly ok: false;
+      readonly refusal: ResumeRefusal | 'elsewhere';
+      readonly error: string;
+    };
 
 export type PilotSessionResume = {
+  /** The guest key. */
   readonly token: string;
+  /** Who would hold the pilot; a `player` claim when omitted. */
+  readonly claim?: PilotClaim;
   readonly socket: WebSocket;
   readonly requestedKit?: ShipKitId | undefined;
   readonly requestedName?: string | undefined;

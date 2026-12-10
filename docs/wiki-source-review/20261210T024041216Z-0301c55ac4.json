@@ -1,0 +1,64 @@
+{
+  "note": "Round 6: HUD & network gains one sentence on the new 'previous pilot could not be found' banner, shown when a page that flew a pilot is joined as a new one. Older-client conflict now only waits on a current page holding the pilot; tabs adopt a server-issued key for their own pilot; a server info log for new pilots under current keys. None of these change controls, other pages' behavior or any GIF, so no other page or media changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:dd0e1ca7a5b0eb0f9b0cec3ca31eac227232d8a023ee720f38ac1a92a10b070f",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:8004ceb6cb5ca3b790984ca0c266f3c4eeb3a3a055302544017c04c543b0eba0",
+      "replaces": ["20261210T021454665Z-6fa5d7865b.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:9c1feb1338da71d2f22ee31b22c3bb604002e5d0d716d4b5b601ed137ef1dbda",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:1516f22f4479cfe8d9ecbf9827236d7fd620a91929e406542ca835a98562c63e",
+      "replaces": ["20261210T012510242Z-8bef089c6d.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:fcb9d39eec4dd6acdfe56d973c30633ead2848f5c8ca31c30562b5ce3f4da845",
+      "replaces": ["20261210T012510242Z-8bef089c6d.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:997484dec430589926c29c29566ff6eb129e6cc58b288f87a0f2c61a15a047cb",
+      "replaces": ["20261210T021454665Z-6fa5d7865b.json"]
+    },
+    "src/network/services/resumeCredential.ts": {
+      "reviewed": "sha256:0ef2d90fc18e8ed844fdecfc66f336541725f194940d85e3769c01ea4f9a9f9b",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:c7699bf30f83f3014c613c911e23acf3e2843a4d23025df059aff86d4ae8ed22",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:2ac63ab63899e087f2c2529286aa679c65f77e5916014fcace67003176682c05",
+      "replaces": ["20261210T021454665Z-6fa5d7865b.json"]
+    },
+    "tests/unit/network/resume-credential-stores-release-provenance.test.ts": {
+      "reviewed": "sha256:083c23c39694046884a652466ecdff5902b94acf80309057209a4f57f1e95511",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:771636f2f3173c5591a181568f8c6988977d2edcda62ad4c6df4a4e6b0b2e35b",
+      "replaces": ["20261210T021454665Z-6fa5d7865b.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

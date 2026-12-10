@@ -1,0 +1,56 @@
+{
+  "note": "Reviewed the round-three guest-key fixes: an older client's join is refused only while another holder's socket is connected or a current page left it within the holder window, so an older tab's reload, kit change or return from the menu resumes at once; a page lets go of a key the server cannot load, so clearing site data without a reload starts a new pilot as the Can't join sentence already says; another tab ending a reconnect run counts a refused recovery and a refused join only for a join the player started; diagnostics also redact the key the page holds. hud-network's Connection interruptions, Playing in another tab and Can't join text still match, so no Wiki text changes. Other cited articles' rules are unchanged; the cargo, hauler and scout demonstrations do not join over the wire, so their frames are unaffected.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:40c1c7c99a4151b25d6804e156204620c228a1ec815474427fcb72b7df0bb14e",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:703190e0fb1737ab31d55f40ba0a2ec89a9f0b663cb7f50c0b4d04653e0fdd69",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:75141679a6290bece85a0a5290d3c1eed28da65ed1fabaf2f83fe05fa195fa66",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:4ff5adbe99ea5bea8e0824080af7bbfac222a5be763901b7483a3cbb13823a26",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "src/diagnostics/clientDiagnostics.ts": {
+      "reviewed": "sha256:5dc467a55b28383de16afb08f6087f6618e0093d9d62df3a83c37c44dd0bfdd3",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:70c7ea058f9edf4ec2a242eef70f5f2aaaa6ada84b6af8079445ed3257ee75f9",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:2470d19c5f8a91b85d3df9c2ab711d104fec57e466086ac1d8cbd90c2be18076",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:f9cfb28248f58e31a0824f9028a731f7eb4c8554efd8a353b45e24fc0029fd07",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:916b678b2b03fff401d4c15d3f738c9f4a44aad263b1fbd542ef133cd5d8821d",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

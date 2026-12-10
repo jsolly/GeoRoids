@@ -116,15 +116,19 @@ export interface PlayerJoin {
   explorationVersion: 1;
   /** This server accepts start/release/cancel charge commands. */
   chargedWeapons?: 1;
-  /** Private to the joined socket; never included in world snapshots. */
+  /**
+   * The pilot's guest key, private to the joined socket and never included in
+   * world snapshots: the key the join presented, or the one the server made
+   * for an older client's keyless join.
+   */
   resumeToken: string;
   /** Private server build identifier for correlating client and server diagnostics. */
   serverReleaseId?: string;
-  /** Server release that issued this resume token. */
+  /** Server release that first saved this guest key's digest. */
   credentialReleaseId?: string;
-  /** Client release present when this resume token was issued. */
+  /** Client release present when this guest key's digest was first saved. */
   credentialClientReleaseId?: string;
-  /** Server clock when this resume token was issued. */
+  /** Server clock when this guest key's digest was first saved. */
   credentialIssuedAt?: number;
   /** Server release that last wrote this pilot's score. */
   scoreReleaseId?: string;
@@ -142,10 +146,11 @@ export interface PlayerJoin {
 }
 
 /**
- * Why the server refused a join's resume token. Only `unmatched`, where no
- * saved pilot or live session holds the token, retires the credential, and
- * the server answers it with `sessionExpired`. Every other refusal leaves the
- * token valid and is sent as `resumeRefused`, so the client keeps it to retry.
+ * Why the server could not resume a pilot. `unmatched` (the guest key names
+ * no live session) stays inside the server: a well-formed key that names no
+ * pilot makes one, except from a cached older client (no page session),
+ * which is answered `sessionExpired` as its own server did. Every refusal it
+ * sends is a `resumeRefused`, and the key stays valid.
  */
 export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
 
@@ -153,16 +158,27 @@ export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
  * `capacity`: the server's motion-session limit was reached. Saved resumes
  * are exempt from the `MAX_PLAYERS` seat limit, so a pilot whose connection
  * blips on a full server reconnects. `conflict`: the pilot or the socket
- * already holds another motion session, or the socket carries another pilot.
+ * already holds another motion session, the socket carries another pilot, or
+ * (for a cached older client) a current page holds the pilot, connected or
+ * gone less than the holder window; an older holder never blocks one,
+ * connected or not, since an older client mints a new id each join.
  * `restarting`: a failure the server could not undo holds this pilot's saved
  * row until the server restarts, which it is about to do; the saved row and
- * the token survive the restart.
+ * the key survive the restart.
  */
 export type RetryableResumeRefusal = 'capacity' | 'conflict' | 'restarting';
 
-/** The `resumeRefused` reply: the token still resumes, but not right now. */
+/**
+ * Every reason a `resumeRefused` names. `elsewhere`: another page of this
+ * browser holds the pilot, so an automatic reconnect stops and the player
+ * chooses Play here to take it back; it is sent only to a client that sent
+ * a page session id.
+ */
+export type ResumeRefusedReason = RetryableResumeRefusal | 'elsewhere';
+
+/** The `resumeRefused` reply: the key still resumes the pilot, but not by this join. */
 export interface ResumeRefused {
-  reason: RetryableResumeRefusal;
+  reason: ResumeRefusedReason;
 }
 
 export interface PlayerLeave {
@@ -531,7 +547,12 @@ export type ClientWireMessage =
         worldRemains?: 1;
 
         clientReleaseId: string;
+        /** The browser's guest key; only a join answered with `sessionExpired` by an older server omits it. */
         resumeToken?: string;
+        /** This page load's session id, which decides who holds the pilot. */
+        pageSession: string;
+        /** A join the player started (Enter Universe, Play here): it takes the pilot over. */
+        takeover?: true;
       };
     }
   | { type: 'update'; data: PlayerUpdate }

@@ -46,49 +46,11 @@ an unchanged sector (drift, spin, chip damage) is written every
 few seconds along their paths or undo a few seconds of chipping, but never
 loses or duplicates a rock.
 
-`server/world/WorldStore.ts` uses SQLite with WAL and full synchronous transactions, and the game loop never waits on it. The whole saved world is read once at startup and kept in memory; after that the loop only hands write batches to `server/world/WorkerWorldPersistence.ts`, whose worker thread owns the single writable connection (`server/world/worldStoreWorker.ts`). The integration runners' `:memory:` world cannot cross threads, so `openWorldPersistence` commits it inline instead. The database stores world seed, start time, generation, the server release that last wrote the world row, shared exploration, named furnaces, visited sector contents, and pilots (public id, last nickname, banked score, cargo, purchase receipts, silk, salvaged equipment, optional catalog hull paint, token digest, optional recent flight, and release stamps). A recent flight includes last-seen time, kit, pose, mass, and health. A hull without a finite pose, velocity and angle and a positive mass is never saved: the row keeps the last good flight whole, last-seen time, pose, health and regen timing included (or no flight), the rest of the row is still saved, and the error is logged once per pilot until its hull is sound again; a credential commit with such a hull is refused, undoing its arrival, and a resume never restores one. Existing saved mass and health remain persisted. Pickups no longer change mass or hull stats; saved mass and cargo do not affect movement, and no saved-data migration is needed. Returning to a recent flight releases contour lock; there is no stored charge or recharge timer. Each pilot row records which client and server releases issued the current resume token, which releases last wrote that score, and the server times of those writes. Live score writes also stamp the connected client. Server-only score writes (offline delivery credit) stamp the current server release and omit a client release so later migration can tell a browser was not present. Persistence is write-behind: once a second while the world is running, everything that changed since the last flush (moved or mined deposits, scores, credentials, exploration, and named furnaces) leaves the loop as one batch and is committed in one transaction, so a batch is never half-applied. Asteroid drift, spin, and chip damage within a sector whose rock set did not change are the exception and follow the slower drift cadence described above. The final player's departure and graceful shutdown flush at once and write every awake sector in full; a departure inside a simulation frame (a stale connection dropped by the stale sweep, or a closed socket whose reconnect grace expires in the motion step) pauses the world only after that frame's last step, so the flush also holds everything that frame changed (a departure that leaves other pilots online neither pauses nor flushes, and a solo pilot whose expired-grace actor is replaced by the same pilot's rejoin is not a departure at all); a frame that throws is not written by the pause, but the crash path's shutdown flush still saves memory as that frame left it, unless a commit failure is latched or the writer does not drain, and except for a pilot withheld after a join or resume failed past undoing (see the resume token below); shutdown waits for the last commit before the process exits, within a fixed budget inside Railway's ten-second SIGTERM window (1.5 s for an in-flight commit to finish, 3.5 s for the worker to commit and close). A writer that cannot keep that budget forfeits the final flush; the skipped flush is logged, and if the writer thread never releases the database (a thread inside a native SQLite call cannot be interrupted, and a normal exit would wait for it) the process ends itself with SIGKILL once the logs are flushed, so a hung disk can never hold a restart hostage. A hard crash therefore loses at most about the last second of play (plus up to `WORLD.driftFlushCheckpoints` seconds of that asteroid drift and chipping), including a terminal break, delivery, or loot pickup that had not been flushed yet; on restart the world resumes from the last committed batch and the clients rebase to it.
+`server/world/WorldStore.ts` uses SQLite with WAL and full synchronous transactions, and the game loop never waits on it. The whole saved world is read once at startup and kept in memory; after that the loop only hands write batches to `server/world/WorkerWorldPersistence.ts`, whose worker thread owns the single writable connection (`server/world/worldStoreWorker.ts`). The integration runners' `:memory:` world cannot cross threads, so `openWorldPersistence` commits it inline instead. The database stores world seed, start time, generation, the server release that last wrote the world row, shared exploration, named furnaces, visited sector contents, and pilots (public id, last nickname, banked score, cargo, purchase receipts, silk, salvaged equipment, optional catalog hull paint, guest key digest, optional recent flight, and release stamps). A recent flight includes last-seen time, kit, pose, mass, and health. A hull without a finite pose, velocity and angle and a positive mass is never saved: the row keeps the last good flight whole, last-seen time, pose, health and regen timing included (or no flight), the rest of the row is still saved, and the error is logged once per pilot until its hull is sound again; a credential commit with such a hull is refused, undoing its arrival, and a resume never restores one. Existing saved mass and health remain persisted. Pickups no longer change mass or hull stats; saved mass and cargo do not affect movement, and no saved-data migration is needed. Returning to a recent flight releases contour lock; there is no stored charge or recharge timer. Each pilot row records which client and server releases first saved its guest key's digest, which releases last wrote that score, and the server times of those writes. Live score writes also stamp the connected client. Server-only score writes (offline delivery credit) stamp the current server release and omit a client release so later migration can tell a browser was not present. Persistence is write-behind: once a second while the world is running, everything that changed since the last flush (moved or mined deposits, scores, credentials, exploration, and named furnaces) leaves the loop as one batch and is committed in one transaction, so a batch is never half-applied. Asteroid drift, spin, and chip damage within a sector whose rock set did not change are the exception and follow the slower drift cadence described above. The final player's departure and graceful shutdown flush at once and write every awake sector in full; a departure inside a simulation frame (a stale connection dropped by the stale sweep, or a closed socket whose reconnect grace expires in the motion step) pauses the world only after that frame's last step, so the flush also holds everything that frame changed (a departure that leaves other pilots online neither pauses nor flushes, and a solo pilot whose expired-grace actor is replaced by the same pilot's rejoin is not a departure at all); a frame that throws is not written by the pause, but the crash path's shutdown flush still saves memory as that frame left it, unless a commit failure is latched or the writer does not drain, and except for a pilot withheld after a join or resume failed past undoing (see [pilot identity](#pilot-identity)); shutdown waits for the last commit before the process exits, within a fixed budget inside Railway's ten-second SIGTERM window (1.5 s for an in-flight commit to finish, 3.5 s for the worker to commit and close). A writer that cannot keep that budget forfeits the final flush; the skipped flush is logged, and if the writer thread never releases the database (a thread inside a native SQLite call cannot be interrupted, and a normal exit would wait for it) the process ends itself with SIGKILL once the logs are flushed, so a hung disk can never hold a restart hostage. A hard crash therefore loses at most about the last second of play (plus up to `WORLD.driftFlushCheckpoints` seconds of that asteroid drift and chipping), including a terminal break, delivery, or loot pickup that had not been flushed yet; on restart the world resumes from the last committed batch and the clients rebase to it.
 
 Furnace IDs retain their historical `street-<ring>-<slot>` addresses so existing saved sites and pipe routes stay intact. Builder names and public IDs remain construction attribution; they do not affect rewards.
 
 Older world rows without `civicModules` load with only Town Square burning. A leftover `townCredit` value is ignored and dropped on the next world write. A leftover `builtFurnaces` key is ignored and dropped on the next world write. A leftover `scoreSeason` key is ignored and dropped on the next world write. An illegal set of named furnaces fails startup rather than silently dropping them. A present `builderId` must be a short public pilot id; omitting it leaves an older unnamed furnace valid. Pilots may store `hullColor` only when it is a catalog paint hex. A non-string value rejects the pilot row. An unknown string is ignored. Purchased paint stays with the pilot across restarts. Building a furnace spends that Scout's score and changes memory only; the existing worker checkpoint writes the world row. A spatial index bounds local intake, spider-safety, and guidance lookups instead of scanning every saved structure.
-
-A private bearer token restores banked points, cargo, purchase receipts, and
-saved identity across reconnects and restarts. A join or resume saves the new
-token's digest only as its last step. One that fails or is refused at any step
-leaves no half-made pilot online, saves nothing of the attempt to the pilot's
-row, and the server keeps accepting the old token. Only a token that matches no
-saved pilot or live session is answered with `sessionExpired`, which makes the
-browser drop its credential; any other refusal, such as full motion sessions,
-is answered with `resumeRefused` and its typed reason, and the browser keeps the
-credential: an automatic reconnect keeps retrying with backoff, and a join from
-the menu ends so Enter Universe can try again. A run of reconnects whose last
-attempt is refused ends the same way, with the saved-pilot banner. A full motion
-session table refuses a saved resume before its arrival admits, vacates or
-places anything. A saved resume is exempt from the
-`MAX_PLAYERS` seat limit that plain joins obey, so a pilot whose connection
-blips on a full server reconnects. World changes the arrival
-made (sectors it admitted and regrew, pickups it seeded) stay, and the pause
-checkpoint that follows may save them. A rejoin that first retires the pilot's
-expired-grace actor has already saved that actor's last flight (pose, last-seen
-time and so on), as any departure does. A downing whose deadline passed while
-the pilot was away is settled as a death only after the resume has saved its
-credential. Some double faults stop the server on the next frame: an undo that
-itself fails, which can leave the half-made actor registered; a settlement that
-fails after the resume saved its credential, whose new digest never reached the
-client; and a bleed-out or Give Up whose settlement fails part-way. Each one puts the pilot's row (score, cargo, health, pose, token
-digest) and its downing back as they were just before the arrival placed its
-actor (after any vacated actor's departure), or before a live resume or the
-settlement, and holds them there until the restart. The first such failure for
-a pilot wins. Until the restart, a retry is refused (a resume with the
-retryable `restarting` reason, so the browser keeps its token) and awards to that pilot
-add nothing to its score or the settlement. The crash path's shutdown flush
-writes that row rather than the actor, logs `world_flush_withheld_pilots` at
-error level, and saves everything else as usual, so the old token still brings
-the pilot back after the restart. Recent healthy flights restore pose; carrying
-cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
-values become banked points without a reset. Absent cargo and receipts default
-to zero and an empty list. Old owned paint remains readable; lives are no longer
-read or written. Unknown legacy JSON fields are harmless and no data is purged.
 
 Hazard hits eject recoverable cargo before damaging hull health. Death discards any remaining carried points without an extra stash and schedules another respawn; banked points, shared discoveries, deposits, furnaces, and already owned hull paint remain. A UTC month boundary does not clear them. Changing `WORLD.generation` resets sectors, pilots, economy, paint, and banked points on the next start.
 
@@ -97,6 +59,183 @@ The full-screen universe map shows shared exploration and revealed landmarks acr
 Asteroid boost couplings are stored with their deposit. Ignited couplings retain their original owner and resume guidance to the nearest furnace after restart. Their sectors stay awake until delivery. Guidance pauses when the world has no players. Legacy saved finite burns had no owner ID; the storage loader cancels only that propulsion, preserving the deposit and its momentum. Before retiring this legacy normalizer, John must record a read-only production scan with zero owner-less burns and confirm that the oldest retained Railway volume backup postdates the scan. After retirement, restoring a backup older than that scan requires the prior server release that still normalizes owner-less burns; the current loader keeps accepting those backups. New snapshots require an owner ID for ignited cargo, so deploy the server and client together and refresh older clients. Armed couplings lose their owner when the live attachment ends and clear before the next motion step; disconnect and removal clear them immediately.
 
 Local development writes `.data/world.sqlite` by default. This directory and its journals are ignored by Git. `GEOROIDS_WORLD_PATH` overrides the location. Tests never open it: server instances they create are in-memory unless given a `worldPath`.
+
+## Pilot identity
+
+A browser keeps one pilot through one guest key: 64 lowercase hex characters
+in localStorage under `georoids-resume-token`. Before its first join the client
+makes the key (`createGuestKey` in `shared/pilotResume.ts`, from
+`crypto.getRandomValues`) and stores it, so a join lost on the wire is resumed
+by the same key. The key never changes: the server neither rotates nor replaces
+it, and every tab of the browser presents it. A page that holds a key keeps
+it for every later join, Enter Universe and Play here included; if storage now
+holds nothing or another key (cleared site data, or an older release's tab
+during deploy skew storing the key its server made), the page writes its own
+key back and logs that at info, so it never starts flying another pilot. Only
+a page that has never held a key reads storage, or makes the browser's first
+key. Where localStorage is unavailable (blocked storage, some private
+modes), the key lives in memory for that page only: a reload or another tab
+starts a new pilot, and the one it flew is unreachable from that browser.
+
+The server stores only the key's SHA-256 digest, in the pilot row's
+`tokenHash`, and keeps an in-memory digest-to-pilot index (`PilotLedger`), so
+finding a pilot is one lookup; the raw key lives only in the live motion
+session map. A join whose key names a live session or a saved row resumes that
+pilot. A well-formed key that names nothing makes a new pilot under its digest,
+with no "this pilot requires its private resume token"; only a cached older
+client's join (no `pageSession`) is answered `sessionExpired` for such a key
+(see deploy skew below). A malformed key or page session from a current client is refused loudly with an error and a
+`join_rejected` warning. A keyless join, which only a cached older client sends,
+gets a key the server makes, returned in `joined.resumeToken`. Saved rows load
+unchanged, since their `tokenHash` is already a key's digest. Rows that share
+one digest are copied data: the world still loads, `saved_pilots_share_guest_key`
+is logged at error level with the pilot ids (never the digest), and the key
+names none of them. A join presenting it is refused with an error
+(`SHARED_GUEST_KEY_ERROR`) and `join_guest_key_shared` at error level, which
+is the operator's alert, and makes no pilot, so no third row joins them; the
+rows stay saved for a human to repair. If the server drops one of those rows
+while running, the digest forgets it, and once one sharer remains the key
+names that pilot again, logged as `saved_pilot_guest_key_unshared` with its
+id. The browser keeps the key in storage
+and its banner says the saved pilot can't be loaded and to close other
+GeoRoids tabs, then clear this site's data to start a new pilot while the saved
+one is kept for repair (another open tab that has flown a pilot writes its key
+back). The page
+lets go of the key it held, so its next join reads storage afresh: once the
+player clears site data, even without a reload, that join makes a new key
+rather than writing the refused one back. A join that reuses a key whose live session's grace has expired but
+that the frame has not swept yet sweeps it then; that pilot departs on the
+next frame as it would have.
+
+The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
+cannot choose another pilot's id. The one exception keeps cached older clients
+working: their join's own id is kept when no live or saved pilot has it,
+because those clients accept only that id in `joined`; a keyless older join
+whose id is taken is refused with "This pilot id is taken; refresh GeoRoids".
+A new pilot may not take a name another live pilot flies under.
+
+A pilot flies on one connection at a time, and the last tab to press Play
+wins. Each page load makes a random page session id (32 hex characters, in
+memory only) and sends it with every join as `pageSession`; a player join also
+sends `takeover: true`. A player join always takes the pilot: the socket that
+held it is closed with code 4001 (`PILOT_MOVED_CLOSE_CODE`). An automatic join
+(a reconnect) resumes only if its page holds the pilot, no page holds it, or
+the holder's socket left at least `PILOT_HOLDER_MEMORY_MS` ago; otherwise it
+is refused as `resumeRefused` with reason `elsewhere`. A held pilot (see
+below) is refused as `restarting` first, so its reconnect keeps retrying
+instead of stopping at Play here. That window, 124 s, outlasts the
+holder's own slowest reconnect run: up to 6 s to see the link is dead plus up to
+2 s until the next heartbeat poll notices (a hidden tab's throttled timers are
+not covered), then
+five attempts, each after its backoff delay (15.5 s in all) and each allowed a
+10 s handshake and a 10 s join deadline; a test pins it within a second of
+that run. So another tab's reconnect never takes the pilot while the last tab
+to press Play is still trying to come back. Holders live in memory, so after a
+restart the first join wins. A join does constant holder work: a holder gone
+for the whole window is forgotten when it is read, and each join sweeps two
+more entries, so the message path never walks every held pilot. A tab that gets 4001 or an `elsewhere` refusal
+shows "Your pilot is playing in another tab." with a **Play here** button and
+never reconnects on its own, so two tabs cannot take the pilot back and forth.
+Nothing was lost, so it plays no connection-lost cue. It counts as a refused
+join only when a join the player started was still waiting for its answer, and
+as a refused recovery when it ends a reconnect run. An Enter Universe that ends
+this way shows that banner alone, without the generic join error.
+
+A join or resume saves the key's digest only as its last step. Credential
+provenance (`credentialReleaseId`, `credentialClientReleaseId`,
+`credentialIssuedAt`) records the releases and time that first saved the
+current digest; a resume under the same key leaves it alone. One that fails or
+is refused at any step leaves no half-made pilot online and saves nothing of the
+attempt to the pilot's row, and the key still names the pilot. A refusal is
+answered with `resumeRefused` and its typed reason, and the browser keeps its
+key: on `capacity`, `conflict` or `restarting` an automatic reconnect keeps
+retrying with backoff, and a join from the menu ends so Enter Universe can try
+again; on `elsewhere` it stops and offers Play here. A run of reconnects whose
+last attempt is refused ends the same way, with the saved-pilot banner. A full
+motion session table refuses a saved resume before its arrival admits, vacates
+or places anything. A key never moves its pilot onto a socket carrying another
+pilot, whether the live session or the saved row names it: that is a
+`conflict`. A saved resume is exempt from the `MAX_PLAYERS` seat limit that
+new pilots obey, so a pilot whose connection blips on a full server
+reconnects. World changes the arrival made (sectors it admitted and regrew,
+pickups it seeded) stay, and the pause checkpoint that follows may save them. A
+rejoin that first retires the pilot's expired-grace actor has already saved
+that actor's last flight (pose, last-seen time and so on), as any departure
+does. A downing whose deadline passed while the pilot was away is settled as a
+death only after the resume has saved its credential. Some double faults stop
+the server on the next frame: an undo that itself fails, which can leave the
+half-made actor registered; a settlement that fails after the resume saved its
+credential; and a bleed-out or Give Up whose settlement fails part-way. Each
+one puts the pilot's row (score, cargo, health, pose, key digest) and its
+downing back as they were just before the arrival placed its actor (after any
+vacated actor's departure), or before a live resume or the settlement, and
+holds them there until the restart. The first such failure for a pilot wins.
+Until the restart, a retry is refused (a resume with the retryable
+`restarting` reason, so the browser keeps its key) and awards to that pilot add
+nothing to its score or the settlement. The crash path's shutdown flush writes
+that row rather than the actor, logs `world_flush_withheld_pilots` at error
+level, and saves everything else as usual, so the key still brings the pilot
+back after the restart.
+
+There is no recovery code yet. Clearing site data, a private window that
+forgets storage, blocked storage, or another browser or device starts a new
+pilot, and the old one cannot be reached again from there; its row stays saved
+under a digest nobody holds.
+
+The key never rotating is a deliberate trade-off: a returning browser always
+finds its pilot, and nothing can strand it by losing a rotated key. The cost
+is that the key is a bearer credential for as long as the pilot exists.
+Anyone who copies it (from localStorage, a synced profile, or a shared
+machine) keeps that pilot for good, and a join they make with Enter Universe
+or Play here takes the pilot over and closes the owner's tab with 4001. There
+is no revocation short of an operator repair of the saved row; the server
+cannot tell the two browsers apart. So the key stays out of every log,
+diagnostic, debug report and performance receipt on both sides: the client's
+reports redact both the stored key and the key the page holds, and the server
+logs pilot ids, never keys or digests.
+
+During a deploy the client and server can be different releases. A current
+client on an older server: that server answers a key it never issued with
+`sessionExpired`, so the client clears the old pilot's world, joins again
+without a key under a fresh random join id (that server takes it as the new
+pilot's id and refuses a reused one), and stores the key that server makes; it also stores any
+different key that server returns on a saved resume, even from a server too
+old for the shared atlas, whose join then fails, so the key still reaches the
+pilot after a roll-forward. With such a key it stores `georoids-guest-key-issued`,
+`{key, pilotId}`; another current tab flying that pilot adopts the stored key
+instead of writing its own back, and a tab that has flown no pilot (its
+joins went unanswered) reads the stored key rather than writing its own over
+it, while a key with no matching record (an older
+release's tab writes none) never moves a current tab off its pilot. A current
+page that has flown a pilot and is then joined as a different one shows "Your
+previous pilot could not be found; you're flying a new pilot." and logs
+`pilot_replaced` at error level, and the server logs `guest_key_new_pilot` at
+info, with the pilot id and the join's origin (`takeover` or `automatic`) but
+never the key, whenever a current client's key makes a new pilot. An older server ignores
+`pageSession` and `takeover`, still closes a moved socket with 4001, and the
+current client shows Play here for it. A cached older client on a current
+server keeps working: its keyless first join keeps its id and gets a server-made
+key, and its keyed join resumes. A key of its that names nothing (a stale one,
+one from a world since reset, or a stored token that is not a guest key, such
+as uppercase hex) is answered `sessionExpired`, as its own server did: it clears the key, makes a new client id and joins without a key, so no
+pilot is made under an id it would reject. Its join is refused as `conflict`,
+a reason it retries five times with backoff and then shows its rejoin banner,
+while a current page holds the pilot: that page's socket is connected or left
+less than `PILOT_HOLDER_MEMORY_MS` ago, so a current tab's brief drop keeps its
+pilot, and an older tab's reconnect after a current page's 4001 is refused and
+stops. An older client mints a new join id on every Enter Universe, so an older
+holder never blocks it, connected or not, as on main: its own reload, kit
+change or return from the menu resumes the pilot at once, even when its new
+socket's join arrives before the old socket's close. Two older tabs alone
+behave as on main. The production smoke pilot joins as a current client does;
+the benchmark pilots send keyless joins with their own ids, which both
+releases accept.
+
+Recent healthy flights restore pose; carrying
+cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`
+values become banked points without a reset. Absent cargo and receipts default
+to zero and an empty list. Old owned paint remains readable; lives are no longer
+read or written. Unknown legacy JSON fields are harmless and no data is purged.
 
 ## Railway deployment and recovery
 

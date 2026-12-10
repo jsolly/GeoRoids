@@ -1,0 +1,74 @@
+{
+  "note": "Reviewed the round-one fixes to guest-key identity: saved rows sharing a key digest load with an error log and that key is refused, a cached older client's unknown key is answered sessionExpired, an expired unswept session no longer fails a join reusing its key, a held pilot hears restarting before elsewhere, the keyless rejoin lasts one socket, and the playing-in-another-tab banner plays no loss cue. hud-network's Connection interruptions, Playing in another tab and Can't join text still match: the shared-key refusal is a data fault left to operators, and the banner text and Play here behaviour are unchanged. The other cited articles' rules are unchanged. The cargo, hauler and scout demonstrations do not join over the wire, so the changed join paths do not reach their frames.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:b04c262e071b0b4fac0565a2d4da64a5e53c8d0e6095b7c6feccec5d2fb90b30",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:b8456d22b91772c783e978d051b804a2e1a7ecc61144898d82d7508be3a8d2d2",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:39586b6eb0d1a6e4f39dc50d387f7410f3a2465d4b060d74d1c33a519fd133af",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:9ff0cc6559e7d2a2f019b23f9eef89cfb29ac48f28177388bc56cf80293f7479",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:a6c181a7f87335cf86c6d675a53b4f3c1c4c83ea8a25fecb4b0b0c73a6c35323",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:5ef854f51f25ea2eeca8b096ddaede835849a5f473b07962c42a1a7195f0438c",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:44cd29fcbce68e6cbd4d5680b0cf05289897bb8f39b1070ecd385e7128d88c74",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:374fd717d9a5e3ace321de7e98d0f800a306db58f9f78340fa67360ac9668ae4",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:bfe45bef30de08233f85d8cbbbe55b638bd4b0bbcc5a1f44edc2f4a422b14683",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:500ea5e7c4144597b8c61965c1d077e59a7477052f638defef48de059b5467ce",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:2b7f09582f5dfb7aa182d652d273461ef2ddf0d00178daae0d6efa92f539f14b",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:fd41515065fe6ebac0494445d992b9f124458ee99a40d7582e96007f4f0e9ced",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:19798f0b201c45e13dbaf67a72f800e8d474f0a1af030fce72351e737f5e2214",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/PilotSessionLifecycle.ts": "hud-network"
+  }
+}

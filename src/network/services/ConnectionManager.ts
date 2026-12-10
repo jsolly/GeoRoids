@@ -1189,16 +1189,18 @@ export class ConnectionManager {
     // Get the player's current position
     const playerPosition = this.getLocalPlayerPosition();
 
-    // Every join keeps this page's key and restores it to storage if another
-    // release's tab changed it; only a page's first join reads storage.
+    // A page that flew a pilot keeps its key and restores it to storage if
+    // another release's tab changed it; a page that flew none reads storage.
     this.guestKey = guestKeyForJoin(this.guestKey, this.flownPilotId);
     const presented = this.legacyKeylessJoin ? undefined : this.guestKey;
 
-    // First join the game. The server chooses the pilot's id; `id` names this
-    // page, which an older server takes as a new pilot's id.
+    // First join the game. A current server chooses the pilot's id, and `id`
+    // names this page. An older server takes a keyless join's `id` as the new
+    // pilot's id and refuses one already taken, so each keyless join sends a
+    // fresh random id, as that server's own client minted one per join.
     const joinMessage: Extract<ClientWireMessage, { type: 'join' }> = {
       type: 'join',
-      id: this.pageSessionId,
+      id: presented === undefined ? createPageSessionId() : this.pageSessionId,
       data: {
         name: this.localPlayerName,
         position: playerPosition,

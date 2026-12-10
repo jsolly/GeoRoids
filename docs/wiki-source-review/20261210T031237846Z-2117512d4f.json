@@ -1,0 +1,46 @@
+{
+  "note": "Round 7: HUD and network Can't join is cut to three short sentences, with one short clause each for the unloadable and replaced-pilot banners; their detail and the other-tab holder window (now 122 s, the holder's slowest reconnect run) move to the generated Connection reference. A page that flew no pilot now reads the stored key, and keyless joins to an older server send fresh ids; neither changes player-facing rules elsewhere. No other page or GIF is affected.",
+  "sources": {
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:1102e9a75f88f84f83c2406359f7eb1b9af9739af2337f0bc510ed286d1d2f2c",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:d91bdb81d085dbec83bf93ae5eef81abfff112d90a5e42504183eaf256d10c71",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "src/network/services/resumeCredential.ts": {
+      "reviewed": "sha256:8d3e2f3cc715347cff9653d3b65370c1f0d4dc295ffa7451a20e29f8669b9858",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:4cff8d3702a1b5f990364421dbcd98d792cd8a07f01b36b1cef28308d16c0d14",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:5887abae315ccef7b3b10750097174489a476cd97c76c39fa66b27bba38957e2",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "tests/unit/network/resume-credential-stores-release-provenance.test.ts": {
+      "reviewed": "sha256:f7c2fd3cae88f5b92dc21fe115cbea3a22d05a4b74b070bee67a7af225b766c4",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

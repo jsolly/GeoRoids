@@ -60,7 +60,7 @@ Your pilot flies in one tab at a time: the last tab where you choose Enter Unive
 
 ## Can't join
 
-A disconnected-from-server banner can mean your nickname is in use by an online pilot (try another), the server is full or restarting, or your tab is outdated (reload); if it says your pilot is saved, choose Enter Universe again to return with its banked points. An "unexpected error" notice returns you to the title screen; choose Enter Universe to restart, or reload if the problem repeats. If it says this browser's saved pilot can't be loaded, clearing this site's data starts a new pilot; the old one stays saved for repair. If it says your previous pilot could not be found, the server lost it and you are flying a new pilot.
+A disconnected-from-server banner names the cause: your nickname is in use (try another), the server is full or restarting, or your tab is outdated (reload). If it says your pilot is saved, or after an "unexpected error", choose Enter Universe again; reload if it repeats. Two banners mean this browser lost its saved pilot: one says it can't be loaded, the other that you're flying a new pilot (see the reference below).
 
 ## Diagnostics
 

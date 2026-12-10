@@ -1368,6 +1368,81 @@ test('two current tabs follow the key an older server rotates for their pilot, s
   expect(localStorage.getItem(storageName)).toBe('3'.repeat(64));
 });
 
+test('a tab whose join was never answered reads the key another tab was issued since, instead of writing its own back', async ({
+  onTestFinished,
+}) => {
+  const storageName = 'georoids-resume-token';
+  const own = '3'.repeat(64);
+  const issued = '1'.repeat(64);
+  onTestFinished(() => localStorage.clear());
+  // Tab A flies pilot P under key K.
+  await savedPilot(own);
+  // Tab B presents K, but its join ends before any `joined`: it flew nothing.
+  const tabB = await anotherTab(onTestFinished);
+  const unanswered = await tabB.open();
+  tabB.client.initializeAsteroidSync(false);
+  expect(joinMessages(unanswered).at(-1)?.data?.resumeToken).toBe(own);
+  tabB.client.disconnect();
+  // Meanwhile an older server rotated P's key in tab A.
+  const tabA = await open();
+  manager.initializeAsteroidSync(false);
+  joinedWith(tabA, ACCEPTED_PILOT_ID, issued);
+  expect(localStorage.getItem(storageName)).toBe(issued);
+  // Tab B's next join presents the issued key and leaves storage alone.
+  const next = await tabB.open();
+  tabB.client.initializeAsteroidSync(false);
+  expect(joinMessages(next).at(-1)?.data?.resumeToken).toBe(issued);
+  expect(localStorage.getItem(storageName)).toBe(issued);
+});
+
+test('every keyless join an older server asks for sends a fresh join id, so its second one is joined too', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => localStorage.clear());
+  localStorage.setItem('georoids-resume-token', '2'.repeat(64));
+  const page = await anotherTab(onTestFinished);
+  // An older server knows only the keys it made, takes a keyless join's id as
+  // the new pilot's id, and refuses an id it has already used.
+  const keys = new Set<string>();
+  const ids = new Set<string>();
+  const olderServer = (socket: Transport) => {
+    const join = socket.send.mock.calls
+      .map(
+        ([text]) => JSON.parse(text) as { type: string; id: string; data: { resumeToken?: string } }
+      )
+      .filter((message) => message.type === 'join')
+      .at(-1);
+    if (!join) {
+      throw new Error('Expected a join');
+    }
+    if (join.data.resumeToken !== undefined && !keys.has(join.data.resumeToken)) {
+      socket.receive('sessionExpired', {});
+      olderServer(socket);
+    } else if (join.data.resumeToken === undefined && ids.has(join.id)) {
+      socket.receive('error', 'This pilot requires its private resume token');
+    } else if (join.data.resumeToken === undefined) {
+      ids.add(join.id);
+      const key = String(ids.size + 4).repeat(64);
+      keys.add(key);
+      joinedWith(socket, join.id, key);
+    }
+  };
+  const first = await page.open();
+  page.client.initializeAsteroidSync(false);
+  olderServer(first);
+  const firstPilot = page.client.getLocalPlayerId();
+  expect([...ids]).toEqual([firstPilot]);
+  // The world it saved is lost; the next socket's key is unknown again.
+  page.client.disconnect();
+  keys.clear();
+  const second = await page.open();
+  page.client.initializeAsteroidSync(false);
+  olderServer(second);
+  expect(ids.size).toBe(2);
+  expect(page.client.getLocalPlayerId()).not.toBe(firstPilot);
+  expect(ids.has(page.client.getLocalPlayerId())).toBe(true);
+});
+
 test('a reconnect that comes back as a new pilot says so; a first join and a same-pilot join stay quiet', async ({
   onTestFinished,
 }) => {

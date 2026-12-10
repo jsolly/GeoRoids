@@ -39,32 +39,34 @@ function pilotIssued(key: string): string | undefined {
 
 /**
  * The guest key a join presents, stored before the join is sent. A page that
- * already holds a key (`kept`) keeps it for every join, a player's included:
- * if storage now holds nothing or another key (an older release's tab, or a
- * manual edit, changed it), the page writes its own back, so it never flies
- * another pilot under its feet. One exception: when another current tab
- * stored a key a server issued for the pilot this page flies (`flown`), as an
+ * has flown a pilot (`flown`) keeps the key it flew under (`kept`) for every
+ * join, a player's included: if storage now holds nothing or another key (an
+ * older release's tab, or a manual edit, changed it), the page writes its own
+ * back, so it never flies another pilot under its feet. One exception: when
+ * another current tab stored a key a server issued for that same pilot, as an
  * older server does when it rotates the key on a saved resume, the page
- * adopts it, since its own key no longer reaches that pilot there. Only a
- * page that has never held a key reads the browser's stored key, or makes the
- * browser's first one. Where storage is unavailable, safeStorage keeps the
- * key in memory for this page only.
+ * adopts it, since its own key no longer reaches that pilot there. A page
+ * that has flown no pilot holds nothing worth keeping, even if an unanswered
+ * join presented a key: it reads the browser's stored key, which may be one
+ * a server issued since, and makes the browser's first key only when storage
+ * holds none. Where storage is unavailable, safeStorage keeps the key in
+ * memory for this page only.
  */
 export function guestKeyForJoin(kept?: string, flown?: string): string {
   const stored = readStoredResumeToken();
+  const held = flown === undefined ? undefined : kept;
   if (
-    kept !== undefined &&
+    held !== undefined &&
     stored !== undefined &&
-    stored !== kept &&
-    flown !== undefined &&
+    stored !== held &&
     pilotIssued(stored) === flown
   ) {
     logger.info('NETWORK', "Adopted the key a server issued for this page's pilot");
     return stored;
   }
-  const key = kept ?? stored ?? createGuestKey();
+  const key = held ?? stored ?? createGuestKey();
   if (key !== stored) {
-    if (kept !== undefined) {
+    if (held !== undefined) {
       logger.info('NETWORK', "Restored this page's guest key to storage", {
         storage: stored === undefined ? 'empty' : 'another key',
       });

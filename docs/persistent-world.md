@@ -121,11 +121,12 @@ held it is closed with code 4001 (`PILOT_MOVED_CLOSE_CODE`). An automatic join
 the holder's socket left at least `PILOT_HOLDER_MEMORY_MS` ago; otherwise it
 is refused as `resumeRefused` with reason `elsewhere`. A held pilot (see
 below) is refused as `restarting` first, so its reconnect keeps retrying
-instead of stopping at Play here. That window is the
-saved flight's 30-second return window, which outlasts a reconnect run whose
-attempts fail fast (backoff 15.5 s plus one 10 s join deadline; a test pins
-this). A run slowed by stalled handshakes can outlast it; then the holder's own
-tab is refused and offers Play here. Holders live in memory, so after a
+instead of stopping at Play here. That window, 122 s, outlasts the
+holder's own slowest reconnect run: up to 6 s to see the link is dead, then
+five attempts, each after its backoff delay (15.5 s in all) and each allowed a
+10 s handshake and a 10 s join deadline; a test pins it within a second of
+that run. So another tab's reconnect never takes the pilot while the last tab
+to press Play is still trying to come back. Holders live in memory, so after a
 restart the first join wins. A join does constant holder work: a holder gone
 for the whole window is forgotten when it is read, and each join sweeps two
 more entries, so the message path never walks every held pilot. A tab that gets 4001 or an `elsewhere` refusal
@@ -192,12 +193,15 @@ logs pilot ids, never keys or digests.
 During a deploy the client and server can be different releases. A current
 client on an older server: that server answers a key it never issued with
 `sessionExpired`, so the client clears the old pilot's world, joins again
-without a key, and stores the key that server makes; it also stores any
+without a key under a fresh random join id (that server takes it as the new
+pilot's id and refuses a reused one), and stores the key that server makes; it also stores any
 different key that server returns on a saved resume, even from a server too
 old for the shared atlas, whose join then fails, so the key still reaches the
 pilot after a roll-forward. With such a key it stores `georoids-guest-key-issued`,
 `{key, pilotId}`; another current tab flying that pilot adopts the stored key
-instead of writing its own back, while a key with no matching record (an older
+instead of writing its own back, and a tab that has flown no pilot (its
+joins went unanswered) reads the stored key rather than writing its own over
+it, while a key with no matching record (an older
 release's tab writes none) never moves a current tab off its pilot. A current
 page that has flown a pilot and is then joined as a different one shows "Your
 previous pilot could not be found; you're flying a new pilot." and logs

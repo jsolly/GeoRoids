@@ -1,5 +1,4 @@
 import type { ResumeRefused, ResumeRefusedReason, RetryableResumeRefusal } from '../shared-types';
-import { PLAYER_MOTION } from './playerMotion';
 
 /**
  * A browser's guest key: 64 lowercase hex characters (32 random bytes). The
@@ -23,15 +22,17 @@ export const PILOT_MOVED_CLOSE_CODE = 4001;
 
 /**
  * How long a pilot's departed holder keeps its claim against other pages'
- * automatic joins: the saved flight's return window. A reconnect run whose
- * attempts fail fast ends within the client's backoff delays plus one join
- * deadline (25.5 s), so while the holder is still trying to come back a
- * stale tab's automatic join is refused. A run slowed by stalled handshakes
- * can outlast it; then the holder's tab is refused and offers Play here.
- * The holder's own automatic join never needs this window. Pinned against
- * the client's run by a test, since `server/` cannot import `src/`.
+ * automatic joins: as long as the holder's own reconnect run can last, so the
+ * last tab where the player chose Play keeps the pilot through every run, not
+ * only fast-failing ones. A run starts at most one stale-link timeout (6 s)
+ * after the socket left, then each of its five attempts waits its backoff
+ * delay (15.5 s in all) and may spend a handshake deadline and a join
+ * deadline (10 s each): 121.5 s. A tab left by such a run shows Play here
+ * sooner; a player's join never waits on this. The holder's own automatic
+ * join never needs this window. Pinned against the client's run by a test,
+ * since `server/` cannot import `src/`.
  */
-export const PILOT_HOLDER_MEMORY_MS = PLAYER_MOTION.returnToShipMs;
+export const PILOT_HOLDER_MEMORY_MS = 122_000;
 
 function randomHex(bytes: number): string {
   const values = globalThis.crypto.getRandomValues(new Uint8Array(bytes));

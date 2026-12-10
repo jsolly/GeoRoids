@@ -59,19 +59,20 @@ test('a browser makes its guest key before its first join and keeps it for every
   expect(guestKeyForJoin(first)).toBe(first);
 });
 
-test('a page that holds a key keeps it and writes it back when another release changed storage', () => {
+test('a page that flew a pilot keeps its key and writes it back when another release changed storage', () => {
   const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
   const own = guestKeyForJoin();
   // A new page with no key of its own reads the browser's stored key.
   expect(guestKeyForJoin()).toBe(own);
-  // An older release's tab stored another key: this page keeps its own and restores it.
+  // An older release's tab stored another key: a page that flew a pilot under
+  // its own keeps it and restores it.
   const olderTabKey = 'd'.repeat(64);
   localStorage.setItem(GUEST_KEY_STORAGE_KEY, olderTabKey);
-  expect(guestKeyForJoin(own)).toBe(own);
+  expect(guestKeyForJoin(own, 'pilot-a')).toBe(own);
   expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(own);
   // Storage was cleared: the page writes its key back.
   localStorage.clear();
-  expect(guestKeyForJoin(own)).toBe(own);
+  expect(guestKeyForJoin(own, 'pilot-a')).toBe(own);
   expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(own);
   expect(info.mock.calls.map((call) => call[2])).toEqual([
     { storage: 'another key' },
@@ -79,6 +80,14 @@ test('a page that holds a key keeps it and writes it back when another release c
   ]);
   // The key itself is never logged.
   expect(JSON.stringify(info.mock.calls)).not.toContain(own);
+  // A page that presented a key but flew nothing reads storage instead, and
+  // makes a key only when storage holds none.
+  localStorage.setItem(GUEST_KEY_STORAGE_KEY, olderTabKey);
+  expect(guestKeyForJoin(own)).toBe(olderTabKey);
+  localStorage.clear();
+  const made = guestKeyForJoin(own);
+  expect(made).not.toBe(own);
+  expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(made);
 });
 
 test('a malformed stored key is replaced rather than sent', () => {

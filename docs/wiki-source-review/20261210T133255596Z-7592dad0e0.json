@@ -1,0 +1,51 @@
+{
+  "note": "Round 3: the server now tells the page whether its pilot is saved. SnapshotProjection marks a player row with the additive key unsaved: true while PilotLedger has not saved that pilot (an O(1) ledger read per row; shared-types.ts and shared/snapshotDto.ts accept it as exactly true; snapshot-v3.md documents it, with no version change, as for surge), and ConnectionManager reports a replaced pilot (banner and pilot_replaced) only if a state it applied showed the flown pilot without that marker, replacing its own copy of the progress rule. So a pilot saved only by survey credit and later lost is reported, a pilot never saved is not, and an older server, which sends no marker and saves every pilot, has every replacement reported. GameEngine and types.ts only wire the ledger into the projection; one-browser-key drops a stale comment and an unneeded progress grant. Updated hud-network: Connection interruptions is back to three sentences, folding 'kept once it has progress, such as banked points or survey credit' into the sentence on what ties a pilot to this browser and leaving the two-minute forgetting detail to the generated reference, which already states it; the 'Your previous pilot could not be found' reference line still reads right (a pilot this tab flew that had progress, now as the server judges it). Re-read field-manual and combat-survival: neither mentions the banner or saving rules this changes. controls, satellites, terrain and teamwork are flagged through GameEngine, SnapshotProjection and types.ts, whose only change is the ledger wiring and the one row marker; satellite, terrain, control and teamwork rows and rules are unchanged. No other topic describes the reconnect banner, and no demonstration GIF shows a reconnect or the banner, so no GIF changes.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:c7eacf4405f30ab934f271b4331c2a3e319156ca6fe03d40321499cafb0ae0c0",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:8a2d8cd041f4292267664a0d4b32bb93f00fe1aef1c21adffe080ddae9ba1984",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:7d05d093987c275cf34a21b8c5999ea2383c167c60d71a1e7124cf09e9ce881b",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:c236627fafa74f63ce00d05aeb500991f6512a2a4907519f0d70ab1ab52c8c86",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:2af8885bcd7599d746fa21da51e944c0bda9057a25b4c973247698ce4a4a6e1f",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:ccc77f9b359d714005d799c07b245e36ad669a0c2eb23ebe43097efcdc94c1e6",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:223b2a3a31f78a43aede77b55acb57322880d4f62a3a8b2d773412fc14594e7b",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:f8d484bede8326fd7d0c9e8d18a46a6b450e0b6b69e98f69f5f22b49584a78bc",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network",
+    "server/core/SnapshotProjection.ts": "hud-network"
+  }
+}

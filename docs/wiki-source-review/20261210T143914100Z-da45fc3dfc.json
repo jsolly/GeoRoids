@@ -1,0 +1,37 @@
+{
+  "note": "Round 6: the shutdown flush (WorldCheckpointer, off the game loop) now also saves every pilot that departed unsaved inside its PILOT_HOLDER_MEMORY_MS holder window, read from PilotSessionLifecycle.recentlyDeparted (GameEngine only wires it in), so a pilot whose connection dropped shortly before a deploy still gets its ship back under its key, which keeps hud-network's Connection interruptions true ('a brief interruption restores your ship'). gameReference's pilot row now reads 'One online, or that left in the last two minutes, when the server restarts is kept too.' Re-read hud-network and field-manual, which owns the gameReference rows. combat-survival, controls, hauler, loot-growth, satellites, scout, teamwork and terrain are flagged through GameEngine, PilotSessionLifecycle and WorldCheckpointer, whose change is only which unsaved pilots the shutdown flush saves; no combat, control, towing, tool, satellite, scan, teamwork or terrain rule or row changes, and no GIF shows a restart, so no GIF changes.",
+  "sources": {
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:c71a1cc37dc5f5b500767be97efcf85213ba3e4ba6a407498d08881d2349925a",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:4c543af40ca6a60dfdbe7e7473ef31c3a7e9f0787d78c090a4db3105865c93c5",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:13147a9997e4964eb4f1cc9e53c2d60922db790461eb25b6bc4e939cfd8f5e6d",
+      "replaces": ["20261210T141956555Z-6da0afb06c.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:16c03a96b0d650313e33192cce9c41b8f65d675b89a71bb2de8bf86893c06139",
+      "replaces": ["20261210T141956555Z-6da0afb06c.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/wiki/gameReference.ts": "field-manual"
+  }
+}

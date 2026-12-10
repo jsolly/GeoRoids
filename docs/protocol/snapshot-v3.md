@@ -250,6 +250,20 @@ shared exploration tiles use the shared DTO contract. Public state must be finit
 unsupported values fail loudly and close the negotiated socket instead of
 silently dropping state. Unknown valid JSON fields remain intact.
 
+A player row carries the additive key `unsaved: true` while the server has not
+saved that pilot (it has no progress yet; see
+[pilot identity](../persistent-world.md#pilot-identity)), validated as exactly
+`true` and omitted otherwise. The server reads it from the pilot ledger in
+O(1) per row, and the delta drops the key when the pilot is saved; it never
+comes back for that pilot. `joined` carries the same key for an unsaved
+pilot, so a page knows before its first state. The page that flew a pilot
+reports a later `joined` naming another one ("previous pilot could not be
+found", `pilot_replaced`) only if the last `joined` or row it applied for that
+pilot lacked the key. Like `surge`, it
+needs no capability or version: an older client ignores it, and an older
+server, which saves every pilot, never sends it, so its replacements are all
+reported.
+
 Before encoding, the server rounds selected kinematics in its detached wire
 world to four decimal places: asteroid position, velocity and rotation; loot
 position; satellite pickup position, velocity and angle; spider position and
@@ -443,7 +457,12 @@ session. A physical gameplay socket close gives the live session a two-second
 neutral-input grace. A same-socket rejoin is idempotent, and the key can
 atomically supersede an old socket, which is closed with code 4001. After the
 live session expires, the saved digest restores the pilot under the same key;
-the key never rotates. A key that names nothing makes a new pilot under it;
+the key never rotates. A new pilot is saved only once it has progress (banked
+score, cargo, a purchase, a bought hull paint, silk or salvaged equipment, or a
+saved world record that names it, such as survey credit or a downing): one
+that leaves, or whose grace runs out, before then is kept in memory and
+resumed by its key for `PILOT_HOLDER_MEMORY_MS` (124 s), then forgotten, and
+its key then names nothing. A key that names nothing makes a new pilot under it;
 only a join with no `pageSession` (a cached older client) is answered
 `sessionExpired` for such a key, as its own server did, so that client joins
 again without a key under a fresh id and no pilot is made for the id it would

@@ -16,6 +16,7 @@ import type { BotFleet } from './BotFleet';
 import type { EntityManager } from './EntityManager';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
+import type { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import type { SettlementLedger } from './SettlementLedger';
 
 /**
@@ -57,7 +58,11 @@ interface CheckpointInputs {
   >;
   readonly rocks: AsteroidManager;
   readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
-  readonly ledger: Pick<PilotLedger, 'capture' | 'checkpointRows' | 'submitted' | 'withheld'>;
+  readonly ledger: Pick<
+    PilotLedger,
+    'capture' | 'checkpointRows' | 'retain' | 'submitted' | 'withheld'
+  >;
+  readonly departed: Pick<PilotSessionLifecycle, 'recentlyDeparted'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly loot: Pick<LootManager, 'pointRevision' | 'savedPoints'>;
   readonly bots: Pick<BotFleet, 'savedCargo'>;
@@ -131,6 +136,19 @@ export class WorldCheckpointer {
    * failure, because fixture worlds regrow their belt through this call.
    */
   checkpoint(): void {
+    this.flush({ final: false });
+  }
+
+  /**
+   * `checkpoint`, and for the shutdown flush (`final`) every pilot still
+   * online, live or in its reconnect grace, and every pilot that departed
+   * unsaved inside its holder window, is saved first, progress or not, so a
+   * deploy or restart keeps the ship its key was promised, as main did. That
+   * is at most the live seats plus the joins of the last
+   * `PILOT_HOLDER_MEMORY_MS`, once per shutdown; a pilot already past its
+   * window is not saved.
+   */
+  private flush({ final }: { final: boolean }): void {
     const { persistence, regional, rocks, field } = this.inputs;
     if (field.mode === 'regional') {
       regional.reconcileBelt(rocks, this.inputs.now());
@@ -147,7 +165,15 @@ export class WorldCheckpointer {
       const { ledger, settlement, loot, campaign } = this.inputs;
       this.reportWithheldPilots();
       for (const actor of this.inputs.actors.getHumanPlayers()) {
+        if (final) {
+          ledger.retain(actor.id);
+        }
         ledger.capture(actor.id);
+      }
+      if (final) {
+        for (const id of this.inputs.departed.recentlyDeparted()) {
+          ledger.retain(id);
+        }
       }
       const pilots = ledger.checkpointRows();
       const worldRow = this.worldRowIfChanged();
@@ -231,7 +257,7 @@ export class WorldCheckpointer {
       drained = await this.whenIdle(SHUTDOWN_IDLE_WAIT_MS);
       if (drained && !this.failure) {
         this.requestFullFlush();
-        this.checkpoint();
+        this.flush({ final: true });
       }
     } finally {
       await persistence.shutdown();

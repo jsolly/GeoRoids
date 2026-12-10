@@ -108,7 +108,7 @@ export type CrewRescueInputs = {
   readonly now: () => number;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'cancel'>;
   readonly abilities: Pick<ShipAbilityManager, 'cancelArmedBoost'>;
-  readonly ledger: Pick<PilotLedger, 'capture'>;
+  readonly ledger: Pick<PilotLedger, 'capture' | 'retain'>;
   readonly terminalDeath: (actor: GameEntity, cause: string) => void;
   /** The pilot's saved state before a settlement changes it; see `PilotSessionLifecycle`. */
   readonly restorePoint: (id: GameEntity['id']) => PilotRestorePoint;
@@ -127,6 +127,12 @@ export type PilotRegistration = {
   readonly actor: GameEntity;
   readonly tokenHash: PersistentPilot['tokenHash'];
   readonly clientReleaseId: string | undefined;
+  /**
+   * A new pilot's first registration (`PilotSessionLifecycle.join`): its row
+   * stays in memory, unwritten, until it first has progress or a saved world
+   * record names it (`PilotLedger.retain`).
+   */
+  readonly unsavedUntilProgress?: true;
 };
 
 export type PilotSessionInputs = {
@@ -153,6 +159,8 @@ export type PilotSessionInputs = {
     | 'recordRegistration'
     | 'capture'
     | 'released'
+    | 'unsaved'
+    | 'forgetUnsaved'
     | 'withhold'
     | 'withheld'
   >;
@@ -425,7 +433,7 @@ export type LaserCombatInputs = {
 
 export type CivicTransactionsInputs = {
   readonly actors: Pick<EntityManager, 'getEntity'>;
-  readonly ledger: Pick<PilotLedger, 'capture'>;
+  readonly ledger: Pick<PilotLedger, 'capture' | 'retain'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
   readonly furnaces: Pick<FurnaceField, 'isLit' | 'displayName' | 'light'>;
   readonly paused: () => boolean;
@@ -442,6 +450,8 @@ export type SnapshotProjectionInputs = {
   readonly rolyPolys: Pick<RolyPolyManager, 'snapshot'>;
   readonly bridges: Pick<CooperativeContourBridges, 'snapshot'>;
   readonly settlement: Pick<SettlementLedger, 'current'>;
+  /** Marks a pilot row `unsaved` in O(1), so the page flying it knows. */
+  readonly ledger: Pick<PilotLedger, 'unsaved'>;
   readonly assets: Pick<MapAssets, 'snapshot'>;
   readonly remains: Pick<WorldRemains, 'snapshot'>;
   readonly charged: Pick<ChargedWeaponManager<ServerLaser>, 'chargeFrames'>;

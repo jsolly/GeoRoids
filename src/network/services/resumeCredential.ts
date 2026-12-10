@@ -118,6 +118,27 @@ export function readStoredResumeProvenance(): ResumeReleaseProvenance | undefine
   }
 }
 
+/**
+ * The server has now saved the flown pilot, which `joined` called unsaved:
+ * its first save stamped `releaseId`, that server's release, on both the key
+ * and the score, so the stored provenance says so too. Nothing changes
+ * without a release to record.
+ */
+export function storeFirstSavedRelease(releaseId: string | undefined): void {
+  const saved = releaseField('credentialReleaseId', releaseId).credentialReleaseId;
+  if (saved === undefined) {
+    return;
+  }
+  setStoredItem(
+    RESUME_PROVENANCE_STORAGE_KEY,
+    JSON.stringify({
+      ...readStoredResumeProvenance(),
+      credentialReleaseId: saved,
+      scoreReleaseId: saved,
+    })
+  );
+}
+
 /** Remember the joined pilot's name and release provenance; the key is stored apart. */
 export function storeResumeIdentity(name: string, provenance?: ResumeReleaseProvenance): void {
   const sanitized = sanitizePlayerName(name);

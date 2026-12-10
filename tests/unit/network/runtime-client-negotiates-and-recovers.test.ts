@@ -5,7 +5,10 @@ import { MessageHandler } from '../../../server/communication/MessageHandler';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { GameStateBroadcaster } from '../../../server/services/GameStateBroadcaster';
+import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
+import { WorldStore } from '../../../server/world/WorldStore';
 import { calculateHealthRegenPerFrame } from '../../../shared/constants/health';
+import { PILOT_HOLDER_MEMORY_MS } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
@@ -33,7 +36,10 @@ import {
   unbindAsteroidFieldApply,
 } from '../../../src/network/services/asteroidFieldSync';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
-import { readStoredResumeToken } from '../../../src/network/services/resumeCredential';
+import {
+  readStoredResumeProvenance,
+  readStoredResumeToken,
+} from '../../../src/network/services/resumeCredential';
 import { cooperativeActive, getWorldCampaign } from '../../../src/network/worldCampaign';
 import {
   getWorldExploration,
@@ -49,6 +55,7 @@ import { sendCrewAction } from '../../../src/runtime/crewRescue';
 import { setSelectedShipKitId } from '../../../src/runtime/shipSelection';
 import {
   mountNetworkStatus,
+  PILOT_REPLACED_BANNER_TEXT,
   RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
   RESUME_RETRYING_BANNER_TEXT,
@@ -113,6 +120,16 @@ class Transport {
   receiveRaw(text: string) {
     this.onmessage?.({ data: text });
   }
+}
+
+/**
+ * A new page load as far as replaced-pilot reporting goes: the manager is a
+ * singleton, and earlier tests in this file flew pilots on it.
+ */
+function forgetFlownPilot(manager: ConnectionManager): void {
+  Reflect.set(manager, 'flownPilotId', undefined);
+  Reflect.set(manager, 'flownPilotSaved', false);
+  Reflect.set(manager, 'pilotReplaced', false);
 }
 
 beforeAll(() => {
@@ -2441,6 +2458,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(original.resumeToken === key).toBe(true);
       ws.receive('joined', original);
       expect(manager.getLocalPlayerId()).toBe(original.id);
+      // It banks a score, so it is saved and outlives its grace.
+      engine.pilotLedger.awardPoints(original.id, 10);
       manager.disconnect();
       engine.pilotSessions.transportClosed(serverSocket);
       monotonic = 3000;
@@ -2610,6 +2629,369 @@ describe('actual ConnectionManager WebSocket message path', () => {
       engine.stopGameLoop();
     }
   });
+
+  test('a first visit that leaves before it has progress saves nothing: a return within the holder window flies the same pilot, and a later one a fresh pilot under the same key, without an error', async ({
+    onTestFinished,
+  }) => {
+    let monotonic = 0;
+    const store = new WorldStore(':memory:');
+    const engine = new GameEngine(
+      82,
+      new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic }),
+      new InlineWorldPersistence(store)
+    );
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const unmountStatus = mountNetworkStatus();
+    forgetFlownPilot(manager);
+    // Enter Universe, as GameController.startGame runs it.
+    async function enterUniverse() {
+      manager.disconnect({ newSession: true });
+      const connecting = manager.connect();
+      const socket = Transport.latest;
+      socket.onopen?.();
+      await connecting;
+      manager.setLocalPlayerName('Runtime pilot');
+      void manager.joinAndWaitForWorld();
+      const join = socket.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join, 'Enter Universe sends a join');
+      return { socket, join };
+    }
+    // Everything the server sent this socket, joined and snapshots alike, as the wire carries it.
+    function relayAll(from: RecordingSocket, to: Transport) {
+      for (const frame of from.sent) {
+        to.receiveRaw(frame);
+      }
+    }
+    function joinedPilot(from: RecordingSocket) {
+      const joined = from.lastReceived('joined')?.data;
+      assert(
+        joined !== null &&
+          typeof joined === 'object' &&
+          'id' in joined &&
+          typeof joined.id === 'string' &&
+          'resumeToken' in joined &&
+          typeof joined.resumeToken === 'string'
+      );
+      return joined;
+    }
+    try {
+      // A first visit: the browser's new key makes a pilot.
+      const first = await enterUniverse();
+      const key = first.join.data?.resumeToken;
+      assert(typeof key === 'string', 'a first visit joins with the key it made');
+      const firstSocket = new RecordingSocket();
+      handler.handleMessage(first.join, firstSocket);
+      const made = joinedPilot(firstSocket);
+      expect(made.resumeToken === key).toBe(true);
+      // Its world, applied by the page, marks the pilot unsaved.
+      broadcaster.broadcastGameState();
+      relayAll(firstSocket, first.socket);
+      expect(manager.getLocalPlayerId()).toBe(made.id);
+      expect(
+        firstSocket.inbox.some(
+          (message) =>
+            message.type === 'snapshot' && JSON.stringify(message.data).includes('"unsaved":true')
+        )
+      ).toBe(true);
+
+      // It banks nothing, the tab closes and its grace runs out: no row is
+      // written, but the key still names the pilot in memory.
+      manager.disconnect();
+      engine.pilotSessions.transportClosed(firstSocket);
+      monotonic = 3000;
+      engine.advanceOneFrame();
+      expect(engine.getPlayerCount()).toBe(0);
+      engine.checkpointer.checkpoint();
+      expect(store.loadPilots()).toEqual([]);
+      const errors = vi.spyOn(logger, 'error');
+      const back = await enterUniverse();
+      const backSocket = new RecordingSocket();
+      handler.handleMessage(back.join, backSocket);
+      const same = joinedPilot(backSocket);
+      expect(same.id).toBe(made.id);
+      back.socket.receive('joined', same);
+      expect(manager.getLocalPlayerId()).toBe(made.id);
+
+      // It leaves again, and the holder window passes: now the key names nothing.
+      manager.disconnect();
+      engine.pilotSessions.transportClosed(backSocket);
+      monotonic += PLAYER_MOTION.reconnectGraceMs;
+      engine.advanceOneFrame();
+      expect(engine.getPlayerCount()).toBe(0);
+      monotonic += PILOT_HOLDER_MEMORY_MS;
+      engine.advanceOneFrame();
+      engine.checkpointer.checkpoint();
+      expect(store.loadPilots()).toEqual([]);
+      expect(
+        engine.pilotSessions.resume({ token: key, socket: new RecordingSocket() })
+      ).toMatchObject({ ok: false, refusal: 'unmatched' });
+
+      // The same browser comes back with the same key: a fresh pilot, no error.
+      // The page's ship (no canvas here) stands in for the one its world places.
+      const ship = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+      const local = vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
+      onTestFinished(() => local.mockRestore());
+      const again = await enterUniverse();
+      const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
+      const refusedJoins = vi.spyOn(clientPerformance, 'joinRefused');
+      expect(again.join.data?.resumeToken === key).toBe(true);
+      const againSocket = new RecordingSocket();
+      handler.handleMessage(again.join, againSocket);
+      expect(againSocket.received('error')).toEqual([]);
+      expect(againSocket.received('resumeRefused')).toEqual([]);
+      const fresh = joinedPilot(againSocket);
+      expect(fresh.id).not.toBe(made.id);
+      expect(fresh.resumeToken === key).toBe(true);
+      broadcaster.broadcastGameState();
+      relayAll(againSocket, again.socket);
+      expect(manager.getLocalPlayerId()).toBe(fresh.id);
+      expect(readStoredResumeToken() === key).toBe(true);
+      // Nothing saved was lost, so nothing says so.
+      expect(readNetworkStatus()).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+      expect(joinFailures).not.toHaveBeenCalled();
+      expect(refusedJoins).not.toHaveBeenCalled();
+    } finally {
+      unmountStatus();
+      manager.disconnect({ newSession: true });
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
+      store.close();
+    }
+  });
+
+  test('a pilot the server saved only for its survey credit, lost to a world reset, comes back as a new pilot with the banner and pilot_replaced', async ({
+    onTestFinished,
+  }) => {
+    const servers: { engine: GameEngine; broadcaster: GameStateBroadcaster; store: WorldStore }[] =
+      [];
+    function server() {
+      const store = new WorldStore(':memory:');
+      const engine = new GameEngine(
+        82,
+        new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => 0 }),
+        new InlineWorldPersistence(store)
+      );
+      const broadcaster = new GameStateBroadcaster(engine);
+      servers.push({ engine, broadcaster, store });
+      return { engine, broadcaster, store, handler: new MessageHandler(engine, broadcaster) };
+    }
+    const unmountStatus = mountNetworkStatus();
+    forgetFlownPilot(manager);
+    async function enterUniverse() {
+      manager.disconnect({ newSession: true });
+      const connecting = manager.connect();
+      const socket = Transport.latest;
+      socket.onopen?.();
+      await connecting;
+      manager.setLocalPlayerName('Runtime pilot');
+      void manager.joinAndWaitForWorld();
+      const join = socket.sent.filter((message) => message.type === 'join').at(-1);
+      assert(join, 'Enter Universe sends a join');
+      return { socket, join };
+    }
+    // The wire between one page socket and one server socket: each call
+    // carries what either side sent since the last, the page's snapshot
+    // receipts included, so the server keeps sending worlds.
+    function wire(page: Transport, socket: RecordingSocket, handler: MessageHandler) {
+      let fromServer = 0;
+      let fromPage = 0;
+      return () => {
+        for (; fromServer < socket.sent.length; fromServer++) {
+          page.receiveRaw(socket.sent[fromServer] ?? '');
+        }
+        for (; fromPage < page.sent.length; fromPage++) {
+          const message = page.sent[fromPage];
+          if (message?.type === 'snapshotAck') {
+            handler.handleMessage(message, socket);
+          }
+        }
+      };
+    }
+    try {
+      const first = server();
+      const visit = await enterUniverse();
+      const firstSocket = new RecordingSocket();
+      first.handler.handleMessage(visit.join, firstSocket);
+      const firstWire = wire(visit.socket, firstSocket, first.handler);
+      firstWire();
+      const pilot = first.engine.getPlayerBySocket(firstSocket);
+      assert(pilot, 'the pilot is online');
+      expect(manager.getLocalPlayerId()).toBe(pilot.id);
+      // Nothing has saved the new pilot's key, so the page stores no release for it.
+      expect(readStoredResumeProvenance()?.credentialReleaseId).toBeUndefined();
+      // A Scout's survey earns credit on a rock's later delivery, and no score.
+      const rock: AsteroidData = {
+        id: 'surveyed-rock',
+        position: { ...pilot.position },
+        velocity: { x: 0, y: 0 },
+        size: 25,
+        material: 'metal',
+        ore: 'metal',
+        health: 75,
+        maxHealth: 75,
+        rotation: 0,
+        angularVelocity: 0,
+        jaggedness: 0.2,
+        offsets: [1, 1, 1, 1],
+        vertices: 4,
+      };
+      first.engine.asteroidLifecycle.insert(rock);
+      first.engine.abilities.survey(pilot.id, pilot.position, [rock], 100);
+      expect(pilot.score).toBe(0);
+      first.engine.checkpointer.checkpoint();
+      expect(first.store.loadPilots().map((row) => row.id)).toEqual([pilot.id]);
+      // The page applies a world in which that pilot is saved.
+      const worlds = firstSocket.inbox.length;
+      first.broadcaster.broadcastGameState();
+      firstWire();
+      const saved = firstSocket.inbox
+        .slice(worlds)
+        .filter((message) => message.type === 'snapshot');
+      expect(saved).toHaveLength(1);
+      expect(readNetworkStatus()).toBeNull();
+      // The world that shows it saved updates the stored provenance at once.
+      const release = manager.getServerReleaseId();
+      assert(release !== undefined);
+      expect(readStoredResumeProvenance()).toMatchObject({
+        credentialReleaseId: release,
+        scoreReleaseId: release,
+      });
+
+      // The world is reset: the next server knows no key. The page's ship
+      // (no canvas here) stands in for the one its world would place.
+      const errors = vi.spyOn(logger, 'error');
+      const ship = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+      const local = vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
+      onTestFinished(() => local.mockRestore());
+      const reset = server();
+      const back = await enterUniverse();
+      const backSocket = new RecordingSocket();
+      reset.handler.handleMessage(back.join, backSocket);
+      wire(back.socket, backSocket, reset.handler)();
+      expect(manager.getLocalPlayerId()).not.toBe(pilot.id);
+      expect(readNetworkStatus()).toEqual({ message: PILOT_REPLACED_BANNER_TEXT });
+      expect(errors).toHaveBeenCalledWith('NETWORK', 'pilot_replaced', expect.any(Error));
+      // The server said so: the world the survey saved it in dropped the pilot's `unsaved` marker.
+      expect(JSON.stringify(saved)).toContain('["unsaved"]');
+    } finally {
+      unmountStatus();
+      manager.disconnect({ newSession: true });
+      for (const { engine, broadcaster, store } of servers) {
+        broadcaster.stopPeriodicBroadcast();
+        engine.stopGameLoop();
+        store.close();
+      }
+    }
+  });
+
+  test.for([
+    { pilot: 'a saved pilot', progress: true, reported: true },
+    { pilot: 'a new pilot nothing saved', progress: false, reported: false },
+  ])(
+    '$pilot whose socket drops after joined, before any world, and is lost to a world reset is reported: $reported',
+    async ({ progress, reported }, { onTestFinished }) => {
+      const servers: {
+        engine: GameEngine;
+        broadcaster: GameStateBroadcaster;
+        store: WorldStore;
+      }[] = [];
+      function server() {
+        const store = new WorldStore(':memory:');
+        const engine = new GameEngine(
+          82,
+          new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => 0 }),
+          new InlineWorldPersistence(store)
+        );
+        const broadcaster = new GameStateBroadcaster(engine);
+        servers.push({ engine, broadcaster, store });
+        return { engine, broadcaster, store, handler: new MessageHandler(engine, broadcaster) };
+      }
+      const unmountStatus = mountNetworkStatus();
+      forgetFlownPilot(manager);
+      async function enterUniverse() {
+        manager.disconnect({ newSession: true });
+        const connecting = manager.connect();
+        const socket = Transport.latest;
+        socket.onopen?.();
+        await connecting;
+        manager.setLocalPlayerName('Runtime pilot');
+        void manager.joinAndWaitForWorld();
+        const join = socket.sent.filter((message) => message.type === 'join').at(-1);
+        assert(join, 'Enter Universe sends a join');
+        return { socket, join };
+      }
+      try {
+        const first = server();
+        // An earlier page load made the pilot, and banked points when progress is asked for.
+        const earlier = await enterUniverse();
+        const earlierSocket = new RecordingSocket();
+        first.handler.handleMessage(earlier.join, earlierSocket);
+        const pilot = first.engine.getPlayerBySocket(earlierSocket);
+        assert(pilot, 'the pilot is online');
+        if (progress) {
+          first.engine.pilotLedger.awardPoints(pilot.id, 10);
+        }
+        first.engine.checkpointer.checkpoint();
+        expect(first.store.loadPilots().map((row) => row.id)).toEqual(progress ? [pilot.id] : []);
+        manager.disconnect();
+        first.engine.pilotSessions.transportClosed(earlierSocket);
+
+        // This page load resumes it, and its socket drops after joined, before
+        // the first world reaches it.
+        forgetFlownPilot(manager);
+        const resumed = await enterUniverse();
+        const resumedSocket = new RecordingSocket();
+        first.handler.handleMessage(resumed.join, resumedSocket);
+        const joined = resumedSocket.lastReceived('joined')?.data;
+        assert(joined !== null && typeof joined === 'object' && 'id' in joined);
+        expect(joined.id).toBe(pilot.id);
+        // Only a written row has a release that saved its key or its score.
+        expect('unsaved' in joined).toBe(!progress);
+        expect('credentialReleaseId' in joined).toBe(progress);
+        expect('scoreReleaseId' in joined).toBe(progress);
+        resumed.socket.receive('joined', joined);
+        expect(manager.getLocalPlayerId()).toBe(pilot.id);
+        expect(readStoredResumeProvenance()?.credentialReleaseId !== undefined).toBe(progress);
+        manager.disconnect();
+
+        // The world is reset: the next server knows no key. The page's ship
+        // (no canvas here) stands in for the one its world would place.
+        const errors = vi.spyOn(logger, 'error');
+        const ship = createPlayer({
+          name: 'Runtime pilot',
+          type: 'local',
+          position: { x: 0, y: 0 },
+        });
+        const local = vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
+        onTestFinished(() => local.mockRestore());
+        const reset = server();
+        const back = await enterUniverse();
+        const backSocket = new RecordingSocket();
+        reset.handler.handleMessage(back.join, backSocket);
+        for (const frame of backSocket.sent) {
+          back.socket.receiveRaw(frame);
+        }
+        expect(manager.getLocalPlayerId()).not.toBe(pilot.id);
+        if (reported) {
+          expect(readNetworkStatus()).toEqual({ message: PILOT_REPLACED_BANNER_TEXT });
+          expect(errors).toHaveBeenCalledWith('NETWORK', 'pilot_replaced', expect.any(Error));
+        } else {
+          expect(readNetworkStatus()).toBeNull();
+          expect(errors).not.toHaveBeenCalled();
+        }
+      } finally {
+        unmountStatus();
+        manager.disconnect({ newSession: true });
+        for (const { engine, broadcaster, store } of servers) {
+          broadcaster.stopPeriodicBroadcast();
+          engine.stopGameLoop();
+          store.close();
+        }
+      }
+    }
+  );
 
   test('a refused automatic reconnect keeps retrying with backoff, announcing the reconnect only when the same pilot resumes in play', async () => {
     let monotonic = 0;

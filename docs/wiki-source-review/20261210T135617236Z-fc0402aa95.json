@@ -1,0 +1,51 @@
+{
+  "note": "Round 4: joined now carries the same additive unsaved: true marker as a snapshot player row while PilotLedger has not saved the pilot, and ConnectionManager takes the flown pilot's saved state from joined and from every applied row (absent counts as saved, as from an older server), so a saved pilot whose socket drops after joined and before its first state is still reported when it is replaced. While a pilot is unsaved, PilotLedger.provenance reports nothing, so joined and the server's player_joined log carry no credential or score provenance, and the client stores no credential release for it; gameReference's join provenance line now says it applies to a kept pilot and that one not kept yet has none. snapshot-v3.md says joined carries the key too. health-regeneration now resumes an unsaved pilot from its unwritten row (the progress grants are gone) and pilot-release-stamps checks provenance is absent before the pilot is saved and present after. gameReference's reference rows are owned by field-manual, where the generated line appears; re-read field-manual for it, and combat-survival, which health-regeneration touches: its repair and regeneration rules are unchanged, the test now only resumes an unsaved pilot. Re-read hud-network: Connection interruptions and the 'Your previous pilot could not be found' line still read right (a pilot this tab flew that the server had saved); the generated reference row carries the provenance wording change. No other topic mentions join provenance, saving rules or the replaced-pilot banner, and no GIF shows a reconnect or the banner, so no GIF changes. controls, hauler, loot-growth, teamwork and terrain are flagged through PilotLedger, shared-types.ts and ConnectionManager, whose changes here are only the joined marker, join provenance and the replaced-pilot flag; no control, towing, cargo, loot, teamwork or terrain rule or row changes, so the hauler and cargo GIFs, which show towing and cargo, are unaffected.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:a04b65ca48fd031bf1c9438c7559665bb595aaf143493be681d562a245f565db",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:da99ee2476ad045468400b851e6a16ccbe4925785df541ce9da5d24f5669276c",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:31356778832f4320069d2493a4f6965ad291915bff05a03e43882b4f2764575a",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:3c1bd81562cbb74323d72e71deb16e8b8bcdaba7f578b229cc0bb123e1aadfce",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:bc82352fd370e8ff352b99bfc87a3b65170c8b9665f5bc7df50991fc2e04a96d",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:790a4ef5dd0ca9c18d93d0dd47f7f0c349d288fcd2e72ed696aba43173a55923",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "tests/unit/server/health-regeneration.test.ts": {
+      "reviewed": "sha256:cd382becdcd5b972f54edd8e42f5dcf7e45199823202c8e8e024f1ede6632105",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:04225de53b5ce99e711416521a63f5599b9bca4324f5afb65a823e8b863d17a5",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler"],
+  "owners": {
+    "src/wiki/gameReference.ts": "field-manual"
+  }
+}

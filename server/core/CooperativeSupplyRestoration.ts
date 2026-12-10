@@ -8,6 +8,7 @@ import { attachTowCable } from '../../shared/towCable';
 import type { AsteroidData, MapAsset, Position } from '../../shared-types';
 import type { CooperativeCampaign } from '../world/CooperativeCampaign';
 import type { EntityManager, GameEntity } from './EntityManager';
+import type { PilotLedger } from './PilotLedger';
 import type { ServerClock } from './ServerClock';
 
 interface SupplyRestorationPorts {
@@ -17,6 +18,7 @@ interface SupplyRestorationPorts {
   clock: Pick<ServerClock, 'now'>;
   insertAsteroid: (rock: AsteroidData) => void;
   revealArea: (position: Position, range: number) => void;
+  ledger: Pick<PilotLedger, 'retain'>;
 }
 
 /**
@@ -147,9 +149,12 @@ export class CooperativeSupplyRestoration {
       const accepted = Math.min(value, COOPERATIVE.restoreValue - hive.restoredValue);
       value -= accepted;
       hive.restoredValue += accepted;
-      hive.contributors = [
-        ...new Set([...hive.contributors, ...contributors, ...(rock.surveyedBy ?? [])]),
-      ];
+      const named = [...contributors, ...(rock.surveyedBy ?? [])];
+      hive.contributors = [...new Set([...hive.contributors, ...named])];
+      // The saved hive names each contributor, so each is saved too.
+      for (const contributor of named) {
+        this.ports.ledger.retain(contributor);
+      }
       if (hive.restoredValue === COOPERATIVE.restoreValue) {
         hive.commissionedAt = Math.floor(this.ports.clock.now());
         this.commissioned.add(hive.id);

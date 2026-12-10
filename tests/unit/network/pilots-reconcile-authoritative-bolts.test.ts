@@ -9,6 +9,9 @@ import { ConnectionManager } from '../../../src/network/services/ConnectionManag
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { snapshotFixture } from './snapshotFixture';
 
+/** The public id the server assigns the pilot in these exchanges. */
+const ACCEPTED_PILOT_ID = 'pilot-accepted';
+
 /** Transport seam only: packets still cross the production onmessage handler,
  * decoder, entity reconciliation and authoritative projectile singleton. */
 class Transport {
@@ -87,7 +90,7 @@ describe('pilots reconcile complete authoritative bolts through the actual socke
   function acknowledge(ws: Transport): void {
     ws.receive('joined', {
       color: '#fff',
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: 'Projectile observer',
       position: { x: 0, y: 0 },
       snapshotVersion: SNAPSHOT_VERSION,
@@ -104,7 +107,7 @@ describe('pilots reconcile complete authoritative bolts through the actual socke
     ws.onopen?.();
     await pending;
     manager.setLocalPlayerName('Projectile observer');
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     expect(ws.sent.find((packet) => packet.type === 'join')?.data?.['snapshotVersion']).toBe(
       SNAPSHOT_VERSION
     );
@@ -167,7 +170,7 @@ describe('pilots reconcile complete authoritative bolts through the actual socke
     });
     expect(firingPacket?.data?.['motionSequence']).toBeGreaterThan(earlierSequence);
     const laser = local.ship.lasers.at(-1);
-    expect(packet?.id).toBe(manager.getClientId());
+    expect(packet?.id).toBe(ACCEPTED_PILOT_ID);
     expect(packet?.data).not.toHaveProperty('id');
     expect(packet?.data).toMatchObject({
       laserStart: laser?.position,
@@ -319,7 +322,7 @@ describe('pilots reconcile complete authoritative bolts through the actual socke
     expect(recovered?.serverId).toBe('new-shot');
     expect(ship().lasers).toHaveLength(1);
     expect(field.getProjectiles()).toEqual(advanced.playerProjectiles);
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     acknowledge(ws);
     ws.receive('snapshot', new SnapshotEncoder(advanced).encode(1));
     expect(ship().lasers).toEqual([recovered]);

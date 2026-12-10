@@ -3,17 +3,18 @@ import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { cargoCapacity } from '../../shared/economy';
+import { createGuestKey, isGuestKey, PILOT_HOLDER_MEMORY_MS } from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { applyShipKitStats } from '../../shared/shipKits';
 import type { ShipKitId } from '../../shared-types';
 import { SERVER_RELEASE_ID } from '../release';
 import { type PersistentPilot, type RestorableFlight, restorableFlight } from '../world/WorldStore';
-import { PILOT_RESUME_TOKEN_PATTERN } from './constants';
 import type { GameEntity } from './EntityManager';
 import type { PlayerMotionService } from './PlayerMotionService';
 import type {
   PilotArrival,
+  PilotClaim,
   PilotRestorePoint,
   PilotSessionArrival,
   PilotSessionInputs,
@@ -47,10 +48,16 @@ type SavedPilotResumeOutcome =
     };
 type SavedPilotResume = {
   readonly saved: Readonly<PersistentPilot>;
+  readonly token: string;
   readonly socket: WebSocket;
   readonly requestedKit: ShipKitId | undefined;
   readonly requestedName: string | undefined;
   readonly clientReleaseId: string | undefined;
+};
+/** A pilot's holder: the page (or older client) that last took it, and when its socket left. */
+type PilotHolder = {
+  readonly holder: string;
+  departedAt?: number;
 };
 type RecentPilotFlight = {
   readonly actor: GameEntity;
@@ -58,20 +65,100 @@ type RecentPilotFlight = {
   readonly requestedKit: ShipKitId | undefined;
 };
 
+/** The SHA-256 digest the ledger saves in place of a guest key. */
+function digest(key: string): string {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+/** The claim a programmatic join or resume makes when its caller names none. */
+const PLAYER_CLAIM: PilotClaim = { kind: 'player', holder: 'server' };
+
 /**
  * Owns a pilot's session: the join, registration, live/saved resume, requested
  * identity, saved-flight restoration, the socket close that decides resume
  * grace versus removal, the map/tool-picker overlay hold, and the departure
  * cleanup that runs before the engine drops the registry entry. A join and a
- * saved resume each run as one engine arrival that saves the credential last.
+ * saved resume each run as one engine arrival that saves the pilot last.
+ *
+ * A pilot is saved under the SHA-256 digest of its browser's guest key, which
+ * never changes. One page holds each pilot (see `PilotClaim`); the holder is
+ * remembered in memory only, so a restart forgets it.
  */
 export class PilotSessionLifecycle {
+  private readonly holders = new Map<GameEntity['id'], PilotHolder>();
+
   constructor(private readonly inputs: PilotSessionInputs) {}
 
   /**
-   * A new pilot's first arrival, run by the engine as one unit: the actor,
-   * then its motion session, then its saved credential last, so a refused or
-   * failed join leaves no pilot online and no saved row.
+   * The pilot a guest key names: its unexpired live session, else its saved
+   * row. Undefined means a join presenting this key makes a new pilot.
+   */
+  pilotNamedBy(key: string): GameEntity['id'] | undefined {
+    return (
+      this.inputs.motion.liveOwner(key, this.inputs.now()) ??
+      this.inputs.ledger.findByTokenHash(digest(key))?.id
+    );
+  }
+
+  /**
+   * Why `claim` may not take pilot `id` now, if it may not. A player's join
+   * always may. An automatic one may take a pilot its own page holds, one
+   * no page holds, or one whose holder's socket left `PILOT_HOLDER_MEMORY_MS`
+   * ago; any other is refused as `elsewhere`, and the client shows Play here.
+   * An older client's join may take a pilot it holds or one with no connected
+   * socket; any other is refused as `conflict`, a reason it knows.
+   */
+  private refuseClaim(
+    id: GameEntity['id'],
+    claim: PilotClaim
+  ): Extract<PilotSessionResumeOutcome, { ok: false }> | undefined {
+    const held = this.holders.get(id);
+    if (claim.kind === 'player' || held === undefined || held.holder === claim.holder) {
+      return undefined;
+    }
+    if (claim.kind === 'legacy') {
+      return this.inputs.motion.connected(id)
+        ? { ok: false, refusal: 'conflict', error: 'Another page holds this pilot' }
+        : undefined;
+    }
+    if (
+      held.departedAt !== undefined &&
+      this.inputs.now() - held.departedAt >= PILOT_HOLDER_MEMORY_MS
+    ) {
+      return undefined;
+    }
+    return { ok: false, refusal: 'elsewhere', error: 'Another page holds this pilot' };
+  }
+
+  /** `claim`'s page holds pilot `id` from now on, and forgets holders long gone. */
+  private hold(id: GameEntity['id'], claim: PilotClaim): void {
+    const now = this.inputs.now();
+    for (const [pilot, held] of this.holders) {
+      if (held.departedAt !== undefined && now - held.departedAt >= PILOT_HOLDER_MEMORY_MS) {
+        this.holders.delete(pilot);
+      }
+    }
+    this.holders.set(id, { holder: claim.holder });
+  }
+
+  /** The pilot's socket left: its holder's claim now lasts `PILOT_HOLDER_MEMORY_MS`. */
+  private holderLeft(id: GameEntity['id']): void {
+    const held = this.holders.get(id);
+    if (held && held.departedAt === undefined) {
+      held.departedAt = this.inputs.now();
+    }
+  }
+
+  /** A world reset forgets every holder with the pilots. */
+  reset(): void {
+    this.holders.clear();
+  }
+
+  /**
+   * A new pilot's first arrival under its guest key, run by the engine as one
+   * unit: the actor, then its motion session, then its saved row last, so a
+   * refused or failed join leaves no pilot online and no saved row. The
+   * caller has established that the key names no pilot.
    */
   join({
     id,
@@ -80,25 +167,34 @@ export class PilotSessionLifecycle {
     position,
     kitId,
     clientReleaseId,
+    key = createGuestKey(),
+    claim = PLAYER_CLAIM,
   }: PilotSessionJoin): PilotSessionArrival {
     const held = this.refuseHeld(id);
     if (held) {
       return held;
     }
-    return this.inputs.arrive(id, ({ place }) => {
+    const joined = this.inputs.arrive(id, ({ place }) => {
       const actor = place({ name, socket, position, kitId });
-      const registered = this.register({ actor, socket, clientReleaseId });
-      return registered.ok ? { ok: true, actor, resumeToken: registered.resumeToken } : registered;
+      const registered = this.register({ actor, socket, key, clientReleaseId });
+      return registered.ok
+        ? { ok: true as const, actor, resumeToken: registered.resumeToken }
+        : registered;
     });
+    if (joined.ok) {
+      this.hold(id, claim);
+    }
+    return joined;
   }
 
-  /** Issue a credential to a registered actor: its motion session, then the saved token digest. */
+  /** Open a registered actor's motion session under its guest key, then save its digest. */
   register({
     actor,
     socket,
+    key = createGuestKey(),
     clientReleaseId,
   }: PilotSessionRegistration): ReturnType<PlayerMotionService['register']> {
-    const session = this.openSession(actor, socket);
+    const session = this.openSession(actor, socket, key);
     if (session.ok) {
       this.commitCredential(actor, session.resumeToken, clientReleaseId);
     }
@@ -106,35 +202,62 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * Resume by token: the live session, else the saved pilot as one arrival.
-   * The token is classified before the socket: a refusal is `unmatched` only
-   * when neither holds the token, even on a socket carrying another pilot,
-   * and a matched token on such a socket is `conflict` before any other
-   * refusal; any other refusal leaves the old token able to resume once its
-   * reason clears.
+   * Resume the pilot a guest key names: the live session, else the saved
+   * pilot as one arrival. `unmatched` means the key names neither. The pilot
+   * is found before the socket is judged: a key never moves its pilot onto
+   * a socket carrying another one, whether the live session or the saved
+   * row names it, and that `conflict` comes before any other refusal. Then
+   * the claim (`refuseClaim`), then a held pilot. A refusal changes nothing,
+   * so the key resumes the pilot once its reason clears.
    */
   resume({
     token,
+    claim = PLAYER_CLAIM,
     socket,
     requestedKit,
     requestedName,
     clientReleaseId,
   }: PilotSessionResume): PilotSessionResumeOutcome {
-    if (!PILOT_RESUME_TOKEN_PATTERN.test(token)) {
-      return { ok: false, refusal: 'unmatched', error: 'Invalid pilot resume token' };
+    if (!isGuestKey(token)) {
+      return { ok: false, refusal: 'unmatched', error: 'Invalid guest key' };
     }
-    const hash = createHash('sha256').update(token).digest('hex');
-    const saved = this.inputs.ledger.findByTokenHash(hash);
-    // A matched token never moves a pilot onto a socket carrying another
-    // one, whatever else would refuse it.
+    const saved = this.inputs.ledger.findByTokenHash(digest(token));
+    const pilot = this.inputs.motion.liveOwner(token, this.inputs.now()) ?? saved?.id;
+    if (pilot === undefined) {
+      return { ok: false, refusal: 'unmatched', error: 'Guest key names no pilot' };
+    }
     const occupant = this.inputs.actors.getEntityBySocket(socket);
-    if (saved && occupant && occupant.id !== saved.id) {
+    if (occupant && occupant.id !== pilot) {
       return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
     }
-    const held = saved && this.refuseHeld(saved.id);
-    if (held) {
-      return held;
+    const refused = this.refuseClaim(pilot, claim) ?? this.refuseHeld(pilot);
+    if (refused) {
+      return refused;
     }
+    const resumed = this.resumeNamed(saved, {
+      token,
+      socket,
+      requestedKit,
+      requestedName,
+      clientReleaseId,
+    });
+    if (resumed.ok) {
+      this.hold(resumed.actor.id, claim);
+    }
+    return resumed;
+  }
+
+  /** `resume` once the key's pilot may arrive on this socket under this claim. */
+  private resumeNamed(
+    saved: Readonly<PersistentPilot> | undefined,
+    {
+      token,
+      socket,
+      requestedKit,
+      requestedName,
+      clientReleaseId,
+    }: Omit<PilotSessionResume, 'claim'>
+  ): PilotSessionResumeOutcome {
     const live = this.inputs.motion.resume(token, socket, this.inputs.now());
     if (live.ok) {
       const point = this.restorePoint(live.actor.id);
@@ -160,16 +283,20 @@ export class PilotSessionLifecycle {
     if (!saved) {
       return live;
     }
-    if (occupant) {
-      return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
-    }
     // A full session table refuses before the arrival admits, vacates or
     // places anything; `register` inside it stays the backstop.
     if (!this.inputs.motion.hasRoomFor(saved.id)) {
       return { ok: false, refusal: 'capacity', error: 'Motion session capacity exhausted' };
     }
     const resumed = this.inputs.arrive(saved.id, (arrival) =>
-      this.resumeSaved(arrival, { saved, socket, requestedKit, requestedName, clientReleaseId })
+      this.resumeSaved(arrival, {
+        saved,
+        token,
+        socket,
+        requestedKit,
+        requestedName,
+        clientReleaseId,
+      })
     );
     if (!resumed.ok) {
       return resumed;
@@ -182,8 +309,8 @@ export class PilotSessionLifecycle {
   /**
    * A held pilot cannot arrive again before the restart: no credential it got
    * could be saved. Refused before the arrival, so its registered actor stays.
-   * The refusal is retryable (`restarting`): the old token resumes the saved
-   * row once the server is back, so a resume's client keeps it.
+   * The refusal is retryable (`restarting`): the key resumes the saved row
+   * once the server is back.
    */
   private refuseHeld(
     id: GameEntity['id']
@@ -252,16 +379,15 @@ export class PilotSessionLifecycle {
   }
 
   /**
-   * The saved-pilot resume, run by the engine as one arrival. The new token
-   * digest is saved last, after every step that can fail or refuse, so an
-   * undone resume saves nothing of itself and the old token still resumes;
-   * only a vacated expired-grace actor's departure capture stays. A downing
-   * restores in memory only; `resume` settles an expired one after this
-   * commits.
+   * The saved-pilot resume, run by the engine as one arrival. The pilot's row
+   * is saved last, after every step that can fail or refuse, so an undone
+   * resume saves nothing of itself; only a vacated expired-grace actor's
+   * departure capture stays. A downing restores in memory only; `resume`
+   * settles an expired one after this commits.
    */
   private resumeSaved(
     arrival: PilotArrival,
-    { saved: record, socket, requestedKit, requestedName, clientReleaseId }: SavedPilotResume
+    { saved: record, token, socket, requestedKit, requestedName, clientReleaseId }: SavedPilotResume
   ): SavedPilotResumeOutcome {
     // Expired transport grace may still own an actor until the next
     // simulation tick. The same pilot arrives in its place.
@@ -292,7 +418,7 @@ export class PilotSessionLifecycle {
     if (flight && !downed) {
       this.restoreRecentFlight({ actor, flight, requestedKit });
     }
-    const session = this.openSession(actor, socket);
+    const session = this.openSession(actor, socket, token);
     if (!session.ok) {
       return session;
     }
@@ -326,19 +452,20 @@ export class PilotSessionLifecycle {
     return { actor, saved, downed, flight };
   }
 
-  /** The motion session that mints the token; nothing is saved yet. */
+  /** The motion session under the pilot's guest key; nothing is saved yet. */
   private openSession(
     actor: GameEntity,
-    socket: WebSocket
+    socket: WebSocket,
+    key: string
   ): ReturnType<PlayerMotionService['register']> {
     // No retry turns an AI ship into a pilot: a server fault, so throw.
     if (actor.botRole !== undefined) {
       throw new Error(`AI ship ${actor.id} cannot register pilot credentials`);
     }
-    return this.inputs.motion.register(actor, socket, this.inputs.now());
+    return this.inputs.motion.register(actor, socket, this.inputs.now(), key);
   }
 
-  /** Save the pilot as it now stands under the new token's digest. */
+  /** Save the pilot as it now stands under its guest key's digest. */
   private commitCredential(
     actor: GameEntity,
     resumeToken: string,
@@ -346,7 +473,7 @@ export class PilotSessionLifecycle {
   ): void {
     this.inputs.ledger.recordRegistration({
       actor,
-      tokenHash: createHash('sha256').update(resumeToken).digest('hex'),
+      tokenHash: digest(resumeToken),
       clientReleaseId,
     });
   }
@@ -365,6 +492,7 @@ export class PilotSessionLifecycle {
     }
     const closed = this.inputs.motion.transportClosed(ws, this.inputs.now());
     if (closed && actor) {
+      this.holderLeft(actor.id);
       this.inputs.charged.cancel(actor);
       if (this.inputs.abilities.cancelArmedBoost(actor.id, actor.harpoonTargetId)) {
         clearHaulerLatch(actor);
@@ -381,6 +509,7 @@ export class PilotSessionLifecycle {
    * or an arrival vacating a rejoin's expired-grace actor).
    */
   depart(id: string): void {
+    this.holderLeft(id);
     this.inputs.rescue.cancel(id);
     const traveler = this.inputs.actors.getEntity(id);
     if (traveler?.furnaceTransit) {

@@ -1,4 +1,5 @@
 /* @vitest-environment node */
+
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
@@ -91,7 +93,7 @@ test('an old completed-sector list neither walls harvested ground nor refills it
     const pilot = engine.addPlayer('pilot', 'Pilot', socket, outside);
     expect(pilot.position).toEqual(outside);
     const joinedAt = engine.getServerTime();
-    expect(engine.playerMotion.register(pilot, socket, joinedAt).ok).toBe(true);
+    expect(engine.playerMotion.register(pilot, socket, joinedAt, createGuestKey()).ok).toBe(true);
     const crossed = engine.playerMotion.acceptFreePose(
       socket,
       {

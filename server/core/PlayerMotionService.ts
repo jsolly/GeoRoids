@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { checkBoundaryCollision } from '../../shared/boundary';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
@@ -73,12 +72,12 @@ export type MotionOutcome =
       contour?: ContourPoseRejection;
     };
 
-/** A new motion session and its token, or why none opened. */
+/** A new motion session under its guest key, or why none opened. */
 type MotionRegistration =
   | { ok: true; resumeToken: string; state: PlayerMotionState }
   | { ok: false; refusal: RetryableResumeRefusal; error: string };
 
-/** A live session taken over by token, or why the token took nothing over. */
+/** A live session taken over by its guest key, or why the key took nothing over. */
 type MotionResume =
   | { ok: true; actor: GameEntity; resumeToken: string; supersededSocket?: WebSocket }
   | { ok: false; refusal: Exclude<ResumeRefusal, 'capacity'>; error: string };
@@ -254,8 +253,21 @@ export class PlayerMotionService {
     };
   }
 
-  public register(actor: GameEntity, socket: WebSocket, now: number): MotionRegistration {
+  /**
+   * Open `actor`'s session under `token`, its guest key. The lifecycle
+   * establishes that no live session holds the key, so a key already in use
+   * here is a server fault and throws.
+   */
+  public register(
+    actor: GameEntity,
+    socket: WebSocket,
+    now: number,
+    token: string
+  ): MotionRegistration {
     this.assertTime(now);
+    if (this.tokens.has(token)) {
+      throw new Error(`Motion session key for ${actor.id} is already in use`);
+    }
     // A hull that cannot hold a session is a server fault, not a refusal a
     // retry could clear: throw, so an arrival undoes itself and logs it.
     if (!this.validActor(actor)) {
@@ -271,13 +283,14 @@ export class PlayerMotionService {
         error: 'Motion session owner or socket is already registered',
       };
     }
-    if (!this.hasRoomFor(actor.id)) {
+    // The owner holds no session here, so only a free one makes room.
+    if (this.sessions.size >= PLAYER_MOTION.maxSessions) {
       return { ok: false, refusal: 'capacity', error: 'Motion session capacity exhausted' };
     }
     const session: Session = {
       actor,
       socket,
-      token: randomBytes(32).toString('hex'),
+      token,
       epoch: 1,
       mode: 'free',
       ack: 0,
@@ -310,22 +323,37 @@ export class PlayerMotionService {
   }
 
   /**
-   * Whether a session for `actorId` would fit: one is free, or `actorId`
-   * already holds one that its arrival vacates before registering.
+   * Whether a saved pilot's arrival would find a session for `actorId`
+   * before it runs: one is free, or `actorId` already holds one that the
+   * arrival vacates before it registers. `register` refuses an owner that
+   * already holds a session, so it checks only for a free one.
    */
   public hasRoomFor(actorId: string): boolean {
     return this.sessions.size < PLAYER_MOTION.maxSessions || this.sessions.has(actorId);
   }
 
-  /** Atomic bearer-token takeover; root closes supersededSocket after rebinding. */
-  public resume(token: unknown, socket: WebSocket, now: number): MotionResume {
+  private expired(session: Session, now: number): boolean {
+    return session.disconnectedUntil !== undefined && now >= session.disconnectedUntil;
+  }
+
+  /** The pilot whose unexpired live session `token` keys, if any. */
+  public liveOwner(token: string, now: number): GameEntity['id'] | undefined {
     this.assertTime(now);
-    if (typeof token !== 'string' || token.length !== 64) {
-      return { ok: false, refusal: 'unmatched', error: 'Invalid motion resume request' };
-    }
     const session = this.tokens.get(token);
-    if (!session || (session.disconnectedUntil !== undefined && now >= session.disconnectedUntil)) {
-      return { ok: false, refusal: 'unmatched', error: 'Motion resume token is absent or expired' };
+    return session && !this.expired(session, now) ? session.actor.id : undefined;
+  }
+
+  /** Whether `actorId`'s live session has a connected socket now. */
+  public connected(actorId: string): boolean {
+    return this.sessions.get(actorId)?.socket !== undefined;
+  }
+
+  /** Atomic guest-key takeover; root closes supersededSocket after rebinding. */
+  public resume(token: string, socket: WebSocket, now: number): MotionResume {
+    this.assertTime(now);
+    const session = this.tokens.get(token);
+    if (!session || this.expired(session, now)) {
+      return { ok: false, refusal: 'unmatched', error: 'Motion session key is absent or expired' };
     }
     const existing = this.sockets.get(socket);
     if (existing) {
@@ -955,7 +983,7 @@ export class PlayerMotionService {
     this.assertTime(now);
     const expired: string[] = [];
     for (const session of this.sessions.values()) {
-      if (session.disconnectedUntil !== undefined && now >= session.disconnectedUntil) {
+      if (this.expired(session, now)) {
         expired.push(session.actor.id);
         this.removeSession(session);
         continue;

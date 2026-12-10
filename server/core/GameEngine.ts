@@ -952,6 +952,7 @@ export class GameEngine {
     this.mapAssets.reset();
     this.clearTown();
     this.playerMotion.reset();
+    this.pilotSessions.reset();
     this.bots.reset();
     this.chargedWeapons.clear();
     this.entityManager.clearAll();

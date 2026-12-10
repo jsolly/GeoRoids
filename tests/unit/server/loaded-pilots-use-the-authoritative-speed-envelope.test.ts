@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { cargoCapacity } from '../../../shared/economy';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 let engine: GameEngine | undefined;
@@ -17,7 +18,7 @@ test('loaded pilots retain empty-hold cruise and still reject excess velocity', 
   pilot.cargo = cargoCapacity(pilot.kitId);
   const full = engine.playerMotion.legalSpeed(pilot, 0);
   expect(full).toBeCloseTo(empty);
-  expect(engine.playerMotion.register(pilot, socket, 0).ok).toBe(true);
+  expect(engine.playerMotion.register(pilot, socket, 0, createGuestKey()).ok).toBe(true);
   const pose = {
     epoch: 1,
     sequence: 0,

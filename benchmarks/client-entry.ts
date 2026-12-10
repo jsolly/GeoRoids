@@ -1,5 +1,4 @@
 import '../index.css';
-import { CLIENT_ID_STORAGE_KEY } from '../src/network/services/clientIdentity';
 import {
   type ClientScene,
   type ClientSceneFrame,
@@ -27,6 +26,8 @@ export interface ClientOptions {
 }
 
 const FRAME_MS = 1000 / 60;
+/** The fixture's declared local pilot id, so presentation matches between fresh contexts. */
+const BENCHMARK_PILOT_ID = 'benchmark-local';
 const EPOCH_MS = 1_700_000_000_000;
 
 // Rendering measurements own a minimal canvas fixture, without product UI or sockets.
@@ -79,7 +80,6 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
   const operationFailures: unknown[] = [];
   const result = await (async () => {
     try {
-      sessionStorage.setItem(CLIENT_ID_STORAGE_KEY, 'benchmark-local');
       // Importing the forwarder does not start it. The ordinary event-loop bootstrap does;
       // this fixture never imports that bootstrap. Any later socket attempt fails the runner.
       const { stopClientLogForwarder } = await import('../src/utils/logForwarder');
@@ -112,10 +112,11 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
         throw new Error('Local pilot is missing');
       }
       const local = createdLocal;
-      local.id = network.getLocalPlayerId();
-      if (local.id !== 'benchmark-local') {
-        throw new Error('Fixture local renderer identity differs from its declared pilot');
+      // The server names a joined pilot; this fixture joins none, so it declares its own.
+      if (network.getLocalPlayerId() !== '') {
+        throw new Error('Fixture local renderer identity came from a joined server');
       }
+      local.id = BENCHMARK_PILOT_ID;
       local.ship.id = 'benchmark-local-ship';
       local.ship.position = { x: 0, y: 0 };
       local.ship.velocity = { x: 0, y: 0 };
@@ -858,7 +859,7 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
           throw new Error('Observation context submitted no world or HUD work');
         }
       }
-      if (local.id !== network.getLocalPlayerId()) {
+      if (local.id !== BENCHMARK_PILOT_ID || network.getLocalPlayerId() !== '') {
         throw new Error('Local renderer identity changed during measurement');
       }
       if (network.isConnected || state.getIsGameRunning()) {

@@ -7,6 +7,7 @@ import type { AppliedAsteroidHit } from '../../../server/core/types';
 import { logger } from '../../../setup/serverLogger';
 import { checkBoundaryCollision } from '../../../shared/boundary';
 import { DAMAGE, SHIP } from '../../../shared/constants/gameplay';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
@@ -597,7 +598,7 @@ describe('server-authoritative combat', () => {
     actor.angle = 1.0995574287564278;
     actor.spawnProtectionTimer = 0;
     const now = engine.getServerTime();
-    expect(engine.playerMotion.register(actor, socket, now).ok).toBe(true);
+    expect(engine.playerMotion.register(actor, socket, now, createGuestKey()).ok).toBe(true);
     const start = { x: -126.73821133054508, y: -103.1050782968309 };
     const velocity = { x: 2.322998686897575, y: -4.559141627179853 };
     expect(engine.laserCombat.spawnPlayer(actor.id, start, velocity, now + 92)).toBeNull();

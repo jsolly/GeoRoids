@@ -13,6 +13,7 @@
   import { mountRuntime, type RuntimeMountState } from '../../runtime/runtimeMount';
   import type { GamePreference, GamePresentation } from '../../runtime/uiTypes';
   import UpdateNotice from '../UpdateNotice.svelte';
+  import Button from '../ui/button/button.svelte';
   import ActionControls from './ActionControls.svelte';
   import CrewControls from './CrewControls.svelte';
   import DebugPanel from './DebugPanel.svelte';
@@ -522,9 +523,15 @@
   {#if view.network}<div
       id="network-status-banner"
       role="alert"
-      class="network-banner rounded-lg border border-border bg-card px-4 py-3 text-foreground"
+      class="network-banner flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-foreground"
     >
-      {view.network.message}
+      <span>{view.network.message}</span>
+      {#if view.network.action === 'play-here'}<Button
+          id="play-here"
+          size="sm"
+          disabled={startup.kind !== 'ready' || view.joining}
+          onclick={() => join(playerName)}>Play here</Button
+        >{/if}
     </div>{/if}
 </main>
 

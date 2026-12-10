@@ -3,6 +3,7 @@ import { GameEngine } from '../../../server/core/GameEngine';
 import { ServerClock } from '../../../server/core/ServerClock';
 import { SHIP } from '../../../shared/constants/gameplay';
 import { MAX_CATCH_UP_TICKS } from '../../../shared/gameClock';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { Ship } from '../../../src/entities/ship/Ship';
 import { PlayerMotionReconciliation } from '../../../src/network/services/PlayerMotionReconciliation';
@@ -23,7 +24,7 @@ function flight() {
   const socket = new RecordingSocket();
   const actor = engine.addPlayer('pilot', 'Pilot', socket, { x: 0, y: 0 }, 'hauler');
   actor.spawnProtectionTimer = 0;
-  expect(engine.playerMotion.register(actor, socket, clock.now()).ok).toBe(true);
+  expect(engine.playerMotion.register(actor, socket, clock.now(), createGuestKey()).ok).toBe(true);
   const ship = new Ship({ kitId: 'hauler' });
   const prediction = new PlayerMotionReconciliation();
   const reconcile = () => {

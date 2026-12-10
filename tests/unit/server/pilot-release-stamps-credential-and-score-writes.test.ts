@@ -298,7 +298,7 @@ test('join decoding keeps a valid client release and ignores a malformed one', (
       id: 'pilot',
       name: 'Pilot',
       position: { x: 12.5, y: -4 },
-      resumeRequested: false,
+      takeover: false,
       clientReleaseId: CLIENT_RELEASE,
     },
   });
@@ -311,7 +311,7 @@ test('join decoding keeps a valid client release and ignores a malformed one', (
       id: 'pilot',
       name: 'Pilot',
       position: { x: 12.5, y: -4 },
-      resumeRequested: false,
+      takeover: false,
     },
   });
 });
@@ -419,7 +419,7 @@ test('zero awards preserve live score stamps but restamp offline scores, while b
   expect(saved).not.toHaveProperty('scoreClientReleaseId');
 });
 
-test('saved resume rotates credential provenance without restamping an unchanged bank', () => {
+test('saved resume keeps the guest key digest and its credential provenance without restamping an unchanged bank', () => {
   let elapsed = 0;
   const clock = new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed });
   const store = worldStore();
@@ -448,12 +448,13 @@ test('saved resume rotates credential provenance without restamping an unchanged
   engine.checkpointer.checkpoint();
   const saved = store.loadPilots().find((pilot) => pilot.id === actor.id);
   assert(saved);
-  expect(saved.tokenHash).not.toBe(before.tokenHash);
+  expect(resumed.resumeToken).toBe(registered.resumeToken);
+  expect(saved.tokenHash).toBe(before.tokenHash);
   expect(saved.tokenHash).toBe(createHash('sha256').update(resumed.resumeToken).digest('hex'));
   expect(saved).toMatchObject({
     score: before.score,
-    credentialIssuedAt: 102_000,
-    credentialClientReleaseId: PRIOR_RELEASE,
+    credentialIssuedAt: before.credentialIssuedAt,
+    credentialClientReleaseId: CLIENT_RELEASE,
     scoreUpdatedAt: before.scoreUpdatedAt,
     scoreClientReleaseId: before.scoreClientReleaseId,
     lastClientReleaseId: PRIOR_RELEASE,

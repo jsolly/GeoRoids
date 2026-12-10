@@ -1,11 +1,3 @@
-/** Match private local identity by id; display names do not identify pilots. */
-export function isLocalGameEntity(
-  entity: { id: string; name?: string; type?: string },
-  local: { clientId: string; localPlayerId: string }
-): boolean {
-  return entity.id === local.clientId || entity.id === local.localPlayerId;
-}
-
 /** Clear and refill `into` with this snapshot's entity ids — no new Set per tick. */
 export function fillSnapshotEntityIds(
   entities: ReadonlyArray<{ id: string }>,

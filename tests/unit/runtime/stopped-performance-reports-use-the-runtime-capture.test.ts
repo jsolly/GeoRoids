@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
 import { parseDebugReportSubmission } from '../../../shared/debugReports';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
-import { storeResumeCredential } from '../../../src/network/services/resumeCredential';
+import { adoptGuestKey, storeResumeIdentity } from '../../../src/network/services/resumeCredential';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { createGameRuntime, type GameRuntime } from '../../../src/runtime/gameRuntime';
 import type { GamePresentation } from '../../../src/runtime/uiTypes';
@@ -77,7 +77,8 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   expect(views.at(-1)?.phone?.phase).toBe('ready');
   const nameCanary = 'TabletSecretPilot';
   const tokenCanary = 'bc'.repeat(32);
-  storeResumeCredential(tokenCanary, nameCanary);
+  adoptGuestKey(tokenCanary);
+  storeResumeIdentity(nameCanary);
   runtime.commands.startPhoneCollection(`KFTUWI ${nameCanary}`, `Token canary ${tokenCanary}`);
   await vi.advanceTimersByTimeAsync(0);
   expect(views.at(-1)?.phone?.phase).toBe('recording');

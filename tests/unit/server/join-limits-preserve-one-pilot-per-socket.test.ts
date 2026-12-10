@@ -91,10 +91,10 @@ test('a case-variant name cannot bypass the full-server player cap', () => {
   expect(engine.getPlayerCount()).toBe(100);
   expect(engine.getPlayer('attacker')).toBeUndefined();
   expect(replies().map((reply) => reply.type)).toEqual(['error']);
-  expect(replies()[0]?.data).toBe('This pilot requires its private resume token');
+  expect(replies()[0]?.data).toBe('Another pilot is flying under that name');
 });
 
-test('a current pilot cannot be claimed without its private resume token', () => {
+test('a keyless join cannot take a current pilot id, and the pilot guest key moves it to a new socket', () => {
   const owner = transport();
   const data = {
     id: 'owner',
@@ -106,17 +106,21 @@ test('a current pilot cannot be claimed without its private resume token', () =>
   core.handleClientMessage({ type: 'join', data }, owner.socket);
   const joined = owner.replies().find((reply) => reply.type === 'joined');
   if (!joined || !isRecord(joined.data) || typeof joined.data['resumeToken'] !== 'string') {
-    throw new Error('Expected a joined reply with a resume token');
+    throw new Error('Expected a joined reply with a guest key');
   }
-  const token = joined.data['resumeToken'];
-  expect(token).toEqual(expect.any(String));
-  const attacker = transport();
-  core.handleClientMessage({ type: 'join', data: { ...data, id: 'attacker' } }, attacker.socket);
-  expect(attacker.replies().map((reply) => reply.type)).toEqual(['error']);
+  // A cached client's first join keeps the id it asked for, and the server makes its key.
+  expect(joined.data['id']).toBe('owner');
+  const key = joined.data['resumeToken'];
+  const other = transport();
+  core.handleClientMessage({ type: 'join', data: { ...data, name: 'Other' } }, other.socket);
+  expect(other.replies().map((reply) => reply.data)).toEqual([
+    'This pilot id is taken; refresh GeoRoids',
+  ]);
   expect(engine.getPlayer('owner')?.ws).toBe(owner.socket);
   expect(owner.socket.close).not.toHaveBeenCalled();
   const resumed = transport();
-  core.handleClientMessage({ type: 'join', data: { ...data, resumeToken: token } }, resumed.socket);
+  core.handleClientMessage({ type: 'join', data: { ...data, resumeToken: key } }, resumed.socket);
   expect(engine.getPlayer('owner')?.ws).toBe(resumed.socket);
   expect(resumed.replies().map((reply) => reply.type)).toEqual(['joined']);
+  expect(owner.socket.close).toHaveBeenCalledWith(4001, 'Session moved to another socket');
 });

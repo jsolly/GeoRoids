@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { GameEngine } from '../../../server/core/GameEngine';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, FURNACES } from '../../../shared/furnaces';
+import { createGuestKey } from '../../../shared/pilotResume';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot } from '../../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../../shared-types';
@@ -287,7 +288,9 @@ test('an owned player motion session still pulls cargo on the authoritative serv
   const hauler = actor('hauler');
   const ws = hauler.ws;
   assert(ws);
-  expect(engine.playerMotion.register(hauler, ws, engine.getServerTime()).ok).toBe(true);
+  expect(
+    engine.playerMotion.register(hauler, ws, engine.getServerTime(), createGuestKey()).ok
+  ).toBe(true);
   const rock = deposit('cargo', { x: 0, y: 0 });
   engine.asteroidLifecycle.insert(rock);
   hauler.angle = Math.PI;

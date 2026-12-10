@@ -1,5 +1,6 @@
 import { EXPLORATION_VERSION } from '../../shared/atlasTransport';
 import { isContourLockState } from '../../shared/contourLock';
+import { isGuestKey, isPageSessionId } from '../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES } from '../../shared/player';
 import { readReleaseId } from '../../shared/releaseId';
 import { isShipKitId } from '../../shared/shipKits';
@@ -40,11 +41,14 @@ export type ClientCommand =
       name: string;
       position: Position;
       kitId?: ShipKitId;
-      resumeRequested: boolean;
       cooperativeVersion?: 1;
       worldRemains?: 1;
-
+      /** The browser's guest key; only a cached older client's first join omits it. */
       resumeToken?: string;
+      /** This page load's session id; a cached older client sends none. */
+      pageSession?: string;
+      /** The player started this join, so it takes the pilot over. */
+      takeover: boolean;
       clientReleaseId?: string;
     }
   | { type: 'travelFurnace'; id: string; destinationId: string }
@@ -236,6 +240,17 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         return invalid(type, 'Invalid world remains capability');
       }
       const rawToken = message['resumeToken'] ?? payload['resumeToken'];
+      if (rawToken !== undefined && !isGuestKey(rawToken)) {
+        return invalid(type, 'Invalid guest key');
+      }
+      const pageSession = message['pageSession'] ?? payload['pageSession'];
+      if (pageSession !== undefined && !isPageSessionId(pageSession)) {
+        return invalid(type, 'Invalid page session');
+      }
+      const takeover = message['takeover'] ?? payload['takeover'];
+      if (takeover !== undefined && takeover !== true) {
+        return invalid(type, 'Invalid takeover request');
+      }
       if (
         snapshotOffer !== SNAPSHOT_VERSION ||
         (message['explorationVersion'] ?? payload['explorationVersion']) !== EXPLORATION_VERSION ||
@@ -258,11 +273,11 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
           name,
           position,
           ...(isShipKitId(kitOffer) ? { kitId: kitOffer } : {}),
-          resumeRequested: rawToken !== undefined,
           ...(payload['cooperativeVersion'] === 1 ? { cooperativeVersion: 1 as const } : {}),
           ...(remainsOffer === 1 ? { worldRemains: 1 } : {}),
-
-          ...(typeof rawToken === 'string' ? { resumeToken: rawToken } : {}),
+          ...(rawToken === undefined ? {} : { resumeToken: rawToken }),
+          ...(pageSession === undefined ? {} : { pageSession }),
+          takeover: takeover === true,
           ...(clientReleaseId != null && clientReleaseId !== '' ? { clientReleaseId } : {}),
         },
       };

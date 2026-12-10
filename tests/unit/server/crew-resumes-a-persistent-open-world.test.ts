@@ -124,7 +124,7 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
     requestedName: 'Bob',
   });
   assert(resumed.ok);
-  expect(resumed.resumeToken).not.toBe(scout.token);
+  expect(resumed.resumeToken).toBe(scout.token);
   expect(resumed.actor.id).toBe('scout');
   expect(resumed.actor.name).toBe('Bob');
   expect(resumed.actor.score).toBe(points);
@@ -136,9 +136,11 @@ test('a restart preserves mined sectors, shared discoveries and offline Scout de
   expect(
     second.pilotSessions.resume({ token: 'f'.repeat(64), socket: new RecordingSocket() }).ok
   ).toBe(false);
-  expect(
-    second.pilotSessions.resume({ token: scout.token, socket: new RecordingSocket() }).ok
-  ).toBe(false);
+  // The browser's one key keeps naming the same pilot: a second press of Play moves it.
+  const moved = second.pilotSessions.resume({ token: scout.token, socket: new RecordingSocket() });
+  assert(moved.ok);
+  expect(moved.actor).toBe(resumed.actor);
+  expect(moved.resumeToken).toBe(scout.token);
 });
 
 test('travelling far across the world loads local ore and a quick return finds mined deposits still missing', () => {
@@ -379,7 +381,7 @@ test('expired transport grace removes and recaptures the latest actor before sav
   const resumed = engine.pilotSessions.resume({ token: original.token, socket: socket });
   assert(resumed.ok);
   expect(resumed.actor).not.toBe(original.actor);
-  expect(resumed.resumeToken).not.toBe(original.token);
+  expect(resumed.resumeToken).toBe(original.token);
   expect(resumed.actor).toMatchObject({ score: 450, cargo: 40, position: { x: 2_400, y: 1_800 } });
   expect(engine.getPlayerCount()).toBe(1);
   expect(engine.getPlayerBySocket(socket)).toBe(resumed.actor);
@@ -634,7 +636,6 @@ test('a resume whose undo also fails leaves the pilot’s saved row on disk thro
     retry
   );
   expect(retry.lastReceived('resumeRefused')?.data).toEqual({ reason: 'restarting' });
-  expect(retry.received('sessionExpired')).toEqual([]);
   expect(retry.received('joined')).toEqual([]);
   expect(errors).toHaveBeenCalledWith(
     'WORLD',
@@ -900,7 +901,7 @@ test('a resumed pilot cannot take another live human name or merge into that hum
   expect(engine.getPlayerCount()).toBe(2);
 });
 
-test('a resume on a socket already carrying a pilot expires a dead token, and refuses a live, saved or held one as a conflict', ({
+test('a join on a socket already carrying a pilot is refused for an unknown key, and as a conflict for a live, saved or held one', ({
   onTestFinished,
 }) => {
   let elapsed = 0;
@@ -932,10 +933,11 @@ test('a resume on a socket already carrying a pilot expires a dead token, and re
       carrier.socket
     );
 
-  // A token that matches nothing is dead wherever it arrives: the client
-  // drops it rather than hear that a pilot is saved.
+  // A key that matches nothing would make a new pilot, and a socket carries one.
   resumeOnCarrier('f'.repeat(64));
-  expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
+  expect(carrier.socket.lastReceived('error')?.data).toBe(
+    'A gameplay socket can only own one pilot'
+  );
   expect(carrier.socket.received('resumeRefused')).toEqual([]);
 
   // A live or saved pilot's token is kept, but never merged into Bob's socket.
@@ -957,7 +959,7 @@ test('a resume on a socket already carrying a pilot expires a dead token, and re
   expect(carrier.socket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'conflict' });
   expect(errors).not.toHaveBeenCalledWith('WORLD', 'held_pilot_arrival_refused', expect.anything());
   expect(carrier.socket.received('resumeRefused')).toHaveLength(3);
-  expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
+  expect(carrier.socket.received('error')).toHaveLength(1);
   expect(carrier.socket.received('joined')).toEqual([]);
   expect(engine.getPlayerBySocket(carrier.socket)).toBe(carrier.actor);
   expect(engine.getPlayerBySocket(live.socket)).toBe(live.actor);

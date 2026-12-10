@@ -4,6 +4,7 @@ import {
   DISCONNECT_BANNER_TEXT,
   hideNetworkBanner,
   mountNetworkStatus,
+  PLAYING_ELSEWHERE_BANNER_TEXT,
   RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
   RESUME_RETRYING_BANNER_TEXT,
@@ -93,6 +94,24 @@ test('a kept credential shows its retry banner and announces the loss once', () 
   );
   expect(readNetworkStatus()).toEqual({ message: RESUME_REFUSED_BANNER_TEXT.conflict });
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+});
+
+test('a pilot taken over by another tab says so and offers Play here, with the loss announced once', () => {
+  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  dispose = mountNetworkStatus();
+  window.dispatchEvent(
+    new CustomEvent('networkPermanentlyDisconnected', {
+      detail: { reason: 'Pilot playing in another tab', refusal: 'elsewhere' },
+    })
+  );
+  expect(readNetworkStatus()).toEqual({
+    message: PLAYING_ELSEWHERE_BANNER_TEXT,
+    action: 'play-here',
+  });
+  expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+  // A later plain banner drops the action.
+  showNetworkBanner('Disconnected');
+  expect(readNetworkStatus()).toEqual({ message: 'Disconnected' });
 });
 
 test('a server restarting on a held pilot says so while it retries and after it gives up', () => {

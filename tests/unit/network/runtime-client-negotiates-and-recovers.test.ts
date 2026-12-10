@@ -33,7 +33,6 @@ import {
   unbindAsteroidFieldApply,
 } from '../../../src/network/services/asteroidFieldSync';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
-import * as clientIdentity from '../../../src/network/services/clientIdentity';
 import { readStoredResumeToken } from '../../../src/network/services/resumeCredential';
 import { cooperativeActive, getWorldCampaign } from '../../../src/network/worldCampaign';
 import {
@@ -61,6 +60,9 @@ import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapsh
 import { RecordingSocket } from '../../support/recordingSocket';
 import { emptySnapshotFixture, snapshotFixture } from './snapshotFixture';
 
+/** The public id the server assigns the pilot in these exchanges. */
+const ACCEPTED_PILOT_ID = 'pilot-accepted';
+
 const LASER_SOUND_PATH_PATTERN = /sounds\/laser\.m4a$/u;
 const LOOT_PICKUP_SOUND_PATH_PATTERN = /sounds\/loot-pickup\.m4a$/u;
 const SURVEY_SCAN_SOUND_PATH_PATTERN = /survey-scan\.m4a$/u;
@@ -69,7 +71,8 @@ const HIT_SOUND_PATH_PATTERN = /sounds\/hit\.m4a$/u;
 const BOOST_IGNITE_SOUND_PATH_PATTERN = /sounds\/boost-ignite\.m4a$/u;
 const CONNECTION_LOST_SOUND_PATH_PATTERN = /sounds\/connection-lost\.m4a$/u;
 const CLIENT_RELEASE_ID_PATTERN = /^(dev|[a-f0-9]{40})$/u;
-const RESUME_TOKEN_PATTERN = /^[a-z0-9]{64}$/u;
+const RESUME_TOKEN_PATTERN = /^[0-9a-f]{64}$/u;
+const PAGE_SESSION_PATTERN = /^[0-9a-f]{32}$/u;
 const JOIN_ACK_ORDER_ERROR_PATTERN = /before.*join ack/u;
 
 type TransportMessage = {
@@ -138,12 +141,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
     Transport.latest.onopen?.();
     await connecting;
     manager.setLocalPlayerName('Runtime pilot');
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     return Transport.latest;
   }
-  function acknowledge(ws: Transport, resumeToken = 'a'.repeat(64)) {
+  function acknowledge(ws: Transport, resumeToken = 'a'.repeat(64), id = ACCEPTED_PILOT_ID) {
     ws.receive('joined', {
-      id: manager.getClientId(),
+      id,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
       color: '#fff',
@@ -156,11 +159,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
   }
 
   /**
-   * The server answers a resume of a token it no longer holds. It sends
-   * `sessionExpired` only in reply to a resume, so one is made pending first.
+   * An older server answers a key it does not know with `sessionExpired`,
+   * only in reply to a keyed join, so one is made pending first. A current
+   * server never sends it.
    */
   function expireResume(ws: Transport) {
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     ws.receive('sessionExpired', {});
   }
 
@@ -256,7 +260,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const local = active.entities[0];
     assert.ok(local);
     Object.assign(local, {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: player.name,
       kitId: 'scout',
       weaponChargeFrames: 60,
@@ -407,7 +411,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const rock = initial.asteroids[0];
       assert.ok(local && rock);
       Object.assign(local, {
-        id: manager.getClientId(),
+        id: ACCEPTED_PILOT_ID,
         name: player.name,
         kitId: 'hauler',
         health: 0,
@@ -498,7 +502,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const fresh = structuredClone(updated);
       const freshLocal = fresh.entities[0];
       assert.ok(freshLocal && fresh.campaign);
-      freshLocal.id = manager.getClientId();
+      freshLocal.id = ACCEPTED_PILOT_ID;
       fresh.campaign.supplies = [{ id: 'town-square', value: 700 }];
       fresh.campaign.cleared = [];
       fresh.entities = [freshLocal];
@@ -532,7 +536,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     initial.serverTime = 4_000;
     const local = initial.entities[0];
     assert.ok(local);
-    Object.assign(local, { id: manager.getClientId(), kitId: 'hauler', rescue: null });
+    Object.assign(local, { id: ACCEPTED_PILOT_ID, kitId: 'hauler', rescue: null });
     initial.entities = [local];
     initial.cooperativeActive = true;
     ws.receive('snapshot', new SnapshotEncoder(initial).encode(1));
@@ -589,9 +593,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(ws.sent.find((row) => row.type === 'join')?.data?.['worldRemains']).toBe(1);
     expect(manager.combatNetwork.sendCharge('start')).toBe(false);
     expect(ws.sent.some((row) => row.type === 'chargeWeapon')).toBe(false);
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     ws.receive('joined', {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
       color: '#fff',
@@ -631,7 +635,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const displayedShip = player.ship;
     const pilot = frame.entities[0];
     assert.ok(pilot);
-    pilot.id = manager.getClientId();
+    pilot.id = ACCEPTED_PILOT_ID;
     pilot.playerMotion = { epoch, mode: 'free', ack: 80 };
     const remoteId = 'reconciled-crew';
     frame.entities.push({ ...pilot, id: remoteId, name: 'Reconciled crew' });
@@ -817,7 +821,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const frame = captureSnapshot(snapshotFixture());
     const actor = frame.entities[0];
     assert.ok(actor);
-    actor.id = manager.getClientId();
+    actor.id = ACCEPTED_PILOT_ID;
     actor.cargo = 50;
     actor.bankedCargo = 200;
     setSound(true);
@@ -1011,7 +1015,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const frame = captureSnapshot(snapshotFixture());
     const pilot = frame.entities[0];
     assert.ok(pilot);
-    pilot.id = manager.getClientId();
+    pilot.id = ACCEPTED_PILOT_ID;
     pilot.kitId = 'hauler';
     pilot.playerMotion = { epoch: 1, mode: 'free', ack: 0 };
     ws.receive('snapshot', new SnapshotEncoder(frame).encode(1));
@@ -1302,7 +1306,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
     vi.spyOn(PlayerManager.getInstance(), 'getLocalShip').mockReturnValue(player.ship);
     const oldSocket = await connect();
-    const oldId = manager.getClientId();
+    const oldId = ACCEPTED_PILOT_ID;
     acknowledge(oldSocket);
     const oldSession = captureSnapshot(snapshotFixture());
     const oldPilot = oldSession.entities[0];
@@ -1320,9 +1324,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(clientPerformance.read().lastSnapshot).toBeUndefined();
     expect(clientPerformance.read().lastKeyframeSequence).toBe(0);
     const freshSocket = await connect();
-    const freshId = manager.getClientId();
-    expect(freshId).not.toBe(oldId);
-    acknowledge(freshSocket, 'b'.repeat(64));
+    // A world reset gave this browser's key a new pilot under a new server-made id.
+    const freshId = 'pilot-fresh';
+    acknowledge(freshSocket, 'b'.repeat(64), freshId);
     const freshSession = captureSnapshot(oldSession);
     const freshPilot = freshSession.entities[0];
     assert.ok(freshPilot, 'fresh-session pilot');
@@ -1395,7 +1399,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const ws = await connect();
       ws.receive('joined', {
         color: '#fff',
-        id: manager.getClientId(),
+        id: ACCEPTED_PILOT_ID,
         name: player.name,
         position: player.ship.position,
         snapshotVersion: SNAPSHOT_VERSION,
@@ -1461,7 +1465,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const ws = await connect();
     ws.receive('joined', {
       color: '#fff',
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: player.name,
       position: player.ship.position,
       snapshotVersion: SNAPSHOT_VERSION,
@@ -1520,7 +1524,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const baseline = captureSnapshot(snapshotFixture());
     const baselineEntity = baseline.entities[0];
     assert.ok(baselineEntity, 'baseline local entity');
-    baselineEntity.id = manager.getClientId();
+    baselineEntity.id = ACCEPTED_PILOT_ID;
     baselineEntity.name = player.name;
     baseline.entities = [baselineEntity];
     baseline.asteroids = [];
@@ -1576,7 +1580,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     });
   });
 
-  test('an expired enhanced session replaces its cached identity before a fresh join', async () => {
+  test('an older server expiring an unknown key drops that pilot before a keyless join, and the key it makes is kept', async () => {
     const player = createPlayer({
       name: 'Runtime pilot',
       type: 'local',
@@ -1585,7 +1589,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     });
     vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
     const ws = await connect();
-    const oldId = manager.getClientId();
+    const oldId = ACCEPTED_PILOT_ID;
     ws.receive('joined', {
       color: '#fff',
       id: oldId,
@@ -1630,14 +1634,16 @@ describe('actual ConnectionManager WebSocket message path', () => {
     });
     expireResume(ws);
     expect(getSpiderField()).toEqual({ spiders: [], nests: [] });
-    const freshJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
+    const joins = ws.sent.filter((message) => message.type === 'join');
+    const freshJoin = joins.at(-1);
     assert.ok(freshJoin, 'fresh join message');
-    const freshId = freshJoin.id;
-    assert.ok(freshId, 'fresh client id');
-    expect(freshId).not.toBe(oldId);
+    // The keyed join that older server did not know is sent again without the key.
+    expect(joins.at(-2)?.data?.resumeToken).toBe('a'.repeat(64));
     expect(freshJoin.data).not.toHaveProperty('resumeToken');
+    expect(freshJoin.data?.['takeover']).toBe(true);
     expect(manager.getAllPlayers().find((candidate) => candidate.id === oldId)).toBeUndefined();
-    expect(manager.getLocalPlayerId()).toBe(freshId);
+    expect(manager.getLocalPlayerId()).toBe('');
+    const freshId = 'pilot-fresh';
     ws.receive('joined', {
       color: '#fff',
       id: freshId,
@@ -1658,6 +1664,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(manager.getAllPlayers().find((candidate) => candidate.id === oldId)).toBeUndefined();
     expect(player.id).toBe(freshId);
     expect(manager.getLocalPlayerId()).toBe(freshId);
+    // The key that server made is the browser's key from now on.
+    expect(readStoredResumeToken()).toBe('b'.repeat(64));
+    manager.initializeAsteroidSync(true);
+    expect(ws.sent.filter((message) => message.type === 'join').at(-1)?.data?.resumeToken).toBe(
+      'b'.repeat(64)
+    );
   });
 
   test('the client always offers the current snapshot and asteroid interaction protocol', async () => {
@@ -1671,9 +1683,10 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(initialJoinData['clientReleaseId']).toMatch(CLIENT_RELEASE_ID_PATTERN);
     expect(new URL(ws.url).searchParams.get('snapshotVersion')).toBe(String(SNAPSHOT_VERSION));
     expect(new URL(ws.url).searchParams.get('asteroidInteractions')).toBe('1');
-    if (initialJoinData.resumeToken !== undefined) {
-      expect(initialJoinData.resumeToken).toMatch(RESUME_TOKEN_PATTERN);
-    }
+    // Every join carries the browser's guest key and this page's session id.
+    expect(initialJoinData.resumeToken).toMatch(RESUME_TOKEN_PATTERN);
+    expect(initialJoinData['pageSession']).toMatch(PAGE_SESSION_PATTERN);
+    expect(initialJoin.id).toBe(initialJoinData['pageSession']);
     acknowledge(ws);
   });
 
@@ -2001,7 +2014,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       jaggedness: 0.9,
     });
     // A rejoin starts a new sequence and reconstructs ownership even after local caches were lost.
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     acknowledge(ws);
     pickups.clear();
     ws.receive('snapshot', new SnapshotEncoder(first).encode(1));
@@ -2022,7 +2035,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const zero = captureSnapshot(snapshotFixture());
     const zeroEntity = zero.entities[0];
     assert.ok(zeroEntity, 'zero snapshot entity');
-    zeroEntity.id = manager.getClientId();
+    zeroEntity.id = ACCEPTED_PILOT_ID;
     zeroEntity.kitId = 'hauler';
     Object.assign(zeroEntity, {
       harpoonTargetId: 'asteroid-1',
@@ -2073,7 +2086,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const zero = captureSnapshot(snapshotFixture());
     const zeroEntity = zero.entities[0];
     assert.ok(zeroEntity, 'zero snapshot entity');
-    zeroEntity.id = manager.getClientId();
+    zeroEntity.id = ACCEPTED_PILOT_ID;
     zeroEntity.kitId = 'scout';
     zeroEntity.abilityCooldownFrames = 0;
     ws.receive('snapshot', new SnapshotEncoder(zero).encode(1));
@@ -2123,7 +2136,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const ready = captureSnapshot(snapshotFixture());
       const readyEntity = ready.entities[0];
       assert.ok(readyEntity, 'ready snapshot entity');
-      readyEntity.id = manager.getClientId();
+      readyEntity.id = ACCEPTED_PILOT_ID;
       readyEntity.kitId = 'scout';
       ws.receive('snapshot', new SnapshotEncoder(ready).encode(1));
       player.ship.scoutUtility = 'mineral_scan';
@@ -2181,7 +2194,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const zero = captureSnapshot(snapshotFixture());
     const zeroEntity = zero.entities[0];
     assert.ok(zeroEntity, 'zero snapshot entity');
-    zeroEntity.id = manager.getClientId();
+    zeroEntity.id = ACCEPTED_PILOT_ID;
     zeroEntity.kitId = 'scout';
     zeroEntity.equipment = ['survey_probe'];
     zeroEntity.scoutUtility = 'survey_probe';
@@ -2211,7 +2224,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const zero = captureSnapshot(snapshotFixture());
     const zeroEntity = zero.entities[0];
     assert.ok(zeroEntity, 'zero snapshot entity');
-    zeroEntity.id = manager.getClientId();
+    zeroEntity.id = ACCEPTED_PILOT_ID;
     zeroEntity.kitId = 'hauler';
     ws.receive('snapshot', new SnapshotEncoder(zero).encode(1));
     publishHarpoonField([{ id: 'asteroid-1', position: { x: 1, y: 2 }, velocity: { x: 0, y: 0 } }]);
@@ -2250,7 +2263,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const snapshot = captureSnapshot(snapshotFixture());
     const entity = snapshot.entities[0];
     assert.ok(entity);
-    entity.id = manager.getClientId();
+    entity.id = ACCEPTED_PILOT_ID;
     delete entity.contourLock;
     entity.playerMotion = { epoch: 1, mode: 'free', ack: 0 };
     ws.receive('snapshot', new SnapshotEncoder(snapshot).encode(1));
@@ -2275,7 +2288,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const reconnectedActiveEntity = active.entities[0];
     assert.ok(reconnectedActiveEntity, 'reconnected active entity');
     Object.assign(reconnectedActiveEntity, {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       kitId: 'hauler',
       harpoonTargetId: 'asteroid-1',
       harpoonLatchPos: { x: 1, y: 2 },
@@ -2316,7 +2329,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     acknowledge(ws);
     const state = captureSnapshot(snapshotFixture());
     ws.receive('snapshot', new SnapshotEncoder(state).encode(15));
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     // The previous server session sent this before processing our join. It
     // arrives during the round trip, before the ordered new-session ack.
     const queued = captureSnapshot(snapshotFixture(1));
@@ -2353,7 +2366,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     acknowledge(ws);
     const state = captureSnapshot(snapshotFixture());
     ws.receive('snapshot', new SnapshotEncoder(state).encode(15));
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     const queued = new SnapshotEncoder(state).encode(16, { sequence: 15, state });
     assert.equal(queued.kind, 'delta');
     ws.receive('snapshot', { ...queued, baseline: 14 });
@@ -2379,7 +2392,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     const state = snapshotFixture();
     const actor = state.entities[0];
     assert(actor);
-    actor.id = manager.getClientId();
+    actor.id = ACCEPTED_PILOT_ID;
     state.entities = [actor];
     state.exploration = [{ id: '0,0', bits: `01${'00'.repeat(31)}` }];
     ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
@@ -2397,72 +2410,72 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(isAtlasSyncing()).toBe(false);
   });
 
-  test.each(['stored-pilot', 'a'.repeat(65), 'a'.repeat(128), 'é'.repeat(64)])(
-    'an expired saved pilot keeps its genuinely rotated token while rejecting an older atlas server: %s',
-    async (id) => {
-      let monotonic = 0;
-      const engine = new GameEngine(
-        82,
-        new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic })
+  test('a saved pilot keeps its one guest key through a resume and an older atlas server’s acknowledgment', async () => {
+    let monotonic = 0;
+    const engine = new GameEngine(
+      82,
+      new ServerClock({ wallNow: () => 1_700_000_000_000, monotonicNow: () => monotonic })
+    );
+    const broadcaster = new GameStateBroadcaster(engine);
+    const handler = new MessageHandler(engine, broadcaster);
+    const serverSocket = new RecordingSocket();
+    try {
+      let ws = await connect();
+      const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
+      assert(firstJoin);
+      const key = firstJoin.data?.resumeToken;
+      assert(key !== undefined);
+      // The key was stored before the join left.
+      expect(readStoredResumeToken() === key).toBe(true);
+      handler.handleMessage(firstJoin, serverSocket);
+      const original = serverSocket.lastReceived('joined')?.data;
+      assert(
+        original !== null &&
+          typeof original === 'object' &&
+          'resumeToken' in original &&
+          'id' in original &&
+          typeof original.id === 'string'
       );
-      const broadcaster = new GameStateBroadcaster(engine);
-      const handler = new MessageHandler(engine, broadcaster);
-      const serverSocket = new RecordingSocket();
-      try {
-        let ws = await connect();
-        // This story starts a real new pilot, independent of other singleton cases.
-        acknowledge(ws);
-        vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        expireResume(ws);
-        const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
-        assert(firstJoin);
-        expect(firstJoin.id).toBe(id);
-        handler.handleMessage(firstJoin, serverSocket);
-        const original = serverSocket.lastReceived('joined')?.data;
-        assert(
-          original !== null &&
-            typeof original === 'object' &&
-            'resumeToken' in original &&
-            typeof original.resumeToken === 'string'
-        );
-        ws.receive('joined', original);
-        const prior = original.resumeToken;
-        expect(readStoredResumeToken() === prior).toBe(true);
-        manager.disconnect();
-        engine.pilotSessions.transportClosed(serverSocket);
-        monotonic = 3000;
-        engine.advanceOneFrame();
-        ws = await connect();
-        const resumedSocket = new RecordingSocket();
-        const resume = ws.sent.filter((message) => message.type === 'join').at(-1);
-        assert(resume);
-        handler.handleMessage(resume, resumedSocket);
-        const actual = resumedSocket.lastReceived('joined')?.data;
-        assert(
-          actual !== null &&
-            typeof actual === 'object' &&
-            'resumeToken' in actual &&
-            typeof actual.resumeToken === 'string' &&
-            'explorationVersion' in actual
-        );
-        expect(actual.resumeToken !== prior).toBe(true);
-        const { explorationVersion: _olderServer, ...oldAcknowledgment } = actual;
-        ws.receive('joined', oldAcknowledgment);
-        expect(manager.isConnected).toBe(false);
-        expect(readStoredResumeToken() === actual.resumeToken).toBe(true);
-        expect(ws.sent.some((message) => message.type === 'snapshotAck')).toBe(false);
-        expect(ws.sent.some((message) => message.type === 'setScoutUtility')).toBe(false);
-        ws = await connect();
-        expect(
-          ws.sent.find((message) => message.type === 'join')?.data?.resumeToken ===
-            actual.resumeToken
-        ).toBe(true);
-      } finally {
-        broadcaster.stopPeriodicBroadcast();
-        engine.stopGameLoop();
-      }
+      // The server made the pilot's public id; the page session id is not it.
+      expect(original.id).not.toBe(firstJoin.id);
+      expect(original.resumeToken === key).toBe(true);
+      ws.receive('joined', original);
+      expect(manager.getLocalPlayerId()).toBe(original.id);
+      manager.disconnect();
+      engine.pilotSessions.transportClosed(serverSocket);
+      monotonic = 3000;
+      engine.advanceOneFrame();
+      ws = await connect();
+      const resumedSocket = new RecordingSocket();
+      const resume = ws.sent.filter((message) => message.type === 'join').at(-1);
+      assert(resume);
+      expect(resume.data?.resumeToken === key).toBe(true);
+      handler.handleMessage(resume, resumedSocket);
+      const actual = resumedSocket.lastReceived('joined')?.data;
+      assert(
+        actual !== null &&
+          typeof actual === 'object' &&
+          'resumeToken' in actual &&
+          'id' in actual &&
+          'explorationVersion' in actual
+      );
+      expect(actual.id).toBe(original.id);
+      expect(actual.resumeToken === key).toBe(true);
+      const { explorationVersion: _olderServer, ...oldAcknowledgment } = actual;
+      ws.receive('joined', oldAcknowledgment);
+      expect(manager.isConnected).toBe(false);
+      expect(readStoredResumeToken() === key).toBe(true);
+      expect(ws.sent.some((message) => message.type === 'snapshotAck')).toBe(false);
+      expect(ws.sent.some((message) => message.type === 'setScoutUtility')).toBe(false);
+      ws = await connect();
+      expect(ws.sent.find((message) => message.type === 'join')?.data?.resumeToken === key).toBe(
+        true
+      );
+    } finally {
+      broadcaster.stopPeriodicBroadcast();
+      engine.stopGameLoop();
     }
-  );
+  });
 
   test('a full server keeps a returning pilot’s credential, and the next Enter Universe resumes its banked score', async () => {
     let monotonic = 0;
@@ -2494,11 +2507,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       to.receiveRaw(frame);
     }
     try {
-      // This story starts a real new pilot, independent of other singleton cases.
+      // A fresh world knows no key, so this browser's key makes a new pilot.
       const ws = await connect();
-      acknowledge(ws);
-      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('returning-pilot');
-      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2527,7 +2537,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
 
       const refused = await enterUniverse();
       expect(refused.join.data?.resumeToken === token).toBe(true);
-      const clientId = manager.getClientId();
       const refusedSocket = new RecordingSocket();
       handler.handleMessage(refused.join, refusedSocket);
       setSound(true);
@@ -2547,13 +2556,11 @@ describe('actual ConnectionManager WebSocket message path', () => {
       relayAnswer(refusedSocket, refused.socket);
       setSound(false);
 
-      // The refusal kept the token valid, so the browser keeps its credential
-      // and its client id, returns to the title screen and offers a retry.
+      // The refusal kept the key valid, so the browser keeps it, returns to
+      // the title screen and offers a retry.
       expect(readStoredResumeToken() === token).toBe(true);
-      expect(manager.getClientId()).toBe(clientId);
       await expect(refused.joined).resolves.toBe(false);
       expect(refusedSocket.lastReceived('resumeRefused')?.data).toEqual({ reason: 'capacity' });
-      expect(refusedSocket.lastReceived('sessionExpired')).toBeUndefined();
       expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
       // The refusal arrives before any world, yet its loss cue still sounds,
       // and a retry the server invited is not logged as a failed join.
@@ -2586,14 +2593,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
           'resumeToken' in resumed &&
           typeof resumed.resumeToken === 'string'
       );
-      expect(resumed.id).toBe('returning-pilot');
+      expect(resumed.id).toBe(pilot.id);
+      expect(resumed.resumeToken === token).toBe(true);
       expect(engine.getPlayerBySocket(resumedSocket)).toMatchObject({
-        id: 'returning-pilot',
+        id: pilot.id,
         score: 4321,
       });
       retry.socket.receive('joined', resumed);
-      expect(manager.getLocalPlayerId()).toBe('returning-pilot');
-      expect(readStoredResumeToken() === resumed.resumeToken).toBe(true);
+      expect(manager.getLocalPlayerId()).toBe(pilot.id);
+      expect(readStoredResumeToken() === token).toBe(true);
     } finally {
       setSound(false);
       unmountStatus();
@@ -2658,10 +2666,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
     });
     vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
     try {
+      // A fresh world knows no key, so this browser's key makes a new pilot.
       const ws = await connect();
-      acknowledge(ws);
-      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('blipping-pilot');
-      expireResume(ws);
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2672,7 +2678,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const pilot = engine.getPlayerBySocket(firstSocket);
       assert(pilot, 'the pilot is online');
       pilot.score = 4321;
-      const clientId = manager.getClientId();
 
       // The pilot's network blips mid-flight. Its server grace runs out while
       // the crew fills every motion session the server has.
@@ -2695,7 +2700,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(lost).not.toHaveBeenCalled();
       expect(refused.socket.close).toHaveBeenCalled();
       expect(readStoredResumeToken() === token).toBe(true);
-      expect(manager.getClientId()).toBe(clientId);
       expect(delays).toHaveLength(2);
       expect(delays[1]).toBeGreaterThan(delays[0] ?? Number.POSITIVE_INFINITY);
       expect(readNetworkStatus()?.message).toBe(RESUME_RETRYING_BANNER_TEXT.capacity);
@@ -2721,11 +2725,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(reconnected).toHaveBeenCalledOnce();
       expect(readNetworkStatus()).toBeNull();
       expect(engine.getPlayerBySocket(retry.server)).toMatchObject({
-        id: 'blipping-pilot',
+        id: pilot.id,
         score: 4321,
       });
-      expect(manager.getLocalPlayerId()).toBe('blipping-pilot');
-      expect(manager.getClientId()).toBe(clientId);
+      // An automatic reconnect never takes the pilot over: its page holds it.
+      expect(retry.join.data).not.toHaveProperty('takeover');
+      expect(manager.getLocalPlayerId()).toBe(pilot.id);
       expect(lost).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
@@ -2751,7 +2756,6 @@ describe('actual ConnectionManager WebSocket message path', () => {
     async (body) => {
       let ws = await connect();
       acknowledge(ws);
-      const id = manager.getClientId();
       manager.disconnect();
       ws = await connect();
       expect(ws.sent.find((message) => message.type === 'join')?.data).toMatchObject({
@@ -2761,21 +2765,18 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(ws.close).toHaveBeenCalled();
       expect(manager.isConnected).toBe(false);
       expect(readStoredResumeToken()).toBe('a'.repeat(64));
-      expect(manager.getClientId()).toBe(id);
     }
   );
 
   test('a server restarting refuses the resume for now and the browser keeps its credential', async () => {
     let ws = await connect();
     acknowledge(ws);
-    const id = manager.getClientId();
     manager.disconnect();
     ws = await connect();
     const errors = vi.spyOn(logger, 'error');
     ws.receive('resumeRefused', { reason: 'restarting' });
     expect(manager.isConnected).toBe(false);
     expect(readStoredResumeToken()).toBe('a'.repeat(64));
-    expect(manager.getClientId()).toBe(id);
     expect(errors).not.toHaveBeenCalled();
   });
 
@@ -2795,16 +2796,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
     );
   });
 
-  test('a joined pilot keeps its credential and its socket when the server expires a dead token sent on that socket', async () => {
+  test('a joined pilot keeps its key and its socket when a stray join or an older server’s stray expiry reaches that socket', async () => {
     const engine = new GameEngine(82);
     const broadcaster = new GameStateBroadcaster(engine);
     const handler = new MessageHandler(engine, broadcaster);
     const serverSocket = new RecordingSocket();
     try {
       const ws = await connect();
-      acknowledge(ws);
-      vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce('steady-pilot');
-      expireResume(ws);
       const join = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(join);
       handler.handleMessage(join, serverSocket);
@@ -2813,28 +2811,28 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('joined', joined.data);
       const token = readStoredResumeToken();
       assert(token !== undefined);
+      const pilotId = manager.getLocalPlayerId();
       const joinsBefore = ws.sent.filter((message) => message.type === 'join').length;
 
-      // A resume with a dead token reaches the server on this pilot's socket
-      // (a crossed or forged join); the server classifies the token first and
-      // answers that it is dead.
+      // A join with a key that names no pilot reaches the server on this
+      // pilot's socket (a crossed or forged join). It would make a new pilot,
+      // and a socket carries one, so the server refuses it.
       handler.handleMessage(
         { ...join, data: { ...join.data, resumeToken: 'f'.repeat(64) } },
         serverSocket
       );
-      const expiry = serverSocket.lastReceived('sessionExpired');
-      assert(expiry, 'the server expired the dead token');
-      ws.receive('sessionExpired', expiry.data);
+      expect(serverSocket.lastReceived('error')?.data).toBe(
+        'A gameplay socket can only own one pilot'
+      );
+      expect(engine.getPlayerBySocket(serverSocket)?.id).toBe(pilotId);
 
-      // That answers no resume this client is waiting on: the joined pilot
-      // keeps its token, id and socket, and sends no fresh join the server
-      // would refuse on a socket it still binds to this pilot.
+      // An older server's expiry that answers no join this client is waiting
+      // on is ignored: the pilot keeps its key, id and socket.
+      ws.receive('sessionExpired', {});
       expect(readStoredResumeToken() === token).toBe(true);
-      expect(manager.getClientId()).toBe('steady-pilot');
-      expect(manager.getLocalPlayerId()).toBe('steady-pilot');
+      expect(manager.getLocalPlayerId()).toBe(pilotId);
       expect(manager.isConnected).toBe(true);
       expect(ws.sent.filter((message) => message.type === 'join')).toHaveLength(joinsBefore);
-      expect(engine.getPlayerBySocket(serverSocket)?.id).toBe('steady-pilot');
     } finally {
       manager.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();
@@ -2842,41 +2840,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test.each(['a'.repeat(129), 'é'.repeat(65)])(
-    'server and browser reject an over-128-byte pilot ID: %s',
-    async (id) => {
-      const engine = new GameEngine(82);
-      const broadcaster = new GameStateBroadcaster(engine);
-      const handler = new MessageHandler(engine, broadcaster);
-      const serverSocket = new RecordingSocket();
-      try {
-        const ws = await connect();
-        acknowledge(ws);
-        vi.spyOn(clientIdentity, 'replaceStoredClientId').mockReturnValueOnce(id);
-        expireResume(ws);
-        const join = ws.sent.filter((message) => message.type === 'join').at(-1);
-        assert(join);
-        expect(join.id).toBe(id);
-        handler.handleMessage(join, serverSocket);
-        expect(engine.getPlayerCount()).toBe(0);
-        expect(serverSocket.lastReceived('error')?.data).toBe(
-          'Player ID or name is missing or invalid'
-        );
-        // Even a matching response with all capabilities cannot admit this ID.
-        acknowledge(ws);
-        expect(manager.isConnected).toBe(false);
-        expect(readStoredResumeToken()).toBeUndefined();
-        expect(ws.sent.some((message) => message.type === 'snapshotAck')).toBe(false);
-      } finally {
-        manager.disconnect({ newSession: true });
-        broadcaster.stopPeriodicBroadcast();
-        engine.stopGameLoop();
-      }
-    }
-  );
-
   test.each([
-    { id: 'different-pilot' },
+    { id: '' },
     { name: 'Different pilot' },
     { position: { x: null, y: 0 } },
     { resumeToken: 'invalid' },
@@ -2888,7 +2853,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     manager.disconnect();
     ws = await connect();
     ws.receive('joined', {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
       color: '#fff',
@@ -2914,7 +2879,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       data: JSON.stringify({
         type: 'joined',
         data: {
-          id: manager.getClientId(),
+          id: ACCEPTED_PILOT_ID,
           name: 'Runtime pilot',
           position: { x: 0, y: 0 },
           color: '#fff',
@@ -2932,7 +2897,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
   test('an existing pilot retries after a previous-version server rejects negotiation without losing its credential', async () => {
     let ws = await connect();
     acknowledge(ws);
-    const id = manager.getClientId();
+    const id = ACCEPTED_PILOT_ID;
     manager.disconnect();
     ws = await connect();
     expect(ws.sent.find((message) => message.type === 'join')?.data).toMatchObject({
@@ -2950,14 +2915,12 @@ describe('actual ConnectionManager WebSocket message path', () => {
       resumeToken: 'b'.repeat(64),
     });
     expect(ws.close).toHaveBeenCalled();
-    expect(manager.getClientId()).toBe(id);
     ws = await connect();
     expect(ws.sent.find((message) => message.type === 'join')?.data).toMatchObject({
       resumeToken: 'a'.repeat(64),
     });
     acknowledge(ws);
     expect(manager.isConnected).toBe(true);
-    expect(manager.getClientId()).toBe(id);
   });
 
   test.each([
@@ -3010,7 +2973,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
   ])('fails closed when the joined acknowledgment omits a valid $label', async (ack) => {
     const ws = await connect();
     ws.receive('joined', {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
       color: '#fff',

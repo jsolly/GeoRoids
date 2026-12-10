@@ -1,0 +1,146 @@
+{
+  "note": "Reviewed the one-guest-key-per-browser identity: server-assigned pilot ids, the guest key digest index, last-tab-wins takeover with the Play here banner, and the reconnect fixes. Updated hud-network Connection interruptions (cleared site data loses the pilot; no recovery code) and added Playing in another tab; the Connection and protocol values reference now names the release that first saved this browser's guest key. The other cited articles were read against these sources: their rules (asteroids, combat, rescue cancellation on disconnect, terrain, teamwork, satellites, hauler, scout, loot growth, controls and the field manual) are unchanged because the change only touches pilot identity and test setup. The cargo, hauler and scout demonstrations add players through GameEngine.addPlayer and broadcast snapshots; the changed digest index and removed sessionExpired snapshot case do not change their frames.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:7a3793180a2ca173a7b075b293249dcb506a2afcb44582b8578877f937b461b5",
+      "replaces": ["20261209T003700596Z-3eade6b823.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:aba5aac74a70997c0a3fd17c86de5a4e62b872667d0264c65bf08742d9f5be21",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "server/communication/clientCommandDecoder.ts": {
+      "reviewed": "sha256:7a63bec4da8b796f5d516b2afbc004fe6bc2d600a77e43158ea2a65913621a61",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:3b6d10db741305adc8ce6cc1cd52a92879b4a04dee24fd8be04c859b303179eb",
+      "replaces": ["20261208T202415991Z-44c4b91ebb.json"]
+    },
+    "server/core/PilotLedger.ts": {
+      "reviewed": "sha256:ffdb3c12bdfe63f4768b1c56e7be19069bdc8b236fb78cc15ed3a7bca7b17ce7",
+      "replaces": ["20261208T231918502Z-bc9c2d1122.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:795ca3cb5f6a8e11cf9906429b0ee94838a83c7c166f2621a85e2d484118652b",
+      "replaces": ["20261209T003700596Z-3eade6b823.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:3baac1791de0ce2e8466dd6f54b3934b9bffe942ccb7ce30d091b01f0f29779c",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "server/core/constants.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:ec6029bd0b7ee4e31725358751d320c435e4060e6f936ac2a10872374b12f544",
+      "replaces": ["20261209T001320795Z-6c845871e4.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:0378cbf18c4c6e5e45f344260b0e4b8e2ac1406c3bf37307fc85e23377db1115",
+      "replaces": ["20261208T200825133Z-9cc8960620.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:49f08a275c9ff356f7299382148755632426d936310c2fa54c3bffb16fe7f423",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:ca0b28cdbb31132dd51daac6c490d47136a194ab95aefbbf4823327497c45f7a",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:9810a727b682e3ac0bd01ec5a08a84f4a4e28b4edf789aa8b078536d5f048f47",
+      "replaces": ["20261208T175447048Z-d9a252d499.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:49c43b8f58ca3d1d921ef340a5c51bf0edb172ee698167ea9139a0c7703349c0",
+      "replaces": ["20261209T003700596Z-3eade6b823.json"]
+    },
+    "src/network/services/clientIdentity.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/playerPresence.ts": {
+      "reviewed": "sha256:f035ec33f7e7df3e550612088c1993f07c24775f9f474ec31354fd243c80d162",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/resumeCredential.ts": {
+      "reviewed": "sha256:bdfeefc06b379dc246d3ab4ce60567d3bc93cc5edcfef98fa5cd48d1e8bd6b68",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:0adbf2c45e9fbf18f0acdcbb59d150ab848df70ff7bcf5ad24833e87b6b8400f",
+      "replaces": ["20261208T232137939Z-9e3e78726d.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:dadf8a9fb9e3747e4628f7519cd3e8cb52419270ce243a231b45a31e8cb2c5b1",
+      "replaces": ["20261207T211509379Z-7e4ef924e2.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:c5e8e2f6561227940c99a41574ae0abd773d88aa44435457b2f17ac324088776",
+      "replaces": ["20261207T205102453Z-8154978824.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:58b7f5b172622e4b0b34f238e2c2f190451751c328dac7bdf4c893046233a64f",
+      "replaces": ["20261209T003700596Z-3eade6b823.json"]
+    },
+    "tests/unit/network/pilots-reconcile-authoritative-bolts.test.ts": {
+      "reviewed": "sha256:d94117ae42381949cca245fb521292184a1ab7b7785a8432f4c7a977b92798ba",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/network/resume-credential-stores-release-provenance.test.ts": {
+      "reviewed": "sha256:1ffc30151e8bf1ea32532953c94d25a808e2091fd4bda14e9b140505e2f5538c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:36fc3eaaa0460878908d5c86d9ae85ba4a4facbef45888a34d8ccf7cc9908cf4",
+      "replaces": ["20261208T173442118Z-0e88da85f4.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:885ef27e174ee7baa7aea92552ff9254505d4b6e4d6ce35cd5e87eff9e8d2996",
+      "replaces": ["20261209T003700596Z-3eade6b823.json"]
+    },
+    "tests/unit/server/crew-surveys-tows-and-smelts-asteroids.test.ts": {
+      "reviewed": "sha256:d7b431a51edb7398caca881a2a77adb46563f25f79086003141264695144bbf3",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "tests/unit/server/harvested-ground-stays-flyable.test.ts": {
+      "reviewed": "sha256:6378901b0bc76f5d7761cafe22ffed7d125312205e21347f1a9eb518f7c524bd",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:6a30149294c3008f2c1eb44232783972a40d8b6986c6065c87194b1d21cd683b",
+      "replaces": []
+    },
+    "tests/unit/server/pilot-release-stamps-credential-and-score-writes.test.ts": {
+      "reviewed": "sha256:87eecee7abfe7589f22a0be11ca62a5dfcbad074f6af9be23d8dafd3de9fe9fb",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts": {
+      "reviewed": "sha256:9023cf5bb63fd60e0ea7d74afd543bcf5c5fa9d764f89b6d44c7e1aab22e8f38",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {
+    "server/core/constants.ts": "hud-network",
+    "src/network/services/clientIdentity.ts": "hud-network",
+    "src/network/services/playerPresence.ts": "hud-network",
+    "src/wiki/articleSources.json": "hud-network",
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

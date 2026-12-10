@@ -2,21 +2,8 @@ import { expect, test } from 'vitest';
 import {
   bindPageHideDisconnect,
   fillSnapshotEntityIds,
-  isLocalGameEntity,
   pruneStaleRemotePlayers,
 } from '../../../src/network/services/playerPresence';
-
-test('only matching ids identify the local pilot', () => {
-  const local = { clientId: 'client-a', localPlayerId: 'server-a' };
-  expect(isLocalGameEntity({ id: 'client-a', type: 'player', name: 'PilotB' }, local)).toBe(true);
-  expect(isLocalGameEntity({ id: 'client-z', type: 'player', name: 'PilotB' }, local)).toBe(false);
-  expect(isLocalGameEntity({ id: 'client-z', type: 'player', name: 'NeonLightning' }, local)).toBe(
-    false
-  );
-  expect(isLocalGameEntity({ id: 'other-player', type: 'player', name: 'Other' }, local)).toBe(
-    false
-  );
-});
 
 test('fillSnapshotEntityIds clears and reuses the same Set', () => {
   const into = new Set(['stale-id']);

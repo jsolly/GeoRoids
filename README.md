@@ -67,4 +67,4 @@ Contributions use topic branches and pull requests that merge on green `CI / ci`
 
 [Apache-2.0 license](LICENSE)
 
-Production disables test and diagnostic-write HTTP routes. WebSocket admission and joins always require the current snapshot protocol; reconnects use the private resume token.
+Production disables test and diagnostic-write HTTP routes. WebSocket admission and joins always require the current snapshot protocol; a browser keeps one pilot through one private guest key.

@@ -9,6 +9,9 @@ import { CollisionManager } from '../../../src/physics/CollisionManager';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { snapshotFixture } from './snapshotFixture';
 
+/** The public id the server assigns the pilot in these exchanges. */
+const ACCEPTED_PILOT_ID = 'pilot-accepted';
+
 /** Transport seam only: the packet still crosses the production sender,
  * `buildHandoffPose` and `getStateForNetwork`. */
 class Transport {
@@ -83,9 +86,9 @@ describe('wall contact reaches the server', () => {
     ws.onopen?.();
     await pending;
     manager.setLocalPlayerName('Rim pilot');
-    manager.initializeAsteroidSync();
+    manager.initializeAsteroidSync(true);
     ws.receive('joined', {
-      id: manager.getClientId(),
+      id: ACCEPTED_PILOT_ID,
       name: 'Rim pilot',
       position: { ...LAST_ACCEPTED },
       color: '#fff',

@@ -7,6 +7,8 @@ import { logger } from '../utils/Logger';
 
 export interface NetworkStatusView {
   readonly message: string;
+  /** `play-here`: another tab holds the pilot, and the banner offers to take it back. */
+  readonly action?: 'play-here';
 }
 let lossAnnounced = false;
 let current: NetworkStatusView | null = null;
@@ -22,7 +24,7 @@ export function subscribeNetworkStatus(listener: () => void): () => void {
 }
 
 function publish(next: NetworkStatusView | null): void {
-  if (current?.message === next?.message) {
+  if (current?.message === next?.message && current?.action === next?.action) {
     return;
   }
   current = next ? Object.freeze(next) : null;
@@ -34,6 +36,8 @@ function publish(next: NetworkStatusView | null): void {
 export const DISCONNECT_BANNER_TEXT =
   'Disconnected from game server. Select Enter Universe to try again.';
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
+/** Another tab or window of this browser holds the pilot; Play here takes it back. */
+export const PLAYING_ELSEWHERE_BANNER_TEXT = 'Your pilot is playing in another tab.';
 /** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
@@ -69,8 +73,8 @@ function refusalBanner(
   return fallback;
 }
 
-export function showNetworkBanner(message: string): void {
-  publish({ message: message.slice(0, 500) });
+export function showNetworkBanner(message: string, action?: 'play-here'): void {
+  publish({ message: message.slice(0, 500), ...(action === undefined ? {} : { action }) });
 }
 
 export function hideNetworkBanner(): void {
@@ -113,6 +117,11 @@ export function mountNetworkStatus(): () => void {
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
+      }
+      if (refusal === 'elsewhere') {
+        showNetworkBanner(PLAYING_ELSEWHERE_BANNER_TEXT, 'play-here');
+        logger.info('NETWORK', 'Displayed the pilot-in-another-tab banner', { reason });
+        return;
       }
       showNetworkBanner(
         refusal === undefined

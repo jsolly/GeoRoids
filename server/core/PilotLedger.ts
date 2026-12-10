@@ -27,6 +27,15 @@ type SavedHull = Required<
 /** Saved pilot memory and write provenance; sessions own raw credentials and persistence owns I/O. */
 export class PilotLedger {
   private readonly pilots = new Map<string, PersistentPilot>();
+  /**
+   * Which pilot each saved guest-key digest names, kept in step with `pilots`
+   * by `putPilot` and `dropPilot`, so a join finds its pilot in O(1) inside
+   * the message handler.
+   */
+  private readonly pilotByTokenHash = new Map<
+    PersistentPilot['tokenHash'],
+    PersistentPilot['id']
+  >();
   private readonly dirtyPilots = new Set<string>();
   /** Pilots whose live hull is invalid and already reported for this episode. */
   private readonly invalidHulls = new Set<string>();
@@ -41,7 +50,13 @@ export class PilotLedger {
     this.now = now;
     this.settlementLedger = settlementLedger;
     for (const pilot of saved) {
-      this.pilots.set(pilot.id, pilot);
+      const holder = this.pilotByTokenHash.get(pilot.tokenHash);
+      if (holder !== undefined && holder !== pilot.id) {
+        // Random 256-bit keys never collide, so two rows with one digest are
+        // copied data, and the key would name whichever row loaded last.
+        throw new Error(`Saved pilots ${holder} and ${pilot.id} hold the same guest key digest`);
+      }
+      this.putPilot(pilot);
     }
   }
 
@@ -241,13 +256,18 @@ export class PilotLedger {
   }
 
   /**
-   * Throws for a held pilot or an invalid hull, so the arrival that commits
-   * it is undone.
+   * Throws for a held pilot, a digest another pilot holds, or an invalid
+   * hull, before changing anything, so the arrival that commits it is undone.
    */
   recordRegistration({ actor, tokenHash, clientReleaseId }: PilotRegistration): void {
     if (this.withheldPilots.has(actor.id)) {
-      // A credential that cannot be saved must never reach the client.
+      // A pilot that cannot be saved must never reach the client.
       throw new Error(`Pilot ${actor.id}'s saved row is withheld after a latched failure`);
+    }
+    const holder = this.pilotByTokenHash.get(tokenHash);
+    if (holder !== undefined && holder !== actor.id) {
+      // Sessions resume the pilot a key names before making one, so this is a fault.
+      throw new Error(`Pilot ${actor.id}'s guest key is already pilot ${holder}'s`);
     }
     this.setPilot(this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true }));
   }
@@ -278,10 +298,10 @@ export class PilotLedger {
       return true;
     }
     if (prior) {
-      this.pilots.set(id, prior);
+      this.putPilot(prior);
       this.dirtyPilots.add(id);
     } else {
-      this.pilots.delete(id);
+      this.dropPilot(id);
       this.dirtyPilots.delete(id);
     }
     return true;
@@ -296,9 +316,10 @@ export class PilotLedger {
     return this.pilots.has(id);
   }
 
-  /** Trusted session lookup, retaining the saved row identity and existing linear digest search. */
+  /** The saved pilot a guest-key digest names, read from the digest index in O(1). */
   findByTokenHash(hash: PersistentPilot['tokenHash']): Readonly<PersistentPilot> | undefined {
-    return [...this.pilots.values()].find((pilot) => pilot.tokenHash === hash);
+    const id = this.pilotByTokenHash.get(hash);
+    return id === undefined ? undefined : this.pilots.get(id);
   }
 
   /** Re-read after complete actor removal captures its last flight into memory. */
@@ -356,6 +377,7 @@ export class PilotLedger {
 
   reset(): void {
     this.pilots.clear();
+    this.pilotByTokenHash.clear();
     this.dirtyPilots.clear();
     this.invalidHulls.clear();
     this.withheldPilots.clear();
@@ -365,7 +387,23 @@ export class PilotLedger {
     if (this.withheldPilots.has(pilot.id)) {
       return;
     }
-    this.pilots.set(pilot.id, pilot);
+    this.putPilot(pilot);
     this.dirtyPilots.add(pilot.id);
+  }
+
+  /** The only writer of a row, so the digest index moves with it. */
+  private putPilot(pilot: PersistentPilot): void {
+    this.dropPilot(pilot.id);
+    this.pilots.set(pilot.id, pilot);
+    this.pilotByTokenHash.set(pilot.tokenHash, pilot.id);
+  }
+
+  /** The only remover of a single row, so its digest stops naming the pilot. */
+  private dropPilot(id: PersistentPilot['id']): void {
+    const previous = this.pilots.get(id);
+    if (previous && this.pilotByTokenHash.get(previous.tokenHash) === id) {
+      this.pilotByTokenHash.delete(previous.tokenHash);
+    }
+    this.pilots.delete(id);
   }
 }

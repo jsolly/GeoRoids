@@ -89,7 +89,6 @@ function outboundClass(message: unknown): OutboundClass {
     case 'joined':
     case 'pong':
     case 'resumeRefused':
-    case 'sessionExpired':
       return 'control';
     default:
       return 'event';

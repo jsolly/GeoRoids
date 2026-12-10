@@ -288,7 +288,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     });
   });
 
-  test('preserves a pilot after explicit leave, rotates its token, and retires the old token', async () => {
+  test('preserves a pilot after explicit leave, resumes it under the same key, and makes a pilot for an unknown key', async () => {
     const { pilot, observer, joined, engine } = await world();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
@@ -298,15 +298,15 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
 
     const replacement = await connect();
     const resumed = await replacement.join('pilot', 100, token);
-    expect(resumed).toMatchObject({ id: 'pilot' });
-    expect(resumed['resumeToken']).toMatch(RESUME_TOKEN_PATTERN);
-    expect(resumed['resumeToken']).not.toBe(token);
+    expect(resumed).toMatchObject({ id: 'pilot', resumeToken: token });
     expect(engine.getPlayerCount()).toBe(2);
 
-    const retired = await connect();
-    retired.send('join', {
-      id: 'retired',
-      name: 'retired',
+    // Another page presenting the same key while this one is connected, from
+    // a client that sends no page session, is refused with a reason it retries.
+    const elsewhere = await connect();
+    elsewhere.send('join', {
+      id: 'elsewhere',
+      name: 'elsewhere',
       position: { x: 100, y: 0 },
       kitId: 'hauler',
       snapshotVersion: SNAPSHOT_VERSION,
@@ -314,10 +314,21 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       explorationVersion: 1,
       resumeToken: token,
     });
-    await retired.waitFor(
-      () => retired.messages.find((message) => message.type === 'sessionExpired'),
-      'retired token rejection after explicit-leave resume'
+    const refusal = await elsewhere.waitFor(
+      () => elsewhere.messages.find((message) => message.type === 'resumeRefused'),
+      'held pilot refusal for another page'
     );
-    expect(retired.messages.some((message) => message.type === 'joined')).toBe(false);
+    expect(refusal.data).toEqual({ reason: 'conflict' });
+    expect(elsewhere.messages.some((message) => message.type === 'joined')).toBe(false);
+
+    // A well-formed key that names nothing makes a pilot under it.
+    const unknownKey = 'c'.repeat(64);
+    const fresh = await connect();
+    expect(await fresh.join('fresh', 300, unknownKey)).toMatchObject({
+      id: 'fresh',
+      resumeToken: unknownKey,
+    });
+    expect(fresh.messages.some((message) => message.type === 'sessionExpired')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(3);
   });
 });

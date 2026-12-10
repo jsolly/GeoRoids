@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GameEngine } from '../../../../server/core/GameEngine';
 import { SHIP } from '../../../../shared/constants/gameplay';
 import { GAME_TICK_MS } from '../../../../shared/gameClock';
+import { createGuestKey } from '../../../../shared/pilotResume';
 import type { AsteroidData } from '../../../../shared-types';
 import { RecordingSocket } from '../../../support/recordingSocket';
 
@@ -32,7 +33,7 @@ function enhancedMotionWorld() {
   const actor = world.addPlayer('hauler', 'Hauler', socket, { x: 100, y: 0 }, 'hauler');
   actor.spawnProtectionTimer = 0;
   actor.abilityCooldownFrames = 0;
-  const registered = world.playerMotion.register(actor, socket, 1000);
+  const registered = world.playerMotion.register(actor, socket, 1000, createGuestKey());
   if (!registered.ok) {
     throw new Error(registered.error);
   }

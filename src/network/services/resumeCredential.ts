@@ -1,12 +1,13 @@
+import { createGuestKey, isGuestKey } from '../../../shared/pilotResume';
 import { sanitizePlayerName } from '../../../shared/player';
 import { releaseField } from '../../../shared/releaseId';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { getStoredItem, removeStoredItem, setStoredItem } from '../../utils/safeStorage';
 
-const RESUME_TOKEN_STORAGE_KEY = 'georoids-resume-token';
+/** The browser's guest key, a plain 64-hex string, under the name older releases used. */
+const GUEST_KEY_STORAGE_KEY = 'georoids-resume-token';
 const RESUME_NAME_STORAGE_KEY = 'georoids-resume-name';
 const RESUME_PROVENANCE_STORAGE_KEY = 'georoids-resume-provenance';
-const RESUME_TOKEN_PATTERN = /^[0-9a-f]{64}$/iu;
 
 type ResumeReleaseProvenance = {
   credentialReleaseId?: string;
@@ -14,13 +15,38 @@ type ResumeReleaseProvenance = {
   clientReleaseId?: string;
 };
 
-export function isValidResumeToken(value: unknown): value is string {
-  return typeof value === 'string' && RESUME_TOKEN_PATTERN.test(value);
+/** The browser's stored guest key, if storage holds a well-formed one. */
+export function readStoredResumeToken(): string | undefined {
+  const key = getStoredItem(GUEST_KEY_STORAGE_KEY);
+  return isGuestKey(key) ? key : undefined;
 }
 
-export function readStoredResumeToken(): string | undefined {
-  const token = getStoredItem(RESUME_TOKEN_STORAGE_KEY);
-  return isValidResumeToken(token) ? token : undefined;
+/**
+ * The guest key a join presents, stored before the join is sent. The
+ * browser's stored key wins, so every tab converges on it; else `kept`, the
+ * key this page already flies under (storage was cleared, or is unavailable
+ * and lives in memory); else a new one, the browser's first. Where storage
+ * is unavailable, safeStorage keeps the key in memory for this page only.
+ */
+export function guestKeyForJoin(kept?: string): string {
+  const stored = readStoredResumeToken();
+  const key = stored ?? kept ?? createGuestKey();
+  if (key !== stored) {
+    setStoredItem(GUEST_KEY_STORAGE_KEY, key);
+  }
+  return key;
+}
+
+/**
+ * An older server answered with a different key than the join presented: it
+ * made one for a keyless join, or rotated the key on a saved resume. Store
+ * it, since only it reaches the pilot there. A current server always answers
+ * with the key the join presented, so this never runs against one.
+ */
+export function adoptGuestKey(key: string): void {
+  if (isGuestKey(key)) {
+    setStoredItem(GUEST_KEY_STORAGE_KEY, key);
+  }
 }
 
 export function readStoredResumeName(): string | undefined {
@@ -50,15 +76,8 @@ export function readStoredResumeProvenance(): ResumeReleaseProvenance | undefine
   }
 }
 
-export function storeResumeCredential(
-  token: string,
-  name: string,
-  provenance?: ResumeReleaseProvenance
-): void {
-  if (!isValidResumeToken(token)) {
-    return;
-  }
-  setStoredItem(RESUME_TOKEN_STORAGE_KEY, token);
+/** Remember the joined pilot's name and release provenance; the key is stored apart. */
+export function storeResumeIdentity(name: string, provenance?: ResumeReleaseProvenance): void {
   const sanitized = sanitizePlayerName(name);
   if (sanitized) {
     setStoredItem(RESUME_NAME_STORAGE_KEY, sanitized);
@@ -75,10 +94,4 @@ export function storeResumeCredential(
   } else {
     removeStoredItem(RESUME_PROVENANCE_STORAGE_KEY);
   }
-}
-
-export function clearResumeCredential(): void {
-  removeStoredItem(RESUME_TOKEN_STORAGE_KEY);
-  removeStoredItem(RESUME_NAME_STORAGE_KEY);
-  removeStoredItem(RESUME_PROVENANCE_STORAGE_KEY);
 }

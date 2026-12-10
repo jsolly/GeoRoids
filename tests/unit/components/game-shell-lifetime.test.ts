@@ -205,6 +205,38 @@ test('loading gestures are discarded and ready gestures call the runtime synchro
   expect(runtime.commands.selectShip).toHaveBeenCalledExactlyOnceWith('hauler');
 });
 
+test('a pilot playing in another tab gets an accessible Play here that joins with the entered name', async () => {
+  await start();
+  await vi.dynamicImportSettled();
+  await settle();
+  expect(document.querySelector('#play-here')).toBeNull();
+  publish({
+    ...initialView,
+    network: { message: 'Your pilot is playing in another tab.', action: 'play-here' },
+  });
+  await settle();
+  const banner = element('#network-status-banner', HTMLElement);
+  expect(banner.getAttribute('role')).toBe('alert');
+  expect(banner.textContent).toContain('Your pilot is playing in another tab.');
+  const playHere = element('#play-here', HTMLButtonElement);
+  expect(accessibleName(playHere)).toBe('Play here');
+  expect(playHere.disabled).toBe(false);
+  playHere.click();
+  expect(runtime.commands.join).toHaveBeenCalledExactlyOnceWith('Saved pilot');
+  // While that join runs, a second press waits for it.
+  publish({
+    ...initialView,
+    joining: true,
+    network: { message: 'Your pilot is playing in another tab.', action: 'play-here' },
+  });
+  await settle();
+  expect(element('#play-here', HTMLButtonElement).disabled).toBe(true);
+  // Any other banner offers no Play here.
+  publish({ ...initialView, network: { message: 'Reconnecting to game server…' } });
+  await settle();
+  expect(document.querySelector('#play-here')).toBeNull();
+});
+
 test.each(['  Early pilot  ', ''])(
   'a pilot keeps the pre-ready name draft %j through runtime initialization',
   async (draft) => {

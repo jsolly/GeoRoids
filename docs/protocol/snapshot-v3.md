@@ -2,7 +2,8 @@
 
 Gameplay uses snapshot v3 with reflective asteroid support. Every join must offer
 `snapshotVersion:3`, `asteroidInteractions:1`, and `explorationVersion:1`; the server acknowledges all three
-and provides a private resume token before the client starts play. Missing or
+and echoes the browser's private guest key (or a key it made for a keyless
+join) before the client starts play. Missing or
 unsupported capabilities fail explicitly. There is no full-state `gameState`
 transport, disabled-offer build, or legacy-client mode.
 
@@ -104,13 +105,13 @@ complete the other host's pending deployment; Enter Universe may need another at
 once both hosts support the capability. This code release does not activate or
 migrate the exploration database.
 
-During accidental new-client/old-server skew, a completely validated base-v3
-joined response for the currently pending socket can retain its rotated private
-credential before atlas negotiation is rejected. Identity mismatch, malformed
-fields, unsolicited responses and retired sockets cannot replace credentials.
-This grants no gameplay readiness, applies no world state and sends no applied
-ACK. An unsupported response cannot establish a previously unknown resume-owner
-identity. Refreshing a client does not authorize a different server identity.
+During accidental new-client/old-server skew, a joined response without the
+atlas acknowledgment is rejected and changes nothing: the browser keeps its
+guest key, gains no gameplay readiness, applies no world state and sends no
+applied ACK. A supported server's joined for the currently pending socket may
+name a different key, which the browser stores; malformed fields, unsolicited
+responses and retired sockets cannot replace the key. The server assigns the
+pilot's public id, so the client accepts the id `joined` names.
 
 Surge rocks need no coordinated release, capability or snapshot version. The
 asteroid row carries an additive `surge: true` key, validated as exactly `true`;
@@ -424,17 +425,30 @@ recreate this archived table.
 ## Reflective asteroid capability
 
 The required `asteroidInteractions:1` join capability requires snapshot v3 and an
-explicit matching acknowledgment. The joined socket alone receives its private resume token.
-A physical gameplay socket close gives the live session a two-second neutral-input
-grace. A same-socket rejoin is idempotent, and a valid token can atomically
-supersede an old socket. After the live session expires, its persisted token hash
-can restore the pilot and rotates on successful recovery. A refused resume is
-`sessionExpired` only when the token matches nothing, even on a socket already
-carrying another pilot, since the server classifies the token first; a matched token
-on such a socket is `conflict`, even a held pilot's; any other refusal is
-`resumeRefused` with a `capacity`, `conflict` or `restarting` reason (the last
-for a pilot held after a failure the server is about to restart on), the token stays valid,
-and the browser keeps it. A menu join refused on its own socket ends at the
+explicit matching acknowledgment. The joined socket alone receives the guest key
+in `joined.resumeToken`.
+
+Every current join carries the browser's guest key (`resumeToken`, 64 lowercase
+hex), the page's session id (`pageSession`, 32 lowercase hex, also the join's
+`id`) and, for a join the player started, `takeover: true`; a malformed key,
+page session or takeover is refused with an error. The server names the pilot:
+`joined.id` is a server-made `pilot-<uuid>` for a new pilot, never the page
+session. A physical gameplay socket close gives the live session a two-second
+neutral-input grace. A same-socket rejoin is idempotent, and the key can
+atomically supersede an old socket, which is closed with code 4001. After the
+live session expires, the saved digest restores the pilot under the same key;
+the key never rotates. A key that names nothing makes a new pilot under it, so
+a current server never sends `sessionExpired`. A key naming a pilot on a socket
+already carrying another pilot is `conflict`, even a held pilot's. An
+automatic join (no `takeover`) for a pilot another page holds is `elsewhere`
+until that holder's socket has been gone `PILOT_HOLDER_MEMORY_MS`; a join with
+no `pageSession` (a cached older client) for a pilot another page holds on a
+connected socket is `conflict`. Every refusal is `resumeRefused` with a
+`capacity`, `conflict`, `restarting` (a pilot held after a failure the server
+is about to restart on) or `elsewhere` reason; the key stays valid and the
+browser keeps it. On 4001 or `elsewhere` the browser stops, shows that the
+pilot is playing in another tab with a Play here button, and never reconnects
+on its own; Play here is a player join that takes the pilot back. A menu join refused on its own socket ends at the
 title screen at once with the refusal's banner. An automatic reconnect,
 including a menu join whose socket dropped before `joined`, counts the refusal
 as a failed attempt and keeps backing off, showing why until an attempt fails
@@ -443,14 +457,17 @@ the refusal's banner if its last attempt was refused. The browser announces a
 reconnect only when the resumed join completes (`joined`, then the pilot's first
 world), not when its socket opens, and a run keeps its attempt count until
 then, so sockets that open and drop before `joined` still exhaust it. It acts
-on `sessionExpired` or `resumeRefused` only as the answer to a resume pending on
-that socket; a stray one is logged and ignored. Unknown refusal bodies fail
+on `resumeRefused`, or an older server's `sessionExpired`, only as the answer to
+a join pending on that socket; a stray one is logged and ignored. An older
+server's `sessionExpired` answers a key it never issued: the client joins again
+without the key and stores the key that server makes. Unknown refusal bodies fail
 the join. Railway and Vercel deploy independently, so a cached older client
 that predates `resumeRefused` ignores it and waits out its 10 s join timeout;
 that window is accepted, with no capability flag, because the protocol has no
 opt-outs. Leaving preserves
-progress; resetting the test world invalidates it. The browser stores the private
-token locally. Unsupported joins are rejected before a pilot is created.
+progress; resetting the test world forgets it, and the same key then makes a new
+pilot. The browser stores its guest key locally; see
+[pilot identity](../persistent-world.md#pilot-identity). Unsupported joins are rejected before a pilot is created.
 
 Optional asteroid `phenomenon` metadata is preserved on first creation and
 complete/delta updates. `playerProjectiles` carries stable process-unique shot

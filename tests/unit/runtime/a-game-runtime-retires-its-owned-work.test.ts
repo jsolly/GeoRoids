@@ -25,6 +25,9 @@ import { drawSpawnChart } from '../../../src/ui/universeMap';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { snapshotFixture } from '../network/snapshotFixture';
 
+/** The public id the server assigns the pilot in these exchanges. */
+const ACCEPTED_PILOT_ID = 'pilot-accepted';
+
 // Logging transport is external to the gameplay runtime under test.
 vi.mock('../../../src/utils/logForwarder', () => ({
   startClientLogForwarder: vi.fn(),
@@ -250,7 +253,7 @@ async function acceptTransportJoin(socket: RecordingTransport, name: string): Pr
   socket.onopen?.();
   await settle();
   expect(socket.send.mock.calls.map(([text]) => JSON.parse(text).type)).toContain('join');
-  const id = ConnectionManager.getInstance().getClientId();
+  const id = ACCEPTED_PILOT_ID;
   socket.receive('joined', {
     id,
     name,
@@ -804,7 +807,7 @@ test('wall-clock poses survive recovery and stop when play ends', async () => {
   await vi.advanceTimersByTimeAsync(50);
   expect(updates(recovered)).toHaveLength(3);
 
-  ConnectionManager.getInstance().initializeAsteroidSync();
+  ConnectionManager.getInstance().initializeAsteroidSync(true);
   recovered.receive('joined', {
     id: acceptedId,
     name: 'Pose Pilot',

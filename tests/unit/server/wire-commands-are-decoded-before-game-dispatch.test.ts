@@ -23,6 +23,9 @@ const clientFrames: { [K in ClientWireMessage['type']]: Extract<ClientWireMessag
         asteroidInteractions: ASTEROID_INTERACTIONS_CAPABILITY,
         explorationVersion: 1,
         clientReleaseId: 'a'.repeat(40),
+        resumeToken: 'b'.repeat(64),
+        pageSession: 'c'.repeat(32),
+        takeover: true,
       },
     },
     update: {
@@ -219,9 +222,52 @@ test('nested joins keep finite positions once the required capabilities are offe
       name: 'Pilot',
       position: { x: 12.5, y: -4 },
       kitId: 'hauler',
-      resumeRequested: false,
+      takeover: false,
     },
   });
+});
+
+test('a join carries a well-formed guest key, page session and takeover, or is refused loudly', () => {
+  const join = (fields: Record<string, unknown>) =>
+    decodeClientCommand({
+      type: 'join',
+      id: 'pilot',
+      data: {
+        name: 'Pilot',
+        position: { x: 0, y: 0 },
+        asteroidInteractions: 1,
+        explorationVersion: 1,
+        snapshotVersion: SNAPSHOT_VERSION,
+        ...fields,
+      },
+    });
+  const key = 'd'.repeat(64);
+  const page = 'e'.repeat(32);
+  expect(join({ resumeToken: key, pageSession: page, takeover: true })).toMatchObject({
+    ok: true,
+    command: { resumeToken: key, pageSession: page, takeover: true },
+  });
+  for (const resumeToken of ['', 'D'.repeat(64), 'd'.repeat(63), 7, null]) {
+    expect(join({ resumeToken })).toEqual({
+      ok: false,
+      messageType: 'join',
+      error: 'Invalid guest key',
+    });
+  }
+  for (const pageSession of ['', 'e'.repeat(31), 'E'.repeat(32), 3]) {
+    expect(join({ resumeToken: key, pageSession })).toEqual({
+      ok: false,
+      messageType: 'join',
+      error: 'Invalid page session',
+    });
+  }
+  for (const takeover of [false, 'true', 1]) {
+    expect(join({ resumeToken: key, pageSession: page, takeover })).toEqual({
+      ok: false,
+      messageType: 'join',
+      error: 'Invalid takeover request',
+    });
+  }
 });
 
 test('joins without the asteroid interaction capability ask the client to refresh', () => {

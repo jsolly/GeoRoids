@@ -329,7 +329,8 @@ export class ConnectionManager {
   /**
    * An older server answered this page's key with `sessionExpired`: it does
    * not know client-made keys, so the next join on this socket sends none and
-   * adopts the key that server makes. Only during deploy skew.
+   * adopts the key that server makes. Only during deploy skew. It lasts as
+   * long as that socket: a later socket presents the browser's key again.
    */
   private legacyKeylessJoin = false;
   /** This page load's session id, sent with every join; it decides who holds the pilot. */
@@ -637,6 +638,7 @@ export class ConnectionManager {
     if (this.state.socket !== socket) {
       return;
     }
+    this.legacyKeylessJoin = false;
     const wasConnected = this.state.isConnected;
     const serverReleaseId = this.serverReleaseId;
     const lastAcceptedSnapshotSequence = this.lastAcceptedSnapshotSequence;
@@ -682,7 +684,10 @@ export class ConnectionManager {
    */
   private endPlayingElsewhere(): void {
     logger.info('NETWORK', 'Another tab holds this pilot');
-    this.disconnect({ reason: 'join-failed', refusal: 'elsewhere' });
+    // Only a join still waiting for its answer ends as a refused join; a
+    // pilot moved away mid-play had already joined.
+    const joinPending = this.joinWait !== undefined || this.pendingJoin !== undefined;
+    this.disconnect({ reason: 'join-failed', refusal: 'elsewhere', joinPending });
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
         detail: { reason: 'Pilot playing in another tab', refusal: 'elsewhere' },
@@ -731,12 +736,14 @@ export class ConnectionManager {
     newSession?: boolean;
     reason?: 'requested' | 'join-failed';
     refusal?: ResumeRefusedReason;
+    /** For a refusal: whether a join was waiting for its answer; assumed so. */
+    joinPending?: boolean;
   }): void {
     this.disconnectReason = options?.reason ?? 'requested';
     setWorldCampaign();
     if (options?.refusal === undefined) {
       clientPerformance.joinFailed();
-    } else {
+    } else if (options.joinPending !== false) {
       clientPerformance.joinRefused();
     }
     clientPerformance.cancelRecovery();

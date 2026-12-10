@@ -144,6 +144,12 @@ export class PlayerMotionService {
   private readonly sessions = new Map<string, Session>();
   private readonly tokens = new Map<string, Session>();
   private readonly sockets = new Map<WebSocket, Session>();
+  /**
+   * Pilots whose expired grace `register` swept before `step` could, because
+   * a new session took their key; the next `step` reports them for departure
+   * as if it had swept them itself.
+   */
+  private readonly sweptEarly: string[] = [];
   private blockedSpans: BlockedSpan[] = [];
 
   private assertTime(now: number): void {
@@ -255,8 +261,9 @@ export class PlayerMotionService {
 
   /**
    * Open `actor`'s session under `token`, its guest key. The lifecycle
-   * establishes that no live session holds the key, so a key already in use
-   * here is a server fault and throws.
+   * establishes that no live session holds the key, so a key an unexpired
+   * session holds is a server fault and throws. A session whose grace has
+   * expired but that `step` has not swept yet is swept here instead.
    */
   public register(
     actor: GameEntity,
@@ -265,7 +272,8 @@ export class PlayerMotionService {
     token: string
   ): MotionRegistration {
     this.assertTime(now);
-    if (this.tokens.has(token)) {
+    const holder = this.tokens.get(token);
+    if (holder && !this.expired(holder, now)) {
       throw new Error(`Motion session key for ${actor.id} is already in use`);
     }
     // A hull that cannot hold a session is a server fault, not a refusal a
@@ -282,6 +290,11 @@ export class PlayerMotionService {
         refusal: 'conflict',
         error: 'Motion session owner or socket is already registered',
       };
+    }
+    if (holder) {
+      // The sweep `step` would make this frame; the actor departs at that step.
+      this.removeSession(holder);
+      this.sweptEarly.push(holder.actor.id);
     }
     // The owner holds no session here, so only a free one makes room.
     if (this.sessions.size >= PLAYER_MOTION.maxSessions) {
@@ -981,7 +994,8 @@ export class PlayerMotionService {
   /** Advance session deadlines and lifecycle epochs; ship/asteroid physics stay elsewhere. */
   public step(now: number): string[] {
     this.assertTime(now);
-    const expired: string[] = [];
+    // An id a new arrival has since taken has a session again and stays.
+    const expired = this.sweptEarly.splice(0).filter((id) => !this.sessions.has(id));
     for (const session of this.sessions.values()) {
       if (this.expired(session, now)) {
         expired.push(session.actor.id);
@@ -1028,6 +1042,7 @@ export class PlayerMotionService {
     for (const session of this.sessions.values()) {
       this.removeSession(session);
     }
+    this.sweptEarly.length = 0;
     this.blockedSpans = [];
   }
 }

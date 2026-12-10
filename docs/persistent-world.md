@@ -78,13 +78,21 @@ The server stores only the key's SHA-256 digest, in the pilot row's
 `tokenHash`, and keeps an in-memory digest-to-pilot index (`PilotLedger`), so
 finding a pilot is one lookup; the raw key lives only in the live motion
 session map. A join whose key names a live session or a saved row resumes that
-pilot. A well-formed key that names nothing makes a new pilot under its digest:
-there is no `sessionExpired` and no "this pilot requires its private resume
-token". A malformed key or page session is refused loudly with an error and a
+pilot. A well-formed key that names nothing makes a new pilot under its digest,
+with no "this pilot requires its private resume token"; only a cached older
+client's join (no `pageSession`) is answered `sessionExpired` for such a key
+(see deploy skew below). A malformed key or page session is refused loudly with an error and a
 `join_rejected` warning. A keyless join, which only a cached older client sends,
 gets a key the server makes, returned in `joined.resumeToken`. Saved rows load
-unchanged, since their `tokenHash` is already a key's digest; two saved rows
-with the same digest stop startup.
+unchanged, since their `tokenHash` is already a key's digest. Rows that share
+one digest are copied data: the world still loads, `saved_pilots_share_guest_key`
+is logged at error level with the pilot ids (never the digest), and the key
+names none of them. A join presenting it is refused with "This browser's saved
+pilot cannot be loaded" and `join_guest_key_shared` at error level, and makes
+no pilot, so no third row joins them; the rows stay saved for a human to
+repair. A join that reuses a key whose live session's grace has expired but
+that the frame has not swept yet sweeps it then; that pilot departs on the
+next frame as it would have.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
@@ -100,7 +108,9 @@ sends `takeover: true`. A player join always takes the pilot: the socket that
 held it is closed with code 4001 (`PILOT_MOVED_CLOSE_CODE`). An automatic join
 (a reconnect) resumes only if its page holds the pilot, no page holds it, or
 the holder's socket left at least `PILOT_HOLDER_MEMORY_MS` ago; otherwise it
-is refused as `resumeRefused` with reason `elsewhere`. That window is the
+is refused as `resumeRefused` with reason `elsewhere`. A held pilot (see
+below) is refused as `restarting` first, so its reconnect keeps retrying
+instead of stopping at Play here. That window is the
 saved flight's 30-second return window, which outlasts a reconnect run whose
 attempts fail fast (backoff 15.5 s plus one 10 s join deadline; a test pins
 this). A run slowed by stalled handshakes can outlast it; then the holder's own
@@ -108,6 +118,8 @@ tab is refused and offers Play here. Holders live in memory, so after a
 restart the first join wins. A tab that gets 4001 or an `elsewhere` refusal
 shows "Your pilot is playing in another tab." with a **Play here** button and
 never reconnects on its own, so two tabs cannot take the pilot back and forth.
+Nothing was lost, so it plays no connection-lost cue, and it counts as a
+refused join only when a join was still waiting for its answer.
 
 A join or resume saves the key's digest only as its last step. Credential
 provenance (`credentialReleaseId`, `credentialClientReleaseId`,
@@ -158,7 +170,10 @@ different key that server returns on a saved resume. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made
-key, and its keyed join resumes. It never hears `sessionExpired`. While another
+key, and its keyed join resumes. A key of its that names nothing (a stale one,
+or one from a world since reset) is answered `sessionExpired`, as its own server
+did: it clears the key, makes a new client id and joins without a key, so no
+pilot is made under an id it would reject. While another
 page's socket holds the pilot its join is refused as `conflict`, a reason it
 retries five times with backoff and then shows its rejoin banner; after a
 4001 it reconnects automatically, is refused the same way, and stops, so two

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../../server/createServer';
+import { createPageSessionId } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
 import type { ServerEntityData, ServerGameSnapshot } from '../../../shared-types';
@@ -288,7 +289,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     });
   });
 
-  test('preserves a pilot after explicit leave, resumes it under the same key, and makes a pilot for an unknown key', async () => {
+  test('preserves a pilot after explicit leave, resumes it under the same key, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
     const { pilot, observer, joined, engine } = await world();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
@@ -321,13 +322,46 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     expect(refusal.data).toEqual({ reason: 'conflict' });
     expect(elsewhere.messages.some((message) => message.type === 'joined')).toBe(false);
 
-    // A well-formed key that names nothing makes a pilot under it.
+    // From a cached older client, a key that names nothing is expired, as
+    // that client's own server did, and makes no pilot.
+    const stale = await connect();
+    stale.send('join', {
+      id: 'stale',
+      name: 'stale',
+      position: { x: 200, y: 0 },
+      kitId: 'hauler',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+      resumeToken: 'b'.repeat(64),
+    });
+    await stale.waitFor(
+      () => stale.messages.find((message) => message.type === 'sessionExpired'),
+      'older client key expiry'
+    );
+    expect(stale.messages.some((message) => message.type === 'joined')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(2);
+
+    // From a current client, a well-formed key that names nothing makes a pilot under it.
     const unknownKey = 'c'.repeat(64);
     const fresh = await connect();
-    expect(await fresh.join('fresh', 300, unknownKey)).toMatchObject({
-      id: 'fresh',
+    fresh.send('join', {
+      id: createPageSessionId(),
+      name: 'fresh',
+      position: { x: 300, y: 0 },
+      kitId: 'hauler',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
       resumeToken: unknownKey,
+      pageSession: createPageSessionId(),
+      takeover: true,
     });
+    const made = await fresh.waitFor(() => {
+      const data = fresh.messages.find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, 'join with an unknown key');
+    expect(made).toMatchObject({ name: 'fresh', resumeToken: unknownKey });
     expect(fresh.messages.some((message) => message.type === 'sessionExpired')).toBe(false);
     expect(engine.getPlayerCount()).toBe(3);
   });

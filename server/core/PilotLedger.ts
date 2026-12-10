@@ -36,6 +36,14 @@ export class PilotLedger {
     PersistentPilot['tokenHash'],
     PersistentPilot['id']
   >();
+  /**
+   * Digests two saved rows share, with those pilots' ids. Such a key names no
+   * pilot, and no join may make another one under it.
+   */
+  private readonly ambiguousPilots = new Map<
+    PersistentPilot['tokenHash'],
+    readonly PersistentPilot['id'][]
+  >();
   private readonly dirtyPilots = new Set<string>();
   /** Pilots whose live hull is invalid and already reported for this episode. */
   private readonly invalidHulls = new Set<string>();
@@ -51,10 +59,19 @@ export class PilotLedger {
     this.settlementLedger = settlementLedger;
     for (const pilot of saved) {
       const holder = this.pilotByTokenHash.get(pilot.tokenHash);
-      if (holder !== undefined && holder !== pilot.id) {
-        // Random 256-bit keys never collide, so two rows with one digest are
-        // copied data, and the key would name whichever row loaded last.
-        throw new Error(`Saved pilots ${holder} and ${pilot.id} hold the same guest key digest`);
+      const sharing =
+        this.ambiguousPilots.get(pilot.tokenHash) ?? (holder === undefined ? [] : [holder]);
+      if (sharing.length > 0) {
+        // Random 256-bit keys never collide, so rows sharing a digest are
+        // copied data. The key cannot say which pilot it means, so it names
+        // none of them; every row stays saved and the world still loads.
+        this.ambiguousPilots.set(pilot.tokenHash, [...sharing, pilot.id]);
+        this.pilotByTokenHash.delete(pilot.tokenHash);
+        logger.error(
+          'STATE',
+          'saved_pilots_share_guest_key',
+          new Error(`Saved pilots ${sharing.join(', ')} and ${pilot.id} hold one guest key digest`)
+        );
       }
       this.putPilot(pilot);
     }
@@ -269,6 +286,10 @@ export class PilotLedger {
       // Sessions resume the pilot a key names before making one, so this is a fault.
       throw new Error(`Pilot ${actor.id}'s guest key is already pilot ${holder}'s`);
     }
+    if (this.ambiguousPilots.has(tokenHash)) {
+      // Joins refuse such a key first, so this too is a fault.
+      throw new Error(`Pilot ${actor.id}'s guest key is shared by saved pilots`);
+    }
     this.setPilot(this.snapshotPilot(actor, tokenHash, { clientReleaseId, committing: true }));
   }
 
@@ -314,6 +335,11 @@ export class PilotLedger {
 
   has(id: PersistentPilot['id']): boolean {
     return this.pilots.has(id);
+  }
+
+  /** The saved pilots sharing a guest-key digest, which then names none of them. */
+  pilotsSharing(hash: PersistentPilot['tokenHash']): readonly PersistentPilot['id'][] | undefined {
+    return this.ambiguousPilots.get(hash);
   }
 
   /** The saved pilot a guest-key digest names, read from the digest index in O(1). */
@@ -378,6 +404,7 @@ export class PilotLedger {
   reset(): void {
     this.pilots.clear();
     this.pilotByTokenHash.clear();
+    this.ambiguousPilots.clear();
     this.dirtyPilots.clear();
     this.invalidHulls.clear();
     this.withheldPilots.clear();
@@ -395,7 +422,9 @@ export class PilotLedger {
   private putPilot(pilot: PersistentPilot): void {
     this.dropPilot(pilot.id);
     this.pilots.set(pilot.id, pilot);
-    this.pilotByTokenHash.set(pilot.tokenHash, pilot.id);
+    if (!this.ambiguousPilots.has(pilot.tokenHash)) {
+      this.pilotByTokenHash.set(pilot.tokenHash, pilot.id);
+    }
   }
 
   /** The only remover of a single row, so its digest stops naming the pilot. */

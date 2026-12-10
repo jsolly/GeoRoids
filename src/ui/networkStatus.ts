@@ -114,14 +114,15 @@ export function mountNetworkStatus(): () => void {
       const detail = (event as CustomEvent<{ reason?: string; refusal?: unknown } | null>).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
-      if (!lossAnnounced) {
-        playFeedback('connectionLost');
-        lossAnnounced = true;
-      }
       if (refusal === 'elsewhere') {
+        // The pilot flies on in another tab: nothing was lost, so no loss cue.
         showNetworkBanner(PLAYING_ELSEWHERE_BANNER_TEXT, 'play-here');
         logger.info('NETWORK', 'Displayed the pilot-in-another-tab banner', { reason });
         return;
+      }
+      if (!lossAnnounced) {
+        playFeedback('connectionLost');
+        lossAnnounced = true;
       }
       showNetworkBanner(
         refusal === undefined

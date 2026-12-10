@@ -148,8 +148,9 @@ export interface PlayerJoin {
 /**
  * Why the server could not resume a pilot. `unmatched` (the guest key names
  * no live session) stays inside the server: a well-formed key that names no
- * pilot makes one. Every refusal it sends is a `resumeRefused`, and the key
- * stays valid.
+ * pilot makes one, except from a cached older client (no page session),
+ * which is answered `sessionExpired` as its own server did. Every refusal it
+ * sends is a `resumeRefused`, and the key stays valid.
  */
 export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
 

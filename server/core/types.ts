@@ -148,6 +148,7 @@ export type PilotSessionInputs = {
   readonly ledger: Pick<
     PilotLedger,
     | 'findByTokenHash'
+    | 'pilotsSharing'
     | 'saved'
     | 'rememberClientRelease'
     | 'recordRegistration'

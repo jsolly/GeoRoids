@@ -227,6 +227,9 @@ export class MessageHandler {
         ? { kind: 'legacy', holder: `legacy:${id}` }
         : { kind: command.takeover ? 'player' : 'automatic', holder: command.pageSession };
     const key = command.resumeToken;
+    if (key !== undefined && this.refuseUnnamedKey(ws, key, claim)) {
+      return;
+    }
     let resumeToken: string;
     let player: GameEntity;
     let resumedSession = false;
@@ -250,7 +253,7 @@ export class MessageHandler {
       resumeToken = resumed.resumeToken;
       resumed.supersededSocket?.close(PILOT_MOVED_CLOSE_CODE, 'Session moved to another socket');
     } else {
-      const created = this.newPilotId(ws, id, name, key, claim);
+      const created = this.newPilotId(ws, id, name, claim);
       if (!created.ok) {
         this.broadcaster.sendError(ws, created.error);
         return;
@@ -363,19 +366,48 @@ export class MessageHandler {
   }
 
   /**
+   * Whether this join's key was answered without a pilot. A key that saved
+   * rows share (copied data) names none of them and may not make another,
+   * so it is refused loudly. A cached older client's key that names nothing
+   * is answered `sessionExpired`, as that client's own server did: it clears
+   * its key and joins again without one, under a fresh id. Making it a pilot
+   * here instead would answer an id it rejects, and it would retry forever.
+   */
+  private refuseUnnamedKey(ws: WebSocket, key: string, claim: PilotClaim): boolean {
+    const sessions = this.gameEngine.pilotSessions;
+    const sharing = sessions.pilotsSharing(key);
+    if (sharing !== undefined) {
+      logger.error(
+        'STATE',
+        'join_guest_key_shared',
+        new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
+      );
+      this.broadcaster.sendError(ws, "This browser's saved pilot cannot be loaded");
+      return true;
+    }
+    if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {
+      logger.info('STATE', 'pilot_resume_refused', {
+        releaseId: SERVER_RELEASE_ID,
+        refusal: 'unmatched',
+      });
+      this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * The public id a new pilot gets, or why none: the server mints it. A
    * cached older client checks that `joined` names the id it sent for a new
-   * pilot, so its join keeps that id when no pilot, live or saved, has it;
-   * its first, keyless join is refused when one does, since any other id
-   * would fail on that client, while its keyed join only checks a resumed
-   * pilot's id and takes a minted one. A socket carries one pilot, and a new
-   * pilot may not take a name another live pilot flies under.
+   * pilot, and only its keyless join makes one, so that join keeps its id
+   * when no pilot, live or saved, has it and is refused when one does, since
+   * any other id would fail on that client. A socket carries one pilot, and
+   * a new pilot may not take a name another live pilot flies under.
    */
   private newPilotId(
     ws: WebSocket,
     requested: string,
     name: string,
-    key: string | undefined,
     claim: PilotClaim
   ): { ok: true; id: string } | { ok: false; error: string } {
     if (this.gameEngine.getPlayerBySocket(ws)) {
@@ -391,11 +423,10 @@ export class MessageHandler {
     const taken = (candidate: string): boolean =>
       this.gameEngine.getPlayer(candidate) !== undefined ||
       this.gameEngine.pilotLedger.has(candidate);
-    if (claim.kind === 'legacy' && !taken(requested)) {
-      return { ok: true, id: requested };
-    }
-    if (claim.kind === 'legacy' && key === undefined) {
-      return { ok: false, error: 'This pilot id is taken; refresh GeoRoids' };
+    if (claim.kind === 'legacy') {
+      return taken(requested)
+        ? { ok: false, error: 'This pilot id is taken; refresh GeoRoids' }
+        : { ok: true, id: requested };
     }
     let id = `pilot-${randomUUID()}`;
     while (taken(id)) {

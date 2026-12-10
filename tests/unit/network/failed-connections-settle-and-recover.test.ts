@@ -501,8 +501,8 @@ test('a reconnect is announced only once its resumed join completes, and a stall
   }
 });
 
-test('a pilot another tab takes over stays off: no reconnect, and the banner offers Play here', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+test('a pilot another tab takes over stays off: no reconnect, no loss cue, and the banner offers Play here', async () => {
+  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
   const unmountStatus = mountNetworkStatus();
   const lifecycle = recordLifecycle();
   try {
@@ -535,10 +535,80 @@ test('a pilot another tab takes over stays off: no reconnect, and the banner off
     });
     expect(manager.isConnected).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+    // The pilot flies on in the other tab: nothing was lost.
+    expect(sound).not.toHaveBeenCalledWith('connectionLost');
   } finally {
     lifecycle.stop();
     unmountStatus();
   }
+});
+
+test('a pilot moved to another tab mid-play ends no join as refused; one moved while its join waits does', async ({
+  onTestFinished,
+}) => {
+  // Collect performance as `/?performance=1` does, on a fresh client.
+  const page = window.location.href;
+  window.history.replaceState(null, '', '/?performance=1');
+  onTestFinished(() => window.history.replaceState(null, '', page));
+  vi.resetModules();
+  const { clientPerformance: recorder, mountPerformanceMetrics } = await import(
+    '../../../src/diagnostics/performanceMetrics'
+  );
+  const { ConnectionManager: Client } = await import(
+    '../../../src/network/services/ConnectionManager'
+  );
+  const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+  const client = Client.getInstance();
+  Players.getInstance({ networkPort: client, combatNetwork: client.combatNetwork });
+  onTestFinished(mountPerformanceMetrics());
+  onTestFinished(() => client.disconnect());
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(Players.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  client.setLocalPlayerName('Runtime pilot');
+  const enter = async () => {
+    client.disconnect();
+    recorder.join(performance.now());
+    const connecting = client.connect();
+    latest().open();
+    await connecting;
+    return { socket: latest(), joined: client.joinAndWaitForWorld() };
+  };
+  const moved = (socket: Transport) => {
+    socket.readyState = 3;
+    socket.onclose?.({ code: PILOT_MOVED_CLOSE_CODE });
+  };
+
+  // Mid-play: the join completed (joined and its world), and the first frame
+  // has not drawn yet when another tab takes the pilot.
+  const playing = await enter();
+  playing.socket.receive('joined', {
+    id: ACCEPTED_PILOT_ID,
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: 'b'.repeat(64),
+  });
+  const state = snapshotFixture();
+  const local = state.entities[0];
+  if (!local) {
+    throw new Error('Expected a local snapshot fixture entity');
+  }
+  local.id = ACCEPTED_PILOT_ID;
+  local.name = 'Runtime pilot';
+  playing.socket.receive('snapshot', new SnapshotEncoder(state).encode(1));
+  await expect(playing.joined).resolves.toBe(true);
+  moved(playing.socket);
+  expect(recorder.read().counters['joinRefusals']).toBeUndefined();
+
+  // A join still waiting for joined when another tab takes the pilot is refused.
+  const waiting = await enter();
+  moved(waiting.socket);
+  await expect(waiting.joined).resolves.toBe(false);
+  expect(recorder.read().counters['joinRefusals']).toBe(1);
 });
 
 test('an automatic reconnect refused because another tab holds the pilot stops at once and offers Play here', async () => {
@@ -1026,4 +1096,27 @@ test('resync diagnostics count successful sends only', async () => {
   expect(count).not.toHaveBeenCalledWith('resyncs');
   expect(manager.isConnected).toBe(false);
   expect(second.close).toHaveBeenCalled();
+});
+
+test('a keyless join an older server asked for lasts only its socket: the reconnect presents the browser key', async () => {
+  const key = 'c'.repeat(64);
+  await savedPilot(key);
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  const socket = await open();
+  void manager.joinAndWaitForWorld();
+  expect(joinMessages(socket).map((message) => message.data?.resumeToken)).toEqual([key]);
+  // An older server does not know the key: the page joins again without it,
+  // and that socket drops before joined.
+  socket.receive('sessionExpired', {});
+  expect(joinMessages(socket).map((message) => message.data?.resumeToken)).toEqual([
+    key,
+    undefined,
+  ]);
+  socket.close();
+  await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+  const reconnect = latest();
+  expect(reconnect).not.toBe(socket);
+  reconnect.open();
+  expect(joinMessages(reconnect).map((message) => message.data?.resumeToken)).toEqual([key]);
 });

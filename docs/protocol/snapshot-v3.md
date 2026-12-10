@@ -437,9 +437,14 @@ session. A physical gameplay socket close gives the live session a two-second
 neutral-input grace. A same-socket rejoin is idempotent, and the key can
 atomically supersede an old socket, which is closed with code 4001. After the
 live session expires, the saved digest restores the pilot under the same key;
-the key never rotates. A key that names nothing makes a new pilot under it, so
-a current server never sends `sessionExpired`. A key naming a pilot on a socket
-already carrying another pilot is `conflict`, even a held pilot's. An
+the key never rotates. A key that names nothing makes a new pilot under it;
+only a join with no `pageSession` (a cached older client) is answered
+`sessionExpired` for such a key, as its own server did, so that client joins
+again without a key under a fresh id and no pilot is made for the id it would
+reject. A key that two saved rows share (copied data) names neither and is
+refused with an error, never a new pilot. A key naming a pilot on a socket
+already carrying another pilot is `conflict`, even a held pilot's; a held
+pilot's own reconnect hears the retryable `restarting` before any `elsewhere`. An
 automatic join (no `takeover`) for a pilot another page holds is `elsewhere`
 until that holder's socket has been gone `PILOT_HOLDER_MEMORY_MS`; a join with
 no `pageSession` (a cached older client) for a pilot another page holds on a

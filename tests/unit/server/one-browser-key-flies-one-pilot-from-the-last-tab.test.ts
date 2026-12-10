@@ -36,10 +36,11 @@ afterEach(() => {
 });
 
 /** One server with a saved world, a clock the test moves, and its join path. */
-function server() {
+function server(store = new WorldStore(':memory:')) {
   let elapsed = 0;
-  const store = new WorldStore(':memory:');
-  stores.push(store);
+  if (!stores.includes(store)) {
+    stores.push(store);
+  }
   const engine = new GameEngine(
     82,
     new ServerClock({ wallNow: () => 100_000, monotonicNow: () => elapsed }),
@@ -254,4 +255,112 @@ test('a malformed key or page session is refused loudly and makes no pilot', () 
   }
   expect(world.engine.getPlayerCount()).toBe(0);
   expect(warnings).toHaveBeenCalledWith('STATE', 'join_rejected', expect.anything());
+});
+
+test('saved rows that share a key digest still load, are logged, and the key resumes or makes no pilot', () => {
+  const first = server();
+  const key = createGuestKey();
+  const original = first.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(original.joined);
+  const [row] = first.savedRows();
+  assert(row);
+  // Copied data: a second row under the same digest.
+  first.store.checkpoint(undefined, new Map(), [{ ...row, id: 'copied-pilot' }]);
+  first.engine.stopGameLoop();
+  const errors = vi.spyOn(logger, 'error');
+
+  // The world loads, and the log names both pilots but never the digest.
+  const restarted = server(first.store);
+  const shared = errors.mock.calls.find((call) => call[1] === 'saved_pilots_share_guest_key');
+  assert(shared);
+  const failure = shared[2];
+  assert(failure instanceof Error);
+  const logged = failure.message;
+  expect(logged).toContain(original.joined.id);
+  expect(logged).toContain('copied-pilot');
+  expect(logged).not.toContain(digest(key));
+
+  // A current client's join and a cached older client's are both refused loudly.
+  for (const data of [
+    { resumeToken: key, pageSession: createPageSessionId(), takeover: true as const },
+    { resumeToken: key },
+  ]) {
+    const refused = restarted.join(data);
+    expect(refused.joined).toBeUndefined();
+    expect(refused.refusal).toBeUndefined();
+    expect(refused.error).toBe("This browser's saved pilot cannot be loaded");
+    expect(refused.socket.received('sessionExpired')).toEqual([]);
+  }
+  expect(errors).toHaveBeenCalledWith('STATE', 'join_guest_key_shared', expect.any(Error));
+  expect(restarted.engine.getPlayerCount()).toBe(0);
+  const rows = restarted.savedRows();
+  expect(rows.map((saved) => saved.id).sort()).toEqual([original.joined.id, 'copied-pilot'].sort());
+  expect(rows.filter((saved) => saved.tokenHash === digest(key))).toHaveLength(2);
+});
+
+test('a cached older client’s key that names nothing is expired, as its own server did, and makes no pilot', () => {
+  const world = server();
+  const taken = world.join({}, 'old-client-id');
+  assert(taken.joined);
+  const before = world.savedRows();
+  // A stale key from that older client, whose id another pilot now flies
+  // under, and one whose id is free: neither makes a pilot.
+  for (const id of ['old-client-id', 'free-client-id']) {
+    const stale = world.join({ resumeToken: createGuestKey(), name: `Stale ${id}` }, id);
+    expect(stale.joined).toBeUndefined();
+    expect(stale.socket.received('sessionExpired')).toHaveLength(1);
+    expect(stale.error).toBeUndefined();
+  }
+  expect(world.engine.getPlayerCount()).toBe(1);
+  expect(world.savedRows()).toEqual(before);
+  // That client then drops its key, makes a new id and joins without a key.
+  const fresh = world.join({ name: 'Stale old-client-id' }, 'replacement-client-id');
+  assert(fresh.joined);
+  expect(fresh.joined.id).toBe('replacement-client-id');
+  expect(fresh.joined.resumeToken).toMatch(GUEST_KEY_PATTERN);
+});
+
+test('a key whose expired session the frame has not swept yet still makes its pilot', () => {
+  const world = server();
+  const key = createGuestKey();
+  // A hull holding a session under the key with no saved row, as a tool or
+  // test hull does; its socket drops and its grace runs out before a frame.
+  const strayed = new RecordingSocket();
+  const stray = world.engine.addPlayer('stray-hull', 'Stray', strayed, { x: 0, y: 0 }, 'scout');
+  expect(
+    world.engine.playerMotion.register(stray, strayed, world.engine.getServerTime(), key).ok
+  ).toBe(true);
+  world.drop(strayed);
+  world.advance(PLAYER_MOTION.reconnectGraceMs + 1);
+  const joined = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  expect(joined.error).toBeUndefined();
+  assert(joined.joined);
+  expect(joined.joined.resumeToken).toBe(key);
+  // The next frame departs the stray hull as its own sweep would have.
+  world.engine.advanceOneFrame();
+  expect(world.engine.getPlayer('stray-hull')).toBeUndefined();
+  expect(world.engine.getPlayer(joined.joined.id)?.ws).toBe(joined.socket);
+  expect(world.engine.pilotSessions.pilotNamedBy(key)).toBe(joined.joined.id);
+});
+
+test('a held pilot’s reconnect from the tab it left hears restarting, which it retries, not elsewhere', () => {
+  const world = server();
+  const key = createGuestKey();
+  const tabA = createPageSessionId();
+  const a = world.join({ resumeToken: key, pageSession: tabA, takeover: true });
+  assert(a.joined);
+  const b = world.join({ resumeToken: key, pageSession: createPageSessionId(), takeover: true });
+  assert(b.joined);
+  // A failure past undoing holds the pilot's row until the restart.
+  vi.spyOn(logger, 'error').mockImplementation(() => {});
+  world.engine.pilotLedger.withhold(a.joined.id, world.engine.pilotLedger.saved(a.joined.id));
+  expect(world.join({ resumeToken: key, pageSession: tabA }).refusal).toBe('restarting');
 });

@@ -22,6 +22,7 @@ import { logger } from '../../../setup/serverLogger';
 import { DEPOSIT_FIELD } from '../../../shared/constants/gameplay';
 import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { FURNACES } from '../../../shared/furnaces';
+import { createPageSessionId } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { getTerrainSeed } from '../../../shared/terrainField';
 import { nearbyWorldRows, WORLD } from '../../../shared/world';
@@ -901,7 +902,7 @@ test('a resumed pilot cannot take another live human name or merge into that hum
   expect(engine.getPlayerCount()).toBe(2);
 });
 
-test('a join on a socket already carrying a pilot is refused for an unknown key, and as a conflict for a live, saved or held one', ({
+test('a join on a socket already carrying a pilot makes no pilot for an unknown key, and is a conflict for a live, saved or held one', ({
   onTestFinished,
 }) => {
   let elapsed = 0;
@@ -917,7 +918,7 @@ test('a join on a socket already carrying a pilot is refused for an unknown key,
   elapsed = PLAYER_MOTION.reconnectGraceMs + 1;
   engine.advanceOneFrame();
   expect(engine.getPlayer('carol')).toBeUndefined();
-  const resumeOnCarrier = (resumeToken: string) =>
+  const resumeOnCarrier = (resumeToken: string, pageSession?: string) =>
     handler.handleMessage(
       {
         type: 'join',
@@ -925,6 +926,7 @@ test('a join on a socket already carrying a pilot is refused for an unknown key,
         data: {
           name: 'Forged',
           resumeToken,
+          ...(pageSession === undefined ? {} : { pageSession }),
           snapshotVersion: 3,
           asteroidInteractions: 1,
           explorationVersion: 1,
@@ -933,11 +935,14 @@ test('a join on a socket already carrying a pilot is refused for an unknown key,
       carrier.socket
     );
 
-  // A key that matches nothing would make a new pilot, and a socket carries one.
-  resumeOnCarrier('f'.repeat(64));
+  // From a current client, a key that matches nothing would make a new
+  // pilot, and a socket carries one. A cached older client's is expired.
+  resumeOnCarrier('f'.repeat(64), createPageSessionId());
   expect(carrier.socket.lastReceived('error')?.data).toBe(
     'A gameplay socket can only own one pilot'
   );
+  resumeOnCarrier('e'.repeat(64));
+  expect(carrier.socket.received('sessionExpired')).toHaveLength(1);
   expect(carrier.socket.received('resumeRefused')).toEqual([]);
 
   // A live or saved pilot's token is kept, but never merged into Bob's socket.

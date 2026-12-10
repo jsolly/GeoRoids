@@ -101,6 +101,14 @@ export class PilotSessionLifecycle {
   }
 
   /**
+   * The saved pilots that share this key's digest, which is copied data: the
+   * key names none of them, and a join presenting it must not make another.
+   */
+  pilotsSharing(key: string): readonly GameEntity['id'][] | undefined {
+    return this.inputs.ledger.pilotsSharing(digest(key));
+  }
+
+  /**
    * Why `claim` may not take pilot `id` now, if it may not. A player's join
    * always may. An automatic one may take a pilot its own page holds, one
    * no page holds, or one whose holder's socket left `PILOT_HOLDER_MEMORY_MS`
@@ -207,8 +215,9 @@ export class PilotSessionLifecycle {
    * is found before the socket is judged: a key never moves its pilot onto
    * a socket carrying another one, whether the live session or the saved
    * row names it, and that `conflict` comes before any other refusal. Then
-   * the claim (`refuseClaim`), then a held pilot. A refusal changes nothing,
-   * so the key resumes the pilot once its reason clears.
+   * a held pilot, whose `restarting` every page retries, then the claim
+   * (`refuseClaim`). A refusal changes nothing, so the key resumes the pilot
+   * once its reason clears.
    */
   resume({
     token,
@@ -230,7 +239,7 @@ export class PilotSessionLifecycle {
     if (occupant && occupant.id !== pilot) {
       return { ok: false, refusal: 'conflict', error: 'Socket already carries another pilot' };
     }
-    const refused = this.refuseClaim(pilot, claim) ?? this.refuseHeld(pilot);
+    const refused = this.refuseHeld(pilot) ?? this.refuseClaim(pilot, claim);
     if (refused) {
       return refused;
     }

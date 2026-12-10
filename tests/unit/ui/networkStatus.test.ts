@@ -96,7 +96,7 @@ test('a kept credential shows its retry banner and announces the loss once', () 
   expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
 });
 
-test('a pilot taken over by another tab says so and offers Play here, with the loss announced once', () => {
+test('a pilot taken over by another tab says so and offers Play here, with no loss cue', () => {
   const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
   dispose = mountNetworkStatus();
   window.dispatchEvent(
@@ -108,7 +108,7 @@ test('a pilot taken over by another tab says so and offers Play here, with the l
     message: PLAYING_ELSEWHERE_BANNER_TEXT,
     action: 'play-here',
   });
-  expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+  expect(sound).not.toHaveBeenCalled();
   // A later plain banner drops the action.
   showNetworkBanner('Disconnected');
   expect(readNetworkStatus()).toEqual({ message: 'Disconnected' });

@@ -356,11 +356,6 @@ export class PlayerMotionService {
     return session && !this.expired(session, now) ? session.actor.id : undefined;
   }
 
-  /** Whether `actorId`'s live session has a connected socket now. */
-  public connected(actorId: string): boolean {
-    return this.sessions.get(actorId)?.socket !== undefined;
-  }
-
   /** Atomic guest-key takeover; root closes supersededSocket after rebinding. */
   public resume(token: string, socket: WebSocket, now: number): MotionResume {
     this.assertTime(now);

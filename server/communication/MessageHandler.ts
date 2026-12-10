@@ -4,7 +4,11 @@ import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
 import { isTownSquareArrival } from '../../shared/furnaces';
 import { MAX_TICK_DEBT_MS } from '../../shared/gameClock';
-import { createGuestKey, PILOT_MOVED_CLOSE_CODE } from '../../shared/pilotResume';
+import {
+  createGuestKey,
+  PILOT_MOVED_CLOSE_CODE,
+  SHARED_GUEST_KEY_ERROR,
+} from '../../shared/pilotResume';
 import { sanitizePlayerName } from '../../shared/player';
 import { getShipKit } from '../../shared/shipKits';
 import { ASTEROID_INTERACTIONS_CAPABILITY } from '../../shared/snapshotProtocol';
@@ -382,7 +386,7 @@ export class MessageHandler {
         'join_guest_key_shared',
         new Error(`A join presented the guest key saved pilots ${sharing.join(', ')} share`)
       );
-      this.broadcaster.sendError(ws, "This browser's saved pilot cannot be loaded");
+      this.broadcaster.sendError(ws, SHARED_GUEST_KEY_ERROR);
       return true;
     }
     if (claim.kind === 'legacy' && sessions.pilotNamedBy(key) === undefined) {

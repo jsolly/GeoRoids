@@ -38,6 +38,9 @@ export const DISCONNECT_BANNER_TEXT =
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
 /** Another tab or window of this browser holds the pilot; Play here takes it back. */
 export const PLAYING_ELSEWHERE_BANNER_TEXT = 'Your pilot is playing in another tab.';
+/** A guest key saved rows share: the server refuses it, and only new site data plays on. */
+export const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
+  "This browser's saved pilot can't be loaded. Clearing this site's data starts a new pilot; the saved pilot is kept for repair.";
 /** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',
@@ -111,7 +114,9 @@ export function mountNetworkStatus(): () => void {
   window.addEventListener(
     'networkPermanentlyDisconnected',
     (event) => {
-      const detail = (event as CustomEvent<{ reason?: string; refusal?: unknown } | null>).detail;
+      const detail = (
+        event as CustomEvent<{ reason?: string; refusal?: unknown; unloadable?: unknown } | null>
+      ).detail;
       const reason = detail?.reason;
       const refusal = detail?.refusal;
       if (refusal === 'elsewhere') {
@@ -123,6 +128,11 @@ export function mountNetworkStatus(): () => void {
       if (!lossAnnounced) {
         playFeedback('connectionLost');
         lossAnnounced = true;
+      }
+      if (detail?.unloadable === true) {
+        showNetworkBanner(SAVED_PILOT_UNLOADABLE_BANNER_TEXT);
+        logger.warn('NETWORK', 'Displayed the unloadable saved pilot banner', { reason });
+        return;
       }
       showNetworkBanner(
         refusal === undefined

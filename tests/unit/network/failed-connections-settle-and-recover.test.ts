@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { PILOT_MOVED_CLOSE_CODE } from '../../../shared/pilotResume';
+import { PILOT_MOVED_CLOSE_CODE, SHARED_GUEST_KEY_ERROR } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import * as feedback from '../../../src/audio/feedbackSounds';
 import { readDebugHudMetrics } from '../../../src/diagnostics/debugHudMetrics';
@@ -21,6 +21,7 @@ import {
   RESUME_REFUSED_BANNER_TEXT,
   RESUME_RETRYING_BANNER_TEXT,
   readNetworkStatus,
+  SAVED_PILOT_UNLOADABLE_BANNER_TEXT,
 } from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
@@ -1119,4 +1120,68 @@ test('a keyless join an older server asked for lasts only its socket: the reconn
   expect(reconnect).not.toBe(socket);
   reconnect.open();
   expect(joinMessages(reconnect).map((message) => message.data?.resumeToken)).toEqual([key]);
+});
+
+test('a page keeps flying its own pilot when an older release’s tab stores another key: Enter Universe and Play here both present it', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const own = 'e'.repeat(64);
+  const olderTabKey = '9'.repeat(64);
+  const storageName = 'georoids-resume-token';
+  // This page flies pilot P under its key K.
+  await savedPilot(own);
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  const enterUniverse = async () => {
+    const socket = await open();
+    void manager.joinAndWaitForWorld();
+    return socket;
+  };
+  // An older release's tab made a keyless join and stored the key its server made.
+  localStorage.setItem(storageName, olderTabKey);
+  const entered = await enterUniverse();
+  expect(joinMessages(entered).at(-1)?.data).toMatchObject({ resumeToken: own, takeover: true });
+  expect(localStorage.getItem(storageName)).toBe(own);
+  entered.receive('joined', {
+    id: ACCEPTED_PILOT_ID,
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: own,
+  });
+  // The older tab stores its key again and takes the pilot's socket away (4001):
+  // Play here still flies P under K.
+  localStorage.setItem(storageName, olderTabKey);
+  entered.readyState = 3;
+  entered.onclose?.({ code: PILOT_MOVED_CLOSE_CODE });
+  const playHere = await enterUniverse();
+  expect(joinMessages(playHere).at(-1)?.data).toMatchObject({ resumeToken: own, takeover: true });
+  expect(localStorage.getItem(storageName)).toBe(own);
+  localStorage.removeItem(storageName);
+});
+
+test('a key the server cannot load ends the join with a banner saying what to do, and the key stays', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const unmountStatus = mountNetworkStatus();
+  try {
+    const own = '7'.repeat(64);
+    await savedPilot(own);
+    const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+    const socket = await open();
+    const joined = manager.joinAndWaitForWorld();
+    socket.receive('error', SHARED_GUEST_KEY_ERROR);
+    await expect(joined).resolves.toBe(false);
+    expect(readNetworkStatus()).toEqual({ message: SAVED_PILOT_UNLOADABLE_BANNER_TEXT });
+    // Refused, not dropped: the next join presents the same key.
+    expect(localStorage.getItem('georoids-resume-token')).toBe(own);
+    const retry = await open();
+    void manager.joinAndWaitForWorld();
+    expect(joinMessages(retry).at(-1)?.data?.resumeToken).toBe(own);
+  } finally {
+    unmountStatus();
+  }
 });

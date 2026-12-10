@@ -2,6 +2,7 @@ import { createGuestKey, isGuestKey } from '../../../shared/pilotResume';
 import { sanitizePlayerName } from '../../../shared/player';
 import { releaseField } from '../../../shared/releaseId';
 import { getClientReleaseId } from '../../utils/buildInfo';
+import { logger } from '../../utils/Logger';
 import { getStoredItem, removeStoredItem, setStoredItem } from '../../utils/safeStorage';
 
 /** The browser's guest key, a plain 64-hex string, under the name older releases used. */
@@ -22,16 +23,23 @@ export function readStoredResumeToken(): string | undefined {
 }
 
 /**
- * The guest key a join presents, stored before the join is sent. The
- * browser's stored key wins, so every tab converges on it; else `kept`, the
- * key this page already flies under (storage was cleared, or is unavailable
- * and lives in memory); else a new one, the browser's first. Where storage
+ * The guest key a join presents, stored before the join is sent. A page that
+ * already holds a key (`kept`) keeps it for every join, a player's included:
+ * if storage now holds nothing or another key (an older release's tab, or a
+ * manual edit, changed it), the page writes its own back, so it never flies
+ * another pilot under its feet. Only a page that has never held a key reads
+ * the browser's stored key, or makes the browser's first one. Where storage
  * is unavailable, safeStorage keeps the key in memory for this page only.
  */
 export function guestKeyForJoin(kept?: string): string {
   const stored = readStoredResumeToken();
-  const key = stored ?? kept ?? createGuestKey();
+  const key = kept ?? stored ?? createGuestKey();
   if (key !== stored) {
+    if (kept !== undefined) {
+      logger.info('NETWORK', "Restored this page's guest key to storage", {
+        storage: stored === undefined ? 'empty' : 'another key',
+      });
+    }
     setStoredItem(GUEST_KEY_STORAGE_KEY, key);
   }
   return key;

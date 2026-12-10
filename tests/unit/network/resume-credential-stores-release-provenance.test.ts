@@ -8,6 +8,7 @@ import {
   readStoredResumeToken,
   storeResumeIdentity,
 } from '../../../src/network/services/resumeCredential';
+import { logger } from '../../../src/utils/Logger';
 import { resetSafeStorage } from '../../../src/utils/safeStorage';
 
 const SERVER = 'b'.repeat(40);
@@ -58,14 +59,26 @@ test('a browser makes its guest key before its first join and keeps it for every
   expect(guestKeyForJoin(first)).toBe(first);
 });
 
-test('a second tab converges on the stored key, and a tab whose storage was cleared writes its key back', () => {
-  const stored = guestKeyForJoin();
-  const otherTabKey = 'd'.repeat(64);
-  // A tab still flying under another key takes the browser's key at its next Play.
-  expect(guestKeyForJoin(otherTabKey)).toBe(stored);
+test('a page that holds a key keeps it and writes it back when another release changed storage', () => {
+  const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+  const own = guestKeyForJoin();
+  // A new page with no key of its own reads the browser's stored key.
+  expect(guestKeyForJoin()).toBe(own);
+  // An older release's tab stored another key: this page keeps its own and restores it.
+  const olderTabKey = 'd'.repeat(64);
+  localStorage.setItem(GUEST_KEY_STORAGE_KEY, olderTabKey);
+  expect(guestKeyForJoin(own)).toBe(own);
+  expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(own);
+  // Storage was cleared: the page writes its key back.
   localStorage.clear();
-  expect(guestKeyForJoin(stored)).toBe(stored);
-  expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(stored);
+  expect(guestKeyForJoin(own)).toBe(own);
+  expect(localStorage.getItem(GUEST_KEY_STORAGE_KEY)).toBe(own);
+  expect(info.mock.calls.map((call) => call[2])).toEqual([
+    { storage: 'another key' },
+    { storage: 'empty' },
+  ]);
+  // The key itself is never logged.
+  expect(JSON.stringify(info.mock.calls)).not.toContain(own);
 });
 
 test('a malformed stored key is replaced rather than sent', () => {

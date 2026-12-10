@@ -15,6 +15,7 @@ import {
   createPageSessionId,
   PILOT_HOLDER_MEMORY_MS,
   PILOT_MOVED_CLOSE_CODE,
+  SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
@@ -202,7 +203,7 @@ test('the last tab to press Play takes the pilot, and the tab it left cannot tak
   expect(taken.socket.close).toHaveBeenCalledWith(PILOT_MOVED_CLOSE_CODE, expect.any(String));
 });
 
-test('a cached older client is refused with a reason it retries, and only while another page is connected', () => {
+test('a cached older client is refused with a reason it retries while another page holds the pilot, its grace included', () => {
   const world = server();
   const key = createGuestKey();
   const page = createPageSessionId();
@@ -212,7 +213,17 @@ test('a cached older client is refused with a reason it retries, and only while 
   const older = world.join({ resumeToken: key }, 'old-tab');
   expect(older.refusal).toBe('conflict');
   expect(current.socket.close).not.toHaveBeenCalled();
+  // The holder's socket drops: through its grace and the holder window the
+  // older tab still may not take the pilot, as a current tab's reconnect may not.
   world.drop(current.socket);
+  expect(world.join({ resumeToken: key }, 'old-tab').refusal).toBe('conflict');
+  world.advance(PILOT_HOLDER_MEMORY_MS - 1);
+  expect(world.join({ resumeToken: key }, 'old-tab').refusal).toBe('conflict');
+  // The holder's own page may still come back in that window.
+  const holderBack = world.join({ resumeToken: key, pageSession: page });
+  assert(holderBack.joined);
+  world.drop(holderBack.socket);
+  world.advance(PILOT_HOLDER_MEMORY_MS);
   const resumed = world.join({ resumeToken: key }, 'old-tab');
   assert(resumed.joined);
   expect(resumed.joined.id).toBe(current.joined.id);
@@ -292,7 +303,7 @@ test('saved rows that share a key digest still load, are logged, and the key res
     const refused = restarted.join(data);
     expect(refused.joined).toBeUndefined();
     expect(refused.refusal).toBeUndefined();
-    expect(refused.error).toBe("This browser's saved pilot cannot be loaded");
+    expect(refused.error).toBe(SHARED_GUEST_KEY_ERROR);
     expect(refused.socket.received('sessionExpired')).toEqual([]);
   }
   expect(errors).toHaveBeenCalledWith('STATE', 'join_guest_key_shared', expect.any(Error));

@@ -4,6 +4,7 @@ import {
   isRetryableResumeRefusal,
   PILOT_MOVED_CLOSE_CODE,
   readResumeRefused,
+  SHARED_GUEST_KEY_ERROR,
 } from '../../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES, sanitizePlayerName } from '../../../shared/player';
 import { readReleaseId, releaseField } from '../../../shared/releaseId';
@@ -321,9 +322,10 @@ export class ConnectionManager {
   private currentProtocolReady: boolean = false;
   private chargedWeapons = false;
   /**
-   * The guest key this page flies under, once a join presented it. A join
-   * the player starts reads the browser's stored key afresh; an automatic
-   * reconnect presents this one, so its pilot never changes under it.
+   * The guest key this page flies under, once a join presented it. Every
+   * later join, a player's included, presents it, so the page's pilot never
+   * changes under it even if another release's tab rewrites storage; only an
+   * older server's different key in `joined` replaces it.
    */
   private guestKey: string | undefined;
   /**
@@ -932,7 +934,12 @@ export class ConnectionManager {
   }
 
   /** `refusal` names a resume the server kept valid, so the banner offers a retry. */
-  private failJoinCompletion(error: Error, force = false, refusal?: RetryableResumeRefusal): void {
+  private failJoinCompletion(
+    error: Error,
+    force = false,
+    refusal?: RetryableResumeRefusal,
+    unloadable = false
+  ): void {
     if (!force && !this.joinCompletionPending) {
       return;
     }
@@ -953,8 +960,9 @@ export class ConnectionManager {
     );
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
-        detail:
-          refusal === undefined
+        detail: unloadable
+          ? { reason: 'Saved pilot cannot be loaded', unloadable: true }
+          : refusal === undefined
             ? { reason: 'Join did not complete' }
             : { reason: 'Resume refused', refusal },
       })
@@ -1114,12 +1122,12 @@ export class ConnectionManager {
   }
 
   /**
-   * Send this page's join. `takeover` marks a join the player started (Enter
-   * Universe, Play here, or a retry of one still waiting): it reads the
-   * browser's stored guest key, making and storing one first if there is
-   * none, and takes the pilot over from any other tab. Every other join is an
-   * automatic reconnect: it presents the key this page already flies under,
-   * and the server refuses it as `elsewhere` when another tab holds the pilot.
+   * Send this page's join under its guest key (`guestKeyForJoin`): the key
+   * this page already flies under, else the browser's stored key, else a new
+   * one, stored first. `takeover` marks a join the player started (Enter
+   * Universe, Play here, or a retry of one still waiting): it takes the pilot
+   * over from any other tab. Every other join is an automatic reconnect, which
+   * the server refuses as `elsewhere` when another tab holds the pilot.
    */
   initializeAsteroidSync(takeover: boolean): void {
     if (
@@ -1144,9 +1152,9 @@ export class ConnectionManager {
     // Get the player's current position
     const playerPosition = this.getLocalPlayerPosition();
 
-    if (takeover || this.guestKey === undefined) {
-      this.guestKey = guestKeyForJoin(this.guestKey);
-    }
+    // Every join keeps this page's key and restores it to storage if another
+    // release's tab changed it; only a page's first join reads storage.
+    this.guestKey = guestKeyForJoin(this.guestKey);
     const presented = this.legacyKeylessJoin ? undefined : this.guestKey;
 
     // First join the game. The server chooses the pilot's id; `id` names this
@@ -1346,7 +1354,14 @@ export class ConnectionManager {
       case 'error':
         if (this.joinCompletionPending && !this.joinAcknowledged) {
           const messageText = typeof data === 'string' ? data : 'Server rejected the join request';
-          this.failJoinCompletion(new Error(messageText));
+          // Saved rows share this page's key: no retry or join can load it,
+          // so the banner tells the player what to do.
+          this.failJoinCompletion(
+            new Error(messageText),
+            false,
+            undefined,
+            data === SHARED_GUEST_KEY_ERROR
+          );
           break;
         }
         // Post-join command errors are expected to be reported without

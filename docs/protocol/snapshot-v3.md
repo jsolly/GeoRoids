@@ -447,8 +447,8 @@ already carrying another pilot is `conflict`, even a held pilot's; a held
 pilot's own reconnect hears the retryable `restarting` before any `elsewhere`. An
 automatic join (no `takeover`) for a pilot another page holds is `elsewhere`
 until that holder's socket has been gone `PILOT_HOLDER_MEMORY_MS`; a join with
-no `pageSession` (a cached older client) for a pilot another page holds on a
-connected socket is `conflict`. Every refusal is `resumeRefused` with a
+no `pageSession` (a cached older client) for a pilot another page holds, by
+the same holder window, is `conflict`. Every refusal is `resumeRefused` with a
 `capacity`, `conflict`, `restarting` (a pilot held after a failure the server
 is about to restart on) or `elsewhere` reason; the key stays valid and the
 browser keeps it. On 4001 or `elsewhere` the browser stops, shows that the

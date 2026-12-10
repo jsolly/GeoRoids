@@ -138,7 +138,6 @@ export type PilotSessionInputs = {
     PlayerMotionService,
     | 'register'
     | 'liveOwner'
-    | 'connected'
     | 'resume'
     | 'hasRoomFor'
     | 'invalidateLife'

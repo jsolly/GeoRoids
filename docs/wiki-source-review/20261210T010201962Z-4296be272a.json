@@ -1,0 +1,72 @@
+{
+  "note": "Reviewed the round-two guest-key fixes: a page keeps its own key for every join and writes it back when another release's tab changed storage, an older client is held off for the same holder window as a reconnect, and a key saved rows share now ends the join with a banner saying what to do. Added one Can't join sentence to hud-network: if this browser's saved pilot can't be loaded, clearing this site's data starts a new pilot and the old one stays saved for repair. Connection interruptions and Playing in another tab still match. Other cited articles' rules are unchanged; the cargo, hauler and scout demonstrations do not join over the wire, so their frames are unaffected.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:37207a07eafee8623a9d42b9f01ee3a01708ffcae676761f7a5820559d80da3d",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:fc4c0f28c46d1ad9d7f53fb64430aa087a1707e4c2db50117693a5597847026a",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:3396e746c5ccdd0aee2d9550bed35db64768b392dc72ae56513866727e0f0423",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:7f059fa057bb1fb722f0b0eb827fdb3d275cab04af14e3447da3251b2484fb42",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:abad71cd2809a278864aea3f6cc95870d18892db8641c40cf24c13776b66b790",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:8ee6d8823bc334a243ecea56a146ba3cb6e392a7f7a8e1b70cbe7434775724e3",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "shared/pilotResume.ts": {
+      "reviewed": "sha256:e493738af7e14e522a357e325ae200b50e2fe38bd426d5d3b8a3bce6f9be6ee9",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:71c86adaf22252c365f3652f48f1f51613ea1dccfda1ecf2c0e98fa74aaeac81",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "src/network/services/resumeCredential.ts": {
+      "reviewed": "sha256:cc81d498e9ddad5934b194510e30a9bf981b9d744dd4e1ede817a5618e45bc8d",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:7e40b82c993035e356aa8c414e349e7e1e3543818f7b5c3be96b18b27ab96ac5",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:049ad47c5522a5ba12c48c1e560241520cc4e9d4239e5ed9698af0cd62707512",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "tests/unit/network/resume-credential-stores-release-provenance.test.ts": {
+      "reviewed": "sha256:d0236c6b16f84a58a7f950ddc8de6a67f19fddfaa64084dc5536c522262abc76",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:33ae0feb22badad0e67d0e82932d860b0fde6ba3029d9a42acf707a7b082e289",
+      "replaces": ["20261210T004245260Z-e159a78af0.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

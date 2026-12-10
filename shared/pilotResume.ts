@@ -11,6 +11,13 @@ const GUEST_KEY_PATTERN = /^[0-9a-f]{64}$/u;
 /** A page load's session id: 32 lowercase hex characters (16 random bytes). */
 const PAGE_SESSION_PATTERN = /^[0-9a-f]{32}$/u;
 
+/**
+ * The join error for a guest key that saved rows share (copied data): it
+ * names none of them, so the join makes no pilot and the client says what
+ * the player can do.
+ */
+export const SHARED_GUEST_KEY_ERROR = "This browser's saved pilot cannot be loaded";
+
 /** The close code a socket gets when another page takes its pilot over. */
 export const PILOT_MOVED_CLOSE_CODE = 4001;
 

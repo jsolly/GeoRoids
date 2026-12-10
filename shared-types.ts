@@ -159,7 +159,8 @@ export type ResumeRefusal = 'unmatched' | RetryableResumeRefusal;
  * are exempt from the `MAX_PLAYERS` seat limit, so a pilot whose connection
  * blips on a full server reconnects. `conflict`: the pilot or the socket
  * already holds another motion session, the socket carries another pilot, or
- * (for a cached older client) another page holds the pilot's live connection.
+ * (for a cached older client) another page holds the pilot, by the same holder
+ * window as `elsewhere`.
  * `restarting`: a failure the server could not undo holds this pilot's saved
  * row until the server restarts, which it is about to do; the saved row and
  * the key survive the restart.

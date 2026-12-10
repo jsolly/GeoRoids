@@ -67,10 +67,13 @@ in localStorage under `georoids-resume-token`. Before its first join the client
 makes the key (`createGuestKey` in `shared/pilotResume.ts`, from
 `crypto.getRandomValues`) and stores it, so a join lost on the wire is resumed
 by the same key. The key never changes: the server neither rotates nor replaces
-it, and every tab of the browser presents it. A player join (Enter Universe or
-Play here) reads the stored key first, so a tab still holding an older key
-converges on the browser's, and a tab whose site data was cleared writes its
-own key back. Where localStorage is unavailable (blocked storage, some private
+it, and every tab of the browser presents it. A page that holds a key keeps
+it for every later join, Enter Universe and Play here included; if storage now
+holds nothing or another key (cleared site data, or an older release's tab
+during deploy skew storing the key its server made), the page writes its own
+key back and logs that at info, so it never starts flying another pilot. Only
+a page that has never held a key reads storage, or makes the browser's first
+key. Where localStorage is unavailable (blocked storage, some private
 modes), the key lives in memory for that page only: a reload or another tab
 starts a new pilot, and the one it flew is unreachable from that browser.
 
@@ -87,10 +90,12 @@ gets a key the server makes, returned in `joined.resumeToken`. Saved rows load
 unchanged, since their `tokenHash` is already a key's digest. Rows that share
 one digest are copied data: the world still loads, `saved_pilots_share_guest_key`
 is logged at error level with the pilot ids (never the digest), and the key
-names none of them. A join presenting it is refused with "This browser's saved
-pilot cannot be loaded" and `join_guest_key_shared` at error level, and makes
-no pilot, so no third row joins them; the rows stay saved for a human to
-repair. A join that reuses a key whose live session's grace has expired but
+names none of them. A join presenting it is refused with an error
+(`SHARED_GUEST_KEY_ERROR`) and `join_guest_key_shared` at error level, which
+is the operator's alert, and makes no pilot, so no third row joins them; the
+rows stay saved for a human to repair. The browser keeps its key and its
+banner says the saved pilot can't be loaded and that clearing this site's data
+starts a new pilot while the saved one is kept for repair. A join that reuses a key whose live session's grace has expired but
 that the frame has not swept yet sweeps it then; that pilot departs on the
 next frame as it would have.
 
@@ -173,8 +178,9 @@ server keeps working: its keyless first join keeps its id and gets a server-made
 key, and its keyed join resumes. A key of its that names nothing (a stale one,
 or one from a world since reset) is answered `sessionExpired`, as its own server
 did: it clears the key, makes a new client id and joins without a key, so no
-pilot is made under an id it would reject. While another
-page's socket holds the pilot its join is refused as `conflict`, a reason it
+pilot is made under an id it would reject. While another page holds the
+pilot, through that holder's `PILOT_HOLDER_MEMORY_MS` after its socket left,
+as for a current tab's reconnect, its join is refused as `conflict`, a reason it
 retries five times with backoff and then shows its rejoin banner; after a
 4001 it reconnects automatically, is refused the same way, and stops, so two
 old tabs cannot take the pilot back and forth. The production smoke and

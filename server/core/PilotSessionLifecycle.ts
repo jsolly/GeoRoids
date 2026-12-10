@@ -113,8 +113,9 @@ export class PilotSessionLifecycle {
    * always may. An automatic one may take a pilot its own page holds, one
    * no page holds, or one whose holder's socket left `PILOT_HOLDER_MEMORY_MS`
    * ago; any other is refused as `elsewhere`, and the client shows Play here.
-   * An older client's join may take a pilot it holds or one with no connected
-   * socket; any other is refused as `conflict`, a reason it knows.
+   * An older client's join may take a pilot it holds, one no page holds, or
+   * one whose holder's socket left `PILOT_HOLDER_MEMORY_MS` ago; any other is
+   * refused as `conflict`, a reason it knows and retries a few times.
    */
   private refuseClaim(
     id: GameEntity['id'],
@@ -124,18 +125,17 @@ export class PilotSessionLifecycle {
     if (claim.kind === 'player' || held === undefined || held.holder === claim.holder) {
       return undefined;
     }
-    if (claim.kind === 'legacy') {
-      return this.inputs.motion.connected(id)
-        ? { ok: false, refusal: 'conflict', error: 'Another page holds this pilot' }
-        : undefined;
-    }
     if (
       held.departedAt !== undefined &&
       this.inputs.now() - held.departedAt >= PILOT_HOLDER_MEMORY_MS
     ) {
       return undefined;
     }
-    return { ok: false, refusal: 'elsewhere', error: 'Another page holds this pilot' };
+    return {
+      ok: false,
+      refusal: claim.kind === 'legacy' ? 'conflict' : 'elsewhere',
+      error: 'Another page holds this pilot',
+    };
   }
 
   /** `claim`'s page holds pilot `id` from now on, and forgets holders long gone. */

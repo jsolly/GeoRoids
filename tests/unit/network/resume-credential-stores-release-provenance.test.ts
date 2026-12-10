@@ -103,8 +103,8 @@ test('without storage the key lives in memory for the page only', () => {
 
 test('only a well-formed key an older server issued is adopted', () => {
   const key = guestKeyForJoin();
-  adoptGuestKey('short');
+  adoptGuestKey('short', 'pilot-a');
   expect(readStoredResumeToken()).toBe(key);
-  adoptGuestKey('e'.repeat(64));
+  adoptGuestKey('e'.repeat(64), 'pilot-a');
   expect(readStoredResumeToken()).toBe('e'.repeat(64));
 });

@@ -119,6 +119,36 @@ test('a well-formed key that names nothing makes a pilot under that key, with a 
   expect(world.savedRows()).toMatchObject([{ id: first.joined.id, tokenHash: digest(key) }]);
 });
 
+test('a current client’s key that makes a new pilot is logged with its origin and never the key; a resume and an older client’s join are not', () => {
+  const world = server();
+  const info = vi.spyOn(logger, 'info');
+  const newPilots = () =>
+    info.mock.calls.filter((call) => call[1] === 'guest_key_new_pilot').map((call) => call[2]);
+  const player = createGuestKey();
+  const automatic = createGuestKey();
+  const taken = world.join({
+    resumeToken: player,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  const reconnected = world.join({
+    resumeToken: automatic,
+    pageSession: createPageSessionId(),
+    name: 'Second pilot',
+  });
+  assert(taken.joined && reconnected.joined);
+  expect(newPilots()).toEqual([
+    { playerId: taken.joined.id, origin: 'takeover' },
+    { playerId: reconnected.joined.id, origin: 'automatic' },
+  ]);
+  // Resuming the key's pilot, or an older client's keyless join, makes no such line.
+  world.join({ resumeToken: player, pageSession: createPageSessionId(), takeover: true });
+  world.join({ name: 'Older pilot' }, 'older-tab');
+  expect(newPilots()).toHaveLength(2);
+  expect(JSON.stringify(info.mock.calls)).not.toContain(player);
+  expect(JSON.stringify(info.mock.calls)).not.toContain(automatic);
+});
+
 test('a first join whose socket drops before joined is resumed by its retry: same pilot, one saved row', () => {
   const world = server();
   const key = createGuestKey();
@@ -253,19 +283,23 @@ test('a cached older tab that leaves comes straight back under the new id it min
   expect(world.savedRows()).toHaveLength(1);
 });
 
-test('a holder whose socket is connected keeps its pilot from another older tab, whichever kind of page it is', () => {
+test('an older holder never blocks an older tab, even before its old socket closes; a current holder does', () => {
   const world = server();
-  // An older tab holds the pilot: another older tab and a current tab's
-  // reconnect are both refused while its socket is connected.
   const olderHolder = world.join({}, 'old-tab-1');
   assert(olderHolder.joined);
   const key = olderHolder.joined.resumeToken;
-  expect(world.join({ resumeToken: key }, 'old-tab-2').refusal).toBe('conflict');
+  // The older tab's new socket joins under a new id before its old socket's
+  // close reaches the server: it resumes the pilot, as on main.
+  const rejoined = world.join({ resumeToken: key }, 'old-tab-2');
+  assert(rejoined.joined);
+  expect(rejoined.joined.id).toBe(olderHolder.joined.id);
+  expect(olderHolder.socket.close).toHaveBeenCalledWith(PILOT_MOVED_CLOSE_CODE, expect.any(String));
+  // A current tab's automatic reconnect still may not take it from that tab.
   expect(world.join({ resumeToken: key, pageSession: createPageSessionId() }).refusal).toBe(
     'elsewhere'
   );
-  expect(olderHolder.socket.close).not.toHaveBeenCalled();
-  // A current page takes it with Play here, and holds it the same way.
+  expect(rejoined.socket.close).not.toHaveBeenCalled();
+  // A current page takes it with Play here and holds it against older tabs.
   const page = createPageSessionId();
   const currentHolder = world.join({ resumeToken: key, pageSession: page, takeover: true });
   assert(currentHolder.joined);

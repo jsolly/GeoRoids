@@ -222,12 +222,12 @@ export type PilotArrival = {
  * - `automatic`: a reconnect; it resumes only a pilot this holder holds, one
  *   with no holder, or one whose holder departed `PILOT_HOLDER_MEMORY_MS` ago.
  * - `legacy`: an older client's join, which cannot say which kind it is and
- *   mints a new id on every Enter Universe. It resumes a pilot unless another
- *   holder's socket is connected, or a current page (a page session holder)
- *   departed less than `PILOT_HOLDER_MEMORY_MS` ago; a departed older holder
- *   never blocks it. So an older tab's reload, kit change or return from the
- *   menu works, a current tab's brief drop keeps its pilot, and two connected
- *   tabs never trade the pilot back and forth.
+ *   mints a new id on every Enter Universe. It resumes a pilot unless a
+ *   current page (a page session holder) holds it: connected, or departed
+ *   less than `PILOT_HOLDER_MEMORY_MS` ago. An older holder never blocks it,
+ *   as on main, so an older tab's reload, kit change or return from the menu
+ *   works even before its old socket closes, and a current tab's brief drop
+ *   keeps its pilot.
  */
 export type PilotClaim = {
   readonly kind: 'player' | 'automatic' | 'legacy';

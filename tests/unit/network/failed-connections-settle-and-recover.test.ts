@@ -19,6 +19,7 @@ import { RECONNECT_DELAYS_MS } from '../../../src/network/services/connectionRec
 import {
   DISCONNECT_BANNER_TEXT,
   mountNetworkStatus,
+  PILOT_REPLACED_BANNER_TEXT,
   PLAYING_ELSEWHERE_BANNER_TEXT,
   RECONNECTING_BANNER_TEXT,
   RESUME_REFUSED_BANNER_TEXT,
@@ -1245,6 +1246,167 @@ test('a page keeps flying its own pilot when an older release’s tab stores ano
   expect(joinMessages(playHere).at(-1)?.data).toMatchObject({ resumeToken: own, takeover: true });
   expect(localStorage.getItem(storageName)).toBe(own);
   localStorage.removeItem(storageName);
+});
+
+/** A `joined` naming `id` under `token`, as a server with the shared atlas sends it. */
+function joinedWith(socket: Transport, id: string, token: string): void {
+  socket.receive('joined', {
+    id,
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    explorationVersion: 1,
+    terrainSeed: 7,
+    resumeToken: token,
+  });
+}
+/** The first authoritative snapshot carrying pilot `id`, which completes its join. */
+function worldWith(socket: Transport, id: string): void {
+  const state = snapshotFixture();
+  const local = state.entities[0];
+  if (!local) {
+    throw new Error('Expected a local snapshot fixture entity');
+  }
+  local.id = id;
+  local.name = 'Runtime pilot';
+  socket.receive('snapshot', new SnapshotEncoder(state).encode(1));
+}
+/** Another page load of the current release in this browser: its own client, the same storage. */
+async function anotherTab(onTestFinished: (cleanup: () => void) => void) {
+  vi.resetModules();
+  const { ConnectionManager: Client } = await import(
+    '../../../src/network/services/ConnectionManager'
+  );
+  const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+  const { logger: tabLogger } = await import('../../../src/utils/Logger');
+  vi.spyOn(tabLogger, 'info').mockImplementation(() => undefined);
+  vi.spyOn(tabLogger, 'debug').mockImplementation(() => undefined);
+  vi.spyOn(tabLogger, 'warn').mockImplementation(() => undefined);
+  const errors = vi.spyOn(tabLogger, 'error').mockImplementation(() => undefined);
+  const client = Client.getInstance();
+  Players.getInstance({ networkPort: client, combatNetwork: client.combatNetwork });
+  onTestFinished(() => client.disconnect());
+  client.setLocalPlayerName('Runtime pilot');
+  return {
+    client,
+    errors,
+    async open(): Promise<Transport> {
+      const connected = client.connect();
+      const socket = latest();
+      socket.open();
+      await connected;
+      return socket;
+    },
+  };
+}
+
+test('two current tabs follow the key an older server rotates for their pilot, so neither strands it', async ({
+  onTestFinished,
+}) => {
+  const storageName = 'georoids-resume-token';
+  const own = '3'.repeat(64);
+  onTestFinished(() => localStorage.clear());
+  // Tab A flies pilot P under key K.
+  await savedPilot(own);
+  // Tab B, another page of the current release, flies P under K too.
+  const tabB = await anotherTab(onTestFinished);
+  const firstB = await tabB.open();
+  tabB.client.initializeAsteroidSync(false);
+  expect(joinMessages(firstB).at(-1)?.data?.resumeToken).toBe(own);
+  joinedWith(firstB, ACCEPTED_PILOT_ID, own);
+  tabB.client.disconnect();
+
+  // Deploy skew: an older server resumes the pilot its live key names and
+  // rotates that key; it answers any other key `sessionExpired`, and makes a
+  // new pilot for a keyless join.
+  let liveKey = own;
+  let rotations = 0;
+  const olderServer = (socket: Transport) => {
+    const presented = joinMessages(socket).at(-1)?.data?.resumeToken;
+    if (presented === undefined) {
+      joinedWith(socket, 'pilot-stranding', 'b'.repeat(64));
+    } else if (presented === liveKey) {
+      rotations += 1;
+      liveKey = String(rotations).repeat(64);
+      joinedWith(socket, ACCEPTED_PILOT_ID, liveKey);
+    } else {
+      socket.receive('sessionExpired', {});
+    }
+  };
+  const tabA = await open();
+  manager.initializeAsteroidSync(false);
+  olderServer(tabA);
+  expect(localStorage.getItem(storageName)).toBe('1'.repeat(64));
+  manager.disconnect();
+
+  // Tab B adopts the key issued for its pilot instead of writing K back.
+  const nextB = await tabB.open();
+  tabB.client.initializeAsteroidSync(false);
+  olderServer(nextB);
+  expect(joinMessages(nextB).map((message) => message.data?.resumeToken)).toEqual(['1'.repeat(64)]);
+  expect(localStorage.getItem(storageName)).toBe('2'.repeat(64));
+  tabB.client.disconnect();
+  // And tab A follows tab B's rotation the same way.
+  const nextA = await open();
+  manager.initializeAsteroidSync(false);
+  olderServer(nextA);
+  expect(joinMessages(nextA).map((message) => message.data?.resumeToken)).toEqual(['2'.repeat(64)]);
+  expect(rotations).toBe(3);
+
+  // A key issued for another pilot (an older server's new pilot) moves no tab.
+  manager.disconnect();
+  localStorage.setItem(storageName, '8'.repeat(64));
+  localStorage.setItem(
+    'georoids-guest-key-issued',
+    JSON.stringify({ key: '8'.repeat(64), pilotId: 'pilot-other' })
+  );
+  const keptA = await open();
+  manager.initializeAsteroidSync(false);
+  expect(joinMessages(keptA).at(-1)?.data?.resumeToken).toBe('3'.repeat(64));
+  expect(localStorage.getItem(storageName)).toBe('3'.repeat(64));
+});
+
+test('a reconnect that comes back as a new pilot says so; a first join and a same-pilot join stay quiet', async ({
+  onTestFinished,
+}) => {
+  const unmountStatus = mountNetworkStatus();
+  onTestFinished(unmountStatus);
+  const key = '6'.repeat(64);
+  // A fresh page's first join is quiet, whatever pilot it names.
+  const tab = await anotherTab(onTestFinished);
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  const first = await tab.open();
+  tab.client.initializeAsteroidSync(true);
+  joinedWith(first, 'pilot-first', key);
+  // Back at the title screen, Enter Universe resumes the same pilot: quiet too.
+  tab.client.disconnect();
+  const again = await tab.open();
+  tab.client.initializeAsteroidSync(true);
+  joinedWith(again, 'pilot-first', key);
+  expect(tab.errors).not.toHaveBeenCalled();
+
+  // This page flies a pilot; its socket drops and the reconnect's `joined`
+  // names a new pilot, as when the server could not find the old one.
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  manager.setLocalPlayerName('Runtime pilot');
+  const playing = await open();
+  manager.initializeAsteroidSync(true);
+  joinedWith(playing, ACCEPTED_PILOT_ID, key);
+  worldWith(playing, ACCEPTED_PILOT_ID);
+  expect(readNetworkStatus()).toBeNull();
+  const errors = vi.mocked(logger.error);
+  errors.mockClear();
+  playing.close();
+  await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+  const resumed = latest();
+  resumed.open();
+  joinedWith(resumed, 'pilot-replacement', key);
+  worldWith(resumed, 'pilot-replacement');
+  expect(readNetworkStatus()).toEqual({ message: PILOT_REPLACED_BANNER_TEXT });
+  expect(errors).toHaveBeenCalledWith('NETWORK', 'pilot_replaced', expect.any(Error));
+  expect(JSON.stringify(errors.mock.calls)).not.toContain(key);
 });
 
 test('a key the server cannot load ends the join with a banner saying what to do, and the key stays', async () => {

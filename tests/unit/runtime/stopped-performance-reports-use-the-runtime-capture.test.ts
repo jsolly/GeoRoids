@@ -100,7 +100,7 @@ test('stopping the runtime recorder attaches a private, parseable performance su
     }
   }
   vi.stubGlobal('WebSocket', PageSocket);
-  adoptGuestKey(pageKeyCanary);
+  adoptGuestKey(pageKeyCanary, 'pilot-canary');
   const network = ConnectionManager.getInstance();
   const connecting = network.connect();
   const socket = sockets[0];
@@ -111,7 +111,7 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   network.initializeAsteroidSync(true);
   expect(JSON.stringify(socket.send.mock.calls)).toContain(pageKeyCanary);
   network.disconnect();
-  adoptGuestKey(tokenCanary);
+  adoptGuestKey(tokenCanary, 'pilot-canary');
   // Any free-standing 64-hex word is redacted by shape; one glued to other
   // word characters is caught only because the page names its keys as secrets.
   logger.warn('NETWORK', `Diagnostics canary key_${pageKeyCanary}_end`);

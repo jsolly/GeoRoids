@@ -311,6 +311,15 @@ export class MessageHandler {
       }
       player = joined.actor;
       resumeToken = joined.resumeToken;
+      if (key !== undefined && claim.kind !== 'legacy') {
+        // A current client's key named no pilot. Expected for a first visit;
+        // a run of these from returning players during deploy skew means a
+        // key stopped reaching its pilot. Pilot id and origin only, never the key.
+        logger.info('STATE', 'guest_key_new_pilot', {
+          playerId: id,
+          origin: claim.kind === 'player' ? 'takeover' : 'automatic',
+        });
+      }
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);

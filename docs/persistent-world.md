@@ -195,7 +195,15 @@ client on an older server: that server answers a key it never issued with
 without a key, and stores the key that server makes; it also stores any
 different key that server returns on a saved resume, even from a server too
 old for the shared atlas, whose join then fails, so the key still reaches the
-pilot after a roll-forward. An older server ignores
+pilot after a roll-forward. With such a key it stores `georoids-guest-key-issued`,
+`{key, pilotId}`; another current tab flying that pilot adopts the stored key
+instead of writing its own back, while a key with no matching record (an older
+release's tab writes none) never moves a current tab off its pilot. A current
+page that has flown a pilot and is then joined as a different one shows "Your
+previous pilot could not be found; you're flying a new pilot." and logs
+`pilot_replaced` at error level, and the server logs `guest_key_new_pilot` at
+info, with the pilot id and the join's origin (`takeover` or `automatic`) but
+never the key, whenever a current client's key makes a new pilot. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made
@@ -204,15 +212,16 @@ one from a world since reset, or a stored token that is not a guest key, such
 as uppercase hex) is answered `sessionExpired`, as its own server did: it clears the key, makes a new client id and joins without a key, so no
 pilot is made under an id it would reject. Its join is refused as `conflict`,
 a reason it retries five times with backoff and then shows its rejoin banner,
-while another holder's socket is connected, or while a current page's socket
-left less than `PILOT_HOLDER_MEMORY_MS` ago, so a current tab's brief drop
-keeps its pilot. An older client mints a new join id on every Enter Universe,
-so a departed older holder never blocks it: its own reload, kit change or
-return from the menu resumes the pilot at once. After a 4001 it reconnects
-automatically, is refused the same way, and stops, so two old tabs cannot
-take the pilot back and forth. The production smoke and
-benchmark pilots send keyless joins with their own ids, which both releases
-accept.
+while a current page holds the pilot: that page's socket is connected or left
+less than `PILOT_HOLDER_MEMORY_MS` ago, so a current tab's brief drop keeps its
+pilot, and an older tab's reconnect after a current page's 4001 is refused and
+stops. An older client mints a new join id on every Enter Universe, so an older
+holder never blocks it, connected or not, as on main: its own reload, kit
+change or return from the menu resumes the pilot at once, even when its new
+socket's join arrives before the old socket's close. Two older tabs alone
+behave as on main. The production smoke pilot joins as a current client does;
+the benchmark pilots send keyless joins with their own ids, which both
+releases accept.
 
 Recent healthy flights restore pose; carrying
 cargo also preserves field position beyond the usual grace period. Dead saved pilots get the normal respawn countdown. Existing `score`

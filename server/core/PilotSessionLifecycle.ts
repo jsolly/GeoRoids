@@ -121,11 +121,11 @@ export class PilotSessionLifecycle {
    * no page holds, or one whose holder's socket left `PILOT_HOLDER_MEMORY_MS`
    * ago; any other is refused as `elsewhere`, and the client shows Play here.
    * An older client's join is refused as `conflict`, a reason it knows and
-   * retries a few times, only while another holder's socket is connected or a
-   * current page's socket left less than `PILOT_HOLDER_MEMORY_MS` ago. An
-   * older client mints a new join id on every Enter Universe, so a departed
-   * older holder never blocks one: its own reload, kit change or return from
-   * the menu would otherwise wait out the whole window.
+   * retries a few times, only while a current page holds the pilot: its
+   * socket is connected or left less than `PILOT_HOLDER_MEMORY_MS` ago. An
+   * older client mints a new join id on every Enter Universe and its new
+   * socket can join before the old one closes, so an older holder never
+   * blocks an older client's join, as on main.
    */
   private refuseClaim(
     id: GameEntity['id'],
@@ -135,7 +135,7 @@ export class PilotSessionLifecycle {
     if (claim.kind === 'player' || held === undefined || held.holder === claim.holder) {
       return undefined;
     }
-    if (held.departedAt !== undefined && claim.kind === 'legacy' && held.legacy) {
+    if (claim.kind === 'legacy' && held.legacy) {
       return undefined;
     }
     return {

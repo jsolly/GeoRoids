@@ -165,7 +165,7 @@ function isFinitePosition(value: unknown): value is Position {
 type JoinedRead =
   | { kind: 'supported'; data: PlayerJoin }
   /** A server too old for the shared atlas; its key may still be one it rotated. */
-  | { kind: 'unsupported-exploration'; resumeToken: string }
+  | { kind: 'unsupported-exploration'; id: string; resumeToken: string }
   | { kind: 'invalid' };
 function hasJoinControlCharacters(value: string): boolean {
   return [...value].some(
@@ -236,7 +236,7 @@ function readJoined(value: unknown): JoinedRead {
     return { kind: 'invalid' };
   }
   if (fields['explorationVersion'] !== 1) {
-    return { kind: 'unsupported-exploration', resumeToken: token };
+    return { kind: 'unsupported-exploration', id, resumeToken: token };
   }
   return {
     kind: 'supported',
@@ -340,6 +340,14 @@ export class ConnectionManager {
    * long as that socket: a later socket presents the browser's key again.
    */
   private legacyKeylessJoin = false;
+  /**
+   * The pilot this page load last flew. It outlives disconnects and the title
+   * screen, so a later `joined` naming another pilot is reported (the saved
+   * pilot was lost), and it lets the page adopt a key issued for that pilot.
+   */
+  private flownPilotId: string | undefined;
+  /** This join replaced `flownPilotId` with a new pilot; announced once the join completes. */
+  private pilotReplaced = false;
   /** This page load's session id, sent with every join; it decides who holds the pilot. */
   private readonly pageSessionId = createPageSessionId();
   private joinGeneration = 0;
@@ -1183,7 +1191,7 @@ export class ConnectionManager {
 
     // Every join keeps this page's key and restores it to storage if another
     // release's tab changed it; only a page's first join reads storage.
-    this.guestKey = guestKeyForJoin(this.guestKey);
+    this.guestKey = guestKeyForJoin(this.guestKey, this.flownPilotId);
     const presented = this.legacyKeylessJoin ? undefined : this.guestKey;
 
     // First join the game. The server chooses the pilot's id; `id` names this
@@ -1389,6 +1397,7 @@ export class ConnectionManager {
           // join makes a new one instead of writing this one back.
           if (data === SHARED_GUEST_KEY_ERROR) {
             this.guestKey = undefined;
+            this.flownPilotId = undefined;
           }
           this.failJoinCompletion(
             new Error(messageText),
@@ -1641,6 +1650,10 @@ export class ConnectionManager {
       this.clearJoinCompletionTimer();
       this.settleJoinWait(true);
       this.completeReconnect();
+      if (this.pilotReplaced) {
+        this.pilotReplaced = false;
+        window.dispatchEvent(new CustomEvent('networkPilotReplaced'));
+      }
     }
     if (!wasDead) {
       return;
@@ -1976,7 +1989,7 @@ export class ConnectionManager {
     // the key that reaches the pilot.
     const issued = joined.kind === 'supported' ? joined.data.resumeToken : joined.resumeToken;
     if (issued !== pending.presented) {
-      adoptGuestKey(issued);
+      adoptGuestKey(issued, joined.kind === 'supported' ? joined.data.id : joined.id);
     }
     this.guestKey = issued;
     if (joined.kind === 'unsupported-exploration') {
@@ -1985,6 +1998,18 @@ export class ConnectionManager {
     }
     const data = joined.data;
     this.legacyKeylessJoin = false;
+    // The page flew another pilot and the server could not find it: a lost
+    // key, a reset world, or an older server during deploy skew made a new one.
+    const replaced = this.flownPilotId !== undefined && this.flownPilotId !== data.id;
+    this.pilotReplaced ||= replaced;
+    if (replaced) {
+      logger.error(
+        'NETWORK',
+        'pilot_replaced',
+        new Error(`Joined pilot ${data.id} replaced ${this.flownPilotId ?? ''}`)
+      );
+    }
+    this.flownPilotId = data.id;
     storeResumeIdentity(data.name, {
       ...releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId),
       ...releaseField('scoreReleaseId', data.scoreReleaseId),

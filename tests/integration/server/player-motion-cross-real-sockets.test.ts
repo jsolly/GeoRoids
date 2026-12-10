@@ -289,7 +289,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     });
   });
 
-  test('preserves a pilot after explicit leave, resumes it under the same key, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
+  test('preserves a pilot after explicit leave, resumes it under the same key, lets another older page take it, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
     const { pilot, observer, joined, engine } = await world();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
@@ -302,8 +302,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     expect(resumed).toMatchObject({ id: 'pilot', resumeToken: token });
     expect(engine.getPlayerCount()).toBe(2);
 
-    // Another page presenting the same key while this one is connected, from
-    // a client that sends no page session, is refused with a reason it retries.
+    // Another older page presenting the same key while this older one is still
+    // connected takes the pilot, as on main: an older holder never blocks it.
     const elsewhere = await connect();
     elsewhere.send('join', {
       id: 'elsewhere',
@@ -315,12 +315,13 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       explorationVersion: 1,
       resumeToken: token,
     });
-    const refusal = await elsewhere.waitFor(
-      () => elsewhere.messages.find((message) => message.type === 'resumeRefused'),
-      'held pilot refusal for another page'
-    );
-    expect(refusal.data).toEqual({ reason: 'conflict' });
-    expect(elsewhere.messages.some((message) => message.type === 'joined')).toBe(false);
+    const moved = await elsewhere.waitFor(() => {
+      const data = elsewhere.messages.find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, 'older page takes the pilot from an older holder');
+    expect(moved).toMatchObject({ id: 'pilot', resumeToken: token });
+    expect(elsewhere.messages.some((message) => message.type === 'resumeRefused')).toBe(false);
+    expect(engine.getPlayerCount()).toBe(2);
 
     // From a cached older client, a key that names nothing is expired, as
     // that client's own server did, and makes no pilot.

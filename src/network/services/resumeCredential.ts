@@ -9,6 +9,8 @@ import { getStoredItem, removeStoredItem, setStoredItem } from '../../utils/safe
 const GUEST_KEY_STORAGE_KEY = 'georoids-resume-token';
 const RESUME_NAME_STORAGE_KEY = 'georoids-resume-name';
 const RESUME_PROVENANCE_STORAGE_KEY = 'georoids-resume-provenance';
+/** `{key, pilotId}`: the key a server issued in `joined` for that pilot. Older releases never write it. */
+const ISSUED_KEY_STORAGE_KEY = 'georoids-guest-key-issued';
 
 type ResumeReleaseProvenance = {
   credentialReleaseId?: string;
@@ -22,17 +24,44 @@ export function readStoredResumeToken(): string | undefined {
   return isGuestKey(key) ? key : undefined;
 }
 
+/** The pilot the issued-key record names for `key`, if the record is for that key. */
+function pilotIssued(key: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(getStoredItem(ISSUED_KEY_STORAGE_KEY) ?? 'null');
+    if (value !== null && typeof value === 'object' && 'key' in value && 'pilotId' in value) {
+      return value.key === key && typeof value.pilotId === 'string' ? value.pilotId : undefined;
+    }
+  } catch {
+    // An unreadable record vouches for nothing.
+  }
+  return undefined;
+}
+
 /**
  * The guest key a join presents, stored before the join is sent. A page that
  * already holds a key (`kept`) keeps it for every join, a player's included:
  * if storage now holds nothing or another key (an older release's tab, or a
  * manual edit, changed it), the page writes its own back, so it never flies
- * another pilot under its feet. Only a page that has never held a key reads
- * the browser's stored key, or makes the browser's first one. Where storage
- * is unavailable, safeStorage keeps the key in memory for this page only.
+ * another pilot under its feet. One exception: when another current tab
+ * stored a key a server issued for the pilot this page flies (`flown`), as an
+ * older server does when it rotates the key on a saved resume, the page
+ * adopts it, since its own key no longer reaches that pilot there. Only a
+ * page that has never held a key reads the browser's stored key, or makes the
+ * browser's first one. Where storage is unavailable, safeStorage keeps the
+ * key in memory for this page only.
  */
-export function guestKeyForJoin(kept?: string): string {
+export function guestKeyForJoin(kept?: string, flown?: string): string {
   const stored = readStoredResumeToken();
+  if (
+    kept !== undefined &&
+    stored !== undefined &&
+    stored !== kept &&
+    flown !== undefined &&
+    pilotIssued(stored) === flown
+  ) {
+    logger.info('NETWORK', "Adopted the key a server issued for this page's pilot");
+    return stored;
+  }
   const key = kept ?? stored ?? createGuestKey();
   if (key !== stored) {
     if (kept !== undefined) {
@@ -48,12 +77,15 @@ export function guestKeyForJoin(kept?: string): string {
 /**
  * An older server answered with a different key than the join presented: it
  * made one for a keyless join, or rotated the key on a saved resume. Store
- * it, since only it reaches the pilot there. A current server always answers
- * with the key the join presented, so this never runs against one.
+ * it, since only it reaches the pilot there, with a record of the pilot it
+ * was issued for, so another current tab flying that pilot adopts it rather
+ * than writing its own stale key back. A current server always answers with
+ * the key the join presented, so this never runs against one.
  */
-export function adoptGuestKey(key: string): void {
+export function adoptGuestKey(key: string, pilotId: string): void {
   if (isGuestKey(key)) {
     setStoredItem(GUEST_KEY_STORAGE_KEY, key);
+    setStoredItem(ISSUED_KEY_STORAGE_KEY, JSON.stringify({ key, pilotId }));
   }
 }
 

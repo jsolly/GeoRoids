@@ -38,6 +38,9 @@ export const DISCONNECT_BANNER_TEXT =
 export const RECONNECTING_BANNER_TEXT = 'Reconnecting to game server…';
 /** Another tab or window of this browser holds the pilot; Play here takes it back. */
 export const PLAYING_ELSEWHERE_BANNER_TEXT = 'Your pilot is playing in another tab.';
+/** A join made a new pilot in place of one this page flew; the old one was not found. */
+export const PILOT_REPLACED_BANNER_TEXT =
+  "Your previous pilot could not be found; you're flying a new pilot.";
 /** A guest key saved rows share: the server refuses it, and only new site data plays on. */
 export const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
   "This browser's saved pilot can't be loaded. Clearing this site's data starts a new pilot; the saved pilot is kept for repair.";
@@ -99,6 +102,11 @@ export function mountNetworkStatus(): () => void {
 
   window.addEventListener('networkConnected', () => hideNetworkBanner(), { signal });
   window.addEventListener('networkReconnected', () => hideNetworkBanner(), { signal });
+  window.addEventListener(
+    'networkPilotReplaced',
+    () => showNetworkBanner(PILOT_REPLACED_BANNER_TEXT),
+    { signal }
+  );
   window.addEventListener(
     'networkReconnecting',
     (event) => {

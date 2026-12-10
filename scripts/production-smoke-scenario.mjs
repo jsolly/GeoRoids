@@ -226,145 +226,6 @@ export async function waitForClientAssets({
     }
   }
 }
-/**
- * A current client's join on its own socket: a client-made guest key, a page
- * session id (also the join id) and `takeover`. A current server makes a pilot
- * for the unknown key and answers `joined` with that same key and a `pilot-`
- * id it made. A server from before guest keys answers the unknown key with
- * `sessionExpired`; that fails the smoke with its own message, because a smoke
- * that reached an older server has not proved the server release is live (a
- * client deployment cannot prove it). Any other answer fails too. The pilot
- * leaves and the socket must close normally.
- */
-async function admitCurrentClient({ createSocket, origin, expectedSha, clock, signal }) {
-  const key = randomBytes(32).toString('hex');
-  const pageSession = randomBytes(16).toString('hex');
-  let answer;
-  let failure;
-  let closeCode = null;
-  let closing = false;
-  const socket = createSocket(socketUrl, {
-    origin,
-    handshakeTimeout: 15000,
-    maxPayload: 1024 * 1024,
-  });
-  const closed = new Promise((resolveClosed) => {
-    socket.on('close', (code) => {
-      closeCode = Number.isInteger(code) ? code : null;
-      if (!closing) {
-        failure ??= new SmokeFailure('Current-client socket closed before admission');
-      }
-      resolveClosed();
-    });
-  });
-  socket.on('error', (error) => {
-    failure ??= new SmokeFailure('Current-client socket transport failed', {
-      cause: smokeCause(error),
-    });
-  });
-  socket.on('open', () => {
-    const guestKeyJoin = {
-      type: 'join',
-      id: pageSession,
-      data: {
-        name: `Smoke${pageSession.slice(-12)}`,
-        position: { x: 0, y: 0 },
-        kitId: 'scout',
-        snapshotVersion: SNAPSHOT_VERSION,
-        asteroidInteractions: ASTEROID_INTERACTIONS_CAPABILITY,
-        explorationVersion: 1,
-        cooperativeVersion: 1,
-        clientReleaseId: expectedSha,
-        resumeToken: key,
-        pageSession,
-        takeover: true,
-      },
-    };
-    try {
-      socket.send(JSON.stringify(guestKeyJoin));
-    } catch (error) {
-      failure ??= new SmokeFailure('Current-client join could not be sent', {
-        cause: smokeCause(error),
-      });
-    }
-  });
-  socket.on('message', (payload) => {
-    if (answer !== undefined || closing) {
-      return;
-    }
-    let message;
-    try {
-      message = JSON.parse(
-        typeof payload === 'string'
-          ? payload
-          : Buffer.isBuffer(payload)
-            ? payload.toString('utf8')
-            : payload.toString()
-      );
-    } catch {
-      // Not a control message; the key never appears in a failure.
-      return;
-    }
-    if (!isRecord(message)) {
-      return;
-    }
-    const data = message['data'];
-    if (message['type'] === 'joined') {
-      if (
-        isRecord(data) &&
-        data['resumeToken'] === key &&
-        typeof data['id'] === 'string' &&
-        data['id'].startsWith('pilot-') &&
-        data['id'] !== pageSession
-      ) {
-        answer = 'current';
-      } else {
-        failure ??= new SmokeFailure('Current-client admission did not echo its guest key');
-      }
-    } else if (message['type'] === 'sessionExpired') {
-      failure ??= new SmokeFailure('Server predates guest keys: the server release is not live');
-    } else if (message['type'] === 'error' || message['type'] === 'resumeRefused') {
-      failure ??= new SmokeFailure('Authoritative server rejected a current-client admission');
-    }
-  });
-  try {
-    await waitForEvidence(
-      () => {
-        if (failure) {
-          throw failure;
-        }
-        return answer;
-      },
-      'current-client admission',
-      { clock, signal }
-    );
-  } finally {
-    closing = true;
-    if (socket.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'leave' }));
-      socket.close(1000, 'Smoke complete');
-    } else if (socket.readyState !== WebSocket.CLOSED) {
-      socket.terminate();
-    }
-    let closeTimer;
-    try {
-      await Promise.race([
-        closed,
-        new Promise((_, reject) => {
-          closeTimer = clock.setTimeout(() => {
-            socket.terminate();
-            reject(new SmokeFailure('Current-client socket close was not observed'));
-          }, 10000);
-        }),
-      ]);
-    } finally {
-      clock.clearTimeout(closeTimer);
-    }
-  }
-  requireEvidence(closeCode === 1000, 'Current-client socket closed abnormally');
-  requireEvidence(answer !== undefined, 'Missing authoritative current-client admission');
-  return answer;
-}
 async function waitForEvidence(predicate, description, { clock, signal }) {
   const deadline = clock.now() + 10000;
   const ready = () => Boolean(predicate());
@@ -413,8 +274,13 @@ export async function smoke({
   const closed = new Promise((resolveClosed) => {
     closeResolve = resolveClosed;
   });
-  const pilotId = `smoke-${randomUUID()}`,
+  // The smoke's one pilot joins as a current client does: a client-made guest
+  // key, a page session id (also the join id) and `takeover`. A current server
+  // makes one saved pilot for the unknown key and names it in `joined`.
+  const guestKey = randomBytes(32).toString('hex'),
+    pageSession = randomBytes(16).toString('hex'),
     shotRequestId = randomUUID();
+  let pilotId;
   const decoder = createDecoder();
   let movementSequence;
   let movementEpoch;
@@ -457,7 +323,9 @@ export async function smoke({
     socket.send(JSON.stringify(message));
   };
   const player = () =>
-    state?.entities.find((entity) => isRecord(entity) && entity['id'] === pilotId);
+    state?.entities.find(
+      (entity) => pilotId !== undefined && isRecord(entity) && entity['id'] === pilotId
+    );
   const abort = () => {
     if (socket && socket.readyState !== WebSocket.CLOSED) {
       closing = true;
@@ -488,9 +356,9 @@ export async function smoke({
       try {
         send({
           type: 'join',
-          id: pilotId,
+          id: pageSession,
           data: {
-            name: `Smoke${pilotId.slice(-12)}`,
+            name: `Smoke${pageSession.slice(-12)}`,
             position: { x: 0, y: 0 },
             kitId: 'scout',
             snapshotVersion: SNAPSHOT_VERSION,
@@ -498,6 +366,9 @@ export async function smoke({
             explorationVersion: 1,
             cooperativeVersion: 1,
             clientReleaseId: expectedSha,
+            resumeToken: guestKey,
+            pageSession,
+            takeover: true,
           },
         });
       } catch (error) {
@@ -552,16 +423,22 @@ export async function smoke({
           requireEvidence(
             !admitted &&
               isRecord(data) &&
-              data['id'] === pilotId &&
+              typeof data['id'] === 'string' &&
+              data['id'].startsWith('pilot-') &&
+              data['id'] !== pageSession &&
               data['snapshotVersion'] === SNAPSHOT_VERSION &&
               data['asteroidInteractions'] === ASTEROID_INTERACTIONS_CAPABILITY &&
-              data['explorationVersion'] === 1 &&
-              typeof data['resumeToken'] === 'string' &&
-              data['resumeToken'].length > 0,
+              data['explorationVersion'] === 1,
             'Gameplay join admission is incomplete or mismatched'
           );
+          requireEvidence(
+            data['resumeToken'] === guestKey,
+            'Current-client admission did not echo its guest key'
+          );
           evidence.serverReleaseId = data['serverReleaseId'] ?? null;
+          pilotId = data['id'];
           admitted = true;
+          evidence.guestKeyAdmission = 'current';
           evidence.admission = {
             playerId: pilotId,
             snapshotVersion: SNAPSHOT_VERSION,
@@ -584,11 +461,11 @@ export async function smoke({
             evidence.shot.projectileId = data['projectileId'];
             evidence.shot.acknowledged = true;
           }
-        } else if (
-          message['type'] === 'error' ||
-          message['type'] === 'sessionExpired' ||
-          message['type'] === 'resumeRefused'
-        ) {
+        } else if (message['type'] === 'sessionExpired') {
+          // A server from before guest keys answers the unknown key this way.
+          // A client deployment cannot prove the server release is live.
+          throw new SmokeFailure('Server predates guest keys: the server release is not live');
+        } else if (message['type'] === 'error' || message['type'] === 'resumeRefused') {
           throw new SmokeFailure('Authoritative server rejected gameplay admission or command');
         }
       } catch (error) {
@@ -612,6 +489,11 @@ export async function smoke({
       },
       'join and snapshots',
       { clock, signal }
+    );
+    const flownPilot = pilotId;
+    requireEvidence(
+      flownPilot !== undefined,
+      'Gameplay join admission is incomplete or mismatched'
     );
     // Allow normal server-time travel credit, then use the latest authoritative
     // epoch and ack. The snapshot must acknowledge this exact submitted pose.
@@ -639,7 +521,7 @@ export async function smoke({
     const angle = Math.atan2(Math.sin(initialAngle + 0.02), Math.cos(initialAngle + 0.02));
     send({
       type: 'update',
-      id: pilotId,
+      id: flownPilot,
       data: {
         position,
         velocity: { x: 0, y: 0 },
@@ -686,7 +568,7 @@ export async function smoke({
     evidence.shot = { requestId: shotRequestId, projectileId: null, acknowledged: false };
     send({
       type: 'shoot',
-      id: pilotId,
+      id: flownPilot,
       data: {
         laserStart: { ...current.position },
         laserDirection: { x: LASER['SPEED'] / GAME['FPS'], y: 0 },
@@ -701,15 +583,6 @@ export async function smoke({
       'accepted shot acknowledgement',
       { clock, signal }
     );
-    // The pilot above joins as a cached older client does; a current client
-    // joins with its own guest key, so check that admission too.
-    evidence.guestKeyAdmission = await admitCurrentClient({
-      createSocket,
-      origin: new URL(productionUrl).origin,
-      expectedSha,
-      clock,
-      signal,
-    });
     await checkHealth();
     checkWire();
     observations.push({

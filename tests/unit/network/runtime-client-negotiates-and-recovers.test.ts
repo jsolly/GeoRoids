@@ -2657,17 +2657,31 @@ describe('actual ConnectionManager WebSocket message path', () => {
       return { socket, join, server };
     }
     // The pilot's own ship, so its first world after a resume completes the join.
+    // A fresh page load: this file's shared client has flown other pilots, and
+    // a page that is joined as a pilot other than the one it flew says so.
+    vi.resetModules();
+    const { ConnectionManager: Client } = await import(
+      '../../../src/network/services/ConnectionManager'
+    );
+    const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+    const page = Client.getInstance();
+    Players.getInstance({ networkPort: page, combatNetwork: page.combatNetwork });
     const ship = createPlayer({
       name: 'Runtime pilot',
       type: 'local',
       position: { x: 0, y: 0 },
       kitId: 'scout',
-      combatNetwork: manager.combatNetwork,
+      combatNetwork: page.combatNetwork,
     });
-    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
+    vi.spyOn(Players.getInstance(), 'getLocalPlayer').mockReturnValue(ship);
     try {
       // A fresh world knows no key, so this browser's key makes a new pilot.
-      const ws = await connect();
+      const connecting = page.connect();
+      Transport.latest.onopen?.();
+      await connecting;
+      page.setLocalPlayerName('Runtime pilot');
+      page.initializeAsteroidSync(true);
+      const ws = Transport.latest;
       const firstJoin = ws.sent.filter((message) => message.type === 'join').at(-1);
       assert(firstJoin);
       const firstSocket = new RecordingSocket();
@@ -2730,7 +2744,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       });
       // An automatic reconnect never takes the pilot over: its page holds it.
       expect(retry.join.data).not.toHaveProperty('takeover');
-      expect(manager.getLocalPlayerId()).toBe(pilot.id);
+      expect(page.getLocalPlayerId()).toBe(pilot.id);
       expect(lost).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
@@ -2739,7 +2753,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       window.removeEventListener('networkPermanentlyDisconnected', lost);
       window.removeEventListener('networkReconnecting', reconnecting);
       unmountStatus();
-      manager.disconnect({ newSession: true });
+      page.disconnect({ newSession: true });
       broadcaster.stopPeriodicBroadcast();
       engine.stopGameLoop();
     }

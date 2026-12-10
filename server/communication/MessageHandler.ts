@@ -60,6 +60,9 @@ export class MessageHandler {
         logger.warn(`Unknown message type: ${decoded.messageType}`);
       }
       if (decoded.messageType === 'join') {
+        if (!this.admitJoinAttempt(ws)) {
+          return;
+        }
         // A malformed guest key or page session is refused loudly.
         logger.warn('STATE', 'join_rejected', {
           releaseId: SERVER_RELEASE_ID,
@@ -193,9 +196,12 @@ export class MessageHandler {
     }
   }
 
-  private handleJoin(ws: WebSocket, command: CommandOf<'join'>): void {
-    let { id, name } = command;
-    logger.debug('Handling join message', { playerId: id });
+  /**
+   * Count one join attempt on this socket, a malformed one included: past
+   * five in ten seconds the socket is closed, so a flood of joins, valid or
+   * not, neither runs nor logs per message.
+   */
+  private admitJoinAttempt(ws: WebSocket): boolean {
     const now = Date.now();
     let attempts = this.joinAttempts.get(ws);
     if (!attempts || now - attempts.startedAt >= 10_000) {
@@ -204,8 +210,20 @@ export class MessageHandler {
     }
     if (++attempts.count > 5) {
       ws.close(1008, 'Too many join requests');
+      return false;
+    }
+    return true;
+  }
+
+  private handleJoin(ws: WebSocket, command: CommandOf<'join'>): void {
+    let { id, name } = command;
+    if (!this.admitJoinAttempt(ws)) {
       return;
     }
+    logger.debug(
+      'Handling join message',
+      command.pageSession === undefined ? { joinId: id } : { pageSession: command.pageSession }
+    );
 
     if (this.gameEngine.cooperative.activated && command.cooperativeVersion !== 1) {
       this.broadcaster.sendError(ws, 'Refresh this client to join the cooperative campaign');
@@ -217,8 +235,13 @@ export class MessageHandler {
       return;
     }
 
+    // The join's id names the page (a current client's page session) or an
+    // older client's own join id, not a pilot; `playerId` is logged only once
+    // the pilot is known.
     logger.debug('Player join', {
-      id,
+      ...(command.pageSession === undefined
+        ? { joinId: id }
+        : { pageSession: command.pageSession }),
       position: command.position,
       kitId: command.kitId,
     });

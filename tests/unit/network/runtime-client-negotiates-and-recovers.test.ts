@@ -2840,13 +2840,14 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
+  // A well-formed reply from a server too old for the shared atlas, whatever
+  // name it gives the pilot, keeps a key it rotated (see failed-connections).
   test.each([
     { id: '' },
-    { name: 'Different pilot' },
     { position: { x: null, y: 0 } },
     { resumeToken: 'invalid' },
     { color: null },
-  ])('malformed or mismatched older joined input cannot replace a credential', async (changed) => {
+  ])('malformed older joined input cannot replace a credential', async (changed) => {
     let ws = await connect();
     acknowledge(ws);
     const prior = readStoredResumeToken();

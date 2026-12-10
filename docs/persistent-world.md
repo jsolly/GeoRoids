@@ -193,7 +193,9 @@ During a deploy the client and server can be different releases. A current
 client on an older server: that server answers a key it never issued with
 `sessionExpired`, so the client clears the old pilot's world, joins again
 without a key, and stores the key that server makes; it also stores any
-different key that server returns on a saved resume. An older server ignores
+different key that server returns on a saved resume, even from a server too
+old for the shared atlas, whose join then fails, so the key still reaches the
+pilot after a roll-forward. An older server ignores
 `pageSession` and `takeover`, still closes a moved socket with 4001, and the
 current client shows Play here for it. A cached older client on a current
 server keeps working: its keyless first join keeps its id and gets a server-made

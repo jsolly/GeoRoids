@@ -481,11 +481,19 @@ export class PlayerMotionService {
     delete session.actor.playerMotion;
   }
 
-  /** Terminal authoritative removal, including an owner currently in socket grace. */
+  /**
+   * Terminal authoritative removal, including an owner currently in socket
+   * grace. An actor swept early by a registration that reused its key has
+   * now departed, so the next `step` does not report it a second time.
+   */
   public forgetActor(actorId: string): void {
     const session = this.sessions.get(actorId);
     if (session) {
       this.removeSession(session);
+    }
+    const swept = this.sweptEarly.indexOf(actorId);
+    if (swept !== -1) {
+      this.sweptEarly.splice(swept, 1);
     }
   }
 

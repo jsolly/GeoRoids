@@ -164,7 +164,8 @@ function isFinitePosition(value: unknown): value is Position {
 
 type JoinedRead =
   | { kind: 'supported'; data: PlayerJoin }
-  | { kind: 'unsupported-exploration' }
+  /** A server too old for the shared atlas; its key may still be one it rotated. */
+  | { kind: 'unsupported-exploration'; resumeToken: string }
   | { kind: 'invalid' };
 function hasJoinControlCharacters(value: string): boolean {
   return [...value].some(
@@ -235,7 +236,7 @@ function readJoined(value: unknown): JoinedRead {
     return { kind: 'invalid' };
   }
   if (fields['explorationVersion'] !== 1) {
-    return { kind: 'unsupported-exploration' };
+    return { kind: 'unsupported-exploration', resumeToken: token };
   }
   return {
     kind: 'supported',
@@ -1968,18 +1969,21 @@ export class ConnectionManager {
       this.failCurrentProtocol(new Error('Joined acknowledgment is invalid for the pending join'));
       return;
     }
+    // A current server answers with the key the join presented. An older one
+    // made a key for a keyless join or rotated it on a saved resume; only
+    // that key reaches the pilot there, so the browser keeps it, even from a
+    // server too old for the shared atlas: after a roll-forward it is still
+    // the key that reaches the pilot.
+    const issued = joined.kind === 'supported' ? joined.data.resumeToken : joined.resumeToken;
+    if (issued !== pending.presented) {
+      adoptGuestKey(issued);
+    }
+    this.guestKey = issued;
     if (joined.kind === 'unsupported-exploration') {
       this.failCurrentProtocol(new Error('Server update required for the shared atlas protocol'));
       return;
     }
     const data = joined.data;
-    // A current server answers with the key the join presented. An older one
-    // made a key for a keyless join or rotated it on a saved resume; only
-    // that key reaches the pilot there, so the browser keeps it.
-    if (data.resumeToken !== pending.presented) {
-      adoptGuestKey(data.resumeToken);
-    }
-    this.guestKey = data.resumeToken;
     this.legacyKeylessJoin = false;
     storeResumeIdentity(data.name, {
       ...releaseField('credentialReleaseId', data.credentialReleaseId ?? data.serverReleaseId),

@@ -339,6 +339,51 @@ test('a malformed key or page session is refused loudly and makes no pilot', () 
   expect(warnings).toHaveBeenCalledWith('STATE', 'join_rejected', expect.anything());
 });
 
+test('a flood of malformed joins on one socket closes it and logs a bounded number of rejections', () => {
+  const world = server();
+  const warnings = vi.spyOn(logger, 'warn');
+  const socket = new RecordingSocket();
+  for (let attempt = 0; attempt < 50; attempt++) {
+    world.join(
+      { resumeToken: 'A'.repeat(64), pageSession: createPageSessionId() },
+      'flood',
+      socket
+    );
+  }
+  expect(socket.close).toHaveBeenCalledWith(1008, 'Too many join requests');
+  const rejected = warnings.mock.calls.filter((call) => call[1] === 'join_rejected');
+  expect(rejected.length).toBeLessThanOrEqual(5);
+  expect(world.engine.getPlayerCount()).toBe(0);
+});
+
+test('join debug logs name the page session or an older client’s join id, and a pilot id only once known', () => {
+  const world = server();
+  const debug = vi.spyOn(logger, 'debug');
+  const page = createPageSessionId();
+  const current = world.join({ resumeToken: createGuestKey(), pageSession: page, takeover: true });
+  assert(current.joined);
+  const older = world.join({ name: 'Older pilot' }, 'older-join-id');
+  assert(older.joined);
+  const fields = (message: string) =>
+    debug.mock.calls
+      .filter((call) => call[0] === message)
+      .map((call) => Object.keys((call[1] ?? {}) as object));
+  for (const message of ['Handling join message', 'Player join']) {
+    const logged = debug.mock.calls.filter((call) => call[0] === message);
+    expect(logged.map((call) => call[1])).toEqual([
+      expect.objectContaining({ pageSession: page }),
+      expect.objectContaining({ joinId: 'older-join-id' }),
+    ]);
+    for (const keys of fields(message)) {
+      expect(keys).not.toContain('playerId');
+      expect(keys).not.toContain('id');
+    }
+  }
+  expect(debug).toHaveBeenCalledWith('📤 Sent joined confirmation', {
+    playerId: current.joined.id,
+  });
+});
+
 test('a cached older client’s malformed stored token is expired, as its own server did, so its keyless rejoin flies', () => {
   const world = server();
   for (const [index, resumeToken] of ['A'.repeat(64), 'a'.repeat(63), ''].entries()) {
@@ -562,6 +607,32 @@ test('a key whose expired session the frame has not swept yet still makes its pi
   expect(world.engine.getPlayer('stray-hull')).toBeUndefined();
   expect(world.engine.getPlayer(joined.joined.id)?.ws).toBe(joined.socket);
   expect(world.engine.pilotSessions.pilotNamedBy(key)).toBe(joined.joined.id);
+});
+
+test('a hull swept early by a join that reused its key, then departed another way, leaves once', () => {
+  const world = server();
+  const key = createGuestKey();
+  const strayed = new RecordingSocket();
+  const stray = world.engine.addPlayer('stray-hull', 'Stray', strayed, { x: 0, y: 0 }, 'scout');
+  expect(
+    world.engine.playerMotion.register(stray, strayed, world.engine.getServerTime(), key).ok
+  ).toBe(true);
+  world.drop(strayed);
+  // Its grace has run out, and it has sent nothing for long enough to be stale.
+  world.advance(PLAYER_MOTION.reconnectGraceMs + 30_001);
+  const joined = world.join({
+    resumeToken: key,
+    pageSession: createPageSessionId(),
+    takeover: true,
+  });
+  assert(joined.joined);
+  world.engine.drainDepartedPlayers();
+  // The frame's stale sweep departs the hull before the motion step would.
+  world.engine.advanceOneFrame();
+  expect(world.engine.getPlayer('stray-hull')).toBeUndefined();
+  expect(world.engine.drainDepartedPlayers()).toEqual(['stray-hull']);
+  world.engine.advanceOneFrame();
+  expect(world.engine.drainDepartedPlayers()).toEqual([]);
 });
 
 test('a held pilot’s reconnect from the tab it left hears restarting, which it retries, not elsewhere', () => {

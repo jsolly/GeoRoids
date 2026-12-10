@@ -1301,3 +1301,34 @@ test('once this site’s data is cleared after a key the server cannot load, the
   expect(localStorage.getItem(storageName)).toBe(presented);
   localStorage.removeItem(storageName);
 });
+
+test('a key a rolled-back server rotates is kept even though that server is too old for the atlas', async () => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const storageName = 'georoids-resume-token';
+  const own = '5'.repeat(64);
+  const rotated = '4'.repeat(64);
+  await savedPilot(own);
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  const socket = await open();
+  const joined = manager.joinAndWaitForWorld();
+  expect(joinMessages(socket).at(-1)?.data?.resumeToken).toBe(own);
+  // A server from before the shared atlas resumes the pilot under a new key.
+  socket.receive('joined', {
+    id: ACCEPTED_PILOT_ID,
+    name: 'Runtime pilot',
+    position: { x: 0, y: 0 },
+    color: '#fff',
+    snapshotVersion: SNAPSHOT_VERSION,
+    asteroidInteractions: 1,
+    terrainSeed: 7,
+    resumeToken: rotated,
+  });
+  await expect(joined).resolves.toBe(false);
+  // Only that key reaches the pilot there, so it is kept for the roll-forward.
+  expect(localStorage.getItem(storageName)).toBe(rotated);
+  const retry = await open();
+  void manager.joinAndWaitForWorld();
+  expect(joinMessages(retry).at(-1)?.data?.resumeToken).toBe(rotated);
+  localStorage.removeItem(storageName);
+});

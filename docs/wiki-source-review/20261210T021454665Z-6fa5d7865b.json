@@ -1,0 +1,40 @@
+{
+  "note": "Reviewed the round-five guest-key fixes: a different key from a server too old for the shared atlas is kept before the join fails; malformed joins count toward the per-socket join limit; join debug logs name the page session or join id; and a hull swept early by a join that reused its key is reported departed once. None changes what a player sees or does, so hud-network's Connection interruptions, Playing in another tab and Can't join text still match and no Wiki text changes. Other cited articles' rules are unchanged; the cargo, hauler and scout demonstrations do not join over the wire, so their frames are unaffected.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:1f7627b707c83bdde1ecbf80c561a25a8dbcdb12f30286fbe64f778aa0fcc8b4",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:b05026a9320e05f8de149e943a51bb5d56b235b31bafdf2cda47205d825adf91",
+      "replaces": ["20261210T010201962Z-4296be272a.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:6a79393abccbf5e9360c313fcc3f4387aa28902b5c62a4d57b078bd614000ff3",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "tests/unit/network/failed-connections-settle-and-recover.test.ts": {
+      "reviewed": "sha256:802bfb30587c3cdd4ae33385a4fb8e5587cab2a2e809b33391a6e657b93fc87b",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:304881a0d39c78ee1a4016c14acd2ef79e67d3c42adcb70a3e2d29c89d633c11",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["cargo", "hauler", "scout"],
+  "owners": {}
+}

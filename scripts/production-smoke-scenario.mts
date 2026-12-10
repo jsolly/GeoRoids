@@ -432,7 +432,7 @@ async function admitCurrentClient({
       type: 'join',
       id: pageSession,
       data: {
-        name: `Guest${pageSession.slice(-12)}`,
+        name: `Smoke${pageSession.slice(-12)}`,
         position: { x: 0, y: 0 },
         kitId: 'scout',
         snapshotVersion: SNAPSHOT_VERSION,

@@ -503,6 +503,11 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     // A current client's join, with its own guest key, was admitted too.
     assert.equal(evidence['guestKeyAdmission'], 'current');
     assert.equal(transport.guestKeyJoins().length, 1);
+    // Its saved row is a smoke pilot's too: same prefix as the main smoke pilot.
+    assert.match(
+      text(record(transport.guestKeyJoins()[0]?.['data'])['name']),
+      /^Smoke[0-9a-f]{12}$/u
+    );
     const retained = JSON.stringify(receipt) + JSON.stringify(evidence);
     assert.doesNotMatch(
       retained,

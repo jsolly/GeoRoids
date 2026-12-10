@@ -534,5 +534,6 @@ test('places the scanners on the approved stages', () => {
   assert.match(lib, /gate_secrets_scan_log "refs\/remotes\/origin\/main\.\.HEAD"/u);
   assert.match(ci, /bash scripts\/security-scan\.sh semgrep/u);
   assert.match(ci, /bash scripts\/security-scan\.sh osv/u);
+  assert.doesNotMatch(ci, /checkov/u);
   assert.doesNotMatch([precommit, prepush, run, lib, scan, ci].join('\n').toLowerCase(), /trivy/u);
 });

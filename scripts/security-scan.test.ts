@@ -406,3 +406,134 @@ exit "\${AUDIT_EXIT:-0}"
     }
   }
 );
+
+test('the full gate scans commits beyond origin/main and fails closed when that ref is missing', () => {
+  const f = fixture('georoids-unpushed-');
+  try {
+    const runs = join(f.scratch, 'runs');
+    const git = (...args: string[]): string => {
+      const result = spawnSync('git', args, { cwd: f.root, env: f.env, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    const scan = () =>
+      spawnSync(
+        'bash',
+        ['-c', 'source gate/gate-lib.sh; ROOT="$PWD"; gate_secrets_scan_unpushed'],
+        {
+          cwd: f.root,
+          env: f.env,
+          encoding: 'utf8',
+        }
+      );
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    f.tool(
+      'gitleaks',
+      `#!/bin/sh
+printf '%s\\n' "$*" >> "${runs}"
+exit 0
+`
+    );
+    const empty = scan();
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(
+      readFileSync(runs, 'utf8'),
+      /--log-opts=--root --text --diff-merges=remerge --no-color --no-textconv refs\/remotes\/origin\/main\.\.HEAD/u
+    );
+    git('update-ref', '-d', 'refs/remotes/origin/main');
+    const logged = readFileSync(runs, 'utf8');
+    const missing = scan();
+    assert.equal(missing.status, 3, missing.stderr);
+    assert.match(missing.stderr, /refs\/remotes\/origin\/main/u);
+    assert.equal(readFileSync(runs, 'utf8'), logged, 'a missing base must not start gitleaks');
+
+    git('update-ref', 'refs/remotes/origin/main', base);
+    const scanner = spawnSync('bash', ['-c', 'command -v gitleaks'], { encoding: 'utf8' });
+    assert.equal(scanner.status, 0, 'the invoking environment must provide the mise.lock gitleaks');
+    copyFileSync(scanner.stdout.trim(), join(f.scratch, 'tools/gitleaks'));
+    const token = [
+      'ghp',
+      createHash('sha256').update('unpushed range').digest('hex').slice(0, 36),
+    ].join('_');
+    writeFileSync(join(f.root, 'leak.txt'), `${token}\n`);
+    git('add', 'leak.txt');
+    git('commit', '-qm', 'leak');
+    const blocked = scan();
+    assert.notEqual(blocked.status, 0, blocked.stderr);
+    assert.match(blocked.stdout + blocked.stderr, /leaks found/u);
+    assert.equal((blocked.stdout + blocked.stderr).includes(token), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Checkov scans the CloudFormation template and refuses a missing template', () => {
+  const f = fixture('georoids-checkov-');
+  try {
+    const runs = join(f.scratch, 'runs');
+    f.tool('uv', '#!/bin/sh\nexit 0\n');
+    f.tool('uvx', `#!/bin/sh\nprintf 'uvx %s\\n' "$*" >> "${runs}"\n`);
+    const missing = f.scan('checkov');
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /template\.json not found/u);
+    assert.equal(existsSync(runs), false);
+
+    mkdirSync(join(f.root, 'config/aws/static-assets'), { recursive: true });
+    mkdirSync(join(f.root, 'config/security'), { recursive: true });
+    copyFileSync(
+      join(REPO, 'config/aws/static-assets/template.json'),
+      join(f.root, 'config/aws/static-assets/template.json')
+    );
+    copyFileSync(
+      join(REPO, 'config/security/checkov.yml'),
+      join(f.root, 'config/security/checkov.yml')
+    );
+    const version = readFileSync(join(REPO, 'gate/gate-lib.sh'), 'utf8').match(
+      /^GATE_CHECKOV_VERSION=([0-9.]+)$/mu
+    )?.[1];
+    assert.ok(version);
+    const scanned = f.scan('checkov');
+    assert.equal(scanned.status, 0, scanned.stderr);
+    assert.match(scanned.stdout, /checkov \(cloudformation\)/u);
+    assert.equal(
+      readFileSync(runs, 'utf8').trim(),
+      `uvx --from checkov==${version} checkov --config-file ${f.root}/config/security/checkov.yml --framework cloudformation -f ${f.root}/config/aws/static-assets/template.json`
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('places the scanners on the approved stages', () => {
+  const read = (path: string) => readFileSync(join(REPO, path), 'utf8');
+  const precommit = read('.git-hooks/pre-commit');
+  const prepush = read('.git-hooks/pre-push');
+  const run = read('gate/run.sh');
+  const lib = read('gate/gate-lib.sh');
+  const scan = read('scripts/security-scan.sh');
+  const ci = read('.github/workflows/ci.yml');
+  const begin = lib.slice(lib.indexOf('gate_begin_commit()'), lib.indexOf('\nrun_step()'));
+  const pushing = scan.slice(scan.indexOf('run_pre_push()'), scan.indexOf('\ncase '));
+  assert.match(precommit, /gate_begin_commit "GeoRoids"/u);
+  assert.match(begin, /gate_secrets_scan_staged/u);
+  assert.match(
+    lib,
+    /gitleaks git --no-banner --no-color --redact --verbose --pre-commit --staged/u
+  );
+  assert.doesNotMatch(begin, /semgrep|osv-scanner|checkov|gate_secrets_scan_unpushed/u);
+  assert.match(pushing, /gate_secrets_scan_log/u);
+  assert.doesNotMatch(pushing, /semgrep|osv-scanner|checkov/u);
+  assert.doesNotMatch(prepush, /semgrep|osv-scanner|checkov/u);
+  assert.match(run, /run_step "gitleaks \(range\)" gate_secrets_scan_unpushed/u);
+  assert.match(run, /bash scripts\/security-scan\.sh semgrep/u);
+  assert.match(run, /bash scripts\/security-scan\.sh osv/u);
+  assert.match(run, /bash scripts\/security-scan\.sh checkov/u);
+  assert.match(lib, /gate_secrets_scan_log "refs\/remotes\/origin\/main\.\.HEAD"/u);
+  assert.match(ci, /bash scripts\/security-scan\.sh semgrep/u);
+  assert.match(ci, /bash scripts\/security-scan\.sh osv/u);
+  assert.doesNotMatch(ci, /checkov/u);
+  assert.doesNotMatch([precommit, prepush, run, lib, scan, ci].join('\n').toLowerCase(), /trivy/u);
+});

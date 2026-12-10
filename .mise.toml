@@ -8,8 +8,8 @@
 # `provenance.slsa` subtables from mise.lock: mise 2026.9.16 and later refuse to install it while its
 # Aqua registry entry names no signer (scripts/ci-contract.test.ts fails if they remain). Recheck the
 # registry on each osv-scanner bump. Checksums and URLs still pin the download.
-# Semgrep is not pinned here: scripts/security-scan.sh owns its version (GATE_SEMGREP_VERSION in
-# gate/gate-lib.sh) and runs it through uvx.
+# Semgrep and Checkov are not pinned here: scripts/security-scan.sh owns their versions
+# (GATE_SEMGREP_VERSION and GATE_CHECKOV_VERSION in gate/gate-lib.sh) and runs them through uvx.
 # Setup installs these (`mise install --locked`); the hooks and the gate put them first on PATH with
 # `mise env` (gate_use_mise_tools in gate/gate-lib.sh), and CI installs them with jdx/mise-action.
 # `locked` makes a pin missing from mise.lock fail the install with "is not in the lockfile"

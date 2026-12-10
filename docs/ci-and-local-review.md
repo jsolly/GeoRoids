@@ -98,7 +98,12 @@ one by converting it to a draft or by running `gh pr merge --disable-auto`.
 Testing commands, deterministic setup, runner ownership, cleanup and evidence
 reporting live in [tests/AGENTS.md](../tests/AGENTS.md). Publication
 requires `npm run check:changed` locally and every CI lane; `npm run gate`
-reproduces the complete battery locally. `scripts/gate-receipt.mjs` `STAGES` is the source of truth: repository setup and committing-tree fixtures, lint policy, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, runner and dev-server contracts, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, the complete unit/component suite, build, and complete server integration. Coverage reporting has no percentage merge threshold.
+reproduces the complete battery locally. Before that battery, `gate/run.sh` runs
+the scanner stages: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep
+`p/default`, OSV-Scanner over `package-lock.json`, and Checkov on the CloudFormation
+template. Pre-commit and pre-push stay offline; [Git hooks](development.md#git-hooks)
+names each stage. `scripts/gate-receipt.mjs` `STAGES` is the source of truth for the
+battery after those scans: repository setup and committing-tree fixtures, lint policy, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, runner and dev-server contracts, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, the complete unit/component suite, build, and complete server integration. Coverage reporting has no percentage merge threshold.
 
 ## Production verification
 

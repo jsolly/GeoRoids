@@ -97,8 +97,10 @@ rows stay saved for a human to repair. If the server drops one of those rows
 while running, the digest forgets it, and once one sharer remains the key
 names that pilot again, logged as `saved_pilot_guest_key_unshared` with its
 id. The browser keeps the key in storage
-and its banner says the saved pilot can't be loaded and that clearing this
-site's data starts a new pilot while the saved one is kept for repair. The page
+and its banner says the saved pilot can't be loaded and to close other
+GeoRoids tabs, then clear this site's data to start a new pilot while the saved
+one is kept for repair (another open tab that has flown a pilot writes its key
+back). The page
 lets go of the key it held, so its next join reads storage afresh: once the
 player clears site data, even without a reload, that join makes a new key
 rather than writing the refused one back. A join that reuses a key whose live session's grace has expired but

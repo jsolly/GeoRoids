@@ -998,7 +998,10 @@ export class PlayerMotionService {
   public step(now: number): string[] {
     this.assertTime(now);
     // An id a new arrival has since taken has a session again and stays.
-    const expired = this.sweptEarly.splice(0).filter((id) => !this.sessions.has(id));
+    const expired =
+      this.sweptEarly.length > 0
+        ? this.sweptEarly.splice(0).filter((id) => !this.sessions.has(id))
+        : [];
     for (const session of this.sessions.values()) {
       if (this.expired(session, now)) {
         expired.push(session.actor.id);

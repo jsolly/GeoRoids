@@ -35,6 +35,7 @@ export class MessageHandler {
   private gameEngine: GameEngine;
   private broadcaster: GameStateBroadcaster;
   private joinAttempts = new WeakMap<WebSocket, { startedAt: number; count: number }>();
+  private outdatedJoinLogged = new WeakSet<WebSocket>();
   private motionRejections = new WeakMap<
     WebSocket,
     { lastThrottleAt: number; suppressed: number }
@@ -63,7 +64,12 @@ export class MessageHandler {
         if (decoded.reason === 'outdated-protocol') {
           // A cached client from before this deploy: routine, answered with
           // its refresh message, and not counted toward the join limit.
-          logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
+          // Logged once per socket: these joins are uncounted, so a stuck tab
+          // could otherwise write a line per message forever.
+          if (!this.outdatedJoinLogged.has(ws)) {
+            this.outdatedJoinLogged.add(ws);
+            logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
+          }
         } else {
           if (!this.admitJoinAttempt(ws)) {
             return;

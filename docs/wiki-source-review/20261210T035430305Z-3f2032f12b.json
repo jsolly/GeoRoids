@@ -1,0 +1,45 @@
+{
+  "note": "Reviewed the Can't join entry and Connection reference: the unloadable-key banner and its reference now say to close other GeoRoids tabs before clearing site data, because another open tab that flew a pilot writes its key back. Outdated-join log bounding, one clock reading per resume and a no-allocation motion step change no player rules. The other cited pages and GIFs are unchanged.",
+  "sources": {
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:05ee1341b901eb1e7c897be644a9548f864f2947c79aca86234d207fb8d21849",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:3e7138bfe19bad299ee1e9eabfc9cc9667677f127fd49c7a9725852c3d68e575",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:6024a32da555d9af824eba88183ca0d5e283c5524e2a92fbeadc5f4229c9c84f",
+      "replaces": ["20261210T021454665Z-6fa5d7865b.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:cecdb56b801f8832d13415c06109db951659e18ad380f970fbcb44c03f30ceeb",
+      "replaces": ["20261210T024041216Z-0301c55ac4.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:8d782630b7de027c538f5a843c167226de71c1b5e7728daa41e8e710f03b1cdd",
+      "replaces": ["20261210T031237846Z-2117512d4f.json"]
+    },
+    "tests/unit/server/one-browser-key-flies-one-pilot-from-the-last-tab.test.ts": {
+      "reviewed": "sha256:07af2f852452aa3f7a0edb8fd808c37b480a5b931e3480a17115177c1fb49aa8",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    }
+  },
+  "topics": [
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/wiki/gameReference.ts": "hud-network"
+  }
+}

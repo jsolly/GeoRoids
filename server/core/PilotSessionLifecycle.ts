@@ -266,7 +266,10 @@ export class PilotSessionLifecycle {
       return { ok: false, refusal: 'unmatched', error: 'Invalid guest key' };
     }
     const saved = this.inputs.ledger.findByTokenHash(digest(token));
-    const pilot = this.inputs.motion.liveOwner(token, this.inputs.now()) ?? saved?.id;
+    // One reading serves both lookups: a grace expiring between two would
+    // find the owner live, then fail to resume it.
+    const now = this.inputs.now();
+    const pilot = this.inputs.motion.liveOwner(token, now) ?? saved?.id;
     if (pilot === undefined) {
       return { ok: false, refusal: 'unmatched', error: 'Guest key names no pilot' };
     }
@@ -278,7 +281,7 @@ export class PilotSessionLifecycle {
     if (refused) {
       return refused;
     }
-    const resumed = this.resumeNamed(saved, occupant, {
+    const resumed = this.resumeNamed(saved, occupant, now, {
       token,
       socket,
       requestedKit,
@@ -295,6 +298,7 @@ export class PilotSessionLifecycle {
   private resumeNamed(
     saved: Readonly<PersistentPilot> | undefined,
     occupant: GameEntity | undefined,
+    now: number,
     {
       token,
       socket,
@@ -303,7 +307,7 @@ export class PilotSessionLifecycle {
       clientReleaseId,
     }: Omit<PilotSessionResume, 'claim'>
   ): PilotSessionResumeOutcome {
-    const live = this.inputs.motion.resume(token, socket, this.inputs.now());
+    const live = this.inputs.motion.resume(token, socket, now);
     if (live.ok) {
       const point = this.restorePoint(live.actor.id);
       if (live.supersededSocket) {

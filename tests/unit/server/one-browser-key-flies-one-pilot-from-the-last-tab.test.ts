@@ -399,14 +399,43 @@ test('a cached outdated client’s join is answered with its refresh message at 
   for (let attempt = 0; attempt < 12; attempt++) {
     const refused = world.join({ snapshotVersion: SNAPSHOT_VERSION - 1 }, `old-${attempt}`, socket);
     expect(refused.error).toBe('Client update required; refresh GeoRoids');
+    expect(socket.received('error')).toHaveLength(attempt + 1);
   }
   expect(socket.close).not.toHaveBeenCalled();
   expect(warnings.mock.calls.filter((call) => call[1] === 'join_rejected')).toEqual([]);
-  expect(info.mock.calls.filter((call) => call[1] === 'join_outdated_client')).not.toEqual([]);
+  // One line for the socket, however many outdated joins it sends.
+  expect(info.mock.calls.filter((call) => call[1] === 'join_outdated_client')).toHaveLength(1);
   // The same socket still joins: the refusals used none of its allowance.
   const joined = world.join({ name: 'Current pilot' }, 'older-join-id', socket);
   expect(joined.joined).toBeDefined();
   expect(world.engine.getPlayerCount()).toBe(1);
+});
+
+test('a pilot whose grace runs out while its resume is read is judged at one instant, never half live and half expired', () => {
+  const world = server();
+  const key = createGuestKey();
+  const page = createPageSessionId();
+  const first = world.join({ resumeToken: key, pageSession: page, takeover: true });
+  assert(first.joined);
+  world.drop(first.socket);
+  // The last millisecond of the grace: the clock moves past it after the
+  // session's owner is looked up, before anything else in the resume reads it.
+  world.advance(PLAYER_MOTION.reconnectGraceMs - 1);
+  const motion = world.engine['playerMotion'];
+  const liveOwner = motion.liveOwner.bind(motion);
+  vi.spyOn(motion, 'liveOwner').mockImplementation((...args) => {
+    const owner = liveOwner(...args);
+    world.advance(1);
+    return owner;
+  });
+  const resume = vi.spyOn(motion, 'resume');
+  const back = world.join({ resumeToken: key, pageSession: page });
+  expect(back.error).not.toBe('Internal server error');
+  expect(back.joined?.id).toBe(first.joined.id);
+  // The owner lookup and the resume it leads to judge the grace at one instant.
+  const lookedUpAt = vi.mocked(motion.liveOwner).mock.calls.at(-1)?.[1];
+  expect(lookedUpAt).toBeDefined();
+  expect(resume.mock.calls.at(-1)?.[2]).toBe(lookedUpAt);
 });
 
 test('join debug logs name the page session or an older client’s join id, and a pilot id only once known', () => {

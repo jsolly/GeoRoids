@@ -43,7 +43,7 @@ export const PILOT_REPLACED_BANNER_TEXT =
   "Your previous pilot could not be found; you're flying a new pilot.";
 /** A guest key saved rows share: the server refuses it, and only new site data plays on. */
 export const SAVED_PILOT_UNLOADABLE_BANNER_TEXT =
-  "This browser's saved pilot can't be loaded. Clearing this site's data starts a new pilot; the saved pilot is kept for repair.";
+  "This browser's saved pilot can't be loaded. Close other GeoRoids tabs, then clear this site's data to start a new pilot; the saved pilot is kept for repair.";
 /** The server kept the pilot's credential; Enter Universe resumes the same pilot. */
 export const RESUME_REFUSED_BANNER_TEXT: Record<RetryableResumeRefusal, string> = {
   capacity: 'Server full. Your pilot is saved; select Enter Universe to try again.',

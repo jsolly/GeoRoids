@@ -60,14 +60,20 @@ export class MessageHandler {
         logger.warn(`Unknown message type: ${decoded.messageType}`);
       }
       if (decoded.messageType === 'join') {
-        if (!this.admitJoinAttempt(ws)) {
-          return;
+        if (decoded.reason === 'outdated-protocol') {
+          // A cached client from before this deploy: routine, answered with
+          // its refresh message, and not counted toward the join limit.
+          logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
+        } else {
+          if (!this.admitJoinAttempt(ws)) {
+            return;
+          }
+          // A malformed guest key, page session or takeover is refused loudly.
+          logger.warn('STATE', 'join_rejected', {
+            releaseId: SERVER_RELEASE_ID,
+            error: decoded.error ?? 'Invalid join',
+          });
         }
-        // A malformed guest key or page session is refused loudly.
-        logger.warn('STATE', 'join_rejected', {
-          releaseId: SERVER_RELEASE_ID,
-          error: decoded.error ?? 'Invalid join',
-        });
       }
       if (decoded.error != null && decoded.error !== '') {
         this.broadcaster.sendError(ws, decoded.error);

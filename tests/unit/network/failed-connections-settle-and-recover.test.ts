@@ -1495,7 +1495,7 @@ test('a key the server cannot load ends the join with a banner saying what to do
     const socket = await open();
     const joined = manager.joinAndWaitForWorld();
     socket.receive('error', SHARED_GUEST_KEY_ERROR);
-    await expect(joined).resolves.toBe(false);
+    await expect(joined).resolves.toBe('unloadable');
     expect(readNetworkStatus()).toEqual({ message: SAVED_PILOT_UNLOADABLE_BANNER_TEXT });
     // Refused, not dropped: the next join presents the same key.
     expect(localStorage.getItem('georoids-resume-token')).toBe(own);
@@ -1505,6 +1505,41 @@ test('a key the server cannot load ends the join with a banner saying what to do
   } finally {
     unmountStatus();
   }
+});
+
+test('a key the server cannot load counts as a refused join and recovery, never a failed one', async ({
+  onTestFinished,
+}) => {
+  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const page = window.location.href;
+  window.history.replaceState(null, '', '/?performance=1');
+  onTestFinished(() => window.history.replaceState(null, '', page));
+  vi.resetModules();
+  const { clientPerformance: recorder, mountPerformanceMetrics } = await import(
+    '../../../src/diagnostics/performanceMetrics'
+  );
+  const { ConnectionManager: Client } = await import(
+    '../../../src/network/services/ConnectionManager'
+  );
+  const { PlayerManager: Players } = await import('../../../src/entities/player/PlayerManager');
+  const client = Client.getInstance();
+  Players.getInstance({ networkPort: client, combatNetwork: client.combatNetwork });
+  onTestFinished(mountPerformanceMetrics());
+  onTestFinished(() => client.disconnect());
+  const player = createPlayer({ name: 'Runtime pilot', type: 'local', position: { x: 0, y: 0 } });
+  vi.spyOn(Players.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+  client.setLocalPlayerName('Runtime pilot');
+  recorder.join(performance.now());
+  const connecting = client.connect();
+  latest().open();
+  await connecting;
+  const joined = client.joinAndWaitForWorld();
+  latest().receive('error', SHARED_GUEST_KEY_ERROR);
+  await expect(joined).resolves.toBe('unloadable');
+  const counters = recorder.read().counters;
+  expect(counters['joinRefusals']).toBe(1);
+  expect(counters['joinFailures']).toBeUndefined();
+  expect(counters['recoveryFailures']).toBeUndefined();
 });
 
 test('once this site’s data is cleared after a key the server cannot load, the next Enter Universe makes a new key', async () => {
@@ -1521,7 +1556,7 @@ test('once this site’s data is cleared after a key the server cannot load, the
   };
   const refused = await enterUniverse();
   refused.socket.receive('error', SHARED_GUEST_KEY_ERROR);
-  await expect(refused.joined).resolves.toBe(false);
+  await expect(refused.joined).resolves.toBe('unloadable');
   // The player clears this site's data without reloading the page.
   localStorage.clear();
   const fresh = await enterUniverse();

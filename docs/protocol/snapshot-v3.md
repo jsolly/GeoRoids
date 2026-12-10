@@ -106,9 +106,12 @@ once both hosts support the capability. This code release does not activate or
 migrate the exploration database.
 
 During accidental new-client/old-server skew, a joined response without the
-atlas acknowledgment is rejected and changes nothing: the browser keeps its
-guest key, gains no gameplay readiness, applies no world state and sends no
-applied ACK. A supported server's joined for the currently pending socket may
+atlas acknowledgment is rejected: the browser gains no gameplay readiness,
+applies no world state and sends no applied ACK, and the join fails. The one
+thing it can change is the guest key: when the pre-atlas server's joined names
+a different key for the pending socket, the browser stores that key (with its
+issued-key record) before failing, so a rolled-back server's rotated key still
+reaches the pilot after the roll-forward. A supported server's joined for the currently pending socket may
 name a different key, which the browser stores; malformed fields, unsolicited
 responses and retired sockets cannot replace the key. The server assigns the
 pilot's public id, so the client accepts the id `joined` names.

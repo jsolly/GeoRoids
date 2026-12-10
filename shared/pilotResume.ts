@@ -25,14 +25,16 @@ export const PILOT_MOVED_CLOSE_CODE = 4001;
  * automatic joins: as long as the holder's own reconnect run can last, so the
  * last tab where the player chose Play keeps the pilot through every run, not
  * only fast-failing ones. A run starts at most one stale-link timeout (6 s)
- * after the socket left, then each of its five attempts waits its backoff
- * delay (15.5 s in all) and may spend a handshake deadline and a join
- * deadline (10 s each): 121.5 s. A tab left by such a run shows Play here
- * sooner; a player's join never waits on this. The holder's own automatic
- * join never needs this window. Pinned against the client's run by a test,
- * since `server/` cannot import `src/`.
+ * after the socket left, plus the heartbeat poll that notices it (2 s), since
+ * the client checks staleness only every heartbeat interval; then each of its
+ * five attempts waits its backoff delay (15.5 s in all) and may spend a
+ * handshake deadline and a join deadline (10 s each): 123.5 s. A tab left by
+ * such a run shows Play here sooner; a player's join never waits on this. The
+ * holder's own automatic join never needs this window. A hidden tab's
+ * throttled timers can run later than this and are not covered. Pinned
+ * against the client's run by a test, since `server/` cannot import `src/`.
  */
-export const PILOT_HOLDER_MEMORY_MS = 122_000;
+export const PILOT_HOLDER_MEMORY_MS = 124_000;
 
 function randomHex(bytes: number): string {
   const values = globalThis.crypto.getRandomValues(new Uint8Array(bytes));

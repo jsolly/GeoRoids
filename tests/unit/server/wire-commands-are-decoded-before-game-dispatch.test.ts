@@ -294,6 +294,7 @@ test('joins without the asteroid interaction capability ask the client to refres
       ok: false,
       messageType: 'join',
       error: 'Client update required; refresh GeoRoids',
+      reason: 'outdated-protocol',
     });
   }
 });

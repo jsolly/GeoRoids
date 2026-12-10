@@ -510,8 +510,14 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           .startGame(pilotName, getSelectedShipKitId())
           .then(
             (outcome) => {
-              // Another tab took the pilot: its Play here banner says so.
-              if (!disposed && outcome !== 'elsewhere' && !controller.getIsGameRunning()) {
+              // Another tab took the pilot, or its key cannot be loaded: a
+              // banner says so, so no generic error is added beside it.
+              if (
+                !disposed &&
+                outcome !== 'elsewhere' &&
+                outcome !== 'unloadable' &&
+                !controller.getIsGameRunning()
+              ) {
                 joinError = 'The game could not join the server. Please try again.';
               }
             },

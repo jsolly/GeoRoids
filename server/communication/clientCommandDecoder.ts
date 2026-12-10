@@ -102,6 +102,12 @@ type ClientCommandDecodeResult =
       messageType?: string;
       error?: string;
       logUnknown?: boolean;
+      /**
+       * Why a join failed to decode when the cause is routine, not malformed
+       * input: a cached client built for an older protocol, which every deploy
+       * produces.
+       */
+      reason?: 'outdated-protocol';
     };
 
 function isRecord(value: unknown): value is WireRecord {
@@ -145,11 +151,16 @@ function readJoinPosition(value: unknown): Position | undefined {
   return position && Math.hypot(position.x, position.y) <= WORLD.radius ? position : undefined;
 }
 
-function invalid(messageType: string, error?: string): ClientCommandDecodeResult {
+function invalid(
+  messageType: string,
+  error?: string,
+  reason?: 'outdated-protocol'
+): ClientCommandDecodeResult {
   return {
     ok: false,
     messageType,
     ...(error !== undefined ? { error } : {}),
+    ...(reason !== undefined ? { reason } : {}),
   };
 }
 
@@ -267,7 +278,7 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
         (message['explorationVersion'] ?? payload['explorationVersion']) !== EXPLORATION_VERSION ||
         asteroidInteractionsOffer !== ASTEROID_INTERACTIONS_CAPABILITY
       ) {
-        return invalid(type, 'Client update required; refresh GeoRoids');
+        return invalid(type, 'Client update required; refresh GeoRoids', 'outdated-protocol');
       }
       const position = readJoinPosition(fields['position']);
       if (!position) {

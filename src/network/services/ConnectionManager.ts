@@ -176,7 +176,9 @@ function hasJoinControlCharacters(value: string): boolean {
 /**
  * The boundary parser for gameplay admission. The server chooses the pilot's
  * public id, so any well-formed id is accepted. A server without the shared
- * atlas cannot admit this client; its reply changes nothing here.
+ * atlas cannot admit this client and the join fails, but `handleJoined` first
+ * stores the different key such a server issued (with its issued-key record),
+ * so a rolled-back server's rotated key still reaches the pilot.
  */
 function readJoined(value: unknown): JoinedRead {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -315,7 +317,7 @@ function captureClientPlayerState(player: Player) {
 }
 
 /** How a join the player started ended; see `joinAndWaitForWorld`. */
-export type PlayerJoinOutcome = boolean | 'elsewhere';
+export type PlayerJoinOutcome = boolean | 'elsewhere' | 'unloadable';
 
 export class ConnectionManager {
   private static instance: ConnectionManager;
@@ -757,7 +759,7 @@ export class ConnectionManager {
   disconnect(options?: {
     newSession?: boolean;
     reason?: 'requested' | 'join-failed';
-    refusal?: ResumeRefusedReason;
+    refusal?: ResumeRefusedReason | 'unloadable';
     /** For a refusal: whether a join was waiting for its answer; assumed so. */
     joinPending?: boolean;
   }): void {
@@ -917,8 +919,9 @@ export class ConnectionManager {
   /**
    * The join the player started (Enter Universe or Play here): it takes the
    * pilot over. It resolves `true` once the pilot is in its world, `'elsewhere'`
-   * when another tab took the pilot first (the Play here banner says so), and
-   * `false` for any other end.
+   * when another tab took the pilot first (the Play here banner says so),
+   * `'unloadable'` when saved rows share this browser's key (its banner says
+   * what to do), and `false` for any other end.
    */
   joinAndWaitForWorld(): Promise<PlayerJoinOutcome> {
     return new Promise((resolve) => {
@@ -969,20 +972,26 @@ export class ConnectionManager {
       return;
     }
     this.clearJoinCompletionTimer();
-    this.settleJoinWait(false);
-    if (refusal === undefined) {
+    // A key the server cannot load ends the join as `unloadable`: the banner
+    // says what to do, so the menu adds no generic join error beside it.
+    this.settleJoinWait(unloadable ? 'unloadable' : false);
+    if (unloadable) {
+      // The server kept the saved pilots: a refused join and recovery, not failures.
+      logger.warn('NETWORK', 'Server cannot load this browser’s saved pilot', { error });
+      clientPerformance.recoveryRefused();
+      this.disconnect({ reason: 'join-failed', refusal: 'unloadable' });
+    } else if (refusal === undefined) {
       // Settle recovery before intentional teardown clears it. disconnect()
       // settles any pending join and leaves both methods idempotent when idle.
       clientPerformance.recoveryFailed();
       logger.error('NETWORK', 'Failed to complete server join', error);
+      this.disconnect({ reason: 'join-failed' });
     } else {
       // The server kept the credential: a retry, so disconnect() records a
       // refused join and cancels any recovery instead of counting failures.
       logger.warn('NETWORK', 'Server refused the resume for now', { refusal });
+      this.disconnect({ reason: 'join-failed', refusal });
     }
-    this.disconnect(
-      refusal === undefined ? { reason: 'join-failed' } : { reason: 'join-failed', refusal }
-    );
     window.dispatchEvent(
       new CustomEvent('networkPermanentlyDisconnected', {
         detail: unloadable

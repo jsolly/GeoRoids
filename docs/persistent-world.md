@@ -121,8 +121,10 @@ held it is closed with code 4001 (`PILOT_MOVED_CLOSE_CODE`). An automatic join
 the holder's socket left at least `PILOT_HOLDER_MEMORY_MS` ago; otherwise it
 is refused as `resumeRefused` with reason `elsewhere`. A held pilot (see
 below) is refused as `restarting` first, so its reconnect keeps retrying
-instead of stopping at Play here. That window, 122 s, outlasts the
-holder's own slowest reconnect run: up to 6 s to see the link is dead, then
+instead of stopping at Play here. That window, 124 s, outlasts the
+holder's own slowest reconnect run: up to 6 s to see the link is dead plus up to
+2 s until the next heartbeat poll notices (a hidden tab's throttled timers are
+not covered), then
 five attempts, each after its backoff delay (15.5 s in all) and each allowed a
 10 s handshake and a 10 s join deadline; a test pins it within a second of
 that run. So another tab's reconnect never takes the pilot while the last tab

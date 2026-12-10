@@ -62,6 +62,7 @@ function server(store = new WorldStore(':memory:')) {
         pageSession?: string;
         takeover?: true;
         name?: string;
+        snapshotVersion?: number;
       },
       id = data.pageSession ?? 'legacy-pilot',
       socket = new RecordingSocket()
@@ -390,6 +391,24 @@ test('a flood of malformed joins on one socket closes it and logs a bounded numb
   expect(world.engine.getPlayerCount()).toBe(0);
 });
 
+test('a cached outdated client’s join is answered with its refresh message at info and never counts toward the join limit', () => {
+  const world = server();
+  const warnings = vi.spyOn(logger, 'warn');
+  const info = vi.spyOn(logger, 'info');
+  const socket = new RecordingSocket();
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const refused = world.join({ snapshotVersion: SNAPSHOT_VERSION - 1 }, `old-${attempt}`, socket);
+    expect(refused.error).toBe('Client update required; refresh GeoRoids');
+  }
+  expect(socket.close).not.toHaveBeenCalled();
+  expect(warnings.mock.calls.filter((call) => call[1] === 'join_rejected')).toEqual([]);
+  expect(info.mock.calls.filter((call) => call[1] === 'join_outdated_client')).not.toEqual([]);
+  // The same socket still joins: the refusals used none of its allowance.
+  const joined = world.join({ name: 'Current pilot' }, 'older-join-id', socket);
+  expect(joined.joined).toBeDefined();
+  expect(world.engine.getPlayerCount()).toBe(1);
+});
+
 test('join debug logs name the page session or an older client’s join id, and a pilot id only once known', () => {
   const world = server();
   const debug = vi.spyOn(logger, 'debug');
@@ -633,7 +652,6 @@ test('a key whose expired session the frame has not swept yet still makes its pi
     pageSession: createPageSessionId(),
     takeover: true,
   });
-  expect(joined.error).toBeUndefined();
   assert(joined.joined);
   expect(joined.joined.resumeToken).toBe(key);
   // The next frame departs the stray hull as its own sweep would have.

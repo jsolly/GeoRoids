@@ -255,9 +255,11 @@ saved that pilot (it has no progress yet; see
 [pilot identity](../persistent-world.md#pilot-identity)), validated as exactly
 `true` and omitted otherwise. The server reads it from the pilot ledger in
 O(1) per row, and the delta drops the key when the pilot is saved; it never
-comes back for that pilot. The page that flew a pilot reports a later `joined`
-naming another one ("previous pilot could not be found", `pilot_replaced`)
-only if a state it applied showed that pilot without the key. Like `surge`, it
+comes back for that pilot. `joined` carries the same key for an unsaved
+pilot, so a page knows before its first state. The page that flew a pilot
+reports a later `joined` naming another one ("previous pilot could not be
+found", `pilot_replaced`) only if the last `joined` or row it applied for that
+pilot lacked the key. Like `surge`, it
 needs no capability or version: an older client ignores it, and an older
 server, which saves every pilot, never sends it, so its replacements are all
 reported.

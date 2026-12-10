@@ -100,8 +100,8 @@ describe('server-authoritative health regeneration', () => {
     world.tick(2 * GAME.FPS);
     const damagedHealth = ship.health;
     const timer = ship.healthRegenTimer;
-    // A pilot with progress is saved, so its key resumes it after it leaves.
-    world.engine.pilotLedger.awardPoints(pilot.id, 10);
+    // Nothing saved this pilot: its unwritten row restores it within the holder window.
+    expect(world.engine.pilotLedger.unsaved(pilot.id)).toBe(true);
     world.engine.removePlayer(pilot.id);
     const resumed = world.engine.pilotSessions.resume({
       token: pilot.resumeToken,
@@ -124,7 +124,8 @@ describe('server-authoritative health regeneration', () => {
     clock.mockReturnValue(now);
     const ship = world.entity(pilot);
     world.engine.shipDamage.apply(pilot.id, 'asteroid', 20);
-    world.engine.pilotLedger.awardPoints(pilot.id, 10);
+    // Nothing saved this pilot: its unwritten row restores it within the holder window.
+    expect(world.engine.pilotLedger.unsaved(pilot.id)).toBe(true);
     world.engine.removePlayer(pilot.id);
     clock.mockReturnValue(now + 3000);
     const resumed = world.engine.pilotSessions.resume({

@@ -239,30 +239,56 @@ test('legacy pilots without release stamps still load, and invalid stamps are dr
   ]);
 });
 
-test('joined echoes credential and score releases from the saved pilot', () => {
+test('joined echoes credential and score releases once the pilot is saved, and none before', () => {
   const store = worldStore();
   const engine = engineWithStore(store);
   const broadcaster = new GameStateBroadcaster(engine);
   const handler = new MessageHandler(engine, broadcaster);
-  const socket = new RecordingSocket();
-  handler.handleMessage(
-    {
-      type: 'join',
-      data: {
-        id: 'scout',
-        name: 'Bob',
-        position: { x: 100, y: 100 },
-        snapshotVersion: SNAPSHOT_VERSION,
-        asteroidInteractions: 1,
-        explorationVersion: 1,
-        clientReleaseId: CLIENT_RELEASE,
+  const joinScout = (socket: RecordingSocket, key?: string) =>
+    handler.handleMessage(
+      {
+        type: 'join',
+        data: {
+          id: 'scout',
+          name: 'Bob',
+          position: { x: 100, y: 100 },
+          snapshotVersion: SNAPSHOT_VERSION,
+          asteroidInteractions: 1,
+          explorationVersion: 1,
+          clientReleaseId: CLIENT_RELEASE,
+          ...(key === undefined ? {} : { resumeToken: key }),
+        },
       },
-    },
-    socket
-  );
-  const joined = socket.lastReceived('joined');
+      socket
+    );
+  const provenanceKeys = [
+    'credentialReleaseId',
+    'credentialClientReleaseId',
+    'credentialIssuedAt',
+    'scoreReleaseId',
+    'scoreClientReleaseId',
+    'scoreUpdatedAt',
+  ];
+  const first = new RecordingSocket();
+  joinScout(first);
+  const made = first.lastReceived('joined');
+  assert(made);
+  // A new pilot has no written row, so no release saved its key or score yet.
+  expect(made.data).toMatchObject({ id: 'scout', unsaved: true });
+  for (const key of provenanceKeys) {
+    expect(made.data).not.toHaveProperty(key);
+  }
+  const resumeToken = (made.data as { resumeToken: string }).resumeToken;
+
+  // The world names the pilot, which saves it; its next joined says who saved it.
+  engine.pilotLedger.retain('scout');
+  engine.pilotSessions.transportClosed(first);
+  const second = new RecordingSocket();
+  joinScout(second, resumeToken);
+  const joined = second.lastReceived('joined');
   assert(joined);
   expect(joined.data).not.toHaveProperty('tokenHash');
+  expect(joined.data).not.toHaveProperty('unsaved');
   expect(joined.data).toMatchObject({
     id: 'scout',
     snapshotVersion: SNAPSHOT_VERSION,

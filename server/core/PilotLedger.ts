@@ -248,6 +248,10 @@ export class PilotLedger {
     return next;
   }
 
+  /**
+   * The saved row's release and time stamps. A pilot not saved yet has none:
+   * nothing has saved its key's digest, so nothing is reported.
+   */
   provenance(
     id: PersistentPilot['id']
   ): Pick<
@@ -260,7 +264,7 @@ export class PilotLedger {
     | 'scoreUpdatedAt'
   > {
     const saved = this.pilots.get(id);
-    if (!saved) {
+    if (!saved || this.unsavedPilots.has(id)) {
       return {};
     }
     return {

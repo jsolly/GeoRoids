@@ -124,6 +124,12 @@ export interface PlayerJoin {
   resumeToken: string;
   /** Private server build identifier for correlating client and server diagnostics. */
   serverReleaseId?: string;
+  /**
+   * A new pilot the server has not saved yet, as the snapshot row's marker
+   * says; such a joined carries no credential or score provenance. An
+   * additive key: an older server, which saves every pilot, never sends it.
+   */
+  unsaved?: true;
   /** Server release that first saved this guest key's digest. */
   credentialReleaseId?: string;
   /** Client release present when this guest key's digest was first saved. */

@@ -350,6 +350,8 @@ export class MessageHandler {
     }
 
     const snapshotVersion = this.broadcaster.negotiateSnapshot(ws, command.worldRemains === 1);
+    // A pilot not saved yet has no provenance: no release has written its row.
+    const unsaved = this.gameEngine.pilotLedger.unsaved(id) ? { unsaved: true as const } : {};
     const provenance = this.gameEngine.pilotLedger.provenance(id);
 
     // Send confirmation to the joining player
@@ -368,6 +370,7 @@ export class MessageHandler {
         terrainSeed: getTerrainSeed(),
         serverReleaseId: SERVER_RELEASE_ID,
         snapshotVersion,
+        ...unsaved,
         ...provenance,
       } satisfies PlayerJoin,
       timestamp: Date.now(),
@@ -379,6 +382,7 @@ export class MessageHandler {
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       resumed: resumedSession,
       snapshotVersion,
+      ...unsaved,
       ...provenance,
       ...(command.clientReleaseId != null && command.clientReleaseId !== ''
         ? { clientReleaseId: command.clientReleaseId }

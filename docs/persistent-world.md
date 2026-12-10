@@ -139,13 +139,17 @@ of every frame, forgets it: its in-memory row, digest-index entry and page
 holder go, so its key names nothing and the next join under it makes a fresh
 pilot, which loses nothing. Rows already on disk, empty ones included, are
 never deleted, rewritten into something else, pruned or migrated: they load,
-resume by key and are saved as before. So joins with fresh keys that leave
-again write no rows, and the pilots they leave in memory are bounded by the
-join rate over 124 seconds; live seats stay capped by `MAX_PLAYERS` and the
-motion session table. A downing or hive contributor record that an earlier
-release saved for a pilot it then forgot is left alone: such a downing is read
-only when that id resumes, which it cannot, and a contributor list is only
-shown and pays nothing.
+resume by key and are saved as before.
+
+What this bounds, and what it does not: a visit that leaves without progress
+writes no row, so joins with fresh keys that only fly and leave add nothing to
+the saved world, and the pilots they leave in memory are bounded by the join
+rate over 124 seconds; live seats stay capped by `MAX_PLAYERS` and the motion
+session table. Any action that names a pilot in the world does save it: a
+scan, a mining hit, a boost coupling, a launched probe, a downing, a hive
+contribution or a built civic module. There is no rate cap on those, so a client that joins
+under fresh keys and takes one such action each time still adds one saved row
+per pilot.
 
 The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
@@ -185,7 +189,10 @@ A join or resume records the key's digest only as its last step (a new
 pilot's row is written once it has progress). Credential
 provenance (`credentialReleaseId`, `credentialClientReleaseId`,
 `credentialIssuedAt`) records the releases and time that first saved the
-current digest; a resume under the same key leaves it alone. One that fails or
+current digest; a resume under the same key leaves it alone. While a new pilot
+is unsaved, its `joined` says `unsaved: true` and carries no credential or
+score provenance, and neither does the server's `player_joined` record; the
+browser stores no credential release for it. One that fails or
 is refused at any step leaves no half-made pilot online and saves nothing of the
 attempt to the pilot's row, and the key still names the pilot. A refusal is
 answered with `resumeRefused` and its typed reason, and the browser keeps its
@@ -248,13 +255,15 @@ instead of writing its own back, and a tab that has flown no pilot (its
 joins went unanswered) reads the stored key rather than writing its own over
 it, while a key with no matching record (an older
 release's tab writes none) never moves a current tab off its pilot. A current
-page that has flown a pilot the server had saved (a state the page applied
-showed its row without the `unsaved` marker) and is then joined as a different
-one shows "Your
+page that has flown a pilot the server had saved and is then joined as a
+different one shows "Your
 previous pilot could not be found; you're flying a new pilot." and logs
-`pilot_replaced` at error level. The server decides, so a pilot saved only by
-a world record, such as survey credit, counts; a pilot it never saved is not
-reported, since it lost nothing. An older server sends no marker and saves
+`pilot_replaced` at error level. The server decides: its `joined` and every
+player row it sends carry `unsaved: true` until that pilot is saved, and the
+page keeps the last word it applied, so a pilot saved only by a world record,
+such as survey credit, counts, and so does a saved pilot whose socket dropped
+after `joined` but before its first state. A pilot the server never saved is
+not reported, since it lost nothing. An older server sends no marker and saves
 every pilot, so every replacement is reported there. The server logs
 `guest_key_new_pilot` at info, with the pilot id and the join's origin
 (`takeover` or `automatic`) but never the key, whenever a current client's key

@@ -13,8 +13,13 @@ Lead-only index. Never pass this file, folder names or file names to a blind cri
 | `mockups/town-square-illustrated.webp` | mockup | John's Grok Imagine run | Illustrated top-down hub, furnaces on orange conduits, reflective rock cluster bouncing a laser, crew-bridge streaks | Clean illustrated readability; mineral colors |
 | `mockups/haulers-towing-to-furnace.webp` | mockup | John's Grok Imagine run | Teal and blue Haulers towing glowing-vein rocks into a ringed furnace; explosion; key-hint HUD | Lit ships, tow lines and explosion energy (more painterly than the target depth) |
 | `mockups/title-hangar.webp` | mockup | John's Grok Imagine run | Gold-and-teal title panel, Scout and Hauler cards with stat bars, contour background, furnace emblem | Title and menu direction |
+| `mockups/in-game-scout-scan-contours-2.webp` | mockup | John's Grok Imagine run | Scout with long engine trail and scan cone over faint contours; mineral crystals glow by color; red vector spider web | In-game look: crystals, trails, vector spider |
+| `mockups/in-game-hauler-spider-combat.webp` | mockup | John's Grok Imagine run | Hauler firing at a spider in a red web; laser trails and impact sparks; lit furnace; vector reflective rocks | Combat juice and effect energy |
+| `mockups/town-square-spokes-lit.webp` | mockup | John's Grok Imagine run | Town Square as lit 3D spokes and golden core, ships docking | Lit hub richness (deeper than the target depth) |
+| `mockups/title-contour-field-bg.webp` | mockup | John's Grok Imagine run | Current title panel over a glowing contour-river asteroid field with ships | Title background energy |
+| `mockups/title-hangar-car-hauler-OFF-TARGET.webp` | mockup | John's Grok Imagine run | Glossy hangar; Hauler drawn as a ground vehicle | Gold logo and button polish only; the Hauler as a car and the perspective are off-target |
+| `mockups/motion/gemini-gameplay-motion.mp4` | mockup (motion) | John's Gemini video, re-encoded to 720p | 10 s: Hauler vs spider, lasers, impact sparks, big icy burst, tumbling debris, curling smoke | Juicy effects, advanced-looking physics, screen shake |
 | `feel.md` | spec | Derived from the current camera and juice code plus the reference games | Presentation-only feel: hard checks and tunable timing ranges | John asked for help telling the loop how it should feel and move |
-| `mockups/motion/` | mockup (slot) | John's Grok Imagine animations, if made | Intended motion | - |
 | `inputs/feel-notes.md` | input (slot) | John's words, if written | How flying should feel | His words win over `feel.md` |
 
 Status: `references/cygni/`, `references/sky-force-reloaded/` and `references/starblast/` are captured by the lead at loop start (public commit approved by John).

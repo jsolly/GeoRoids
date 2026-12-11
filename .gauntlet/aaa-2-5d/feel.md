@@ -1,6 +1,6 @@
 # Feel spec: Georoids AAA 2.5D overhaul
 
-Presentation feel only. Flight physics, turn rates, speeds, hit sizes and every other rule stay where they are: the server owns them. Today the camera is locked dead-center on the ship at 1:1 with no lag, lead, zoom or shake (`src/rendering/playfieldCamera.ts`), and impacts use a short ease-out pop (`src/rendering/vectorJuice.ts`). Everything below is new presentation on top of the same simulation.
+The server is in scope (John, 2026-12-11), so feel covers both the authoritative simulation and its presentation. Today the camera is locked dead-center on the ship at 1:1 with no lag, lead, zoom or shake (`src/rendering/playfieldCamera.ts`), and impacts use a short ease-out pop (`src/rendering/vectorJuice.ts`). Below, presentation targets sit on top of whatever the simulation becomes.
 
 The ranges are starting targets. The lead tunes inside them against recorded reference clips; a critic who wants a value outside a range has to show the clip that justifies it.
 
@@ -10,7 +10,7 @@ The ranges are starting targets. The lead tunes inside them against recorded ref
 2. **Reduced motion.** With the OS "reduce motion" setting on, or the in-game setting off, camera shake, zoom pulses and hit-stop are off and nothing else breaks.
 3. **Nothing hides danger.** Effects never cover an incoming rock, ricochet, spider or the boundary wall for more than one frame at full opacity.
 4. **The ship stays readable.** The local ship never leaves the central 30% of the screen and is never drawn under an effect.
-5. **Same rules.** `server/`, `server.ts`, `shared/` and `shared-types.ts` keep the same simulation and protocol behavior; any change there is presentation-neutral and called out.
+5. **Multiplayer stays in sync.** Every pilot in a co-op session sees the same rocks, debris that matters, tows and deliveries; the local ship's prediction never visibly snaps or rubber-bands at 150 ms latency with 2% packet loss.
 
 ## Targets (tune within range)
 
@@ -22,7 +22,9 @@ The ranges are starting targets. The lead tunes inside them against recorded ref
 | Laser fire | Muzzle flash 40–80 ms; tracer glow fades in 120–250 ms |
 | Hit on a durable rock | Spark burst plus a flash on the hit facet within 1 frame; flash 50–100 ms |
 | Rock break | Visual-only hit-stop on the rock (not the sim) of 30–60 ms, then faceted fragments and dust living 400–1200 ms |
-| Big break or towed-rock smash | Camera shake 4–10 px peak, 150–300 ms, fast decay; layered explosion: flash, fireball, sparks, smoke, debris |
+| Big break or towed-rock smash | Camera shake 6–16 px peak, 150–350 ms, fast decay, direction from the impact; layered explosion: white flash, fireball, shockwave ring with screen distortion, sparks, curling smoke, tumbling debris |
+| Laser hit on a spider or ship | Impact flare and spark spray along the reflected angle within 1 frame; small 2–4 px shake for the local pilot only |
+| Own ship takes damage | Hull flash, 6–12 px directional shake, brief chromatic or vignette pulse (off under reduced motion) |
 | Tow attach | Cable snap with a 60–120 ms tension pulse; cable sags and swings with the cargo |
 | Furnace delivery | Intake swallow 300–600 ms, flame flare, reward pop synchronized with sound |
 | Ship death | Short slowdown of effects only (never the sim) 150–300 ms, then breakup with lingering embers |
@@ -30,7 +32,17 @@ The ranges are starting targets. The lead tunes inside them against recorded ref
 | Ship tilt | Bank toward the turn by 10–25 degrees of visual roll; hull lighting follows |
 | Engine trail | Grows with thrust, 200–500 ms tail, colored by crew color |
 
+## Physics
+
+John wants advanced physics, and the server is in scope. Put physics that changes play (momentum, collisions, mass, towing forces, fragments that can hit things) in the authoritative simulation, and purely visual physics on the client. Either way:
+
+- Debris and fragments are rigid bodies with mass, spin and drag; they bounce off rocks and ships, then settle and fade.
+- Tow cables simulate as a spring rope: slack sags, taut cables stretch and twang, and cargo swings on it.
+- Sparks, embers and dust collide with nearby hulls and rocks and get pushed by explosion shockwaves and engine wash.
+- Engine trails and smoke curl and drift, and bend around the ship's turn.
+- Rocks wobble and flash when hit, and fragments inherit the parent rock's spin and velocity.
+
 ## Slots for John
 
-- `mockups/motion/` holds John's Grok Imagine animations of his target images, if he makes them. They show intended motion, not exact timings.
+- `mockups/motion/gemini-gameplay-motion.mp4` (10 s) is John's target for juice: a Hauler trading lasers with a spider, impact sparks, a big icy burst with tumbling debris and curling engine smoke. It shows intended energy, not exact timings or camera tilt.
 - `inputs/feel-notes.md` holds John's own words on how flying should feel, if he writes them. His words win over this table.

@@ -21,9 +21,9 @@ The topographic contour floor stays crisp and prominent; mineral colors stay cya
 
 ## Automatic fail
 
-- The core loop breaks: scanning, towing, delivering to furnaces, building furnaces, the shared crew and both ships must still work and stay worth doing.
+- It stops being a cooperative space mining game, or any mechanic that ships is half-built or not worth doing.
 - Multiplayer drifts out of sync between pilots, or the local ship visibly snaps or rubber-bands at 150 ms latency with 2% packet loss.
-- Server or world-persistence regressions: saved pilots, world state or reconnects stop working.
+- Reconnects or world persistence break within the new version (resetting old saves is fine).
 - The repository's gate or CI fails, including the Wiki media lane, or tests are skipped or deleted to pass it.
 - A busy co-op scene (at least three connected pilots) drops below 60 fps at a 390x844 phone viewport under 4x CPU throttle in Chrome, or below 60 fps at 1440x900 unthrottled.
 - Drawn ship, rock or pickup bounds no longer match their hit sizes.

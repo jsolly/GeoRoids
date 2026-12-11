@@ -13,5 +13,8 @@ Lead-only index. Never pass this file, folder names or file names to a blind cri
 | `mockups/town-square-illustrated.webp` | mockup | John's Grok Imagine run | Illustrated top-down hub, furnaces on orange conduits, reflective rock cluster bouncing a laser, crew-bridge streaks | Clean illustrated readability; mineral colors |
 | `mockups/haulers-towing-to-furnace.webp` | mockup | John's Grok Imagine run | Teal and blue Haulers towing glowing-vein rocks into a ringed furnace; explosion; key-hint HUD | Lit ships, tow lines and explosion energy (more painterly than the target depth) |
 | `mockups/title-hangar.webp` | mockup | John's Grok Imagine run | Gold-and-teal title panel, Scout and Hauler cards with stat bars, contour background, furnace emblem | Title and menu direction |
+| `feel.md` | spec | Derived from the current camera and juice code plus the reference games | Presentation-only feel: hard checks and tunable timing ranges | John asked for help telling the loop how it should feel and move |
+| `mockups/motion/` | mockup (slot) | John's Grok Imagine animations, if made | Intended motion | - |
+| `inputs/feel-notes.md` | input (slot) | John's words, if written | How flying should feel | His words win over `feel.md` |
 
 Status: `references/cygni/`, `references/sky-force-reloaded/` and `references/starblast/` are captured by the lead at loop start (public commit approved by John).

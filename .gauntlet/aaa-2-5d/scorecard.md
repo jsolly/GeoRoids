@@ -13,7 +13,7 @@ Players who open `www.georoids.com` in a desktop or phone browser, alone or with
 
 ## Quality bar
 
-In a blind side-by-side against the reference frames, a harsh indie art director picks ours for each screen and moment: title, in-game flight, mining and explosions, towing and delivery, HUD, and mobile. A tie sends the builder back. Craft is what's judged: lighting, depth, effects, motion, readability in a busy frame, and polish. Sound and music are judged the same way, from recorded in-game clips of each moment against the reference games' gameplay audio.
+In a blind side-by-side against the reference frames, a harsh indie art director picks ours for each screen and moment: title, in-game flight, mining and explosions, towing and delivery, HUD, and mobile. A tie sends the builder back. Craft is what's judged: lighting, depth, effects, motion, readability in a busy frame, and polish. Motion and sound are judged the same way: recorded in-game clips of each moment, with sound, against the reference games' gameplay clips. Feel must also pass the hard checks in `feel.md`.
 
 ## Identity check (lead only, not blind)
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { SHIP } from '../../../shared/constants/gameplay';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { ensureTerrain, getTerrainField } from '../../../shared/terrainField';
 import type { ShipKitId } from '../../../shared-types';
@@ -8,28 +8,16 @@ import { Laser } from '../../../src/entities/laser/Laser';
 import { lootScreenRadius } from '../../../src/entities/loot/lootRenderer';
 import { Player } from '../../../src/entities/player/Player';
 import { advanceRemotePlayerShips } from '../../../src/entities/player/remoteLasers';
-import {
-  getHaulerEquipment,
-  getKitHullOutline,
-  projectHullPolyline,
-  projectKitHullEdges,
-} from '../../../src/entities/ship/hullOutlines';
-import {
-  drawLaserBolts,
-  drawShipAtPosition,
-  drawShipExplosionAtPosition,
-  drawThruster,
-  drawThrusterAtPosition,
-  strokeKitHullOutline,
-} from '../../../src/entities/ship/shipRenderer';
+import { getHaulerEquipment, getKitHullOutline } from '../../../src/entities/ship/hullOutlines';
 
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { drawContourLaserTicks } from '../../../src/rendering/contourLaserRenderer';
-import { drawIsoContours } from '../../../src/rendering/contourRenderer';
-import { configureRenderQuality } from '../../../src/rendering/renderQuality';
-import { burstTick, driftSegment, easeOutCubic } from '../../../src/rendering/vectorJuice';
-import { hexToRgba } from '../../../src/utils/colorUtils';
-import { TestPath2D } from '../../support/TestPath2D';
+import { visibleContourLayers } from '../../../src/rendering/contourRenderer';
+import { meshAtlas } from '../../../src/rendering/scene/meshes';
+import { PARTICLE_KIND } from '../../../src/rendering/scene/particles';
+import { CREW_LOOK, hexToRgb } from '../../../src/rendering/scene/shading';
+import { hexToRgba, laserBoltColor } from '../../../src/utils/colorUtils';
+import { buildTestScene, lineRows, meshRows, particleRows } from '../../support/sceneRows';
 import { setWindowViewport } from '../../support/viewport';
 
 let restoreViewport = () => {};
@@ -110,11 +98,8 @@ function recordingContext() {
     arc(...args);
   });
   vi.spyOn(ctx, 'stroke').mockImplementation((...args: [] | [Path2D]) => {
-    const path = args[0];
-    const strokePoints =
-      path instanceof TestPath2D ? path.commands.map(({ x, y }) => ({ x, y })) : points;
     strokes.push({
-      points: [...strokePoints],
+      points: [...points],
       arcs: [...arcs],
       closed,
       commands: [...commands],
@@ -124,9 +109,7 @@ function recordingContext() {
       shadow: ctx.shadowColor,
       blur: ctx.shadowBlur,
     });
-    if (!(path instanceof TestPath2D)) {
-      Reflect.apply(stroke, ctx, args);
-    }
+    Reflect.apply(stroke, ctx, args);
   });
   const fill = vi.spyOn(ctx, 'fill');
   return { ctx, strokes, fill };
@@ -146,30 +129,34 @@ function pilot(id: string, type: Player['type'] = 'local') {
 
 const KITS: ReadonlyArray<{ id: ShipKitId }> = [{ id: 'scout' }, { id: 'hauler' }];
 
-test('every playable kit draws its outlined hull and retained details without filling', () => {
-  const { ctx, strokes, fill } = recordingContext();
+test('every playable kit draws its lit hull model at its hit radius, heading and crew colour', () => {
+  const local = pilot('local-hull');
+  const remote = pilot('remote-hull', 'remote');
+  remote.ship.position = { x: 120, y: -40 };
   for (const kit of KITS) {
-    strokes.length = 0;
-    strokeKitHullOutline(ctx, 100, 80, 24, 0.4, PALETTE.LOCAL, kit.id);
-    const outline = getKitHullOutline(kit.id);
-    const lines = [
-      outline.hull,
-      ...outline.extras,
-      ...(kit.id === 'hauler' ? getHaulerEquipment('tow_cable') : []),
-    ];
-    expect(strokes.map((path) => path.points)).toEqual(
-      lines.flatMap((line) => {
-        const points = projectHullPolyline(100, 80, 24, 0.4, line);
-        return [points, points];
-      })
+    for (const player of [local, remote]) {
+      player.ship.kitId = kit.id;
+      player.ship.r = 24;
+      player.ship.angle = 0.4;
+      player.ship.health = 100;
+      player.ship.exploding = false;
+    }
+    const rows = meshRows(buildTestScene(local, { players: [local, remote] }).frame);
+    const id = kit.id === 'scout' ? 'scout' : 'hauler-tow_cable';
+    expect(rows.map((row) => row.id)).toEqual([id, id]);
+    for (const [index, player] of [local, remote].entries()) {
+      expect(rows[index]?.x).toBe(player.ship.position.x);
+      expect(rows[index]?.y).toBe(player.ship.position.y);
+      expect(rows[index]?.radius).toBeCloseTo(24, 3);
+      expect(rows[index]?.angle).toBeCloseTo(-0.4, 6);
+    }
+    expect(rows[0]?.identity).toEqual(
+      [...CREW_LOOK.local.identity].map((v) => expect.closeTo(v, 5))
     );
-    expect(strokes[0]?.points).toHaveLength(outline.hull.points.length);
-    expect(strokes.slice(0, 2).map((path) => path.closed)).toEqual([true, true]);
-    expect(strokes.filter((_, index) => index % 2 === 1).map((path) => path.color)).toEqual(
-      lines.map(() => canvasColor(ctx, PALETTE.LOCAL))
+    expect(rows[1]?.identity).toEqual(
+      [...CREW_LOOK.teammate.identity].map((v) => expect.closeTo(v, 5))
     );
   }
-  expect(fill).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -178,8 +165,9 @@ test.each([
   ['hauler', 'resource_tap'],
   ['hauler', 'boost_coupling'],
 ] as const)('fast travel retains the %s hull and %s equipment', (kit, utility) => {
-  const { ctx, strokes } = recordingContext();
-  const ship = pilot('traveler').ship;
+  ensureTerrain();
+  const traveler = pilot('traveler');
+  const ship = traveler.ship;
   ship.kitId = kit;
   ship.haulerUtility = utility;
   ship.health = 100;
@@ -191,358 +179,155 @@ test.each([
     startedAt: 0,
     durationMs: 3000,
   };
-  const color = '#ff8844';
-  const center = canvasManager.worldToScreen(ship.position, ship.position);
-  strokeKitHullOutline(
-    ctx,
-    center.x,
-    center.y,
-    ship.r * canvasManager.getPlayfieldScale(),
-    ship.angle,
-    color,
-    kit,
-    utility
-  );
-  const expected = strokes.splice(0);
-  drawShipAtPosition(ship, ship.position, color);
-  expect(strokes.slice(-expected.length)).toEqual(expected);
+  // The lit hull mesh keeps the kit and its fitted utility through fast travel.
+  const rows = meshRows(buildTestScene(traveler).frame);
+  expect(rows.map((row) => row.id)).toEqual([kit === 'scout' ? 'scout' : `hauler-${utility}`]);
+  expect(rows[0]?.radius).toBeCloseTo(ship.r, 3);
+  expect(rows[0]?.angle).toBeCloseTo(-ship.angle, 6);
 });
 
-test.each(['tow_cable', 'resource_tap', 'boost_coupling'] as const)(
-  'each Hauler utility renders a legible attachment silhouette at schematic scale: %s',
-  (utility) => {
-    const { ctx, strokes } = recordingContext();
-    const outline = getKitHullOutline('hauler');
-    const equipment = getHaulerEquipment(utility);
-    strokes.length = 0;
-    strokeKitHullOutline(ctx, 100, 80, 24, 0.4, PALETTE.LOCAL, 'hauler', utility);
-
-    expect(strokes).toHaveLength(2 * (1 + outline.extras.length + equipment.length));
-    const renderedEquipment = strokes
-      .slice(2 * (1 + outline.extras.length))
-      .filter((_, index) => index % 2 === 0)
-      .flatMap((stroke) => stroke.points);
-    const xValues = renderedEquipment.map(({ x }) => x);
-    const yValues = renderedEquipment.map(({ y }) => y);
-    expect(Math.max(...xValues) - Math.min(...xValues)).toBeGreaterThan(12);
-    expect(Math.max(...yValues) - Math.min(...yValues)).toBeGreaterThan(16);
+test('each Hauler utility carries its own attachment in the lit hull model', () => {
+  const atlas = meshAtlas().entries;
+  const counts = new Set(
+    (['tow_cable', 'resource_tap', 'boost_coupling'] as const).map((utility) => {
+      const entry = atlas[`hauler-${utility}`];
+      // Every model is normalized so its drawn extent is the hit radius.
+      expect(entry.extent).toBe(1);
+      return entry.count;
+    })
+  );
+  expect(counts.size).toBe(3);
+  for (const utility of ['tow_cable', 'resource_tap', 'boost_coupling'] as const) {
+    const equipment = getHaulerEquipment(utility).flatMap((line) => line.points);
+    const along = equipment.map((point) => point.f);
+    const across = equipment.map((point) => point.p);
+    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(0.3);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.3);
   }
-);
+});
 
-test('local and remote shots retain their glowing artwork and direction, then hits draw a ring and ticks', () => {
-  const { ctx, strokes, fill } = recordingContext();
+test('local and remote shots draw as glowing air streaks along their flight, then hits burst into sparks and a ring', () => {
+  const shooter = pilot('shooter');
   const local = new Laser({ x: 30, y: 60 }, { x: 3, y: 4 }, 0, 0);
-  local.serverId = 'local-diagonal';
-  const remote = new Laser({ x: -20, y: 80 }, { x: 0, y: -5 }, 0, 0);
-  remote.serverId = 'remote-vertical';
-  const viewer = { x: 10, y: 20 };
-  const localScreen = canvasManager.worldToScreen(local.position, viewer);
-  const remoteScreen = canvasManager.worldToScreen(remote.position, viewer);
-  const images: Array<{ source: HTMLCanvasElement; transform: DOMMatrix; x: number; y: number }> =
-    [];
-  const drawImage = ctx.drawImage.bind(ctx);
-  vi.spyOn(ctx, 'drawImage').mockImplementation((...args) => {
-    const source = args[0];
-    if (!(source instanceof HTMLCanvasElement)) {
-      throw new Error('Expected cached bolt artwork');
+  const bounced = new Laser({ x: -20, y: 80 }, { x: 0, y: -5 }, 0, 0);
+  bounced.bounceCount = 1;
+  shooter.ship.lasers.push(local, bounced);
+  const { frame } = buildTestScene(shooter);
+  const streaks = lineRows(frame, 'air');
+  expect(streaks).toHaveLength(2);
+  for (const [index, shot] of [local, bounced].entries()) {
+    const streak = streaks[index];
+    if (!streak) {
+      throw new Error('Shot drew no streak');
     }
-    images.push({ source, transform: ctx.getTransform(), x: args[1], y: args[2] });
-    Reflect.apply(drawImage, ctx, args);
-  });
-  for (const { shot, screen } of [
-    { shot: local, screen: localScreen },
-    { shot: remote, screen: remoteScreen },
-  ]) {
-    images.length = 0;
-    strokes.length = 0;
-    drawLaserBolts([shot], PALETTE.LASER_LOCAL, viewer);
-    expect(images).toHaveLength(1);
-    expect(strokes).toEqual([]);
-    const artwork = images[0];
-    if (!artwork) {
-      throw new Error('Shot did not draw its artwork');
-    }
-    const angle = Math.atan2(shot.velocity.y, shot.velocity.x);
-    expect(artwork.transform.a).toBeCloseTo(Math.cos(angle));
-    expect(artwork.transform.b).toBeCloseTo(Math.sin(angle));
-    expect(artwork.transform.e).toBeCloseTo(screen.x);
-    expect(artwork.transform.f).toBeCloseTo(screen.y);
-    const sprite = artwork.source.getContext('2d');
-    if (!sprite) {
-      throw new Error('Cached bolt has no drawing context');
-    }
-    const x = -artwork.x;
-    const y = -artwork.y;
-    expect([...sprite.getImageData(x, y, 1, 1).data]).toEqual([255, 248, 225, 255]);
-    expect([...sprite.getImageData(x, y + 2, 1, 1).data]).toEqual([253, 230, 138, 255]);
-    const pastBolt = sprite.getImageData(
-      x - VISUAL.LASER_LENGTH / 2 - VISUAL.LASER_GLOW * 3 - 2,
-      y,
-      1,
-      1
-    ).data;
-    expect(pastBolt[3]).toBe(0);
-    const radius = VISUAL.LASER_LENGTH / 2;
-    // A ball: lit just inside its radius along and across the flight axis, nearly clear just
-    // past it, and nearly clear at the corners a square bolt would fill solid. "Nearly" is
-    // under an eighth of full alpha: the glow's blur may tint those pixels faintly.
-    const faint = 32;
-    expect(sprite.getImageData(x + radius - 2, y, 1, 1).data[3]).toBeGreaterThan(200);
-    expect(sprite.getImageData(x, y + radius - 2, 1, 1).data[3]).toBeGreaterThan(200);
-    expect(sprite.getImageData(x, y + radius + 1, 1, 1).data[3]).toBeLessThan(faint);
-    expect(sprite.getImageData(x + radius - 1, y + radius - 1, 1, 1).data[3]).toBeLessThan(faint);
+    // The streak ends on the shot and trails straight back along its velocity.
+    expect(streak.bx).toBeCloseTo(shot.position.x, 4);
+    expect(streak.by).toBeCloseTo(shot.position.y, 4);
+    const heading = Math.atan2(streak.by - streak.ay, streak.bx - streak.ax);
+    expect(heading).toBeCloseTo(Math.atan2(shot.velocity.y, shot.velocity.x), 4);
   }
-  expect(fill).not.toHaveBeenCalled();
+  expect(streaks[0]?.color).toEqual(
+    [...hexToRgb(PALETTE.LASER_LOCAL)].map((v) => expect.closeTo(v, 5))
+  );
+  expect(streaks[1]?.color).toEqual(
+    [...hexToRgb(laserBoltColor(PALETTE.LASER_LOCAL, 1))].map((v) => expect.closeTo(v, 5))
+  );
+  expect(particleRows(frame)).toHaveLength(0);
 
   local.updateExplodeTime();
-  strokes.length = 0;
-  drawLaserBolts([local], PALETTE.LASER_LOCAL, viewer);
-  const ringRadius = VISUAL.LASER_EXPLODE_RADIUS * 0.55;
-  const hitTicks = Array.from({ length: VISUAL.LASER_HIT_TICKS }, (_, index) => {
-    const tick = burstTick(
-      localScreen.x,
-      localScreen.y,
-      (index * Math.PI * 2) / VISUAL.LASER_HIT_TICKS,
-      ringRadius * 0.35,
-      ringRadius * 1.35
-    );
-    return [
-      { x: tick.x1, y: tick.y1 },
-      { x: tick.x2, y: tick.y2 },
-    ];
-  }).flat();
-  expect(strokes).toHaveLength(2);
-  expect(strokes[0]?.arcs[0]).toEqual([
-    localScreen.x,
-    localScreen.y,
-    ringRadius,
-    0,
-    Math.PI * 2,
-    false,
-  ]);
-  expect(strokes[1]?.points).toEqual(hitTicks);
-  expect(strokes[1]?.commands).toEqual(
-    Array.from({ length: VISUAL.LASER_HIT_TICKS }, () => ['move', 'line']).flat()
-  );
-  expect(strokes.map((path) => path.width)).toEqual([1.25, 1]);
-  expect(strokes.every((path) => path.color === canvasColor(ctx, PALETTE.LASER_LOCAL))).toBe(true);
-  expect(fill).not.toHaveBeenCalled();
+  shooter.ship.lasers.length = 0;
+  shooter.ship.lasers.push(local);
+  const hit = buildTestScene(shooter).frame;
+  const burst = particleRows(hit);
+  expect(
+    burst.filter((particle) => particle.kind === PARTICLE_KIND.spark).length
+  ).toBeGreaterThanOrEqual(6);
+  const ring = burst.find((particle) => particle.kind === PARTICLE_KIND.ring);
+  expect(ring?.x).toBe(local.position.x);
+  expect(ring?.y).toBe(local.position.y);
 });
 
-test('moving pilots reuse both bolt colors and rebuild artwork when display quality changes', () => {
-  const { ctx, strokes } = recordingContext();
-  const images: HTMLCanvasElement[] = [];
-  const rasterSizes: Array<{ width: number; height: number }> = [];
-  const transforms: DOMMatrix[] = [];
-  const drawImage = ctx.drawImage.bind(ctx);
-  vi.spyOn(ctx, 'drawImage').mockImplementation((...args) => {
-    const source = args[0];
-    if (!(source instanceof HTMLCanvasElement)) {
-      throw new Error('Expected cached bolt artwork');
+test('moving pilots repaint shots from live rows without allocating artwork', () => {
+  const surfaces: HTMLCanvasElement[] = [];
+  const create = document.createElement.bind(document);
+  vi.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+    const element = create(tag, options);
+    if (element instanceof HTMLCanvasElement) {
+      surfaces.push(element);
     }
-    images.push(source);
-    // Retired surfaces may be repainted for the next quality; retain what was drawn.
-    rasterSizes.push({ width: source.width, height: source.height });
-    transforms.push(ctx.getTransform());
-    Reflect.apply(drawImage, ctx, args);
+    return element;
   });
-  const shots = [
-    { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, explodeTime: 0, bounceCount: 0 },
-    { position: { x: 20, y: 0 }, velocity: { x: 0, y: 1 }, explodeTime: 0, bounceCount: 1 },
-  ];
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: 0, y: 0 });
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: 10, y: 20 });
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: -10, y: 5 });
-  expect(new Set(images).size).toBe(2);
-  expect(images[0]).toBe(images[2]);
-  expect(images[1]).toBe(images[3]);
-  expect(transforms[0]?.a).toBe(1);
-  expect(transforms[0]?.b).toBe(0);
-  expect(transforms[1]?.a).toBeCloseTo(0);
-  expect(transforms[1]?.b).toBeCloseTo(1);
-  expect(strokes).toEqual([]);
-
-  const first = images[0];
-  ctx.setTransform(2, 0, 0, 2, 0, 0);
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: 0, y: 0 });
-  const denser = images[6];
-  expect(denser).not.toBe(first);
-  expect(denser?.getContext('2d')?.getTransform().a).toBe(2);
-
-  configureRenderQuality('?performance=1&renderGlow=off', 'desktop');
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: 0, y: 0 });
-  const noGlow = images[8];
-  expect(noGlow).not.toBe(denser);
-  if (!noGlow || !denser) {
-    throw new Error('Quality change did not render bolt artwork');
+  const shooter = pilot('mover');
+  shooter.ship.lasers.push(new Laser({ x: 0, y: 0 }, { x: 1, y: 0 }, 0, 0));
+  const scene = buildTestScene(shooter);
+  for (const position of [
+    { x: 10, y: 20 },
+    { x: -10, y: 5 },
+  ]) {
+    shooter.ship.position = position;
+    buildTestScene(shooter, { frame: scene.frame, builder: scene.builder });
+    expect(lineRows(scene.frame, 'air')).toHaveLength(1);
   }
-  expect(rasterSizes[8]?.width).toBeLessThan(rasterSizes[6]?.width ?? 0);
-  expect(rasterSizes[8]?.height).toBeLessThan(rasterSizes[6]?.height ?? 0);
-  expect(images[8]).not.toBe(images[9]);
-  configureRenderQuality('', 'desktop');
-  drawLaserBolts(shots, PALETTE.LASER_LOCAL, { x: 0, y: 0 });
-  expect(images[10]).not.toBe(noGlow);
-  expect(rasterSizes[10]).toEqual(rasterSizes[6]);
+  expect(surfaces).toHaveLength(0);
 });
 
-test('local and remote kit thrusters draw two open V contours only while thrusting alive', () => {
-  vi.spyOn(performance, 'now').mockReturnValue(0);
-  const { ctx, strokes, fill } = recordingContext();
+test('local and remote kit thrusters plume fire from every nozzle only while thrusting alive', () => {
   const local = pilot('local-thrust');
   const remote = pilot('remote-thrust', 'remote');
   for (const kit of KITS) {
-    for (const { player, center, color } of [
-      { player: local, center: { x: 400, y: 300 }, color: PALETTE.LOCAL },
-      { player: remote, center: { x: 490, y: 260 }, color: WIRE_PALETTE.REMOTE },
-    ]) {
+    for (const player of [local, remote]) {
       const ship = player.ship;
       ship.kitId = kit.id;
       ship.r = 20;
       ship.angle = 0;
-      ship.position = { x: 100, y: -60 };
+      ship.position = player === local ? { x: 0, y: 0 } : { x: 90, y: -40 };
+      ship.velocity = { x: 0, y: 0 };
       ship.thrusting = true;
       ship.exploding = false;
-      const draw = () =>
-        player === local
-          ? drawThruster(ship, color)
-          : drawThrusterAtPosition(ship, { x: 10, y: -20 }, color);
-      strokes.length = 0;
+      ship.health = 100;
       const outline = getKitHullOutline(kit.id);
-      draw();
-      const expected = outline.nozzles.flatMap((nozzle) => {
-        const rearX = center.x + 20 * nozzle.f;
-        const rearY = center.y + 20 * nozzle.p;
-        const outer = [
-          { x: rearX, y: rearY + 4 },
-          { x: rearX - 13.6, y: rearY },
-          { x: rearX, y: rearY - 4 },
-        ];
-        const inner = [
-          { x: rearX, y: rearY + 2.2 },
-          { x: rearX - 5.712, y: rearY },
-          { x: rearX, y: rearY - 2.2 },
-        ];
-        return [outer, outer, inner, inner];
-      });
-      expect(strokes.map((path) => path.points)).toEqual(expected);
-      const outerTip = strokes[0]?.points[1];
-      const innerTip = strokes[2]?.points[1];
-      if (!outerTip || !innerTip) {
-        throw new Error('Thrust did not draw both V tips');
+      const plume = particleRows(
+        buildTestScene(local, { players: [player === local ? local : remote], dtMs: 100 }).frame
+      ).filter((particle) => particle.kind === PARTICLE_KIND.fire);
+      expect(plume.length).toBeGreaterThanOrEqual(outline.nozzles.length);
+      for (const particle of plume) {
+        // Each flame leaves a nozzle behind the hull and streams aft.
+        expect(particle.x).toBeLessThan(ship.position.x);
+        expect(particle.vx).toBeLessThan(0);
       }
-      const first = outline.nozzles[0];
-      if (!first) {
-        throw new Error('Kit is missing a thruster nozzle');
-      }
-      const rearX = center.x + 20 * first.f;
-      const outerReach = rearX - outerTip.x;
-      const innerReach = rearX - innerTip.x;
-      expect(innerReach).toBeLessThan(outerReach);
-      expect(innerReach / outerReach).toBeCloseTo(VISUAL.THRUSTER_CORE_RATIO);
-      expect(strokes.map((path) => path.width)).toEqual(
-        outline.nozzles.flatMap(() => [1.25, 1.25, 0.9375, 0.9375])
-      );
-      expect(strokes.map((path) => path.color)).toEqual(
-        outline.nozzles.flatMap(() =>
-          [0.4, 1, 0.28, 0.7].map((alpha) => canvasColor(ctx, hexToRgba(color, alpha)))
-        )
-      );
-      expect(strokes.every((path) => !path.closed && path.arcs.length === 0)).toBe(true);
       ship.thrusting = false;
-      strokes.length = 0;
-      draw();
-      expect(strokes).toEqual([]);
-      ship.thrusting = true;
-      ship.exploding = true;
-      draw();
-      expect(strokes).toEqual([]);
+      expect(
+        particleRows(buildTestScene(local, { players: [player], dtMs: 100 }).frame)
+      ).toHaveLength(0);
     }
   }
-  expect(fill).not.toHaveBeenCalled();
 });
 
-test('a destroyed scout breaks into drifting hull edges, an expanding ring and unfilled sparks', () => {
-  const { ctx, strokes, fill } = recordingContext();
-  const ship = pilot('destroyed-scout').ship;
+test('a destroyed scout bursts once into fire, sparks, smoke, a shock ring and a flash', () => {
+  const victim = pilot('destroyed-scout');
+  const ship = victim.ship;
   ship.kitId = 'scout';
   ship.r = 20;
-  ship.angle = 0;
   ship.exploding = true;
   ship.explodeTime = SHIP.EXPLODE_DURATION_FRAMES / 2;
-  drawShipExplosionAtPosition(ship, ship.position, PALETTE.LOCAL);
-
-  expect(VISUAL.EXPLOSION_SPARKS).toBeGreaterThanOrEqual(8);
-  expect(VISUAL.EXPLOSION_HIT_TICKS).toBe(4);
-  expect(VISUAL.EXPLOSION_RING_RATIO).toBeGreaterThan(1.5);
-  expect(easeOutCubic(0)).toBe(0);
-  expect(easeOutCubic(1)).toBe(1);
-  expect(easeOutCubic(0.5)).toBe(0.875);
-  expect(burstTick(0, 0, 0, 4, 10)).toEqual({ x1: 4, y1: 0, x2: 10, y2: 0 });
-  const edges = projectKitHullEdges(400, 300, 20, 0, 'scout');
-  expect(edges.length).toBeGreaterThan(6);
-  expect(strokes).toHaveLength(1 + edges.length + 2);
-  expect(strokes[0]?.arcs[0]).toEqual([400, 300, 52.125, 0, Math.PI * 2]);
-  expect(strokes.slice(1, 1 + edges.length).map((path) => path.points)).toEqual(
-    edges.map(([a, b]) => {
-      const edge = driftSegment(a, b, { x: 400, y: 300 }, 0.5, 41, 0.7);
-      return [edge.a, edge.b];
-    })
-  );
-  const firstEdge = strokes[1]?.points;
-  const edgeA = firstEdge?.[0];
-  const edgeB = firstEdge?.[1];
-  if (!edgeA || !edgeB) {
-    throw new Error('Destroyed scout did not draw its first drifting hull edge');
+  const scene = buildTestScene(victim);
+  const burst = particleRows(scene.frame);
+  const kinds = new Set(burst.map((particle) => particle.kind));
+  for (const kind of [
+    PARTICLE_KIND.fire,
+    PARTICLE_KIND.spark,
+    PARTICLE_KIND.smoke,
+    PARTICLE_KIND.ring,
+    PARTICLE_KIND.flash,
+  ]) {
+    expect(kinds.has(kind)).toBe(true);
   }
-  const midX = (edgeA.x + edgeB.x) / 2;
-  const midY = (edgeA.y + edgeB.y) / 2;
-  expect(Math.hypot(midX - 400, midY - 300)).toBeGreaterThan(5);
-  const sparks = strokes[1 + edges.length];
-  const ticks = strokes[2 + edges.length];
-  expect(sparks?.points).toEqual(
-    Array.from({ length: VISUAL.EXPLOSION_SPARKS }, (_, index) => {
-      const tick = burstTick(
-        400,
-        300,
-        0.35 + (index * Math.PI * 2) / VISUAL.EXPLOSION_SPARKS,
-        27.125,
-        36.125
-      );
-      return [
-        { x: expect.closeTo(tick.x1, 10), y: expect.closeTo(tick.y1, 10) },
-        { x: expect.closeTo(tick.x2, 10), y: expect.closeTo(tick.y2, 10) },
-      ];
-    }).flat()
-  );
-  expect(sparks?.commands).toEqual(
-    Array.from({ length: VISUAL.EXPLOSION_SPARKS }, () => ['move', 'line']).flat()
-  );
-  expect(ticks?.points).toEqual(
-    Array.from({ length: VISUAL.EXPLOSION_HIT_TICKS }, (_, index) => {
-      const tick = burstTick(
-        400,
-        300,
-        (index * Math.PI * 2) / VISUAL.EXPLOSION_HIT_TICKS,
-        11,
-        41.25
-      );
-      return [
-        { x: tick.x1, y: tick.y1 },
-        { x: tick.x2, y: tick.y2 },
-      ];
-    }).flat()
-  );
-  expect(ticks?.commands).toEqual(
-    Array.from({ length: VISUAL.EXPLOSION_HIT_TICKS }, () => ['move', 'line']).flat()
-  );
-  expect(strokes[0]?.color).toBe(canvasColor(ctx, hexToRgba(PALETTE.LOCAL, 0.575 * 0.85)));
-  expect(
-    strokes
-      .slice(1, 2 + edges.length)
-      .every((path) => path.color === canvasColor(ctx, hexToRgba(PALETTE.LOCAL, 0.575)))
-  ).toBe(true);
-  expect(ticks?.color).toBe(canvasColor(ctx, hexToRgba(PALETTE.LOCAL, 0.575 * 0.75)));
-  expect(fill).not.toHaveBeenCalled();
+  expect(meshRows(scene.frame)).toHaveLength(0);
+  const ring = burst.find((particle) => particle.kind === PARTICLE_KIND.ring);
+  expect(ring?.x).toBe(ship.position.x);
+  // The burst is spawned once; later frames of the same explosion only age it.
+  const later = buildTestScene(victim, { frame: scene.frame, builder: scene.builder });
+  expect(particleRows(later.frame)).toHaveLength(burst.length);
 });
 
 test('remote ship lifecycle advances on the shared update clock', () => {
@@ -552,44 +337,37 @@ test('remote ship lifecycle advances on the shared update clock', () => {
   expect(updateLifecycle).toHaveBeenCalledOnce();
 });
 
-test('terrain and contour laser renderers emit finite muted strokes at runtime', () => {
-  vi.stubGlobal('Path2D', TestPath2D);
+test('terrain contours reach the scene as finite patch-local layers and laser ticks stay muted', () => {
   const { ctx, strokes } = recordingContext();
   const prior = getTerrainField();
   try {
-    configureRenderQuality('', 'desktop');
     ensureTerrain(TERRAIN.DEFAULT_SEED, { cx: 0, cy: 0, radius: 3100 });
-    drawIsoContours(
-      ctx,
+    const layers = visibleContourLayers(
       { x: -303, y: 337 },
       canvasManager.getViewportSize(),
       canvasManager.getPlayfieldScale()
     );
-    expect(strokes.some((path) => path.points.length > 0)).toBe(true);
+    const segments = layers.flatMap((layer) => [...layer.segments]);
+    expect(segments.length).toBeGreaterThan(0);
     expect(
-      strokes
-        .flatMap((path) => path.points)
-        .every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
+      segments.every(
+        (segment) =>
+          Number.isFinite(segment.ax) &&
+          Number.isFinite(segment.ay) &&
+          Number.isFinite(segment.bx) &&
+          Number.isFinite(segment.by)
+      )
     ).toBe(true);
-    expect(
-      strokes.every((path) => path.blur === 0 && path.width === VISUAL.CONTOUR_STROKE_WIDTH)
-    ).toBe(true);
-    expect(strokes.every((path) => String(path.color).startsWith('rgba(104, 104, 104,'))).toBe(
+    // Patch-local: every candidate lies near the view, never across the whole world.
+    expect(segments.every((segment) => Math.hypot(segment.ax + 303, segment.ay - 337) < 2000)).toBe(
       true
     );
-    strokes.length = 0;
     drawContourLaserTicks({ x: -2100, y: 700 }, [{ x: -2100, y: 700 }]);
     expect(strokes).toHaveLength(1);
     expect(strokes[0]?.points).toHaveLength(2);
     expect(strokes[0]?.color).toBe(
       canvasColor(ctx, hexToRgba(PALETTE.CONTOUR, VISUAL.CONTOUR_LASER_ALPHA))
     );
-    expect(
-      strokes
-        .flatMap((path) => path.points)
-        .every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
-    ).toBe(true);
-    expect(VISUAL.CONTOUR_STROKE_WIDTH).toBe(1);
     expect(VISUAL.CONTOUR_LASER_STROKE_WIDTH).toBeLessThanOrEqual(VISUAL.LASER_STROKE_WIDTH);
     expect(lootScreenRadius(20, 1)).toBeGreaterThan(0);
     expect(lootScreenRadius(Number.POSITIVE_INFINITY, 1)).toBeNull();

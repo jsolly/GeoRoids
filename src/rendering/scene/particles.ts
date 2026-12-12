@@ -1,0 +1,174 @@
+/**
+ * Effect particles live in one preallocated ring. A particle is written once,
+ * when it is spawned, and never integrated afterwards: its position at any
+ * time is a closed-form function of its spawn row (`particlePositionAt`), which
+ * the WebGL2 vertex shader evaluates with the GLSL in `PARTICLE_MOTION_GLSL`
+ * and the Canvas 2D twin evaluates in TypeScript. Spawning never allocates.
+ */
+
+export const PARTICLE_FLOATS = 16;
+
+/** How a particle is drawn. Additive kinds add light; smoke darkens and occludes. */
+export const PARTICLE_KIND = {
+  /** Hot ball that cools from white through its color to ember red. */
+  fire: 0,
+  /** Velocity-stretched streak. */
+  spark: 1,
+  /** Soft occluding puff that curls and fades. */
+  smoke: 2,
+  /** Short full-bright flash disc. */
+  flash: 3,
+  /** Expanding shockwave ring. */
+  ring: 4,
+  /** Soft glow dot (engine wash, embers, muzzle glints). */
+  glow: 5,
+} as const;
+export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
+
+interface ParticleSpawn {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Effects-clock seconds at spawn. */
+  t0: number;
+  /** Seconds. */
+  life: number;
+  size0: number;
+  size1: number;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  kind: ParticleKind;
+  /** Exponential velocity damping per second. */
+  drag: number;
+  /** Seed in 0..1 for per-particle variation (rotation, noise). */
+  seed: number;
+}
+
+/**
+ * Position along a damped straight path: v(t) = v0·e^(−k·t), so
+ * x(t) = x0 + v0·(1 − e^(−k·t))/k. `PARTICLE_MOTION_GLSL` is the same formula.
+ */
+export function particlePositionAt(x0: number, v0: number, drag: number, age: number): number {
+  return drag > 0.001 ? x0 + (v0 * (1 - Math.exp(-drag * age))) / drag : x0 + v0 * age;
+}
+
+/** Size grows from size0 toward size1 on an ease-out curve. */
+export function particleSizeAt(size0: number, size1: number, progress: number): number {
+  const eased = 1 - (1 - progress) * (1 - progress);
+  return size0 + (size1 - size0) * eased;
+}
+
+export const PARTICLE_MOTION_GLSL = `
+float particleAxis(float x0, float v0, float drag, float age) {
+  return drag > 0.001 ? x0 + v0 * (1.0 - exp(-drag * age)) / drag : x0 + v0 * age;
+}
+float particleSize(float s0, float s1, float progress) {
+  return s0 + (s1 - s0) * (1.0 - (1.0 - progress) * (1.0 - progress));
+}`;
+
+/**
+ * A fixed-capacity ring of spawn rows. When full, the oldest row is
+ * overwritten. Backends upload `[dirtyFrom, dirtyTo)` and draw `[tail, head)`.
+ */
+export class ParticleRing {
+  readonly data: Float32Array;
+  private readonly deathAt: Float32Array;
+  private headIndex = 0;
+  private tailIndex = 0;
+  private dirtyLow: number;
+  private dirtyHigh = -1;
+  private spawnedTotal = 0;
+
+  constructor(readonly capacity: number) {
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      throw new Error(`Particle ring capacity must be a positive integer, got ${capacity}`);
+    }
+    this.data = new Float32Array(capacity * PARTICLE_FLOATS);
+    this.deathAt = new Float32Array(capacity);
+    this.dirtyLow = capacity;
+  }
+
+  /** Index of the oldest possibly live row. */
+  get tail(): number {
+    return this.tailIndex;
+  }
+
+  /** Index one past the newest row. */
+  get head(): number {
+    return this.headIndex;
+  }
+
+  get spawned(): number {
+    return this.spawnedTotal;
+  }
+
+  spawn(p: ParticleSpawn): void {
+    const index = this.headIndex;
+    const o = index * PARTICLE_FLOATS;
+    const d = this.data;
+    d[o] = p.x;
+    d[o + 1] = p.y;
+    d[o + 2] = p.vx;
+    d[o + 3] = p.vy;
+    d[o + 4] = p.t0;
+    d[o + 5] = p.life;
+    d[o + 6] = p.size0;
+    d[o + 7] = p.size1;
+    d[o + 8] = p.r;
+    d[o + 9] = p.g;
+    d[o + 10] = p.b;
+    d[o + 11] = p.a;
+    d[o + 12] = p.kind;
+    d[o + 13] = p.drag;
+    d[o + 14] = 0;
+    d[o + 15] = p.seed;
+    this.deathAt[index] = p.t0 + p.life;
+    this.headIndex = (index + 1) % this.capacity;
+    if (this.headIndex === this.tailIndex) {
+      // Full: the oldest row is overwritten next.
+      this.tailIndex = (this.tailIndex + 1) % this.capacity;
+    }
+    this.dirtyLow = Math.min(this.dirtyLow, index);
+    this.dirtyHigh = Math.max(this.dirtyHigh, index);
+    this.spawnedTotal += 1;
+  }
+
+  /** Retire rows whose life ended before `time`, oldest first. */
+  retire(time: number): void {
+    while (this.tailIndex !== this.headIndex && (this.deathAt[this.tailIndex] as number) <= time) {
+      this.tailIndex = (this.tailIndex + 1) % this.capacity;
+    }
+  }
+
+  /** Rows that changed since the last call, as [from, to); empty when from >= to. */
+  takeDirty(out: { from: number; to: number }): { from: number; to: number } {
+    out.from = this.dirtyLow;
+    out.to = this.dirtyHigh + 1;
+    this.dirtyLow = this.capacity;
+    this.dirtyHigh = -1;
+    return out;
+  }
+
+  /** Live rows at `time` (for diagnostics and tests). */
+  liveCount(time: number): number {
+    let live = 0;
+    for (let i = this.tailIndex; i !== this.headIndex; i = (i + 1) % this.capacity) {
+      const o = i * PARTICLE_FLOATS;
+      const t0 = this.data[o + 4] as number;
+      if (t0 <= time && (this.deathAt[i] as number) > time) {
+        live++;
+      }
+    }
+    return live;
+  }
+
+  clear(): void {
+    this.headIndex = 0;
+    this.tailIndex = 0;
+    this.dirtyLow = this.capacity;
+    this.dirtyHigh = -1;
+  }
+}

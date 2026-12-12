@@ -49,11 +49,8 @@ export function captureClientDiagnostics(): DebugDiagnosticSnapshot {
     graphics: {
       bitmapBudget: readBitmapBudget(),
       maxDpr: graphics['maxDpr'],
-      glow: graphics['glow'],
       source: graphics['source'],
-      scanScenery: graphics['scanScenery'],
-      scanSceneryMaxPixels: graphics['scanSceneryMaxPixels'],
-      sceneryCache: { scope: 'canvas-lifetime', ...canvasManager.getScanSceneryStats() },
+      world: canvasManager.readWorldDiagnostics(),
       scanDetail: graphics['scanDetail'],
       deviceCategory: graphics['deviceCategory'],
       scanDetailReason: graphics['scanDetailReason'],

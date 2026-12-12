@@ -1,4 +1,8 @@
-/** Resources have one owner, including partially completed initialization. */
+/**
+ * The single owner of every WebGL2 object the world renderer creates, including
+ * partially completed initialization. Size-dependent targets are released and
+ * reallocated through it on resize; `destroy` releases everything at once.
+ */
 export class GpuResources {
   private readonly shaders = new Set<WebGLShader>();
   private readonly programs = new Set<WebGLProgram>();
@@ -6,6 +10,7 @@ export class GpuResources {
   private readonly arrays = new Set<WebGLVertexArrayObject>();
   private readonly textures = new Set<WebGLTexture>();
   private readonly framebuffers = new Set<WebGLFramebuffer>();
+  private readonly renderbuffers = new Set<WebGLRenderbuffer>();
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
@@ -20,7 +25,13 @@ export class GpuResources {
     gl.linkProgram(program);
     // Initialization only. No status queries occur in the animation loop.
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(`GPU program initialization failed: ${gl.getProgramInfoLog(program)}`);
+      const shaderLog = [vertex, fragment]
+        .map((shader) => gl.getShaderInfoLog(shader) ?? '')
+        .filter((log) => log.length > 0)
+        .join(' ');
+      throw new Error(
+        `GPU program initialization failed: ${gl.getProgramInfoLog(program) ?? ''} ${shaderLog}`.trim()
+      );
     }
     gl.detachShader(program, vertex);
     gl.detachShader(program, fragment);
@@ -47,9 +58,13 @@ export class GpuResources {
     return array;
   }
 
-  texture(): WebGLTexture {
-    const texture = this.require(this.gl.createTexture(), 'texture');
+  /** An immutable 2D texture of `width` × `height` texels. */
+  texture(width: number, height: number, format: number): WebGLTexture {
+    const gl = this.gl;
+    const texture = this.require(gl.createTexture(), 'texture');
     this.textures.add(texture);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
     return texture;
   }
 
@@ -59,36 +74,60 @@ export class GpuResources {
     return framebuffer;
   }
 
-  releaseBatch(buffer: WebGLBuffer, array: WebGLVertexArrayObject): void {
-    this.gl.deleteBuffer(buffer);
-    this.gl.deleteVertexArray(array);
-    this.buffers.delete(buffer);
-    this.arrays.delete(array);
+  renderbuffer(): WebGLRenderbuffer {
+    const renderbuffer = this.require(this.gl.createRenderbuffer(), 'renderbuffer');
+    this.renderbuffers.add(renderbuffer);
+    return renderbuffer;
+  }
+
+  /** Release size-dependent targets before reallocating them for a new size. */
+  releaseTargets(
+    textures: readonly WebGLTexture[],
+    framebuffers: readonly WebGLFramebuffer[],
+    renderbuffers: readonly WebGLRenderbuffer[]
+  ): void {
+    for (const texture of textures) {
+      this.gl.deleteTexture(texture);
+      this.textures.delete(texture);
+    }
+    for (const framebuffer of framebuffers) {
+      this.gl.deleteFramebuffer(framebuffer);
+      this.framebuffers.delete(framebuffer);
+    }
+    for (const renderbuffer of renderbuffers) {
+      this.gl.deleteRenderbuffer(renderbuffer);
+      this.renderbuffers.delete(renderbuffer);
+    }
   }
 
   destroy(): void {
+    const gl = this.gl;
     for (const buffer of this.buffers) {
-      this.gl.deleteBuffer(buffer);
+      gl.deleteBuffer(buffer);
     }
     for (const array of this.arrays) {
-      this.gl.deleteVertexArray(array);
+      gl.deleteVertexArray(array);
     }
     for (const texture of this.textures) {
-      this.gl.deleteTexture(texture);
+      gl.deleteTexture(texture);
     }
     for (const framebuffer of this.framebuffers) {
-      this.gl.deleteFramebuffer(framebuffer);
+      gl.deleteFramebuffer(framebuffer);
+    }
+    for (const renderbuffer of this.renderbuffers) {
+      gl.deleteRenderbuffer(renderbuffer);
     }
     for (const program of this.programs) {
-      this.gl.deleteProgram(program);
+      gl.deleteProgram(program);
     }
     for (const shader of this.shaders) {
-      this.gl.deleteShader(shader);
+      gl.deleteShader(shader);
     }
     this.buffers.clear();
     this.arrays.clear();
     this.textures.clear();
     this.framebuffers.clear();
+    this.renderbuffers.clear();
     this.programs.clear();
     this.shaders.clear();
   }

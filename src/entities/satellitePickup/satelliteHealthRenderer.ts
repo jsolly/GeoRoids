@@ -19,7 +19,6 @@ export function drawSatelliteHealth(
   const top = center.y - hullRadius - 10;
   const fraction = Math.max(0, pickup.health / pickup.maxHealth);
   ctx.save();
-  ctx.shadowBlur = 0;
   ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
   ctx.lineCap = 'butt';
   ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.45);

@@ -1,5 +1,6 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { civicLot, TOWN_HEARTH } from '../../../shared/furnaces';
+import { PALETTE } from '../../../src/constants';
 import {
   activeFurnacePipePulses,
   FURNACE_PIPE_FADE_MS,
@@ -7,15 +8,13 @@ import {
   noteFurnacePipePulse,
   resetFurnacePipePulses,
 } from '../../../src/fx/furnacePipePulse';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawFurnacePipes } from '../../../src/rendering/furnaceRenderer';
-import { setWindowViewport } from '../../support/viewport';
+import { hexToRgb } from '../../../src/rendering/scene/shading';
+import { buildFurnaceScene, lineRows, sameColor } from '../../support/sceneRows';
+
+const HOT = hexToRgb(PALETTE.LASER_LOCAL);
 
 afterEach(() => {
   resetFurnacePipePulses();
-  canvasManager.destroy();
-  document.querySelector('#gameCanvas')?.remove();
-  vi.restoreAllMocks();
 });
 
 test('a furnace delivery lights the whole pipe and the head runs to Town Square', () => {
@@ -93,40 +92,24 @@ test('a furnace delivery lights the whole pipe and the head runs to Town Square'
     furnacePipeFrame(pulse, 1_000 + pulse.travelMs + FURNACE_PIPE_FADE_MS + 1)
   ).toBeUndefined();
 
-  const restoreViewport = setWindowViewport(800, 600);
-  const canvas = document.createElement('canvas');
-  canvas.id = 'gameCanvas';
-  document.body.append(canvas);
-  canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
-  const ctx = canvasManager.requireContext();
-  const strokes: Array<{ points: Array<{ x: number; y: number }>; width: number }> = [];
-  let points: Array<{ x: number; y: number }> = [];
-  vi.spyOn(ctx, 'beginPath').mockImplementation(() => {
-    points = [];
-  });
-  vi.spyOn(ctx, 'moveTo').mockImplementation((x, y) => {
-    points.push({ x, y });
-  });
-  vi.spyOn(ctx, 'lineTo').mockImplementation((x, y) => {
-    points.push({ x, y });
-  });
-  vi.spyOn(ctx, 'stroke').mockImplementation(() => {
-    strokes.push({ points: [...points], width: ctx.lineWidth });
-  });
-  drawFurnacePipes(furnace.position, 1_000);
-  const lit = strokes.find((stroke) => stroke.width === 3);
-  expect(lit?.points[0]).toEqual({ x: 400, y: 300 });
-  expect(lit?.points[lit.points.length - 1]).toEqual({
-    x: 400 - furnace.position.x,
-    y: 300 - furnace.position.y,
-  });
-  expect(lit?.points.length).toBe(pulse.points.length);
-  for (let index = 1; index < (lit?.points.length ?? 0); index += 1) {
-    const start = lit?.points[index - 1];
-    const end = lit?.points[index];
-    expect(
-      start && end && (Math.abs(start.x - end.x) < 0.001 || Math.abs(start.y - end.y) < 0.001)
-    ).toBe(true);
+  // Midway the lit run shows every segment back to Town Square, cut at each hearth rim.
+  const midwayAt = 1_000 + pulse.travelMs / 2;
+  const frame = buildFurnaceScene(furnace.position, { nowMs: midwayAt, width: 4000, height: 4000 });
+  const lit = lineRows(frame, 'floor').filter((line) => sameColor(line.color, HOT));
+  const run = lit.filter((line) => line.ax !== line.bx || line.ay !== line.by);
+  const head = lit.filter((line) => line.ax === line.bx && line.ay === line.by);
+  expect(run).toHaveLength(pulse.points.length - 1);
+  expect(
+    Math.hypot((run[0]?.ax ?? 0) - furnace.position.x, (run[0]?.ay ?? 0) - furnace.position.y)
+  ).toBeCloseTo(furnace.radius, 4);
+  const last = run.at(-1);
+  expect(
+    Math.hypot((last?.bx ?? 0) - TOWN_HEARTH.position.x, (last?.by ?? 0) - TOWN_HEARTH.position.y)
+  ).toBeCloseTo(TOWN_HEARTH.radius, 4);
+  for (const line of run) {
+    expect(Math.abs(line.ax - line.bx) < 0.001 || Math.abs(line.ay - line.by) < 0.001).toBe(true);
   }
-  restoreViewport();
+  expect(head).toHaveLength(1);
+  expect(head[0]?.ax).toBeCloseTo(midway.x, 4);
+  expect(head[0]?.ay).toBeCloseTo(midway.y, 4);
 });

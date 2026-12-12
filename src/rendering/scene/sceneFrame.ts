@@ -1,0 +1,337 @@
+/**
+ * The draw list one frame submits. Scene builders fill preallocated typed rows;
+ * the WebGL2 backend uploads them as instance buffers and the Canvas 2D twin
+ * paints the same rows. Nothing here allocates per frame.
+ */
+
+import type { ContourLevel } from '../../physics/terrain/contours';
+import type { MeshEntry } from './meshes';
+import { bankedReach } from './meshPlacement';
+import { ParticleRing } from './particles';
+import type { Rgb } from './shading';
+
+type ContourSegment = ContourLevel['segments'][number];
+export type ContourLayer = { index: number; segments: readonly ContourSegment[] };
+
+/**
+ * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
+ * depth bias, assembly spread, 0, 0
+ */
+export const MESH_ROW = 20;
+/**
+ * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, 0 |
+ * 16 normalized outline offsets.
+ */
+export const ROCK_ROW = 32;
+export const ROCK_MAX_VERTICES = 16;
+/** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
+export const LINE_ROW = 12;
+
+export interface SceneCapacity {
+  meshes: number;
+  rocks: number;
+  /** Floor lines (stars, conduits, spokes, the boundary, legs) draw under every body. */
+  floorLines: number;
+  /** Air lines (shots, cables) draw over bodies at effect height. */
+  lines: number;
+  particles: number;
+}
+
+interface SceneView {
+  /** World point at the screen center. */
+  centerX: number;
+  centerY: number;
+  zoom: number;
+  /** CSS viewport size. */
+  width: number;
+  height: number;
+}
+
+/** Rows a frame had no room for, by kind. Any non-zero count is a capacity bug. */
+export interface SceneDroppedRows {
+  meshes: number;
+  rocks: number;
+  lines: number;
+}
+
+export class SceneFrame {
+  readonly meshes: Float32Array;
+  readonly rocks: Float32Array;
+  readonly floorLines: Float32Array;
+  readonly lines: Float32Array;
+  meshCount = 0;
+  rockCount = 0;
+  floorLineCount = 0;
+  lineCount = 0;
+  readonly particles: ParticleRing;
+  readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
+  /** Effects-clock seconds; particles are evaluated at this time. */
+  time = 0;
+  contours: readonly ContourLayer[] = [];
+  /**
+   * Contour lock: the contour level `level` brightens around this point, in
+   * `color`, which is how the catchable track reads. Strength 0 turns it off.
+   */
+  readonly contourFocus = { x: 0, y: 0, level: 0, strength: 0, color: [0, 0, 0] as Rgb };
+  /** Post: screen-edge pulse when the local ship is hit (0..1). */
+  damagePulse = 0;
+  droppedMeshes = 0;
+  droppedRocks = 0;
+  droppedLines = 0;
+
+  constructor(readonly capacity: SceneCapacity) {
+    this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
+    this.rocks = new Float32Array(capacity.rocks * ROCK_ROW);
+    this.floorLines = new Float32Array(capacity.floorLines * LINE_ROW);
+    this.lines = new Float32Array(capacity.lines * LINE_ROW);
+    this.particles = new ParticleRing(capacity.particles);
+  }
+
+  begin(view: SceneView, time: number): void {
+    this.meshCount = 0;
+    this.rockCount = 0;
+    this.floorLineCount = 0;
+    this.lineCount = 0;
+    this.droppedMeshes = 0;
+    this.droppedRocks = 0;
+    this.droppedLines = 0;
+    this.view.centerX = view.centerX;
+    this.view.centerY = view.centerY;
+    this.view.zoom = view.zoom;
+    this.view.width = view.width;
+    this.view.height = view.height;
+    this.time = time;
+    this.contourFocus.strength = 0;
+    this.damagePulse = 0;
+    this.particles.retire(time);
+  }
+
+  /** Half extent of the visible world rectangle, padded by `pad` world units. */
+  isVisible(x: number, y: number, radius: number): boolean {
+    const halfWidth = this.view.width / (2 * this.view.zoom) + radius;
+    const halfHeight = this.view.height / (2 * this.view.zoom) + radius;
+    return (
+      Math.abs(x - this.view.centerX) <= halfWidth && Math.abs(y - this.view.centerY) <= halfHeight
+    );
+  }
+}
+
+interface MeshLook {
+  identity: Readonly<Rgb>;
+  gloss: number;
+  albedo: number;
+  flash?: number;
+  glow?: number;
+  alpha?: number;
+  bank?: number;
+  /** Height above the floor, in units of the instance scale; offsets the drop shadow. */
+  lift?: number;
+  /** Extra draw height in world units; the local ship uses it to stay above every effect. */
+  depthBias?: number;
+  /**
+   * A deploying hull: each facet starts this many model units out along its
+   * centroid direction and converges as the spread falls to 0.
+   */
+  spread?: number;
+}
+
+/** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
+export function pushMesh(
+  frame: SceneFrame,
+  mesh: MeshEntry,
+  x: number,
+  y: number,
+  scale: number,
+  angle: number,
+  look: MeshLook
+): void {
+  if (frame.meshCount >= frame.capacity.meshes) {
+    frame.droppedMeshes += 1;
+    return;
+  }
+  const o = frame.meshCount * MESH_ROW;
+  const d = frame.meshes;
+  d[o] = x;
+  d[o + 1] = y;
+  const bank = look.bank ?? 0;
+  d[o + 2] = scale / bankedReach(mesh, bank);
+  d[o + 3] = angle;
+  d[o + 4] = mesh.base;
+  d[o + 5] = mesh.count;
+  d[o + 6] = bank;
+  d[o + 7] = look.lift ?? 0.3;
+  d[o + 8] = look.identity[0];
+  d[o + 9] = look.identity[1];
+  d[o + 10] = look.identity[2];
+  d[o + 11] = look.gloss;
+  d[o + 12] = look.albedo;
+  d[o + 13] = look.flash ?? 0;
+  d[o + 14] = look.glow ?? 1;
+  d[o + 15] = look.alpha ?? 1;
+  d[o + 16] = look.depthBias ?? 0;
+  d[o + 17] = look.spread ?? 0;
+  d[o + 18] = 0;
+  d[o + 19] = 0;
+  frame.meshCount += 1;
+}
+
+interface RockLook {
+  identity: Readonly<Rgb>;
+  gloss: number;
+  albedo: number;
+  flash?: number;
+  glow?: number;
+  alpha?: number;
+  lift?: number;
+}
+
+/**
+ * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
+ * becomes 1 and the smallest at least 0.85, so the rock lies between 0.85×size
+ * and size. Outlines with more than 16 vertices are resampled. Returns the
+ * vertex count used.
+ */
+export function normalizeRockOffsets(
+  offsets: readonly number[],
+  out: Float32Array,
+  at = 0
+): number {
+  const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
+  const count = Math.min(Math.max(source.length, 3), ROCK_MAX_VERTICES);
+  let max = 0;
+  let min = Infinity;
+  for (let i = 0; i < count; i++) {
+    const value = sampleOffset(source, (i * source.length) / count);
+    max = Math.max(max, value);
+    min = Math.min(min, value);
+  }
+  if (!(max > 0) || !Number.isFinite(max)) {
+    throw new Error('Rock outline offsets must be positive and finite');
+  }
+  const floor = 0.85;
+  const lowest = min / max;
+  const squeeze = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
+  for (let i = 0; i < ROCK_MAX_VERTICES; i++) {
+    if (i < count) {
+      const value = sampleOffset(source, (i * source.length) / count) / max;
+      out[at + i] = 1 - (1 - value) * squeeze;
+    } else {
+      out[at + i] = 0;
+    }
+  }
+  return count;
+}
+
+function sampleOffset(source: readonly number[], position: number): number {
+  const index = Math.floor(position);
+  const fraction = position - index;
+  const a = source[index % source.length] ?? 1;
+  if (fraction === 0) {
+    return a;
+  }
+  const b = source[(index + 1) % source.length] ?? 1;
+  return a + (b - a) * fraction;
+}
+
+/** Add one faceted rock (or rock fragment) whose outline peaks at radius `size`. */
+export function pushRock(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  size: number,
+  angle: number,
+  offsets: readonly number[],
+  seed: number,
+  look: RockLook
+): void {
+  if (frame.rockCount >= frame.capacity.rocks) {
+    frame.droppedRocks += 1;
+    return;
+  }
+  const o = frame.rockCount * ROCK_ROW;
+  const d = frame.rocks;
+  d[o] = x;
+  d[o + 1] = y;
+  d[o + 2] = size;
+  d[o + 3] = angle;
+  d[o + 4] = normalizeRockOffsets(offsets, d, o + 16);
+  d[o + 5] = seed;
+  d[o + 6] = look.flash ?? 0;
+  d[o + 7] = look.alpha ?? 1;
+  d[o + 8] = look.identity[0];
+  d[o + 9] = look.identity[1];
+  d[o + 10] = look.identity[2];
+  d[o + 11] = look.gloss;
+  d[o + 12] = look.albedo;
+  d[o + 13] = look.glow ?? 0;
+  d[o + 14] = look.lift ?? 0.25;
+  d[o + 15] = 0;
+  frame.rockCount += 1;
+}
+
+export interface LineLook {
+  color: Readonly<Rgb>;
+  /** Half the solid core width, in world units. */
+  halfWidth: number;
+  /** Glow falloff radius, in world units. */
+  glow: number;
+  alpha: number;
+  /** 1: the core hides what is below it; 0: purely additive light. */
+  occlusion: number;
+}
+
+type LineLayer = 'floor' | 'air';
+
+/** Add one capsule segment from (ax, ay) to (bx, by). */
+export function pushLine(
+  frame: SceneFrame,
+  layer: LineLayer,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  look: LineLook
+): void {
+  const floor = layer === 'floor';
+  const count = floor ? frame.floorLineCount : frame.lineCount;
+  if (count >= (floor ? frame.capacity.floorLines : frame.capacity.lines)) {
+    frame.droppedLines += 1;
+    return;
+  }
+  const o = count * LINE_ROW;
+  const d = floor ? frame.floorLines : frame.lines;
+  d[o] = ax;
+  d[o + 1] = ay;
+  d[o + 2] = bx;
+  d[o + 3] = by;
+  d[o + 4] = look.halfWidth;
+  d[o + 5] = look.glow;
+  d[o + 6] = look.color[0];
+  d[o + 7] = look.color[1];
+  d[o + 8] = look.color[2];
+  d[o + 9] = look.alpha;
+  d[o + 10] = look.occlusion;
+  d[o + 11] = 0;
+  if (floor) {
+    frame.floorLineCount += 1;
+  } else {
+    frame.lineCount += 1;
+  }
+}
+
+/** Every 3rd contour level is an index line, stronger than the rest. */
+export const CONTOUR_INDEX_EVERY = 3;
+
+/** Contour ink, shared by both backends: index lines are stronger. */
+export const CONTOUR_INK = {
+  color: [0.42, 0.47, 0.56] as Rgb,
+  lockColorMix: 0.85,
+  alpha: 0.34,
+  indexAlpha: 0.55,
+  halfWidth: 0.6,
+  glow: 2.2,
+  glowAlpha: 0.22,
+  /** World radius over which a contour lock brightens lines. */
+  lockRadius: 170,
+  lockGain: 1.9,
+} as const;

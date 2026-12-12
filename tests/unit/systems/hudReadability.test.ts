@@ -570,6 +570,7 @@ describe('painted HUD composition', () => {
     const { strokes, rectangles, filledPaths, outlinedRectangles } = recordCanvas(ctx);
     const arc = vi.spyOn(ctx, 'arc');
     const translate = vi.spyOn(ctx, 'translate');
+    const images = vi.spyOn(ctx, 'drawImage');
     const layout = computeHudLayout(ctx.canvas, { touchControls: false });
     const draw = (): void => {
       drawMiniMap(
@@ -596,9 +597,8 @@ describe('painted HUD composition', () => {
       style: normalizedCanvasColor(ctx, 'rgba(100,116,139,0.85)'),
       width: 1,
     });
-    expect(rectangles.some(({ style }) => style === normalizedCanvasColor(ctx, PALETTE.BG))).toBe(
-      true
-    );
+    // Solid exploration fog is one nearest-neighbour image of the cell raster.
+    expect(images).toHaveBeenCalledTimes(1);
     expect(
       rectangles.filter(({ style }) => style === normalizedCanvasColor(ctx, 'rgba(0, 0, 17, 0.72)'))
     ).toHaveLength(0);
@@ -654,10 +654,9 @@ describe('painted HUD composition', () => {
     const haulerOutline = getKitHullOutline('hauler');
     const scoutMarks = 1 + scoutOutline.extras.length;
     const haulerMarks = 1 + haulerOutline.extras.length;
-    // One arena ring, four world layers, nearby furnace foundations, then kit hulls.
-    expect(strokes).toHaveLength(
-      1 + 4 + darkLotsInRadar.length + 1 + scoutMarks * 2 * 3 + haulerMarks * 2
-    );
+    // One arena ring, four world layers, nearby furnace foundations, then one crisp
+    // stroke per kit mark (no Canvas-blur halo pass).
+    expect(strokes).toHaveLength(1 + 4 + darkLotsInRadar.length + 1 + scoutMarks * 3 + haulerMarks);
     const court = strokes[5 + darkLotsInRadar.length];
     expect(court).toMatchObject({
       closed: false,

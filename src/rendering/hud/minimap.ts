@@ -1,11 +1,6 @@
 import { WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { oreResource, RESOURCES } from '../../../shared/economy';
-import {
-  cellWorldBounds,
-  explorationCellAt,
-  explorationCellsInView,
-  isCellExplored,
-} from '../../../shared/exploration';
+import { EXPLORATION_GRID, explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { CIVIC_LOTS, pipeHopToParent } from '../../../shared/furnaces';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { RICOCHET_COURT } from '../../../shared/ricochetCourt';
@@ -36,7 +31,6 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
 import { strokeFurnaceFireTrail } from '../furnaceRenderer';
 import { drawRemainsMark, isRemains } from '../remainsRenderer';
-import { resolveGlow } from '../renderQuality';
 import { drawCourtMapMark } from '../ricochetCourtRenderer';
 import { strokePhosphorPolyline } from '../vectorJuice';
 import {
@@ -144,43 +138,119 @@ function hexChannels(hex: string): [number, number, number] {
 }
 
 /** One solid color. Translucent tiles double-paint their overlap and read as a grid. */
-function solidRadarInk(tint: string, alpha: number): string {
+function solidRadarChannels(tint: string, alpha: number): [number, number, number] {
   const [backR, backG, backB] = hexChannels(PALETTE.BG);
   const [tintR, tintG, tintB] = hexChannels(tint);
   const mix = (back: number, front: number) => Math.round(back + (front - back) * alpha);
-  return `rgb(${mix(backR, tintR)}, ${mix(backG, tintG)}, ${mix(backB, tintB)})`;
+  return [mix(backR, tintR), mix(backG, tintG), mix(backB, tintB)];
 }
+
+/** Cells of margin the fog raster keeps around the radar so ordinary flight reuses it. */
+const FOG_MARGIN_CELLS = 6;
+
+/**
+ * The radar's exploration fog as a raster of one pixel per exploration cell,
+ * rebuilt only when the ship leaves its margin or the explored set changes.
+ * Each frame draws it with one nearest-neighbour image draw, so every cell keeps
+ * its solid ink and hard edges without one fill per cell.
+ */
+class RadarFogRaster {
+  private canvas: HTMLCanvasElement | null = null;
+  private exploration: readonly ExplorationTile[] | null = null;
+  private col0 = 0;
+  private row0 = 0;
+  private span = 0;
+
+  draw(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
+    const { cellSize } = EXPLORATION_GRID;
+    const half = WORLD.radius;
+    const minCol = Math.floor((geometry.center.x - geometry.radius + half) / cellSize);
+    const maxCol = Math.floor((geometry.center.x + geometry.radius + half) / cellSize);
+    const minRow = Math.floor((geometry.center.y - geometry.radius + half) / cellSize);
+    const maxRow = Math.floor((geometry.center.y + geometry.radius + half) / cellSize);
+    const span = Math.ceil((2 * geometry.radius) / cellSize) + 2 + 2 * FOG_MARGIN_CELLS;
+    if (
+      !this.canvas ||
+      this.exploration !== geometry.exploration ||
+      this.span !== span ||
+      minCol < this.col0 ||
+      minRow < this.row0 ||
+      maxCol >= this.col0 + span ||
+      maxRow >= this.row0 + span
+    ) {
+      this.rebuild(
+        minCol - FOG_MARGIN_CELLS,
+        minRow - FOG_MARGIN_CELLS,
+        span,
+        geometry.exploration
+      );
+    }
+    const canvas = this.canvas;
+    if (!canvas) {
+      return;
+    }
+    const scale = geometry.size / (geometry.radius * 2);
+    const x =
+      geometry.x + geometry.size / 2 + (this.col0 * cellSize - half - geometry.center.x) * scale;
+    const y =
+      geometry.y + geometry.size / 2 + (this.row0 * cellSize - half - geometry.center.y) * scale;
+    const extent = span * cellSize * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(canvas, 0, 0, span, span, x, y, extent, extent);
+    ctx.restore();
+  }
+
+  private rebuild(
+    col0: number,
+    row0: number,
+    span: number,
+    exploration: readonly ExplorationTile[]
+  ): void {
+    const { cells } = EXPLORATION_GRID;
+    const canvas = this.canvas ?? document.createElement('canvas');
+    if (canvas.width !== span || canvas.height !== span) {
+      canvas.width = span;
+      canvas.height = span;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('The radar fog raster needs a 2D canvas context.');
+    }
+    const image = ctx.createImageData(span, span);
+    const data = image.data;
+    const explored = solidRadarChannels(WIRE_PALETTE.REMOTE, EXPLORED_RADAR_ALPHA);
+    const fog = hexChannels(PALETTE.BG);
+    for (let row = 0; row < span; row++) {
+      const gridRow = row0 + row;
+      for (let col = 0; col < span; col++) {
+        const gridCol = col0 + col;
+        // Cells beyond the world edge stay transparent, as they were never painted.
+        if (gridRow < 0 || gridCol < 0 || gridRow >= cells || gridCol >= cells) {
+          continue;
+        }
+        const ink = isCellExplored(exploration, gridRow * cells + gridCol) ? explored : fog;
+        const o = (row * span + col) * 4;
+        data[o] = ink[0];
+        data[o + 1] = ink[1];
+        data[o + 2] = ink[2];
+        data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    this.canvas = canvas;
+    this.exploration = exploration;
+    this.col0 = col0;
+    this.row0 = row0;
+    this.span = span;
+  }
+}
+
+const radarFog = new RadarFogRaster();
 
 /** Draw the shared exploration mask behind known world marks. */
 export function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
-  ctx.save();
-  // Pale explored ground has to be its own ink: dark fog over a dark void disappears.
-  const exploredInk = solidRadarInk(WIRE_PALETTE.REMOTE, EXPLORED_RADAR_ALPHA);
-  const cellScale = geometry.size / (geometry.radius * 2);
-  const centerX = geometry.x + geometry.size / 2;
-  const centerY = geometry.y + geometry.size / 2;
-  const radius = geometry.size / 2;
-  // Skip cells wholly outside the circular clip. Keep individual overlapping
-  // fills inside it: merging them changes antialiasing even with opaque ink.
-  const exteriorRadiusSquared = (radius + 2) ** 2;
-  for (const cell of explorationCellsInView({
-    cx: geometry.center.x,
-    cy: geometry.center.y,
-    radius: geometry.radius,
-  })) {
-    const bounds = cellWorldBounds(cell);
-    const x = geometry.x + geometry.size / 2 + (bounds.x - geometry.center.x) * cellScale;
-    const y = geometry.y + geometry.size / 2 + (bounds.y - geometry.center.y) * cellScale;
-    // One extra pixel closes tile gaps. The fill is opaque, so the overlap stays invisible.
-    const size = bounds.size * cellScale + 1;
-    const nearX = Math.max(x - centerX, 0, centerX - x - size);
-    const nearY = Math.max(y - centerY, 0, centerY - y - size);
-    if (nearX * nearX + nearY * nearY < exteriorRadiusSquared) {
-      ctx.fillStyle = isCellExplored(geometry.exploration, cell) ? exploredInk : PALETTE.BG;
-      ctx.fillRect(x, y, size, size);
-    }
-  }
-  ctx.restore();
+  radarFog.draw(ctx, geometry);
 }
 
 function strokeRadarHull(
@@ -198,7 +268,6 @@ function strokeRadarHull(
     projectHullPolyline(x, y, size, heading, outline.hull),
     color,
     VISUAL.SHIP_STROKE_WIDTH,
-    VISUAL.SHIP_GLOW,
     outline.hull.closed
   );
   for (const extra of outline.extras) {
@@ -207,7 +276,6 @@ function strokeRadarHull(
       projectHullPolyline(x, y, size, heading, extra),
       color,
       VISUAL.SHIP_STROKE_WIDTH,
-      VISUAL.SHIP_GLOW,
       extra.closed
     );
   }
@@ -472,8 +540,6 @@ function drawTowMarkers(
   ctx.save();
   ctx.strokeStyle = PALETTE.LOOT;
   ctx.fillStyle = PALETTE.LASER_LOCAL;
-  ctx.shadowColor = PALETTE.LOOT;
-  ctx.shadowBlur = resolveGlow(4);
   ctx.lineWidth = 1.25;
   for (const hauler of haulers) {
     const targetId = hauler.harpoonTargetId;
@@ -502,14 +568,12 @@ function drawTowMarkers(
     ctx.lineTo(targetX, targetY);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.shadowBlur = 0;
     ctx.beginPath();
     ctx.arc(targetX, targetY, 4, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(targetX, targetY, 1.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = resolveGlow(4);
   }
   ctx.restore();
 }
@@ -579,7 +643,7 @@ function drawLitFurnacePipes(ctx: CanvasRenderingContext2D, geometry: MiniMapGeo
       screen.x = geometry.x + geometry.size / 2 + normalizedX * (geometry.size / 2);
       screen.y = geometry.y + geometry.size / 2 + normalizedY * (geometry.size / 2);
     }
-    strokeFurnaceFireTrail(ctx, MINIMAP_PIPE_SCREEN, hop.length, now, 1.6, resolveGlow(3), 16);
+    strokeFurnaceFireTrail(ctx, MINIMAP_PIPE_SCREEN, hop.length, now, 1.6, 16);
   }
 }
 
@@ -589,7 +653,6 @@ function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeomet
   ctx.save();
   drawLitFurnacePipes(ctx, geometry);
   ctx.lineWidth = 1;
-  ctx.shadowBlur = resolveGlow(4);
   for (const furnace of worldFurnaces.nearby(geometry.center, geometry.radius)) {
     if (!isExploredPosition(geometry, furnace.position)) {
       continue;

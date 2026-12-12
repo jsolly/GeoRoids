@@ -6,7 +6,9 @@
 
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
-import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
+import { ROCK_FACETS_PER_VERTEX, ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
+import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
+import { ROCK_LIGHT } from '../scene/rockMinerals';
 import { CONTOUR_INK } from '../scene/sceneFrame';
 import { FACET_HASH_GLSL, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
 
@@ -148,49 +150,119 @@ void main() {
   gl_Position = clipAt(world, height);
 }`;
 
-/** Procedural faceted rocks raised from up to 16 normalized outline offsets. */
+/**
+ * Procedural faceted rocks raised from up to 16 normalized outline offsets.
+ * Each facet is lit once per vertex into flat outputs (all three corners
+ * agree), so the fragment stage only draws its edge lines and damage seams.
+ */
 export const ROCK_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec4 i_a; // x, y, size, angle
 layout(location = 1) in vec4 i_b; // vertices, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
-layout(location = 3) in vec4 i_d; // albedo, glow, lift, 0
-layout(location = 4) in vec4 i_o0;
-layout(location = 5) in vec4 i_o1;
-layout(location = 6) in vec4 i_o2;
-layout(location = 7) in vec4 i_o3;
-${MESH_VERTEX_BODY}
+layout(location = 3) in vec4 i_d; // albedo, glow, lift, mineral
+layout(location = 4) in vec4 i_e; // damage, hit x, hit y, squash
+layout(location = 5) in vec4 i_o0;
+layout(location = 6) in vec4 i_o1;
+layout(location = 7) in vec4 i_o2;
+layout(location = 8) in vec4 i_o3;
+uniform float u_shadow;
+uniform vec2 u_shadowDir;
+flat out vec3 v_color;
+flat out vec4 v_edge;      // edge light rgb, crease darkness
+flat out vec3 v_seams;     // seam opening of the edges facing corners 0, 1, 2
+flat out vec4 v_seamColor; // rgb, alpha
+flat out float v_alpha;
+flat out float v_lineWidth; // world units
+out vec3 v_bary;
+out float v_rim;
+int g_count;
+int g_mineral;
+uint g_seed;
+float g_squash;
+vec2 g_dir;
 float rockOffset(int k) {
   vec4 block = k < 4 ? i_o0 : k < 8 ? i_o1 : k < 12 ? i_o2 : i_o3;
   int lane = k - (k / 4) * 4;
   return lane == 0 ? block.x : lane == 1 ? block.y : lane == 2 ? block.z : block.w;
 }
-${ROCK_GEOMETRY_GLSL}
 ${FACET_HASH_GLSL}
+${SHADING_GLSL}
+${ROCK_GEOMETRY_GLSL}
+${ROCK_LIGHT_GLSL}
+${PLACEMENT_GLSL}
 void main() {
-  int count = int(i_b.x + 0.5);
+  g_count = int(i_b.x + 0.5);
+  g_mineral = int(i_d.w + 0.5);
+  g_seed = uint(i_b.y);
+  g_squash = i_e.w;
+  g_dir = i_e.yz;
   int facet = gl_VertexID / 3;
   int corner = gl_VertexID - facet * 3;
-  if (facet >= count * 3) { ${OFFSCREEN} }
-  vec4 c0 = rockCorner(count, facet, 0);
-  vec4 c1 = rockCorner(count, facet, 1);
-  vec4 c2 = rockCorner(count, facet, 2);
-  vec4 here = corner == 0 ? c0 : corner == 1 ? c1 : c2;
-  vec3 n = normalize(cross(c1.xyz - c0.xyz, c2.xyz - c0.xyz));
-  if (n.z < 0.0) { n = -n; }
-  v_normal = bankAndTurn(n, 0.0, i_a.w);
+  if (facet >= g_count * ${ROCK_FACETS_PER_VERTEX}) { ${OFFSCREEN} }
+  vec4 here = rockCorner(facet, corner);
   vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
-  v_material = 0.0;
-  v_jitter = facetJitter(uint(i_b.y), uint(facet));
-  v_edge = here.w;
-  v_identity = i_c;
-  v_look = vec4(i_d.x, i_b.z, i_d.y, i_b.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_d.z + p.z) * i_a.z;
+  v_alpha = i_b.w;
+  v_rim = here.w;
+  v_bary = corner == 0 ? vec3(1.0, 0.0, 0.0) : corner == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   if (u_shadow > 0.5) {
     world += u_shadowDir * (i_d.z + here.z) * i_a.z;
-    height = 0.0;
+    gl_Position = clipAt(world, 0.0);
+    return;
   }
+  vec4 c0 = rockCorner(facet, 0);
+  vec4 c1 = rockCorner(facet, 1);
+  vec4 c2 = rockCorner(facet, 2);
+  vec3 n = normalize(cross(c1.xyz - c0.xyz, c2.xyz - c0.xyz));
+  if (n.z < 0.0) { n = -n; }
+  n = bankAndTurn(n, 0.0, i_a.w);
+  float damage = i_e.x;
+  float edge = (c0.w + c1.w + c2.w) / 3.0;
+  vec3 color = shadeRockFacet(n, (c0.xy + c1.xy + c2.xy) / 3.0, edge,
+                              facetJitter(g_seed, uint(facet)), g_mineral, i_c.rgb, i_c.a, i_d.x,
+                              damage, i_d.y, i_b.z, g_dir);
+  v_color = color * i_b.w;
+  v_edge = vec4(rockEdgeColor(i_c.rgb, g_mineral) * rockEdgeFade(edge) * i_b.w,
+                SURFACE_EDGE_DARK[g_mineral]);
+  v_lineWidth = rockEdgeWidth(i_a.z);
+  int p0 = rockPoint(facet, 0);
+  int p1 = rockPoint(facet, 1);
+  int p2 = rockPoint(facet, 2);
+  v_seams = damage > 0.0
+    ? vec3(rockSeam(g_seed, p1, p2, damage), rockSeam(g_seed, p2, p0, damage), rockSeam(g_seed, p0, p1, damage))
+    : vec3(0.0);
+  v_seamColor = vec4(rockSeamColor(i_c.rgb) * i_b.w, i_b.w);
   gl_Position = clipAt(world, height);
+}`;
+
+export const ROCK_FRAGMENT = `${HEADER}
+flat in vec3 v_color;
+flat in vec4 v_edge;
+flat in vec3 v_seams;
+flat in vec4 v_seamColor;
+flat in float v_alpha;
+flat in float v_lineWidth;
+in vec3 v_bary;
+in float v_rim;
+uniform float u_shadow;
+uniform float u_pixel; // world units per device pixel
+out vec4 outColor;
+void main() {
+  if (u_shadow > 0.5) {
+    outColor = vec4(0.0, 0.0, 0.0, ${SHADING.shadowAlpha.toFixed(3)} * (1.0 - v_rim * v_rim) * v_alpha);
+    return;
+  }
+  // Distance to each facet edge in device pixels; neighbours draw the other half of a shared edge.
+  vec3 d = v_bary / max(fwidth(v_bary), vec3(1e-6));
+  float edgeHalf = max(v_lineWidth * 0.5 / u_pixel, 0.5);
+  float seamHalf = edgeHalf * ${ROCK_LIGHT.seamWidth.toFixed(3)};
+  vec3 lines = 1.0 - smoothstep(vec3(edgeHalf - 0.5), vec3(edgeHalf + 0.5), d);
+  vec3 seams = (1.0 - smoothstep(vec3(seamHalf - 0.75), vec3(seamHalf + 0.75), d)) * v_seams;
+  float line = max(lines.x, max(lines.y, lines.z));
+  float seam = max(seams.x, max(seams.y, seams.z));
+  vec3 color = v_color * (1.0 - v_edge.a * line) + v_edge.rgb * line;
+  outColor = vec4(mix(color, v_seamColor.rgb, seam), v_alpha);
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
@@ -216,7 +288,7 @@ void main() {
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, 1.0,
-                          v_look.y, emissive);
+                          v_look.y, emissive, 0.0);
   outColor = vec4(color * v_look.w, v_look.w);
 }`;
 

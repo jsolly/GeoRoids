@@ -8,6 +8,7 @@ import type { ContourLevel } from '../../physics/terrain/contours';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
+import type { RockForm } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
@@ -19,10 +20,12 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
  */
 export const MESH_ROW = 20;
 /**
- * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, 0 |
- * 16 normalized outline offsets.
+ * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
+ * damage, hit x, hit y, squash | 16 normalized outline offsets.
  */
-export const ROCK_ROW = 32;
+export const ROCK_ROW = 36;
+/** Where a rock row's normalized outline offsets start. */
+export const ROCK_OFFSETS = 20;
 export const ROCK_MAX_VERTICES = 16;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
@@ -176,28 +179,41 @@ export function pushMesh(
 }
 
 interface RockLook {
+  /** `ROCK_MINERAL` id: picks the relief and surface both backends raise. */
+  mineral: number;
   identity: Readonly<Rgb>;
   gloss: number;
   albedo: number;
-  flash?: number;
+  /** Core light inside the crown, in identity color. */
   glow?: number;
   alpha?: number;
   lift?: number;
+  /** 0..1 lost health: dims facets and opens glowing seams. */
+  damage?: number;
+  /** 0..1 hit flash on the facets facing (hitX, hitY), a rock-local unit direction. */
+  flash?: number;
+  hitX?: number;
+  hitY?: number;
+  /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
+  squash?: number;
+  /** Facet density: the outline is resampled to this many vertices (0 keeps its own). */
+  vertices?: number;
 }
 
 /**
  * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
  * becomes 1 and the smallest at least 0.85, so the rock lies between 0.85×size
- * and size. Outlines with more than 16 vertices are resampled. Returns the
- * vertex count used.
+ * and size. The outline is resampled around itself to `vertices` corners when
+ * given, and always to at most 16. Returns the vertex count used.
  */
 export function normalizeRockOffsets(
   offsets: readonly number[],
   out: Float32Array,
-  at = 0
+  at = 0,
+  vertices = 0
 ): number {
   const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
-  const count = Math.min(Math.max(source.length, 3), ROCK_MAX_VERTICES);
+  const count = Math.min(Math.max(vertices > 0 ? vertices : source.length, 3), ROCK_MAX_VERTICES);
   let max = 0;
   let min = Infinity;
   for (let i = 0; i < count; i++) {
@@ -254,7 +270,7 @@ export function pushRock(
   d[o + 1] = y;
   d[o + 2] = size;
   d[o + 3] = angle;
-  d[o + 4] = normalizeRockOffsets(offsets, d, o + 16);
+  d[o + 4] = normalizeRockOffsets(offsets, d, o + ROCK_OFFSETS, look.vertices ?? 0);
   d[o + 5] = seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
@@ -265,8 +281,23 @@ export function pushRock(
   d[o + 12] = look.albedo;
   d[o + 13] = look.glow ?? 0;
   d[o + 14] = look.lift ?? 0.25;
-  d[o + 15] = 0;
+  d[o + 15] = look.mineral;
+  d[o + 16] = look.damage ?? 0;
+  d[o + 17] = look.hitX ?? 1;
+  d[o + 18] = look.hitY ?? 0;
+  d[o + 19] = look.squash ?? 0;
   frame.rockCount += 1;
+}
+
+/** Read the form of the rock row starting at `o` (both backends raise it the same way). */
+export function readRockForm(rows: Float32Array, o: number, out: RockForm): RockForm {
+  out.count = rows[o + 4] as number;
+  out.seed = rows[o + 5] as number;
+  out.mineral = rows[o + 15] as number;
+  out.dirX = rows[o + 17] as number;
+  out.dirY = rows[o + 18] as number;
+  out.squash = rows[o + 19] as number;
+  return out;
 }
 
 export interface LineLook {

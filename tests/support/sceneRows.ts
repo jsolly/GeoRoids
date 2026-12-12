@@ -6,7 +6,13 @@ import { emitFurnaces } from '../../src/rendering/scene/furnaceScene';
 import { type MeshId, meshAtlas } from '../../src/rendering/scene/meshes';
 import { PARTICLE_FLOATS } from '../../src/rendering/scene/particles';
 import { SceneBuilder, type SceneInputs } from '../../src/rendering/scene/sceneBuilder';
-import { LINE_ROW, MESH_ROW, ROCK_ROW, SceneFrame } from '../../src/rendering/scene/sceneFrame';
+import {
+  LINE_ROW,
+  MESH_ROW,
+  ROCK_OFFSETS,
+  ROCK_ROW,
+  SceneFrame,
+} from '../../src/rendering/scene/sceneFrame';
 
 interface TestScene {
   frame: SceneFrame;
@@ -101,8 +107,17 @@ interface RockRow {
   size: number;
   angle: number;
   vertices: number;
+  seed: number;
   identity: [number, number, number];
+  gloss: number;
   albedo: number;
+  glow: number;
+  mineral: number;
+  damage: number;
+  flash: number;
+  hitX: number;
+  hitY: number;
+  squash: number;
   offsets: number[];
 }
 
@@ -118,9 +133,18 @@ export function rockRows(frame: SceneFrame): RockRow[] {
       size: d[o + 2] as number,
       angle: d[o + 3] as number,
       vertices,
+      seed: d[o + 5] as number,
       identity: [d[o + 8] as number, d[o + 9] as number, d[o + 10] as number],
+      gloss: d[o + 11] as number,
       albedo: d[o + 12] as number,
-      offsets: Array.from(d.subarray(o + 16, o + 16 + vertices)),
+      glow: d[o + 13] as number,
+      mineral: d[o + 15] as number,
+      damage: d[o + 16] as number,
+      flash: d[o + 6] as number,
+      hitX: d[o + 17] as number,
+      hitY: d[o + 18] as number,
+      squash: d[o + 19] as number,
+      offsets: Array.from(d.subarray(o + ROCK_OFFSETS, o + ROCK_OFFSETS + vertices)),
     });
   }
   return rows;

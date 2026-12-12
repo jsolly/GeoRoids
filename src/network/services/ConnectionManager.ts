@@ -99,6 +99,8 @@ import {
   applyAsteroidFieldPartition,
   createAsteroidFieldSyncScratch,
   notifyAsteroidDestroyed,
+  notifyAsteroidHit,
+  notifyRockImpacts,
   partitionAsteroidSnapshot,
   readAsteroidBelt,
 } from './asteroidFieldSync';
@@ -2198,6 +2200,7 @@ export class ConnectionManager {
     if (!data?.asteroidId || !isFinitePosition(data.position)) {
       return;
     }
+    notifyAsteroidHit(data);
     playHitSound(data.position);
   }
 
@@ -2212,6 +2215,7 @@ export class ConnectionManager {
       logger.warn('NETWORK', 'Ignored a malformed impacts message', { data });
       return;
     }
+    notifyRockImpacts(impacts);
     let loudest: ImpactEvent | undefined;
     for (const impact of impacts) {
       if (

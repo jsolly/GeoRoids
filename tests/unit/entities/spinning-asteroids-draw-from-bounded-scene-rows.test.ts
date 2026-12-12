@@ -4,8 +4,8 @@ import { Roid } from '../../../src/entities/roid/Roid';
 import { clearAsteroidLatches, drawRoidsRelative } from '../../../src/entities/roid/roidRenderer';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
 import { meshAtlas } from '../../../src/rendering/scene/meshes';
+import { mineralLook } from '../../../src/rendering/scene/rockMinerals';
 import { SceneFrame } from '../../../src/rendering/scene/sceneFrame';
-import { MINERAL_LOOK } from '../../../src/rendering/scene/shading';
 import { asteroidRow } from '../../support/asteroid-row';
 import { buildTestScene, rockRows } from '../../support/sceneRows';
 
@@ -56,8 +56,11 @@ test('moving, spinning, damaged and reshaped rocks rewrite one numeric row and s
   buildTestScene(local, { roids: [roid], frame });
   const moved = rockRows(frame)[0];
   expect(moved).toMatchObject({ x: 12, y: -8, angle: Math.fround(0.7) });
-  // Damage dims the lit surface; it never repaints a sprite.
-  expect(moved?.albedo).toBeLessThan(healthy?.albedo ?? 0);
+  // Damage rides in the row's damage field, which dims the lit surface and
+  // opens glowing seams in the shader; it never repaints a sprite.
+  expect(healthy?.damage).toBe(0);
+  expect(moved?.damage).toBeCloseTo(0.6, 5);
+  expect(moved?.albedo).toBe(healthy?.albedo);
 
   roid.offsets[1] = 0.6;
   roid.r = 50;
@@ -66,7 +69,7 @@ test('moving, spinning, damaged and reshaped rocks rewrite one numeric row and s
   const reshaped = rockRows(frame)[0];
   expect(reshaped?.size).toBe(50);
   expect(reshaped?.offsets).not.toEqual(moved?.offsets);
-  expect(reshaped?.identity).toEqual(f32(MINERAL_LOOK.plain.identity));
+  expect(reshaped?.identity).toEqual(f32(mineralLook(undefined).identity));
   // Same buffers and the same mesh atlas: nothing was rebuilt.
   expect(frame.rocks).toBe(buffer);
   expect(meshAtlas()).toBe(atlas);

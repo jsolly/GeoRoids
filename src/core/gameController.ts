@@ -5,6 +5,7 @@ import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
   AsteroidDestroyEvent,
+  AsteroidHitEvent,
   FurnaceDelivery,
   LootData,
   SatellitePickupCollected,
@@ -30,13 +31,21 @@ import { tickTouchControls } from '../input/touchControls';
 import {
   applyAsteroidKinematics,
   bindAsteroidFieldApply,
+  bindRockStrikes,
   unbindAsteroidFieldApply,
+  unbindRockStrikes,
 } from '../network/services/asteroidFieldSync';
 import { ConnectionManager, type PlayerJoinOutcome } from '../network/services/ConnectionManager';
 import { CollisionManager } from '../physics/CollisionManager';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
-import { drawGame, presentRockBreak, resetWorldScene } from '../rendering/canvas';
+import {
+  drawGame,
+  presentRockBreak,
+  presentRockHit,
+  presentRockImpacts,
+  resetWorldScene,
+} from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -281,6 +290,13 @@ export class GameController {
     this.removeServerAsteroid(event, true);
   };
 
+  private applyServerAsteroidHit = (event: AsteroidHitEvent): void => {
+    const roid = this.currRoidBelt.getById(event.asteroidId);
+    if (roid) {
+      presentRockHit(roid, event.position);
+    }
+  };
+
   private applyServerAsteroidReconciled = (asteroidId: string): void => {
     this.removeServerAsteroid({ asteroidId }, false);
   };
@@ -320,12 +336,14 @@ export class GameController {
       onDestroyed: this.applyServerAsteroidDestroyed,
       onReconciled: this.applyServerAsteroidReconciled,
     });
+    bindRockStrikes({ onHit: this.applyServerAsteroidHit, onImpacts: presentRockImpacts });
     window.addEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.addEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }
 
   private cleanupServerAsteroidListeners(): void {
     unbindAsteroidFieldApply();
+    unbindRockStrikes();
     window.removeEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.removeEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }

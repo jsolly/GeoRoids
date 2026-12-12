@@ -128,6 +128,27 @@ be able to tell owner, teammate and mineral from color alone.
 A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
 the survey marks; it never recolors a rock the pilot has not surveyed.
 
+Each mineral also has its own surface and relief, so it reads at a glance in a
+busy frame without leaving the 0.85–1.0 outline band:
+
+- **Ice** is glassy: a deep blue-cyan body that leans blue (never the local
+  pilot's teal), high gloss, bright frosted cyan edges and a faint cold core.
+- **Metal** is a gold nugget with a metallic sheen: broad polished plates whose
+  highlights take its own color, with dark seams between them.
+- **Rubble** is rough and matte: low gloss, coarse tone jitter, dark creases and
+  a lumpy, chunky crown.
+- **Crystal** is a cut violet gem: a tall ridged point, saturated violet light
+  along every edge and a breathing emissive core.
+- **Plain rock** is slate, matte, with dark creases.
+
+Bigger rocks rise higher off the floor, and big ice, rubble and plain rock cut
+twice as many facets, so size reads as mass; metal and crystal keep their broad
+faces. A hit flashes the struck side, chips fly from that face and the
+rock rocks about its spin and settles; a knock from another rock does the same,
+lighter. Damage dims the surface and opens glowing seams in the mineral's color
+along inner facet edges, more with each hit a deposit survives; the silhouette
+never cracks. `src/rendering/scene/rockMinerals.ts` owns the tables.
+
 ## Kept forms
 
 - **Contour floor.** Crisp glowing lines on the void, never lit or embossed.
@@ -157,7 +178,8 @@ Hits, breaks, explosions, towing, deliveries and deaths land with layered
 effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
 faceted debris, plus camera shake where it helps. Effects never cover the local
 ship or hide an incoming rock, ricochet, spider or the boundary wall. With
-reduced motion, camera shake, zoom pulses and hit-stop are off.
+reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
+hit flashes stay.
 
 ## HUD and screens
 
@@ -223,7 +245,7 @@ there.
 | Drawn bounds | — | Adds `shared/drawn-bounds-match-hit-sizes`; `systems/playfieldCamera` (asteroid outline offsets) moves to the normalized offsets |
 | Contour floor | Line | `systems/visualPolish` (terrain and contour laser strokes), `rendering/contours-follow-the-camera-without-dropping-lines`, `ui/titleTerrain` (the title floor stays stroked lines) |
 | Scout and Hauler models | Lit | `systems/visualPolish` (`every playable kit draws its outlined hull…`, thrusters), `rendering/ship-light-casts-wreck-shadows-and-colors-speed`, `rendering/ship-deployment-assembles-existing-hull-parts`, `rendering/ship-cargo-bays-fill-with-crates-as-the-hold-fills`, `entities/hullOutlines` (the outline bake stays the silhouette source the meshes are raised from) |
-| Rocks by mineral | Lit | `entities/roidDrawGuard`, `entities/roidInteractionCues`, `entities/furnace-intake-breaks-the-rock-in-danger-red-and-poofs-smoke`, `systems/playfieldCamera` |
+| Rocks by mineral | Lit | `entities/roidDrawGuard`, `rendering/struck-rocks-flash-wobble-and-crack-by-mineral`, `entities/roidInteractionCues`, `entities/furnace-intake-breaks-the-rock-in-danger-red-and-poofs-smoke`, `systems/playfieldCamera` |
 | Weapons | Lit core, glow | `systems/visualPolish` (shots and hit rings), `systems/contourLaser`, `rendering/contour-shots-follow-the-current-pilots` |
 | Ship death | Lit debris | `systems/visualPolish` (destroyed scout break-up) |
 | Tow cable | Line | `entities/haulerHarpoonVfx` |

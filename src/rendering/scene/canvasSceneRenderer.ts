@@ -10,13 +10,23 @@ import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import { PARTICLE_FLOATS, PARTICLE_KIND, particlePositionAt, particleSizeAt } from './particles';
-import { ROCK_FACETS_PER_VERTEX, rockCorner } from './rockGeometry';
+import {
+  ROCK_FACETS_PER_VERTEX,
+  type RockForm,
+  rockCorner,
+  rockFacetIsEmpty,
+  rockPoint,
+} from './rockGeometry';
+import { rockEdgeColor, rockEdgeFade, rockSeam, rockSeamColor, shadeRockFacet } from './rockLight';
+import { ROCK_LIGHT, rockEdgeWidth, rockSurface } from './rockMinerals';
 import {
   CONTOUR_INDEX_EVERY,
   CONTOUR_INK,
   LINE_ROW,
   MESH_ROW,
+  ROCK_OFFSETS,
   ROCK_ROW,
+  readRockForm,
   type SceneFrame,
 } from './sceneFrame';
 import {
@@ -76,6 +86,21 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
 }
 
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
+const corner0Local: [number, number, number, number] = [0, 0, 0, 0];
+const corner1Local: [number, number, number, number] = [0, 0, 0, 0];
+const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
+const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0 };
+const seamColor: Rgb = [0, 0, 0];
+const edgeColor: Rgb = [0, 0, 0];
+
+type RockFacetPaint = Parameters<typeof shadeRockFacet>[0];
+
+function copyCorner(from: readonly number[], to: [number, number, number, number]): void {
+  to[0] = from[0] as number;
+  to[1] = from[1] as number;
+  to[2] = from[2] as number;
+  to[3] = from[3] as number;
+}
 const corner1: [number, number, number, number] = [0, 0, 0, 0];
 const corner2: [number, number, number, number] = [0, 0, 0, 0];
 const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
@@ -224,9 +249,9 @@ export class CanvasSceneRenderer {
     for (let i = 0; i < frame.rockCount; i++) {
       const o = i * ROCK_ROW;
       const d = frame.rocks;
+      readRockForm(d, o, form);
       const size = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const count = d[o + 4] as number;
       const lift = d[o + 14] as number;
       const x = (d[o] as number) + sx * lift * size;
       const y = (d[o + 1] as number) + sy * lift * size;
@@ -234,11 +259,11 @@ export class CanvasSceneRenderer {
       const sin = Math.sin(angle);
       ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * (d[o + 7] as number));
       ctx.beginPath();
-      for (let k = 0; k < count; k++) {
-        const a = (k / count) * Math.PI * 2;
-        const radius = (d[o + 16 + k] as number) * size;
-        const lx = Math.cos(a) * radius;
-        const ly = Math.sin(a) * radius;
+      for (let k = 0; k < form.count; k++) {
+        // Corner 0 of a vertex's first facet is its outline point.
+        rockCorner(d, o + ROCK_OFFSETS, form, k * ROCK_FACETS_PER_VERTEX, 0, corner0);
+        const lx = corner0[0] * size;
+        const ly = corner0[1] * size;
         const px = x + cos * lx - sin * ly;
         const py = y + sin * lx + cos * ly;
         if (k === 0) {
@@ -283,39 +308,181 @@ export class CanvasSceneRenderer {
 
   private paintRocks(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     const d = frame.rocks;
-    ctx.lineWidth = pixel * 0.8;
     for (let i = 0; i < frame.rockCount; i++) {
       const o = i * ROCK_ROW;
+      readRockForm(d, o, form);
       const x = d[o] as number;
       const y = d[o + 1] as number;
       const size = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const count = d[o + 4] as number;
-      const seed = d[o + 5] as number;
-      const flash = d[o + 6] as number;
       const alpha = d[o + 7] as number;
       identity[0] = d[o + 8] as number;
       identity[1] = d[o + 9] as number;
       identity[2] = d[o + 10] as number;
-      const gloss = d[o + 11] as number;
-      const albedo = d[o + 12] as number;
-      const glow = d[o + 13] as number;
+      const facet: RockFacetPaint = {
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        cx: 0,
+        cy: 0,
+        edge: 0,
+        jitter: 0,
+        mineral: form.mineral,
+        identity,
+        gloss: d[o + 11] as number,
+        albedo: d[o + 12] as number,
+        damage: d[o + 16] as number,
+        glow: d[o + 13] as number,
+        flash: d[o + 6] as number,
+        hitX: form.dirX,
+        hitY: form.dirY,
+      };
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const facets = count * ROCK_FACETS_PER_VERTEX;
-      for (let facet = 0; facet < facets; facet++) {
-        rockCorner(d, o + 16, count, facet, 0, corner0);
-        rockCorner(d, o + 16, count, facet, 1, corner1);
-        rockCorner(d, o + 16, count, facet, 2, corner2);
-        orientVertex(corner0, 1, 0, cos, sin);
-        orientVertex(corner1, 1, 0, cos, sin);
-        orientVertex(corner2, 1, 0, cos, sin);
-        facetNormal(normal);
-        const jitter = facetJitter(seed, facet);
-        resolveSurface(0, jitter, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, size, surface, flash, alpha);
+      const facets = form.count * ROCK_FACETS_PER_VERTEX;
+      ctx.lineWidth = pixel * 0.8;
+      ctx.globalCompositeOperation = 'source-over';
+      for (let f = 0; f < facets; f++) {
+        if (rockFacetIsEmpty(form.count, f)) {
+          continue;
+        }
+        this.rockFacet(d, o, f, cos, sin);
+        facet.nx = normal[0];
+        facet.ny = normal[1];
+        facet.nz = normal[2];
+        facet.cx = (corner0Local[0] + corner1Local[0] + corner2Local[0]) / 3;
+        facet.cy = (corner0Local[1] + corner1Local[1] + corner2Local[1]) / 3;
+        facet.edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
+        facet.jitter = facetJitter(form.seed, f);
+        shadeRockFacet(facet, shaded);
+        const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
+        ctx.fillStyle = style;
+        ctx.strokeStyle = style;
+        this.traceFacet(ctx, x, y, size);
+        ctx.fill();
+        // A hairline in the same color closes antialiasing seams between facets.
+        ctx.stroke();
+      }
+      this.paintRockEdges(ctx, frame, o, pixel, cos, sin);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Edge light, crease darkness and damage seams along each facet edge, once
+   * per shared edge (the GL backend draws half of it from either side).
+   */
+  private paintRockEdges(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    o: number,
+    pixel: number,
+    cos: number,
+    sin: number
+  ): void {
+    const d = frame.rocks;
+    const mineral = rockSurface(form.mineral);
+    const alpha = d[o + 7] as number;
+    const damage = d[o + 16] as number;
+    if (mineral.edgeLight <= 0 && mineral.edgeDark <= 0 && damage <= 0) {
+      return;
+    }
+    const x = d[o] as number;
+    const y = d[o + 1] as number;
+    const size = d[o + 2] as number;
+    const width = Math.max(rockEdgeWidth(size), pixel);
+    const dark = colorStyle(0, 0, 0, mineral.edgeDark * alpha);
+    rockSeamColor(identity, seamColor);
+    rockEdgeColor(identity, form.mineral, edgeColor);
+    const facets = form.count * ROCK_FACETS_PER_VERTEX;
+    const corners = [corner0, corner1, corner2];
+    for (let f = 0; f < facets; f++) {
+      if (rockFacetIsEmpty(form.count, f)) {
+        continue;
+      }
+      this.rockFacet(d, o, f, cos, sin);
+      const fade = rockEdgeFade((corner0[3] + corner1[3] + corner2[3]) / 3) * alpha;
+      const light = colorStyle(edgeColor[0] * fade, edgeColor[1] * fade, edgeColor[2] * fade, 1);
+      for (let e = 0; e < 3; e++) {
+        const a = rockPoint(form.count, f, e);
+        const b = rockPoint(form.count, f, (e + 1) % 3);
+        // An inner edge belongs to two facets; paint it from the one that runs it upward.
+        if (a > b && (a >= 16 || b >= 16)) {
+          continue;
+        }
+        const from = corners[e] as [number, number, number, number];
+        const to = corners[(e + 1) % 3] as [number, number, number, number];
+        if (mineral.edgeDark > 0) {
+          this.strokeRockEdge(ctx, x, y, size, from, to, dark, width, 'source-over');
+        }
+        if (mineral.edgeLight > 0) {
+          this.strokeRockEdge(ctx, x, y, size, from, to, light, width, 'lighter');
+        }
+        const seam = damage > 0 ? rockSeam(form.seed, a, b, damage) : 0;
+        if (seam > 0) {
+          const style = colorStyle(seamColor[0], seamColor[1], seamColor[2], seam * alpha);
+          this.strokeRockEdge(
+            ctx,
+            x,
+            y,
+            size,
+            from,
+            to,
+            style,
+            width * ROCK_LIGHT.seamWidth,
+            'source-over'
+          );
+        }
       }
     }
+  }
+
+  private strokeRockEdge(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    from: readonly number[],
+    to: readonly number[],
+    style: string,
+    width: number,
+    composite: GlobalCompositeOperation
+  ): void {
+    ctx.globalCompositeOperation = composite;
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    placeVertex(x, y, from[0] as number, from[1] as number, size, point);
+    ctx.moveTo(point.x, point.y);
+    placeVertex(x, y, to[0] as number, to[1] as number, size, point);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+
+  /** Raise facet `f` of the rock row at `o` into corner0..2 (turned) and their local copies. */
+  private rockFacet(d: Float32Array, o: number, f: number, cos: number, sin: number): void {
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 0, corner0Local);
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 1, corner1Local);
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 2, corner2Local);
+    copyCorner(corner0Local, corner0);
+    copyCorner(corner1Local, corner1);
+    copyCorner(corner2Local, corner2);
+    orientVertex(corner0, 1, 0, cos, sin);
+    orientVertex(corner1, 1, 0, cos, sin);
+    orientVertex(corner2, 1, 0, cos, sin);
+    facetNormal(normal);
+  }
+
+  /** Path the triangle held in corner0..2 (oriented model units). */
+  private traceFacet(ctx: SceneCanvasContext, x: number, y: number, scale: number): void {
+    ctx.beginPath();
+    placeVertex(x, y, corner0[0], corner0[1], scale, point);
+    ctx.moveTo(point.x, point.y);
+    placeVertex(x, y, corner1[0], corner1[1], scale, point);
+    ctx.lineTo(point.x, point.y);
+    placeVertex(x, y, corner2[0], corner2[1], scale, point);
+    ctx.lineTo(point.x, point.y);
+    ctx.closePath();
   }
 
   private paintMeshes(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
@@ -388,20 +555,14 @@ export class CanvasSceneRenderer {
         rimStrength: 1,
         flash,
         emissive: look.emissive,
+        metal: 0,
       },
       shaded
     );
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
     ctx.fillStyle = style;
     ctx.strokeStyle = style;
-    ctx.beginPath();
-    placeVertex(x, y, corner0[0], corner0[1], scale, point);
-    ctx.moveTo(point.x, point.y);
-    placeVertex(x, y, corner1[0], corner1[1], scale, point);
-    ctx.lineTo(point.x, point.y);
-    placeVertex(x, y, corner2[0], corner2[1], scale, point);
-    ctx.lineTo(point.x, point.y);
-    ctx.closePath();
+    this.traceFacet(ctx, x, y, scale);
     ctx.fill();
     // A hairline in the same color closes antialiasing seams between facets.
     ctx.stroke();

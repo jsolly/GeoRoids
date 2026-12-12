@@ -33,7 +33,9 @@ import { setTouchHeading } from '../../../src/input/touchControls';
 import {
   applyAsteroidKinematics,
   bindAsteroidFieldApply,
+  bindRockStrikes,
   unbindAsteroidFieldApply,
+  unbindRockStrikes,
 } from '../../../src/network/services/asteroidFieldSync';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
 import {
@@ -147,6 +149,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
   afterEach(() => {
     manager.disconnect();
     unbindAsteroidFieldApply();
+    unbindRockStrikes();
     vi.restoreAllMocks();
     setSelectedShipKitId('scout');
     vi.unstubAllGlobals();
@@ -1198,7 +1201,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a chipped deposit plays one directional hit cue and malformed events stay silent', async () => {
+  test('a chipped deposit flashes its rock and plays one directional hit cue; malformed events do neither', async () => {
     const player = createPlayer({
       name: 'Mining pilot',
       type: 'local',
@@ -1215,6 +1218,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
+    const strikes: unknown[] = [];
+    bindRockStrikes({ onHit: (event) => strikes.push(event), onImpacts: () => {} });
     const paths: string[] = [];
     vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
       paths.push(this.src);
@@ -1228,6 +1233,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('asteroidHit', { asteroidId: 'ore' });
       ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: Number.NaN, y: 0 } });
       expect(paths).toEqual([]);
+      expect(strikes).toEqual([]);
 
       // The cue is directional, so a chip beyond the viewport stays silent.
       ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 10000, y: 0 } });
@@ -1236,13 +1242,18 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 30, y: 0 } });
       expect(paths).toHaveLength(1);
       expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
+      // Every valid chip reaches the struck rock's flash, heard or not.
+      expect(strikes).toEqual([
+        { asteroidId: 'ore', position: { x: 10000, y: 0 } },
+        { asteroidId: 'ore', position: { x: 30, y: 0 } },
+      ]);
     } finally {
       resetGameAudio();
       setSound(false);
     }
   });
 
-  test('a hull or cargo impact plays one hit cue per batch; rock knocks and malformed batches stay silent', async () => {
+  test('a hull or cargo impact plays one hit cue per batch; rock knocks only wobble rocks and malformed batches do nothing', async () => {
     const player = createPlayer({
       name: 'Bumping pilot',
       type: 'local',
@@ -1259,6 +1270,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
+    const knocks: number[] = [];
+    bindRockStrikes({ onHit: () => {}, onImpacts: (impacts) => knocks.push(impacts.length) });
     const paths: string[] = [];
     vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
       paths.push(this.src);
@@ -1276,12 +1289,14 @@ describe('actual ConnectionManager WebSocket message path', () => {
       // Rocks knocking each other are left to the picture, not the speaker.
       ws.receive('impacts', { impacts: [impact(['rock', 'rock'], 2)] });
       expect(paths).toEqual([]);
+      expect(knocks).toEqual([1]);
 
       // A malformed entry spoils the batch, and the client says so.
       ws.receive('impacts', { impacts: [impact(['ship', 'comet'], 2)] });
       ws.receive('impacts', { impacts: [{ ...impact(['ship', 'rock'], 2), impulse: Number.NaN }] });
       expect(paths).toEqual([]);
       expect(warnings).toHaveBeenCalledTimes(2);
+      expect(knocks).toEqual([1]);
 
       // Several hull and cargo blows in one batch are heard once.
       ws.receive('impacts', {
@@ -1293,6 +1308,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       });
       expect(paths).toHaveLength(1);
       expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
+      expect(knocks).toEqual([1, 3]);
     } finally {
       resetGameAudio();
       setSound(false);

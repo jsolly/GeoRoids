@@ -4,9 +4,9 @@ import { createPlayer } from '../../../src/entities/player/createPlayer';
 import { Roid } from '../../../src/entities/roid/Roid';
 import { canDrawAsteroid } from '../../../src/entities/roid/roidRenderer';
 import { PARTICLE_KIND, particlePositionAt } from '../../../src/rendering/scene/particles';
+import { mineralLook } from '../../../src/rendering/scene/rockMinerals';
 import { SceneBuilder } from '../../../src/rendering/scene/sceneBuilder';
 import { normalizeRockOffsets, ROCK_MAX_VERTICES } from '../../../src/rendering/scene/sceneFrame';
-import { MINERAL_LOOK } from '../../../src/rendering/scene/shading';
 import { asteroidRow } from '../../support/asteroid-row';
 import { buildTestScene, particleRows, rockRows } from '../../support/sceneRows';
 
@@ -59,7 +59,7 @@ test('a destroyed asteroid bursts into mineral sparks and smoke while a nearby e
     expect(particle.t0).toBe(2);
   }
   for (const spark of sparks) {
-    expect(spark.color).toEqual(f32(MINERAL_LOOK.plain.identity));
+    expect(spark.color).toEqual(f32(mineralLook(undefined).identity));
   }
 
   // The break is spent once: the next frame queues nothing new and still draws one rock.
@@ -86,26 +86,31 @@ test('every asteroid size draws a faceted rock row from its own outline, coloure
   const { frame } = buildTestScene(pilot, { roids: [large, medium, pebble, ice] });
 
   const rows = rockRows(frame);
+  // Big rocks cut twice as many facets from the same outline, so size reads as mass.
   expect(rows.map((row) => [row.size, row.vertices])).toEqual([
-    [ROID.SIZE, 6],
+    [ROID.SIZE, 12],
     [ROID.SIZE * 0.5, 6],
     [ROID.SIZE * 0.2, 6],
-    [ROID.SIZE, 6],
+    [ROID.SIZE, 12],
   ]);
   // The outline is normalised to its peak, so the drawn extent equals the hit size.
   const normalized = new Float32Array(ROCK_MAX_VERTICES);
   normalizeRockOffsets(offsets, normalized);
+  const own = Array.from(normalized.subarray(0, offsets.length));
   for (const row of rows) {
-    expect(row.offsets).toEqual(Array.from(normalized.subarray(0, offsets.length)));
+    // A finer outline keeps every original vertex in its place, with a
+    // midpoint between each pair.
+    const step = row.vertices / offsets.length;
+    expect(row.offsets.filter((_, i) => i % step === 0)).toEqual(own);
     expect(Math.max(...row.offsets)).toBe(1);
     // Each vertex keeps its own place in the outline's order.
-    expect(row.offsets.indexOf(1)).toBe(offsets.indexOf(Math.max(...offsets)));
+    expect(row.offsets.indexOf(1)).toBe(offsets.indexOf(Math.max(...offsets)) * step);
     expect(row.angle).toBe(Math.fround(0.3));
   }
   expect(rows.slice(0, 3).map((row) => row.identity)).toEqual(
-    Array(3).fill(f32(MINERAL_LOOK.plain.identity))
+    Array(3).fill(f32(mineralLook(undefined).identity))
   );
-  expect(rows[3]?.identity).toEqual(f32(MINERAL_LOOK.ice.identity));
+  expect(rows[3]?.identity).toEqual(f32(mineralLook('ice').identity));
 });
 
 test('rubble breaks in its mineral colour and its sparks follow one closed-form path until they expire', () => {
@@ -118,10 +123,10 @@ test('rubble breaks in its mineral colour and its sparks follow one closed-form 
   const sparks = particleRows(frame).filter((p) => p.kind === PARTICLE_KIND.spark);
   expect(sparks.length).toBeGreaterThan(0);
   const ring = particleRows(frame).find((p) => p.kind === PARTICLE_KIND.ring);
-  expect(ring?.color).toEqual(f32(MINERAL_LOOK.rubble.identity));
+  expect(ring?.color).toEqual(f32(mineralLook('rubble').identity));
 
   for (const spark of sparks) {
-    expect(spark.color).toEqual(f32(MINERAL_LOOK.rubble.identity));
+    expect(spark.color).toEqual(f32(mineralLook('rubble').identity));
     // Halfway through its life the spark has moved outward along its own velocity.
     const age = spark.life / 2;
     const x = particlePositionAt(spark.x, spark.vx, spark.drag, age);

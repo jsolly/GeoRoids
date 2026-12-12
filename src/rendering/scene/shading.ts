@@ -22,7 +22,7 @@ const RIM_DIRECTION = (() => {
   const length = Math.hypot(0.62, 0.78);
   return [0.62 / length, 0.78 / length] as const;
 })();
-const HALF_VECTOR: Readonly<Rgb> = normalize3(KEY_LIGHT[0], KEY_LIGHT[1], KEY_LIGHT[2] + 1);
+export const HALF_VECTOR: Readonly<Rgb> = normalize3(KEY_LIGHT[0], KEY_LIGHT[1], KEY_LIGHT[2] + 1);
 
 export const SHADING = {
   ambientLow: hexToRgb('#080A14'),
@@ -33,6 +33,8 @@ export const SHADING = {
   specularExponentPerGloss: 40,
   specularBase: 0.12,
   specularPerGloss: 0.75,
+  /** A metal's specular is its identity color times this. */
+  metalSpecularGain: 1.25,
   rimFloor: 0.22,
   rimSide: 1.6,
   rimWhiteMix: 0.35,
@@ -63,7 +65,7 @@ export function hexToRgb(hex: string): Rgb {
 }
 
 /** Deterministic 32-bit hash; `FACET_HASH_GLSL` computes the same value with uint math. */
-function facetHash(a: number, b: number): number {
+export function facetHash(a: number, b: number): number {
   let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return (h ^ (h >>> 16)) >>> 0;
@@ -96,6 +98,8 @@ interface FacetInput {
   /** 0..1 hit flash toward hot orange. */
   flash: number;
   emissive: Readonly<Rgb>;
+  /** 0: white specular; 1: specular tinted by the identity color, like polished metal. */
+  metal: number;
 }
 
 const CHANNELS = [0, 1, 2] as const;
@@ -124,9 +128,13 @@ export function shadeFacet(input: FacetInput, out: Rgb): Rgb {
       SHADING.ambientLow[channel] +
       (SHADING.ambientHigh[channel] - SHADING.ambientLow[channel]) * Math.max(nz, 0);
     const rimColor = input.identity[channel] + (1 - input.identity[channel]) * SHADING.rimWhiteMix;
+    const specularColor =
+      SHADING.specularColor[channel] +
+      (input.identity[channel] * SHADING.metalSpecularGain - SHADING.specularColor[channel]) *
+        input.metal;
     out[channel] =
       input.base[channel] * (ambient + lambert * SHADING.diffuse) +
-      specular * SHADING.specularColor[channel] +
+      specular * specularColor +
       rimColor * rim +
       input.emissive[channel] +
       flash * SHADING.flashColor[channel] * (2.4 + lambert);
@@ -134,7 +142,8 @@ export function shadeFacet(input: FacetInput, out: Rgb): Rgb {
   return out;
 }
 
-function glslFloat(value: number): string {
+/** A finite number as a GLSL float literal. */
+export function glslFloat(value: number): string {
   if (!Number.isFinite(value)) {
     throw new Error(`GLSL constant must be finite, got ${value}`);
   }
@@ -142,7 +151,7 @@ function glslFloat(value: number): string {
   return text.includes('.') || text.includes('e') ? text : `${text}.0`;
 }
 
-function glslVec3(value: Readonly<Rgb>): string {
+export function glslVec3(value: Readonly<Rgb>): string {
   return `vec3(${value.map(glslFloat).join(', ')})`;
 }
 
@@ -163,7 +172,7 @@ const vec3 KEY_LIGHT = ${glslVec3(KEY_LIGHT)};
 const vec3 HALF_VECTOR = ${glslVec3(HALF_VECTOR)};
 const vec2 RIM_DIRECTION = vec2(${glslFloat(RIM_DIRECTION[0])}, ${glslFloat(RIM_DIRECTION[1])});
 vec3 shadeFacet(vec3 n, vec3 base, float gloss, float edge, vec3 identity, float rimStrength,
-                float flash, vec3 emissive) {
+                float flash, vec3 emissive, float metal) {
   float lambert = max(dot(n, KEY_LIGHT), 0.0);
   float specular = pow(max(dot(n, HALF_VECTOR), 0.0),
       ${glslFloat(SHADING.specularExponent)} + ${glslFloat(SHADING.specularExponentPerGloss)} * gloss)
@@ -176,7 +185,7 @@ vec3 shadeFacet(vec3 n, vec3 base, float gloss, float edge, vec3 identity, float
   vec3 ambient = mix(${glslVec3(SHADING.ambientLow)}, ${glslVec3(SHADING.ambientHigh)}, max(n.z, 0.0));
   vec3 rimColor = mix(identity, vec3(1.0), ${glslFloat(SHADING.rimWhiteMix)});
   return base * (ambient + lambert * ${glslFloat(SHADING.diffuse)})
-    + specular * ${glslVec3(SHADING.specularColor)}
+    + specular * mix(${glslVec3(SHADING.specularColor)}, identity * ${glslFloat(SHADING.metalSpecularGain)}, metal)
     + rimColor * rim + emissive
     + flash * flash * ${glslVec3(SHADING.flashColor)} * (2.4 + lambert);
 }
@@ -259,15 +268,6 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     base = identity * albedo * tone;
   }
 }`;
-
-/** Mineral identity and surface: cyan ice, gold metal, orange rubble, violet crystal. */
-export const MINERAL_LOOK = {
-  ice: { identity: hexToRgb('#A5F3FC'), gloss: 0.9, albedo: 0.62 },
-  metal: { identity: hexToRgb('#FDE68A'), gloss: 1.0, albedo: 0.7 },
-  rubble: { identity: hexToRgb('#FDBA74'), gloss: 0.2, albedo: 0.66 },
-  crystal: { identity: hexToRgb('#D8B4FE'), gloss: 0.85, albedo: 0.6 },
-  plain: { identity: hexToRgb('#94A3B8'), gloss: 0.3, albedo: 0.6 },
-} as const;
 
 /** Crew hulls: teal for the local pilot, sky blue for teammates. */
 export const CREW_LOOK = {

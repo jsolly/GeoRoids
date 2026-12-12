@@ -2,7 +2,7 @@ import { SHIP } from '../../shared/constants/gameplay';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
-import type { ContourLockState, Position } from '../../shared-types';
+import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
@@ -83,6 +83,19 @@ export function presentRockBreak(
   consumedByFurnace: boolean
 ): void {
   sceneBuilder.queueRockBreak(roid, consumedByFurnace);
+}
+
+/** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */
+export function presentRockHit(
+  roid: Parameters<SceneBuilder['queueRockHit']>[0],
+  at: Position
+): void {
+  sceneBuilder.queueRockHit(roid, at, performance.now());
+}
+
+/** Physical contacts near this pilot: the rocks they touched flash and wobble. */
+export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
+  sceneBuilder.queueRockImpacts(impacts);
 }
 
 /** Forget remembered health and explosions when the game session ends. */

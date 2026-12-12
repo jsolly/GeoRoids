@@ -16,8 +16,19 @@ import {
   PLACEMENT_GLSL,
   placeVertex,
 } from '../../../src/rendering/scene/meshPlacement';
-import { ROCK_FACETS_PER_VERTEX, rockCorner } from '../../../src/rendering/scene/rockGeometry';
-import { MESH_ROW, ROCK_ROW, type SceneFrame } from '../../../src/rendering/scene/sceneFrame';
+import {
+  ROCK_FACETS_PER_VERTEX,
+  type RockForm,
+  rockCorner,
+} from '../../../src/rendering/scene/rockGeometry';
+import { SceneBuilder } from '../../../src/rendering/scene/sceneBuilder';
+import {
+  MESH_ROW,
+  ROCK_OFFSETS,
+  ROCK_ROW,
+  readRockForm,
+  type SceneFrame,
+} from '../../../src/rendering/scene/sceneFrame';
 import { asteroidRow } from '../../support/asteroid-row';
 import { buildTestScene, meshRows, rockRows } from '../../support/sceneRows';
 import { drawnReach, twinFacetCorners } from '../../support/twinFacets';
@@ -29,6 +40,7 @@ import { drawnReach, twinFacetCorners } from '../../support/twinFacets';
 // its shaders are generated from. A changed mesh scale, normalization, bank,
 // builder radius or placement in either backend fails here.
 const EXACT = 1e-3;
+const BLANK_FORM: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0 };
 
 beforeAll(() => {
   ensureTerrain();
@@ -46,16 +58,19 @@ function meshVertexReach(id: (typeof MESH_IDS)[number]): number {
   return reach;
 }
 
-/** Largest planar distance of any facet corner of a scene rock, in world units. */
-function rockReach(row: ReturnType<typeof rockRows>[number]): { max: number; min: number } {
+/** Largest and smallest planar distance of a scene rock's outline corners, in world units. */
+function rockReach(frame: SceneFrame, index: number): { max: number; min: number } {
   const corner: [number, number, number, number] = [0, 0, 0, 0];
+  const o = index * ROCK_ROW;
+  const form = readRockForm(frame.rocks, o, { ...BLANK_FORM });
+  const size = frame.rocks[o + 2] as number;
   let max = 0;
   let min = Number.POSITIVE_INFINITY;
-  for (let facet = 0; facet < row.vertices * ROCK_FACETS_PER_VERTEX; facet++) {
+  for (let facet = 0; facet < form.count * ROCK_FACETS_PER_VERTEX; facet++) {
     for (let k = 0; k < 3; k++) {
-      rockCorner(row.offsets, 0, row.vertices, facet, k, corner);
+      rockCorner(frame.rocks, o + ROCK_OFFSETS, form, facet, k, corner);
       if (corner[3] === 1) {
-        const reach = Math.hypot(corner[0], corner[1]) * row.size;
+        const reach = Math.hypot(corner[0], corner[1]) * size;
         max = Math.max(max, reach);
         min = Math.min(min, reach);
       }
@@ -104,14 +119,14 @@ function glMeshReach(frame: SceneFrame, index: number): number {
 function glRockReach(frame: SceneFrame, index: number): number {
   const d = frame.rocks;
   const o = index * ROCK_ROW;
-  const count = d[o + 4] as number;
+  const form = readRockForm(d, o, { ...BLANK_FORM });
   const angle = d[o + 3] as number;
   const corner: [number, number, number, number] = [0, 0, 0, 0];
   const world = { x: 0, y: 0 };
   let reach = 0;
-  for (let facet = 0; facet < count * ROCK_FACETS_PER_VERTEX; facet++) {
+  for (let facet = 0; facet < form.count * ROCK_FACETS_PER_VERTEX; facet++) {
     for (let k = 0; k < 3; k++) {
-      rockCorner(d, o + 16, count, facet, k, corner);
+      rockCorner(d, o + ROCK_OFFSETS, form, facet, k, corner);
       orientVertex(corner, 1, 0, Math.cos(angle), Math.sin(angle));
       placeVertex(
         d[o] as number,
@@ -224,10 +239,50 @@ test.each([
   }
   expect(row.size).toBe(roid.r);
   expectDrawnRadius(frame, roid.position, roid.r, glRockReach(frame, 0));
-  const reach = rockReach(row);
+  const reach = rockReach(frame, 0);
   expect(Math.abs(reach.max - roid.r)).toBeLessThan(EXACT);
   expect(reach.min / roid.r).toBeGreaterThanOrEqual(0.85 - EXACT);
 });
+
+test.each([
+  ['plain', undefined, 2],
+  ['ice', 'ice', 2],
+  ['metal', 'metal', 1],
+  ['rubble', 'rubble', 2],
+  ['crystal', 'crystal', 1],
+] as const)(
+  'a big %s rock draws to its hit size at rest and never past it while a hit squashes it',
+  (_label, material, facetScale) => {
+    const pilot = new Player({ id: 'pilot-mineral', name: 'Vega', type: 'local' });
+    const offsets = [1.3, 0.7, 1.1, 0.9, 1.25, 0.6, 1.05, 0.95];
+    const roid = new Roid({
+      ...asteroidRow({ x: pilot.ship.position.x + 140, y: pilot.ship.position.y }, 64),
+      offsets,
+      vertices: offsets.length,
+    });
+    roid.angle = 0.4;
+    if (material) {
+      roid.material = material;
+    }
+    const builder = new SceneBuilder();
+    const rest = buildTestScene(pilot, { roids: [roid], builder, nowMs: 0 }).frame;
+    // Big finely faceted rocks raise a finer outline, and its crown points
+    // merge; metal and crystal keep broad faces. Either way still exact.
+    expect(rockRows(rest)[0]?.vertices).toBe(offsets.length * facetScale);
+    expectDrawnRadius(rest, roid.position, roid.r, glRockReach(rest, 0));
+    expect(Math.abs(rockReach(rest, 0).max - roid.r)).toBeLessThan(EXACT);
+
+    builder.queueRockHit(roid, { x: roid.position.x - roid.r, y: roid.position.y }, 1000);
+    const struck = buildTestScene(pilot, { roids: [roid], builder, nowMs: 1000 }).frame;
+    expect(rockRows(struck)[0]?.squash).toBeGreaterThan(0);
+    const pressed = rockReach(struck, 0);
+    expect(pressed.max).toBeLessThanOrEqual(roid.r + EXACT);
+    expect(pressed.max).toBeGreaterThan(roid.r * 0.9);
+    expect(glRockReach(struck, 0)).toBeLessThanOrEqual(roid.r + EXACT);
+    const twin = drawnReach(twinFacetCorners(struck), roid.position, roid.r * 1.3);
+    expect(twin.reach).toBeLessThanOrEqual(roid.r + EXACT);
+  }
+);
 
 test.each(Object.keys(EO_OUTLINES) as EoOutlineId[])(
   'Earth-observation hardware %s draws exactly as large as its pickup radius',

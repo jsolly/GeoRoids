@@ -22,7 +22,7 @@ import {
   SFX_ASSETS,
   variantCount,
 } from '../../src/audio/soundBank';
-import { dbToGain, gainBus, limit, peakDb, SAMPLE_RATE, type Stereo, samples } from './dsp';
+import { dbToGain, filter, gainBus, limit, peakDb, SAMPLE_RATE, type Stereo, samples } from './dsp';
 import { integratedLufs, momentaryMaxLufs } from './loudness';
 import { renderScoreStems, STINGER_RECIPES, TITLE_RECIPE } from './music';
 import { SFX_RECIPES } from './sfx';
@@ -60,6 +60,18 @@ function parseArgs(argv: readonly string[]): Options {
 }
 
 let lastReduction = 0;
+
+/**
+ * Clear everything under 40 Hz from a one-shot before it is measured. Sub
+ * drops and brown-noise rumbles pile most of their energy down there, where
+ * phone and laptop speakers play nothing, K-weighted loudness barely counts
+ * it and the master limiter in the game still has to hold it back.
+ */
+function clearSubsonic(bus: Stereo): Stereo {
+  filter(bus.left, 'highpass', 40, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 40, 0.7, 0, 2);
+  return bus;
+}
 
 /** Normalize, then limit; loops limit three tiled copies so the seam stays periodic. */
 function master(bus: Stereo, loudness: number, target: number, loop: boolean): Stereo {
@@ -157,8 +169,9 @@ function* renderAll(options: Options): Generator<Rendered> {
     }
     const spec = assetSpec(id);
     for (let variant = 1; variant <= variantCount(id); variant++) {
-      const raw = SFX_RECIPES[id](variant);
       const loop = spec.kind === 'loop';
+      // Loops clear their own lows before the seam is crossfaded.
+      const raw = loop ? SFX_RECIPES[id](variant) : clearSubsonic(SFX_RECIPES[id](variant));
       const level = loop ? integratedLufs(raw) : momentaryMaxLufs(raw);
       const mastered = master(raw, level, loop ? LOOP_TARGET_LUFS : ONE_SHOT_TARGET_LUFS, loop);
       yield { id, variant, bus: loop ? padLoop(mastered) : mastered };
@@ -194,7 +207,7 @@ function* renderAll(options: Options): Generator<Rendered> {
       continue;
     }
     for (let variant = 1; variant <= variantCount(id); variant++) {
-      const raw = STINGER_RECIPES[id](variant);
+      const raw = clearSubsonic(STINGER_RECIPES[id](variant));
       yield {
         id,
         variant,

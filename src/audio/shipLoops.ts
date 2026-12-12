@@ -80,7 +80,7 @@ export function updateShipLoops(
 }
 
 /** World units past a furnace's rim at which its roar first reaches the pilot. */
-const FURNACE_HEARING = 900;
+const FURNACE_HEARING = 700;
 /** Screen-width-ish distance that pans a furnace fully to one side. */
 const FURNACE_PAN_SPAN = 700;
 let roar: LoopVoice | null = null;
@@ -118,7 +118,8 @@ function updateFurnaceRoar(position: Position | null): void {
     }
   }
   const near = 1 - hearth.gap / FURNACE_HEARING;
-  const level = 0.3 * near * near;
+  // A presence, not a bed: Town Square is where every pilot spawns.
+  const level = 0.14 * near * near;
   if (differs(level, roarLevel)) {
     const pan = Math.max(
       -0.7,

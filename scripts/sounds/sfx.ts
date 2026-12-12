@@ -1013,20 +1013,25 @@ function engineLoop(heavy: boolean): Stereo {
   const harmonic = oscillator(render, base * (heavy ? 1.5 : 4), heavy ? 'saw' : 'triangle', 0);
   filter(harmonic, 'lowpass', heavy ? 600 : 3000, 1);
   place(bus, harmonic, 0, heavy ? 0.12 : 0.06, 0);
-  const sub = oscillator(render, base / 2, 'sine', 0);
-  place(bus, sub, 0, heavy ? 0.5 : 0.22, 0);
+  // The hull's weight sits at 55 Hz, low enough to feel and high enough for a laptop to play.
+  const sub = oscillator(render, 55, 'sine', 0);
+  place(bus, sub, 0, heavy ? 0.3 : 0.2, 0);
   const hiss = noise(render, rng, 'pink');
   filter(hiss, 'bandpass', heavy ? 1400 : 3200, 0.6);
   shape(hiss, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
   mixStereo(bus, widen(hiss, 1, seed + 1), 0, heavy ? 0.22 : 0.32);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
+  filter(roar, 'highpass', 70, 0.7, 0, 2);
   mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 1 : 0.6);
   if (heavy) {
     const growl = fm(render, 55, 0.5, 1.6);
     filter(growl, 'lowpass', 400, 1);
     place(bus, saturate(growl, 2), 0, 0.12, 0);
   }
+  // Nothing under 40 Hz: brown noise piles its energy there, where it only eats headroom.
+  filter(bus.left, 'highpass', 40, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 40, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
 }
 
@@ -1051,30 +1056,33 @@ function towStrainLoop(): Stereo {
   return crossfadeLoop(bus, seconds);
 }
 
-/** A lit furnace heard from its approach: a deep flue rumble, a breathing burn and spitting embers. */
+/**
+ * A lit furnace heard from its approach: a breathing burn, the draught through
+ * its grate and spitting embers. It stays above 70 Hz: the pilot spawns beside
+ * Town Square, so any sub-bass here would sit under the whole game.
+ */
 function furnaceRoarLoop(): Stereo {
   const seconds = 2;
   const render = seconds + 0.4;
   const rng = new Rng(14300);
   const bus = stereo(render);
   const draught = noise(render, rng, 'brown');
-  filter(draught, 'lowpass', 140, 0.9, 0, 2);
+  filter(draught, 'bandpass', 210, 0.8);
   shape(draught, (t) => 0.8 + 0.2 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(draught, 1, 14301), 0, 1.3);
-  const flue = oscillator(render, 41, 'sine', 0);
-  shape(flue, (t) => 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t));
-  place(bus, flue, 0, 0.32, 0);
-  // The burn breathes: a band of pink noise whose centre swells twice a loop.
+  mixStereo(bus, widen(draught, 1, 14301), 0, 1);
+  // The burn breathes: a band of pink noise whose centre swells once a second.
   const burn = noise(render, rng, 'pink');
-  filter(burn, 'bandpass', (t) => 520 + 260 * Math.sin(2 * Math.PI * 1 * t), 0.9);
+  filter(burn, 'bandpass', (t) => 560 + 280 * Math.sin(2 * Math.PI * 1 * t), 0.9);
   shape(burn, (t) => 0.65 + 0.35 * Math.sin(2 * Math.PI * 1 * t + 0.6));
-  mixStereo(bus, widen(burn, 1, 14302), 0, 0.5);
+  mixStereo(bus, widen(burn, 1, 14302), 0, 0.8);
   const hiss = noise(render, rng, 'white');
   filter(hiss, 'highpass', 3800, 0.7);
-  mixStereo(bus, widen(hiss, 1, 14303), 0, 0.05);
+  mixStereo(bus, widen(hiss, 1, 14303), 0, 0.06);
   const embers = crackle(render, 18, rng);
   filter(embers, 'bandpass', 2600, 1.2);
-  mixStereo(bus, widen(embers, 1, 14304), 0, 0.4);
+  mixStereo(bus, widen(embers, 1, 14304), 0, 0.5);
+  filter(bus.left, 'highpass', 70, 0.7);
+  filter(bus.right, 'highpass', 70, 0.7);
   return crossfadeLoop(bus, seconds);
 }
 

@@ -124,7 +124,7 @@ test('each hull has its own engine, which swells under thrust and stops when the
 
 test('a lit furnace roars louder as the ship flies in, from its side of the screen, and falls quiet once the ship leaves', async () => {
   // Town Square burns at the origin; the ship starts at the edge of earshot, east of it.
-  const ship = hull({ position: { x: 900, y: 0 } });
+  const ship = hull({ position: { x: 700, y: 0 } });
   await frame(ship);
   const approach = loopLevel('/furnace-roar-') ?? 0;
   expect(approach).toBeGreaterThan(0);

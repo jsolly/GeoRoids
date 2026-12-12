@@ -89,7 +89,7 @@ break), and the `discovery` and `build-complete` stingers. They are rendered and
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
 | Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays the music-box `furnace-reward` chime and the `delivery` stinger on the next beat |
-| Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 900 units |
+| Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
 | Settlement level reached | stinger | `milestone` fanfare |
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
@@ -117,14 +117,16 @@ deposit clanks and each chip rings higher than the last.
 world effects ─────── sfx ────┐
 score stems ─ layers ─┐       ├─ muffle ─┐
 stingers ──────────── music ──┘          │
-own hull hit ─────── focus ──────────────┼─ master ─ glue ─ limiter ─ soft clip ─ speakers
+own hull hit ─────── focus ──────────────┼─ master ─ limiter ─ trim ─ soft clip ─ speakers
 interface ─────────── ui ────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. A glue compressor (2.5:1 above -14
-dBFS) takes a couple of dB off busy moments, a fast limiter holds -4 dBFS, and
-a 4x-oversampled soft clipper is linear to -4 dBFS and bends into a -1 dBFS
-ceiling, so inter-sample peaks stay near -1 dBTP. `muffle` is a shared low-pass
+`src/audio/mixer.ts` builds the graph. A fast 20:1 limiter above -3 dBFS
+touches only peaks, `trim` takes back exactly the makeup gain Web Audio's
+compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
+4x-oversampled soft clipper is linear to -4 dBFS and bends into a -1 dBFS
+ceiling, so inter-sample peaks stay near -1 dBTP. There is no glue compressor:
+it narrowed the distance between cruising and a smash. `muffle` is a shared low-pass
 over the world and the score that idles open; `hull-damage` closes it for a
 moment, while the pilot's own hit (`focus`) and the interface stay crisp. Big
 events duck the whole score (ship death 8 dB, towed smash and big explosion 6

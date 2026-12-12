@@ -3,7 +3,7 @@
  *
  *   world effects ──── sfx ────┐
  *   score stems ─ layers ─┐    ├─ muffle ─┐
- *   stingers ─────────── music ┘          ├─ master ─ glue ─ limiter ─ true-peak clip ─ speakers
+ *   stingers ─────────── music ┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
  *   the pilot's own hull hits ─ focus ────┤
  *   interface clicks ───────── ui ────────┘
  *
@@ -14,6 +14,11 @@
  * whose curve never exceeds -1 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
  * ceiling, so the biggest smash can never clip the output.
+ *
+ * There is no glue compressor: a Web Audio compressor adds automatic makeup
+ * gain, which lifted the quiet cruise bed by several dB and squeezed the
+ * distance between cruising and a smash. The limiter only touches peaks, and
+ * `trim` takes back exactly the makeup gain it adds.
  */
 
 /** Overall level into the limiter: a busy co-op scene lands near -14 LUFS, cruising near -22. */
@@ -26,6 +31,13 @@ const TRUE_PEAK_CEILING = 10 ** (-1 / 20);
 /** Below this the clipper is a straight wire (-4 dBFS). */
 const CLIP_KNEE = 10 ** (-4 / 20);
 const MUFFLE_OPEN_HZ = 20000;
+const LIMITER_THRESHOLD_DB = -3;
+const LIMITER_RATIO = 20;
+/**
+ * Web Audio's compressor raises its output by (1 / full-range gain)^0.6, where
+ * the full-range gain is its hard-knee curve applied to a 0 dBFS input.
+ */
+const LIMITER_MAKEUP_DB = 0.6 * -LIMITER_THRESHOLD_DB * (1 - 1 / LIMITER_RATIO);
 
 export interface Mixer {
   readonly context: AudioContext;
@@ -84,25 +96,20 @@ function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
 export function createMixer(context: AudioContext): Mixer {
   const master = context.createGain();
   master.gain.value = MASTER_GAIN;
-  // Gentle glue: a couple of dB on busy moments, like a game's master bus.
-  const glue = context.createDynamicsCompressor();
-  glue.threshold.value = -14;
-  glue.knee.value = 8;
-  glue.ratio.value = 2.5;
-  glue.attack.value = 0.008;
-  glue.release.value = 0.18;
   const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -4;
+  limiter.threshold.value = LIMITER_THRESHOLD_DB;
   limiter.knee.value = 0;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.001;
-  limiter.release.value = 0.08;
+  limiter.ratio.value = LIMITER_RATIO;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+  const trim = context.createGain();
+  trim.gain.value = 10 ** (-LIMITER_MAKEUP_DB / 20);
   const clip = context.createWaveShaper();
   clip.curve = truePeakCurve();
   clip.oversample = '4x';
-  master.connect(glue);
-  glue.connect(limiter);
-  limiter.connect(clip);
+  master.connect(limiter);
+  limiter.connect(trim);
+  trim.connect(clip);
   clip.connect(context.destination);
 
   const muffleFilter = context.createBiquadFilter();
@@ -132,8 +139,8 @@ export function createMixer(context: AudioContext): Mixer {
   const layerState = { until: 0, depth: 0 };
   const nodes: AudioNode[] = [
     master,
-    glue,
     limiter,
+    trim,
     clip,
     muffleFilter,
     sfx,

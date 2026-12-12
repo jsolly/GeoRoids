@@ -63,3 +63,11 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
 5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
+
+## Real-GPU baselines
+
+| Date | Build | Device | Viewport and throttle | Result |
+| --- | --- | --- | --- | --- |
+| 2026-12-12 | Today's game on the Railway preview (`711c20e`) | MacBook, Apple M3, Chrome 159 | 1920x936, DPR 1, no throttle | 60 fps vsync-locked; frame interval p95 17.0 ms, p99 17.4 ms; frame CPU p50 1.2 ms, p95 2.6 ms; no frame over 18 ms |
+
+The Chrome session cannot apply DevTools emulation itself; John sets 390x844 with 4x CPU throttle when the new renderer is qualified.

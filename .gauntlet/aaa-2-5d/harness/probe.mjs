@@ -106,9 +106,12 @@ export function readGameState(rockRadius = 900) {
       // Contour Lock: the ridden level while locked, else null.
       contourLock: ship.contourLock ? { height: ship.contourLock.height } : null,
     },
-    // Where world-space directions are measured from on screen. The camera is ship-centred,
-    // north-up and 1:1 today (src/rendering/playfieldCamera.ts); if a camera lead or zoom
-    // lands, pointer steering still works because it reads the pointer against this centre.
+    // Where world-space directions are measured from on screen. The game measures a steering
+    // pointer from the ship's screen position, which the presentation camera
+    // (src/rendering/camera.ts) moves off the canvas centre by its velocity lead less its
+    // follow lag: by its tuning about 10 CSS px on phone and 70 on desktop at cruise, and
+    // at most 15% of the viewport. The page exposes no camera, and the harness steers
+    // closed-loop on the ship's real heading, so it measures from the canvas centre.
     screen: rect
       ? {
           cx: rect.left + rect.width / 2,
@@ -132,7 +135,7 @@ export function installShipSampler() {
   };
 }
 
-/** World->screen for the ship-centred, north-up, 1:1 camera. */
+/** World->screen about the canvas centre at flight scale, ignoring camera offset and zoom. */
 export function worldToScreen(state, world) {
   return {
     x: state.screen.cx + (world.x - state.ship.x),

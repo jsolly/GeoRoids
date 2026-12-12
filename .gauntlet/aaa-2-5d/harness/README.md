@@ -284,8 +284,11 @@ Other phone rules the pilot follows: a steering finger lands only on the game
 canvas (never on a HUD prompt), is held at least 320 ms so lifting it is never
 a tap (a stray shot), and is lifted before a canvas tap, since a second
 canvas finger turns a tap into a beam charge. The brake finger rests on its
-own button, which canvas gestures ignore, so it stays down through taps. Taps
-lift at once because the game only counts a finger lifted within 250 ms.
+own button, which canvas gestures ignore, so it stays down through taps. The
+game only counts a finger lifted within 250 ms as a tap, by the touch events'
+own timestamps, and each CDP touch waits for a busy software-WebGL frame, so a
+tap carries explicit timestamps 40 ms apart, as a touchscreen stamps contact
+times in hardware.
 
 Step reports say why a mechanic was not achieved: `tow` lists each throw
 (`latched`, `missed`, `tool did not fire`, `rock gone before the throw` with
@@ -295,7 +298,12 @@ damage). Hauls stop `towStandoff` from a rock (150 desktop, 130 phone),
 braking early in proportion to speed, and throw from a standstill. `smash`
 asks for a rock of r 34 or more and settles for r 24 (`fallbackMinR`) when
 none is found. A hauler whose cargo parks it on a furnace intake rim turns
-aside once to be released, as a player would.
+aside once to be released, as a player would. With nothing suitable in reach,
+`mine`, `tow`, `smash` and `ram` search: they head for a matching rock the
+client already holds out to its asteroid interest circle, and fly outward
+blind only when there is none (the ground around settlements is bare). `smash`
+passes beside its target along the passing line, so the trailing cargo clips
+it.
 
 ## Known limitations
 

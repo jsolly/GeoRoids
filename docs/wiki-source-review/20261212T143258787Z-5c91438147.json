@@ -1,0 +1,88 @@
+{
+  "note": "Formatting-only update from prettier-plugin-svelte 4.2.0 across 18 Svelte components; no gameplay, UI, or field manual behavior changed.",
+  "sources": {
+    "src/components/UpdateNotice.svelte": {
+      "reviewed": "sha256:789e62ba724e72274b248eb4af16054686e0556dbd4e1424a022d02471c0d340",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/ActionControls.svelte": {
+      "reviewed": "sha256:a5eea02f548dc0bd107fa84d6c345700f6bea5958ab1282fb6b4a202d99fd64e",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "src/components/game/CopyControl.svelte": {
+      "reviewed": "sha256:67cae9d8d287935a45786ef5d77d9b1eefbfb660310750db6708a277e877356b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/CrewControls.svelte": {
+      "reviewed": "sha256:1a347454451765fe330b6b13c99bdb8e6d6c082842c5c0ca41f4f0af5a29e216",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "src/components/game/DebugPanel.svelte": {
+      "reviewed": "sha256:70a517264efd02b568f036cdf5285ab8382e220eb78188a07b5fdd0cb7254e17",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "src/components/game/DebugReportForm.svelte": {
+      "reviewed": "sha256:b49a3192cbdceefd868d1122699b2fd490c6a5de1f21d50d11fd470218b5271e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/FieldHints.svelte": {
+      "reviewed": "sha256:2db0cc6ea1d26b4541e8dc62c58a9c67abc4f8d2cf6956b18341225fd5f634cb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:db3aad8b80af0e52a9e6b0dbbca100efacc38266ef39618a0de91768e28b1d15",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/components/game/PhoneCollector.svelte": {
+      "reviewed": "sha256:715288ea98c486493a5312c21d735dc5f844b3eea764a088bfcdb8391d24b40a",
+      "replaces": ["20261208T174547516Z-065581a8c6.json"]
+    },
+    "src/components/game/ShipToolsPanel.svelte": {
+      "reviewed": "sha256:2aa509ff20fe9bd4ae5ca61c2df392042047c88f09c1bd31e3e6116c22dce964",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/components/game/StartScreen.svelte": {
+      "reviewed": "sha256:728ff0e2998a8ad8b294ecf2a6c1a2e9cafd0fa7fe81a12af173178b6ad4f11a",
+      "replaces": ["20261206T205907783Z-ffa1656fc4.json"]
+    },
+    "src/components/game/TownPanel.svelte": {
+      "reviewed": "sha256:ae6bad33b22f8aff437008f219f0a30c0af5716c37074d8adcb8c7b81310e767",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/game/UniverseMap.svelte": {
+      "reviewed": "sha256:847c7b33598b3b4b52cc0372b56831f989a5431bbcad6457d2dc36eb1075a8a3",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "src/components/wiki/ShipHull.svelte": {
+      "reviewed": "sha256:ed2e8d975dfb704687dc171b05f8b5ad2169c6dee36668919c37eb639edb4744",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/wiki/ShipScorecard.svelte": {
+      "reviewed": "sha256:54e1d4bf8fe2251c5b1af7e0e422c3341ff628f42d8085d0eb28578552d4388e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/wiki/TopicCard.svelte": {
+      "reviewed": "sha256:248c35828b251f7e8c2630f6878a056892fb134b5bfcdd09d0252d72cf019a32",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/wiki/WikiOverview.svelte": {
+      "reviewed": "sha256:edc60f94c9604ded2ad70b8f7db7be8a472ea6691136bf8b5127113b29c8741e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/components/wiki/WikiShell.svelte": {
+      "reviewed": "sha256:18708f553272f2fcdc6d281ce4388277f0d55528aaf7cabb4b18a70bfdf8e69d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["combat-survival", "controls", "field-manual", "hud-network", "teamwork", "terrain"],
+  "media": [],
+  "owners": {
+    "src/components/game/FieldHints.svelte": "hud-network",
+    "src/components/game/PhoneCollector.svelte": "hud-network",
+    "src/components/wiki/ShipHull.svelte": "field-manual",
+    "src/components/wiki/ShipScorecard.svelte": "field-manual",
+    "src/components/wiki/TopicCard.svelte": "field-manual",
+    "src/components/wiki/WikiOverview.svelte": "field-manual",
+    "src/components/wiki/WikiShell.svelte": "field-manual"
+  }
+}

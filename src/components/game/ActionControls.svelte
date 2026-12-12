@@ -52,9 +52,9 @@
         disabled={view.ability.unavailable}
       >
         {#each view.tools as tool (tool.id)}
-          <option value={tool.id} disabled={!tool.available && !tool.selected}
-            >{tool.name}{tool.owned ? '' : ' (locked)'}</option
-          >
+          <option value={tool.id} disabled={!tool.available && !tool.selected}>
+            {tool.name}{tool.owned ? '' : ' (locked)'}
+          </option>
         {/each}
       </select>
     </label>
@@ -79,17 +79,22 @@
       aria-keyshortcuts="E"
       title={`${view.ability.name} (E). Scroll to switch tools.`}
       style={`--action-energy: ${view.ability.energy}`}
-      >{#key view.toolCycle.count}<span
+    >
+      {#key view.toolCycle.count}<span
           class={[
             'tool-name',
             view.toolCycle.count > 0 &&
               (view.toolCycle.changed ? 'is-switched' : 'is-switch-blocked'),
-          ]}>{view.ability.name.toUpperCase()}</span
-        >{/key}<kbd class="dock-kbd">E</kbd>{#if view.ability.cooling && !view.ability.active}<span
+          ]}
+        >
+          {view.ability.name.toUpperCase()}
+        </span>{/key}<kbd class="dock-kbd">
+        E
+      </kbd>{#if view.ability.cooling && !view.ability.active}<span
           class="recharge-ring"
           aria-hidden="true"
-        ></span>{/if}</Button
-    >
+        ></span>{/if}
+    </Button>
     <Button
       bind:ref={contourLock}
       id="touch-contour-lock"
@@ -106,16 +111,19 @@
       aria-disabled={view.contourLock.disabled}
       disabled={view.contourLock.disabled}
       hidden={!view.touchMode}
-      title={view.contourLock.name}>{view.contourLock.label}</Button
+      title={view.contourLock.name}
     >
+      {view.contourLock.label}
+    </Button>
     <Button
       bind:ref={brake}
       class={['touch-brake', { 'is-pressed': view.braking }]}
       variant="outline"
       title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
       aria-keyshortcuts={view.touchMode ? undefined : 'S'}
-      >BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}</Button
     >
+      BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}
+    </Button>
   </div>
 </div>
 

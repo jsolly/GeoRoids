@@ -19,8 +19,10 @@
       <svelte:element
         this={`h${headingLevel}`}
         class="ship-scorecard-title"
-        id={`${id}-scorecard-title`}>At a glance</svelte:element
+        id={`${id}-scorecard-title`}
       >
+        At a glance
+      </svelte:element>
     </div>
     <p class="ship-ability-name">
       <span class="ship-ability-label">E ABILITY</span>{kit.abilityName}
@@ -43,11 +45,12 @@
               role="img"
               aria-label={`${stat.rating} out of 5`}
               title={`${stat.rating} out of 5`}
-              >{#each [1, 2, 3, 4, 5] as level (level)}<span
+            >
+              {#each [1, 2, 3, 4, 5] as level (level)}<span
                   class={['stat-bubble', level <= stat.rating && 'filled']}
                   aria-hidden="true"
-                ></span>{/each}</span
-            >
+                ></span>{/each}
+            </span>
           </dd>
         </div>
       {/each}

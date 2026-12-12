@@ -25,9 +25,9 @@
     then take it into flight.
   </p>
   <div class="hero-links">
-    <a href="#controls" class="primary-link"
-      >Start with the controls <span aria-hidden="true">→</span></a
-    ><a href="#ships">Compare ships <span aria-hidden="true">↓</span></a>
+    <a href="#controls" class="primary-link">
+      Start with the controls <span aria-hidden="true">→</span>
+    </a><a href="#ships">Compare ships <span aria-hidden="true">↓</span></a>
   </div>
 </section>
 <section class="section-block" id="ships">
@@ -39,12 +39,12 @@
     <span>One ability. A different way to fly.</span>
   </div>
   <div class="ship-grid">
-    {#each kits as kit, index (kit.id)}<a class="ship-card" href={`#${kit.id}`}
-        ><span class="ship-number">0{index + 1}</span><ShipHull id={kit.id} size={82} />
+    {#each kits as kit, index (kit.id)}<a class="ship-card" href={`#${kit.id}`}>
+        <span class="ship-number">0{index + 1}</span><ShipHull id={kit.id} size={82} />
         <h3>{kit.name}</h3>
         <p>{kit.abilityName}</p>
-        <span class="ship-health">{kit.maxHealth} HULL <span aria-hidden="true">↗</span></span></a
-      >{/each}
+        <span class="ship-health">{kit.maxHealth} HULL <span aria-hidden="true">↗</span></span>
+      </a>{/each}
   </div>
   <details class="comparison">
     <summary>Compare hull, handling, and ability cooldowns</summary>

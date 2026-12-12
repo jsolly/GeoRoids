@@ -140,21 +140,27 @@
   <div class="flex flex-wrap gap-2">
     {#if !receiptOnly}<Button
         type="submit"
-        disabled={!view.canSend || !snapshot || !description.trim()}>Send</Button
-      >{/if}
+        disabled={!view.canSend || !snapshot || !description.trim()}
+      >
+        Send
+      </Button>{/if}
     {#if view.reportId && view.state !== 'delivered'}<Button
         type="button"
         variant="outline"
         disabled={view.state === 'sending'}
-        onclick={onretry}>Retry / check delivery</Button
-      >{/if}
+        onclick={onretry}
+      >
+        Retry / check delivery
+      </Button>{/if}
     {#if view.reportId && !view.submission && view.state !== 'sending'}<Button
         type="button"
         variant="outline"
-        onclick={startNewReport}>New report</Button
-      >{/if}
-    <Button type="button" variant="outline" onclick={onclose}
-      >{receiptOnly ? 'Close' : 'Cancel'}</Button
-    >
+        onclick={startNewReport}
+      >
+        New report
+      </Button>{/if}
+    <Button type="button" variant="outline" onclick={onclose}>
+      {receiptOnly ? 'Close' : 'Cancel'}
+    </Button>
   </div>
 </form>

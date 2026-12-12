@@ -2,12 +2,13 @@
 // and flying together) from the observer's rAF deltas and long tasks.
 //
 //   node perf.mjs --client-port 4310 [--case phone|desktop|both] [--seconds 25]
-//     [--warmup 6] [--pilots 3] [--throttle N] [--runs 1] [--out FILE.json]
+//     [--warmup 6] [--pilots 3] [--throttle N] [--runs 1] [--quiet-load N] [--out FILE.json]
 //
 // Standard cases (scorecard): phone = 390x844 DPR 3 touch emulation with CDP
 // Emulation.setCPUThrottlingRate 4; desktop = 1440x900 DPR 1 unthrottled.
 // Recording is off during measurement. See README for the headless/SwiftShader caveat.
 import { writeFileSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
@@ -96,7 +97,8 @@ export function summarizeFrames({ frames, longTasks, ship }) {
 }
 
 async function environment(session, page) {
-  const cdp = await page.context().newCDPSession(page);
+  // SystemInfo is only served on the browser target.
+  const cdp = await session.browser.newBrowserCDPSession();
   let gpu = null;
   try {
     const info = await cdp.send('SystemInfo.getInfo');
@@ -130,6 +132,18 @@ async function environment(session, page) {
     gpu,
     page: page2d,
   };
+}
+
+/**
+ * Other work on the machine (another stack, a test run) skews frame times badly on a shared
+ * CPU. Wait up to five minutes for the 1-minute load average to drop to `limit`.
+ */
+async function waitForQuiet(limit) {
+  const deadline = Date.now() + 300_000;
+  while (loadavg()[0] > limit && Date.now() < deadline) {
+    log(`waiting for load average ${loadavg()[0].toFixed(2)} <= ${limit}`);
+    await sleep(15_000);
+  }
 }
 
 async function measureCase(name, options) {
@@ -177,16 +191,21 @@ async function measureCase(name, options) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
     }
     await observer.installShipSampler();
+    result.loadAverage = { start: loadavg().map((value) => round(value)), cpus: cpus().length };
     await observer.page.evaluate(() => window.__harnessPerf.start());
     const crewSamples = [];
+    const crewNames = new Set([observer.name, ...session.wingmen.map((wingman) => wingman.name)]);
     const end = Date.now() + options.seconds * 1000;
     while (Date.now() < end) {
       await sleep(2000);
       const state = await observer.state(900).catch(() => null);
       if (state) {
+        // Harness pilots only: the server's AI Workers are players too.
+        const crew = state.players.filter((player) => crewNames.has(player.name));
         crewSamples.push({
-          connected: state.players.length,
-          onScreen: state.players.filter(
+          connected: crew.length,
+          others: state.players.length - crew.length,
+          onScreen: crew.filter(
             (player) =>
               Math.abs(player.x - state.ship.x) < state.screen.w / 2 &&
               Math.abs(player.y - state.ship.y) < state.screen.h / 2
@@ -196,6 +215,7 @@ async function measureCase(name, options) {
       }
     }
     const raw = await observer.page.evaluate(() => window.__harnessPerf.stop());
+    result.loadAverage.end = loadavg().map((value) => round(value));
     if (throttle > 1) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     }
@@ -206,6 +226,7 @@ async function measureCase(name, options) {
     result.crew = {
       minConnected: Math.min(...crewSamples.map((sample) => sample.connected)),
       minOnScreen: Math.min(...crewSamples.map((sample) => sample.onScreen)),
+      maxOtherPlayers: Math.max(0, ...crewSamples.map((sample) => sample.others)),
       meanOnScreen: round(
         crewSamples.reduce((sum, sample) => sum + sample.onScreen, 0) /
           Math.max(1, crewSamples.length),
@@ -238,6 +259,7 @@ async function main() {
     warmupS: numArg(options.warmup, 6),
     throttle: options.throttle === undefined ? undefined : numArg(options.throttle, 1),
     sound: options.sound === true,
+    quietLoad: options['quiet-load'] === undefined ? undefined : numArg(options['quiet-load'], 2),
   };
   const which = options.case ?? 'both';
   const names = which === 'both' ? ['phone', 'desktop'] : [which];
@@ -248,6 +270,9 @@ async function main() {
       throw new Error(`Unknown case ${name}`);
     }
     for (let run = 0; run < runs; run++) {
+      if (settings.quietLoad !== undefined) {
+        await waitForQuiet(settings.quietLoad);
+      }
       log(`perf ${name} run ${run + 1}/${runs}`);
       const result = await measureCase(name, settings);
       result.run = run + 1;
@@ -268,13 +293,13 @@ async function main() {
     `${JSON.stringify({ measuredAt: new Date().toISOString(), settings, profiles: PROFILES, results }, null, 2)}\n`
   );
   const lines = [
-    '| Case | CPU | Pilots (min on screen) | FPS | p50 ms | p95 ms | p99 ms | >16.7 ms | >20 ms | Long tasks | Ship snap frames |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Case | CPU | Crew (min on screen) | FPS | p50 ms | p95 ms | p99 ms | >16.7 ms | >20 ms | Long tasks | Ship snap frames | Load avg |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map((result) => {
       const s = result.summary;
       return s
-        ? `| ${result.case} | ${result.cpuThrottle}x | ${result.crew.minConnected} (${result.crew.minOnScreen}) | ${s.fps} | ${s.frameMs.p50} | ${s.frameMs.p95} | ${s.frameMs.p99} | ${s.percentOver['16.7ms']}% | ${s.percentOver['20ms']}% | ${s.longTasks.count} (${s.longTasks.totalMs} ms) | ${s.localShip.snapFrames} |`
-        : `| ${result.case} | ${result.cpuThrottle}x | failed | | | | | | | | |`;
+        ? `| ${result.case} | ${result.cpuThrottle}x | ${result.crew.minConnected} (${result.crew.minOnScreen}) | ${s.fps} | ${s.frameMs.p50} | ${s.frameMs.p95} | ${s.frameMs.p99} | ${s.percentOver['16.7ms']}% | ${s.percentOver['20ms']}% | ${s.longTasks.count} (${s.longTasks.totalMs} ms) | ${s.localShip.snapFrames} | ${result.loadAverage.start[0]} |`
+        : `| ${result.case} | ${result.cpuThrottle}x | failed | | | | | | | | | |`;
     }),
   ];
   process.stdout.write(`${lines.join('\n')}\n\nreport: ${out}\n`);

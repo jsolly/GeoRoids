@@ -306,7 +306,11 @@ test('ordinary sessions collect no performance observations', () => {
 
 test('a GPU recording keeps fallback frames visible and reads resource observations only on export', () => {
   const recorder = new ClientPerformanceMetrics(true);
-  const observe = vi.fn(() => ({ backend: 'webgl2' as const, gpuStats: null }));
+  const observe = vi.fn(() => ({
+    backend: 'webgl2' as const,
+    gpuStats: null,
+    droppedRows: { meshes: 0, rocks: 3, lines: 0 },
+  }));
   recorder.setRendererObservation('webgl2', observe);
   recorder.recordRendererFrame('webgl2');
   recorder.recordRendererFrame('canvas');
@@ -319,6 +323,7 @@ test('a GPU recording keeps fallback frames visible and reads resource observati
     backend: 'webgl2',
     frames: { canvas: 1, webgl2: 2 },
     gpuStats: null,
+    droppedRows: { meshes: 0, rocks: 3, lines: 0 },
   });
   expect(recorder.read().renderer.frames).toEqual({ canvas: 0, webgl2: 0 });
   expect(interval.renderer.frames).toEqual({ canvas: 1, webgl2: 2 });

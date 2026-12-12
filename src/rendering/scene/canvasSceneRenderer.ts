@@ -8,6 +8,7 @@
 
 import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
+import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import { PARTICLE_FLOATS, PARTICLE_KIND, particlePositionAt, particleSizeAt } from './particles';
 import { ROCK_FACETS_PER_VERTEX, rockCorner } from './rockGeometry';
 import {
@@ -80,6 +81,8 @@ const corner2: [number, number, number, number] = [0, 0, 0, 0];
 const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
 const shaded: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
+const normal: [number, number, number, number] = [0, 0, 0, 0];
+const point = { x: 0, y: 0 };
 
 export class CanvasSceneRenderer {
   /**
@@ -144,7 +147,8 @@ export class CanvasSceneRenderer {
     if (focus.strength <= 0) {
       return;
     }
-    // Contour lock: the same gaussian brightening as the GL line shader, in three bands.
+    // Contour lock: the same gaussian brightening of the target level as the GL
+    // line shader, in three bands.
     const radius2 = ink.lockRadius * ink.lockRadius;
     ctx.globalCompositeOperation = 'lighter';
     for (const band of [0.25, 0.55, 0.85]) {
@@ -159,6 +163,9 @@ export class CanvasSceneRenderer {
       );
       ctx.beginPath();
       for (const layer of frame.contours) {
+        if (layer.index !== focus.level) {
+          continue;
+        }
         for (const segment of layer.segments) {
           const mx = (segment.ax + segment.bx) / 2 - focus.x;
           const my = (segment.ay + segment.by) / 2 - focus.y;
@@ -300,9 +307,13 @@ export class CanvasSceneRenderer {
         rockCorner(d, o + 16, count, facet, 0, corner0);
         rockCorner(d, o + 16, count, facet, 1, corner1);
         rockCorner(d, o + 16, count, facet, 2, corner2);
+        orientVertex(corner0, 1, 0, cos, sin);
+        orientVertex(corner1, 1, 0, cos, sin);
+        orientVertex(corner2, 1, 0, cos, sin);
+        facetNormal(normal);
         const jitter = facetJitter(seed, facet);
         resolveSurface(0, jitter, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, size, cos, sin, 0, 0, surface, flash, alpha);
+        this.fillFacet(ctx, x, y, size, surface, flash, alpha);
       }
     }
   }
@@ -330,74 +341,46 @@ export class CanvasSceneRenderer {
       const flash = d[o + 13] as number;
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
+      const spread = d[o + 17] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
       const sb = Math.sin(bank);
       for (let v = 0; v < count; v += 3) {
         const at = (base + v) * MESH_FLOATS_PER_VERTEX;
-        readMeshCorner(vertices, at, cb, sb, corner0);
-        readMeshCorner(vertices, at + MESH_FLOATS_PER_VERTEX, cb, sb, corner1);
-        readMeshCorner(vertices, at + MESH_FLOATS_PER_VERTEX * 2, cb, sb, corner2);
+        readFacet(vertices, at, spread);
+        orientVertex(corner0, cb, sb, cos, sin);
+        orientVertex(corner1, cb, sb, cos, sin);
+        orientVertex(corner2, cb, sb, cos, sin);
+        // Static meshes carry their face normal; orient it like the corners.
+        normal[0] = vertices[at + 4] as number;
+        normal[1] = vertices[at + 5] as number;
+        normal[2] = vertices[at + 6] as number;
+        orientVertex(normal, cb, sb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, scale, cos, sin, cb, sb, surface, flash, alpha, vertices, at);
+        this.fillFacet(ctx, x, y, scale, surface, flash, alpha);
       }
     }
   }
 
-  /** Shade and fill one triangle held in corner0..2 (local units, banked). */
+  /** Shade and fill one triangle held in corner0..2 (oriented model units) facing `normal`. */
   private fillFacet(
     ctx: SceneCanvasContext,
     x: number,
     y: number,
     scale: number,
-    cos: number,
-    sin: number,
-    cb: number,
-    sb: number,
     look: ResolvedSurface,
     flash: number,
-    alpha: number,
-    meshVertices?: Float32Array,
-    at = 0
+    alpha: number
   ): void {
-    let nx: number;
-    let ny: number;
-    let nz: number;
-    if (meshVertices) {
-      // Static meshes carry their face normal; bank it like the corners.
-      const lx = meshVertices[at + 4] as number;
-      const ly = meshVertices[at + 5] as number;
-      const lz = meshVertices[at + 6] as number;
-      nx = lx;
-      ny = cb * ly - sb * lz;
-      nz = sb * ly + cb * lz;
-    } else {
-      const ux = corner1[0] - corner0[0];
-      const uy = corner1[1] - corner0[1];
-      const uz = corner1[2] - corner0[2];
-      const vx = corner2[0] - corner0[0];
-      const vy = corner2[1] - corner0[1];
-      const vz = corner2[2] - corner0[2];
-      nx = uy * vz - uz * vy;
-      ny = uz * vx - ux * vz;
-      nz = ux * vy - uy * vx;
-      const length = Math.hypot(nx, ny, nz) || 1;
-      const sign = nz < 0 ? -1 : 1;
-      nx = (nx / length) * sign;
-      ny = (ny / length) * sign;
-      nz = (nz / length) * sign;
-    }
-    const wx = cos * nx - sin * ny;
-    const wy = sin * nx + cos * ny;
     const edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
     shadeFacet(
       {
-        nx: wx,
-        ny: wy,
-        nz,
+        nx: normal[0],
+        ny: normal[1],
+        nz: normal[2],
         base: look.base,
         gloss: look.gloss,
         edge,
@@ -412,18 +395,12 @@ export class CanvasSceneRenderer {
     ctx.fillStyle = style;
     ctx.strokeStyle = style;
     ctx.beginPath();
-    ctx.moveTo(
-      x + (cos * corner0[0] - sin * corner0[1]) * scale,
-      y + (sin * corner0[0] + cos * corner0[1]) * scale
-    );
-    ctx.lineTo(
-      x + (cos * corner1[0] - sin * corner1[1]) * scale,
-      y + (sin * corner1[0] + cos * corner1[1]) * scale
-    );
-    ctx.lineTo(
-      x + (cos * corner2[0] - sin * corner2[1]) * scale,
-      y + (sin * corner2[0] + cos * corner2[1]) * scale
-    );
+    placeVertex(x, y, corner0[0], corner0[1], scale, point);
+    ctx.moveTo(point.x, point.y);
+    placeVertex(x, y, corner1[0], corner1[1], scale, point);
+    ctx.lineTo(point.x, point.y);
+    placeVertex(x, y, corner2[0], corner2[1], scale, point);
+    ctx.lineTo(point.x, point.y);
     ctx.closePath();
     ctx.fill();
     // A hairline in the same color closes antialiasing seams between facets.
@@ -526,19 +503,55 @@ export class CanvasSceneRenderer {
   }
 }
 
-function readMeshCorner(
-  vertices: Float32Array,
-  at: number,
-  cb: number,
-  sb: number,
-  out: [number, number, number, number]
-): void {
-  const y = vertices[at + 1] as number;
-  const z = vertices[at + 2] as number;
-  out[0] = vertices[at] as number;
-  out[1] = cb * y - sb * z;
-  out[2] = sb * y + cb * z;
-  out[3] = vertices[at + 3] as number;
+/**
+ * Read one atlas triangle into corner0..2 (x, y, z, edge). A deploying hull
+ * pushes the whole facet out along its centroid direction by `spread`.
+ */
+function readFacet(vertices: Float32Array, at: number, spread: number): void {
+  const corners = [corner0, corner1, corner2];
+  let towardX = 0;
+  let towardY = 0;
+  if (spread > 0) {
+    for (let k = 0; k < 3; k++) {
+      towardX += vertices[at + k * MESH_FLOATS_PER_VERTEX] as number;
+      towardY += vertices[at + k * MESH_FLOATS_PER_VERTEX + 1] as number;
+    }
+    const length = Math.hypot(towardX, towardY);
+    towardX = length > 1e-4 ? towardX / length : 0;
+    towardY = length > 1e-4 ? towardY / length : 0;
+  }
+  for (let k = 0; k < 3; k++) {
+    const corner = corners[k] as [number, number, number, number];
+    const o = at + k * MESH_FLOATS_PER_VERTEX;
+    assembleVertex(
+      vertices[o] as number,
+      vertices[o + 1] as number,
+      vertices[o + 2] as number,
+      towardX,
+      towardY,
+      spread,
+      corner
+    );
+    corner[3] = vertices[o + 3] as number;
+  }
+}
+
+/** Unit normal of corner0..2, turned to face up like the GL rock shader's. */
+function facetNormal(out: [number, number, number, number]): void {
+  const ux = corner1[0] - corner0[0];
+  const uy = corner1[1] - corner0[1];
+  const uz = corner1[2] - corner0[2];
+  const vx = corner2[0] - corner0[0];
+  const vy = corner2[1] - corner0[1];
+  const vz = corner2[2] - corner0[2];
+  const nx = uy * vz - uz * vy;
+  const ny = uz * vx - ux * vz;
+  const nz = ux * vy - uy * vx;
+  const length = Math.hypot(nx, ny, nz) || 1;
+  const sign = nz < 0 ? -1 : 1;
+  out[0] = (nx / length) * sign;
+  out[1] = (ny / length) * sign;
+  out[2] = (nz / length) * sign;
 }
 
 function entryAt(base: number): MeshEntry {

@@ -1,5 +1,6 @@
 import { readBitmapBudget } from '../rendering/bitmapBudget';
 import type { GlFrameStats } from '../rendering/gl/glSceneRenderer';
+import type { SceneDroppedRows } from '../rendering/scene/sceneFrame';
 import { getClientReleaseId } from '../utils/buildInfo';
 import { logger } from '../utils/Logger';
 
@@ -15,6 +16,9 @@ type Metric =
   | 'updateMs'
   | 'renderMs'
   | 'frameCpuMs'
+  | 'sceneBuildMs'
+  | 'worldSubmitMs'
+  | 'hudPaintMs'
   | 'scanFrameIntervalMs'
   | 'flightFrameIntervalMs'
   | 'scanEnterFrameIntervalMs'
@@ -40,6 +44,12 @@ type Metric =
   | 'inputToRenderMs'
   | 'joinMs'
   | 'recoveryMs';
+type RendererObservation = {
+  backend: 'canvas' | 'webgl2';
+  gpuStats: Readonly<GlFrameStats> | null;
+  /** Scene rows dropped for want of capacity since the renderer attached. */
+  droppedRows: SceneDroppedRows | null;
+};
 type Phase = 'menu' | 'play' | 'respawn' | 'hidden';
 type ScanStage = 'flight' | 'enter' | 'wide' | 'return';
 type Presentation = {
@@ -213,15 +223,11 @@ export class ClientPerformanceMetrics {
   }
   private rendererRequested: 'canvas' | 'webgl2' = 'canvas';
   private readonly rendererFrames = { canvas: 0, webgl2: 0 };
-  private rendererObserver:
-    | (() => { backend: 'canvas' | 'webgl2'; gpuStats: Readonly<GlFrameStats> | null })
-    | null = null;
+  private rendererObserver: (() => RendererObservation) | null = null;
 
   setRendererObservation(
     requested: 'canvas' | 'webgl2',
-    observe:
-      | (() => { backend: 'canvas' | 'webgl2'; gpuStats: Readonly<GlFrameStats> | null })
-      | null
+    observe: (() => RendererObservation) | null
   ): void {
     this.rendererRequested = requested;
     this.rendererObserver = observe;
@@ -648,6 +654,7 @@ export class ClientPerformanceMetrics {
         backend: renderer?.backend ?? 'canvas',
         frames: { ...this.rendererFrames },
         gpuStats: renderer?.gpuStats ?? null,
+        droppedRows: renderer?.droppedRows ?? null,
       },
       clientReleaseId: getClientReleaseId(),
       serverReleaseId: this.readServerReleaseId?.() ?? 'unknown',

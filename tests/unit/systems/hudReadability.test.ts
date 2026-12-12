@@ -570,6 +570,7 @@ describe('painted HUD composition', () => {
     const { strokes, rectangles, filledPaths, outlinedRectangles } = recordCanvas(ctx);
     const arc = vi.spyOn(ctx, 'arc');
     const translate = vi.spyOn(ctx, 'translate');
+    const images = vi.spyOn(ctx, 'drawImage');
     const layout = computeHudLayout(ctx.canvas, { touchControls: false });
     const draw = (): void => {
       drawMiniMap(
@@ -596,9 +597,8 @@ describe('painted HUD composition', () => {
       style: normalizedCanvasColor(ctx, 'rgba(100,116,139,0.85)'),
       width: 1,
     });
-    expect(rectangles.some(({ style }) => style === normalizedCanvasColor(ctx, PALETTE.BG))).toBe(
-      true
-    );
+    // Solid exploration fog is one nearest-neighbour image of the cell raster.
+    expect(images).toHaveBeenCalledTimes(1);
     expect(
       rectangles.filter(({ style }) => style === normalizedCanvasColor(ctx, 'rgba(0, 0, 17, 0.72)'))
     ).toHaveLength(0);

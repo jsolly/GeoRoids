@@ -42,7 +42,7 @@ A pulsing cyan radar marker identifies a live Survey Probe. Follow its moving ho
 
 ## Sound and haptics
 
-The title screen has separate Sound, Music, and Haptics settings, saved in this browser; Sound starts off and Music starts on. They live only on the title screen. Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
+The title screen has separate Sound, Music, Haptics, and Motion settings, saved in this browser; Sound starts off, and Music and Motion start on. They live only on the title screen. Motion controls camera movement; see [keyboard access and motion](/wiki/#controls). Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
 
 ## Connection interruptions
 

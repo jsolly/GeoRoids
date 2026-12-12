@@ -495,7 +495,7 @@
     "tests/unit/network/cooperative-state-survives-snapshot-v3.test.ts",
     "shared/chargedWeapon.ts",
     "tests/unit/server/charged-beams-use-server-time-and-cancel-on-death.test.ts",
-    "tests/unit/rendering/ship-deployment-assembles-existing-hull-parts.test.ts",
+    "tests/unit/rendering/ship-deployment-converges-the-lit-hull-facets.test.ts",
     "shared/aiShips.ts",
     "server/core/BotFleet.ts",
     "tests/unit/server/a-friendly-ai-worker-hauls-for-the-crew.test.ts",

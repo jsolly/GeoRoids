@@ -537,7 +537,11 @@ test.each(['graphics', 'renderer', 'server release', 'scan detail', 'legacy back
         backingHeight: 820,
       });
     } else if (changed === 'renderer') {
-      metrics.setRendererObservation('webgl2', () => ({ backend: 'webgl2', gpuStats: null }));
+      metrics.setRendererObservation('webgl2', () => ({
+        backend: 'webgl2',
+        gpuStats: null,
+        droppedRows: null,
+      }));
     } else {
       serverRelease = 'server-after';
     }

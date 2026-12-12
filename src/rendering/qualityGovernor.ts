@@ -1,8 +1,10 @@
 /**
  * Render-scale governor for the world canvas. It starts at the device's capped
  * pixel ratio and steps down one level (… → 1.5 → 1.25 → 1.0) when a window of
- * frames runs long, and back up only after a sustained run of fast windows. The
- * HUD canvas never changes resolution with it, so text stays crisp.
+ * frames runs long, and back up only after a sustained run of fast windows. It
+ * scales only the offscreen scene target: the world canvas backbuffer stays at
+ * the capped ratio, so a step never reallocates it, and the HUD canvas never
+ * changes resolution with it, so text stays crisp.
  */
 
 const GOVERNOR_TUNING = {
@@ -39,6 +41,11 @@ export class QualityGovernor {
     this.windowCount = 0;
     this.fastStreak = 0;
     return top;
+  }
+
+  /** The capped device pixel ratio: the backbuffer ratio every step renders into. */
+  top(): number {
+    return this.levels[0] ?? 1;
   }
 
   scale(): number {

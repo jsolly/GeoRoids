@@ -226,8 +226,8 @@ export function drawRoidsRelative(ship: Ship, roids: readonly Roid[]): void {
     if (!isAsteroidLit(roid)) {
       continue;
     }
-    ctx.save();
     if (roid.glowtoy) {
+      ctx.save();
       ctx.globalAlpha = Math.min(1, roid.glowtoy.charge * 2);
       ctx.strokeStyle = '#a2ffcf';
       ctx.lineWidth = 1 + roid.glowtoy.charge * 2;
@@ -243,6 +243,7 @@ export function drawRoidsRelative(ship: Ship, roids: readonly Roid[]): void {
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      ctx.restore();
     }
     // The faceted, mineral-lit body is a scene rock; this pass paints only its cues.
     if (roid.supply) {
@@ -273,6 +274,5 @@ export function drawRoidsRelative(ship: Ship, roids: readonly Roid[]): void {
     }
     drawRoidInteractionCues(ctx, roid, r, screenPos.x, screenPos.y);
     drawAsteroidBoost(ctx, roid, screenPos.x, screenPos.y, r);
-    ctx.restore();
   }
 }

@@ -1,9 +1,10 @@
 /**
- * WebGL2 programs for the world renderer. Lighting, rock construction and
+ * WebGL2 programs for the world renderer. Lighting, mesh placement, rock construction and
  * particle motion are string-built from the TypeScript modules the Canvas 2D
  * twin calls, so both backends share one model.
  */
 
+import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
 import { CONTOUR_INK } from '../scene/sceneFrame';
@@ -35,7 +36,7 @@ export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in vec4 i_style; // half width, glow, r, g
-layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, 0
+layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level
 uniform float u_pixel;   // world units per device pixel
 uniform float u_height;  // draw height for depth testing
 out vec2 v_local;
@@ -68,7 +69,7 @@ flat in float v_length;
 flat in vec4 v_style;
 flat in vec4 v_tail;
 uniform float u_pixel;
-uniform vec4 u_focus;      // x, y, strength, contour flag
+uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
 uniform vec3 u_focusColor;
 out vec4 outColor;
 void main() {
@@ -82,7 +83,7 @@ void main() {
   float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? ${CONTOUR_INK.glowAlpha.toFixed(3)} : 0.0);
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
-  if (u_focus.w > 0.5 && u_focus.z > 0.0) {
+  if (u_focus.z > 0.0 && abs(v_tail.w - u_focus.w) < 0.5) {
     vec2 f = v_world - u_focus.xy;
     float lock = exp(-dot(f, f) / ${(CONTOUR_INK.lockRadius * CONTOUR_INK.lockRadius).toFixed(1)}) * u_focus.z;
     color = mix(color, u_focusColor, lock * ${CONTOUR_INK.lockColorMix.toFixed(3)});
@@ -101,14 +102,7 @@ flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
-vec3 bankAndTurn(vec3 p, float bank, float angle) {
-  float cb = cos(bank);
-  float sb = sin(bank);
-  vec3 banked = vec3(p.x, cb * p.y - sb * p.z, sb * p.y + cb * p.z);
-  float ca = cos(angle);
-  float sa = sin(angle);
-  return vec3(ca * banked.x - sa * banked.y, sa * banked.x + ca * banked.y, banked.z);
-}`;
+${PLACEMENT_GLSL}`;
 
 /** Vertex-pulled static meshes: every model in one instanced draw. */
 export const MESH_VERTEX = `${HEADER}${VIEW}
@@ -117,22 +111,33 @@ layout(location = 0) in vec4 i_a; // x, y, scale, angle
 layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
-layout(location = 4) in vec4 i_e; // depth bias
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread
 ${MESH_VERTEX_BODY}
+vec4 atlasTexel(int texel) {
+  return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
+}
 void main() {
   int vertexId = gl_VertexID;
   if (float(vertexId) >= i_b.y) { ${OFFSCREEN} }
   int texel = (int(i_b.x) + vertexId) * 2;
-  vec4 t0 = texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
-  vec4 t1 = texelFetch(u_atlas, ivec2((texel + 1) % ${ATLAS_WIDTH}, (texel + 1) / ${ATLAS_WIDTH}), 0);
-  vec3 p = bankAndTurn(t0.xyz, i_b.z, i_a.w);
+  vec4 t0 = atlasTexel(texel);
+  vec4 t1 = atlasTexel(texel + 1);
+  vec3 local = t0.xyz;
+  if (i_e.y > 0.0) {
+    // A deploying hull: the facet starts out along its centroid direction ('centroid' is a GLSL keyword).
+    int first = (int(i_b.x) + vertexId - vertexId % 3) * 2;
+    vec2 middle = atlasTexel(first).xy + atlasTexel(first + 2).xy + atlasTexel(first + 4).xy;
+    float reach = length(middle);
+    local = assembleVertex(local, reach > 1e-4 ? middle / reach : vec2(0.0), i_e.y);
+  }
+  vec3 p = bankAndTurn(local, i_b.z, i_a.w);
   v_normal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
   v_material = floor(t1.w + 0.001);
   v_jitter = t1.w - v_material;
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
-  vec2 world = i_a.xy + p.xy * i_a.z;
+  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
     // Only the body casts the shadow; mounted parts would darken it twice.
@@ -179,7 +184,7 @@ void main() {
   v_edge = here.w;
   v_identity = i_c;
   v_look = vec4(i_d.x, i_b.z, i_d.y, i_b.w);
-  vec2 world = i_a.xy + p.xy * i_a.z;
+  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_d.z + p.z) * i_a.z;
   if (u_shadow > 0.5) {
     world += u_shadowDir * (i_d.z + here.z) * i_a.z;
@@ -307,18 +312,31 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+/**
+ * The quality governor renders the scene into the lower-left part of a target
+ * allocated once at the backbuffer's ratio, so a render-scale step never
+ * reallocates a GPU target. Post passes read that part only, clamped half a
+ * texel inside it so linear filtering never reaches stale pixels beyond it.
+ */
+const SCENE_RECT_GLSL = `vec2 sceneUv(vec2 uv) {
+  return min(uv, u_sceneRect.zw);
+}`;
+
 /** Bright pass: keeps emissive and specular peaks only, above the contour ink. */
 export const BRIGHT_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 uniform sampler2D u_source;
 uniform vec2 u_texel;
 uniform float u_threshold;
+uniform vec4 u_sceneRect; // governed sub-rectangle of the scene target: uv scale, uv clamp
 out vec4 outColor;
+${SCENE_RECT_GLSL}
 void main() {
-  vec3 s = (texture(u_source, v_uv + u_texel * vec2(-1.0, -1.0)).rgb
-          + texture(u_source, v_uv + u_texel * vec2(1.0, -1.0)).rgb
-          + texture(u_source, v_uv + u_texel * vec2(-1.0, 1.0)).rgb
-          + texture(u_source, v_uv + u_texel * vec2(1.0, 1.0)).rgb) * 0.25;
+  vec2 uv = v_uv * u_sceneRect.xy;
+  vec3 s = (texture(u_source, sceneUv(uv + u_texel * vec2(-1.0, -1.0))).rgb
+          + texture(u_source, sceneUv(uv + u_texel * vec2(1.0, -1.0))).rgb
+          + texture(u_source, sceneUv(uv + u_texel * vec2(-1.0, 1.0))).rgb
+          + texture(u_source, sceneUv(uv + u_texel * vec2(1.0, 1.0))).rgb) * 0.25;
   float l = max(s.r, max(s.g, s.b));
   float knee = clamp(l - u_threshold + 0.25, 0.0, 0.5);
   knee = knee * knee * 2.0;
@@ -348,10 +366,12 @@ uniform sampler2D u_bloom;
 uniform float u_bloomGain;
 uniform float u_aspect;
 uniform float u_damage;
+uniform vec4 u_sceneRect;
 out vec4 outColor;
 ${SHADING_GLSL}
+${SCENE_RECT_GLSL}
 void main() {
-  vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb * u_bloomGain;
+  vec3 c = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy)).rgb + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
   vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);
   float edge = length(q) * 1.05;

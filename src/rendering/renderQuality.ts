@@ -8,13 +8,15 @@ type RenderQuality = Readonly<{
   source: `${QualityAudience}-default` | 'diagnostic';
 }>;
 
-// Every audience starts native; the world renderer's quality governor and DPR caps
-// step resolution down under load. Low-end Scan has its own bounded presentation policy.
+// Every audience's backbuffers stop at two device pixels per CSS pixel: a DPR-3
+// phone would otherwise clear and paint 2.25 times the HUD pixels every frame for
+// no legible gain. The world renderer's quality governor then steps its scene
+// target down under load. Low-end Scan has its own bounded presentation policy.
 // See docs/performance/mobile-quality-decisions.md for measured scope and tradeoffs.
 const PRESETS = Object.freeze({
-  desktop: { maxDpr: 'native' },
-  touch: { maxDpr: 'native' },
-  'low-end': { maxDpr: 'native' },
+  desktop: { maxDpr: 2 },
+  touch: { maxDpr: 2 },
+  'low-end': { maxDpr: 2 },
 } as const satisfies Record<QualityAudience, { maxDpr: DprLimit }>);
 let activeQuality: RenderQuality = { ...PRESETS.desktop, source: 'desktop-default' };
 

@@ -4,7 +4,6 @@ import { cargoCapacity } from '../../../shared/economy';
 import { planFurnaceRoute } from '../../../shared/furnaceTravel';
 import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
-import { haulerUtilityOf } from '../../../shared/shipUtilities';
 import { UTILITY_FLIGHT } from '../../../shared/utilityFlight';
 import type { Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
@@ -13,67 +12,14 @@ import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import type { DrawingContext } from '../../rendering/drawingContext';
 import type { PlayfieldSize } from '../../rendering/playfieldCamera';
-import {
-  strokeBurstTicks,
-  strokePhosphorPolyline as strokeJuicePolyline,
-} from '../../rendering/vectorJuice';
+import { strokeBurstTicks } from '../../rendering/vectorJuice';
 import { hexToRgba } from '../../utils/colorUtils';
-import { getHaulerEquipment, getKitHullOutline, projectHullPolyline } from './hullOutlines';
 import type { Ship } from './Ship';
 
 /** Hauler cable. Cream line separates the cable from the hull. */
 /** Latch tip / hook head. Game Director PASS: amber tip on the cream cable. */
 
 const shipScreen = { x: 0, y: 0 };
-
-/** Existing hull edges arrive separately, then meet at their normal ship-space coordinates. */
-export function drawHullAssembly(
-  ctx: DrawingContext,
-  ship: Ship,
-  x: number,
-  y: number,
-  radius: number,
-  angle: number,
-  color: string,
-  now = performance.now()
-): boolean {
-  const progress = Math.max(0, (now - ship.hullAssemblyStartedAt) / 700);
-  if (progress >= 1 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    return false;
-  }
-  const outline = getKitHullOutline(ship.kitId);
-  const parts = [
-    outline.hull,
-    ...outline.extras,
-    ...(ship.kitId === 'hauler' ? getHaulerEquipment(haulerUtilityOf(ship)) : []),
-  ];
-  const separation = radius * 2.5 * (1 - progress) ** 3;
-  for (const part of parts) {
-    const points = projectHullPolyline(x, y, radius, angle, part);
-    const count = points.length - (part.closed ? 0 : 1);
-    for (let i = 0; i < count; i++) {
-      const from = points[i];
-      const to = points[(i + 1) % points.length];
-      if (!from || !to) {
-        continue;
-      }
-      const direction = Math.atan2((from.y + to.y) / 2 - y, (from.x + to.x) / 2 - x);
-      const dx = Math.cos(direction) * separation;
-      const dy = Math.sin(direction) * separation;
-      strokeJuicePolyline(
-        ctx,
-        [
-          { x: from.x + dx, y: from.y + dy },
-          { x: to.x + dx, y: to.y + dy },
-        ],
-        color,
-        VISUAL.SHIP_STROKE_WIDTH,
-        false
-      );
-    }
-  }
-  return true;
-}
 
 // Helper function to draw player name under ship
 export function drawPlayerName(
@@ -216,9 +162,6 @@ export function drawShipAtPosition(
     ctx.stroke();
     ctx.restore();
     drawFurnaceTravelFlame(ctx, screenX, screenY, shipR, -ship.angle);
-    return;
-  }
-  if (drawHullAssembly(ctx, ship, screenX, screenY, shipR, ship.angle, color ?? ship.color)) {
     return;
   }
   if (ship.blinkCount > 0 && !ship.blinkOn) {

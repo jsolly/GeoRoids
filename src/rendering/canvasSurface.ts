@@ -157,6 +157,7 @@ class CanvasManager {
       () => ({
         backend: this.getRendererBackend(),
         gpuStats: this.world?.diagnostics().gl ?? null,
+        droppedRows: this.world?.diagnostics().droppedRows ?? null,
       })
     );
   }

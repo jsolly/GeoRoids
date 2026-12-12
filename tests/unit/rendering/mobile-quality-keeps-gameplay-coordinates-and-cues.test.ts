@@ -38,6 +38,22 @@ test('a DPR-three pilot keeps the same view and aiming coordinates at lower rend
   expect(canvasManager.worldToScreen(position, position)).toEqual(screen);
 });
 
+test('a DPR-three phone paints its HUD at two device pixels per CSS pixel by default', () => {
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+  window.history.replaceState(null, '', '/');
+  canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
+  const viewport = canvasManager.getViewportSize();
+  const canvas = canvasManager.requireCanvas();
+  expect(canvas.width).toBe(Math.round(viewport.width * 2));
+  expect(canvas.height).toBe(Math.round(viewport.height * 2));
+  expect(canvasManager.requireContext().getTransform().a).toBe(2);
+  const position = { x: 120, y: 240 };
+  expect(canvasManager.worldToScreen(position, position)).toEqual({
+    x: viewport.width / 2,
+    y: viewport.height / 2,
+  });
+});
+
 test('diagnostic rendering caps never increase a lower-density display backing store', () => {
   Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1.25 });
   window.history.replaceState(null, '', '?performance=1&renderDpr=2');
@@ -75,7 +91,7 @@ test.each([
 
 test('ordinary touch play keeps full quality and rejects invalid experiments only in diagnostic mode', () => {
   expect(configureRenderQuality('?renderDpr=1.5', 'touch')).toEqual({
-    maxDpr: 'native',
+    maxDpr: 2,
     source: 'touch-default',
   });
   expect(() => configureRenderQuality('?performance=collect&renderDpr=0', 'touch')).toThrow(
@@ -83,7 +99,7 @@ test('ordinary touch play keeps full quality and rejects invalid experiments onl
   );
   // The retired Canvas-blur tier is no longer a switch: its old parameter changes nothing.
   expect(configureRenderQuality('?performance=1&renderGlow=off', 'touch')).toEqual({
-    maxDpr: 'native',
+    maxDpr: 2,
     source: 'touch-default',
   });
 });
@@ -154,7 +170,7 @@ test('a low-end touch pilot can still lower its backing resolution in a diagnost
   joinOnTouchTablet(fireTablet, 2, 8);
   expect(canvasManager.getDeviceCategory()).toBe('low-end');
   expect(configureRenderQuality('', qualityAudience('low-end', true))).toEqual({
-    maxDpr: 'native',
+    maxDpr: 2,
     source: 'low-end-default',
   });
   expect(configureRenderQuality('?performance=1&renderDpr=1', 'low-end')).toEqual({

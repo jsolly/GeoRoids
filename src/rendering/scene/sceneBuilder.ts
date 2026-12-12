@@ -12,6 +12,7 @@ import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gamep
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { haulerUtilityOf, isResourceTapUtility } from '../../../shared/shipUtilities';
+import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
@@ -42,8 +43,11 @@ export interface SceneInputs {
   roids: readonly Roid[];
   loot: readonly LootData[];
   pickups: readonly SatellitePickup[];
-  /** Contour lock or capture candidate: the contour floor brightens around the ship. */
-  contourFocus: 'locked' | 'candidate' | null;
+  /**
+   * Contour lock or capture candidate: the target level's line brightens along
+   * the ship's track, strongest once locked.
+   */
+  contourFocus: { height: number; locked: boolean } | null;
   /** Real-time milliseconds since the previous build (emission rates). */
   dtMs: number;
   /** Real-time clock in milliseconds (furnace pulses and conduit embers). */
@@ -169,6 +173,13 @@ function mineralLook(material: AsteroidMaterial | undefined) {
   return material ? MINERAL_LOOK[material] : MINERAL_LOOK.plain;
 }
 
+/**
+ * A deploying hull's facets start `spread` hull radii out along their centroid
+ * directions and converge over `durationMs`; Motion off or the OS reduced-motion
+ * request shows the finished hull at once.
+ */
+export const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
+
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -247,7 +258,8 @@ export class SceneBuilder {
     if (focus !== null) {
       frame.contourFocus.x = center.x;
       frame.contourFocus.y = center.y;
-      frame.contourFocus.strength = focus === 'locked' ? 1 : 0.55;
+      frame.contourFocus.level = Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
+      frame.contourFocus.strength = focus.locked ? 1 : 0.55;
       const crew = CREW_LOOK.local.identity;
       frame.contourFocus.color[0] = crew[0];
       frame.contourFocus.color[1] = crew[1];
@@ -422,6 +434,8 @@ export class SceneBuilder {
     this.emitCarry += (inputs.dtMs / 1000) * THRUST_RATE;
     const emit = Math.floor(this.emitCarry);
     this.emitCarry -= emit;
+    // Only a deploying hull reads the motion preferences.
+    let still: boolean | undefined;
     for (const player of inputs.players) {
       const ship = player.ship;
       const isLocal = player.id === localId;
@@ -450,6 +464,12 @@ export class SceneBuilder {
       const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
       const flash =
         ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0;
+      const assembly = (inputs.nowMs - ship.hullAssemblyStartedAt) / HULL_ASSEMBLY.durationMs;
+      let spread = 0;
+      if (assembly < 1) {
+        still ??= !cameraMotionAllowed();
+        spread = still === true ? 0 : HULL_ASSEMBLY.spread * (1 - Math.max(0, assembly)) ** 3;
+      }
       pushMesh(
         frame,
         atlas[shipMeshId(ship.kitId, utility)],
@@ -466,6 +486,7 @@ export class SceneBuilder {
           bank: Math.max(-0.45, Math.min(0.45, -ship.angularVelocity * 4)),
           lift: 0.5,
           depthBias: isLocal ? 30 : 0,
+          spread,
         }
       );
       if (ship.thrusting && emit > 0) {

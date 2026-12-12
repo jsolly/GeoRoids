@@ -43,9 +43,18 @@ const BLOOM_THRESHOLD = 0.92;
 const BLOOM_GAIN = 0.85;
 
 interface GlTargetConfig {
-  /** Backing size in device pixels. */
+  /**
+   * The canvas backbuffer and every full-size target, in device pixels. They
+   * change only with the viewport or the device pixel ratio, never in play.
+   */
   width: number;
   height: number;
+  /**
+   * The quality governor's render scale as a fraction of the backbuffer ratio
+   * (0, 1]: the scene draws into that part of the fixed targets and the
+   * composite stretches it over the canvas, so a governor step costs nothing.
+   */
+  sceneScale: number;
   /** MSAA samples; 0 or 1 disables it. */
   samples: number;
   /** Bloom resolution divisor: 2 (half) on desktop, 4 (quarter) on phones. */
@@ -98,10 +107,10 @@ export class GlSceneRenderer {
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
   private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
-  private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold'>;
+  private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
   private readonly composite: Program<
-    'u_scene' | 'u_bloom' | 'u_bloomGain' | 'u_aspect' | 'u_damage'
+    'u_scene' | 'u_bloom' | 'u_bloomGain' | 'u_aspect' | 'u_damage' | 'u_sceneRect'
   >;
   private readonly atlas: WebGLTexture;
   private readonly contourArray: WebGLVertexArrayObject;
@@ -124,6 +133,7 @@ export class GlSceneRenderer {
   private readonly emptyArray: WebGLVertexArrayObject;
   private readonly maxMeshVertices: number;
   private targets: Targets | null = null;
+  private sceneScale = 1;
   private readonly dirty = { from: 0, to: 0 };
   private readonly frameStats: GlFrameStats;
 
@@ -178,6 +188,7 @@ export class GlSceneRenderer {
       'u_source',
       'u_texel',
       'u_threshold',
+      'u_sceneRect',
     ]);
     this.blur = this.link(FULLSCREEN_VERTEX, BLUR_FRAGMENT, ['u_source', 'u_direction']);
     this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
@@ -186,6 +197,7 @@ export class GlSceneRenderer {
       'u_bloomGain',
       'u_aspect',
       'u_damage',
+      'u_sceneRect',
     ]);
 
     const atlasData = meshAtlas();
@@ -264,10 +276,23 @@ export class GlSceneRenderer {
     return this.frameStats;
   }
 
-  /** Allocate (or reallocate) the scene and bloom targets for a backing size. */
+  /**
+   * Size the canvas and allocate the scene and bloom targets for a backing size.
+   * A changed `sceneScale` alone allocates nothing.
+   */
   configure(config: GlTargetConfig): void {
+    if (!(config.sceneScale > 0 && config.sceneScale <= 1)) {
+      throw new Error(`Scene scale ${config.sceneScale} is outside (0, 1]`);
+    }
+    this.sceneScale = config.sceneScale;
     const samples = config.samples >= 2 ? Math.min(config.samples, this.maxSamples) : 0;
     const current = this.targets;
+    const gl = this.gl;
+    const canvas = gl.canvas as HTMLCanvasElement;
+    if (canvas.width !== config.width || canvas.height !== config.height) {
+      canvas.width = config.width;
+      canvas.height = config.height;
+    }
     if (
       current &&
       current.width === config.width &&
@@ -277,7 +302,6 @@ export class GlSceneRenderer {
     ) {
       return;
     }
-    const gl = this.gl;
     if (current) {
       this.owner.releaseTargets(
         [current.scene, current.bloomA, current.bloomB],
@@ -290,11 +314,6 @@ export class GlSceneRenderer {
         current.renderbuffers
       );
       this.targets = null;
-    }
-    const canvas = gl.canvas as HTMLCanvasElement;
-    if (canvas.width !== config.width || canvas.height !== config.height) {
-      canvas.width = config.width;
-      canvas.height = config.height;
     }
     const format = this.floatTargets ? gl.RGBA16F : gl.RGBA8;
     const texelBytes = this.floatTargets ? 8 : 4;
@@ -375,7 +394,7 @@ export class GlSceneRenderer {
     this.frameStats.targetBytes = bytes;
   }
 
-  /** Draw one frame. `pixelRatio` is backing pixels per CSS pixel. */
+  /** Draw one frame. `pixelRatio` is scene-target pixels per CSS pixel at the governed scale. */
   render(frame: SceneFrame, pixelRatio: number): void {
     const targets = this.targets;
     if (!targets) {
@@ -396,9 +415,12 @@ export class GlSceneRenderer {
     const viewX = (2 * view.zoom) / view.width;
     const viewY = (-2 * view.zoom) / view.height;
     const pixel = 1 / (view.zoom * pixelRatio);
+    // The governed part of the fixed scene target.
+    const sceneWidth = Math.max(1, Math.round(targets.width * this.sceneScale));
+    const sceneHeight = Math.max(1, Math.round(targets.height * this.sceneScale));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
-    gl.viewport(0, 0, targets.width, targets.height);
+    gl.viewport(0, 0, sceneWidth, sceneHeight);
     gl.clearColor(VOID[0], VOID[1], VOID[2], 1);
     gl.clearDepth(1);
     gl.depthMask(true);
@@ -414,7 +436,7 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_pixel as WebGLUniformLocation, pixel);
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
-    gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, 1);
+    gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
       focus.color[0],
@@ -507,12 +529,12 @@ export class GlSceneRenderer {
       gl.blitFramebuffer(
         0,
         0,
-        targets.width,
-        targets.height,
+        sceneWidth,
+        sceneHeight,
         0,
         0,
-        targets.width,
-        targets.height,
+        sceneWidth,
+        sceneHeight,
         gl.COLOR_BUFFER_BIT,
         gl.NEAREST
       );
@@ -529,6 +551,11 @@ export class GlSceneRenderer {
     gl.uniform1i(bu.u_source as WebGLUniformLocation, 0);
     gl.uniform2f(bu.u_texel as WebGLUniformLocation, 1 / targets.width, 1 / targets.height);
     gl.uniform1f(bu.u_threshold as WebGLUniformLocation, BLOOM_THRESHOLD);
+    const rectX = sceneWidth / targets.width;
+    const rectY = sceneHeight / targets.height;
+    const clampX = (sceneWidth - 0.5) / targets.width;
+    const clampY = (sceneHeight - 0.5) / targets.height;
+    gl.uniform4f(bu.u_sceneRect as WebGLUniformLocation, rectX, rectY, clampX, clampY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(this.blur.program);
     const blu = this.blur.uniforms;
@@ -556,6 +583,7 @@ export class GlSceneRenderer {
     gl.uniform1f(cu.u_bloomGain as WebGLUniformLocation, BLOOM_GAIN);
     gl.uniform1f(cu.u_aspect as WebGLUniformLocation, view.width / view.height);
     gl.uniform1f(cu.u_damage as WebGLUniformLocation, frame.damagePulse);
+    gl.uniform4f(cu.u_sceneRect as WebGLUniformLocation, rectX, rectY, clampX, clampY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
@@ -650,7 +678,7 @@ export class GlSceneRenderer {
         data[o + 8] = ink.color[2];
         data[o + 9] = alpha;
         data[o + 10] = 0;
-        data[o + 11] = 0;
+        data[o + 11] = layer.index;
         o += LINE_ROW;
       }
     }

@@ -12,13 +12,13 @@ import { logger } from '../utils/Logger';
 import { type GlFrameStats, GlSceneRenderer } from './gl/glSceneRenderer';
 import { QualityGovernor } from './qualityGovernor';
 import { CanvasSceneRenderer, type SceneCanvasContext } from './scene/canvasSceneRenderer';
-import { type SceneCapacity, SceneFrame } from './scene/sceneFrame';
+import { type SceneCapacity, type SceneDroppedRows, SceneFrame } from './scene/sceneFrame';
 
 export type WorldBackend = 'webgl2' | 'canvas2d';
 
 /** Particle caps: phones keep fewer live sparks than desktops. */
 const PARTICLE_CAPS = { desktop: 3000, phone: 1800 } as const;
-/** MSAA only pays off when the world renders below this backing ratio. */
+/** MSAA only pays off when the world's backbuffer ratio is below this. */
 const MSAA_BELOW_DPR = 1.5;
 const MSAA_SAMPLES = 4;
 
@@ -52,6 +52,9 @@ export class WorldRenderer {
   private devicePixelRatio = 1;
   private lastPresentAt: number | null = null;
   private lastBackend: WorldBackend = 'canvas2d';
+  /** Rows the frame had no room for, summed over every presented frame. */
+  private readonly dropped: SceneDroppedRows = { meshes: 0, rocks: 0, lines: 0 };
+  private droppedReported = false;
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
     event.preventDefault();
@@ -125,11 +128,14 @@ export class WorldRenderer {
     if (!this.gl || this.contextLost) {
       return;
     }
-    const scale = this.governor.scale();
+    const top = this.governor.top();
+    // MSAA follows the capped ratio, not the governed step, so a step never
+    // changes the sample count and never reallocates a target.
     this.gl.configure({
-      width: Math.max(1, Math.round(this.cssWidth * scale)),
-      height: Math.max(1, Math.round(this.cssHeight * scale)),
-      samples: !this.phone && scale < MSAA_BELOW_DPR ? MSAA_SAMPLES : 0,
+      width: Math.max(1, Math.round(this.cssWidth * top)),
+      height: Math.max(1, Math.round(this.cssHeight * top)),
+      sceneScale: this.governor.scale() / top,
+      samples: !this.phone && top < MSAA_BELOW_DPR ? MSAA_SAMPLES : 0,
       bloomDivisor: this.phone ? 4 : 2,
     });
   }
@@ -145,6 +151,7 @@ export class WorldRenderer {
   ): WorldBackend {
     const interval = this.lastPresentAt === null ? 0 : now - this.lastPresentAt;
     this.lastPresentAt = now;
+    this.countDroppedRows();
     const gl = this.gl;
     if (gl && !this.contextLost && !gl.isContextLost()) {
       if (this.governor.observe(interval)) {
@@ -168,6 +175,35 @@ export class WorldRenderer {
     return 'canvas2d';
   }
 
+  /**
+   * A full frame drops entities rather than overrunning its buffers. That is a
+   * capacity bug, not a quality choice, so the first one in a session is an error.
+   */
+  private countDroppedRows(): void {
+    const frame = this.frame;
+    if (frame.droppedMeshes + frame.droppedRocks + frame.droppedLines === 0) {
+      return;
+    }
+    this.dropped.meshes += frame.droppedMeshes;
+    this.dropped.rocks += frame.droppedRocks;
+    this.dropped.lines += frame.droppedLines;
+    if (this.droppedReported) {
+      return;
+    }
+    this.droppedReported = true;
+    logger.error(
+      'RENDER',
+      'Scene frame full; entities were left out of the drawn world',
+      undefined,
+      {
+        droppedMeshes: frame.droppedMeshes,
+        droppedRocks: frame.droppedRocks,
+        droppedLines: frame.droppedLines,
+        capacity: { ...frame.capacity },
+      }
+    );
+  }
+
   backend(): WorldBackend {
     return this.lastBackend;
   }
@@ -180,6 +216,7 @@ export class WorldRenderer {
     gl: Readonly<GlFrameStats> | null;
     particles: number;
     particleCap: number;
+    droppedRows: SceneDroppedRows;
   } {
     return {
       backend: this.lastBackend,
@@ -189,6 +226,7 @@ export class WorldRenderer {
       gl: this.gl?.stats() ?? null,
       particles: this.frame.particles.liveCount(this.frame.time),
       particleCap: this.frame.capacity.particles,
+      droppedRows: { ...this.dropped },
     };
   }
 

@@ -6,6 +6,7 @@
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import type { MeshEntry } from './meshes';
+import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
 import type { Rgb } from './shading';
 
@@ -14,7 +15,7 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, 0, 0, 0
+ * depth bias, assembly spread, 0, 0
  */
 export const MESH_ROW = 20;
 /**
@@ -46,6 +47,13 @@ interface SceneView {
   height: number;
 }
 
+/** Rows a frame had no room for, by kind. Any non-zero count is a capacity bug. */
+export interface SceneDroppedRows {
+  meshes: number;
+  rocks: number;
+  lines: number;
+}
+
 export class SceneFrame {
   readonly meshes: Float32Array;
   readonly rocks: Float32Array;
@@ -60,8 +68,11 @@ export class SceneFrame {
   /** Effects-clock seconds; particles are evaluated at this time. */
   time = 0;
   contours: readonly ContourLayer[] = [];
-  /** Contour lock: lines brighten around this point. Strength 0 turns it off. */
-  readonly contourFocus = { x: 0, y: 0, strength: 0, color: [0, 0, 0] as Rgb };
+  /**
+   * Contour lock: the contour level `level` brightens around this point, in
+   * `color`, which is how the catchable track reads. Strength 0 turns it off.
+   */
+  readonly contourFocus = { x: 0, y: 0, level: 0, strength: 0, color: [0, 0, 0] as Rgb };
   /** Post: screen-edge pulse when the local ship is hit (0..1). */
   damagePulse = 0;
   droppedMeshes = 0;
@@ -117,9 +128,14 @@ interface MeshLook {
   lift?: number;
   /** Extra draw height in world units; the local ship uses it to stay above every effect. */
   depthBias?: number;
+  /**
+   * A deploying hull: each facet starts this many model units out along its
+   * centroid direction and converges as the spread falls to 0.
+   */
+  spread?: number;
 }
 
-/** Add one lit model whose farthest solid point lands on radius `scale`. */
+/** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
 export function pushMesh(
   frame: SceneFrame,
   mesh: MeshEntry,
@@ -137,11 +153,12 @@ export function pushMesh(
   const d = frame.meshes;
   d[o] = x;
   d[o + 1] = y;
-  d[o + 2] = scale / mesh.extent;
+  const bank = look.bank ?? 0;
+  d[o + 2] = scale / bankedReach(mesh, bank);
   d[o + 3] = angle;
   d[o + 4] = mesh.base;
   d[o + 5] = mesh.count;
-  d[o + 6] = look.bank ?? 0;
+  d[o + 6] = bank;
   d[o + 7] = look.lift ?? 0.3;
   d[o + 8] = look.identity[0];
   d[o + 9] = look.identity[1];
@@ -152,7 +169,7 @@ export function pushMesh(
   d[o + 14] = look.glow ?? 1;
   d[o + 15] = look.alpha ?? 1;
   d[o + 16] = look.depthBias ?? 0;
-  d[o + 17] = 0;
+  d[o + 17] = look.spread ?? 0;
   d[o + 18] = 0;
   d[o + 19] = 0;
   frame.meshCount += 1;

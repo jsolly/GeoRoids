@@ -46,4 +46,4 @@ On a campaign-enabled server, a lethal hit leaves you downed with a rescue beaco
 
 ## Hull deployment
 
-Your hull pieces snap together on deployment and respawn while flight controls remain available. Reduced motion skips the assembly.
+Your hull's lit facets fly in and snap together on deployment and respawn while flight controls remain available. Turning off Motion or a reduced-motion device setting skips the assembly.

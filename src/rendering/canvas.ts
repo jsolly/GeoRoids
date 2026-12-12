@@ -3,6 +3,7 @@ import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, Position } from '../../shared-types';
+import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
 import type { Player } from '../entities/player/Player';
@@ -128,6 +129,8 @@ function presentWorldScene(
   }
   const dtMs = lastSceneAt === null ? 0 : Math.min(100, now - lastSceneAt);
   lastSceneAt = now;
+  const observing = clientPerformance.enabled;
+  const buildStarted = observing ? performance.now() : 0;
   const events = sceneBuilder.build(frame, {
     localPlayer: currPlayer,
     players: allPlayers,
@@ -135,7 +138,9 @@ function presentWorldScene(
     loot,
     pickups: satellitePickups,
     contourFocus:
-      ship.contourLock !== null ? 'locked' : navigationTarget !== null ? 'candidate' : null,
+      navigationTarget === null
+        ? null
+        : { height: navigationTarget.height, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
   });
@@ -159,7 +164,13 @@ function presentWorldScene(
   } else if (events.explosions > 0) {
     camera.shake(5, 220);
   }
+  const submitStarted = observing ? performance.now() : 0;
   canvasManager.presentScene(now);
+  if (observing) {
+    const submitted = performance.now();
+    clientPerformance.record('sceneBuildMs', submitStarted - buildStarted);
+    clientPerformance.record('worldSubmitMs', submitted - submitStarted);
+  }
 }
 
 /** World chrome the lit scene does not own, painted on the HUD canvas over it. */
@@ -169,15 +180,11 @@ function drawWorldLayers(
   roids: ReturnType<RoidBelt['getRoids']>,
   loot: ReturnType<LootField['getAll']>,
   satellitePickups: ReturnType<SatellitePickupManager['getAll']>,
-  allPlayers: Player[],
-  navigationTarget: ContourLockState | null
+  allPlayers: Player[]
 ): void {
   const currShip = currPlayer.ship;
   const localId = currPlayer.id;
 
-  if (!currShip.exploding && currShip.health > 0 && !currShip.furnaceTransit) {
-    drawContourTrack(currShip.position, navigationTarget, currShip.contourLock !== null);
-  }
   drawShipLighting(
     currShip.position,
     allPlayers.map((player) => player.ship)
@@ -281,6 +288,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     ? (currShip.contourLock ?? findContourCapture(currShip.position, currShip.angle))
     : null;
 
+  let hudStarted = 0;
   if (canvasManager.usesSimpleScan()) {
     const spiders = getSpiderField();
     canvasManager.drawSimpleScan(
@@ -328,11 +336,12 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     drawHeadingCue(ctx, currShip);
   } else {
     presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget, now);
+    hudStarted = clientPerformance.enabled ? performance.now() : 0;
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);
     let worldLayersCompleted = false;
     try {
-      drawWorldLayers(ctx, currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget);
+      drawWorldLayers(ctx, currPlayer, roids, loot, satellitePickups, allPlayers);
       worldLayersCompleted = true;
     } finally {
       canvasManager.endWorldLayers(ctx, !worldLayersCompleted);
@@ -346,4 +355,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
   drawScoreOverlay(ctx, hudLayout, viewport, currPlayer.silk);
 
   drawLeaderboard(ctx, hudLayout, allPlayers, currPlayer.id);
+  if (hudStarted > 0) {
+    clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
+  }
 }

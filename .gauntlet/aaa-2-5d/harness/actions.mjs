@@ -259,6 +259,84 @@ export const actions = {
     return { centre };
   },
 
+  /**
+   * Cruise, catch a contour with Contour Lock, ride it, then let go. Captures: `approach`
+   * (cruising before the lock), `locked` (as soon as the lock lands), `ride` (timed list
+   * after the lock) and `release` (just after letting go). Lock is retried every 350 ms
+   * while orbiting until a contour is within capture reach.
+   */
+  async contourRide(ctx, step) {
+    const observer = ctx.observer;
+    const captures = step.captures ?? {};
+    const first = await observer.state();
+    const centre = {
+      x: first.ship.x + (step.offsetX ?? 0),
+      y: first.ship.y + (step.offsetY ?? 260),
+    };
+    const radius = step.radius ?? 320;
+    const orbit = async () => {
+      const state = await observer.state();
+      const bearing = Math.atan2(state.ship.y - centre.y, state.ship.x - centre.x);
+      await observer.steerToward(state, {
+        x: centre.x + Math.cos(bearing + 0.55) * radius,
+        y: centre.y + Math.sin(bearing + 0.55) * radius,
+      });
+      return state;
+    };
+    await observer.brake(false);
+    const approachUntil = Date.now() + (step.approachMs ?? 2500);
+    while (Date.now() < approachUntil) {
+      await orbit();
+      await sleep(TICK_MS);
+    }
+    await captureIf(ctx, captures.approach);
+    const deadline = Date.now() + (step.timeoutMs ?? 45_000);
+    let attempts = 0;
+    let locked = false;
+    while (!locked && Date.now() < deadline) {
+      await orbit();
+      await observer.toggleContourLock();
+      attempts += 1;
+      await sleep(60);
+      locked = (await observer.state())?.ship.contourLock != null;
+      if (!locked) {
+        await sleep(290);
+      }
+    }
+    if (!locked) {
+      return { achieved: false, reason: `no contour caught after ${attempts} lock attempts` };
+    }
+    await captureIf(ctx, captures.locked);
+    const due = scheduleCaptures(ctx, captures.ride ?? []);
+    const rideUntil = Date.now() + (step.rideMs ?? 4000);
+    let held = true;
+    let relocks = 0;
+    let lastRelock = 0;
+    while (Date.now() < rideUntil) {
+      const riding = (await observer.state())?.ship.contourLock != null;
+      held &&= riding;
+      // A rail can end (flat ground, a collision): catch the next contour, as a player would.
+      if (!riding && Date.now() - lastRelock > 350) {
+        lastRelock = Date.now();
+        relocks += 1;
+        await orbit();
+        await observer.toggleContourLock();
+      }
+      await due();
+      await sleep(TICK_MS);
+    }
+    await due();
+    await observer.toggleContourLock();
+    await sleep(step.releaseCaptureMs ?? 120);
+    await captureIf(ctx, captures.release);
+    const coastUntil = Date.now() + (step.coastMs ?? 1200);
+    while (Date.now() < coastUntil) {
+      await orbit();
+      await sleep(TICK_MS);
+    }
+    return { achieved: true, attempts, heldWholeRide: held, relocks };
+  },
+
   async flyTo(ctx, step) {
     const target = step.target === 'town' ? WORLD.townSquare : step.target;
     const result = await ctx.observer.flyTo(target, {

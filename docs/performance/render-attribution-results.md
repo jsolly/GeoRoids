@@ -125,8 +125,9 @@ by the failed attempt.
 2. Run sustained GPU-backed sessions with matched controls, populations and
    unprofiled timing. Calibrate resolution/glow experiments within the same GPU
    cohort; do not mix the software and hardware captures into an A/B result.
-3. Attribute any remaining native-paint cost before choosing geometry caches,
-   worker rendering or a WebGL/library prototype. These captures do not justify a
+3. Attribute any remaining native-paint cost before choosing geometry caches
+   or worker rendering; the WebGL2 world renderer is set by the
+   [art canon](../../georoids-art/style-guide.md#renderers). These captures do not justify a
    language rewrite of game arithmetic. The separate
    [backend kernel comparison](backend-language-results.md) now measures that
    question directly, with limits on full-server inference.

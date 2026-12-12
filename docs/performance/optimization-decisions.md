@@ -26,8 +26,10 @@ and acceptance gaps separately.
 The engineering recommendation is to stop adding optimizations without a measured
 bottleneck. This is not a universal performance ceiling: actual phone performance,
 deployed capacity, instrumentation overhead and long-session memory remain
-unverified. Those missing measurements do not establish a benefit for a cache,
-pool, renderer rewrite or protocol change.
+unverified. Those missing measurements do not establish a benefit for a cache or
+pool. The renderer and protocol are no longer held to that bar: the
+[art canon](../../georoids-art/style-guide.md#renderers) sets the WebGL2 world
+renderer with its Canvas 2D twin, and the wire protocol may move to v4.
 
 The [current contour query experiment](contour-query-cache-results.md) supersedes
 the historical cache disposition for that one measured function. A bounded
@@ -51,10 +53,10 @@ gains do not establish phone or deployed capacity acceptance.
 | Minimap refresh | Retain current updates and the reusable projection object in `src/rendering/hud/minimap.ts`. A slower refresh changes what players see and requires interpolation; there is no demonstrated cost warranting that change. |
 | HUD environment reads | Do not add an event-only cache. `hudLayoutForCanvas` reads safe-area styles and pointer media each draw; the plan's contrary historical claim was corrected after checking both revisions. The existing safe-area browser scenario requires an immediate style change to affect the next draw. Any cache must retain that behavior and demonstrate worthwhile savings. |
 | Canvas backing dimensions | Implemented coalescing and unchanged-dimension protection in `src/rendering/canvas.ts`. The existing effective DPR of one is retained; a second generic DPR cap would duplicate it. The pixel-preservation regression test rejects unnecessary bitmap resets. |
-| Reduced effects, render scale, 30 Hz quality tier | Reject adoption without phone raster/thermal evidence. These alter visible quality and need a measured device budget; the simulation and combat cadence must remain unchanged. |
+| Reduced effects, render scale, 30 Hz quality tier | Superseded for render scale: the [art canon](../../georoids-art/style-guide.md#renderers) sets a phone frame-time governor (1.5, 1.25, 1.0). Reduced effects and a 30 Hz tier still need a measured device budget; the simulation and combat cadence must remain unchanged. |
 | Hidden-page recovery | Implemented input release, presentation-clock reset and authoritative resync. Reconciliation preserves direct-control gesture cancellation and disabled-snapshot pilot clearing. Held-input and clock-mutation scenarios protect these rules. |
 | Client pools and harpoon-field reuse | Reject adoption without allocation evidence. The harpoon path creates temporary views, but movement replaces position objects; storing references or reusing rows changes ownership requirements. A pool is not justified by allocation syntax alone. |
-| OffscreenCanvas and WebGL | Reject adoption. The current renderer depends on managers, DOM layout and effects; a transfer boundary, fallback and new renderer would add substantial complexity without a demonstrated bottleneck. |
+| OffscreenCanvas and WebGL | WebGL2 is adopted: the [art canon](../../georoids-art/style-guide.md#renderers) sets a hand-written WebGL2 world renderer with a Canvas 2D twin. OffscreenCanvas is still rejected: a worker transfer boundary adds complexity without a demonstrated bottleneck. |
 | Monotonic clock and bounded debt | Implemented. Scheduling uses a monotonic clock, excess simulation debt beyond one second is counted and discarded, and simulated entity motion receives the actual simulation-frame delta. Wall-clock reconnect grace retains its meaning. Controlled defects confirmed that repeated debt replay fails the regression tests. |
 | Collision index | Reject the tested grid. All 800 seeded worlds preserved outcomes, but the grid was 12.9–342.5 times slower. The [circle experiment](collision-experiment.md) excludes swept projectiles; no projectile-index claim is made. |
 | AI searches and tick-local views | Retain current entity-array ownership. The [loaded server profiles](loaded-server-profile.md) attribute only 0.023–0.034% of estimated allocation to `EntityManager.getAllEntities`. No live-array cache is justified by this ten-pilot load. Unrepresented AI/world shapes remain outside that observation. |

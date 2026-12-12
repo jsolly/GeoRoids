@@ -1,0 +1,23 @@
+{
+  "note": "Follow-up to the p1-floor review: Biome formatting and import ordering only in glShaders.ts, canvasSceneRenderer.ts and floorLook.ts. No behaviour, look or Wiki text changed.",
+  "sources": {
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:bfc12a127c2b6d48e7c6d6a262a416026266174f40918322d5e14164d676979a",
+      "replaces": ["20261212T145832364Z-68fa569eb3.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:86992b68ec964b65613ed7f2678afbce9e78994395be698373bf5b6334bfca9f",
+      "replaces": ["20261212T145832364Z-68fa569eb3.json"]
+    },
+    "src/rendering/scene/floorLook.ts": {
+      "reviewed": "sha256:6db39f5a98190dcdb994bc841a36bc01e497ba6bed1cc31177ba2e1b255829da",
+      "replaces": ["20261212T145940937Z-6cba04ed3b.json"]
+    }
+  },
+  "topics": ["terrain"],
+  "media": [],
+  "owners": {
+    "src/rendering/gl/glShaders.ts": "terrain",
+    "src/rendering/scene/canvasSceneRenderer.ts": "terrain"
+  }
+}

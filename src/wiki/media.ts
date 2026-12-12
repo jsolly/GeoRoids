@@ -76,7 +76,7 @@ export const media: Record<string, WikiMediaEntry> = {
     sources: [
       'shared/heightfield.ts',
       'src/physics/terrain/contours.ts',
-      'src/rendering/contourSpeedLines.ts',
+      'src/rendering/scene/streamlines.ts',
       'shared/terrainConfig.ts',
       'shared/terrainTravel.ts',
       'src/entities/ship/cruiseMotion.ts',

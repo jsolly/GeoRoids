@@ -5,6 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
+import type { FloorTint } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -68,11 +69,23 @@ export class SceneFrame {
   /** Effects-clock seconds; particles are evaluated at this time. */
   time = 0;
   contours: readonly ContourLayer[] = [];
+  /** The void's elevation tint and haze under the visible contours, or plain void when null. */
+  floor: FloorTint | null = null;
   /**
    * Contour lock: the contour level `level` brightens around this point, in
    * `color`, which is how the catchable track reads. Strength 0 turns it off.
+   * An engage pulse lights the same level in a ring `pulseRadius` from the
+   * point, at `pulseStrength` (0 when no pulse runs).
    */
-  readonly contourFocus = { x: 0, y: 0, level: 0, strength: 0, color: [0, 0, 0] as Rgb };
+  readonly contourFocus = {
+    x: 0,
+    y: 0,
+    level: 0,
+    strength: 0,
+    color: [0, 0, 0] as Rgb,
+    pulseRadius: 0,
+    pulseStrength: 0,
+  };
   /** Post: screen-edge pulse when the local ship is hit (0..1). */
   damagePulse = 0;
   droppedMeshes = 0;
@@ -102,6 +115,7 @@ export class SceneFrame {
     this.view.height = view.height;
     this.time = time;
     this.contourFocus.strength = 0;
+    this.contourFocus.pulseStrength = 0;
     this.damagePulse = 0;
     this.particles.retire(time);
   }
@@ -319,19 +333,5 @@ export function pushLine(
   }
 }
 
-/** Every 3rd contour level is an index line, stronger than the rest. */
-export const CONTOUR_INDEX_EVERY = 3;
-
-/** Contour ink, shared by both backends: index lines are stronger. */
-export const CONTOUR_INK = {
-  color: [0.42, 0.47, 0.56] as Rgb,
-  lockColorMix: 0.85,
-  alpha: 0.34,
-  indexAlpha: 0.55,
-  halfWidth: 0.6,
-  glow: 2.2,
-  glowAlpha: 0.22,
-  /** World radius over which a contour lock brightens lines. */
-  lockRadius: 170,
-  lockGain: 1.9,
-} as const;
+/** Glow strength relative to the core for every line but the contours. */
+export const LINE_GLOW_ALPHA = 0.22;

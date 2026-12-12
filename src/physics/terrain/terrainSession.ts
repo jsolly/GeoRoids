@@ -1,9 +1,10 @@
-import type { Heightfield } from '../../../shared/heightfield';
+import { createHeightGrid, type Heightfield } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
 import { warmContourSpatialIndex } from '../../rendering/contourSpatialIndex';
-import { type ContourBounds, type ContourLevel, extractIsoContours } from './contours';
+import { floorTintFor } from '../../rendering/scene/floorLook';
+import { type ContourBounds, type ContourLevel, marchHeightGrid } from './contours';
 
 // Contour drawings derived from the shared room heightfield. They belong to
 // the field they were marched from: a new field (applyTerrainSeed on reconnect)
@@ -12,6 +13,20 @@ interface ContourCache {
   field: Heightfield;
   contours: ContourLevel[];
   contourRegion: ContourRegion | null;
+  heights: TerrainHeights | null;
+}
+
+/**
+ * The height samples a contour patch was marched from, kept so the floor can be
+ * tinted by elevation without sampling the field again. Row j, column i sits at
+ * (originX + i × cell, originY + j × cell).
+ */
+export interface TerrainHeights {
+  heights: Float32Array;
+  dim: number;
+  originX: number;
+  originY: number;
+  cell: number;
 }
 
 interface ContourRegion extends ContourBounds {
@@ -20,6 +35,7 @@ interface ContourRegion extends ContourBounds {
 
 interface ContourPatch {
   levels: ContourLevel[];
+  heights: TerrainHeights;
   usedAt: number;
 }
 
@@ -69,7 +85,7 @@ function syncContourCache(): ContourCache {
   const field = getTerrainField();
   if (cache?.field !== field) {
     clearContourPatches();
-    cache = { field, contours: [], contourRegion: null };
+    cache = { field, contours: [], contourRegion: null, heights: null };
   }
   return cache;
 }
@@ -92,12 +108,34 @@ function touchContourPatch(patch: ContourPatch): ContourPatch {
   return patch;
 }
 
+/** March one region's levels and keep the heights they came from. */
+function marchRegion(
+  field: Heightfield,
+  region: ContourRegion
+): { levels: ContourLevel[]; heights: TerrainHeights } {
+  const grid = createHeightGrid(field, region.gridSize, region);
+  const levels = marchHeightGrid(field, grid, region.gridSize, TERRAIN.CONTOUR_INTERVAL, region);
+  return {
+    levels,
+    heights: {
+      heights: Float32Array.from(grid.heights),
+      dim: region.gridSize + 1,
+      originX: region.cx - region.radius,
+      originY: region.cy - region.radius,
+      cell: (2 * region.radius) / region.gridSize,
+    },
+  };
+}
+
 function buildContourPatch(field: Heightfield, region: ContourRegion): ContourPatch {
   contourPatchBuilds += 1;
-  const levels = extractIsoContours(field, region.gridSize, TERRAIN.CONTOUR_INTERVAL, region);
+  const { levels, heights } = marchRegion(field, region);
   warmContourSpatialIndex(levels);
+  // Bake the floor's tint with the patch (usually in a prefetch), off the crossing frame.
+  floorTintFor(heights);
   return touchContourPatch({
     levels,
+    heights,
     usedAt: 0,
   });
 }
@@ -178,13 +216,16 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
   const field = current.field;
   if (fieldRadiusIsSmallEnoughForFullContours(field)) {
     if (!current.contourRegion) {
-      current.contours = extractIsoContours(field);
-      current.contourRegion = {
+      const region = {
         cx: field.cx,
         cy: field.cy,
         radius: field.radius,
         gridSize: TERRAIN.GRID_SIZE,
       };
+      const marched = marchRegion(field, region);
+      current.contours = marched.levels;
+      current.heights = marched.heights;
+      current.contourRegion = region;
     }
     return current.contours;
   }
@@ -205,9 +246,15 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
 
   const patch = loadContourPatch(field, region);
   current.contours = patch.levels;
+  current.heights = patch.heights;
   current.contourRegion = region;
   scheduleNeighborPrefetch(field, region, requestedCenter);
   return patch.levels;
+}
+
+/** Heights under the contours `getTerrainContours` returned last, or null before the first call. */
+export function currentTerrainHeights(): TerrainHeights | null {
+  return syncContourCache().heights;
 }
 
 function fieldRadiusIsSmallEnoughForFullContours(field: Heightfield): boolean {

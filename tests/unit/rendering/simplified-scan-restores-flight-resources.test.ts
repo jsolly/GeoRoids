@@ -349,15 +349,14 @@ test('the forced full game route keeps using detailed terrain instead of the sim
   pilot.ship.abilityActiveFrames = SHIP_ABILITY.SCAN_FRAMES;
   const simplePaint = vi.spyOn(canvasManager, 'drawSimpleScan');
   const marches = vi.spyOn(contours, 'extractIsoContours');
+  const patchMarches = vi.spyOn(contours, 'marchHeightGrid');
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   drawGame(pilot, new RoidBelt(), [pilot]);
   clock.mockReturnValue(400);
   drawGame(pilot, new RoidBelt(), [pilot]);
   expect(simplePaint).not.toHaveBeenCalled();
   expect(
-    marches.mock.calls.some(
-      ([, grid, , bounds]) => grid === 96 && bounds !== undefined && bounds.radius > 2048
-    )
+    patchMarches.mock.calls.some(([, , grid, , bounds]) => grid === 96 && bounds.radius > 2048)
   ).toBe(true);
   expect(marches.mock.calls.some(([, grid]) => grid === 32)).toBe(false);
   expect(canvasManager.readSimpleScanDiagnostics()).toMatchObject({
@@ -454,6 +453,7 @@ test('the game route paints the simple world, exact nearby lines and canvas HUD,
   vi.stubGlobal('Path2D', TestPath2D);
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const marches = vi.spyOn(contours, 'extractIsoContours');
+  const patchMarches = vi.spyOn(contours, 'marchHeightGrid');
   const composites = vi.spyOn(ctx, 'drawImage');
   const baseTransform = { a: 0.75, b: 0, c: 0, d: Math.fround(820 / 1094), e: 0, f: 0 };
   const nativeStroke = ctx.stroke.bind(ctx);
@@ -504,9 +504,9 @@ test('the game route paints the simple world, exact nearby lines and canvas HUD,
     )
   ).toBe(true);
   expect(marches.mock.calls.some(([, grid]) => grid === 32)).toBe(true);
-  for (const [, grid, , bounds] of marches.mock.calls) {
+  for (const [, , grid, , bounds] of patchMarches.mock.calls) {
     if (grid === 96) {
-      expect(bounds?.radius).toBeLessThanOrEqual(2048);
+      expect(bounds.radius).toBeLessThanOrEqual(2048);
     }
   }
   expect(ctx.getTransform()).toMatchObject(baseTransform);

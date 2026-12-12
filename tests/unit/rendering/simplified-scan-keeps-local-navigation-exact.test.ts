@@ -20,7 +20,8 @@ import {
 } from '../../../src/physics/terrain/terrainSession';
 import { drawGame } from '../../../src/rendering/canvas';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { CONTOUR_INK, type SceneFrame } from '../../../src/rendering/scene/sceneFrame';
+import { CONTOUR_LOCK_LOOK } from '../../../src/rendering/scene/floorLook';
+import type { SceneFrame } from '../../../src/rendering/scene/sceneFrame';
 import { simpleScanNavigation } from '../../../src/rendering/simpleScanNavigation';
 import { TestPath2D, type TestPathCommand } from '../../support/TestPath2D';
 import { setWindowViewport } from '../../support/viewport';
@@ -250,7 +251,7 @@ test('an active rail and charged bridge remain drawn while full and simple Scan 
     Math.min(
       ...lockedLayer.segments.map((segment) => segmentDistanceSquared(segment, shipX, shipY))
     )
-  ).toBeLessThan(CONTOUR_INK.lockRadius ** 2);
+  ).toBeLessThan(CONTOUR_LOCK_LOOK.radius ** 2);
   expect(
     strokes.some(
       (stroke) =>

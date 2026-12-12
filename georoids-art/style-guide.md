@@ -102,8 +102,8 @@ be able to tell owner, teammate and mineral from color alone.
 | Role | Hex | Use |
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Sparse world-fixed star points |
-| Contour ink | `#686868` | Topographic floor lines; index lines stronger |
+| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -130,8 +130,13 @@ the survey marks; it never recolors a rock the pilot has not surveyed.
 
 ## Kept forms
 
-- **Contour floor.** Crisp glowing lines on the void, never lit or embossed.
-  Lines brighten under a ship within one frame on contour lock.
+- **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
+  over a faint elevation tint and nebula haze. Line widths are screen sized, so
+  they stay crisp at every zoom. Lines brighten under a ship within one frame on
+  contour lock: the ridden line turns the pilot's color with a hot spot under
+  the hull, a pulse runs out along it, and it fades over a quarter second on
+  release. Streamlines fan off a riding ship's wings and fade within half a
+  second.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and

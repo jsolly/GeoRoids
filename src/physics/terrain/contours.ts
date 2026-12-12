@@ -57,12 +57,29 @@ export function extractIsoContours(
   interval: number = TERRAIN.CONTOUR_INTERVAL,
   bounds: ContourBounds = field
 ): ContourLevel[] {
+  return marchHeightGrid(
+    field,
+    createHeightGrid(field, gridSize, bounds),
+    gridSize,
+    interval,
+    bounds
+  );
+}
+
+/** Marching squares over a height grid already sampled for `bounds` at `gridSize` cells. */
+export function marchHeightGrid(
+  field: Heightfield,
+  grid: ReturnType<typeof createHeightGrid>,
+  gridSize: number,
+  interval: number,
+  bounds: ContourBounds
+): ContourLevel[] {
   const n = gridSize;
   const cell = (2 * bounds.radius) / n;
   const originX = bounds.cx - bounds.radius;
   const originY = bounds.cy - bounds.radius;
   const dim = n + 1;
-  const { heights, minH, maxH } = createHeightGrid(field, gridSize, bounds);
+  const { heights, minH, maxH } = grid;
 
   const span = maxH - minH;
   if (!Number.isFinite(span) || span < 1e-6) {

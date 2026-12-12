@@ -134,7 +134,7 @@ export function shadeFacet(input: FacetInput, out: Rgb): Rgb {
   return out;
 }
 
-function glslFloat(value: number): string {
+export function glslFloat(value: number): string {
   if (!Number.isFinite(value)) {
     throw new Error(`GLSL constant must be finite, got ${value}`);
   }
@@ -142,7 +142,7 @@ function glslFloat(value: number): string {
   return text.includes('.') || text.includes('e') ? text : `${text}.0`;
 }
 
-function glslVec3(value: Readonly<Rgb>): string {
+export function glslVec3(value: Readonly<Rgb>): string {
   return `vec3(${value.map(glslFloat).join(', ')})`;
 }
 

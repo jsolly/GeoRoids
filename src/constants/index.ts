@@ -94,11 +94,6 @@ export const VISUAL = {
   EXPLOSION_SPARKS: 8,
   EXPLOSION_RING_RATIO: 2.35,
   EXPLOSION_HIT_TICKS: 4,
-  // Sparse world-anchored star points seeded deterministically so they never twinkle or shift.
-  STAR_SIZE: 1,
-  STAR_SEED: 0x9e3779b9,
-  STAR_ALPHA_MIN: 0.3,
-  STAR_ALPHA_MAX: 0.8,
   LOOT_STROKE_WIDTH: 2,
   LOOT_GLOW: 2,
   /** Tap canister aura is slightly larger than its stroke. */

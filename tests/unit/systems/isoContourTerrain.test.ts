@@ -11,10 +11,12 @@ import { contourSegmentCount, extractIsoContours } from '../../../src/physics/te
 import {
   builtContourPatchCount,
   CONTOUR_REGION_STEP,
+  currentTerrainHeights,
   getTerrainContours,
   peekBuiltContourPatch,
 } from '../../../src/physics/terrain/terrainSession';
 import { contourSpatialIndexIsCached } from '../../../src/rendering/contourSpatialIndex';
+import { floorTintIsBaked } from '../../../src/rendering/scene/floorLook';
 import { buildTestScene } from '../../support/sceneRows';
 
 const BOUNDS = { cx: 0, cy: 0, radius: 3100 };
@@ -190,6 +192,10 @@ test('crossing into the next contour patch reuses a warmed neighbor instead of r
   const levels = getTerrainContours(nextCenter, 800);
   expect(levels).toBe(neighbor);
   expect(builtContourPatchCount()).toBe(warmed);
+  // The floor's elevation tint was baked with the warmed patch, not on the crossing frame.
+  const heights = currentTerrainHeights();
+  expect(heights).not.toBeNull();
+  expect(heights && floorTintIsBaked(heights)).toBe(true);
   expect(contourSegmentCount(levels)).toBeGreaterThan(100);
   expect(
     levels.some((level) => level.segments.some((segment) => segment.ax > 2048 || segment.bx > 2048))

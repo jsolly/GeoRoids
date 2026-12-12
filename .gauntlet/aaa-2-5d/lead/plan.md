@@ -61,7 +61,11 @@ John, 2026-12-12: the loop adds new enemies and game elements, not only restyles
 | G5 | Gravity eddy (hazard) | Drifting gravity wells that pull rocks, debris and ships; slingshot cargo around them; rocks cluster into rich fields at the rim; the core crushes hulls | Shows off the new physics. A dangerous place worth visiting together |
 | G6 | Crew contracts (shared goals) | The settlement posts timed co-op orders on the HUD, such as delivering three ice rocks to the East Furnace in four minutes for a crew bonus, scaled to the pilots online | Gives every session a shared goal and a reason to split roles |
 
-Judging for these pieces: a fresh critic plays each one live with 3 pilots on desktop and phone, says whether it makes the game better, and blind-compares its look and juice against the references. A feature the critic says does not earn its place after a real improvement attempt is removed completely (`/remove-feature` discipline), not left half-built.
+| G7 | Companion wingman | A solo pilot gets an AI wingman that plays the second player's role in every feature: it escorts, tows, baits and flanks the Warden, shoots leeches off your cargo, sets up volatile-rock throws and works crew contracts with you. It reads as a teammate with intent, not a bot wandering about. Built on `server/core/BotFleet.ts` and `shared/aiShips.ts`, or a replacement | John, 2026-12-12: in single player the companion acts as the second player |
+
+**Design centre (John, 2026-12-12): the most fun two-player co-op game there is.** Every Wave 2b feature must create moments where two pilots need each other: one baits the Warden while the other flanks, one escorts while the other tows, one primes a volatile rock while the other throws it. The fun test plays each feature first as a 2-pilot game, then solo with the companion; 3-pilot runs stay as the sync and busy-scene check.
+
+Judging for these pieces: a fresh critic plays each one live with 2 pilots, then solo with the companion (does it feel like playing with a good friend?), then with 3 pilots on desktop and phone, says whether it makes the game better, and blind-compares its look and juice against the references. A feature the critic says does not earn its place after a real improvement attempt is removed completely (`/remove-feature` discipline), not left half-built.
 
 ### Wave 3: coherence and qualification
 

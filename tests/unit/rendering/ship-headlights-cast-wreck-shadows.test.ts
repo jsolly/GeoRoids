@@ -3,7 +3,7 @@ import { isAsteroidLit } from '../../../shared/glowtoy';
 import { validateAsteroidDto } from '../../../shared/snapshotDto';
 import { Roid } from '../../../src/entities/roid/Roid';
 import { applyAsteroidKinematics } from '../../../src/network/services/asteroidFieldSync';
-import { drawEngineLight, drawHeadlight } from '../../../src/rendering/shipLighting';
+import { drawHeadlight } from '../../../src/rendering/shipLighting';
 import { snapshotFixture } from '../network/snapshotFixture';
 
 test('only wrecks in the forward cone cast clipped shadows', () => {
@@ -25,23 +25,6 @@ test('only wrecks in the forward cone cast clipped shadows', () => {
     [0, 0],
     [100, -20],
   ]);
-  vi.restoreAllMocks();
-});
-
-test('engine light shifts its emitted color and reach at contour speed', () => {
-  const ctx = document.createElement('canvas').getContext('2d');
-  if (!ctx) {
-    throw new Error('Canvas required');
-  }
-  const stops = vi.fn();
-  vi.spyOn(ctx, 'createRadialGradient').mockReturnValue({ addColorStop: stops });
-  const shapes = vi.spyOn(ctx, 'ellipse');
-  drawEngineLight(ctx, { x: 10, y: 10 }, 0, 20, false, 100);
-  const ordinary = shapes.mock.calls[0]?.[2];
-  expect(stops).toHaveBeenCalledWith(0, 'rgba(95,204,245,0.16)');
-  drawEngineLight(ctx, { x: 10, y: 10 }, 0, 20, true, 100);
-  expect(shapes.mock.calls[1]?.[2]).toBeGreaterThan(ordinary ?? 0);
-  expect(stops).toHaveBeenCalledWith(0, 'rgba(179,123,255,0.24)');
   vi.restoreAllMocks();
 });
 

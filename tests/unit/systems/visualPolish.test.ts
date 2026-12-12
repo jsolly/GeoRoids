@@ -271,7 +271,7 @@ test('moving pilots repaint shots from live rows without allocating artwork', ()
   expect(surfaces).toHaveLength(0);
 });
 
-test('local and remote kit thrusters plume fire from every nozzle only while thrusting alive', () => {
+test('local and remote kit engines trail exhaust aft from every nozzle only while burning and alive', () => {
   const local = pilot('local-thrust');
   const remote = pilot('remote-thrust', 'remote');
   for (const kit of KITS) {
@@ -281,23 +281,60 @@ test('local and remote kit thrusters plume fire from every nozzle only while thr
       ship.r = 20;
       ship.angle = 0;
       ship.position = player === local ? { x: 0, y: 0 } : { x: 90, y: -40 };
-      ship.velocity = { x: 0, y: 0 };
+      // The local engine follows thrust intent; a teammate's follows its cruise.
       ship.thrusting = true;
+      ship.velocity = { x: player === local ? 0 : SHIP.MAX_VELOCITY, y: 0 };
       ship.exploding = false;
       ship.health = 100;
       const outline = getKitHullOutline(kit.id);
-      const plume = particleRows(
-        buildTestScene(local, { players: [player === local ? local : remote], dtMs: 100 }).frame
-      ).filter((particle) => particle.kind === PARTICLE_KIND.fire);
-      expect(plume.length).toBeGreaterThanOrEqual(outline.nozzles.length);
-      for (const particle of plume) {
-        // Each flame leaves a nozzle behind the hull and streams aft.
+      const scene = buildTestScene(local, {
+        players: [player],
+        dtMs: 100,
+        time: 1,
+      });
+      const exhaust = particleRows(scene.frame).filter(
+        (particle) => particle.kind === PARTICLE_KIND.trail
+      );
+      // Every nozzle puffs, each puff streams aft from behind the hull.
+      expect(exhaust.length).toBeGreaterThanOrEqual(outline.nozzles.length);
+      for (const particle of exhaust) {
         expect(particle.x).toBeLessThan(ship.position.x);
-        expect(particle.vx).toBeLessThan(0);
+        expect(particle.vx - ship.velocity.x * 60 * 0.15).toBeLessThan(0);
       }
+      const nozzleSides = new Set(
+        exhaust.map((particle) => Math.sign(Math.round(particle.y - ship.position.y)))
+      );
+      expect(nozzleSides.size).toBe(new Set(outline.nozzles.map((n) => Math.sign(n.p))).size);
+
+      // Engines off (and a teammate at rest): the burn spools down and nothing new lights.
       ship.thrusting = false;
+      ship.velocity = { x: 0, y: 0 };
+      for (let step = 1; step <= 6; step++) {
+        buildTestScene(local, {
+          players: [player],
+          dtMs: 100,
+          time: 1 + step * 0.1,
+          frame: scene.frame,
+          builder: scene.builder,
+        });
+      }
+      const spawned = scene.frame.particles.spawned;
+      buildTestScene(local, {
+        players: [player],
+        dtMs: 100,
+        time: 1.7,
+        frame: scene.frame,
+        builder: scene.builder,
+      });
+      expect(scene.frame.particles.spawned).toBe(spawned);
+
+      // A destroyed hull never burns, however hard its pilot holds thrust.
+      ship.thrusting = true;
+      ship.exploding = true;
+      ship.health = 0;
+      const wreck = buildTestScene(local, { players: [player], dtMs: 100, time: 1 }).frame;
       expect(
-        particleRows(buildTestScene(local, { players: [player], dtMs: 100 }).frame)
+        particleRows(wreck).filter((particle) => particle.kind === PARTICLE_KIND.trail)
       ).toHaveLength(0);
     }
   }

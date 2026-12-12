@@ -9,7 +9,13 @@
 import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
-import { PARTICLE_FLOATS, PARTICLE_KIND, particlePositionAt, particleSizeAt } from './particles';
+import {
+  PARTICLE_FLOATS,
+  PARTICLE_KIND,
+  particleCurlAt,
+  particlePositionAt,
+  particleSizeAt,
+} from './particles';
 import { ROCK_FACETS_PER_VERTEX, rockCorner } from './rockGeometry';
 import {
   CONTOUR_INDEX_EVERY,
@@ -423,8 +429,19 @@ export class CanvasSceneRenderer {
       const drag = d[o + 13] as number;
       const vx = d[o + 2] as number;
       const vy = d[o + 3] as number;
-      const x = particlePositionAt(d[o] as number, vx, drag, age);
-      const y = particlePositionAt(d[o + 1] as number, vy, drag, age);
+      let x = particlePositionAt(d[o] as number, vx, drag, age);
+      let y = particlePositionAt(d[o + 1] as number, vy, drag, age);
+      const curl = d[o + 14] as number;
+      if (curl !== 0) {
+        const launch = Math.hypot(vx, vy);
+        const sway = particleCurlAt(curl, d[o + 15] as number, age, progress);
+        if (launch > 1e-3) {
+          x += (-vy / launch) * sway;
+          y += (vx / launch) * sway;
+        } else {
+          y += sway;
+        }
+      }
       const size = Math.max(
         pixel,
         particleSizeAt(d[o + 6] as number, d[o + 7] as number, progress)
@@ -460,6 +477,25 @@ export class CanvasSceneRenderer {
         ctx.beginPath();
         ctx.arc(x, y, size * 0.85, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (kind === PARTICLE_KIND.trail) {
+        // Crew-coloured haze with a hot core that cools within the first fifth of its life.
+        const fadeTail = fade * (1 - 0.35 * progress) * a;
+        ctx.fillStyle = colorStyle(
+          r * 1.25 * fadeTail,
+          g * 1.25 * fadeTail,
+          b * 1.25 * fadeTail,
+          0.6
+        );
+        ctx.beginPath();
+        ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        const core = (1 - Math.min(1, progress / 0.22)) * 0.55 * fadeTail;
+        if (core > 0) {
+          ctx.fillStyle = colorStyle(0.92 * core, 0.98 * core, core, 0.6);
+          ctx.beginPath();
+          ctx.arc(x, y, size * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         const heat = kind === PARTICLE_KIND.fire ? 1 + (1 - Math.min(1, progress / 0.3)) * 1.2 : 1;
         ctx.fillStyle = colorStyle(r * heat, g * heat, b * heat, a * fade * 0.8);

@@ -136,7 +136,10 @@
     "server/core/CivicTransactions.ts",
     "server/core/ShipAbilityManager.ts",
     "server/core/SatellitePickupField.ts",
-    "src/components/game/ActionControls.svelte"
+    "src/components/game/ActionControls.svelte",
+    "src/rendering/scene/shipScene.ts",
+    "tests/unit/rendering/turning-pilots-bank-their-hulls-and-level-out.test.ts",
+    "tests/unit/rendering/thrusting-engines-leave-crew-coloured-trails.test.ts"
   ],
   "hauler": [
     "server/core/ToolFlightManager.ts",
@@ -263,7 +266,7 @@
     "server/core/GlowtoyManager.ts",
     "src/rendering/shipLighting.ts",
     "tests/unit/server/glowtoys-store-light-and-reveal-one-cache.test.ts",
-    "tests/unit/rendering/ship-light-casts-wreck-shadows-and-colors-speed.test.ts",
+    "tests/unit/rendering/ship-headlights-cast-wreck-shadows.test.ts",
     "server/core/SpiderPopulationBudget.ts",
     "tests/unit/server/campaign-spiders-share-reserved-population.test.ts",
     "server/core/SpiderField.ts",
@@ -419,7 +422,9 @@
     "tests/unit/server/spider-field-keeps-frame-and-attack-lifetimes.test.ts",
     "tests/unit/server/resource-nests-survive-the-last-pilot-disconnecting.test.ts",
     "server/core/LaserCombat.ts",
-    "server/core/ShipAbilityManager.ts"
+    "server/core/ShipAbilityManager.ts",
+    "src/rendering/scene/shipScene.ts",
+    "tests/unit/rendering/thrusting-engines-leave-crew-coloured-trails.test.ts"
   ],
   "combat-survival": [
     "src/constants/index.ts",
@@ -786,6 +791,8 @@
     "server/core/SatellitePickupField.ts"
   ],
   "teamwork": [
+    "src/rendering/scene/shipScene.ts",
+    "tests/unit/rendering/thrusting-engines-leave-crew-coloured-trails.test.ts",
     "server/core/ToolFlightManager.ts",
     "server/core/SurveyProbeManager.ts",
     "server/core/ShipAbilityManager.ts",

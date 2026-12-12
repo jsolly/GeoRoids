@@ -3,7 +3,7 @@ import { setMotionPreference } from '../../../src/constants/user-preferences';
 import { Player } from '../../../src/entities/player/Player';
 import { MESH_VERTEX } from '../../../src/rendering/gl/glShaders';
 import { PLACEMENT_GLSL } from '../../../src/rendering/scene/meshPlacement';
-import { HULL_ASSEMBLY } from '../../../src/rendering/scene/sceneBuilder';
+import { HULL_ASSEMBLY } from '../../../src/rendering/scene/shipScene';
 import { buildTestScene } from '../../support/sceneRows';
 import { drawnReach, twinFacetCorners } from '../../support/twinFacets';
 

@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest';
-import { SATELLITE_PICKUP } from '../../../shared/constants/gameplay';
+import { GAME, SATELLITE_PICKUP, SHIP } from '../../../shared/constants/gameplay';
 import { GROWTH } from '../../../shared/shipGrowth';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { ensureTerrain } from '../../../shared/terrainField';
@@ -18,6 +18,7 @@ import {
 } from '../../../src/rendering/scene/meshPlacement';
 import { ROCK_FACETS_PER_VERTEX, rockCorner } from '../../../src/rendering/scene/rockGeometry';
 import { MESH_ROW, ROCK_ROW, type SceneFrame } from '../../../src/rendering/scene/sceneFrame';
+import { SHIP_BANK } from '../../../src/rendering/scene/shipScene';
 import { asteroidRow } from '../../support/asteroid-row';
 import { buildTestScene, meshRows, rockRows } from '../../support/sceneRows';
 import { drawnReach, twinFacetCorners } from '../../support/twinFacets';
@@ -189,21 +190,28 @@ test.each([
 );
 
 test.each([
-  ['scout', 0.45],
-  ['scout', -0.45],
-  ['hauler', 0.45],
-  ['hauler', -0.45],
-] as const)('a %s hull banked to %s still draws exactly as large as it collides', (kit, bank) => {
-  const pilot = new Player({ id: `pilot-${kit}-bank`, name: 'Vega', type: 'local', kitId: kit });
-  pilot.ship.health = 100;
-  pilot.ship.exploding = false;
-  // A hard turn: the bank clamps at its limit.
-  pilot.ship.angularVelocity = -bank;
-  pilot.ship.angle = 0.7;
-  const { frame } = buildTestScene(pilot);
-  expect(frame.meshes[6]).toBeCloseTo(bank, 6);
-  expectDrawnRadius(frame, pilot.ship.position, hullRadiusForKit(kit), glMeshReach(frame, 0));
-});
+  ['scout', 1],
+  ['scout', -1],
+  ['hauler', 1],
+  ['hauler', -1],
+] as const)(
+  'a %s hull rolled into a hard turn (%s) still draws exactly as large as it collides',
+  (kit, direction) => {
+    const pilot = new Player({ id: `pilot-${kit}-bank`, name: 'Vega', type: 'local', kitId: kit });
+    pilot.ship.health = 100;
+    pilot.ship.exploding = false;
+    pilot.ship.angle = 0.7;
+    // A full-rate turn held for half a second: the roll settles at its limit.
+    const turnPerFrame = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+    const { builder, frame } = buildTestScene(pilot, { dtMs: 1000 / GAME.FPS });
+    for (let step = 0; step < 30; step++) {
+      pilot.ship.angle += turnPerFrame * direction;
+      buildTestScene(pilot, { builder, frame, dtMs: 1000 / GAME.FPS });
+    }
+    expect(frame.meshes[6]).toBeCloseTo(SHIP_BANK.maxRadians * direction, 2);
+    expectDrawnRadius(frame, pilot.ship.position, hullRadiusForKit(kit), glMeshReach(frame, 0));
+  }
+);
 
 test.each([
   ['round', [1, 1, 1, 1, 1, 1, 1, 1]],

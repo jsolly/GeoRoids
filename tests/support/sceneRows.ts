@@ -162,6 +162,8 @@ export interface ParticleRow {
   vy: number;
   t0: number;
   life: number;
+  /** Size at birth, world units. */
+  size: number;
   color: [number, number, number];
   kind: number;
   drag: number;
@@ -181,6 +183,7 @@ export function particleRows(frame: SceneFrame): ParticleRow[] {
       vy: d[o + 3] as number,
       t0: d[o + 4] as number,
       life: d[o + 5] as number,
+      size: d[o + 6] as number,
       color: [d[o + 8] as number, d[o + 9] as number, d[o + 10] as number],
       kind: d[o + 12] as number,
       drag: d[o + 13] as number,

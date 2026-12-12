@@ -4,6 +4,7 @@
  * twin calls, so both backends share one model.
  */
 
+import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
@@ -140,8 +141,8 @@ void main() {
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
-    // Only the body casts the shadow; mounted parts would darken it twice.
-    if (v_material != 0.0) { ${OFFSCREEN} }
+    // Only bodies and crew paint cast the shadow; mounted parts would darken it twice.
+    if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
     world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
     height = 0.0;
   }
@@ -226,7 +227,7 @@ layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 p_a; // x0, y0, vx, vy
 layout(location = 2) in vec4 p_b; // t0, life, size0, size1
 layout(location = 3) in vec4 p_c; // rgba
-layout(location = 4) in vec4 p_d; // kind, drag, 0, seed
+layout(location = 4) in vec4 p_d; // kind, drag, curl, seed
 uniform float u_time;
 out vec2 v_uv;
 flat out vec4 v_color;
@@ -241,6 +242,11 @@ void main() {
   float drag = p_d.y;
   vec2 position = vec2(particleAxis(p_a.x, p_a.z, drag, age), particleAxis(p_a.y, p_a.w, drag, age));
   vec2 velocity = p_a.zw * exp(-drag * age);
+  if (p_d.z != 0.0) {
+    float launch = length(p_a.zw);
+    vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
+    position += normal * particleCurl(p_d.z, p_d.w, age, progress);
+  }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
   vec2 extent = vec2(size);
@@ -294,6 +300,12 @@ void main() {
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.trail}.0) {
+    // Crew-coloured haze with a hot core that cools within the first fifth of its life.
+    float haze = exp(-r * r * 3.2);
+    float core = exp(-r * r * 11.0) * (1.0 - smoothstep(0.0, 0.22, f));
+    vec3 hot = vec3(0.92, 0.98, 1.0);
+    c = (v_color.rgb * haze * 1.25 + hot * core * 0.55) * (1.0 - f) * (1.0 - 0.35 * f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.ring}.0) {
     float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;

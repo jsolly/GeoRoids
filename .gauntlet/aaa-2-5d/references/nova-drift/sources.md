@@ -1,0 +1,21 @@
+# Nova Drift references
+
+YouTube downloads were blocked from the capture sandbox. Frames come from the Steam store screenshots (app 858210). Clips come from the Steam store trailers, cut to stretches of pure gameplay. Their audio is the trailer mix: the game's own music plus gameplay sound effects, with no voiceover. Store page: <https://store.steampowered.com/app/858210/>.
+
+- busy-readable-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_ee78eaa09864ee1bb607f8e6eb955e46533116d3.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- combat-dense-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_eef5d619610f5812aeea17091151c8b2b29631d3.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- combat-dense-02.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_4e98b18e22eb3543478c5eb0380661808fbe50dd.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- explosion-big-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_349f71f792809a2941f262404bb1748054d75504.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- explosion-big-02.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_9052cfdbf04e7aed52e3789f9936b11be9804df8.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- flight-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_05ccaa12118067ca8c22c63d0dc7a40033d178b1.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- flight-02.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_d91589e69e8442ed5c59c324558f4308e1339a8d.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- hit-sparks-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_c90dd438638c52e868ab27860d4e8f4466591275.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- hud-in-play-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_17f623d19c8d77d39b3efdc8c27951a4571b0b06.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- upgrade-screen-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_5842db4af4f9508b35254dc83aad0161c650b2fa.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- weapons-fire-01.webp: <https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/858210/ss_318b051c1b46cde750c69456563a178f4bc864ee.1920x1080.jpg>. reference only, used for internal art-direction judging.
+- flight-cruise-01.mp4: 1.0 Launch Trailer <https://video.fastly.steamstatic.com/store_trailers/858210/738568/ab73f37ce8511d9d7ac4a87faf53c332904ac981/1750589691/hls_264_master.m3u8>, 1:02.5-1:12.5. reference only, used for internal art-direction judging.
+- weapons-fire-impacts-01.mp4: 1.0 Launch Trailer <https://video.fastly.steamstatic.com/store_trailers/858210/738568/ab73f37ce8511d9d7ac4a87faf53c332904ac981/1750589691/hls_264_master.m3u8>, 1:30.5-1:42.5. reference only, used for internal art-direction judging.
+- combat-dense-01.mp4: 1.0 Launch Trailer <https://video.fastly.steamstatic.com/store_trailers/858210/738568/ab73f37ce8511d9d7ac4a87faf53c332904ac981/1750589691/hls_264_master.m3u8>, 1:45.5-1:56.3. reference only, used for internal art-direction judging.
+- explosion-big-01.mp4: 1.0 Launch Trailer <https://video.fastly.steamstatic.com/store_trailers/858210/738568/ab73f37ce8511d9d7ac4a87faf53c332904ac981/1750589691/hls_264_master.m3u8>, 2:21.5-2:34.0. reference only, used for internal art-direction judging.
+- combat-dense-02.mp4: Enemies 2.0 update trailer <https://video.fastly.steamstatic.com/store_trailers/858210/432425/4477ce8b3763a4b80018564d746d64f3dfe3f081/1750589609/hls_264_master.m3u8>, 0:21.5-0:33.5. reference only, used for internal art-direction judging.
+- explosion-layered-02.mp4: Vorpal Update trailer <https://video.fastly.steamstatic.com/store_trailers/858210/609986/f72c34f56aab598e3ffcbc9153113d99116ce854/1750589667/hls_264_master.m3u8>, 0:21.5-0:35.0. reference only, used for internal art-direction judging.

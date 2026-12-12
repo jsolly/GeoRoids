@@ -1,0 +1,129 @@
+// THE game-specific surface of the harness. When the client's internals or menus change,
+// update this file (and only this file) so every scenario keeps working.
+//
+// Reads go through the existing production debug hook `window.gameController`
+// (src/core/gameController.ts attaches it on mount). No game code was added for the harness.
+
+/** Title -> ship picker -> Enter Universe flow, by element id (same ids the hosted smoke uses). */
+export const UI = {
+  title: '#game-title',
+  pilotName: '#playerNameInput',
+  shipOption: (kit) => `#ship-${kit}`,
+  soundToggle: '#preference-sound',
+  musicToggle: '#preference-music',
+  enter: '#start-game',
+  canvas: '#gameCanvas',
+  flyIn: '#spawn-fly-in',
+  touchAbility: '#touch-ability',
+  brake: '.touch-brake',
+};
+
+/** World anchors that do not move (shared/furnaces.ts). */
+export const WORLD = {
+  townSquare: { x: 0, y: 0, radius: 85 },
+};
+
+/**
+ * Evaluated in the page. Returns the local pilot, every visible pilot and nearby rocks in
+ * world units, plus where the canvas centre sits on screen (CSS px). `null` before joining.
+ */
+export function readGameState(rockRadius = 900) {
+  const controller = window.gameController;
+  const local = controller?.getCurrPlayer?.();
+  if (!(controller && local?.ship)) {
+    return null;
+  }
+  const ship = local.ship;
+  const canvas = document.querySelector('#gameCanvas');
+  const rect = canvas?.getBoundingClientRect();
+  const network = controller.getNetworkManager?.();
+  const players = (network?.getAllPlayers?.() ?? []).map((player) => ({
+    id: player.id,
+    name: player.name,
+    local: player.type === 'local',
+    x: player.ship.position.x,
+    y: player.ship.position.y,
+    vx: player.ship.velocity?.x ?? 0,
+    vy: player.ship.velocity?.y ?? 0,
+    r: player.ship.r,
+    kit: player.ship.kitId,
+    health: player.ship.health,
+    towId: player.ship.harpoonTargetId ?? null,
+  }));
+  const rocks = [];
+  for (const rock of controller.getCurrRoidBelt?.().getRoids?.() ?? []) {
+    const dx = rock.position.x - ship.position.x;
+    const dy = rock.position.y - ship.position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= rockRadius) {
+      rocks.push({
+        id: rock.id,
+        x: rock.position.x,
+        y: rock.position.y,
+        vx: rock.velocity?.x ?? 0,
+        vy: rock.velocity?.y ?? 0,
+        r: rock.r,
+        material: rock.material ?? null,
+        health: rock.health,
+        maxHealth: rock.maxHealth,
+        distance,
+      });
+    }
+  }
+  rocks.sort((a, b) => a.distance - b.distance);
+  return {
+    now: performance.timeOrigin + performance.now(),
+    running: controller.getIsGameRunning?.() ?? false,
+    id: local.id,
+    name: local.name,
+    score: local.score,
+    ship: {
+      x: ship.position.x,
+      y: ship.position.y,
+      vx: ship.velocity.x,
+      vy: ship.velocity.y,
+      angle: ship.angle,
+      r: ship.r,
+      kit: ship.kitId,
+      health: ship.health,
+      maxHealth: ship.maxHealth,
+      cargo: ship.cargo ?? 0,
+      exploding: ship.exploding === true,
+      blinking: (ship.blinkCount ?? 0) > 0 || (ship.spawnProtectionTimer ?? 0) > 0,
+      towId: ship.harpoonTargetId ?? null,
+      utility: ship.haulerUtility ?? ship.scoutUtility ?? null,
+      transit: ship.furnaceTransit != null,
+    },
+    // Where world-space directions are measured from on screen. The camera is ship-centred,
+    // north-up and 1:1 today (src/rendering/playfieldCamera.ts); if a camera lead or zoom
+    // lands, pointer steering still works because it reads the pointer against this centre.
+    screen: rect
+      ? {
+          cx: rect.left + rect.width / 2,
+          cy: rect.top + rect.height / 2,
+          w: rect.width,
+          h: rect.height,
+        }
+      : { cx: innerWidth / 2, cy: innerHeight / 2, w: innerWidth, h: innerHeight },
+    players,
+    rocks,
+  };
+}
+
+/** Evaluated in the page: lets the frame recorder sample the local ship every rAF. */
+export function installShipSampler() {
+  window.__harnessPerf.sampleShip = () => {
+    const ship = window.gameController?.getCurrPlayer?.()?.ship;
+    return ship
+      ? { x: ship.position.x, y: ship.position.y, vx: ship.velocity.x, vy: ship.velocity.y }
+      : null;
+  };
+}
+
+/** World->screen for the ship-centred, north-up, 1:1 camera. */
+export function worldToScreen(state, world) {
+  return {
+    x: state.screen.cx + (world.x - state.ship.x),
+    y: state.screen.cy + (world.y - state.ship.y),
+  };
+}

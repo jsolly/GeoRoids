@@ -97,8 +97,25 @@ const MINE_UNLANDED_BOLTS = 12;
 /** Start braking this many frames of travel early when stopping beside a rock to tow it. */
 const TOW_BRAKE_LEAD_FRAMES = 35;
 
-/** Nothing suitable nearby (mined out, or all tried): fly further out to look again. */
-async function searchOutward(observer, state, searches) {
+/** How far the radar search reads rocks: inside the client's asteroid interest circle (1950). */
+const SEARCH_RADAR = 1800;
+
+/**
+ * Nothing suitable nearby (mined out, all tried, or the ship is in the rock-free ground
+ * around a settlement): go and look. The client already holds rocks out to its asteroid
+ * interest circle, so when one there passes `wanted` the ship heads for it and stops while
+ * it is still `within` reach; only with nothing on the wider radar does it fly blind,
+ * outward from the world origin and turning a little further each time.
+ */
+async function searchOutward(observer, state, searches, { wanted = null, within = 700 } = {}) {
+  if (wanted) {
+    const wide = await observer.state(SEARCH_RADAR);
+    const far = wide?.rocks.find((rock) => rock.distance > within * 0.6 && wanted(rock));
+    if (far) {
+      await observer.flyTo(far, { arrive: within * 0.6, timeoutMs: 15_000 });
+      return;
+    }
+  }
   const outward = Math.atan2(state.ship.y, state.ship.x) + searches * 0.9;
   await observer.flyTo(
     {
@@ -383,7 +400,10 @@ export const actions = {
           };
         }
         if (!rock) {
-          await searchOutward(observer, state, searches);
+          await searchOutward(observer, state, searches, {
+            wanted: (candidate) => pickRock({ rocks: [candidate] }, { ...criteria, within: 1e9 }),
+            within: 700,
+          });
         }
       }
       criteria.exclude.push(rock.id);
@@ -520,13 +540,13 @@ export const actions = {
     ) {
       const state = await observer.state();
       const smallest = minR;
+      const suits = (candidate) =>
+        candidate.r >= smallest &&
+        candidate.r <= (step.maxR ?? 48) &&
+        !tried.includes(candidate.id) &&
+        distance(candidate, WORLD.townSquare) > WORLD.townSquare.radius + 120;
       const towable = state.rocks.filter(
-        (candidate) =>
-          candidate.r >= smallest &&
-          candidate.r <= (step.maxR ?? 48) &&
-          candidate.distance < (step.within ?? 900) &&
-          !tried.includes(candidate.id) &&
-          distance(candidate, WORLD.townSquare) > WORLD.townSquare.radius + 120
+        (candidate) => suits(candidate) && candidate.distance < (step.within ?? 900)
       );
       // Isolated rocks first: a crowded one shatters on its neighbours as soon as it moves.
       towable.sort(
@@ -542,7 +562,8 @@ export const actions = {
         continue;
       }
       if (!rock) {
-        if (searches >= 3) {
+        // Relaxing the size earns two more looks, from wherever the last search ended.
+        if (searches >= (relaxed ? 5 : 3)) {
           return {
             achieved: false,
             reason: `no towable rock (r ${minR}-${step.maxR ?? 48}) within ${step.within ?? 900} after ${searches} searches`,
@@ -550,7 +571,10 @@ export const actions = {
             outcomes,
           };
         }
-        await searchOutward(observer, state, searches++);
+        await searchOutward(observer, state, searches++, {
+          wanted: suits,
+          within: step.within ?? 900,
+        });
         attempt--;
         continue;
       }
@@ -563,13 +587,26 @@ export const actions = {
           brakeLeadFrames: TOW_BRAKE_LEAD_FRAMES,
         });
         if (!arrival.arrived) {
-          outcomes.push({
-            rock: rock.id,
-            result: `approach ${arrival.reason}`,
-            ...(arrival.reason === 'timeout'
-              ? { distance: arrival.distance, speed: arrival.speed, cargoHover: arrival.cargoHover }
-              : {}),
-          });
+          let detail = {};
+          if (arrival.reason === 'timeout') {
+            detail = {
+              distance: arrival.distance,
+              speed: arrival.speed,
+              cargoHover: arrival.cargoHover,
+              ...observer.inputReport(),
+            };
+          } else {
+            // Out of the 900 read circle, or gone from the belt (broken, consumed)?
+            const wide = await observer.state(SEARCH_RADAR);
+            const still = rockById(wide, rock.id);
+            detail = still
+              ? { stillThere: true, distance: Math.round(still.distance) }
+              : {
+                  stillThere: false,
+                  lastSeen: arrival.seen && lastSighting(arrival.seen, rock.id),
+                };
+          }
+          outcomes.push({ rock: rock.id, result: `approach ${arrival.reason}`, ...detail });
           break;
         }
         // Throw from a standstill: a ship still coalescing at cruise speed overruns the rock
@@ -801,7 +838,11 @@ export const actions = {
             return { achieved: false, reason: 'no second rock within 900 to swing into' };
           }
           // Haul the cargo further out and look again.
-          await searchOutward(observer, state, searches++);
+          await searchOutward(observer, state, searches++, {
+            wanted: (rock) =>
+              rock.id !== rockId && rock.r >= 16 && distance(rock, WORLD.townSquare) > 300,
+            within: 900,
+          });
           continue;
         }
       }
@@ -839,11 +880,15 @@ export const actions = {
     const observer = ctx.observer;
     const captures = step.captures ?? {};
     let state = await observer.state();
-    let rock = pickRock(state, { minR: step.minR ?? 24, maxR: step.maxR ?? 70, within: 900 });
+    const size = { minR: step.minR ?? 24, maxR: step.maxR ?? 70 };
+    let rock = pickRock(state, { ...size, within: 900 });
     for (let searches = 0; !rock && searches < 3; searches++) {
-      await searchOutward(observer, state, searches);
+      await searchOutward(observer, state, searches, {
+        wanted: (candidate) => pickRock({ rocks: [candidate] }, { ...size, within: 1e9 }),
+        within: 900,
+      });
       state = await observer.state();
-      rock = pickRock(state, { minR: step.minR ?? 24, maxR: step.maxR ?? 70, within: 900 });
+      rock = pickRock(state, { ...size, within: 900 });
     }
     if (!rock) {
       return { achieved: false, reason: 'no rock (r 24-70) to ram within 900 after 3 searches' };

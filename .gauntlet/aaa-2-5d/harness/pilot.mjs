@@ -281,6 +281,8 @@ export class Pilot {
         { candidates: points, selector: UI.canvas }
       )
       .catch(() => -1);
+    // Kept for failure reports: a finger that found no canvas is one the game ignores.
+    this.lastLandingOnCanvas = index >= 0;
     return points[Math.max(0, index)];
   }
 
@@ -293,12 +295,17 @@ export class Pilot {
   /** Steer toward a world point (pointer on desktop, held finger on phone). */
   async steerToward(state, world) {
     if (this.touch) {
+      if (this.touches.has('steer') && this.steerOnCanvas === false) {
+        // It landed on page chrome, which the game ignores: lift it and land again.
+        await this.releaseSteer();
+      }
       if (this.touches.has('steer')) {
         // The canvas captured this finger when it landed, so moving it over chrome is fine.
         await this.touchMove('steer', this.aimPoint(state, world));
       } else {
         await this.touchDown('steer', await this.landingPoint(state, world, 0.3));
         this.steerDownAt = Date.now();
+        this.steerOnCanvas = this.lastLandingOnCanvas;
       }
     } else {
       const point = this.aimPoint(state, world);
@@ -421,6 +428,7 @@ export class Pilot {
     { arrive = 120, timeoutMs = 15_000, brakeOnArrive = true, brakeLeadFrames = 0 } = {}
   ) {
     const deadline = Date.now() + timeoutMs;
+    let seen = null;
     while (Date.now() < deadline) {
       const state = await this.state();
       if (!state) {
@@ -429,8 +437,10 @@ export class Pilot {
       }
       const point = typeof target === 'function' ? target(state) : target;
       if (!point) {
-        return { arrived: false, state, reason: 'target lost' };
+        // `seen` is the last read that still held the target, for the failure report.
+        return { arrived: false, state, seen, reason: 'target lost' };
       }
+      seen = state;
       const distance = Math.hypot(point.x - state.ship.x, point.y - state.ship.y);
       // `brakeLeadFrames` arrives early by that many frames of travel at the current speed:
       // the brake takes about a second to stop a cruising hull, and the game is only read
@@ -466,6 +476,18 @@ export class Pilot {
       distance: point ? Math.round(Math.hypot(point.x - last.ship.x, point.y - last.ship.y)) : null,
       speed: last ? Number(Math.hypot(last.ship.vx, last.ship.vy).toFixed(2)) : null,
       cargoHover: last?.ship.cargoHover ?? null,
+    };
+  }
+
+  /** What the harness believes it is holding, for step failure reports. */
+  inputReport() {
+    if (!this.touch) {
+      return { braking: this.braking };
+    }
+    return {
+      braking: this.braking,
+      fingers: [...this.touches.keys()],
+      steerOnCanvas: this.touches.has('steer') ? (this.steerOnCanvas ?? null) : null,
     };
   }
 

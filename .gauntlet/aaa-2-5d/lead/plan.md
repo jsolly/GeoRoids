@@ -48,6 +48,21 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 | P18 | Music | every clip with sound |
 | P19 | Phone layout and touch controls | sky-force and starblast HUD, mockups |
 
+### Wave 2b: new gameplay (builder, live-play fun critic and blind look critic each)
+
+John, 2026-12-12: the loop adds new enemies and game elements, not only restyles. Picked by the lead. Each one ships fully built in the new look, needs no backward compatibility, keeps every pilot in sync, and must make co-op mining more fun. They start once the render engine (F3a) and the physics core (F4a to F4d) land, because each one leans on lit objects, impacts, fragments or the spring tow.
+
+| Id | Feature | What it is | Why it earns a place |
+| --- | --- | --- | --- |
+| G1 | Leech swarm (enemy) | Small flocking drones that hunt towed cargo and Haulers, latch on, siphon ore and drag the tow; teammates shoot them off; bright blasts scatter them | Spiders are the only enemy today. Leeches create an escort role: Haulers tow, Scouts and gunners defend |
+| G2 | Warden (heavy enemy) | A slow armored sentinel guarding rich crystal deposits; shielded front, glowing weak core at the rear, a telegraphed sweeping beam; drops rare salvage | A co-op mini-boss: one pilot baits, others flank. A natural stage for layered explosions and shake |
+| G3 | Meteor storm (world event) | A shared, announced event in a sector: burning meteors streak in with warning trails, knock rocks around, hurt ships and leave cooling star-iron chunks worth towing home fast | Shared chaos and a race against time. Matches John's mockup HUD line "Meteor shower ends in 29s" |
+| G4 | Volatile rocks (new rock type) | Plasma-veined rocks that glow brighter under stress from hits, cable tension or bumps, and chain-detonate when overloaded; worth a lot if towed gently to a furnace; can be flung at enemies | Turns the spring tow into a skill. Risk and reward for the whole crew |
+| G5 | Gravity eddy (hazard) | Drifting gravity wells that pull rocks, debris and ships; slingshot cargo around them; rocks cluster into rich fields at the rim; the core crushes hulls | Shows off the new physics. A dangerous place worth visiting together |
+| G6 | Crew contracts (shared goals) | The settlement posts timed co-op orders on the HUD, such as delivering three ice rocks to the East Furnace in four minutes for a crew bonus, scaled to the pilots online | Gives every session a shared goal and a reason to split roles |
+
+Judging for these pieces: a fresh critic plays each one live with 3 pilots on desktop and phone, says whether it makes the game better, and blind-compares its look and juice against the references. A feature the critic says does not earn its place after a real improvement attempt is removed completely (`/remove-feature` discipline), not left half-built.
+
 ### Wave 3: coherence and qualification
 
 1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.

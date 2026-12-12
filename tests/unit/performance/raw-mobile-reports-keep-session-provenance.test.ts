@@ -16,7 +16,7 @@ const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/u;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const fixtureManifest = { seed: 42, scenario: 'combat' };
 const fixtureHash = hash(fixtureManifest);
-const quality = { maxDpr: 'native', glow: 'full' };
+const quality = { maxDpr: 'native' };
 async function fixture(
   directory: string,
   kind: 'quality' | 'product' | 'renderer' = 'quality',

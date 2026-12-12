@@ -1,7 +1,6 @@
 import { isAsteroidMaterial, MATERIAL_OUTLINES } from '../../../shared/asteroidMaterials';
 import type { AsteroidMaterial } from '../../../shared-types';
 import { PALETTE } from '../../constants';
-import type { DrawingContext } from '../../rendering/drawingContext';
 
 type Point = readonly [number, number];
 const DETAILS: Record<AsteroidMaterial, readonly (readonly Point[])[]> = {
@@ -57,59 +56,6 @@ const DETAILS: Record<AsteroidMaterial, readonly (readonly Point[])[]> = {
     ],
   ],
 };
-
-export function drawAsteroidMaterialDetails(
-  ctx: DrawingContext,
-  material: AsteroidMaterial,
-  x: number,
-  y: number,
-  radius: number,
-  rotation: number,
-  healthFraction: number
-): void {
-  if (!(radius > 0) || !Number.isFinite(radius)) {
-    return;
-  }
-  if (!isAsteroidMaterial(material)) {
-    return;
-  }
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rotation);
-  ctx.scale(radius, radius);
-  ctx.strokeStyle = PALETTE.ROID;
-  ctx.lineWidth = 0.85 / radius;
-  ctx.globalAlpha = 0.62;
-  ctx.shadowBlur = 0;
-  for (const line of DETAILS[material]) {
-    ctx.beginPath();
-    for (let i = 0; i < line.length; i++) {
-      const point = line[i];
-      if (!point) {
-        continue;
-      }
-      if (i === 0) {
-        ctx.moveTo(point[0], point[1]);
-      } else {
-        ctx.lineTo(point[0], point[1]);
-      }
-    }
-    ctx.stroke();
-  }
-  if (material === 'metal' && healthFraction < 1) {
-    ctx.globalAlpha = 0.95;
-    ctx.beginPath();
-    ctx.moveTo(-0.22, -0.92);
-    ctx.lineTo(-0.08, -0.51);
-    ctx.lineTo(0.1, -0.26);
-    if (healthFraction < 0.5) {
-      ctx.lineTo(-0.08, 0.12);
-      ctx.lineTo(0.2, 0.63);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
 
 /** Contact-sheet assets use the same mineral contour and facet data as Canvas. */
 export function serializeAsteroidMaterialSvg(material: AsteroidMaterial): string {

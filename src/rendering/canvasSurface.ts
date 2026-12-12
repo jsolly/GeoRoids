@@ -1,21 +1,19 @@
-import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import type { Position } from '../../shared-types';
+import { cameraMotionAllowed } from '../constants/user-preferences';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { suspendTerrainPrefetch } from '../physics/terrain/terrainSession';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
-import { logger } from '../utils/Logger';
 import { releaseBitmap, resizeBitmap } from './bitmapBudget';
+import { PresentationCamera } from './camera';
 import { paintOpaqueBackground } from './canvasBackground';
 import { classifyDevice, type DeviceCategory } from './deviceCategory';
 import { watchDevicePixelRatio } from './devicePixelRatioWatcher';
-import { type GpuContourLayer, GpuRearRenderer } from './gpuRearRenderer';
 import {
   clearHudLayoutCache,
   type HudLayout,
   performanceCollectorSpan,
   refreshHudLayoutForCanvas,
 } from './hud/hudLayout';
-import { drawStarLayers, type StarPoint } from './nativeStarPainter';
 import {
   PLAYFIELD_CLOSE_SCALE,
   type PlayfieldSize,
@@ -23,8 +21,9 @@ import {
 } from './playfieldCamera';
 import { configureRenderQuality, qualityAudience } from './renderQuality';
 import { resolveScanDetail } from './scanDetailPolicy';
-import { SCAN_SCENERY_MAX_PIXELS, ScanSceneryCache, scanSceneryMode } from './scanSceneryCache';
+import type { SceneFrame } from './scene/sceneFrame';
 import { SimpleScanRenderer, type SimpleScanScene } from './simpleScanRenderer';
+import { forcedWorldBackend, type WorldBackend, WorldRenderer } from './worldRenderer';
 
 /** Placement values only; the shell owns all surrounding DOM styles. */
 export interface PlayfieldGeometry {
@@ -59,15 +58,16 @@ class CanvasManager {
   private readonly viewport = { width: 1, height: 1 };
   private devicePixelRatio = 1;
   private zoom = 1;
-  private scanWideZoom = 1;
-  private sceneryPolicy: 'native' | 'cache' = 'native';
-  private sceneryCache = new ScanSceneryCache();
+  /** The camera's speed zoom; times the Scan zoom it gives what the world is drawn at. */
+  private cameraZoom = 1;
   private zoomUpdatedAt: number | null = null;
   private readonly screenViewport = { width: 1, height: 1 };
   private worldLayersZoomed = false;
-  private gpuRenderer: GpuRearRenderer | null = null;
-  private gpuRequested = false;
-  private gpuFrameActive = false;
+  private world: WorldRenderer | null = null;
+  readonly camera = new PresentationCamera();
+  /** Local ship minus camera center, in world units: overlay painters add it. */
+  private readonly cameraOffset = { x: 0, y: 0 };
+  private cameraUpdatedAt: number | null = null;
   private inputMediaQueries: MediaQueryList[] = [];
   private scanDetail: ReturnType<typeof resolveScanDetail> = {
     mode: 'full',
@@ -88,7 +88,8 @@ class CanvasManager {
 
   initialize(
     canvas: HTMLCanvasElement | null,
-    publishGeometry?: (geometry: PlayfieldGeometry) => void
+    publishGeometry?: (geometry: PlayfieldGeometry) => void,
+    worldCanvas: HTMLCanvasElement | null = null
   ): void {
     if (this.canvas) {
       this.destroy();
@@ -96,8 +97,6 @@ class CanvasManager {
     if (!canvas) {
       throw new Error('The game canvas is missing.');
     }
-    this.sceneryPolicy = scanSceneryMode(window.location.search);
-    this.sceneryCache = new ScanSceneryCache();
     this.canvas = canvas;
     this.publishGeometry = publishGeometry;
     const memory =
@@ -114,30 +113,17 @@ class CanvasManager {
     };
     this.deviceCategory = classifyDevice(deviceHints);
     this.scanDetail = resolveScanDetail(window.location.search, deviceHints);
-    const gpuRequested = new URLSearchParams(window.location.search).get('renderer') === 'webgl2';
-    this.gpuRequested = gpuRequested;
-    this.context = canvas.getContext('2d', { alpha: false });
+    // The HUD canvas is transparent above the WebGL2 world; the 2D twin paints it opaque.
+    this.context = canvas.getContext('2d', { alpha: worldCanvas !== null });
     if (!this.context) {
       this.destroy();
       throw new Error('A canvas rendering context is unavailable.');
     }
-
-    if (gpuRequested) {
-      try {
-        this.gpuRenderer = GpuRearRenderer.create(this.canvas, () => {
-          if (this.gpuRenderer?.available() !== true) {
-            this.gpuFrameActive = false;
-          }
-        });
-      } catch (error) {
-        this.gpuRenderer = null;
-        logger.error(
-          'RENDER',
-          'GPU creation failed; using Canvas',
-          boundedDiagnosticError(error, 'Unknown browser failure')
-        );
-      }
-    }
+    const forced = forcedWorldBackend(window.location.search);
+    this.world = new WorldRenderer(deviceHints.coarsePointer);
+    this.world.attach(worldCanvas, forced);
+    this.camera.reset();
+    this.camera.setMotionAllowed(cameraMotionAllowed());
     this.resizeHandler = () => {
       if (this.resizeFrame !== null) {
         return;
@@ -166,10 +152,13 @@ class CanvasManager {
     });
 
     this.handleCanvasResize();
-    clientPerformance.setRendererObservation(gpuRequested ? 'webgl2' : 'canvas', () => ({
-      backend: this.getRendererBackend(),
-      gpuStats: this.getGpuFrameStats(),
-    }));
+    clientPerformance.setRendererObservation(
+      worldCanvas !== null && forced === null ? 'webgl2' : 'canvas',
+      () => ({
+        backend: this.getRendererBackend(),
+        gpuStats: this.world?.diagnostics().gl ?? null,
+      })
+    );
   }
 
   private viewportSize(): { width: number; height: number } {
@@ -238,19 +227,16 @@ class CanvasManager {
     if (this.canvas.style.height !== cssHeight) {
       this.canvas.style.height = cssHeight;
     }
-    this.gpuRenderer?.resizeSurface(width, height, dpr);
+    this.world?.resize(width, height, Math.min(deviceDpr, flightDpr));
 
     if (backingSizeChanged || devicePixelRatioChanged) {
       this.restorePresentationContext();
     }
     this.devicePixelRatio = dpr;
     clientPerformance.setGraphicsSettings({
-      scanScenery: this.sceneryPolicy,
-      scanSceneryMaxPixels: SCAN_SCENERY_MAX_PIXELS,
       deviceDpr,
       flightEffectiveDpr: flightDpr,
       maxDpr: quality.maxDpr,
-      glow: quality.glow,
       source: quality.source,
       touchControls,
       cssWidth: width,
@@ -342,14 +328,14 @@ class CanvasManager {
     this.inputMediaQueries = [];
     clientPerformance.setRendererObservation('canvas', null);
     clientPerformance.setPresentation(null);
-    this.gpuRenderer?.destroy();
-    this.sceneryCache.dispose();
-    this.sceneryPolicy = 'native';
-    this.scanWideZoom = 1;
+    this.world?.destroy();
+    this.world = null;
+    this.camera.reset();
+    this.cameraOffset.x = 0;
+    this.cameraOffset.y = 0;
+    this.cameraUpdatedAt = null;
+    this.cameraZoom = 1;
     clientPerformance.setScanScene('flight');
-    this.gpuRenderer = null;
-    this.gpuRequested = false;
-    this.gpuFrameActive = false;
     if (this.canvas) {
       releaseBitmap(this.canvas);
     }
@@ -367,90 +353,69 @@ class CanvasManager {
     clearHudLayoutCache();
   }
 
+  private get presentationZoom(): number {
+    return this.zoom * this.cameraZoom;
+  }
+
   getRendererBackend(): 'canvas' | 'webgl2' {
-    return this.gpuFrameActive && this.gpuRenderer?.available() === true ? 'webgl2' : 'canvas';
+    return this.world?.backend() === 'webgl2' ? 'webgl2' : 'canvas';
   }
 
-  getGpuFrameStats() {
-    return this.gpuRenderer?.getStats() ?? null;
+  /** World backend, render scale, context-loss counts and GL frame statistics. */
+  readWorldDiagnostics() {
+    return this.world?.diagnostics() ?? null;
   }
 
-  canDrawGpuRear(): boolean {
-    return this.gpuRenderer?.available() ?? false;
-  }
-
-  drawGpuRear(scene: {
-    position: Position;
-    contours: readonly GpuContourLayer[];
-    starTiles: readonly (readonly StarPoint[])[];
-  }): boolean {
-    const viewport = this.worldLayersZoomed ? this.screenViewport : this.viewport;
-    this.gpuFrameActive = false;
-    const ctx = this.requireContext();
-    ctx.save();
-    let contourTransform: DOMMatrix;
-    try {
-      this.applyWorldTransform(ctx, scene.position);
-      contourTransform = ctx.getTransform();
-    } finally {
-      ctx.restore();
+  /**
+   * Advance the presentation camera toward the local ship and open this frame's
+   * scene. The ship's own pose is never smoothed: only the framing moves.
+   */
+  beginScene(
+    target: { x: number; y: number; vx: number; vy: number; cruiseSpeed: number },
+    now: number
+  ): SceneFrame | null {
+    const world = this.world;
+    if (!world) {
+      return null;
     }
-    paintOpaqueBackground(ctx);
-    const nativeStars = drawStarLayers(
-      ctx,
-      scene.starTiles,
-      scene.position,
-      this.viewport,
-      PLAYFIELD_CLOSE_SCALE
+    const dt = this.cameraUpdatedAt === null ? 0 : now - this.cameraUpdatedAt;
+    this.cameraUpdatedAt = now;
+    const view = this.camera.update(
+      target,
+      dt,
+      this.viewport.width,
+      this.viewport.height,
+      this.zoom
     );
-    const drawn =
-      this.gpuRenderer?.draw({
-        position: scene.position,
-        contours: scene.contours,
-        rearSource: ctx.canvas,
-        ...nativeStars,
-        width: viewport.width,
-        height: viewport.height,
-        dpr: this.devicePixelRatio,
-        scale: PLAYFIELD_CLOSE_SCALE,
-        zoom: this.zoom,
-        contourTransform: {
-          a: contourTransform.a,
-          b: contourTransform.b,
-          c: contourTransform.c,
-          d: contourTransform.d,
-        },
-      }) ?? false;
-    if (!drawn) {
-      this.replayScanTransform(ctx);
+    this.cameraZoom = view.zoom / this.zoom;
+    this.cameraOffset.x = target.x - view.centerX;
+    this.cameraOffset.y = target.y - view.centerY;
+    world.frame.begin(
+      {
+        centerX: view.centerX,
+        centerY: view.centerY,
+        zoom: view.zoom * PLAYFIELD_CLOSE_SCALE,
+        width: this.viewport.width,
+        height: this.viewport.height,
+      },
+      view.effectsTime
+    );
+    return world.frame;
+  }
+
+  /** Paint the built scene: WebGL2 under a cleared HUD, or the 2D twin into the HUD canvas. */
+  presentScene(now: number): WorldBackend | null {
+    const world = this.world;
+    const context = this.context;
+    if (!world || !context) {
+      return null;
     }
-    return drawn;
+    return world.present(context, this.devicePixelRatio, now);
   }
 
-  composeGpuRear(context: CanvasRenderingContext2D): boolean {
-    this.gpuFrameActive = this.gpuRenderer?.composeInto(context) ?? false;
-    this.replayScanTransform(context);
-    return this.gpuFrameActive;
-  }
-
-  private replayScanTransform(context: CanvasRenderingContext2D): void {
-    if (this.worldLayersZoomed) {
-      // A Canvas source snapshot can restart Chromium's native recorder from
-      // its double DOM matrix, changing float concatenation rounding. Replay
-      // the original scan operations so foreground painters see that same CTM.
-      context.setTransform(this.devicePixelRatio, 0, 0, this.devicePixelRatio, 0, 0);
-      this.applyScanTransform(context);
-    }
-  }
-
-  requiresNativeGpuContours(): boolean {
-    return this.gpuFrameActive && this.gpuRenderer?.usesNativeContours() === true;
-  }
-
-  recordNativeGpuContours(segments: number): void {
-    if (this.gpuFrameActive) {
-      this.gpuRenderer?.recordNativeContours(segments);
-    }
+  /** Where the local ship sits relative to the screen center, in CSS pixels (input reads this). */
+  shipScreenOffset(): Readonly<{ x: number; y: number }> {
+    return this.camera.shipScreenOffset();
   }
 
   getCanvas(): HTMLCanvasElement | null {
@@ -494,7 +459,7 @@ class CanvasManager {
     const scale = this.getPlayfieldScale();
     ctx.translate(viewport.width / 2, viewport.height / 2);
     ctx.scale(scale, scale);
-    ctx.translate(-center.x, -center.y);
+    ctx.translate(-center.x + this.cameraOffset.x, -center.y + this.cameraOffset.y);
   }
 
   /** Ease the camera toward `target` (1 = flight view, below 1 = zoomed out) in log space. */
@@ -508,15 +473,9 @@ class CanvasManager {
     // Retire simplified art once the returning view is visually back at flight scale.
     const snapTolerance = this.scanDetail.mode === 'simple' && target === 1 ? 0.02 : 0.002;
     this.zoom = Math.abs(next - target) < snapTolerance ? target : next;
-    if (target < 1) {
-      this.scanWideZoom = target;
-    }
     clientPerformance.setScanScene(
       target < 1 ? (this.zoom === target ? 'wide' : 'enter') : this.zoom < 1 ? 'return' : 'flight'
     );
-    if (this.zoom === 1) {
-      this.sceneryCache.reset();
-    }
     const scanning = target < 1 || this.zoom < 1;
     const simple = this.scanDetail.mode === 'simple' && scanning;
     if (simple !== this.simpleScanActive) {
@@ -530,39 +489,6 @@ class CanvasManager {
     if (scanning && !simple) {
       clientPerformance.count('fullScanFrames');
     }
-  }
-
-  /** Paint only a complete cached rear; false leaves the native rear responsible. */
-  drawScanScenery(position: Position): boolean {
-    if (this.sceneryPolicy !== 'cache' || this.zoom === 1) {
-      return false;
-    }
-    const ctx = this.requireContext();
-    const outcome = this.gpuRequested
-      ? ({ kind: 'fallback', reason: 'backend' } as const)
-      : this.sceneryCache.draw(ctx, position, {
-          screen: this.worldLayersZoomed ? this.screenViewport : this.viewport,
-          viewport: this.viewport,
-          zoom: this.zoom,
-          wideZoom: this.scanWideZoom,
-          dpr: this.devicePixelRatio,
-          scale: PLAYFIELD_CLOSE_SCALE,
-        });
-    clientPerformance.setSceneryFrame(outcome);
-    if (outcome.kind === 'cached') {
-      clientPerformance.count('scanSceneryHits');
-    } else if (outcome.kind === 'built') {
-      clientPerformance.count('scanSceneryMisses');
-      clientPerformance.count('scanSceneryBuilds');
-    } else if (outcome.kind === 'fallback') {
-      clientPerformance.count('scanSceneryMisses');
-      clientPerformance.count('scanSceneryFallbacks');
-    }
-    return outcome.kind === 'cached' || outcome.kind === 'built';
-  }
-
-  getScanSceneryStats() {
-    return this.sceneryCache.getStats();
   }
 
   usesSimpleScan(): boolean {
@@ -619,7 +545,6 @@ class CanvasManager {
       now,
       serverNow: Date.now() + scene.localPlayer.ship.furnaceClockOffsetMs,
     };
-    this.gpuFrameActive = false;
     context.save();
     try {
       this.simpleScanLastStats = this.simpleScanRenderer.draw(context, view, scene);
@@ -639,21 +564,21 @@ class CanvasManager {
    * capture, audio culling) deliberately stay at flight scale during a scan.
    */
   beginWorldLayers(ctx: CanvasRenderingContext2D): void {
-    if (this.zoom === 1) {
+    if (this.presentationZoom === 1) {
       return;
     }
     this.worldLayersZoomed = true;
     this.screenViewport.width = this.viewport.width;
     this.screenViewport.height = this.viewport.height;
-    this.viewport.width = this.screenViewport.width / this.zoom;
-    this.viewport.height = this.screenViewport.height / this.zoom;
+    this.viewport.width = this.screenViewport.width / this.presentationZoom;
+    this.viewport.height = this.screenViewport.height / this.presentationZoom;
     ctx.save();
     this.applyScanTransform(ctx);
   }
 
   private applyScanTransform(ctx: CanvasRenderingContext2D): void {
     ctx.translate(this.screenViewport.width / 2, this.screenViewport.height / 2);
-    ctx.scale(this.zoom, this.zoom);
+    ctx.scale(this.presentationZoom, this.presentationZoom);
     ctx.translate(-this.viewport.width / 2, -this.viewport.height / 2);
   }
 
@@ -672,26 +597,13 @@ class CanvasManager {
     }
   }
 
-  /**
-   * Zero-blur world sprites retain flight resolution while the scan camera eases.
-   * Full glow keeps the exact transformed resolution: Canvas blur is measured in
-   * backing pixels, so a flight-resolution halo would shrink with the camera.
-   */
-  getRasterPixelRatio(ctx: CanvasRenderingContext2D, glow: number): number {
-    if (this.worldLayersZoomed && glow === 0) {
-      return this.devicePixelRatio;
-    }
-    const transform = ctx.getTransform();
-    return Math.hypot(transform.a, transform.b);
-  }
-
   /** Static flight artwork must not rebuild a bitmap at every Scan easing step. */
   isFlightView(): boolean {
     return this.zoom === 1;
   }
 
   readInputScale(): number {
-    return PLAYFIELD_CLOSE_SCALE * this.zoom;
+    return PLAYFIELD_CLOSE_SCALE * this.presentationZoom;
   }
 
   /** Whether the last viewport sizing chose phone controls; read per frame without media queries. */
@@ -709,7 +621,11 @@ class CanvasManager {
     shipPos: Position
   ): { x: number; y: number } {
     const scale = PLAYFIELD_CLOSE_SCALE;
-    return projectWorldToScreenInto(out, worldPos, shipPos, this.viewport, scale);
+    projectWorldToScreenInto(out, worldPos, shipPos, this.viewport, scale);
+    // Overlay painters project around the local ship; the camera frames it off-center.
+    out.x += this.cameraOffset.x * scale;
+    out.y += this.cameraOffset.y * scale;
+    return out;
   }
 
   worldToScreen(worldPos: Position, shipPos: Position): Readonly<Position> {

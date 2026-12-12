@@ -1,23 +1,21 @@
 import type { DeviceCategory } from './deviceCategory';
 
 type DprLimit = 'native' | 0.75 | 1 | 1.5 | 2;
-type Glow = 'full' | 'off';
 type QualityAudience = 'desktop' | 'touch' | 'low-end';
 
 type RenderQuality = Readonly<{
   maxDpr: DprLimit;
-  glow: Glow;
   source: `${QualityAudience}-default` | 'diagnostic';
 }>;
 
-// Desktop and touch flight stay native/full. Low-end devices fly without cosmetic glow, an
-// owner-approved exception; low-end Scan has its own bounded presentation policy.
+// Every audience starts native; the world renderer's quality governor and DPR caps
+// step resolution down under load. Low-end Scan has its own bounded presentation policy.
 // See docs/performance/mobile-quality-decisions.md for measured scope and tradeoffs.
 const PRESETS = Object.freeze({
-  desktop: { maxDpr: 'native', glow: 'full' },
-  touch: { maxDpr: 'native', glow: 'full' },
-  'low-end': { maxDpr: 'native', glow: 'off' },
-} as const satisfies Record<QualityAudience, { maxDpr: DprLimit; glow: Glow }>);
+  desktop: { maxDpr: 'native' },
+  touch: { maxDpr: 'native' },
+  'low-end': { maxDpr: 'native' },
+} as const satisfies Record<QualityAudience, { maxDpr: DprLimit }>);
 let activeQuality: RenderQuality = { ...PRESETS.desktop, source: 'desktop-default' };
 
 /** Shared by the client and manual benchmark so a requested cap cannot silently differ. */
@@ -55,27 +53,13 @@ export function configureRenderQuality(search: string, audience: QualityAudience
   const diagnostic = ['1', 'collect'].includes(params.get('performance') ?? '');
   const defaults = PRESETS[audience];
   let maxDpr: DprLimit = defaults.maxDpr;
-  let glow: Glow = defaults.glow;
   const dprOverride = diagnostic ? params.get('renderDpr') : null;
-  const glowOverride = diagnostic ? params.get('renderGlow') : null;
   if (dprOverride !== null) {
     maxDpr = parseRenderDprLimit(dprOverride);
   }
-  if (glowOverride !== null) {
-    if (glowOverride !== 'full' && glowOverride !== 'off') {
-      throw new Error('renderGlow must be full or off');
-    }
-    glow = glowOverride;
-  }
   activeQuality = Object.freeze({
     maxDpr,
-    glow,
-    source: dprOverride !== null || glowOverride !== null ? 'diagnostic' : `${audience}-default`,
+    source: dprOverride !== null ? 'diagnostic' : `${audience}-default`,
   });
   return activeQuality;
-}
-
-/** Cosmetic blur only: geometry, color, core strokes, and timing are unaffected. */
-export function resolveGlow(blur: number): number {
-  return activeQuality.glow === 'off' ? 0 : blur;
 }

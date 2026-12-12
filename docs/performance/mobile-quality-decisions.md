@@ -2,25 +2,20 @@
 
 ## Current production policy
 
-This policy governs today's Canvas flight renderer. The WebGL2 world renderer
-replaces it with the tiers in the [art canon](../../georoids-art/style-guide.md#renderers):
-phone DPR `min(dpr, 2)` with a render-scale governor, budgeted bloom instead of
-canvas shadow blur, and MSAA on desktop only below DPR 1.5.
+The world is drawn by the WebGL2 renderer of the
+[art canon](../../georoids-art/style-guide.md#renderers), with its Canvas 2D twin
+as the fallback. Phones render the world at no more than DPR 2; a render-scale
+governor (`src/rendering/qualityGovernor.ts`) steps 1.5, 1.25, 1.0 when frames
+run long and recovers after sustained fast windows. Glow is budgeted bloom in the
+post pass (half resolution on desktop, quarter on phones), and MSAA runs on
+desktop only below DPR 1.5. Live particles are capped at 3000 on desktop and 1800
+with a coarse pointer. The HUD canvas keeps native resolution, so text stays
+sharp.
 
-Native device resolution remains enabled during ordinary desktop and touch
-flight, and full glow remains enabled on every device except low-end ones.
-`src/rendering/renderQuality.ts` owns those settings;
-`src/rendering/canvasSurface.ts` applies their backing resolution. No global
-flight-resolution or glow reduction has been accepted.
-
-Low-end devices fly, and draw the spawn fly-in and universe map, without cosmetic
-glow by default. `src/rendering/deviceCategory.ts`
-classifies the device once per session, using the same rule that selects
-simplified Scan below; `renderQuality.ts` then chooses the `low-end` preset,
-reported as graphics source `low-end-default`. Hull, projectile and effect
-geometry, colours and core strokes are unchanged; only shadow blur is removed.
-`/debug?performance=collect&renderGlow=full` remains the higher-quality control.
-See [Low-end flight glow](#low-end-flight-glow) for the evidence and its limits.
+`src/rendering/renderQuality.ts` owns the flight backing-resolution cap and
+`src/rendering/canvasSurface.ts` applies it. There is no Canvas shadow-blur tier:
+the retired low-end glow preset (see [Low-end flight glow](#low-end-flight-glow))
+went with the Canvas painters it governed.
 
 Low-end Mineral Scan uses a separate simplified view, selected by
 `src/rendering/scanDetailPolicy.ts` for the known Fire model `KFTUWI` or a coarse
@@ -50,12 +45,11 @@ they are not persistent player preferences or automatic adaptation.
 | Parameter | Values | Effect |
 | --- | --- | --- |
 | `renderDpr` | `native`, `2`, `1.5`, `1`, `0.75` | Cap flight backing resolution; never upscale a lower-DPR screen |
-| `renderGlow` | `full`, `off` | Retain or suppress cosmetic canvas shadow blur |
 | `scanDetail` | `auto`, `full`, `simple` | Use device policy or force Scan detail for that visit |
 
-For example, `/?performance=collect&renderDpr=2&renderGlow=full` compares DPR 2
-while retaining glow. First compare resolution and glow independently. Then
-compare combinations of successful settings. All touch coordinates, viewport
+For example, `/?performance=collect&renderDpr=2` compares DPR 2. Add
+`worldRenderer=canvas2d` (accepted in any visit) to compare the Canvas 2D twin
+against WebGL2 at the same settings. All touch coordinates, viewport
 geometry and camera projection remain in CSS pixels.
 
 On a native-DPR-1.5 tablet, caps 2 and 1.5 do not reduce the flight backing store.
@@ -110,6 +104,11 @@ older phone that remains supported. Delete obsolete branches, migrate tests,
 update the Wiki and source review, and record the retirement evidence here.
 
 ## Low-end flight glow
+
+**Retired.** The WebGL2 world renderer replaced the Canvas painters whose shadow
+blur this preset suppressed; world glow is now budgeted bloom on every device,
+and HUD painters draw no Canvas blur. `renderGlow` and `resolveGlow` were removed
+with it. The record below is kept as history.
 
 - **Accepted release:** [PR #896](https://github.com/jsolly/GeoRoids/pull/896),
   merge commit `0f1582bc61d1c933af0b13b5f6b08cae30a7ebdf`, with a passing

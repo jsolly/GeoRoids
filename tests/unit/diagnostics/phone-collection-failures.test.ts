@@ -219,7 +219,7 @@ test('a report summarizes the stopped measured session across chunks without war
   storage();
   const metrics = new ClientPerformanceMetrics(true);
   metrics.setPhase('play');
-  metrics.setGraphicsSettings({ maxDpr: 'native', effectiveDpr: 1.5, glow: 'off' });
+  metrics.setGraphicsSettings({ maxDpr: 'native', effectiveDpr: 1.5 });
   metrics.observeServerRelease(() => 'server-test');
   metrics.record('frameIntervalMs', 999);
   const subject = collector(metrics);
@@ -227,7 +227,7 @@ test('a report summarizes the stopped measured session across chunks without war
     complete: false,
     incompleteReasons: ['No collected performance session'],
   });
-  await subject.start('KFTUWI', 'Glow off, quiet scene');
+  await subject.start('KFTUWI', 'Native resolution, quiet scene');
   metrics.record('frameIntervalMs', 100);
   metrics.record('frameCpuMs', 4);
   metrics.recordRendererFrame('canvas');
@@ -258,7 +258,7 @@ test('a report summarizes the stopped measured session across chunks without war
       },
     },
     provenance: {
-      graphics: { maxDpr: 'native', effectiveDpr: 1.5, glow: 'off' },
+      graphics: { maxDpr: 'native', effectiveDpr: 1.5 },
       rendererBackend: 'canvas',
       serverReleaseId: 'server-test',
     },
@@ -310,34 +310,29 @@ test('a report summarizes the stopped measured session across chunks without war
   expect(recovered.readDiagnostics()).toMatchObject({ complete: true, recovered: true });
 });
 
-test('recorded scan chunks retain the global worst intervals and keep cache activity out of provenance', async () => {
+test('recorded scan chunks retain the global worst intervals and keep scan activity out of provenance', async () => {
   storage();
   const metrics = new ClientPerformanceMetrics(true);
   metrics.setPhase('play');
-  metrics.setGraphicsSettings({ scanScenery: 'cache', scanSceneryMaxPixels: 8_000_000 });
+  metrics.setGraphicsSettings({ scanDetail: 'full', simpleScanDprCap: 1 });
   const subject = collector(metrics);
-  await subject.start('KFTUWI', 'Scan scenery comparison');
+  await subject.start('KFTUWI', 'Scan comparison');
   metrics.setScanScene('enter');
-  metrics.setSceneryFrame({ kind: 'built', cause: 'cold' });
   metrics.recordVisibleSpiders(2);
-  metrics.count('scanSceneryMisses');
-  metrics.count('scanSceneryBuilds');
+  metrics.count('fullScanFrames');
   metrics.recordFrameWork(1, 9, 10);
   metrics.recordFrameInterval(400, 400);
   await vi.advanceTimersByTimeAsync(1000);
   metrics.setScanScene('wide');
-  metrics.setSceneryFrame({ kind: 'cached' });
   metrics.recordVisibleSpiders(3);
   metrics.recordFrameWork(2, 3, 5);
   for (let interval = 30; interval < 50; interval++) {
-    metrics.count('scanSceneryHits');
+    metrics.count('fullScanFrames');
     metrics.recordFrameInterval(interval, 1000 + interval);
   }
   metrics.setScanScene('return');
-  metrics.setSceneryFrame({ kind: 'built', cause: 'pan' });
   metrics.recordVisibleSpiders(1);
-  metrics.count('scanSceneryMisses');
-  metrics.count('scanSceneryBuilds');
+  metrics.count('fullScanFrames');
   metrics.recordFrameWork(1, 6, 7);
   for (let interval = 50; interval < 70; interval++) {
     metrics.recordFrameInterval(interval, 1000 + interval);
@@ -348,8 +343,8 @@ test('recorded scan chunks retain the global worst intervals and keep cache acti
   expect(summary).toMatchObject({
     complete: true,
     incompleteReasons: [],
-    provenance: { graphics: { scanScenery: 'cache', scanSceneryMaxPixels: 8_000_000 } },
-    counters: { scanSceneryHits: 20, scanSceneryMisses: 2, scanSceneryBuilds: 2 },
+    provenance: { graphics: { scanDetail: 'full', simpleScanDprCap: 1 } },
+    counters: { fullScanFrames: 22 },
     metrics: {
       'play.frameIntervalMs': { count: 41, sum: 2380, max: 400, p95: 68, p99: 400 },
       'play.scanFrameIntervalMs': { count: 41, sum: 2380, framesPerSecond: 41000 / 2380 },
@@ -372,7 +367,6 @@ test('recorded scan chunks retain the global worst intervals and keep cache acti
         intervalMs: 400,
         previousFrame: {
           stage: 'enter',
-          scenery: { kind: 'built', cause: 'cold' },
           visibleSpiders: 2,
           updateMs: 1,
           renderMs: 9,
@@ -384,7 +378,6 @@ test('recorded scan chunks retain the global worst intervals and keep cache acti
         intervalMs: 69 - index,
         previousFrame: {
           stage: 'return',
-          scenery: { kind: 'built', cause: 'pan' },
           visibleSpiders: 1,
           updateMs: 1,
           renderMs: 6,
@@ -482,7 +475,7 @@ test('reports with unfinished, interrupted, or truncated recordings never claim 
   });
 });
 
-test.each(['missing metadata', 'scan stage', 'build cause', 'selection'])(
+test.each(['missing metadata', 'scan stage', 'spider count', 'selection'])(
   'a persisted sample with malformed %s fails its summary while its local artifact remains available',
   async (malformed) => {
     const saved = storage();
@@ -491,7 +484,6 @@ test.each(['missing metadata', 'scan stage', 'build cause', 'selection'])(
     const subject = collector(metrics);
     await subject.start('Phone', 'Corrupt persisted data');
     metrics.setScanScene('enter');
-    metrics.setSceneryFrame({ kind: 'built', cause: 'cold' });
     metrics.recordFrameWork(1, 3, 4);
     metrics.recordFrameInterval(40, 40);
     subject.stop();
@@ -501,8 +493,8 @@ test.each(['missing metadata', 'scan stage', 'build cause', 'selection'])(
       delete sample.phaseDurationsMs;
     } else if (malformed === 'scan stage') {
       sample.slowFrames.values[0].previousFrame.stage = 'teleport';
-    } else if (malformed === 'build cause') {
-      sample.slowFrames.values[0].previousFrame.scenery.cause = 'cache-hit';
+    } else if (malformed === 'spider count') {
+      sample.slowFrames.values[0].previousFrame.visibleSpiders = 1.5;
     } else {
       sample.slowFrames.values.pop();
     }
@@ -518,13 +510,13 @@ test.each(['missing metadata', 'scan stage', 'build cause', 'selection'])(
   }
 );
 
-test.each(['graphics', 'renderer', 'server release', 'scan scenery', 'legacy backing'])(
+test.each(['graphics', 'renderer', 'server release', 'scan detail', 'legacy backing'])(
   'changing %s between real recording chunks preserves counts but invalidates percentiles',
   async (changed) => {
     storage();
     const metrics = new ClientPerformanceMetrics(true);
     metrics.setPhase('play');
-    metrics.setGraphicsSettings({ maxDpr: 'native', glow: 'full', scanScenery: 'native' });
+    metrics.setGraphicsSettings({ maxDpr: 'native', scanDetail: 'full' });
     let serverRelease = 'server-before';
     metrics.observeServerRelease(() => serverRelease);
     const subject = collector(metrics);
@@ -533,14 +525,13 @@ test.each(['graphics', 'renderer', 'server release', 'scan scenery', 'legacy bac
     metrics.recordRendererFrame('canvas');
     await vi.advanceTimersByTimeAsync(1000);
     if (changed === 'graphics') {
-      metrics.setGraphicsSettings({ maxDpr: 'native', glow: 'off', scanScenery: 'native' });
-    } else if (changed === 'scan scenery') {
-      metrics.setGraphicsSettings({ maxDpr: 'native', glow: 'full', scanScenery: 'cache' });
+      metrics.setGraphicsSettings({ maxDpr: 1, scanDetail: 'full' });
+    } else if (changed === 'scan detail') {
+      metrics.setGraphicsSettings({ maxDpr: 'native', scanDetail: 'simple' });
     } else if (changed === 'legacy backing') {
       metrics.setGraphicsSettings({
         maxDpr: 'native',
-        glow: 'full',
-        scanScenery: 'native',
+        scanDetail: 'full',
         effectiveDpr: 0.75,
         backingWidth: 600,
         backingHeight: 820,
@@ -585,7 +576,6 @@ test('short Scan presentation changes remain complete and retain actual backing 
     cssWidth: 800,
     cssHeight: 1094,
     maxDpr: 'native',
-    glow: 'off',
     simpleScanDprCap: 0.75,
     simpleScanPixelCap: 1_000_000,
     simpleScanMaxDimension: 1536,
@@ -647,7 +637,7 @@ test.each(['viewport', 'device DPR', 'quality'])(
     storage();
     const metrics = new ClientPerformanceMetrics(true);
     metrics.setPhase('play');
-    const original = { cssWidth: 800, deviceDpr: 1.5, flightEffectiveDpr: 1.5, glow: 'off' };
+    const original = { cssWidth: 800, deviceDpr: 1.5, flightEffectiveDpr: 1.5, maxDpr: 'native' };
     metrics.setGraphicsSettings(original);
     const subject = collector(metrics);
     await subject.start('KFTUWI', 'Policy changed and reverted');
@@ -658,7 +648,7 @@ test.each(['viewport', 'device DPR', 'quality'])(
         ? { cssWidth: 1094 }
         : change === 'device DPR'
           ? { deviceDpr: 2 }
-          : { glow: 'full' }),
+          : { maxDpr: 1 }),
     });
     metrics.setGraphicsSettings(original);
     subject.stop();

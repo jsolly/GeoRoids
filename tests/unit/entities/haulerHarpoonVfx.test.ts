@@ -1,12 +1,13 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
+import { PALETTE } from '../../../src/constants';
+import { Player } from '../../../src/entities/player/Player';
 import { publishHarpoonField } from '../../../src/entities/ship/harpoonField';
-import { Ship } from '../../../src/entities/ship/Ship';
-import { drawHaulerHarpoonVfx, harpoonTetherStyle } from '../../../src/entities/ship/shipRenderer';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
+import { harpoonTetherStyle } from '../../../src/entities/ship/shipRenderer';
+import { hexToRgb } from '../../../src/rendering/scene/shading';
+import { buildTestScene, type LineRow, lineRows, sameColor } from '../../support/sceneRows';
 
 afterEach(() => {
   publishHarpoonField([]);
-  vi.restoreAllMocks();
 });
 
 test('tethers stay solid and hairline in screen space at every zoom', () => {
@@ -15,182 +16,83 @@ test('tethers stay solid and hairline in screen space at every zoom', () => {
   expect(harpoonTetherStyle().tipRadius).toBe(3.5);
 });
 
-function paintRecorder(): {
-  ctx: CanvasRenderingContext2D;
-  strokes: string[];
-  fills: string[];
-  strokeWidths: number[];
-  arcRadii: number[];
-  arcCenters: number[][];
-  lines: number[][];
-} {
-  const strokes: string[] = [];
-  const fills: string[] = [];
-  const strokeWidths: number[] = [];
-  const arcRadii: number[] = [];
-  const arcCenters: number[][] = [];
-  const lines: number[][] = [];
-  let pen = { x: 0, y: 0 };
-  const state = {
-    strokeStyle: '',
-    fillStyle: '',
-    shadowColor: '',
-    shadowBlur: 0,
-    lineWidth: 0,
+const CREAM = hexToRgb(PALETTE.LOOT);
+const AMBER = hexToRgb(PALETTE.LASER_LOCAL);
+
+function hauler(kitId: 'hauler' | 'scout' = 'hauler'): Player {
+  const player = new Player({ id: `tow-${kitId}`, name: 'Tow', type: 'local' });
+  player.ship.kitId = kitId;
+  player.ship.position = { x: 7, y: 9 };
+  return player;
+}
+
+function tether(player: Player): { cable: LineRow[]; tips: LineRow[] } {
+  const air = lineRows(buildTestScene(player).frame, 'air');
+  return {
+    cable: air.filter(
+      (line) => sameColor(line.color, CREAM) && (line.ax !== line.bx || line.ay !== line.by)
+    ),
+    tips: air.filter(
+      (line) => sameColor(line.color, AMBER) && line.ax === line.bx && line.ay === line.by
+    ),
   };
-  const ctx = {
-    get strokeStyle() {
-      return state.strokeStyle;
-    },
-    set strokeStyle(value: string) {
-      state.strokeStyle = value;
-    },
-    get fillStyle() {
-      return state.fillStyle;
-    },
-    set fillStyle(value: string) {
-      state.fillStyle = value;
-    },
-    get shadowColor() {
-      return state.shadowColor;
-    },
-    set shadowColor(value: string) {
-      state.shadowColor = value;
-    },
-    get shadowBlur() {
-      return state.shadowBlur;
-    },
-    set shadowBlur(value: number) {
-      state.shadowBlur = value;
-    },
-    get lineWidth() {
-      return state.lineWidth;
-    },
-    set lineWidth(value: number) {
-      state.lineWidth = value;
-    },
-    save: () => undefined,
-    restore: () => undefined,
-    beginPath: () => undefined,
-    moveTo: (x: number, y: number) => {
-      pen = { x, y };
-    },
-    lineTo: (x: number, y: number) => {
-      lines.push([pen.x, pen.y, x, y]);
-      pen = { x, y };
-    },
-    arc: (...args: unknown[]) => {
-      const [x, y, radius] = args;
-      if (typeof radius === 'number') {
-        arcRadii.push(radius);
-      }
-      if (typeof x === 'number' && typeof y === 'number') {
-        arcCenters.push([x, y]);
-      }
-    },
-    setLineDash: () => undefined,
-    stroke() {
-      strokes.push(state.strokeStyle);
-      strokeWidths.push(state.lineWidth);
-    },
-    fill() {
-      fills.push(state.fillStyle);
-    },
-  } as unknown as CanvasRenderingContext2D;
-  return { ctx, strokes, fills, strokeWidths, arcRadii, arcCenters, lines };
 }
 
 test('tether VFX resolves the exact server asteroid id', () => {
-  const distractor = {
-    id: 'other-rock',
-    position: { x: -40, y: 70 },
-    velocity: { x: 0, y: 0 },
-  };
+  const distractor = { id: 'other-rock', position: { x: -40, y: 70 }, velocity: { x: 0, y: 0 } };
   const target = {
     id: 'server-asteroid-10',
     position: { x: 140, y: -60 },
     velocity: { x: 0, y: 0 },
   };
   publishHarpoonField([distractor, target]);
-  vi.spyOn(canvasManager, 'worldToScreen').mockImplementation((point, cameraPosition) => ({
-    x: point.x - cameraPosition.x,
-    y: point.y - cameraPosition.y,
-  }));
-  const camera = { x: 10, y: 20 };
-  const hauler = new Ship({ kitId: 'hauler' });
-  hauler.harpoonTargetId = 'server-asteroid-10';
-  hauler.harpoonLatchPos = { x: 900, y: 900 };
-  const first = paintRecorder();
-  drawHaulerHarpoonVfx(first.ctx, hauler, 7, 9, camera);
-  expect(first.lines).toEqual([[7, 9, 130, -80]]);
-  expect(first.arcCenters).toEqual([[130, -80]]);
-  expect(hauler.harpoonLatchPos).toEqual({ x: 140, y: -60 });
-  expect(first.strokes).toContain('#E8D5A3');
-  expect(first.strokes).toContain('#FDE68A');
-  expect(first.fills).toContain('#FDE68A');
-  expect(first.strokeWidths).toEqual([1.5, 1.5]);
-  expect(first.arcRadii).toEqual([3.5]);
+  const pilot = hauler();
+  pilot.ship.harpoonTargetId = 'server-asteroid-10';
+  pilot.ship.harpoonLatchPos = { x: 900, y: 900 };
+  const first = tether(pilot);
+  expect(first.cable.map((line) => [line.ax, line.ay, line.bx, line.by])).toEqual([
+    [7, 9, 140, -60],
+  ]);
+  expect(first.cable[0]?.halfWidth).toBeCloseTo(harpoonTetherStyle().lineWidth / 2, 5);
+  expect(first.tips.map((line) => [line.ax, line.ay, line.halfWidth])).toEqual([[140, -60, 3.5]]);
+  expect(pilot.ship.harpoonLatchPos).toEqual({ x: 140, y: -60 });
 
   publishHarpoonField([distractor, { ...target, position: { x: -60, y: 120 } }]);
-  const refreshed = paintRecorder();
-  drawHaulerHarpoonVfx(refreshed.ctx, hauler, 7, 9, camera);
-  expect(refreshed.lines).toEqual([[7, 9, -70, 100]]);
-  expect(refreshed.arcCenters).toEqual([[-70, 100]]);
-  expect(hauler.harpoonLatchPos).toEqual({ x: -60, y: 120 });
+  const refreshed = tether(pilot);
+  expect(refreshed.cable.map((line) => [line.ax, line.ay, line.bx, line.by])).toEqual([
+    [7, 9, -60, 120],
+  ]);
+  expect(pilot.ship.harpoonLatchPos).toEqual({ x: -60, y: 120 });
 });
 
 test('tether VFX still paints from a stored latch pose when the field id is stale', () => {
   publishHarpoonField([]);
-  const hauler = new Ship({ kitId: 'hauler' });
-  hauler.harpoonTargetId = 'server-asteroid-0';
-  hauler.harpoonLatchPos = { x: 40, y: 0 };
-  const { ctx, strokes, fills, strokeWidths, arcRadii } = paintRecorder();
-  drawHaulerHarpoonVfx(ctx, hauler, 0, 0, { x: 0, y: 0 });
-  expect(strokes).toContain('#E8D5A3');
-  expect(strokes).toContain('#FDE68A');
-  expect(fills).toContain('#FDE68A');
-  expect(strokeWidths.every((width) => width <= 2)).toBe(true);
-  expect(arcRadii).toEqual([3.5]);
+  const pilot = hauler();
+  pilot.ship.harpoonTargetId = 'server-asteroid-0';
+  pilot.ship.harpoonLatchPos = { x: 40, y: 0 };
+  const drawn = tether(pilot);
+  expect(drawn.cable).toHaveLength(1);
+  expect(drawn.cable.every((line) => line.halfWidth * 2 <= 2)).toBe(true);
+  expect(drawn.tips.map((line) => [line.ax, line.ay])).toEqual([[40, 0]]);
 });
 
 test('cream cable still paints while the Hauler hull is exploding', () => {
   publishHarpoonField([{ id: 'rock-1', position: { x: 40, y: 0 }, velocity: { x: 0, y: 0 } }]);
-  const hauler = new Ship({ kitId: 'hauler' });
-  hauler.harpoonTargetId = 'rock-1';
-  hauler.exploding = true;
-  hauler.health = 0;
-  const { ctx, strokes, fills } = paintRecorder();
-  drawHaulerHarpoonVfx(ctx, hauler, 0, 0, { x: 0, y: 0 });
-  expect(strokes).toContain('#E8D5A3');
-  expect(fills).toContain('#FDE68A');
-});
-
-test('non-Hauler draw is a no-op even if a latch is spoofed', () => {
-  const calls: string[] = [];
-  const ctx = {
-    save: () => calls.push('save'),
-    restore: () => calls.push('restore'),
-    beginPath: () => calls.push('beginPath'),
-    moveTo: () => calls.push('moveTo'),
-    lineTo: () => calls.push('lineTo'),
-    arc: () => calls.push('arc'),
-    stroke: () => calls.push('stroke'),
-    fill: () => calls.push('fill'),
-    setLineDash: () => calls.push('setLineDash'),
-  } as unknown as CanvasRenderingContext2D;
-  publishHarpoonField([{ id: 'rock-1', position: { x: 40, y: 0 }, velocity: { x: 0, y: 0 } }]);
-  const scout = new Ship({ kitId: 'scout' });
-  scout.harpoonTargetId = 'rock-1';
-  drawHaulerHarpoonVfx(ctx, scout, 0, 0, { x: 0, y: 0 });
-  expect(calls).toEqual([]);
+  const pilot = hauler();
+  pilot.ship.harpoonTargetId = 'rock-1';
+  pilot.ship.exploding = true;
+  pilot.ship.health = 0;
+  const drawn = tether(pilot);
+  expect(drawn.cable).toHaveLength(1);
+  expect(drawn.tips).toHaveLength(1);
 });
 
 test.each(['scout', 'unlatched'] as const)('%s never paints a tow cable', (kind) => {
   publishHarpoonField([{ id: 'rock', position: { x: 40, y: 0 }, velocity: { x: 0, y: 0 } }]);
-  const ship = new Ship({ kitId: kind === 'scout' ? 'scout' : 'hauler' });
-  ship.harpoonTargetId = kind === 'scout' ? 'rock' : null;
-  const { ctx, strokes, fills } = paintRecorder();
-  drawHaulerHarpoonVfx(ctx, ship, 0, 0, { x: 0, y: 0 });
-  expect(strokes).toEqual([]);
-  expect(fills).toEqual([]);
+  const pilot = hauler(kind === 'scout' ? 'scout' : 'hauler');
+  pilot.ship.harpoonTargetId = kind === 'scout' ? 'rock' : null;
+  pilot.ship.harpoonLatchPos = { x: 40, y: 0 };
+  const drawn = tether(pilot);
+  expect(drawn.cable).toEqual([]);
+  expect(drawn.tips).toEqual([]);
 });

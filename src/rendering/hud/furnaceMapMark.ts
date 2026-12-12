@@ -1,5 +1,4 @@
 import { PALETTE } from '../../constants';
-import { resolveGlow } from '../renderQuality';
 
 /** Fire ink on radar and the universe map — distinct from lilac EO hardware. */
 export const FURNACE_MAP_INK = PALETTE.LASER_LOCAL;
@@ -175,8 +174,6 @@ export function drawFurnaceMapMark(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.strokeStyle = FURNACE_MAP_INK;
-  ctx.shadowColor = FURNACE_MAP_INK;
-  ctx.shadowBlur = resolveGlow(size * 0.5);
   ctx.lineWidth = size * (distant ? 0.16 : 0.08);
   ctx.beginPath();
   applyCampfirePath(ctx, x, y, size, distant ? FURNACE_DISTANT_FLAME_PATH : FURNACE_CAMPFIRE_PATH);

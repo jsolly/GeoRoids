@@ -1,15 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { ensureTerrain, getTerrainField } from '../../../shared/terrainField';
-import { VISUAL } from '../../../src/constants';
 import { findContourCapture } from '../../../src/physics/terrain/contourCapture';
 import type { ContourLevel } from '../../../src/physics/terrain/contours';
 import { getTerrainContours } from '../../../src/physics/terrain/terrainSession';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawIsoContours } from '../../../src/rendering/contourRenderer';
+import { visibleContourLayers } from '../../../src/rendering/contourRenderer';
 import { createContourQuery } from '../../../src/rendering/contourSpatialIndex';
 import { spiderFootContacts } from '../../../src/rendering/spiderFootContacts';
-import { TestPath2D, type TestPathCommand } from '../../support/TestPath2D';
 
 type Segment = ContourLevel['segments'][number];
 const level = (segments: Segment[]): ContourLevel => ({ index: 0, height: 100, segments });
@@ -150,80 +147,40 @@ test('camera motion within the same cells reuses candidates without changing ret
   expect(returned).not.toBe(first);
 });
 
-test('capture and spider queries leave the stationary camera world paths reusable', () => {
-  vi.stubGlobal('Path2D', TestPath2D);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Missing contour test canvas');
-  }
+test('capture and spider queries leave the stationary camera scene layers reusable', () => {
   const viewport = { width: view.width, height: view.height };
-  vi.spyOn(canvasManager, 'getContext').mockReturnValue(ctx);
-  vi.spyOn(canvasManager, 'getCanvas').mockReturnValue(canvas);
-  vi.spyOn(canvasManager, 'getViewportSize').mockReturnValue(viewport);
-  vi.spyOn(canvasManager, 'getPlayfieldScale').mockReturnValue(1);
-  const strokes: Array<{
-    path: TestPath2D;
-    lineWidth: number;
-    transform: ReturnType<CanvasRenderingContext2D['getTransform']>;
-  }> = [];
-  const nativeStroke = ctx.stroke.bind(ctx);
-  vi.spyOn(ctx, 'stroke').mockImplementation((...args: [] | [Path2D]) => {
-    const path = args[0];
-    if (path instanceof TestPath2D) {
-      strokes.push({ path, lineWidth: ctx.lineWidth, transform: ctx.getTransform() });
-      return;
-    }
-    Reflect.apply(nativeStroke, ctx, args);
-  });
-
   const prior = getTerrainField();
   try {
     ensureTerrain(TERRAIN.DEFAULT_SEED, { cx: 0, cy: 0, radius: 3100 });
     const levels = getTerrainContours();
     const firstCamera = { x: 32, y: 32 };
-    const firstCandidates = levels.map((_, index) =>
+    const expected = levels.map((_, index) =>
       contourCandidates(levels, index, { ...view, ...firstCamera })
     );
-    const expectedPaths = firstCandidates.filter((candidates) => candidates.length > 0);
-    ctx.setTransform(3, 0, 0, 3, 0, 0);
 
-    drawIsoContours(ctx, firstCamera, viewport, 1);
+    const first = visibleContourLayers(firstCamera, viewport, 1);
+    expect(first.map((layer) => [...layer.segments])).toEqual(
+      expected.map((segments) => [...segments])
+    );
 
-    expect(strokes).toHaveLength(expectedPaths.length);
-    for (const [index, candidates] of expectedPaths.entries()) {
-      const expectedCommands: TestPathCommand[] = candidates.flatMap((segment) => [
-        { kind: 'moveTo', x: segment.ax, y: segment.ay },
-        { kind: 'lineTo', x: segment.bx, y: segment.by },
-      ]);
-      const stroke = strokes[index];
-      expect(stroke?.path.commands).toEqual(expectedCommands);
-      expect(stroke?.lineWidth).toBe(VISUAL.CONTOUR_STROKE_WIDTH);
-      expect(stroke?.transform.a).toBe(3);
-      expect(stroke?.transform.d).toBe(3);
-      expect(stroke?.transform.e).toBe(3 * (viewport.width / 2 - firstCamera.x));
-      expect(stroke?.transform.f).toBe(3 * (viewport.height / 2 - firstCamera.y));
-    }
-    expect(ctx.getTransform()).toMatchObject({ a: 3, b: 0, c: 0, d: 3, e: 0, f: 0 });
-
-    const firstPaths = strokes.splice(0).map(({ path }) => path);
     findContourCapture(firstCamera, 0);
     spiderFootContacts({ position: firstCamera, angle: 0 }, levels, 0);
-    drawIsoContours(ctx, { x: 33, y: 32 }, viewport, 1);
-    expect(strokes).toHaveLength(firstPaths.length);
-    for (const [index, stroke] of strokes.entries()) {
-      expect(stroke.path).toBe(firstPaths[index]);
+    const nudged = visibleContourLayers({ x: 33, y: 32 }, viewport, 1);
+    // A camera move within the same cells reuses each retained candidate list.
+    for (const [index, layer] of nudged.entries()) {
+      expect(layer.segments).toBe(first[index]?.segments);
     }
 
-    strokes.length = 0;
-    drawIsoContours(ctx, { x: 1e9, y: 1e9 }, viewport, 1);
-    expect(strokes).toEqual([]);
+    expect(
+      visibleContourLayers({ x: 1e9, y: 1e9 }, viewport, 1).every(
+        (layer) => layer.segments.length === 0
+      )
+    ).toBe(true);
 
-    strokes.length = 0;
     ensureTerrain(TERRAIN.DEFAULT_SEED + 1, { cx: 0, cy: 0, radius: 3100 });
-    drawIsoContours(ctx, firstCamera, viewport, 1);
-    expect(strokes.length).toBeGreaterThan(0);
-    expect(strokes.every(({ path }) => !firstPaths.includes(path))).toBe(true);
+    const replaced = visibleContourLayers(firstCamera, viewport, 1);
+    expect(replaced.some((layer) => layer.segments.length > 0)).toBe(true);
+    expect(replaced.every((layer, index) => layer.segments !== first[index]?.segments)).toBe(true);
   } finally {
     ensureTerrain(prior.seed, { cx: prior.cx, cy: prior.cy, radius: prior.radius });
   }

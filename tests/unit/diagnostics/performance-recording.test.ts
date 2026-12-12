@@ -190,13 +190,11 @@ test('scan entry, steady view and return retain their preceding work across a re
   recorder.setPhase('play');
   recorder.recordFrameInterval(10, 10);
   recorder.setScanScene('enter');
-  recorder.setSceneryFrame({ kind: 'built', cause: 'cold' });
   recorder.recordVisibleSpiders(2);
   recorder.recordFrameWork(1, 8, 9);
   recorder.record('deltaDecodeMs', 2);
   recorder.recordFrameInterval(40, 50);
   recorder.setScanScene('wide');
-  recorder.setSceneryFrame({ kind: 'cached' });
   recorder.recordVisibleSpiders(3);
   recorder.recordFrameWork(1, 4, 5);
 
@@ -214,7 +212,6 @@ test('scan entry, steady view and return retain their preceding work across a re
         intervalMs: 40,
         previousFrame: {
           stage: 'enter',
-          scenery: { kind: 'built', cause: 'cold' },
           visibleSpiders: 2,
           updateMs: 1,
           renderMs: 8,
@@ -226,7 +223,6 @@ test('scan entry, steady view and return retain their preceding work across a re
 
   recorder.recordFrameInterval(30, 80);
   recorder.setScanScene('return');
-  recorder.setSceneryFrame({ kind: 'built', cause: 'pan' });
   recorder.recordVisibleSpiders(1);
   recorder.recordFrameWork(2, 10, 12);
   recorder.recordFrameInterval(50, 130);
@@ -250,20 +246,19 @@ test('scan entry, steady view and return retain their preceding work across a re
       intervalMs: 50,
       previousFrame: {
         stage: 'return',
-        scenery: { kind: 'built', cause: 'pan' },
         visibleSpiders: 1,
       },
     },
     {
       intervalMs: 30,
-      previousFrame: { stage: 'wide', scenery: { kind: 'cached' }, visibleSpiders: 3 },
+      previousFrame: { stage: 'wide', visibleSpiders: 3 },
     },
   ]);
   expect(first.slowFrames.values[0]?.previousFrame?.stage).toBe('enter');
 
   const witness = second.slowFrames.values[0];
   if (!witness?.previousFrame) {
-    throw new Error('Expected the recorded pan-build witness');
+    throw new Error('Expected the recorded return witness');
   }
   witness.previousFrame.visibleSpiders = 100;
   expect(recorder.read().slowFrames.values[0]?.previousFrame?.visibleSpiders).toBe(1);
@@ -275,7 +270,6 @@ test('long recordings keep only the sixteen largest slow-frame witnesses and cou
   let now = 0;
   for (let index = 0; index < 50; index++) {
     recorder.setScanScene(index % 2 === 0 ? 'enter' : 'return');
-    recorder.setSceneryFrame({ kind: 'built', cause: index === 0 ? 'cold' : 'pan' });
     recorder.recordFrameWork(1, 2, 3);
     now += 26 + index;
     recorder.recordFrameInterval(26 + index, now);
@@ -302,7 +296,6 @@ test('ordinary sessions collect no performance observations', () => {
   recorder.count('messageFailures');
   recorder.recordRendererFrame('webgl2');
   recorder.setScanScene('enter');
-  recorder.setSceneryFrame({ kind: 'built', cause: 'cold' });
   recorder.recordVisibleSpiders(4);
   recorder.recordFrameWork(1, 2, 3);
   recorder.recordFrameInterval(40, 40);

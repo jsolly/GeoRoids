@@ -1,5 +1,5 @@
 import { readBitmapBudget } from '../rendering/bitmapBudget';
-import type { GpuFrameStats } from '../rendering/gpuRearRenderer';
+import type { GlFrameStats } from '../rendering/gl/glSceneRenderer';
 import { getClientReleaseId } from '../utils/buildInfo';
 import { logger } from '../utils/Logger';
 
@@ -28,7 +28,6 @@ type Metric =
   | 'scanKeyframeDecodeMs'
   | 'scanDeltaDecodeMs'
   | 'scanApplyMs'
-  | 'scanSceneryBuildMs'
   | 'simpleScanTerrainBuildMs'
   | 'messageMs'
   | 'keyframeMessageMs'
@@ -53,38 +52,17 @@ type Presentation = {
   dprY: number;
 };
 const PRESENTATION_STATE_LIMIT = 16;
-export type SceneryFrame = Readonly<
-  | { kind: 'native' }
-  | { kind: 'cached' }
-  | { kind: 'built'; cause: 'cold' | 'pan' }
-  | {
-      kind: 'fallback';
-      reason:
-        | 'source'
-        | 'coverage'
-        | 'pixel-limit'
-        | 'dimension-limit'
-        | 'allocation'
-        | 'paint'
-        | 'composite'
-        | 'unsupported'
-        | 'backend'
-        | 'disabled';
-    }
->;
 type SlowFrame = {
   atMs: number;
   intervalMs: number;
   previousFrame: {
     stage: ScanStage;
-    scenery: SceneryFrame;
     visibleSpiders: number;
     updateMs: number;
     renderMs: number;
     frameCpuMs: number;
   } | null;
 };
-const NATIVE_SCENERY: SceneryFrame = Object.freeze({ kind: 'native' });
 const STAGE_INTERVAL: Record<ScanStage, Metric> = {
   flight: 'flightFrameIntervalMs',
   enter: 'scanEnterFrameIntervalMs',
@@ -116,11 +94,9 @@ export class ClientPerformanceMetrics {
   private readonly series = new Map<string, Samples>();
   private readonly counters: Record<string, number> = {};
   private scanStage: ScanStage = 'flight';
-  private sceneryFrame: SceneryFrame = NATIVE_SCENERY;
   private visibleSpiders = 0;
   private previousFrameValid = false;
   private previousStage: ScanStage = 'flight';
-  private previousScenery: SceneryFrame = NATIVE_SCENERY;
   private previousVisibleSpiders = 0;
   private previousUpdateMs = 0;
   private previousRenderMs = 0;
@@ -238,12 +214,14 @@ export class ClientPerformanceMetrics {
   private rendererRequested: 'canvas' | 'webgl2' = 'canvas';
   private readonly rendererFrames = { canvas: 0, webgl2: 0 };
   private rendererObserver:
-    | (() => { backend: 'canvas' | 'webgl2'; gpuStats: GpuFrameStats | null })
+    | (() => { backend: 'canvas' | 'webgl2'; gpuStats: Readonly<GlFrameStats> | null })
     | null = null;
 
   setRendererObservation(
     requested: 'canvas' | 'webgl2',
-    observe: (() => { backend: 'canvas' | 'webgl2'; gpuStats: GpuFrameStats | null }) | null
+    observe:
+      | (() => { backend: 'canvas' | 'webgl2'; gpuStats: Readonly<GlFrameStats> | null })
+      | null
   ): void {
     this.rendererRequested = requested;
     this.rendererObserver = observe;
@@ -366,14 +344,7 @@ export class ClientPerformanceMetrics {
     if (!this.enabled) {
       return;
     }
-    this.sceneryFrame = NATIVE_SCENERY;
     this.visibleSpiders = 0;
-  }
-
-  setSceneryFrame(frame: SceneryFrame): void {
-    if (this.enabled) {
-      this.sceneryFrame = frame;
-    }
   }
 
   recordVisibleSpiders(count: number): void {
@@ -385,10 +356,8 @@ export class ClientPerformanceMetrics {
   /** A lifecycle break has no preceding presented scene to attribute. */
   resetFrameScene(): void {
     this.scanStage = 'flight';
-    this.sceneryFrame = NATIVE_SCENERY;
     this.visibleSpiders = 0;
     this.previousFrameValid = false;
-    this.previousScenery = NATIVE_SCENERY;
   }
 
   /** Called before update; this interval follows the last completed render. */
@@ -422,7 +391,6 @@ export class ClientPerformanceMetrics {
       previousFrame: this.previousFrameValid
         ? {
             stage: this.previousStage,
-            scenery: { ...this.previousScenery },
             visibleSpiders: this.previousVisibleSpiders,
             updateMs: this.previousUpdateMs,
             renderMs: this.previousRenderMs,
@@ -452,7 +420,6 @@ export class ClientPerformanceMetrics {
       renderMs >= 0 &&
       frameCpuMs >= 0;
     this.previousStage = this.scanStage;
-    this.previousScenery = this.sceneryFrame;
     this.previousVisibleSpiders = this.visibleSpiders;
     this.previousUpdateMs = updateMs;
     this.previousRenderMs = renderMs;
@@ -514,10 +481,6 @@ export class ClientPerformanceMetrics {
       | 'recoveryAttempts'
       | 'recoveryFailures'
       | 'recoveryRefusals'
-      | 'scanSceneryHits'
-      | 'scanSceneryMisses'
-      | 'scanSceneryBuilds'
-      | 'scanSceneryFallbacks'
       | 'simpleScanFrames'
       | 'fullScanFrames'
       | 'simpleScanTerrainBuilds'
@@ -699,9 +662,7 @@ export class ClientPerformanceMetrics {
         selection: 'largest intervals over 25 ms; work belongs to preceding completed render',
         values: this.slowFrames.map((frame) => ({
           ...frame,
-          previousFrame: frame.previousFrame
-            ? { ...frame.previousFrame, scenery: { ...frame.previousFrame.scenery } }
-            : null,
+          previousFrame: frame.previousFrame ? { ...frame.previousFrame } : null,
         })),
       },
       metrics: Object.fromEntries(

@@ -1,0 +1,747 @@
+/**
+ * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
+ * most 12 draw calls: contours, floor lines, two shadow passes, rocks, models,
+ * air lines, particles, then bright pass, two blur passes and one composite.
+ * It never reads pixels back and never copies itself into another canvas.
+ */
+
+import type { ContourLevel } from '../../physics/terrain/contours';
+import { GpuResources } from '../gpuResources';
+import { meshAtlas } from '../scene/meshes';
+import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
+import { PARTICLE_FLOATS } from '../scene/particles';
+import {
+  CONTOUR_INDEX_EVERY,
+  CONTOUR_INK,
+  type ContourLayer,
+  LINE_ROW,
+  MESH_ROW,
+  ROCK_ROW,
+  type SceneFrame,
+} from '../scene/sceneFrame';
+import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
+import {
+  ATLAS_WIDTH,
+  BLUR_FRAGMENT,
+  BRIGHT_FRAGMENT,
+  COMPOSITE_FRAGMENT,
+  EFFECT_HEIGHT,
+  FULLSCREEN_VERTEX,
+  LINE_FRAGMENT,
+  LINE_VERTEX,
+  MESH_FRAGMENT,
+  MESH_VERTEX,
+  PARTICLE_FRAGMENT,
+  PARTICLE_VERTEX,
+  ROCK_VERTEX,
+} from './glShaders';
+
+type Segment = ContourLevel['segments'][number];
+
+const VOID = hexToRgb('#000011');
+const BLOOM_THRESHOLD = 0.92;
+const BLOOM_GAIN = 0.85;
+
+interface GlTargetConfig {
+  /** Backing size in device pixels. */
+  width: number;
+  height: number;
+  /** MSAA samples; 0 or 1 disables it. */
+  samples: number;
+  /** Bloom resolution divisor: 2 (half) on desktop, 4 (quarter) on phones. */
+  bloomDivisor: 2 | 4;
+}
+
+export interface GlFrameStats {
+  frames: number;
+  drawCalls: number;
+  contourSegments: number;
+  contourUploads: number;
+  meshes: number;
+  rocks: number;
+  lines: number;
+  uploadedBytes: number;
+  floatTargets: boolean;
+  samples: number;
+  bloomDivisor: number;
+  targetBytes: number;
+}
+
+interface Program<Name extends string = string> {
+  program: WebGLProgram;
+  uniforms: Record<Name, WebGLUniformLocation>;
+}
+
+interface Targets {
+  width: number;
+  height: number;
+  samples: number;
+  bloomDivisor: 2 | 4;
+  scene: WebGLTexture;
+  sceneFbo: WebGLFramebuffer;
+  msaaFbo: WebGLFramebuffer | null;
+  bloomA: WebGLTexture;
+  bloomB: WebGLTexture;
+  bloomAFbo: WebGLFramebuffer;
+  bloomBFbo: WebGLFramebuffer;
+  bloomWidth: number;
+  bloomHeight: number;
+  renderbuffers: WebGLRenderbuffer[];
+}
+
+export class GlSceneRenderer {
+  private readonly gl: WebGL2RenderingContext;
+  private readonly owner: GpuResources;
+  private readonly floatTargets: boolean;
+  private readonly maxSamples: number;
+  private readonly line: Program<'u_view' | 'u_pixel' | 'u_height' | 'u_focus' | 'u_focusColor'>;
+  private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
+  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir'>;
+  private readonly particle: Program<'u_view' | 'u_time'>;
+  private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold'>;
+  private readonly blur: Program<'u_source' | 'u_direction'>;
+  private readonly composite: Program<
+    'u_scene' | 'u_bloom' | 'u_bloomGain' | 'u_aspect' | 'u_damage'
+  >;
+  private readonly atlas: WebGLTexture;
+  private readonly contourArray: WebGLVertexArrayObject;
+  private readonly contourBuffer: WebGLBuffer;
+  private contourCapacity = 0;
+  private contourScratch = new Float32Array(0);
+  private contourCount = 0;
+  private readonly contourSources: (readonly Segment[])[] = [];
+  private readonly floorArray: WebGLVertexArrayObject;
+  private readonly airArray: WebGLVertexArrayObject;
+  private readonly lineBuffer: WebGLBuffer;
+  private readonly floorCapacity: number;
+  private readonly meshArray: WebGLVertexArrayObject;
+  private readonly meshBuffer: WebGLBuffer;
+  private readonly rockArray: WebGLVertexArrayObject;
+  private readonly rockBuffer: WebGLBuffer;
+  private readonly particleArray: WebGLVertexArrayObject;
+  private readonly particleBuffer: WebGLBuffer;
+  private readonly particleCapacity: number;
+  private readonly emptyArray: WebGLVertexArrayObject;
+  private readonly maxMeshVertices: number;
+  private targets: Targets | null = null;
+  private readonly dirty = { from: 0, to: 0 };
+  private readonly frameStats: GlFrameStats;
+
+  /** Throws when WebGL2 or a required program is unavailable; the caller falls back to the 2D twin. */
+  static create(canvas: HTMLCanvasElement, capacity: SceneFrame['capacity']): GlSceneRenderer {
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    });
+    if (!gl) {
+      throw new Error('WebGL2 is unavailable');
+    }
+    const owner = new GpuResources(gl);
+    try {
+      return new GlSceneRenderer(gl, owner, capacity);
+    } catch (error) {
+      owner.destroy();
+      throw error;
+    }
+  }
+
+  private constructor(
+    gl: WebGL2RenderingContext,
+    owner: GpuResources,
+    capacity: SceneFrame['capacity']
+  ) {
+    this.gl = gl;
+    this.owner = owner;
+    this.floatTargets = gl.getExtension('EXT_color_buffer_float') !== null;
+    this.maxSamples = gl.getParameter(gl.MAX_SAMPLES) as number;
+    this.line = this.link(LINE_VERTEX, LINE_FRAGMENT, [
+      'u_view',
+      'u_pixel',
+      'u_height',
+      'u_focus',
+      'u_focusColor',
+    ]);
+    this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
+      'u_view',
+      'u_atlas',
+      'u_shadow',
+      'u_shadowDir',
+    ]);
+    this.rock = this.link(ROCK_VERTEX, MESH_FRAGMENT, ['u_view', 'u_shadow', 'u_shadowDir']);
+    this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
+    this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
+      'u_source',
+      'u_texel',
+      'u_threshold',
+    ]);
+    this.blur = this.link(FULLSCREEN_VERTEX, BLUR_FRAGMENT, ['u_source', 'u_direction']);
+    this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
+      'u_scene',
+      'u_bloom',
+      'u_bloomGain',
+      'u_aspect',
+      'u_damage',
+    ]);
+
+    const atlasData = meshAtlas();
+    this.maxMeshVertices = atlasData.maxCount;
+    const texels = atlasData.vertices.length / 4;
+    const rows = Math.ceil(texels / ATLAS_WIDTH);
+    const padded = new Float32Array(ATLAS_WIDTH * rows * 4);
+    padded.set(atlasData.vertices);
+    if (MESH_FLOATS_PER_VERTEX !== 8) {
+      throw new Error('The atlas packs two RGBA texels per vertex');
+    }
+    this.atlas = owner.texture(ATLAS_WIDTH, rows, gl.RGBA32F);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, rows, gl.RGBA, gl.FLOAT, padded);
+    this.nearest();
+
+    const corners = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const quad = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    this.contourBuffer = owner.buffer();
+    this.contourArray = this.lineArray(corners, this.contourBuffer, 0);
+
+    this.floorCapacity = capacity.floorLines;
+    this.lineBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      (capacity.floorLines + capacity.lines) * LINE_ROW * 4,
+      gl.DYNAMIC_DRAW
+    );
+    this.floorArray = this.lineArray(corners, this.lineBuffer, 0);
+    this.airArray = this.lineArray(corners, this.lineBuffer, capacity.floorLines * LINE_ROW * 4);
+
+    this.meshBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, capacity.meshes * MESH_ROW * 4, gl.DYNAMIC_DRAW);
+    this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, 5, 0, null);
+
+    this.rockBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
+    this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, 8, 0, null);
+
+    this.particleCapacity = capacity.particles;
+    this.particleBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, capacity.particles * PARTICLE_FLOATS * 4, gl.DYNAMIC_DRAW);
+    this.particleArray = this.instanceArray(this.particleBuffer, PARTICLE_FLOATS, 4, 1, quad);
+
+    this.emptyArray = owner.vertexArray();
+    gl.bindVertexArray(null);
+    this.frameStats = {
+      frames: 0,
+      drawCalls: 0,
+      contourSegments: 0,
+      contourUploads: 0,
+      meshes: 0,
+      rocks: 0,
+      lines: 0,
+      uploadedBytes: 0,
+      floatTargets: this.floatTargets,
+      samples: 0,
+      bloomDivisor: 2,
+      targetBytes: 0,
+    };
+  }
+
+  isContextLost(): boolean {
+    return this.gl.isContextLost();
+  }
+
+  stats(): Readonly<GlFrameStats> {
+    return this.frameStats;
+  }
+
+  /** Allocate (or reallocate) the scene and bloom targets for a backing size. */
+  configure(config: GlTargetConfig): void {
+    const samples = config.samples >= 2 ? Math.min(config.samples, this.maxSamples) : 0;
+    const current = this.targets;
+    if (
+      current &&
+      current.width === config.width &&
+      current.height === config.height &&
+      current.samples === samples &&
+      current.bloomDivisor === config.bloomDivisor
+    ) {
+      return;
+    }
+    const gl = this.gl;
+    if (current) {
+      this.owner.releaseTargets(
+        [current.scene, current.bloomA, current.bloomB],
+        [
+          current.sceneFbo,
+          current.bloomAFbo,
+          current.bloomBFbo,
+          ...(current.msaaFbo ? [current.msaaFbo] : []),
+        ],
+        current.renderbuffers
+      );
+      this.targets = null;
+    }
+    const canvas = gl.canvas as HTMLCanvasElement;
+    if (canvas.width !== config.width || canvas.height !== config.height) {
+      canvas.width = config.width;
+      canvas.height = config.height;
+    }
+    const format = this.floatTargets ? gl.RGBA16F : gl.RGBA8;
+    const texelBytes = this.floatTargets ? 8 : 4;
+    const renderbuffers: WebGLRenderbuffer[] = [];
+    const scene = this.owner.texture(config.width, config.height, format);
+    this.linear();
+    const sceneFbo = this.owner.framebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, scene, 0);
+    let msaaFbo: WebGLFramebuffer | null = null;
+    if (samples >= 2) {
+      msaaFbo = this.owner.framebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFbo);
+      const color = this.owner.renderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+      gl.renderbufferStorageMultisample(
+        gl.RENDERBUFFER,
+        samples,
+        format,
+        config.width,
+        config.height
+      );
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+      const depth = this.owner.renderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorageMultisample(
+        gl.RENDERBUFFER,
+        samples,
+        gl.DEPTH_COMPONENT24,
+        config.width,
+        config.height
+      );
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      renderbuffers.push(color, depth);
+    } else {
+      const depth = this.owner.renderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, config.width, config.height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      renderbuffers.push(depth);
+    }
+    const bloomWidth = Math.max(1, Math.floor(config.width / config.bloomDivisor));
+    const bloomHeight = Math.max(1, Math.floor(config.height / config.bloomDivisor));
+    const bloomA = this.owner.texture(bloomWidth, bloomHeight, format);
+    this.linear();
+    const bloomB = this.owner.texture(bloomWidth, bloomHeight, format);
+    this.linear();
+    const bloomAFbo = this.owner.framebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomAFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomA, 0);
+    const bloomBFbo = this.owner.framebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomBFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomB, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const colorBytes = config.width * config.height * texelBytes;
+    const bytes =
+      colorBytes * (samples >= 2 ? 1 + samples : 1) +
+      config.width * config.height * 4 * Math.max(1, samples) +
+      bloomWidth * bloomHeight * texelBytes * 2;
+    this.targets = {
+      width: config.width,
+      height: config.height,
+      samples,
+      bloomDivisor: config.bloomDivisor,
+      scene,
+      sceneFbo,
+      msaaFbo,
+      bloomA,
+      bloomB,
+      bloomAFbo,
+      bloomBFbo,
+      bloomWidth,
+      bloomHeight,
+      renderbuffers,
+    };
+    this.frameStats.samples = samples;
+    this.frameStats.bloomDivisor = config.bloomDivisor;
+    this.frameStats.targetBytes = bytes;
+  }
+
+  /** Draw one frame. `pixelRatio` is backing pixels per CSS pixel. */
+  render(frame: SceneFrame, pixelRatio: number): void {
+    const targets = this.targets;
+    if (!targets) {
+      throw new Error('GL targets must be configured before the first frame');
+    }
+    const gl = this.gl;
+    const stats = this.frameStats;
+    stats.frames += 1;
+    stats.drawCalls = 0;
+    stats.uploadedBytes = 0;
+    stats.meshes = frame.meshCount;
+    stats.rocks = frame.rockCount;
+    stats.lines = frame.floorLineCount + frame.lineCount;
+    this.syncContours(frame.contours);
+    this.upload(frame);
+
+    const view = frame.view;
+    const viewX = (2 * view.zoom) / view.width;
+    const viewY = (-2 * view.zoom) / view.height;
+    const pixel = 1 / (view.zoom * pixelRatio);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
+    gl.viewport(0, 0, targets.width, targets.height);
+    gl.clearColor(VOID[0], VOID[1], VOID[2], 1);
+    gl.clearDepth(1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // Floor: contours, then stars, conduits, spokes and the boundary.
+    gl.useProgram(this.line.program);
+    const lu = this.line.uniforms;
+    gl.uniform4f(lu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+    gl.uniform1f(lu.u_pixel as WebGLUniformLocation, pixel);
+    gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
+    const focus = frame.contourFocus;
+    gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, 1);
+    gl.uniform3f(
+      lu.u_focusColor as WebGLUniformLocation,
+      focus.color[0],
+      focus.color[1],
+      focus.color[2]
+    );
+    if (this.contourCount > 0) {
+      gl.bindVertexArray(this.contourArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.contourCount);
+      stats.drawCalls += 1;
+    }
+    gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
+    if (frame.floorLineCount > 0) {
+      gl.bindVertexArray(this.floorArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.floorLineCount);
+      stats.drawCalls += 1;
+    }
+
+    // Drop shadows, then lit bodies with depth so banked hulls and stacked parts sort.
+    const shadowX = SHADOW_DIRECTION[0];
+    const shadowY = SHADOW_DIRECTION[1];
+    gl.useProgram(this.rock.program);
+    const ru = this.rock.uniforms;
+    gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+    gl.uniform2f(ru.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+    gl.useProgram(this.mesh.program);
+    const mu = this.mesh.uniforms;
+    gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+    gl.uniform2f(mu.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
+    const rockVertices = 16 * 9;
+    if (frame.rockCount > 0) {
+      gl.useProgram(this.rock.program);
+      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
+      gl.bindVertexArray(this.rockArray);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      stats.drawCalls += 1;
+    }
+    if (frame.meshCount > 0) {
+      gl.useProgram(this.mesh.program);
+      gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 1);
+      gl.bindVertexArray(this.meshArray);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
+      stats.drawCalls += 1;
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    if (frame.rockCount > 0) {
+      gl.useProgram(this.rock.program);
+      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 0);
+      gl.bindVertexArray(this.rockArray);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      stats.drawCalls += 1;
+    }
+    if (frame.meshCount > 0) {
+      gl.useProgram(this.mesh.program);
+      gl.uniform1f(mu.u_shadow as WebGLUniformLocation, 0);
+      gl.bindVertexArray(this.meshArray);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.maxMeshVertices, frame.meshCount);
+      stats.drawCalls += 1;
+    }
+
+    // Air: shots and cables, then particles, at effect height so the local ship stays on top.
+    gl.depthMask(false);
+    if (frame.lineCount > 0) {
+      gl.useProgram(this.line.program);
+      gl.uniform1f(lu.u_height as WebGLUniformLocation, EFFECT_HEIGHT);
+      gl.bindVertexArray(this.airArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.lineCount);
+      stats.drawCalls += 1;
+    }
+    if (frame.particles.spawned > 0) {
+      gl.useProgram(this.particle.program);
+      const pu = this.particle.uniforms;
+      gl.uniform4f(pu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
+      gl.uniform1f(pu.u_time as WebGLUniformLocation, frame.time);
+      gl.bindVertexArray(this.particleArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleCapacity);
+      stats.drawCalls += 1;
+    }
+    gl.depthMask(true);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+
+    if (targets.msaaFbo) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.msaaFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.sceneFbo);
+      gl.blitFramebuffer(
+        0,
+        0,
+        targets.width,
+        targets.height,
+        0,
+        0,
+        targets.width,
+        targets.height,
+        gl.COLOR_BUFFER_BIT,
+        gl.NEAREST
+      );
+    }
+
+    // Post: bright pass, one separable blur, one composite.
+    gl.bindVertexArray(this.emptyArray);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(this.bright.program);
+    const bu = this.bright.uniforms;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.bloomAFbo);
+    gl.viewport(0, 0, targets.bloomWidth, targets.bloomHeight);
+    gl.bindTexture(gl.TEXTURE_2D, targets.scene);
+    gl.uniform1i(bu.u_source as WebGLUniformLocation, 0);
+    gl.uniform2f(bu.u_texel as WebGLUniformLocation, 1 / targets.width, 1 / targets.height);
+    gl.uniform1f(bu.u_threshold as WebGLUniformLocation, BLOOM_THRESHOLD);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.useProgram(this.blur.program);
+    const blu = this.blur.uniforms;
+    gl.uniform1i(blu.u_source as WebGLUniformLocation, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.bloomBFbo);
+    gl.bindTexture(gl.TEXTURE_2D, targets.bloomA);
+    gl.uniform2f(blu.u_direction as WebGLUniformLocation, 1 / targets.bloomWidth, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.bloomAFbo);
+    gl.bindTexture(gl.TEXTURE_2D, targets.bloomB);
+    gl.uniform2f(blu.u_direction as WebGLUniformLocation, 0, 1 / targets.bloomHeight);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    stats.drawCalls += 3;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, targets.width, targets.height);
+    gl.useProgram(this.composite.program);
+    const cu = this.composite.uniforms;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, targets.scene);
+    gl.uniform1i(cu.u_scene as WebGLUniformLocation, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, targets.bloomA);
+    gl.uniform1i(cu.u_bloom as WebGLUniformLocation, 1);
+    gl.uniform1f(cu.u_bloomGain as WebGLUniformLocation, BLOOM_GAIN);
+    gl.uniform1f(cu.u_aspect as WebGLUniformLocation, view.width / view.height);
+    gl.uniform1f(cu.u_damage as WebGLUniformLocation, frame.damagePulse);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+    stats.drawCalls += 1;
+    gl.bindVertexArray(null);
+  }
+
+  destroy(): void {
+    this.owner.destroy();
+    this.targets = null;
+  }
+
+  private upload(frame: SceneFrame): void {
+    const gl = this.gl;
+    const stats = this.frameStats;
+    if (frame.meshCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.meshes, 0, frame.meshCount * MESH_ROW);
+      stats.uploadedBytes += frame.meshCount * MESH_ROW * 4;
+    }
+    if (frame.rockCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.rocks, 0, frame.rockCount * ROCK_ROW);
+      stats.uploadedBytes += frame.rockCount * ROCK_ROW * 4;
+    }
+    if (frame.floorLineCount > 0 || frame.lineCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
+      if (frame.floorLineCount > 0) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.floorLines, 0, frame.floorLineCount * LINE_ROW);
+      }
+      if (frame.lineCount > 0) {
+        gl.bufferSubData(
+          gl.ARRAY_BUFFER,
+          this.floorCapacity * LINE_ROW * 4,
+          frame.lines,
+          0,
+          frame.lineCount * LINE_ROW
+        );
+      }
+      stats.uploadedBytes += (frame.floorLineCount + frame.lineCount) * LINE_ROW * 4;
+    }
+    const dirty = frame.particles.takeDirty(this.dirty);
+    if (dirty.to > dirty.from) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
+      gl.bufferSubData(
+        gl.ARRAY_BUFFER,
+        dirty.from * PARTICLE_FLOATS * 4,
+        frame.particles.data,
+        dirty.from * PARTICLE_FLOATS,
+        (dirty.to - dirty.from) * PARTICLE_FLOATS
+      );
+      stats.uploadedBytes += (dirty.to - dirty.from) * PARTICLE_FLOATS * 4;
+    }
+  }
+
+  /** Re-upload contour instances only when the visible candidate set changes. */
+  private syncContours(layers: readonly ContourLayer[]): void {
+    let changed = layers.length !== this.contourSources.length;
+    if (!changed) {
+      for (let i = 0; i < layers.length; i++) {
+        if (layers[i]?.segments !== this.contourSources[i]) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    let total = 0;
+    for (const layer of layers) {
+      total += layer.segments.length;
+    }
+    if (this.contourScratch.length < total * LINE_ROW) {
+      this.contourScratch = new Float32Array(Math.ceil(total * 1.5) * LINE_ROW);
+    }
+    const data = this.contourScratch;
+    const ink = CONTOUR_INK;
+    let o = 0;
+    this.contourSources.length = 0;
+    for (const layer of layers) {
+      this.contourSources.push(layer.segments);
+      const alpha = layer.index % CONTOUR_INDEX_EVERY === 0 ? ink.indexAlpha : ink.alpha;
+      for (const segment of layer.segments) {
+        data[o] = segment.ax;
+        data[o + 1] = segment.ay;
+        data[o + 2] = segment.bx;
+        data[o + 3] = segment.by;
+        data[o + 4] = ink.halfWidth;
+        data[o + 5] = ink.glow;
+        data[o + 6] = ink.color[0];
+        data[o + 7] = ink.color[1];
+        data[o + 8] = ink.color[2];
+        data[o + 9] = alpha;
+        data[o + 10] = 0;
+        data[o + 11] = 0;
+        o += LINE_ROW;
+      }
+    }
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.contourBuffer);
+    if (total > this.contourCapacity) {
+      this.contourCapacity = Math.ceil(total * 1.5);
+      gl.bufferData(gl.ARRAY_BUFFER, this.contourCapacity * LINE_ROW * 4, gl.DYNAMIC_DRAW);
+    }
+    if (total > 0) {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, total * LINE_ROW);
+    }
+    this.contourCount = total;
+    this.frameStats.contourSegments = total;
+    this.frameStats.contourUploads += 1;
+    this.frameStats.uploadedBytes += total * LINE_ROW * 4;
+  }
+
+  private link<Name extends string>(
+    vertex: string,
+    fragment: string,
+    names: readonly Name[]
+  ): Program<Name> {
+    const program = this.owner.program(vertex, fragment);
+    const uniforms = {} as Record<Name, WebGLUniformLocation>;
+    for (const name of names) {
+      uniforms[name] = this.owner.uniform(program, name);
+    }
+    return { program, uniforms };
+  }
+
+  private lineArray(
+    corners: WebGLBuffer,
+    rows: WebGLBuffer,
+    byteOffset: number
+  ): WebGLVertexArrayObject {
+    const gl = this.gl;
+    const array = this.owner.vertexArray();
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rows);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i + 1);
+      gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, LINE_ROW * 4, byteOffset + i * 16);
+      gl.vertexAttribDivisor(i + 1, 1);
+    }
+    gl.bindVertexArray(null);
+    return array;
+  }
+
+  private instanceArray(
+    rows: WebGLBuffer,
+    floats: number,
+    attributes: number,
+    firstLocation: number,
+    corners: WebGLBuffer | null
+  ): WebGLVertexArrayObject {
+    const gl = this.gl;
+    const array = this.owner.vertexArray();
+    gl.bindVertexArray(array);
+    if (corners) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, rows);
+    for (let i = 0; i < attributes; i++) {
+      const location = firstLocation + i;
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, 4, gl.FLOAT, false, floats * 4, i * 16);
+      gl.vertexAttribDivisor(location, 1);
+    }
+    gl.bindVertexArray(null);
+    return array;
+  }
+
+  private nearest(): void {
+    const gl = this.gl;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  private linear(): void {
+    const gl = this.gl;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}

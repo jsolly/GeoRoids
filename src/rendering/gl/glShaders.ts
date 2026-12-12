@@ -1,0 +1,363 @@
+/**
+ * WebGL2 programs for the world renderer. Lighting, rock construction and
+ * particle motion are string-built from the TypeScript modules the Canvas 2D
+ * twin calls, so both backends share one model.
+ */
+
+import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
+import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
+import { CONTOUR_INK } from '../scene/sceneFrame';
+import { FACET_HASH_GLSL, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
+
+const HEADER = `#version 300 es
+precision highp float;
+precision highp int;
+`;
+
+/** Width of the vertex atlas texture, in texels (two texels per vertex). */
+export const ATLAS_WIDTH = 1024;
+/** World height at which effects and air lines draw; bodies taller than this hide them. */
+export const EFFECT_HEIGHT = 12;
+const DEPTH_PER_UNIT = 0.002;
+
+const VIEW = `
+uniform vec4 u_view; // center x, center y, 2 * zoom / width, -2 * zoom / height
+float depthAt(float height) { return clamp(0.5 - height * ${DEPTH_PER_UNIT}, -0.99, 0.99); }
+vec4 clipAt(vec2 world, float height) {
+  return vec4((world - u_view.xy) * u_view.zw, depthAt(height), 1.0);
+}
+`;
+
+const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
+
+/** Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables. */
+export const LINE_VERTEX = `${HEADER}${VIEW}
+layout(location = 0) in vec2 a_corner;
+layout(location = 1) in vec4 i_segment;
+layout(location = 2) in vec4 i_style; // half width, glow, r, g
+layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, 0
+uniform float u_pixel;   // world units per device pixel
+uniform float u_height;  // draw height for depth testing
+out vec2 v_local;
+out vec2 v_world;
+flat out float v_length;
+flat out vec4 v_style;
+flat out vec4 v_tail;
+void main() {
+  vec2 a = i_segment.xy;
+  vec2 b = i_segment.zw;
+  vec2 d = b - a;
+  float len = length(d);
+  vec2 t = len > 1e-5 ? d / len : vec2(1.0, 0.0);
+  vec2 n = vec2(-t.y, t.x);
+  float reach = i_style.x + i_style.y * 2.5 + u_pixel * 1.5;
+  float along = mix(-reach, len + reach, a_corner.x);
+  v_local = vec2(along, a_corner.y * reach);
+  vec2 world = a + t * along + n * a_corner.y * reach;
+  v_world = world;
+  v_length = len;
+  v_style = i_style;
+  v_tail = i_tail;
+  gl_Position = clipAt(world, u_height);
+}`;
+
+export const LINE_FRAGMENT = `${HEADER}
+in vec2 v_local;
+in vec2 v_world;
+flat in float v_length;
+flat in vec4 v_style;
+flat in vec4 v_tail;
+uniform float u_pixel;
+uniform vec4 u_focus;      // x, y, strength, contour flag
+uniform vec3 u_focusColor;
+out vec4 outColor;
+void main() {
+  float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
+  float d = length(vec2(dx, v_local.y));
+  float halfWidth = max(v_style.x, u_pixel * 0.5);
+  float core = 1.0 - smoothstep(halfWidth - u_pixel * 0.5, halfWidth + u_pixel * 0.5, d);
+  // Sub-pixel cores keep their brightness as coverage rather than vanishing.
+  core *= min(1.0, v_style.x / (u_pixel * 0.5));
+  float glowRadius = max(v_style.y, 1e-4);
+  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? ${CONTOUR_INK.glowAlpha.toFixed(3)} : 0.0);
+  vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
+  float alpha = v_tail.y;
+  if (u_focus.w > 0.5 && u_focus.z > 0.0) {
+    vec2 f = v_world - u_focus.xy;
+    float lock = exp(-dot(f, f) / ${(CONTOUR_INK.lockRadius * CONTOUR_INK.lockRadius).toFixed(1)}) * u_focus.z;
+    color = mix(color, u_focusColor, lock * ${CONTOUR_INK.lockColorMix.toFixed(3)});
+    alpha *= 1.0 + lock * ${CONTOUR_INK.lockGain.toFixed(3)};
+  }
+  float light = (core + glow) * alpha;
+  outColor = vec4(color * light, min(1.0, core * alpha) * v_tail.z);
+}`;
+
+const MESH_VERTEX_BODY = `
+uniform float u_shadow;
+uniform vec2 u_shadowDir;
+flat out vec3 v_normal;
+flat out float v_material;
+flat out float v_jitter;
+out float v_edge;
+flat out vec4 v_identity; // rgb, gloss
+flat out vec4 v_look;     // albedo, flash, glow, alpha
+vec3 bankAndTurn(vec3 p, float bank, float angle) {
+  float cb = cos(bank);
+  float sb = sin(bank);
+  vec3 banked = vec3(p.x, cb * p.y - sb * p.z, sb * p.y + cb * p.z);
+  float ca = cos(angle);
+  float sa = sin(angle);
+  return vec3(ca * banked.x - sa * banked.y, sa * banked.x + ca * banked.y, banked.z);
+}`;
+
+/** Vertex-pulled static meshes: every model in one instanced draw. */
+export const MESH_VERTEX = `${HEADER}${VIEW}
+uniform highp sampler2D u_atlas;
+layout(location = 0) in vec4 i_a; // x, y, scale, angle
+layout(location = 1) in vec4 i_b; // base, count, bank, lift
+layout(location = 2) in vec4 i_c; // identity rgb, gloss
+layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
+layout(location = 4) in vec4 i_e; // depth bias
+${MESH_VERTEX_BODY}
+void main() {
+  int vertexId = gl_VertexID;
+  if (float(vertexId) >= i_b.y) { ${OFFSCREEN} }
+  int texel = (int(i_b.x) + vertexId) * 2;
+  vec4 t0 = texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
+  vec4 t1 = texelFetch(u_atlas, ivec2((texel + 1) % ${ATLAS_WIDTH}, (texel + 1) / ${ATLAS_WIDTH}), 0);
+  vec3 p = bankAndTurn(t0.xyz, i_b.z, i_a.w);
+  v_normal = bankAndTurn(t1.xyz, i_b.z, i_a.w);
+  v_material = floor(t1.w + 0.001);
+  v_jitter = t1.w - v_material;
+  v_edge = t0.w;
+  v_identity = i_c;
+  v_look = i_d;
+  vec2 world = i_a.xy + p.xy * i_a.z;
+  float height = (i_b.w + p.z) * i_a.z + i_e.x;
+  if (u_shadow > 0.5) {
+    // Only the body casts the shadow; mounted parts would darken it twice.
+    if (v_material != 0.0) { ${OFFSCREEN} }
+    world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
+    height = 0.0;
+  }
+  gl_Position = clipAt(world, height);
+}`;
+
+/** Procedural faceted rocks raised from up to 16 normalized outline offsets. */
+export const ROCK_VERTEX = `${HEADER}${VIEW}
+layout(location = 0) in vec4 i_a; // x, y, size, angle
+layout(location = 1) in vec4 i_b; // vertices, seed, flash, alpha
+layout(location = 2) in vec4 i_c; // identity rgb, gloss
+layout(location = 3) in vec4 i_d; // albedo, glow, lift, 0
+layout(location = 4) in vec4 i_o0;
+layout(location = 5) in vec4 i_o1;
+layout(location = 6) in vec4 i_o2;
+layout(location = 7) in vec4 i_o3;
+${MESH_VERTEX_BODY}
+float rockOffset(int k) {
+  vec4 block = k < 4 ? i_o0 : k < 8 ? i_o1 : k < 12 ? i_o2 : i_o3;
+  int lane = k - (k / 4) * 4;
+  return lane == 0 ? block.x : lane == 1 ? block.y : lane == 2 ? block.z : block.w;
+}
+${ROCK_GEOMETRY_GLSL}
+${FACET_HASH_GLSL}
+void main() {
+  int count = int(i_b.x + 0.5);
+  int facet = gl_VertexID / 3;
+  int corner = gl_VertexID - facet * 3;
+  if (facet >= count * 3) { ${OFFSCREEN} }
+  vec4 c0 = rockCorner(count, facet, 0);
+  vec4 c1 = rockCorner(count, facet, 1);
+  vec4 c2 = rockCorner(count, facet, 2);
+  vec4 here = corner == 0 ? c0 : corner == 1 ? c1 : c2;
+  vec3 n = normalize(cross(c1.xyz - c0.xyz, c2.xyz - c0.xyz));
+  if (n.z < 0.0) { n = -n; }
+  v_normal = bankAndTurn(n, 0.0, i_a.w);
+  vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
+  v_material = 0.0;
+  v_jitter = facetJitter(uint(i_b.y), uint(facet));
+  v_edge = here.w;
+  v_identity = i_c;
+  v_look = vec4(i_d.x, i_b.z, i_d.y, i_b.w);
+  vec2 world = i_a.xy + p.xy * i_a.z;
+  float height = (i_d.z + p.z) * i_a.z;
+  if (u_shadow > 0.5) {
+    world += u_shadowDir * (i_d.z + here.z) * i_a.z;
+    height = 0.0;
+  }
+  gl_Position = clipAt(world, height);
+}`;
+
+export const MESH_FRAGMENT = `${HEADER}
+flat in vec3 v_normal;
+flat in float v_material;
+flat in float v_jitter;
+in float v_edge;
+flat in vec4 v_identity;
+flat in vec4 v_look;
+uniform float u_shadow;
+out vec4 outColor;
+${SHADING_GLSL}
+${MATERIAL_GLSL}
+void main() {
+  if (u_shadow > 0.5) {
+    float soft = 1.0 - v_edge * v_edge;
+    outColor = vec4(0.0, 0.0, 0.0, ${SHADING.shadowAlpha.toFixed(3)} * soft * v_look.w);
+    return;
+  }
+  vec3 base;
+  float gloss;
+  vec3 emissive;
+  resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
+                 base, gloss, emissive);
+  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, 1.0,
+                          v_look.y, emissive);
+  outColor = vec4(color * v_look.w, v_look.w);
+}`;
+
+/** Particles: closed-form motion from their spawn rows. */
+export const PARTICLE_VERTEX = `${HEADER}${VIEW}
+layout(location = 0) in vec2 a_corner;
+layout(location = 1) in vec4 p_a; // x0, y0, vx, vy
+layout(location = 2) in vec4 p_b; // t0, life, size0, size1
+layout(location = 3) in vec4 p_c; // rgba
+layout(location = 4) in vec4 p_d; // kind, drag, 0, seed
+uniform float u_time;
+out vec2 v_uv;
+flat out vec4 v_color;
+flat out vec4 v_kind;
+out float v_progress;
+flat out float v_stretch;
+${PARTICLE_MOTION_GLSL}
+void main() {
+  float age = u_time - p_b.x;
+  if (age < 0.0 || age > p_b.y || p_b.y <= 0.0) { ${OFFSCREEN} }
+  float progress = age / p_b.y;
+  float drag = p_d.y;
+  vec2 position = vec2(particleAxis(p_a.x, p_a.z, drag, age), particleAxis(p_a.y, p_a.w, drag, age));
+  vec2 velocity = p_a.zw * exp(-drag * age);
+  float size = particleSize(p_b.z, p_b.w, progress);
+  vec2 axis = vec2(1.0, 0.0);
+  vec2 extent = vec2(size);
+  v_stretch = 1.0;
+  if (p_d.x == ${PARTICLE_KIND.spark}.0) {
+    float speed = length(velocity);
+    axis = speed > 1e-3 ? velocity / speed : vec2(1.0, 0.0);
+    extent = vec2(size + speed * 0.035, size);
+    v_stretch = extent.x / extent.y;
+  } else {
+    float spin = p_d.w * 6.2831853 + age * (fract(p_d.w * 7.0) - 0.5) * 1.5;
+    axis = vec2(cos(spin), sin(spin));
+  }
+  vec2 side = vec2(-axis.y, axis.x);
+  v_uv = a_corner;
+  v_color = p_c;
+  v_kind = p_d;
+  v_progress = progress;
+  gl_Position = clipAt(position + axis * a_corner.x * extent.x + side * a_corner.y * extent.y, ${EFFECT_HEIGHT}.0);
+}`;
+
+export const PARTICLE_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+flat in vec4 v_color;
+flat in vec4 v_kind;
+in float v_progress;
+flat in float v_stretch;
+out vec4 outColor;
+void main() {
+  float kind = v_kind.x;
+  float f = v_progress;
+  float r = length(v_uv);
+  vec3 c = vec3(0.0);
+  float a = 0.0;
+  if (kind == ${PARTICLE_KIND.spark}.0) {
+    vec2 q = vec2(max(abs(v_uv.x) * v_stretch - (v_stretch - 1.0), 0.0), v_uv.y);
+    float m = max(0.0, 1.0 - length(q));
+    m *= m;
+    c = mix(vec3(1.0, 0.93, 0.75), v_color.rgb, smoothstep(0.0, 0.45, f)) * m * (1.0 - f) * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.fire}.0) {
+    float m = smoothstep(1.0, 0.0, r);
+    m *= m * (0.8 + 0.2 * sin(v_uv.x * 7.0 + v_kind.w * 40.0) * sin(v_uv.y * 6.0 + v_kind.w * 23.0));
+    vec3 hot = mix(vec3(1.0, 0.88, 0.6) * 2.4, v_color.rgb * 1.7, smoothstep(0.0, 0.3, f));
+    hot = mix(hot, vec3(0.3, 0.06, 0.02), smoothstep(0.45, 1.0, f));
+    c = hot * m * (1.0 - f * f) * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.smoke}.0) {
+    float noise = 0.72 + 0.28 * sin(v_uv.x * 4.7 + v_kind.w * 20.0) * sin(v_uv.y * 4.1 + v_kind.w * 13.0);
+    float m = smoothstep(1.0, 0.15, r) * noise;
+    a = m * v_color.a * (1.0 - f) * smoothstep(0.0, 0.12, f);
+    c = v_color.rgb * a;
+  } else if (kind == ${PARTICLE_KIND.flash}.0) {
+    float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
+    c = v_color.rgb * m * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.ring}.0) {
+    float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
+    c = v_color.rgb * m * v_color.a;
+  } else {
+    float m = exp(-r * r * 5.0) * (1.0 - f * f);
+    c = v_color.rgb * m * v_color.a;
+  }
+  outColor = vec4(c, a);
+}`;
+
+export const FULLSCREEN_VERTEX = `${HEADER}
+out vec2 v_uv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  v_uv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+/** Bright pass: keeps emissive and specular peaks only, above the contour ink. */
+export const BRIGHT_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+uniform sampler2D u_source;
+uniform vec2 u_texel;
+uniform float u_threshold;
+out vec4 outColor;
+void main() {
+  vec3 s = (texture(u_source, v_uv + u_texel * vec2(-1.0, -1.0)).rgb
+          + texture(u_source, v_uv + u_texel * vec2(1.0, -1.0)).rgb
+          + texture(u_source, v_uv + u_texel * vec2(-1.0, 1.0)).rgb
+          + texture(u_source, v_uv + u_texel * vec2(1.0, 1.0)).rgb) * 0.25;
+  float l = max(s.r, max(s.g, s.b));
+  float knee = clamp(l - u_threshold + 0.25, 0.0, 0.5);
+  knee = knee * knee * 2.0;
+  float weight = max(knee, l - u_threshold) / max(l, 1e-4);
+  outColor = vec4(s * weight, 1.0);
+}`;
+
+export const BLUR_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+uniform sampler2D u_source;
+uniform vec2 u_direction;
+out vec4 outColor;
+void main() {
+  vec3 c = texture(u_source, v_uv).rgb * 0.2270270;
+  c += (texture(u_source, v_uv + u_direction * 1.3846154).rgb
+      + texture(u_source, v_uv - u_direction * 1.3846154).rgb) * 0.3162162;
+  c += (texture(u_source, v_uv + u_direction * 3.2307692).rgb
+      + texture(u_source, v_uv - u_direction * 3.2307692).rgb) * 0.0702703;
+  outColor = vec4(c, 1.0);
+}`;
+
+/** One composite: bloom, tonemap shoulder, vignette, damage pulse, dither. */
+export const COMPOSITE_FRAGMENT = `${HEADER}
+in vec2 v_uv;
+uniform sampler2D u_scene;
+uniform sampler2D u_bloom;
+uniform float u_bloomGain;
+uniform float u_aspect;
+uniform float u_damage;
+out vec4 outColor;
+${SHADING_GLSL}
+void main() {
+  vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb * u_bloomGain;
+  c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
+  vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);
+  float edge = length(q) * 1.05;
+  float vignette = smoothstep(0.95, 0.25, edge);
+  c *= mix(0.55, 1.0, vignette);
+  c += vec3(0.95, 0.16, 0.22) * u_damage * smoothstep(0.35, 1.0, edge) * 0.45;
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  outColor = vec4(c, 1.0);
+}`;

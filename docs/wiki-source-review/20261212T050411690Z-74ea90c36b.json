@@ -1,0 +1,361 @@
+{
+  "note": "WebGL2 world renderer with a Canvas 2D twin replaces the gpuRearRenderer, glow tiers, halo/silhouette/laser caches and the ?renderer=webgl2 and scanScenery switches. hud-network Graphics copy now describes WebGL2 auto-selection, the Canvas 2D fallback and /?worldRenderer=canvas2d, with the renderGlow text removed. Every other article and its exact-value reference were read against the new renderer and still describe controls and behaviour correctly: entities keep their hit sizes, colours and cues. scripts/wiki-media.ts now paints demonstrations through the Canvas 2D twin and was run to a scratch directory (11 GIFs and posters inspected). The committed baseline is not regenerated in this change: the linux-x64 wiki-media lane owns regeneration. Checks: typecheck, knip, ts-prune, targeted rendering/loot/mobile-quality vitest suites, npm run check:changed.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:4740054d679dc86e6910e7d2b588db75986ba8f35908a13c55a05406b5a97648",
+      "replaces": ["20261207T205102453Z-8154978824.json"]
+    },
+    "index.css": {
+      "reviewed": "sha256:d36bf53c75aff3f6a145bed74e4a029dd7928f160f36af78d9c926b0b10aa247",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:7207799bc1ce38802fba7d545225db7b00bb2a5b5ae9215855964966f81a3024",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:d10cb0896c85dbf015870e555d22a0f5cd5ed3ac7d74593d7afee7121333e7d5",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "src/components/game/Preferences.svelte": {
+      "reviewed": "sha256:35f28f8ee61fa73ce50acde00fc458a51760435336ee8775b7b9bc6330467d77",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/constants/user-preferences.ts": {
+      "reviewed": "sha256:57bfce408139c2bdc4ef3ef616b16aee500f8ca8ecdee36b130127bbcdc7c307",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:2e94525eb8f9487ab192895dd32d2a3fd3ccb0b3ff0e7a70a1b88a74018b29bc",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "src/diagnostics/clientDiagnostics.ts": {
+      "reviewed": "sha256:fa44c80a08cbbe19966119bc18df73adba3aed4e8d9aa06599316b43867a9e78",
+      "replaces": ["20261210T012510242Z-8bef089c6d.json"]
+    },
+    "src/diagnostics/performanceMetrics.ts": {
+      "reviewed": "sha256:6d312abf33f8a39d22d74f7430658fd64a40a0baccf7c2f27aeb0fc5de2c4077",
+      "replaces": ["20261209T002613565Z-f3cbff6fe1.json"]
+    },
+    "src/entities/loot/lootRenderer.ts": {
+      "reviewed": "sha256:19687428aa22b7fe52c1d886cb1d1d904562f9a06fe4dd5a067506bdc5b4bc43",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/materialArt.ts": {
+      "reviewed": "sha256:617f6c299cd9c7d812d6a743f53a68dfe4403a3d39c12f4c22a592de8cb89268",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/roidRenderer.ts": {
+      "reviewed": "sha256:17b1807d924bde612f2a31e6be8658ce6041f68b3f2935962ba5ed1c11a122af",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/surveyProbeRenderer.ts": {
+      "reviewed": "sha256:8df30e9fafb681be364cdf208cad7060b19ff49c948a824a92d887fdaadf3ea1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellite/eoOutlines.ts": {
+      "reviewed": "sha256:624e5efd6506ef533e3022b4490e7a76dd251dbac9fce47c2e62ebd12e669458",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellitePickup/satelliteHealthRenderer.ts": {
+      "reviewed": "sha256:79eed2a553070246c6a8b40c098f078d09821e9321f3a4880c5afabd38acfe23",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellitePickup/satellitePickupRenderer.ts": {
+      "reviewed": "sha256:77d7fee535e0e0ee807ddf3b6b5634f3f219a9a43ed2b52d37ee20493ad1a0b2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/hullOutlines.ts": {
+      "reviewed": "sha256:5ecd1c83b5a1c2c4ac21d1296025c062e2a80c9f1e0eeded9a8c852ca10df43c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:a04a923ccaa0e1e59e15866930d299c4c18f316951888fa89e41b1eba3965007",
+      "replaces": ["20261212T012655818Z-db86136157.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:5e8f795b13e3ebb0558e80bfbd252a878d61bf887227f19ac58f8688a254d9ce",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:f069c70e115766ea2de3aead0754c33b921b94e95449edc4340d6160239e24f6",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "src/rendering/beltRenderer.ts": {
+      "reviewed": "sha256:654767a4b7d6d3423d70bc9417448a7d7efb765fe631209f0757fbd781d921c1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/boundaryRenderer.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/camera.ts": {
+      "reviewed": "sha256:d4425291caa697335693fab05db0f2b34cab190ff9caaa1a4a98f9a48f553944",
+      "replaces": []
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:ec3078e2a435fdb1b2978c78745290bf358591e03bc0795145ff7dd10c751586",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "src/rendering/canvasBackground.ts": {
+      "reviewed": "sha256:5685ed6b9c9e14b9b30155f1f216424cbdc133f35671ee16000e313389e3765e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:8d0257fbd572bc3ecc03d2e1e0cba71c7bcebd88a5a682ae4dc19c6b58318925",
+      "replaces": ["20261208T175447048Z-d9a252d499.json"]
+    },
+    "src/rendering/cargoHoldRenderer.ts": {
+      "reviewed": "sha256:5fb0666817a9443a7df04884de973f1ea717a2e686b6486d13fde469740e78f4",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/cargoOffloadRenderer.ts": {
+      "reviewed": "sha256:e22d0f41d668fc606803634bc02cc12edda9f2b97f8101adeb9a598600de43f9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/contourLaserRenderer.ts": {
+      "reviewed": "sha256:6aa9c0d655478bdc12c92ce2c2d1376b5ded97e9fa1d83f6f0cca0e876e3ae0d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/contourRenderer.ts": {
+      "reviewed": "sha256:bfedfcca5aab8b57f11ed810c9fa7deeeaef041a25ef5c8824ec47e574833d2d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/drawingContext.ts": {
+      "reviewed": "sha256:0e16f5b5e277021db1abb3f2f6090f38b429a787a15fcd510ae42498ea65222e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/furnaceRenderer.ts": {
+      "reviewed": "sha256:50ef12c663a0d6c62703e8bb5d7dfc6db9b057cda51a28e151d5c87efe42d678",
+      "replaces": ["20261212T012655818Z-db86136157.json"]
+    },
+    "src/rendering/gl/glSceneRenderer.ts": {
+      "reviewed": "sha256:ad1faaca9647823c30f95e21e738594b8992f7e89db940c46a43eb5742414bc5",
+      "replaces": []
+    },
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:2b16f1160b9cbfea1792690d8808e3576f5af2c92d8ac2656ba62b1f6feb557e",
+      "replaces": []
+    },
+    "src/rendering/gpuRearRenderer.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/gpuResources.ts": {
+      "reviewed": "sha256:753ac61526371009f66c6b603ac4f2cc66988eb35100d89317e952168dcbaa3f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/gpuShaders.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/headingCueRenderer.ts": {
+      "reviewed": "sha256:731a7645a4dac2a085ab0dcba561e6e49b329007036470d273d1f3703e8c352d",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/rendering/hud/furnaceMapMark.ts": {
+      "reviewed": "sha256:29d1422e7883d4d32f2142b784d92b1401373f50b7ed71690201331bd08442d4",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/hud/minimap.ts": {
+      "reviewed": "sha256:cbfd54eca7be36f30a27bd7268ca029e49cf3f93f02ab55e891510258afd7424",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    },
+    "src/rendering/hud/resourceMapMark.ts": {
+      "reviewed": "sha256:d927ce74e51646fa4e072c712af29c7b538dcbae9abd05f403f60508001cc46e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/nativeStarPainter.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/qualityGovernor.ts": {
+      "reviewed": "sha256:8daf679c3bfb57723033cfc3ccfad48da9a4203df0b4c01d905de5a79cbe3101",
+      "replaces": []
+    },
+    "src/rendering/rasterSurface.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/renderQuality.ts": {
+      "reviewed": "sha256:5bc7987f94b43e9078e782da8f2570df827ba1dcc5eb4edbd36e09f5bfaa8a44",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/ricochetCourtRenderer.ts": {
+      "reviewed": "sha256:1fa13475920e391500cd30b34f9f528735a76444aa24c78f9c47edc37e2ef1d2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/scanSceneryCache.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:ae5aae95be9cbd92a16673127849e65c636675342fa69e32a6a3a4c3c6ca6b3d",
+      "replaces": []
+    },
+    "src/rendering/scene/furnaceScene.ts": {
+      "reviewed": "sha256:5e2ac03b0887eff74ebd950179ebddab5995e9f6e65876d4e83c086328939300",
+      "replaces": []
+    },
+    "src/rendering/scene/meshGeometry.ts": {
+      "reviewed": "sha256:b5c9abe6b818956d49b5b1bb5e32d1fe1c115f15ff0148f3ab2365ba78f44e09",
+      "replaces": []
+    },
+    "src/rendering/scene/meshes.ts": {
+      "reviewed": "sha256:7313dbf535f4c46e1cde0fbe7dc44fedf02451c360f9b1043d06c4631ea41c2d",
+      "replaces": []
+    },
+    "src/rendering/scene/particles.ts": {
+      "reviewed": "sha256:03e7d70f10b6c4b079ec7dc989c2fa1a85430c8294041cc91633f7370ad3b1ce",
+      "replaces": []
+    },
+    "src/rendering/scene/rockGeometry.ts": {
+      "reviewed": "sha256:f632837f34147b99e50cde166879e28a5ff280dd5af47483192b33aa83ebe9f8",
+      "replaces": []
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:84caa56a41470ff86851a86acc025f11514210f4dc9d03b8201caca04952fdca",
+      "replaces": []
+    },
+    "src/rendering/scene/sceneFrame.ts": {
+      "reviewed": "sha256:7fe999b784015522e51f83bca46904f0581c09dc491aca630c4295918f52a957",
+      "replaces": []
+    },
+    "src/rendering/scene/shading.ts": {
+      "reviewed": "sha256:9df46ca04e1343282ef7d00844adbee23de502556646c2b3d43ec66110e46421",
+      "replaces": []
+    },
+    "src/rendering/scene/spiderScene.ts": {
+      "reviewed": "sha256:109354a314afc1b8a7b29680ccd9b549dcb57530f53d13a5a5e712e0d37ffb02",
+      "replaces": []
+    },
+    "src/rendering/simpleScanRenderer.ts": {
+      "reviewed": "sha256:f5e43e0933b8eabe14d04f81f4a74a3df7ca3520214d41caa56ad926b399aa5f",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/rendering/spiderRenderer.ts": {
+      "reviewed": "sha256:0363d31e5c102517052443c72943b5164b58e1a3b9449a31dfc3e2ca734a08f6",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/starfield.ts": {
+      "reviewed": "sha256:1c0737af68e4b61afbfab3e28942392874048d131040fb3f0008e0842e17d850",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/vectorJuice.ts": {
+      "reviewed": "sha256:553edfe88043d784b59e998eca639b933acc8d2328ccafb2112f3a0b1acea8bd",
+      "replaces": ["20261212T012655818Z-db86136157.json"]
+    },
+    "src/rendering/worldRenderer.ts": {
+      "reviewed": "sha256:9a8fc75d72167ccfd67d99bf42fd9e9d98ef05f0e71fa85671e305f43005acff",
+      "replaces": []
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:2c8592fbd7be74b126df72b72e5630fe4a33cd01dbdafacf2b9c0f14186a99cc",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    },
+    "src/runtime/uiTypes.ts": {
+      "reviewed": "sha256:d09cb4685b0b6ee50101860d4fe135fea5e6dde447414fc41c1f79fc6b8bc768",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:d4c260952c79675a3feb6852448d26f7d0a08be1290d4a93eb56ab7097a2a2e3",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:24a64245c637f219eba5aeabf754005a7b47342bc2d1ba5f749ce476d8e7980c",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/entities/furnace-intake-breaks-the-rock-in-danger-red-and-poofs-smoke.test.ts": {
+      "reviewed": "sha256:000b6eaaad60e9da72ef0a22fb8ef5eeb45714a4cfe978d5bb4f2b29515f1956",
+      "replaces": []
+    },
+    "tests/unit/entities/tapLootRenderer.test.ts": {
+      "reviewed": "sha256:0823084c19fd646957adbbd2f4bfad0dc08b26891e1aa25d67a1a8e2be7f36b7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/rendering/a-dark-furnace-hides-its-pipeline-until-it-is-lit.test.ts": {
+      "reviewed": "sha256:85455a14dc7cc51f297597990ed98de80fef97443ab0f4193bcf3e9fce13a2a4",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/rendering/delivery-lights-the-pipe-back-to-town-square.test.ts": {
+      "reviewed": "sha256:55e28900cd918dc6550f4d45045443728a5651e9f295a7fcc9034283687516de",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/rendering/furnace-hearth-roars-inside-the-delivery-zone.test.ts": {
+      "reviewed": "sha256:c13abf63b75689497207143246da55c94511604bd7f95f03dce5c11281149bf4",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:98e34323836b4927787026bf23b51ef34ed8c9a504fa0fc181f7bf4d28e332e5",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "tests/unit/systems/isoContourTerrain.test.ts": {
+      "reviewed": "sha256:9e23d675921a203412267f6b4342cd738809dce5dcd523761712835549f14456",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "tests/unit/ui/the-universe-map-draws-a-fire-trail-only-for-a-lit-furnace.test.ts": {
+      "reviewed": "sha256:ade7a9cc3875c16cc6e60ac70605826f07fac458ff81c66fb34b45e96f0517bb",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "scripts/wiki-media.ts": "field-manual",
+    "src/rendering/boundaryRenderer.ts": "terrain",
+    "src/rendering/canvasBackground.ts": "hud-network",
+    "src/rendering/contourLaserRenderer.ts": "terrain",
+    "src/rendering/contourRenderer.ts": "terrain",
+    "src/rendering/drawingContext.ts": "hud-network",
+    "src/rendering/gpuRearRenderer.ts": "hud-network",
+    "src/rendering/gpuResources.ts": "hud-network",
+    "src/rendering/gpuShaders.ts": "hud-network",
+    "src/rendering/nativeStarPainter.ts": "hud-network",
+    "src/rendering/rasterSurface.ts": "hud-network",
+    "src/rendering/renderQuality.ts": "hud-network",
+    "src/rendering/scanSceneryCache.ts": "terrain",
+    "src/rendering/starfield.ts": "hud-network",
+    "src/rendering/vectorJuice.ts": "hud-network",
+    "src/runtime/uiTypes.ts": "hud-network",
+    "src/wiki/articleSources.json": "field-manual",
+    "src/rendering/camera.ts": "hud-network",
+    "src/rendering/gl/glSceneRenderer.ts": "hud-network",
+    "src/rendering/gl/glShaders.ts": "hud-network",
+    "src/rendering/qualityGovernor.ts": "hud-network",
+    "src/rendering/scene/canvasSceneRenderer.ts": "hud-network",
+    "src/rendering/scene/furnaceScene.ts": "teamwork",
+    "src/rendering/scene/meshGeometry.ts": "hud-network",
+    "src/rendering/scene/meshes.ts": "hud-network",
+    "src/rendering/scene/particles.ts": "hud-network",
+    "src/rendering/scene/rockGeometry.ts": "hud-network",
+    "src/rendering/scene/sceneBuilder.ts": "hud-network",
+    "src/rendering/scene/sceneFrame.ts": "hud-network",
+    "src/rendering/scene/shading.ts": "hud-network",
+    "src/rendering/scene/spiderScene.ts": "terrain",
+    "src/rendering/worldRenderer.ts": "hud-network"
+  }
+}

@@ -57,7 +57,6 @@ export function drawContourLaserTicks(shipPosition: Position, shots: readonly Po
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = contourColor;
   ctx.lineWidth = VISUAL.CONTOUR_LASER_STROKE_WIDTH;
   ctx.beginPath();

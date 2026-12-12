@@ -78,11 +78,11 @@ these observations do not identify the device's memory limit or prove why it fro
 
 ## Graphics option
 
-Live diagnostics include a Device label: Low-end, Commodity, High-end, or Unknown. Unknown means the browser did not supply enough hardware information to classify it. Low-end devices draw flight and the universe map without glow, so hulls, shots, effects and map marks lose their halo but keep their shapes and colors.
+Live diagnostics include a Device label: Low-end, Commodity, High-end, or Unknown. Unknown means the browser did not supply enough hardware information to classify it. The world is drawn with WebGL2 and lowers its own resolution when frames run long, so text and controls stay sharp while the scene softens slightly.
 
-Try the [experimental WebGL version](https://www.georoids.com/?renderer=webgl2) to compare graphics performance on your device. It uses the same scene and controls and falls back automatically if the renderer is unavailable. Reload the [standard version](https://www.georoids.com/) to return to the default renderer.
+Without WebGL2, or if the browser drops it, the same lit scene is drawn with Canvas 2D and play continues; WebGL2 resumes when the browser restores it. Open [`/?worldRenderer=canvas2d`](https://www.georoids.com/?worldRenderer=canvas2d) to compare the Canvas 2D version on your device.
 
-For a flight-resolution comparison, open `/?performance=collect&renderDpr=1`; test `&renderGlow=off` separately at the original resolution, or `&renderGlow=full` on a low-end device. Lower resolution softens canvas details; these diagnostic choices apply only to that visit. Low-end [Mineral Scan](/wiki/#scout) keeps its separate resolution limit.
+For a flight-resolution comparison, open `/?performance=collect&renderDpr=1`. Lower resolution softens canvas details; this diagnostic choice applies only to that visit. Low-end [Mineral Scan](/wiki/#scout) keeps its separate resolution limit.
 
 ## Campaign status
 

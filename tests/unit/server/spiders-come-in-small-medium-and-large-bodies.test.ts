@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { TerrainSpiderManager } from '../../../server/core/TerrainSpiderManager';
 import { spiderHitRadius, spiderScale } from '../../../shared/terrainSpider';
-import { spiderLook } from '../../../src/rendering/spiderRenderer';
+import { spiderLook } from '../../../src/rendering/scene/spiderScene';
 
 test('a spider field mixes small, medium, and large bodies with varied silhouettes', () => {
   const variants = Array.from({ length: 60 }, (_, index) => spiderLook(`spider-${index + 1}`));

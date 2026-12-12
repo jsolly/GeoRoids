@@ -654,10 +654,9 @@ describe('painted HUD composition', () => {
     const haulerOutline = getKitHullOutline('hauler');
     const scoutMarks = 1 + scoutOutline.extras.length;
     const haulerMarks = 1 + haulerOutline.extras.length;
-    // One arena ring, four world layers, nearby furnace foundations, then kit hulls.
-    expect(strokes).toHaveLength(
-      1 + 4 + darkLotsInRadar.length + 1 + scoutMarks * 2 * 3 + haulerMarks * 2
-    );
+    // One arena ring, four world layers, nearby furnace foundations, then one crisp
+    // stroke per kit mark (no Canvas-blur halo pass).
+    expect(strokes).toHaveLength(1 + 4 + darkLotsInRadar.length + 1 + scoutMarks * 3 + haulerMarks);
     const court = strokes[5 + darkLotsInRadar.length];
     expect(court).toMatchObject({
       closed: false,

@@ -36,7 +36,6 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
 import { strokeFurnaceFireTrail } from '../furnaceRenderer';
 import { drawRemainsMark, isRemains } from '../remainsRenderer';
-import { resolveGlow } from '../renderQuality';
 import { drawCourtMapMark } from '../ricochetCourtRenderer';
 import { strokePhosphorPolyline } from '../vectorJuice';
 import {
@@ -198,7 +197,6 @@ function strokeRadarHull(
     projectHullPolyline(x, y, size, heading, outline.hull),
     color,
     VISUAL.SHIP_STROKE_WIDTH,
-    VISUAL.SHIP_GLOW,
     outline.hull.closed
   );
   for (const extra of outline.extras) {
@@ -207,7 +205,6 @@ function strokeRadarHull(
       projectHullPolyline(x, y, size, heading, extra),
       color,
       VISUAL.SHIP_STROKE_WIDTH,
-      VISUAL.SHIP_GLOW,
       extra.closed
     );
   }
@@ -472,8 +469,6 @@ function drawTowMarkers(
   ctx.save();
   ctx.strokeStyle = PALETTE.LOOT;
   ctx.fillStyle = PALETTE.LASER_LOCAL;
-  ctx.shadowColor = PALETTE.LOOT;
-  ctx.shadowBlur = resolveGlow(4);
   ctx.lineWidth = 1.25;
   for (const hauler of haulers) {
     const targetId = hauler.harpoonTargetId;
@@ -502,14 +497,12 @@ function drawTowMarkers(
     ctx.lineTo(targetX, targetY);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.shadowBlur = 0;
     ctx.beginPath();
     ctx.arc(targetX, targetY, 4, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(targetX, targetY, 1.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = resolveGlow(4);
   }
   ctx.restore();
 }
@@ -579,7 +572,7 @@ function drawLitFurnacePipes(ctx: CanvasRenderingContext2D, geometry: MiniMapGeo
       screen.x = geometry.x + geometry.size / 2 + normalizedX * (geometry.size / 2);
       screen.y = geometry.y + geometry.size / 2 + normalizedY * (geometry.size / 2);
     }
-    strokeFurnaceFireTrail(ctx, MINIMAP_PIPE_SCREEN, hop.length, now, 1.6, resolveGlow(3), 16);
+    strokeFurnaceFireTrail(ctx, MINIMAP_PIPE_SCREEN, hop.length, now, 1.6, 16);
   }
 }
 
@@ -589,7 +582,6 @@ function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeomet
   ctx.save();
   drawLitFurnacePipes(ctx, geometry);
   ctx.lineWidth = 1;
-  ctx.shadowBlur = resolveGlow(4);
   for (const furnace of worldFurnaces.nearby(geometry.center, geometry.radius)) {
     if (!isExploredPosition(geometry, furnace.position)) {
       continue;

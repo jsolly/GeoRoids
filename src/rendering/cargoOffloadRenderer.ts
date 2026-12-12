@@ -6,7 +6,6 @@ import { worldFurnaces } from '../network/worldExploration';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
-import { resolveGlow } from './renderQuality';
 
 interface OffloadVisual {
   furnaceId: string;
@@ -119,8 +118,6 @@ export function drawCargoOffloadArtwork(
   ctx.lineCap = 'round';
   ctx.strokeStyle = PALETTE.LOOT;
   ctx.fillStyle = PALETTE.LOOT;
-  ctx.shadowColor = PALETTE.LOOT;
-  ctx.shadowBlur = resolveGlow(10);
   const complete = remaining === 0;
   if (complete) {
     const t = Math.min(1, completionAge / 900);
@@ -170,7 +167,6 @@ export function drawCargoOffloadArtwork(
     }
   }
   ctx.globalAlpha = complete ? 1 - Math.min(1, completionAge / 900) : 1;
-  ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.font = 'bold 11px Arial';

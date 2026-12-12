@@ -1,8 +1,3 @@
-import { tickAsteroidBoost } from '../../../shared/asteroidBoost';
-import { stepAsteroidMotionInto } from '../../../shared/asteroidMotion';
-import { stepContourAsteroid } from '../../../shared/contourAsteroid';
-import { shedExcessMotion } from '../../../shared/physics/body';
-
 import type {
   AsteroidBoost,
   AsteroidData,
@@ -12,7 +7,6 @@ import type {
   Position,
   Velocity,
 } from '../../../shared-types';
-import { worldFurnaces } from '../../network/worldExploration';
 
 class Roid {
   position: Position;
@@ -156,16 +150,6 @@ class RoidBelt {
    */
   getById(id: string): Roid | undefined {
     return this.byId.get(id);
-  }
-
-  moveRoids(): void {
-    for (const roid of this.rocks) {
-      tickAsteroidBoost(roid, roid.r, worldFurnaces);
-      if (!stepContourAsteroid(roid)) {
-        stepAsteroidMotionInto(roid.position, roid.velocity, 1, roid.position, roid.velocity);
-      }
-      shedExcessMotion(roid);
-    }
   }
 }
 

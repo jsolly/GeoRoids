@@ -20,7 +20,7 @@ import type { ContourLockState, Position, ShipKitId } from '../../../shared-type
 import { Player } from '../../../src/entities/player/Player';
 import { Ship } from '../../../src/entities/ship/Ship';
 
-import { PlayerMotionReconciliation } from '../../../src/network/services/PlayerMotionReconciliation';
+import { localMotionReconciliation } from '../../support/motionReconciliation';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { GameServerWorld, useQuietServerConsole } from '../scenarios/support/gameServerWorld';
 
@@ -189,7 +189,7 @@ test.each([
       throw new Error('Expected collected cargo in pilot snapshot');
     }
     const client = new Player({ id: actor.id, name: pilot.name, type: 'local', kitId });
-    const prediction = new PlayerMotionReconciliation();
+    const prediction = localMotionReconciliation();
     client.updateFromServer(row);
     expect(prediction.rebase(row, client.ship, now + 2000 / 60)).toBe(true);
     client.ship.serverOwnsMotion = prediction.shouldSuppressShipMove();
@@ -464,7 +464,8 @@ test('protected asteroid contact releases the rail without taking health', () =>
   world.hitAsteroid(pilot);
   expect(actor.health).toBe(health);
   expect(actor.contourLock).toBeNull();
-  expect(actor.playerMotion?.epoch).not.toBe(epoch);
+  // The rail ends on the motion row; the pilot keeps flying in the same epoch.
+  expect(actor.playerMotion?.epoch).toBe(epoch);
 });
 
 test.each([0, 30])(
@@ -531,13 +532,19 @@ test('the rail speed cannot be aimed across a contour or carried after release',
   expect(actor.contourLock).toBeNull();
 });
 
-test('release can immediately recapture, while disconnect, impulse, and death clear the lock', () => {
+test('release can immediately recapture, a kick leaves the rail to the pilot, and disconnect and death clear the lock', () => {
   const { actor, pilot, state, pose, now } = railPilot();
   const motion = world.engine.playerMotion;
   expect(pose(0).ok).toBe(true);
   expect(pose(1, null).ok).toBe(true);
   expect(pose(2).ok).toBe(true);
-  motion.applyExternalImpulse(actor.id, now + 3);
+  const epoch = actor.playerMotion?.epoch;
+  // A kick opens no epoch: the pilot's browser releases its own rail when the
+  // kick arrives, and its next pose says so.
+  motion.kick(actor.id, now + 3, { x: 3, y: 0 });
+  expect(actor.playerMotion?.epoch).toBe(epoch);
+  expect(actor.contourLock).toEqual(state);
+  expect(pose(3, null).ok).toBe(true);
   expect(actor.contourLock).toBeNull();
   expect(pose(4).ok).toBe(true);
   motion.transportClosed(pilot.socket, now + 5);
@@ -930,7 +937,7 @@ test('three accepted adjacent hops charge one crew bridge, followers glide acros
     name: follower.name,
     type: 'local',
   });
-  const prediction = new PlayerMotionReconciliation();
+  const prediction = localMotionReconciliation();
   let followerNow = world.engine.getServerTime();
   vi.spyOn(world.engine, 'getServerTime').mockImplementation(() => followerNow);
   const reconcile = () => {
@@ -986,7 +993,6 @@ test.each([
   'invalid damage',
   'protected damage',
   'protected contact',
-  'impulse',
   'disconnect',
 ] as const)('a bridge glide gives up motion when interrupted by %s', (cause) => {
   const { charged } = crewBridge();
@@ -1016,10 +1022,6 @@ test.each([
       isDestroyed: false,
     });
     expect(actor.health).toBe(100);
-  } else if (cause === 'impulse') {
-    actor.position.x += 50;
-    actor.velocity = { x: 2, y: 0 };
-    world.engine.playerMotion.applyExternalImpulse(actor.id, world.engine.getServerTime());
   } else if (cause === 'disconnect') {
     expect(world.engine.pilotSessions.transportClosed(follower.socket)).toBe(true);
     const resumed = world.resume(follower);
@@ -1040,6 +1042,27 @@ test.each([
   expect(
     Math.hypot(actor.position.x - interrupted.x, actor.position.y - interrupted.y)
   ).toBeLessThan(50);
+});
+
+test('a kick does not interrupt a bridge glide: the ride carries the hull', () => {
+  const { charged } = crewBridge();
+  const follower = world.join('Kicked follower', { x: 0, y: 0 });
+  const actor = world.entity(follower);
+  world.engine.playerMotion.placeActorForTesting(
+    actor.id,
+    charged.from,
+    world.engine.getServerTime()
+  );
+  actor.contourLock = charged.source;
+  world.engine.advanceOneFrame();
+  expect(actor.contourTransit).toBeDefined();
+  const epoch = actor.playerMotion?.epoch;
+  const velocity = { ...actor.velocity };
+  world.engine.playerMotion.kick(actor.id, world.engine.getServerTime(), { x: 3, y: 0 });
+  expect(actor.contourTransit).toBeDefined();
+  expect(actor.velocity).toEqual(velocity);
+  expect(actor.playerMotion?.epoch).toBe(epoch);
+  expect(actor.playerMotion?.kick).toBeUndefined();
 });
 
 test('opening the map mid bridge glide parks the hull where it is', () => {

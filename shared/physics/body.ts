@@ -70,8 +70,9 @@ export const PHYSICS = {
 /**
  * Position correction for one kind of pair. Rocks share overlap over a few
  * ticks, capped, so a deep spawn-time overlap eases apart instead of
- * exploding; a hull is pushed clear at once, because a pilot's ship must
- * never sit inside a rock.
+ * exploding; a hull the server flies is pushed clear at once. A hull its
+ * browser flies eases out instead (`FLOWN_HULL_SEPARATION` in
+ * `shipContact.ts`), so a corrected rock never throws the ship.
  */
 export interface Separation {
   fraction: number;

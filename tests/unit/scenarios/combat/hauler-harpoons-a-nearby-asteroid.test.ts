@@ -152,11 +152,17 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
 
     const aliceHealth = world.entity(alice).health;
     const bobHealth = world.entity(bob).health;
-    world.engine.contactCombat.advance();
+    const bobEpoch = world.entity(bob).playerMotion?.epoch;
+    // Bob's browser draws Alice's cargo from snapshots, so its next pose shows
+    // no bounce: the server meets the rock there and kicks Bob's hull instead.
+    world.hitBy(bob);
 
     expect(world.entity(alice).health).toBe(aliceHealth);
     expect(world.entity(alice).harpoonTargetId).toBeNull();
     expect(world.entity(bob).health).toBe(bobHealth - DAMAGE.ASTEROID_COLLISION);
+    expect(world.entity(bob).playerMotion?.epoch).toBe(bobEpoch);
+    expect(world.entity(bob).playerMotion?.kick?.count).toBe(1);
+    expect(world.entity(bob).playerMotion?.kick?.x ?? 0).toBeGreaterThan(0);
     expect(world.engine.asteroidManager.getAsteroid('haul-rock')).toBeUndefined();
   });
 

@@ -16,7 +16,7 @@ test('ticks lifecycle and lasers only for remote players', () => {
   const remoteLasers = vi.spyOn(remote.ship, 'moveLasers');
   const localLife = vi.spyOn(local.ship, 'updateLifecycle');
 
-  advanceRemotePlayerShips([remote, local]);
+  advanceRemotePlayerShips([remote, local], undefined);
 
   expect(remoteLife).toHaveBeenCalledOnce();
   expect(remoteLasers).toHaveBeenCalledTimes(1);
@@ -27,7 +27,7 @@ test("a remote player's laser travels instead of freezing at the muzzle", () => 
   const remote = makePlayer('remote');
   remote.ship.lasers.push(new Laser({ x: 0, y: 0 }, { x: 5, y: 0 }, 0, 0, false));
 
-  advanceRemotePlayerShips([remote]);
+  advanceRemotePlayerShips([remote], undefined);
 
   expect(remote.ship.lasers.length).toBe(1);
   expect(remote.ship.lasers[0]?.position.x).toBeCloseTo(5, 5);
@@ -39,7 +39,7 @@ test('a hitch drains a remote explode window so the corpse does not freeze', () 
   expect(remote.ship.explodeTime).toBe(SHIP.EXPLODE_DURATION_FRAMES);
 
   for (let frame = 0; frame < SHIP.EXPLODE_DURATION_FRAMES; frame++) {
-    advanceRemotePlayerShips([remote]);
+    advanceRemotePlayerShips([remote], undefined);
   }
 
   expect(remote.ship.explodeTime).toBe(0);

@@ -1,9 +1,22 @@
 import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { asteroidMass } from '../../../../shared/physics/body';
+import {
+  asteroidBodyInto,
+  asteroidMass,
+  emptyContactBody,
+  shipBodyInto,
+} from '../../../../shared/physics/body';
+import { emptyContactResult, resolveContact } from '../../../../shared/physics/contact';
+import { FLOWN_HULL_SEPARATION } from '../../../../shared/physics/shipContact';
 import { getShipKit, hullRadiusForKit } from '../../../../shared/shipKits';
 import { WORLD } from '../../../../shared/world';
-import type { AsteroidData, AsteroidMaterial, ImpactEvent } from '../../../../shared-types';
+import type {
+  AsteroidData,
+  AsteroidMaterial,
+  ImpactEvent,
+  Position,
+  Velocity,
+} from '../../../../shared-types';
 import { GameServerWorld, type Pilot, useQuietServerConsole } from '../support/gameServerWorld';
 
 useQuietServerConsole();
@@ -65,31 +78,53 @@ describe('Ships and rocks trade momentum when they touch', () => {
     world.engine.asteroidLifecycle.insert(boulder);
     const motion = world.entity(alice).playerMotion;
     assert.ok(motion);
-    // Alice reports flying straight at it.
-    world.send(alice, {
-      type: 'update',
-      id: alice.id,
-      data: {
-        position: { x: 0, y: 0 },
-        velocity: { x: 1.4, y: 0 },
-        angle: 0,
-        thrusting: true,
-        motionEpoch: motion.epoch,
-        motionSequence: motion.ack + 1,
-      },
-    });
-    expect(world.entity(alice).velocity).toEqual({ x: 1.4, y: 0 });
+    const pose = (sequence: number, position: Position, velocity: Velocity) =>
+      world.send(alice, {
+        type: 'update',
+        id: alice.id,
+        data: {
+          position,
+          velocity,
+          angle: 0,
+          thrusting: true,
+          motionEpoch: motion.epoch,
+          motionSequence: sequence,
+        },
+      });
+    // Alice's browser flies straight at it, one frame short of touching...
+    pose(motion.ack + 1, { x: -1.4, y: 0 }, { x: 1.4, y: 0 });
+    // ...then meets the rock it predicts with the shared contact and keeps flying.
+    const browserHull = { position: { x: 0, y: 0 }, velocity: { x: 1.4, y: 0 } };
+    const browserRock = { ...boulder, position: { ...boulder.position }, velocity: { x: 0, y: 0 } };
+    const contact = emptyContactResult();
+    expect(
+      resolveContact(
+        shipBodyInto(emptyContactBody(), browserHull, 'hauler', hull),
+        asteroidBodyInto(emptyContactBody(), browserRock),
+        FLOWN_HULL_SEPARATION,
+        contact
+      )
+    ).toBe(true);
+    pose(motion.ack + 2, browserHull.position, browserHull.velocity);
+    expect(world.entity(alice).velocity).toEqual(browserHull.velocity);
+    expect(world.entity(alice).playerMotion?.epoch).toBe(motion.epoch);
 
-    world.engine.advanceOneFrame();
-
+    // What the browser's hull lost, its rock gained; the server read the same blow from the pose.
     const ship = world.entity(alice);
     const shipMass = getShipKit('hauler').mass;
     const rockMass = asteroidMass(boulder);
-    // What the hull lost, the rock gained.
     expect(boulder.velocity.x).toBeGreaterThan(0.2);
     expect(ship.velocity.x).toBeLessThan(1.4);
-    expect(shipMass * (1.4 - ship.velocity.x)).toBeCloseTo(rockMass * boulder.velocity.x, 6);
-    expect(shipMass * -ship.velocity.y).toBeCloseTo(rockMass * boulder.velocity.y, 6);
+    // Its rock took the share the browser predicted (the pose sits shallower in
+    // the rock than the browser's hull did, which moves the solver's last digits).
+    expect(boulder.velocity.x).toBeCloseTo(browserRock.velocity.x, 3);
+    expect(boulder.velocity.y).toBeCloseTo(browserRock.velocity.y, 3);
+    expect(shipMass * (1.4 - ship.velocity.x)).toBeCloseTo(rockMass * browserRock.velocity.x, 6);
+    expect(shipMass * -ship.velocity.y).toBeCloseTo(rockMass * browserRock.velocity.y, 6);
+    // No kick: the browser already flew the bounce.
+    expect(ship.playerMotion?.kick).toBeUndefined();
+
+    world.engine.advanceOneFrame();
     // The blow landed below the rock's centre line, so friction spins it.
     expect(Math.abs(boulder.angularVelocity)).toBeGreaterThan(0.001);
     // Heavy metal survives a Hauler's cruise.

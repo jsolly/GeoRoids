@@ -268,8 +268,17 @@ export class GameEngine {
   public readonly chargedWeapons: ChargedWeaponManager<ServerLaser>;
   private readonly surveyProbeManager = new SurveyProbeManager();
   private readonly contourBridges: CooperativeContourBridges;
-  public readonly playerMotion = new PlayerMotionService((id, from, source, target, count) =>
-    this.contourBridges.noteHop(id, from, source, target, count, this.gameTime)
+  public readonly playerMotion = new PlayerMotionService(
+    (id, from, source, target, count) =>
+      this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
+    {
+      probe: (actor, pose, incoming, tick) =>
+        this.contactCombat.poseContact(actor, pose, incoming, tick, false),
+      frame: () => this.gameTime,
+      commit: (actor, pose, incoming, tick) => {
+        this.contactCombat.poseContact(actor, pose, incoming, tick, true);
+      },
+    }
   );
   public readonly furnaceTravel: FurnaceTravelManager;
   private departedPlayers: string[] = [];
@@ -540,6 +549,7 @@ export class GameEngine {
       collisions: this.collisionAuthority,
       spiders: this.spiderField,
       serverNow: () => this.getServerTime(),
+      frame: () => this.gameTime,
       asteroidHits: this.asteroidHitFeedback,
       impacts: this.impacts,
     });

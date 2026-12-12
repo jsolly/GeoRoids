@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { validateAsteroidDto } from '../../../shared/snapshotDto';
 import { Roid } from '../../../src/entities/roid/Roid';
-import { applyAsteroidKinematics } from '../../../src/network/services/asteroidFieldSync';
+import { applyAsteroidRow } from '../../../src/network/services/asteroidFieldSync';
 import { drawEngineLight, drawHeadlight } from '../../../src/rendering/shipLighting';
 import { snapshotFixture } from '../network/snapshotFixture';
 
@@ -53,9 +53,9 @@ test('authoritative glow metadata survives DTO and client application', () => {
   row.glowtoy = { charge: 0, cachePosition: { x: 600, y: 0 }, cacheRevealed: false };
   validateAsteroidDto(row);
   const client = new Roid(row);
-  applyAsteroidKinematics(client, row);
+  applyAsteroidRow(client, row);
   expect(isAsteroidLit(client)).toBe(false);
-  applyAsteroidKinematics(client, { ...row, glowtoy: { ...row.glowtoy, charge: 0.8 } });
+  applyAsteroidRow(client, { ...row, glowtoy: { ...row.glowtoy, charge: 0.8 } });
   expect(client.glowtoy?.cachePosition).toEqual({ x: 600, y: 0 });
   expect(isAsteroidLit(client)).toBe(true);
   expect(() =>

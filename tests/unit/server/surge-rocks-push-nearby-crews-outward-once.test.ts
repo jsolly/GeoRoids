@@ -1,5 +1,5 @@
 /* @vitest-environment node */
-import { expect, test } from 'vitest';
+import { assert, expect, test } from 'vitest';
 import { AsteroidManager } from '../../../server/core/AsteroidManager';
 import type { GameEntity } from '../../../server/core/EntityManager';
 import { GameEngine } from '../../../server/core/GameEngine';
@@ -15,6 +15,8 @@ import { isAsteroidDto } from '../../../shared/snapshotDto';
 import { SURGE, SURGE_LIFETIME_FRAMES, sectorHostsSurge } from '../../../shared/surgeRock';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData, Position } from '../../../shared-types';
+import { Ship } from '../../../src/entities/ship/Ship';
+import { localMotionReconciliation } from '../../support/motionReconciliation';
 import { RecordingSocket } from '../../support/recordingSocket';
 import {
   GameServerWorld,
@@ -95,24 +97,40 @@ test('breaking a surge rock pushes both nearby pilots outward once at a capped s
     breakRock(world, 'surge', distant);
     runRing(world);
 
-    expect(restingShip.velocity.x).toBeCloseTo(PUSH, 9);
-    expect(restingShip.velocity.y).toBeCloseTo(0, 9);
-    expect(cruisingShip.velocity.x).toBeCloseTo(0, 9);
-    expect(cruisingShip.velocity.y).toBeCloseTo(CAP, 9);
-    // Exactly one server impulse each: one new motion epoch, never a second push.
-    expect(epoch(restingShip)).toBe(restingEpoch + 1);
-    expect(epoch(cruisingShip)).toBe(cruisingEpoch + 1);
+    // Exactly one kick each, the change that brings the hull to the push: the
+    // browser keeps flying it, so no motion epoch opens and no second push lands.
+    const restingKick = restingShip.playerMotion?.kick;
+    const cruisingKick = cruisingShip.playerMotion?.kick;
+    expect(restingKick?.count).toBe(1);
+    expect(restingKick?.x).toBeCloseTo(PUSH, 9);
+    expect(restingKick?.y).toBeCloseTo(0, 9);
+    expect(cruisingKick?.count).toBe(1);
+    expect(cruisingKick?.x).toBeCloseTo(0, 9);
+    expect(cruisingKick?.y).toBeCloseTo(CAP - 3 * 1.40625, 9);
+    expect(epoch(restingShip)).toBe(restingEpoch);
+    expect(epoch(cruisingShip)).toBe(cruisingEpoch);
     expect([restingShip.health, cruisingShip.health]).toEqual(healthBefore);
 
     // The pilot beyond the ring's full radius is untouched.
     expect(distantShip.velocity).toEqual({ x: 0, y: 0 });
+    expect(distantShip.playerMotion?.kick).toBeUndefined();
     expect(epoch(distantShip)).toBe(distantEpoch);
 
-    // The client adopts the push through its own snapshot epoch, as for a ram.
+    // The browser folds the kick into the hull it flies, where it already is.
     world.broadcastGameState();
     const seen = world.snapshot(resting).entities.find((row) => row.id === resting.id);
-    expect(seen?.playerMotion?.epoch).toBe(restingEpoch + 1);
-    expect(seen?.velocity.x).toBeCloseTo(PUSH, 2);
+    assert.ok(seen?.playerMotion);
+    expect(seen.playerMotion.epoch).toBe(restingEpoch);
+    const browser = localMotionReconciliation();
+    const hull = new Ship({ kitId: 'scout' });
+    hull.position = { ...seen.position };
+    hull.velocity = { x: 0, y: 0 };
+    const { kick: _pending, ...beforeTheRing } = seen.playerMotion;
+    browser.rebase({ ...seen, playerMotion: beforeTheRing }, hull, 1);
+    browser.rebase(seen, hull, 2);
+    expect(hull.position).toEqual(seen.position);
+    expect(hull.velocity.x).toBeCloseTo(PUSH, 9);
+    expect(hull.knockbackVelocityLimit).toBeGreaterThanOrEqual(PUSH - 1e-9);
   } finally {
     world.dispose();
   }
@@ -199,9 +217,9 @@ test('the ring leaves bots, held, travelling, gliding and wrecked ships alone an
       world.engine.surgeRings.advance(now);
     }
 
-    expect(freeShip.velocity.x).toBeCloseTo(0, 9);
-    expect(freeShip.velocity.y).toBeCloseTo(PUSH, 9);
-    expect(epoch(freeShip)).toBe(freeEpoch + 1);
+    expect(freeShip.playerMotion?.kick?.x).toBeCloseTo(0, 9);
+    expect(freeShip.playerMotion?.kick?.y).toBeCloseTo(PUSH, 9);
+    expect(epoch(freeShip)).toBe(freeEpoch);
     expect(
       sitters.map(({ name, ship }) => ({
         name,

@@ -31,7 +31,7 @@ import { keyDown, keyUp } from '../../../src/input/keybindings';
 import { handleCanvasPointerDown, resetDesktopMouse } from '../../../src/input/mouse';
 import { setTouchHeading } from '../../../src/input/touchControls';
 import {
-  applyAsteroidKinematics,
+  applyAsteroidRow,
   bindAsteroidFieldApply,
   unbindAsteroidFieldApply,
 } from '../../../src/network/services/asteroidFieldSync';
@@ -185,8 +185,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
     ws.receive('sessionExpired', {});
   }
 
-  test('decoded human and bot snapshots move between packets and removal discards their baseline', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(0);
+  /** One simulation frame: the clock advances and remotes are drawn at its interpolation tick. */
+  function stepFrame(players = manager.getAllPlayers()) {
+    manager.netClock.advanceFrame();
+    advanceRemotePlayerShips(players, manager.netClock.interpolationTick());
+  }
+
+  test('decoded human and bot snapshots are drawn between packets 100 ms behind and removal discards their timeline', async () => {
     const ws = await connect();
     acknowledge(ws);
     const state = captureSnapshot(snapshotFixture());
@@ -196,6 +201,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     assert.ok(human && bot);
     human.playerMotion = { epoch: 1, ack: 0, mode: 'free' };
     bot.botRole = 'worker';
+    state.gameTime = 100;
     for (const row of state.entities) {
       row.position = { x: 100, y: 200 };
       row.velocity = { x: 1, y: 0 };
@@ -203,43 +209,62 @@ describe('actual ConnectionManager WebSocket message path', () => {
     ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
     const players = manager.getAllPlayers();
     expect(players).toHaveLength(2);
-    advanceRemotePlayerShips(players);
-    for (const player of players) {
-      expect(player.ship.position).toEqual({ x: 101, y: 200 });
+    // The first pose is shown at once; the drawn timeline starts six ticks behind it.
+    expect(players.map((player) => player.ship.position.x)).toEqual([100, 100]);
+    expect(manager.netClock.interpolationTick()).toBe(94);
+    for (let tick = 0; tick < 6; tick++) {
+      stepFrame(players);
+      expect(players.map((player) => player.ship.position.x)).toEqual([100, 100]);
     }
-    const stopped = structuredClone(state);
-    for (const row of stopped.entities) {
-      row.position.x = 99;
-      row.velocity.x = 0;
+    const moving = structuredClone(state);
+    moving.gameTime = 106;
+    for (const row of moving.entities) {
+      row.position.x = 106;
     }
-    ws.receive('snapshot', new SnapshotEncoder(stopped).encode(2, { sequence: 1, state }));
+    ws.receive('snapshot', new SnapshotEncoder(moving).encode(2, { sequence: 1, state }));
     expect(manager.getAllPlayers()).toBe(players);
-    for (let frame = 0; frame < 6; frame++) {
-      advanceRemotePlayerShips(players);
+    for (let tick = 1; tick <= 6; tick++) {
+      stepFrame(players);
       for (const player of players) {
-        expect(player.ship.position.x).toBeGreaterThanOrEqual(99);
-        expect(player.ship.position.x).toBeLessThan(101);
+        expect(player.ship.position.x).toBeCloseTo(100 + tick, 10);
       }
     }
-    expect(players.map((player) => player.ship.position.x)).toEqual([99, 99]);
+    const stopped = structuredClone(moving);
+    stopped.gameTime = 112;
+    for (const row of stopped.entities) {
+      row.velocity.x = 0;
+    }
+    ws.receive('snapshot', new SnapshotEncoder(stopped).encode(3, { sequence: 2, state: moving }));
+    for (let tick = 0; tick < 12; tick++) {
+      stepFrame(players);
+    }
+    expect(players.map((player) => player.ship.position.x)).toEqual([106, 106]);
     const gone = structuredClone(stopped);
+    gone.gameTime = 114;
     gone.entities = [];
-    ws.receive('snapshot', new SnapshotEncoder(gone).encode(3, { sequence: 2, state: stopped }));
+    ws.receive('snapshot', new SnapshotEncoder(gone).encode(4, { sequence: 3, state: stopped }));
     expect(manager.getAllPlayers()).toEqual([]);
-    ws.receive('snapshot', new SnapshotEncoder(state).encode(4, { sequence: 3, state: gone }));
+    const back = structuredClone(state);
+    back.gameTime = 116;
+    // A returning pilot holding still starts a fresh timeline at its pose
+    // rather than sweeping in from where the removed one was last drawn.
+    for (const row of back.entities) {
+      row.velocity.x = 0;
+    }
+    ws.receive('snapshot', new SnapshotEncoder(back).encode(5, { sequence: 4, state: gone }));
     const returned = manager.getAllPlayers();
     expect(returned[0]).not.toBe(players[0]);
     expect(returned.map((player) => player.ship.position.x)).toEqual([100, 100]);
-    advanceRemotePlayerShips(returned);
-    expect(returned.map((player) => player.ship.position.x)).toEqual([101, 101]);
+    stepFrame(returned);
+    expect(returned.map((player) => player.ship.position.x)).toEqual([100, 100]);
   });
 
   test('transport close freezes retained remotes and rejoin adopts fresh poses without old correction', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(0);
     let ws = await connect();
     acknowledge(ws);
     const state = captureSnapshot(snapshotFixture());
     state.entities = state.entities.slice(0, 1);
+    state.gameTime = 100;
     const row = state.entities[0];
     assert.ok(row);
     row.position = { x: 100, y: 200 };
@@ -247,19 +272,24 @@ describe('actual ConnectionManager WebSocket message path', () => {
     ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
     const remote = manager.getAllPlayers()[0];
     assert.ok(remote);
-    advanceRemotePlayerShips([remote]);
-    expect(remote.ship.position.x).toBe(101);
+    for (let tick = 0; tick < 8; tick++) {
+      stepFrame([remote]);
+    }
+    // Two ticks past its only sample, the hull coasts on that sample's velocity.
+    expect(remote.ship.position.x).toBe(102);
     ws.close();
-    advanceRemotePlayerShips(manager.getAllPlayers());
-    expect(remote.ship.position.x).toBe(101);
+    stepFrame();
+    stepFrame();
+    expect(remote.ship.position.x).toBe(102);
     ws = await connect();
     acknowledge(ws);
     row.position.x = 95;
+    state.gameTime = 400;
     ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
     expect(manager.getAllPlayers()[0]).toBe(remote);
     expect(remote.ship.position.x).toBe(95);
-    advanceRemotePlayerShips(manager.getAllPlayers());
-    expect(remote.ship.position.x).toBe(96);
+    stepFrame();
+    expect(remote.ship.position.x).toBe(95);
   });
 
   test('ability events preserve active effect timers and complete snapshots clear absent timers', async () => {
@@ -415,7 +445,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         onUpdated: (id, row) => {
           const rock = belt.get(id);
           if (rock) {
-            applyAsteroidKinematics(rock, row);
+            applyAsteroidRow(rock, row);
           }
         },
         onDestroyed: (event) => belt.delete(event.asteroidId),
@@ -1948,15 +1978,18 @@ describe('actual ConnectionManager WebSocket message path', () => {
     bindAsteroidFieldApply({
       readBelt: () => [...belt.values()],
       onCreated: create,
-      onUpdated: (id, row) => {
+      onUpdated: (id, row, tick) => {
         const rock = belt.get(id);
         if (rock) {
-          applyAsteroidKinematics(rock, row);
+          applyAsteroidRow(rock, row);
+          posed.set(id, { position: row.position, tick });
         }
       },
       onDestroyed: (event) => belt.delete(event.asteroidId),
       onReconciled: (id) => belt.delete(id),
     });
+    // Rock motion owns the pose; the field hands it each warm row's pose and tick.
+    const posed = new Map<string, { position: AsteroidData['position']; tick: number }>();
     let ws = await connect();
     acknowledge(ws);
     const first = captureSnapshot(snapshotFixture());
@@ -1981,7 +2014,10 @@ describe('actual ConnectionManager WebSocket message path', () => {
     movedRock.position = { x: 240, y: -120 };
     ws.receive('snapshot', new SnapshotEncoder(moved).encode(1));
     expect(belt.get(firstRock.id)).toBe(warmRock);
-    expect(warmRock?.position).toEqual({ x: 240, y: -120 });
+    expect(posed.get(firstRock.id)).toEqual({
+      position: { x: 240, y: -120 },
+      tick: moved.gameTime,
+    });
 
     // A fresh process starts sequence 1 with a different nearby sector.
     ws.close();
@@ -2027,7 +2063,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         complete,
       ],
     });
-    expect(created).toHaveBeenCalledExactlyOnceWith(complete);
+    expect(created).toHaveBeenCalledExactlyOnceWith(complete, expect.any(Number));
     expect(error).toHaveBeenCalledWith(
       'NETWORK',
       'Rejected invalid asteroid create row',
@@ -2061,7 +2097,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       onUpdated: (id, row) => {
         const rock = belt.get(id);
         if (rock) {
-          applyAsteroidKinematics(rock, row);
+          applyAsteroidRow(rock, row);
         }
       },
       onDestroyed: (event) => {

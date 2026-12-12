@@ -33,6 +33,19 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
 - Change client collision prediction and server resolution together. Exercise
   fast projectiles, simultaneous contacts and sector or world boundaries for the
   mechanic you touched.
+- Keep the motion model whole (`src/network/prediction/`). The local hull is
+  flown at once and resolves its own rock contacts with the shared core; the
+  server repeats them from the poses (`ContactCombat.poseContact`) and widens
+  the pose envelope only from contacts and tows it computes itself. The local
+  hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
+  frame, so a snapshot that corrects a rock onto it never throws it. Server
+  corrections of the local hull are a render-only offset that fades in about
+  150 ms (`LocalCorrection`); heading and input are never smoothed. Rocks near
+  the hull are predicted at its tick and eased onto each snapshot carried
+  forward to that tick (`RockMotion`); remote ships, their cargo and other rocks
+  are drawn 100 ms behind the newest snapshot (`NetClock`,
+  `RemoteShipTimeline`). Epochs are only for teleports and refused poses.
+  `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.
 - Keep world, camera, logical viewport and backing-store coordinates separate.

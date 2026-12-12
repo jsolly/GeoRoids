@@ -548,7 +548,7 @@ test('a destroyed scout breaks into drifting hull edges, an expanding ring and u
 test('remote ship lifecycle advances on the shared update clock', () => {
   const remote = pilot('remote-visual', 'remote');
   const updateLifecycle = vi.spyOn(remote.ship, 'updateLifecycle');
-  advanceRemotePlayerShips([remote]);
+  advanceRemotePlayerShips([remote], undefined);
   expect(updateLifecycle).toHaveBeenCalledOnce();
 });
 

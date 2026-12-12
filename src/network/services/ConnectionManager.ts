@@ -68,7 +68,7 @@ import { AuthoritativeProjectileField } from '../../entities/laser/Authoritative
 import type { Laser } from '../../entities/laser/Laser';
 import { LootField } from '../../entities/loot/LootField';
 import { createPlayer } from '../../entities/player/createPlayer';
-import type { Player } from '../../entities/player/Player';
+import type { Player, SnapshotTiming } from '../../entities/player/Player';
 import { PlayerManager } from '../../entities/player/PlayerManager';
 import { SatellitePickupManager } from '../../entities/satellitePickup/SatellitePickupManager';
 import { setHoldEmptyHarpoonField } from '../../entities/ship/harpoonField';
@@ -86,6 +86,10 @@ import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
+import { LocalCorrection } from '../prediction/localCorrection';
+import { MotionDiagnostics } from '../prediction/motionDiagnostics';
+import { NetClock } from '../prediction/netClock';
+import { RockMotion } from '../prediction/rockMotion';
 import { setWorldCampaign } from '../worldCampaign';
 import {
   resetAtlasState,
@@ -376,7 +380,19 @@ export class ConnectionManager {
         takeover: boolean;
       }
     | undefined;
-  private readonly motionReconciliation = new PlayerMotionReconciliation();
+  /** Maps local frames onto server ticks for prediction and interpolation. */
+  readonly netClock = new NetClock();
+  /** What the local ship's and nearby rocks' corrections looked like; read by `motionReport`. */
+  readonly motionDiagnostics = new MotionDiagnostics();
+  /** The render-only offset that eases a server correction of the local hull. */
+  readonly localCorrection = new LocalCorrection();
+  /** Every rock's drawn pose: predicted near the local hull, interpolated elsewhere. */
+  readonly rockMotion = new RockMotion(this.motionDiagnostics);
+  private readonly motionReconciliation = new PlayerMotionReconciliation(
+    this.netClock,
+    this.localCorrection,
+    this.motionDiagnostics
+  );
   private snapshotResyncPending: boolean = false;
 
   private localPlayerName: string = '';
@@ -674,6 +690,7 @@ export class ConnectionManager {
     const serverReleaseId = this.serverReleaseId;
     const lastAcceptedSnapshotSequence = this.lastAcceptedSnapshotSequence;
     this.motionReconciliation.transportClosed();
+    this.netClock.resync();
     for (const player of this.allPlayers.values()) {
       player.resetMotionPresentation();
     }
@@ -801,6 +818,7 @@ export class ConnectionManager {
       this.retireSocket(socket);
     }
     this.motionReconciliation.reset();
+    this.netClock.resync();
     const localShip = PlayerManager.getInstance().getLocalShip();
     if (localShip) {
       localShip.thrusting = false;
@@ -815,7 +833,7 @@ export class ConnectionManager {
     this.state.socket = null;
     this.allPlayers.clear();
     this.playerListCache.invalidate();
-    this.applyAuthoritativeAsteroids([], true);
+    this.applyAuthoritativeAsteroids([], 0, true);
     LootField.getInstance().clear();
     SatellitePickupManager.getInstance().clear();
     this.localPlayerId = '';
@@ -1766,6 +1784,15 @@ export class ConnectionManager {
     worldFurnaces.replaceLit(data.civicModules);
     setWorldExploration(data.exploration);
 
+    this.netClock.noteSnapshot(
+      data.gameTime,
+      data.entities?.find((entity) => entity.id === this.localPlayerId)?.playerMotion?.ack
+    );
+    const timing: SnapshotTiming = {
+      tick: data.gameTime,
+      renderTick: this.netClock.interpolationTick(),
+    };
+
     // Update local game state from server using unified entity system
     if (data.entities != null) {
       const localPlayer = PlayerManager.getInstance().getLocalPlayer();
@@ -1895,8 +1922,20 @@ export class ConnectionManager {
           }
           this.cargoDepositBaseline = { cargo, banked };
         }
-        entity.updateFromServer(entityData);
+        const placedX = entity.ship.position.x;
+        const placedY = entity.ship.position.y;
+        entity.updateFromServer(entityData, timing);
         if (isLocalPlayer) {
+          // The row only places the local hull itself on a respawn or a
+          // furnace ride: a teleport, shown at once and never measured as a snap.
+          if (
+            Math.abs(entity.ship.position.x - placedX) +
+              Math.abs(entity.ship.position.y - placedY) >
+            0
+          ) {
+            this.localCorrection.clear();
+            this.motionDiagnostics.noteTeleport();
+          }
           this.motionReconciliation.rebase(entityData, entity.ship, Date.now());
           entity.ship.serverOwnsMotion = this.motionReconciliation.shouldSuppressShipMove();
         }
@@ -1915,7 +1954,7 @@ export class ConnectionManager {
 
     // Apply the authoritative field: create unseen roids, then keep pose in sync
     // so late joiners and every client share the same moving asteroids.
-    this.applyAuthoritativeAsteroids(data.asteroids, true);
+    this.applyAuthoritativeAsteroids(data.asteroids, data.gameTime, true);
 
     LootField.getInstance().applySnapshot(data.loot);
     SatellitePickupManager.getInstance().syncFromServer(data.satellitePickups);
@@ -1994,12 +2033,17 @@ export class ConnectionManager {
     window.dispatchEvent(new CustomEvent('furnaceDelivery', { detail: data }));
   }
 
-  private applyAuthoritativeAsteroids(asteroids: AsteroidData[], complete = false): void {
+  private applyAuthoritativeAsteroids(
+    asteroids: AsteroidData[],
+    tick: number,
+    complete = false
+  ): void {
     if (complete) {
       setHoldEmptyHarpoonField(false);
     }
     applyAsteroidFieldPartition(
-      partitionAsteroidSnapshot(asteroids, readAsteroidBelt(), this.asteroidScratch, complete)
+      partitionAsteroidSnapshot(asteroids, readAsteroidBelt(), this.asteroidScratch, complete),
+      tick
     );
   }
 
@@ -2071,6 +2115,7 @@ export class ConnectionManager {
     // acknowledgment is the boundary after which old movement counters expire.
     this.motionReconciliation.reset();
     this.motionReconciliation.awaitAuthoritativePose();
+    this.netClock.resync();
     this.joinAcknowledged = true;
     this.reconnectRefusal = null;
     this.chargedWeapons = data.chargedWeapons === 1;
@@ -2117,6 +2162,9 @@ export class ConnectionManager {
     if (localPlayer) {
       localPlayer.resetCombatLifecycle();
       if (data.position != null) {
+        // A join places the hull where the server holds it: a teleport.
+        this.localCorrection.clear();
+        this.motionDiagnostics.noteTeleport();
         localPlayer.ship.position.x = data.position.x;
         localPlayer.ship.position.y = data.position.y;
       }
@@ -2182,7 +2230,8 @@ export class ConnectionManager {
         });
       }
     }
-    this.applyAuthoritativeAsteroids(valid);
+    // A create batch is current with the newest snapshot this socket applied.
+    this.applyAuthoritativeAsteroids(valid, this.netClock.newestSnapshotTick());
   }
 
   private handleAsteroidDestroyed(data: AsteroidDestroyEvent): void {

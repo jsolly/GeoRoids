@@ -37,19 +37,28 @@ test('accepted respawn starts assembly once and healthy snapshot repeats do not 
     name: 'Pilot',
     type: 'remote',
   });
-  player.updateFromServer({ position: { x: 0, y: 0 }, health: 100, spawnProtectionTimer: 120 });
+  player.updateFromServer(
+    { position: { x: 0, y: 0 }, health: 100, spawnProtectionTimer: 120 },
+    { tick: 1, renderTick: 0 }
+  );
   expect(player.ship.hullAssemblyStartedAt).toBe(100);
   now.mockReturnValue(300);
-  player.updateFromServer({ position: { x: 0, y: 0 }, health: 100, spawnProtectionTimer: 100 });
+  player.updateFromServer(
+    { position: { x: 0, y: 0 }, health: 100, spawnProtectionTimer: 100 },
+    { tick: 2, renderTick: 0 }
+  );
   expect(player.ship.hullAssemblyStartedAt).toBe(100);
   player.updateFromServer({ health: 0, exploding: true });
   now.mockReturnValue(1000);
-  player.updateFromServer({
-    position: { x: 180, y: 0 },
-    health: 100,
-    exploding: false,
-    respawnTimer: 0,
-    spawnProtectionTimer: 120,
-  });
+  player.updateFromServer(
+    {
+      position: { x: 180, y: 0 },
+      health: 100,
+      exploding: false,
+      respawnTimer: 0,
+      spawnProtectionTimer: 120,
+    },
+    { tick: 3, renderTick: 0 }
+  );
   expect(player.ship.hullAssemblyStartedAt).toBe(1000);
 });

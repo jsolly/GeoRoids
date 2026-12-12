@@ -24,14 +24,19 @@ test('a grown Hauler reports shared cruise speed and retains a server knockback 
     thrusting: true,
   };
   expect(world.engine.playerMotion.acceptFreePose(pilot.socket, pose, now + 17).ok).toBe(true);
-  actor.velocity = { x: 0, y: 8 };
-  world.engine.playerMotion.applyExternalImpulse(actor.id, now + 17);
+  const epoch = actor.playerMotion?.epoch;
+  // A kick keeps the pilot's epoch: it rides the motion row to the browser.
+  world.engine.playerMotion.kick(actor.id, now + 17, { x: -SHIP.MAX_VELOCITY, y: 8 });
+  expect(actor.playerMotion).toMatchObject({
+    epoch,
+    kick: { count: 1, x: -SHIP.MAX_VELOCITY, y: 8 },
+  });
   expect(
     world.engine.playerMotion.acceptFreePose(
       pilot.socket,
       {
         ...pose,
-        epoch: actor.playerMotion?.epoch ?? 0,
+        sequence: 2,
         position: { x: SHIP.MAX_VELOCITY, y: 8 },
         velocity: { x: 0, y: 8 },
       },

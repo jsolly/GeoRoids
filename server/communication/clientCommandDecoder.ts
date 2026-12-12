@@ -85,6 +85,7 @@ export type ClientCommand =
       update: PlayerMovementUpdate;
       motionEpoch?: number;
       motionSequence?: number;
+      motionTick?: number;
     }
   | {
       type: 'shoot';
@@ -200,6 +201,11 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
   };
   const motionEpoch = readSafeInteger(fields['motionEpoch']);
   const motionSequence = readSafeInteger(fields['motionSequence']);
+  const rawMotionTick = fields['motionTick'];
+  const motionTick = readSafeInteger(rawMotionTick);
+  if (rawMotionTick !== undefined && (motionTick === undefined || motionTick < 0)) {
+    return invalid('update', 'Invalid motion tick');
+  }
   return {
     ok: true,
     command: {
@@ -208,6 +214,7 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
       update,
       ...(motionEpoch !== undefined ? { motionEpoch } : {}),
       ...(motionSequence !== undefined ? { motionSequence } : {}),
+      ...(motionTick !== undefined ? { motionTick } : {}),
     },
   };
 }

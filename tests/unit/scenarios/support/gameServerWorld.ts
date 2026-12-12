@@ -180,6 +180,7 @@ export class GameServerWorld {
   readonly engine: GameEngine;
   readonly core: WebSocketCore;
   private joinCount = 0;
+  private asteroidHits = 0;
   private readonly clients = new Set<ScenarioSocket>();
 
   constructor(seed = 42) {
@@ -348,11 +349,43 @@ export class GameServerWorld {
 
   /** A small rock slams into the pilot's hull hard enough for one asteroid impact of damage. */
   hitAsteroid(pilot: Pilot): void {
+    const entity = this.entity(pilot);
+    const previous = `scenario-roid-${pilot.id}-${this.asteroidHits}`;
+    if (this.engine.asteroidManager.getAsteroid(previous)) {
+      this.engine.asteroidLifecycle.remove(previous);
+    }
+    // A new rock each time: one meeting with one rock is one ram.
+    this.asteroidHits += 1;
     const { rock } = rammingRock(
-      this.entity(pilot),
-      scenarioAsteroid({ id: `scenario-roid-${pilot.id}` })
+      entity,
+      scenarioAsteroid({ id: `scenario-roid-${pilot.id}-${this.asteroidHits}` })
     );
     this.engine.asteroidLifecycle.insert(rock);
+    this.hitBy(pilot);
+  }
+
+  /**
+   * The pilot's browser reports its pose where the hull sits, as it does every
+   * frame, so the server meets whatever rock now touches it; the next combat
+   * frame settles the blow.
+   */
+  hitBy(pilot: Pilot): void {
+    const entity = this.entity(pilot);
+    const motion = entity.playerMotion;
+    if (motion?.mode === 'free') {
+      this.send(pilot, {
+        type: 'update',
+        id: pilot.id,
+        data: {
+          position: { ...entity.position },
+          velocity: { ...entity.velocity },
+          angle: entity.angle,
+          thrusting: false,
+          motionEpoch: motion.epoch,
+          motionSequence: motion.ack + 1,
+        },
+      });
+    }
     this.engine.contactCombat.advance();
   }
 

@@ -6,7 +6,7 @@ import { MAX_CATCH_UP_TICKS } from '../../../shared/gameClock';
 import { createGuestKey } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { Ship } from '../../../src/entities/ship/Ship';
-import { PlayerMotionReconciliation } from '../../../src/network/services/PlayerMotionReconciliation';
+import { localMotionReconciliation } from '../../support/motionReconciliation';
 import { rammingRock } from '../../support/ram';
 import { RecordingSocket } from '../../support/recordingSocket';
 
@@ -27,7 +27,7 @@ function flight() {
   actor.spawnProtectionTimer = 0;
   expect(engine.playerMotion.register(actor, socket, clock.now(), createGuestKey()).ok).toBe(true);
   const ship = new Ship({ kitId: 'hauler' });
-  const prediction = new PlayerMotionReconciliation();
+  const prediction = localMotionReconciliation();
   const reconcile = () => {
     const entityRow = engine.snapshots
       .wholeWorld()
@@ -48,7 +48,8 @@ function flight() {
     if (!pose) {
       throw new Error('Pilot pose unavailable');
     }
-    const { motionEpoch, motionSequence, ...transform } = pose;
+    // This browser has heard no snapshot ticks, so its pose carries no usable tick.
+    const { motionEpoch, motionSequence, motionTick: _unheard, ...transform } = pose;
     return { ...transform, epoch: motionEpoch, sequence: motionSequence };
   };
   const submit = (pose: ReturnType<typeof capture>) =>
@@ -174,6 +175,8 @@ test('a rejected pose rebases the pilot once, then movement, shooting and astero
     }).rock
   );
   const health = f.actor.health;
+  // The browser's next pose meets the rock; the frame after it lands settles the blow.
+  expect(f.report().ok).toBe(true);
   f.engine.contactCombat.advance();
   expect(f.actor.health).toBeLessThan(health);
   expect(f.engine.asteroidManager.getAsteroid('impact-rock')).toBeUndefined();

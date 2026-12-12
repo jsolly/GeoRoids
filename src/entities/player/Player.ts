@@ -20,6 +20,7 @@ import {
   playRespawn,
 } from '../../audio/interactionSounds';
 import { playLocalHaptic } from '../../fx/haptics';
+import { RemoteShipTimeline } from '../../network/prediction/remoteShipTimeline';
 import { getPlayerColor } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
 import { recordAsteroidLatch } from '../roid/roidRenderer';
@@ -31,7 +32,12 @@ import {
   applySharedShipRespawnCue,
   isServerRespawnActive,
 } from '../ship/shipUtils';
-import { RemoteShipMotion } from './remoteMotion';
+
+/** When the snapshot carrying a row was captured, and the tick remote motion is drawn at. */
+export interface SnapshotTiming {
+  tick: number;
+  renderTick: number | undefined;
+}
 
 function copyVec2(dest: { x: number; y: number }, src: { x: number; y: number }): void {
   dest.x = src.x;
@@ -68,7 +74,7 @@ export class Player {
   // While alive it predicts locally and ignores the lagging server echo.
   private adoptServerPosition = false;
   private observedAuthoritativePose = false;
-  private readonly remoteMotion = new RemoteShipMotion();
+  private readonly remoteTimeline = new RemoteShipTimeline();
 
   /** Ship position when death forced server-authoritative movement (respawn latch). */
   private respawnLatchOrigin: Position | null = null;
@@ -118,43 +124,46 @@ export class Player {
   }
 
   // Update player state from server data
-  updateFromServer(data: {
-    position?: Position;
-    velocity?: Position;
-    angle?: number;
-    cargo?: number;
-    bankedCargo?: number;
-    silk?: number;
-    weaponChargeFrames?: number;
-    navigationAssistFrames?: number;
-    contourDraftFrames?: number;
-    purchases?: string[];
-    score?: number;
-    equipment?: EquipmentId[];
-    furnaceTransit?: FurnaceTransit | null;
-    downedUntil?: number | null;
-    rescue?: RescueState | null;
-    exploding?: boolean;
-    thrusting?: boolean;
-    contourLock?: ContourLockState;
-    color?: string;
-    health?: number;
-    maxHealth?: number;
+  updateFromServer(
+    data: {
+      position?: Position;
+      velocity?: Position;
+      angle?: number;
+      cargo?: number;
+      bankedCargo?: number;
+      silk?: number;
+      weaponChargeFrames?: number;
+      navigationAssistFrames?: number;
+      contourDraftFrames?: number;
+      purchases?: string[];
+      score?: number;
+      equipment?: EquipmentId[];
+      furnaceTransit?: FurnaceTransit | null;
+      downedUntil?: number | null;
+      rescue?: RescueState | null;
+      exploding?: boolean;
+      thrusting?: boolean;
+      contourLock?: ContourLockState;
+      color?: string;
+      health?: number;
+      maxHealth?: number;
 
-    mass?: number;
-    respawnTimer?: number;
-    spawnProtectionTimer?: number;
-    kitId?: ShipKitId;
-    abilityCooldownFrames?: number;
-    abilityActiveFrames?: number;
+      mass?: number;
+      respawnTimer?: number;
+      spawnProtectionTimer?: number;
+      kitId?: ShipKitId;
+      abilityCooldownFrames?: number;
+      abilityActiveFrames?: number;
 
-    utilityFlight?: import('../../../shared-types').UtilityFlight | null;
-    harpoonTargetId?: string | null;
-    harpoonLatchPos?: { x: number; y: number };
-    towCable?: import('../../../shared-types').TowCable | null;
-    haulerUtility?: HaulerUtilityId;
-    scoutUtility?: ScoutUtilityId;
-  }): void {
+      utilityFlight?: import('../../../shared-types').UtilityFlight | null;
+      harpoonTargetId?: string | null;
+      harpoonLatchPos?: { x: number; y: number };
+      towCable?: import('../../../shared-types').TowCable | null;
+      haulerUtility?: HaulerUtilityId;
+      scoutUtility?: ScoutUtilityId;
+    },
+    timing?: SnapshotTiming
+  ): void {
     const remoteWasBlocked = this.remoteMotionBlocked();
     const wasDowned = this.ship.downedUntil !== null;
     if (data.downedUntil !== undefined) {
@@ -419,16 +428,30 @@ export class Player {
       if (blocked || remoteWasBlocked) {
         this.resetMotionPresentation();
       }
-      if (data.position) {
-        this.remoteMotion.receive(
-          this.ship,
+      if (data.position && blocked) {
+        // A wreck, a downed hull or a ride is drawn where the server holds it.
+        copyVec2(this.ship.position, data.position);
+        if (data.angle !== undefined) {
+          this.ship.angle = data.angle;
+        }
+      } else if (data.position) {
+        if (!timing) {
+          throw new Error(`Remote pose for ${this.id} arrived without its snapshot tick`);
+        }
+        const first = this.remoteTimeline.receive(
+          timing.tick,
           {
             position: data.position,
             velocity: data.velocity ?? this.ship.velocity,
             angle: data.angle ?? this.ship.angle,
           },
-          blocked
+          this.ship.playerMotion?.epoch,
+          timing.renderTick
         );
+        if (first) {
+          copyVec2(this.ship.position, data.position);
+          this.ship.angle = data.angle ?? this.ship.angle;
+        }
       } else if (data.angle !== undefined) {
         this.ship.angle = data.angle;
       }
@@ -445,7 +468,8 @@ export class Player {
     );
   }
 
-  advanceRemoteMotion(): void {
+  /** Draw a remote hull at `renderTick` on its snapshot timeline. */
+  advanceRemoteMotion(renderTick: number | undefined): void {
     if (this.type !== 'remote') {
       return;
     }
@@ -453,11 +477,11 @@ export class Player {
       this.resetMotionPresentation();
       return;
     }
-    this.remoteMotion.advance(this.ship);
+    this.remoteTimeline.advance(this.ship, renderTick);
   }
 
   resetMotionPresentation(): void {
-    this.remoteMotion.reset();
+    this.remoteTimeline.reset();
   }
 
   /**

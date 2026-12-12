@@ -1,17 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { tickAsteroidBoost } from '../../shared/asteroidBoost';
 import { asteroidMaterialAt, MATERIAL_OUTLINES } from '../../shared/asteroidMaterials';
-import { containAsteroidPosition, stepAsteroidMotionInto } from '../../shared/asteroidMotion';
+import { containAsteroidPosition } from '../../shared/asteroidMotion';
 import { isColossalAsteroid } from '../../shared/asteroidScale';
 import { hostsBeltCrawlers } from '../../shared/beltCrawler';
 import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
-import { stepContourAsteroid } from '../../shared/contourAsteroid';
 
 import { oreResource } from '../../shared/economy';
 import { FurnaceField } from '../../shared/furnaceField';
 import { ActiveBodySet } from '../../shared/physics/activeBodies';
-import { asteroidBodyInto, PHYSICS, shedExcessMotion } from '../../shared/physics/body';
+import { asteroidBodyInto, PHYSICS } from '../../shared/physics/body';
 import type { ContactResult } from '../../shared/physics/contact';
+import { stepRockMotion } from '../../shared/physics/rockStep';
 import { WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
@@ -363,7 +362,7 @@ export class AsteroidManager {
       const previous = captureMotion
         ? { ...asteroid.position, rotation: asteroid.rotation }
         : undefined;
-      tickAsteroidBoost(asteroid, asteroid.size, this.furnaces);
+      fastestSq = Math.max(fastestSq, stepRockMotion(asteroid, asteroid.size, this.furnaces));
       // The pass already touches every boost, so it backstops the set for
       // free: a row armed in place is tracked within one frame of play.
       if (asteroid.boost) {
@@ -378,16 +377,6 @@ export class AsteroidManager {
       if (asteroid.beltCrawlerIds !== undefined) {
         this.crawlerHosts.add(asteroid.id);
       }
-      if (!stepContourAsteroid(asteroid)) {
-        stepAsteroidMotionInto(
-          asteroid.position,
-          asteroid.velocity,
-          1,
-          asteroid.position,
-          asteroid.velocity
-        );
-      }
-      fastestSq = Math.max(fastestSq, shedExcessMotion(asteroid));
       asteroid.rotation += asteroid.angularVelocity;
       this.index.move(asteroid, previous);
     }

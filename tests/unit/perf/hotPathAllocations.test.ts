@@ -2,10 +2,13 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import type { AsteroidData } from '../../../shared-types';
 import { Player } from '../../../src/entities/player/Player';
 import { advanceRemotePlayerShips } from '../../../src/entities/player/remoteLasers';
-import { Roid, RoidBelt } from '../../../src/entities/roid/Roid';
+import { Roid } from '../../../src/entities/roid/Roid';
 
+import { MotionDiagnostics } from '../../../src/network/prediction/motionDiagnostics';
+import { INTERPOLATION_DELAY_TICKS, NetClock } from '../../../src/network/prediction/netClock';
+import { RockMotion } from '../../../src/network/prediction/rockMotion';
 import {
-  applyAsteroidKinematics,
+  applyAsteroidRow,
   createAsteroidFieldSyncScratch,
   partitionAsteroidSnapshot,
 } from '../../../src/network/services/asteroidFieldSync';
@@ -57,17 +60,24 @@ test('120 gameState-style apply ticks reuse lists, sets, and entity vectors', ()
   const firstRoidVelocity = localRoid.velocity;
   const firstCreated = scratch.created;
 
+  const clock = new NetClock();
+  const rocks = new RockMotion(new MotionDiagnostics());
   for (let tick = 0; tick < 120; tick++) {
     const entities = [{ id: 'remote' }];
     fillSnapshotEntityIds(entities, snapshotIds);
-    remote.updateFromServer({
-      position: { x: tick, y: -tick },
-      velocity: { x: 0.5, y: 0.25 },
-      angle: tick * 0.01,
-    });
+    clock.noteSnapshot(tick);
+    remote.updateFromServer(
+      {
+        position: { x: tick, y: -tick },
+        velocity: { x: 0.5, y: 0.25 },
+        angle: tick * 0.01,
+      },
+      { tick, renderTick: clock.interpolationTick() }
+    );
     expect(pruneStaleRemotePlayers(players, snapshotIds)).toBe(0);
     expect(cache.allPlayers(players)).toBe(firstList);
-    advanceRemotePlayerShips(firstList);
+    clock.advanceFrame();
+    advanceRemotePlayerShips(firstList, clock.interpolationTick());
 
     const live = roid('server-asteroid-0', tick, -tick);
     const partitioned = partitionAsteroidSnapshot([live], belt, scratch);
@@ -76,8 +86,10 @@ test('120 gameState-style apply ticks reuse lists, sets, and entity vectors', ()
       belt.push({ id: live.id });
     } else {
       expect(partitioned.updated).toHaveLength(1);
-      applyAsteroidKinematics(localRoid, live, { snapPosition: true });
+      applyAsteroidRow(localRoid, live);
     }
+    rocks.receive(localRoid, live, tick);
+    rocks.step({ clock, hull: undefined, remoteCargo: new Set() });
 
     expect(scratch.created).toBe(firstCreated);
     expect(remote.ship.position).toBe(firstPosition);
@@ -86,34 +98,54 @@ test('120 gameState-style apply ticks reuse lists, sets, and entity vectors', ()
     expect(localRoid.velocity).toBe(firstRoidVelocity);
   }
 
-  // Remote presentation converges to the last snapshot's bounded projection,
-  // while the entity vectors must stay owned through both apply and frame ticks.
-  for (let frame = 0; frame < 6; frame++) {
-    advanceRemotePlayerShips(firstList);
+  // Remote presentation reaches the last snapshot on its timeline, while the
+  // entity vectors must stay owned through both apply and frame ticks.
+  for (let frame = 0; frame < INTERPOLATION_DELAY_TICKS - 1; frame++) {
+    clock.advanceFrame();
+    advanceRemotePlayerShips(firstList, clock.interpolationTick());
+    rocks.step({ clock, hull: undefined, remoteCargo: new Set() });
     expect(remote.ship.position).toBe(firstPosition);
     expect(remote.ship.velocity).toBe(firstVelocity);
   }
-  expect(firstPosition).toEqual({ x: 122, y: -117.5 });
+  expect(firstPosition.x).toBeCloseTo(119, 10);
+  expect(firstPosition.y).toBeCloseTo(-119, 10);
   expect(firstVelocity).toEqual({ x: 0.5, y: 0.25 });
-  expect(firstRoidPosition).toEqual({ x: 119, y: -119 });
+  expect(firstRoidPosition.x).toBeCloseTo(119, 10);
+  expect(firstRoidPosition.y).toBeCloseTo(-119, 10);
   expect(firstList).toHaveLength(1);
 });
 
-test('120 belt motion ticks reuse each live roid vector pair and advance their known positions', () => {
-  const belt = new RoidBelt();
-  belt.replaceAll([
-    new Roid({ ...roid('first-moving-rock', 10, 4), velocity: { x: 1, y: -0.5 } }),
-    new Roid({ ...roid('second-moving-rock', -20, 8), velocity: { x: -1, y: 0.25 } }),
-  ]);
-  const positions = belt.getRoids().map((body) => body.position);
-  const velocities = belt.getRoids().map((body) => body.velocity);
+test('120 predicted rock frames reuse each live roid vector pair and advance their known positions', () => {
+  const clock = new NetClock();
+  clock.noteSnapshot(0);
+  const rocks = new RockMotion(new MotionDiagnostics());
+  const first = new Roid({ ...roid('first-moving-rock', 10, 4), velocity: { x: 1, y: -0.5 } });
+  const second = new Roid({ ...roid('second-moving-rock', -20, 8), velocity: { x: -1, y: 0.25 } });
+  rocks.receive(first, { ...roid('first-moving-rock', 10, 4), velocity: { x: 1, y: -0.5 } }, 0);
+  rocks.receive(second, { ...roid('second-moving-rock', -20, 8), velocity: { x: -1, y: 0.25 } }, 0);
+  const hull = {
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    kitId: 'scout' as const,
+    harpoonTargetId: null,
+    exploding: false,
+    health: 100,
+  };
+  const positions = [first.position, second.position];
+  const velocities = [first.velocity, second.velocity];
+  const frame = { clock, hull, remoteCargo: new Set<string>() };
   for (let tick = 0; tick < 120; tick++) {
-    belt.moveRoids();
+    clock.advanceFrame();
+    rocks.step(frame);
+    rocks.present();
   }
-  expect(belt.getRoids()[0]?.position).toBe(positions[0]);
-  expect(belt.getRoids()[0]?.velocity).toBe(velocities[0]);
-  expect(belt.getRoids()[1]?.position).toBe(positions[1]);
-  expect(belt.getRoids()[1]?.velocity).toBe(velocities[1]);
-  expect(belt.getRoids()[0]?.position).toEqual({ x: 130, y: -56 });
-  expect(belt.getRoids()[1]?.position).toEqual({ x: -140, y: 38 });
+  expect(rocks.predicted()).toHaveLength(2);
+  expect(first.position).toBe(positions[0]);
+  expect(first.velocity).toBe(velocities[0]);
+  expect(second.position).toBe(positions[1]);
+  expect(second.velocity).toBe(velocities[1]);
+  expect(first.position.x).toBeCloseTo(130, 10);
+  expect(first.position.y).toBeCloseTo(-56, 10);
+  expect(second.position.x).toBeCloseTo(-140, 10);
+  expect(second.position.y).toBeCloseTo(38, 10);
 });

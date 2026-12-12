@@ -1,0 +1,171 @@
+import { GAME } from '../../../shared/constants/gameplay';
+
+/**
+ * How far behind the newest snapshot remote ships, their cargo and rocks no
+ * local body touches are drawn: 100 ms, three 30 Hz snapshots, so ordinary
+ * jitter always leaves a later sample to interpolate toward.
+ */
+export const INTERPOLATION_DELAY_TICKS = Math.round(GAME.FPS / 10);
+
+/** Samples older than this stop shaping either offset: three seconds of play. */
+const WINDOW_FRAMES = GAME.FPS * 3;
+/** Pose sequences remembered for the lead estimate; a second of 60 Hz poses with room to spare. */
+const SENT_CAPACITY = 256;
+/** Past this the drawn timeline jumps instead of easing: a new world or a long hidden tab. */
+const RENDER_RESYNC_TICKS = 30;
+/** The most the drawn timeline runs fast or slow while it eases onto its target. */
+const RENDER_SLEW = 0.1;
+/** A tick this far below the newest one starts a new server timeline (a restart). */
+const TIMELINE_RESET_TICKS = GAME.FPS * 10;
+
+interface Sample {
+  frame: number;
+  value: number;
+}
+
+function pushSample(samples: Sample[], frame: number, value: number): void {
+  samples.push({ frame, value });
+  while (samples.length > 0 && (samples[0]?.frame ?? frame) < frame - WINDOW_FRAMES) {
+    samples.shift();
+  }
+}
+
+/**
+ * Maps this browser's 60 Hz simulation frames onto the server's ticks, the
+ * stamp every v4 snapshot carries.
+ *
+ * Two clocks come out of it. The **prediction tick** is the server tick at
+ * which a pose sent now will be read: the local ship, its cargo and the rocks
+ * around it are simulated at that tick, so the contacts the browser resolves
+ * are the ones the server sees when the pose arrives. It is measured from the
+ * pose sequence each snapshot acknowledges. The **interpolation tick** trails
+ * the newest snapshot by `INTERPOLATION_DELAY_TICKS`; everything the browser
+ * cannot predict is drawn there, between two real samples.
+ */
+export class NetClock {
+  private frame = 0;
+  private readonly sentSequences = new Float64Array(SENT_CAPACITY).fill(-1);
+  private readonly sentFrames = new Float64Array(SENT_CAPACITY);
+  /** `tick - frame` at each receipt: the largest is the least-delayed snapshot. */
+  private receipts: Sample[] = [];
+  /** `tick - frame sent` for each acknowledged pose: the smallest is the one-way lead. */
+  private leads: Sample[] = [];
+  private newestTick = -1;
+  private renderTick: number | undefined;
+  private lastSentSequence = -1;
+  private lastAck = -1;
+
+  /** One local simulation frame passed; the drawn timeline eases toward its target. */
+  advanceFrame(): void {
+    this.frame += 1;
+    const target = this.renderTarget();
+    if (this.renderTick === undefined || target === undefined) {
+      this.renderTick = target;
+      return;
+    }
+    const error = target - (this.renderTick + 1);
+    this.renderTick =
+      Math.abs(error) > RENDER_RESYNC_TICKS
+        ? target
+        : this.renderTick + 1 + Math.max(-RENDER_SLEW, Math.min(RENDER_SLEW, error * 0.05));
+  }
+
+  /** The local frame count, for history keyed by frame. */
+  currentFrame(): number {
+    return this.frame;
+  }
+
+  /** The newest snapshot tick heard, or 0 before any. */
+  newestSnapshotTick(): number {
+    return Math.max(0, this.newestTick);
+  }
+
+  /** Remember which frame a pose sequence left on. */
+  notePoseSent(sequence: number): void {
+    const slot = sequence % SENT_CAPACITY;
+    this.sentSequences[slot] = sequence;
+    this.sentFrames[slot] = this.frame;
+    this.lastSentSequence = sequence;
+  }
+
+  /** The sequence the next pose leaves with: whatever the local ship does this frame rides on it. */
+  nextPoseSequence(): number {
+    return this.lastSentSequence + 1;
+  }
+
+  /** Whether the server has read pose `sequence` (or a later one) and said so in a snapshot. */
+  poseAcknowledged(sequence: number): boolean {
+    return this.lastAck >= sequence;
+  }
+
+  /**
+   * A snapshot stamped `tick` arrived, acknowledging pose `ack` when the local
+   * pilot's row carried one. A tick far below the newest starts over: the
+   * server restarted onto a new timeline.
+   */
+  noteSnapshot(tick: number, ack?: number): void {
+    if (!Number.isSafeInteger(tick) || tick < 0) {
+      throw new RangeError(`Snapshot tick ${tick} is not a tick`);
+    }
+    if (tick < this.newestTick - TIMELINE_RESET_TICKS) {
+      this.resync();
+    }
+    this.newestTick = Math.max(this.newestTick, tick);
+    pushSample(this.receipts, this.frame, tick - this.frame);
+    if (ack !== undefined) {
+      this.lastAck = ack;
+    }
+    if (ack !== undefined && ack > 0) {
+      const slot = ack % SENT_CAPACITY;
+      if (this.sentSequences[slot] === ack) {
+        pushSample(this.leads, this.frame, tick - (this.sentFrames[slot] ?? 0));
+      }
+    }
+    this.renderTick ??= this.renderTarget();
+  }
+
+  /**
+   * The server tick the local simulation is flying now. Before any pose is
+   * acknowledged it is the newest tick heard, carried forward.
+   */
+  predictionTick(): number {
+    if (this.leads.length > 0) {
+      let lead = Number.POSITIVE_INFINITY;
+      for (const sample of this.leads) {
+        lead = Math.min(lead, sample.value);
+      }
+      return this.frame + lead;
+    }
+    const receipt = this.newestReceipt();
+    return receipt === undefined ? 0 : this.frame + receipt;
+  }
+
+  /** The fractional server tick remote motion is drawn at, or undefined before any snapshot. */
+  interpolationTick(): number | undefined {
+    return this.renderTick;
+  }
+
+  /** Forget every sample: a new socket, a new world, or a tab that dropped its frame debt. */
+  resync(): void {
+    this.receipts = [];
+    this.leads = [];
+    this.newestTick = -1;
+    this.renderTick = undefined;
+    this.sentSequences.fill(-1);
+    this.lastSentSequence = -1;
+    this.lastAck = -1;
+  }
+
+  private newestReceipt(): number | undefined {
+    let newest: number | undefined;
+    for (const sample of this.receipts) {
+      newest = Math.max(newest ?? sample.value, sample.value);
+    }
+    return newest;
+  }
+
+  private renderTarget(): number | undefined {
+    const receipt = this.newestReceipt();
+    return receipt === undefined ? undefined : this.frame + receipt - INTERPOLATION_DELAY_TICKS;
+  }
+}

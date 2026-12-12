@@ -1,17 +1,15 @@
 import { afterEach, expect, test } from 'vitest';
-import { WORLD } from '../../../shared/world';
 
 import type { AsteroidData, AsteroidDestroyEvent } from '../../../shared-types';
 import { Roid } from '../../../src/entities/roid/Roid';
 import {
   applyAsteroidFieldPartition,
-  applyAsteroidKinematics,
+  applyAsteroidRow,
   bindAsteroidFieldApply,
   createAsteroidFieldSyncScratch,
   notifyAsteroidDestroyed,
   partitionAsteroidSnapshot,
   readAsteroidBelt,
-  shouldSnapAsteroidPose,
   unbindAsteroidFieldApply,
 } from '../../../src/network/services/asteroidFieldSync';
 import { asteroidRow } from '../../support/asteroid-row';
@@ -91,31 +89,15 @@ test('complete construction preserves ore, surveys and shape without random defa
   expect(rock.position).not.toBe(source.position);
 });
 
-test('small pose drift remains interpolated while velocity follows authority', () => {
+test('a row writes shape and health but leaves the pose to rock motion', () => {
   const local = new Roid(row('a', 10, 10));
-  const source = { ...row('a', 14, 10), velocity: { x: 2, y: 0 } };
-  applyAsteroidKinematics(local, source);
-  expect(local.position).toEqual({ x: 10, y: 10 });
-  expect(local.velocity).toEqual({ x: 2, y: 0 });
-  expect(shouldSnapAsteroidPose(local.position, source.position)).toBe(false);
-});
-
-test('large drift snaps in place and keeps vector identity', () => {
-  const local = new Roid(row('a', 1, 2));
-  const position = local.position,
-    velocity = local.velocity;
-  applyAsteroidKinematics(local, row('a', 80, -12));
+  const position = local.position;
+  applyAsteroidRow(local, { ...row('a', 80, -12), size: 30, health: 4, velocity: { x: 2, y: 0 } });
   expect(local.position).toBe(position);
-  expect(local.velocity).toBe(velocity);
-  expect(position).toEqual({ x: 80, y: -12 });
-});
-
-test('an escaped interpolated pose is contained even when server drift is small', () => {
-  const radius = WORLD.radius;
-  const local = new Roid(row('a', radius + 1000, 40));
-  applyAsteroidKinematics(local, row('a', radius + 1005, 40));
-  expect(Math.hypot(local.position.x, local.position.y)).toBeLessThanOrEqual(radius);
-  expect(local.position.y / local.position.x).toBeCloseTo(40 / (radius + 1005), 10);
+  expect(local.position).toEqual({ x: 10, y: 10 });
+  expect(local.velocity).toEqual({ x: 1, y: 0 });
+  expect(local.r).toBe(30);
+  expect(local.health).toBe(4);
 });
 
 test('complete rows copy live reflection, mining and probe metadata and clear omitted metadata', () => {
@@ -136,7 +118,7 @@ test('complete rows copy live reflection, mining and probe metadata and clear om
     },
   };
   const local = new Roid(row('a'));
-  applyAsteroidKinematics(local, source);
+  applyAsteroidRow(local, source);
   expect(local.phenomenon).toEqual(source.phenomenon);
   expect(local.miningContributors).toEqual(['miner']);
   expect(local.surveyedBy).toEqual(['scout']);
@@ -146,7 +128,7 @@ test('complete rows copy live reflection, mining and probe metadata and clear om
   }
   source.probe.health = 1;
   expect(local.probe?.health).toBe(40);
-  applyAsteroidKinematics(local, row('a'));
+  applyAsteroidRow(local, row('a'));
   expect(local.probe).toBeNull();
   expect(local.boost).toBeNull();
   expect(local.surveyedBy).toBeUndefined();
@@ -165,7 +147,7 @@ test('reconciliation removes rows without triggering destruction effects', () =>
     onReconciled: (id) => reconciled.push(id),
   });
   expect(readAsteroidBelt()).toBe(belt);
-  applyAsteroidFieldPartition(partitionAsteroidSnapshot([], belt, undefined, true));
+  applyAsteroidFieldPartition(partitionAsteroidSnapshot([], belt, undefined, true), 0);
   notifyAsteroidDestroyed({ asteroidId: 'destroyed' });
   expect(reconciled).toEqual(['replaced']);
   expect(destroyed).toEqual([{ asteroidId: 'destroyed' }]);
@@ -183,11 +165,11 @@ test('complete rows copy campaign and glow metadata, then clear it after reconne
   expect(rock.glowtoy).not.toBe(source.glowtoy);
   expect(rock.contourRider).toEqual(source.contourRider);
   expect(rock.supply).toEqual(source.supply);
-  applyAsteroidKinematics(rock, { ...source, health: 20 });
+  applyAsteroidRow(rock, { ...source, health: 20 });
   expect(rock.glowtoy?.charge).toBe(0.8);
   expect(rock.contourRider?.height).toBe(0);
   expect(rock.supply).not.toBe(source.supply);
-  applyAsteroidKinematics(rock, row('glow'));
+  applyAsteroidRow(rock, row('glow'));
   expect(rock.glowtoy).toBeUndefined();
   expect(rock.contourRider).toBeUndefined();
   expect(rock.supply).toBeUndefined();

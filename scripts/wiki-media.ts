@@ -1456,11 +1456,14 @@ function makeSurgeDemo(): Demo {
   const rings = new SurgeRings({
     actors: { getHumanPlayers: () => crew.map((member) => member.actor) },
     motion: {
-      // The client adopts the new epoch's velocity as its knockback allowance.
-      applyExternalImpulse: (actorId, _now, velocity) => {
+      // The client adds the kick and adopts its speed as the knockback allowance.
+      kick: (actorId, _now, delta) => {
         const member = crew.find((candidate) => candidate.id === actorId);
         invariant(member !== undefined, `surge pushed an unknown ship ${actorId}`);
-        invariant(velocity !== undefined, `surge pushed ${actorId} without a velocity`);
+        const velocity = {
+          x: member.actor.velocity.x + delta.x,
+          y: member.actor.velocity.y + delta.y,
+        };
         member.actor.velocity = { ...velocity };
         member.ship.velocity = { ...velocity };
         member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);

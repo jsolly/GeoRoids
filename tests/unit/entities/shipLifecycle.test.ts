@@ -263,11 +263,14 @@ describe('client blink after a heal-leak', () => {
     const position = player.ship.position;
     const velocity = player.ship.velocity;
 
-    player.updateFromServer({
-      position: { x: 120, y: -40 },
-      velocity: { x: 2, y: 3 },
-      angle: 1.2,
-    });
+    player.updateFromServer(
+      {
+        position: { x: 120, y: -40 },
+        velocity: { x: 2, y: 3 },
+        angle: 1.2,
+      },
+      { tick: 100, renderTick: 94 }
+    );
 
     expect(player.ship.position).toBe(position);
     expect(player.ship.velocity).toBe(velocity);

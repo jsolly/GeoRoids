@@ -66,7 +66,7 @@ export type CombatSink = (result: CombatBroadcast) => void;
 
 export type ContactCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'applyExternalImpulse'>;
+  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'kick' | 'clientFlies'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'wake' | 'refileContact'>;
   readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
@@ -78,6 +78,8 @@ export type ContactCombatInputs = {
   readonly impacts: Pick<ImpactFeed, 'record'>;
   readonly spiders: Pick<SpiderField, 'drainAttacks' | 'isAttackActive'>;
   readonly serverNow: () => number;
+  /** The current simulation tick, which pose ticks are measured against. */
+  readonly frame: () => number;
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
 };
 

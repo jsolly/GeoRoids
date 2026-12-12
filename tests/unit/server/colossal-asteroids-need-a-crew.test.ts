@@ -293,33 +293,16 @@ describe('Colossal asteroids need a crew', () => {
     const healthBefore = actor.health;
     const overlap = { ...actor.position };
     const epoch = actor.playerMotion?.epoch ?? 0;
-    world.engine.contactCombat.advance();
+    world.hitBy(alice);
     expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
     expect(world.entity(alice).health).toBe(healthBefore - DAMAGE.ASTEROID_COLLISION);
-    const distance = Math.hypot(
-      world.entity(alice).position.x - rock.position.x,
-      world.entity(alice).position.y - rock.position.y
-    );
-    expect(distance).toBeGreaterThan(rock.size);
-    expect(world.entity(alice).playerMotion?.epoch).toBe(epoch + 1);
-    const now = world.engine.getServerTime();
-    expect(
-      world.engine.playerMotion.acceptFreePose(
-        alice.socket,
-        {
-          epoch,
-          sequence: 1,
-          position: overlap,
-          velocity: { x: 0, y: 0 },
-          angle: 0,
-          thrusting: false,
-        },
-        now + 17
-      ).ok
-    ).toBe(false);
+    // The deposit took its share and now separates: the pilot keeps flying in
+    // the same epoch, and the next pose at the same spot is no second ram.
+    expect(world.entity(alice).playerMotion?.epoch).toBe(epoch);
     const healthAfter = world.entity(alice).health;
-    world.engine.contactCombat.advance();
+    world.hitBy(alice);
     expect(world.entity(alice).health).toBe(healthAfter);
+    expect(world.entity(alice).position).toEqual(overlap);
     expect(world.engine.asteroidManager.getAsteroid(rock.id)).toBeDefined();
   });
 

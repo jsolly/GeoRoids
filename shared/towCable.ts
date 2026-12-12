@@ -25,8 +25,11 @@ export function attachTowCable(host: AbilityHost, rock: AbilityBody): void {
 
 /** A damped cable only pulls when stretched. It never reels or throws cargo. */
 export function tickTowCable(
-  host: AbilityHost,
-  rock: AbilityBody | undefined,
+  host: Pick<
+    AbilityHost,
+    'towCable' | 'harpoonTargetId' | 'exploding' | 'health' | 'position' | 'velocity'
+  >,
+  rock: Pick<AbilityBody, 'id' | 'health' | 'position' | 'velocity'> | undefined,
   canHaul = true
 ): void {
   const cable = host.towCable;

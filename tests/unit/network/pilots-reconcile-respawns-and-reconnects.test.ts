@@ -3,7 +3,7 @@ import { SHIP } from '../../../shared/constants/gameplay';
 import { ensureTerrain, getTerrainField } from '../../../shared/terrainField';
 import type { ServerEntityData } from '../../../shared-types';
 import { Ship } from '../../../src/entities/ship/Ship';
-import { PlayerMotionReconciliation } from '../../../src/network/services/PlayerMotionReconciliation';
+import { localMotionReconciliation } from '../../support/motionReconciliation';
 import { snapshotFixture } from './snapshotFixture';
 
 const OMITTED_MOTION_PATTERN = /omitted/u;
@@ -17,7 +17,7 @@ function row(overrides: Partial<ServerEntityData> = {}): ServerEntityData {
 }
 function fixture() {
   const ship = new Ship({ kitId: 'hauler' });
-  const prediction = new PlayerMotionReconciliation();
+  const prediction = localMotionReconciliation();
   prediction.rebase(row(), ship, 0);
   return { ship, prediction };
 }
@@ -129,7 +129,7 @@ describe('player motion recovery', () => {
   test('holds predicted flight until the first authoritative pose after join', () => {
     const ship = new Ship({ kitId: 'hauler' });
     ship.position = { x: 12, y: 34 };
-    const prediction = new PlayerMotionReconciliation();
+    const prediction = localMotionReconciliation();
     prediction.awaitAuthoritativePose();
     expect(prediction.shouldSuppressShipMove()).toBe(true);
     expect(prediction.buildHandoffPose(ship)).toBeNull();
@@ -231,7 +231,7 @@ test('a new authoritative epoch and an omitted rail clear local prediction', () 
 
 test('an authoritative contour correction releases the lock and rebases the ship', () => {
   const ship = new Ship({ kitId: 'scout', isLocalPlayer: true });
-  const prediction = new PlayerMotionReconciliation();
+  const prediction = localMotionReconciliation();
   prediction.rebase(row(), ship, 0);
   ship.position = { x: 2250, y: 100 };
   ship.velocity = { x: 2, y: 1 };

@@ -1,16 +1,18 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world effects ──── sfx ────┐
- *   score stems ─ layers ─┐    ├─ muffle ─┐
- *   stingers ─────────── music ┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
- *   the pilot's own hull hits ─ focus ────┤
- *   interface clicks ───────── ui ────────┘
+ *   world beds (loops) ─ beds ─┐
+ *   world effects ──────── sfx ┴──┐
+ *   score stems ─ layers ─┐       ├─ muffle ─┐
+ *   stingers ─────────── music ───┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   the pilot's own hull hits ─ focus ───────┤
+ *   interface clicks ───────── ui ───────────┘
  *
- * Big events side-chain the score: `duckMusic` pulls the whole score down 8-12
- * dB within a few milliseconds of the hit and lets it back over about half a
+ * Big events side-chain every bed: `duckBeds` pulls the whole score and the
+ * continuous world loops (engines, tow strain, furnace roar) down 8-12 dB
+ * within a few milliseconds of the hit and lets them back over about half a
  * second, so a break, smash, delivery or hull hit is the loudest thing in its
- * moment instead of a ripple on a wall of music. Stingers duck only `layers`,
+ * moment instead of a ripple on a wall of music and engine hum. Stingers duck only `layers`,
  * the way a fanfare sits over its own band. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp. The last stage is a soft clipper
@@ -60,8 +62,10 @@ export interface Mixer {
   readonly ui: GainNode;
   readonly music: GainNode;
   readonly layers: GainNode;
-  /** Pull the whole score down under a big moment, then let it breathe back. */
-  duckMusic(depthDb: number, holdSeconds: number): void;
+  /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
+  readonly beds: GainNode;
+  /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
+  duckBeds(depthDb: number, holdSeconds: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
   /** Close a low-pass over the world and score for `seconds`, then open it again. */
@@ -142,6 +146,10 @@ export function createMixer(context: AudioContext): Mixer {
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
   const layers = context.createGain();
+  const beds = context.createGain();
+  const bedsDuck = context.createGain();
+  beds.connect(bedsDuck);
+  bedsDuck.connect(sfx);
   sfx.connect(muffleFilter);
   focus.connect(master);
   ui.connect(master);
@@ -150,6 +158,7 @@ export function createMixer(context: AudioContext): Mixer {
   musicDuck.connect(muffleFilter);
 
   const musicState = { until: 0, depth: 0 };
+  const bedsState = { until: 0, depth: 0 };
   const layerState = { until: 0, depth: 0 };
   const nodes: AudioNode[] = [
     master,
@@ -163,6 +172,8 @@ export function createMixer(context: AudioContext): Mixer {
     music,
     musicDuck,
     layers,
+    beds,
+    bedsDuck,
   ];
   return {
     context,
@@ -171,8 +182,11 @@ export function createMixer(context: AudioContext): Mixer {
     ui,
     music,
     layers,
-    duckMusic: (depthDb, holdSeconds) =>
-      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState),
+    beds,
+    duckBeds: (depthDb, holdSeconds) => {
+      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
+      duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState);
+    },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
     muffle: (cutoffHz, seconds) => {

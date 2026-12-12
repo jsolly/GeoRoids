@@ -530,15 +530,21 @@ function onGesture(): void {
 }
 
 /**
- * Whether the browser lets an AudioContext start without a gesture. Browsers
- * that cannot say (most of them, today) keep the theme for the first
- * pointer, touch or key anywhere on the page.
+ * Whether to open the audio session with the page rather than the first touch.
+ * A browser that reports its autoplay policy is taken at its word. Chromium
+ * cannot say, but a context it creates now starts at once where autoplay is
+ * allowed and otherwise waits, suspended, for the first gesture to resume it,
+ * so the theme opens as early as the browser permits. WebKit needs the
+ * context born inside a gesture to unlock it, so there the theme waits.
  */
-function autoplayAllowed(): boolean {
-  const policy = (
+function startsWithPage(): boolean {
+  const reported = (
     navigator as Navigator & { getAutoplayPolicy?: (type: 'audiocontext') => string }
   ).getAutoplayPolicy?.('audiocontext');
-  return policy === 'allowed';
+  if (reported !== undefined) {
+    return reported === 'allowed';
+  }
+  return !('webkitAudioContext' in window);
 }
 
 function onPlayViewOff(): void {
@@ -593,8 +599,8 @@ export function mountMusic(): void {
     },
     { signal }
   );
-  // Where autoplay is allowed the title theme opens with the page, not the first click.
-  if (autoplayAllowed()) {
+  // The title theme opens with the page wherever the browser lets it.
+  if (startsWithPage()) {
     onGesture();
   }
 }

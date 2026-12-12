@@ -330,7 +330,11 @@ export function registerMusicAvailability(available: boolean): void {
   musicAvailable = available;
 }
 
-/** Called synchronously by the enabled Play/checkbox gesture, never by gameplay. */
+/**
+ * Called synchronously by the enabled Play/checkbox gesture, never by gameplay;
+ * the score also calls it once at page load in browsers whose new context may
+ * start without a gesture (it stays suspended until a gesture resumes it).
+ */
 export function activateAudio(): void {
   if (!sessionEnabled()) {
     return;

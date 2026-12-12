@@ -192,7 +192,7 @@ export class SoundEngine {
     source.onended = () => this.release(voice);
     source.start(now, asset.starts[variant] ?? 0);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckMusic(spec.duck[0] * plan.volumeScale, spec.duck[1]);
+      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1]);
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);
@@ -200,7 +200,7 @@ export class SoundEngine {
     return true;
   }
 
-  /** A looping voice on the effect bus, or null while effects are off or loading. */
+  /** A looping voice on the world's bed bus (ducked under big events), or null while effects are off or loading. */
   startLoop(assetId: SfxAssetId): LoopVoice | null {
     const mixer = getRunningMixer();
     if (!soundIsOn() || !mixer) {
@@ -211,7 +211,7 @@ export class SoundEngine {
       void requestAsset(mixer.context, assetId);
       return null;
     }
-    const loop = new LoopVoice(mixer.context, asset, mixer.sfx, (stopped) =>
+    const loop = new LoopVoice(mixer.context, asset, mixer.beds, (stopped) =>
       this.loops.delete(stopped)
     );
     this.loops.add(loop);

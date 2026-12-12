@@ -38,7 +38,14 @@ the four score stems together to -15 LUFS integrated (so their balance survives)
 and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter.
 The score stems are also high-passed at 100 Hz (24 dB per octave) before they
 are levelled, so the music never holds a 40-100 Hz drone under the bar: the low
-end belongs to impacts, and a smash's kick is not buried in the bass line.
+end belongs to impacts, and a smash's kick is not buried in the bass line. The
+same rule holds for effects (`lowEndFloor` in `generate.ts`): rock breaks,
+smashes, explosions, hull hits, the furnace's swallow and a parting tow line
+keep everything above 40 Hz, mining chips keep a little punch above 70 Hz, and
+every other one-shot (shots, tow launch and latch, pickups, contour, the
+interface) is cut at 110 Hz, so a run of chips or a cable latch never piles up
+a sub block. The engine loops sit above 75 Hz (Hauler) and 95 Hz (Scout) and
+the tow strain above 90 Hz, so the low end is quiet until something breaks.
 Impact thumps (breaks, smashes, explosions, hull hits, the furnace's flare)
 settle at 44-56 Hz rather than gliding below 40 Hz, where small speakers play
 nothing and the subsonic clean-up would remove them.
@@ -70,10 +77,10 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Score duck | Reach |
 | --- | --- | --- | --- | --- |
-| `damage` | `hull-damage`, `ship-death` | +5 dB | 10 dB for 0.3 s (death 12 dB for 1 s) | local |
-| `smash` | `tow-smash`, `big-explosion` | +3 dB | 12 dB for 0.45 s | 2.2x |
-| `break` | `rock-break` | 0 dB | 8 dB for 0.25 s | 1.8x |
-| `delivery` | `furnace-swallow`, `furnace-reward`, `tow-snap` | -2 dB | 8 dB for 0.5 s | 1.6x |
+| `damage` | `hull-damage`, `ship-death` | +6 dB | 10 dB for 0.3 s (death 12 dB for 1 s) | local |
+| `smash` | `tow-smash`, `big-explosion` | +4 dB | 12 dB for 0.45 s | 2.2x |
+| `break` | `rock-break` | +2 dB | 8 dB for 0.25 s | 1.8x |
+| `delivery` | `furnace-swallow`, `furnace-reward`, `tow-snap` | 0 dB | 8 dB for 0.5 s | 2x |
 | `attach` | `tow-latch` (launch and release 2 dB under it) | -6 dB | none | 1.2x |
 | `chip` | `mining-hit` | -8 dB | none | 1x |
 | `shot` | `shot` | -10 dB | none | 1x |
@@ -103,7 +110,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 | Event | Cue | Character |
 | --- | --- | --- |
-| Laser fire | `shot`, `wing-shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each; other pilots' shots a layer back |
+| Laser fire | `shot`, `wing-shot` | A bit-crushed noise blast and click lead, over a doubled chirp that drops an octave and a half in about 30 ms, an FM ring and a small recoil kick; Hauler: wider, saturated bolt with a low air body; 4 takes each; other pilots' shots a layer back |
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
 | Rock break | `rock-break` | Per-mineral crack, crunch, thump, shockwave and debris rattle; big rocks add `big-explosion`; the score answers with a `break` accent on the next eighth note |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock scaled by the blow; quiet clatter between loose rocks |
@@ -115,7 +122,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Respawn | `respawn` | Rising shimmer as the hull assembles |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
-| Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays the music-box `furnace-reward` chime and the `delivery` stinger on the next beat |
+| Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash) and the `delivery` stinger on the next beat |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
 | Settlement level reached | stinger | `milestone` fanfare |
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
@@ -150,7 +157,8 @@ trigger is the loudest gun in the mix.
 ## Mix
 
 ```text
-world effects ─────── sfx ────┐
+world loops ───────── beds ───┐
+world effects ─────── sfx ────┤
 score stems ─ layers ─┐       ├─ muffle ─┐
 stingers ──────────── music ──┘          │
 own hull hit ─────── focus ──────────────┼─ master ─ limiter ─ trim ─ soft clip ─ speakers
@@ -169,8 +177,9 @@ recording or stream of the game overshoots a hard-held ceiling by about that
 much. There is no glue compressor: it narrowed the distance between cruising
 and a smash. `muffle` is a shared low-pass over the world and the score that
 idles open; `hull-damage` closes it for a moment, while the pilot's own hit
-(`focus`) and the interface stay crisp. Big events side-chain the whole score
-by their rung's depth: it closes within a few milliseconds (time constant 4 ms),
+(`focus`) and the interface stay crisp. Big events side-chain every bed by
+their rung's depth, the whole score and the world's loops on `beds` (engines,
+tow strain, furnace roar) alike: it closes within a few milliseconds (time constant 4 ms),
 so the bed is already down on the hit's first frame, holds, then opens with a
 130 ms time constant (about 0.4 s back to full). Only the musical stinger waits
 for the grid; the impact itself always sounds on the frame of the event.
@@ -208,9 +217,13 @@ applies a reconnect baseline without replaying events the pilot missed.
 The title screen loops a 16-bar theme at 100 BPM: a bell statement of the hook
 over a pad, then bass, drums and the lead melody, and a breakdown back to the
 bells. It opens on the tom fill of bar 3, so the kit rolls into the full hook
-two seconds after the first touch instead of easing in, and where the browser
-reports that autoplay is allowed (`navigator.getAutoplayPolicy`) it starts with
-the page rather than waiting for that touch. Enter Universe plays the `launch`
+two seconds after the first touch instead of easing in. It also opens with the
+page wherever the browser allows: a browser that reports its policy
+(`navigator.getAutoplayPolicy`) is taken at its word, Chromium (which cannot
+say) gets its audio context at once and starts it the moment its policy
+permits, at load where autoplay is allowed or on the first touch otherwise,
+and WebKit, which unlocks audio only for a context created inside a gesture,
+waits for that touch. Enter Universe plays the `launch`
 swell, fades the title over 1.2 seconds and starts the flight score.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two

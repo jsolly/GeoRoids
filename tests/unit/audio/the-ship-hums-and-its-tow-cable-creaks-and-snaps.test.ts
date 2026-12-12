@@ -20,6 +20,7 @@ let runtime: typeof import('../../../src/audio/audioRuntime');
 let loops: typeof import('../../../src/audio/shipLoops');
 let world: typeof import('../../../src/audio/worldSounds');
 let intensity: typeof import('../../../src/audio/musicIntensity');
+let sounds: typeof import('../../../src/audio/soundEngine');
 
 interface Hull {
   kitId: 'scout' | 'hauler';
@@ -82,6 +83,7 @@ beforeEach(async () => {
   loops = await import('../../../src/audio/shipLoops');
   world = await import('../../../src/audio/worldSounds');
   intensity = await import('../../../src/audio/musicIntensity');
+  sounds = await import('../../../src/audio/soundEngine');
   const spatial = await import('../../../src/audio/spatialAudio');
   spatial.bindGameAudio({
     getListenerPosition: () => listener,
@@ -211,4 +213,41 @@ test('a towed rock breaking snaps its cable, and one swung into another rock lan
   });
   expect(onlyContext().playingFrom('/tow-snap-')).toHaveLength(1);
   expect(onlyContext().playingFrom('/break-ice-')).toHaveLength(1);
+});
+
+/** How loud a sounding loop reaches the speakers at context time `at`, through every gain on its way. */
+function loopReachAt(fragment: string, at: number): number {
+  const [source] = onlyContext().playingFrom(fragment);
+  if (!source) {
+    throw new Error(`Expected ${fragment} to be sounding`);
+  }
+  return chainOf(source)
+    .filter((node): node is FakeGain => node instanceof FakeGain)
+    .reduce((product, gain) => product * gain.gain.valueAt(at), 1);
+}
+
+test('a smash pulls the engine and the straining cable down under the hit, then lets them back', async () => {
+  const ship = hull({ towCable: { targetId: 'cargo', restLength: 100 }, thrusting: true });
+  ship.velocity = { x: 2, y: 0 };
+  await frame(ship, rockAt(-104));
+  const context = onlyContext();
+  context.currentTime += 1;
+  const hit = context.currentTime;
+  const engineBefore = loopReachAt('/engine-hauler-', hit);
+  const strainBefore = loopReachAt('/tow-strain-', hit);
+
+  world.playRockDestroyed({ at: { x: -150, y: 40 }, material: 'metal', size: 40, tow: 'struck' });
+
+  const dB = (now: number, before: number) => 20 * Math.log10(now / before);
+  // On the hit's first frame both beds are already 10 dB down...
+  expect(dB(loopReachAt('/engine-hauler-', hit + 0.02), engineBefore)).toBeLessThan(-10);
+  expect(dB(loopReachAt('/tow-strain-', hit + 0.02), strainBefore)).toBeLessThan(-10);
+  // ...and within a second and a half the pilot hears the ship again.
+  expect(dB(loopReachAt('/engine-hauler-', hit + 1.5), engineBefore)).toBeGreaterThan(-0.5);
+  // A mining chip leaves the beds alone.
+  context.currentTime += 3;
+  const later = context.currentTime;
+  const engineNow = loopReachAt('/engine-hauler-', later);
+  sounds.playCue('mining-hit', { material: 'ice' });
+  expect(dB(loopReachAt('/engine-hauler-', later + 0.02), engineNow)).toBeCloseTo(0, 2);
 });

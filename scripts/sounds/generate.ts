@@ -20,6 +20,7 @@ import {
   LOOP_PAD_SECONDS,
   MUSIC_ASSETS,
   SFX_ASSETS,
+  type SfxAssetId,
   variantCount,
 } from '../../src/audio/soundBank';
 import { dbToGain, filter, gainBus, limit, peakDb, SAMPLE_RATE, type Stereo, samples } from './dsp';
@@ -67,10 +68,44 @@ let lastReduction = 0;
  * phone and laptop speakers play nothing, K-weighted loudness barely counts
  * it and the master limiter in the game still has to hold it back.
  */
-function clearSubsonic(bus: Stereo): Stereo {
-  filter(bus.left, 'highpass', 40, 0.7, 0, 2);
-  filter(bus.right, 'highpass', 40, 0.7, 0, 2);
+function clearSubsonic(bus: Stereo, floorHz = 40): Stereo {
+  filter(bus.left, 'highpass', floorHz, 0.7, 0, 2);
+  filter(bus.right, 'highpass', floorHz, 0.7, 0, 2);
   return bus;
+}
+
+/**
+ * Who may speak below 100 Hz. The sub is the weight a player feels, so it is
+ * kept for the moments that should feel heavy: rocks breaking and smashing,
+ * explosions, the hull taking a hit, the furnace swallowing cargo and a tow
+ * line parting. Mining chips keep a little punch above 70 Hz; everything else
+ * (shots, tow launch and latch, pickups, contour, the interface) is cut at
+ * 110 Hz, so nineteen chips or a cable latch never pile up a sub block that
+ * a smash then has to climb over.
+ */
+const IMPACT_FLOOR_HZ = 40;
+const CHIP_FLOOR_HZ = 70;
+const LIGHT_FLOOR_HZ = 110;
+
+function lowEndFloor(
+  id: SfxAssetId
+): typeof IMPACT_FLOOR_HZ | typeof CHIP_FLOOR_HZ | typeof LIGHT_FLOOR_HZ {
+  if (id.startsWith('hit-')) {
+    return CHIP_FLOOR_HZ;
+  }
+  const impacts: readonly SfxAssetId[] = [
+    'break-ice',
+    'break-metal',
+    'break-rubble',
+    'break-crystal',
+    'explosion-big',
+    'ship-explode',
+    'smash',
+    'hull-hit',
+    'furnace-swallow',
+    'tow-snap',
+  ];
+  return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
 }
 
 /** The score leaves the low end to impacts: below this it rolls off at 24 dB per octave. */
@@ -193,7 +228,9 @@ function* renderAll(options: Options): Generator<Rendered> {
     for (let variant = 1; variant <= variantCount(id); variant++) {
       const loop = spec.kind === 'loop';
       // Loops clear their own lows before the seam is crossfaded.
-      const raw = loop ? SFX_RECIPES[id](variant) : clearSubsonic(SFX_RECIPES[id](variant));
+      const raw = loop
+        ? SFX_RECIPES[id](variant)
+        : clearSubsonic(SFX_RECIPES[id](variant), lowEndFloor(id));
       const level = loop ? integratedLufs(raw) : momentaryMaxLufs(raw);
       const mastered = master(raw, level, loop ? LOOP_TARGET_LUFS : ONE_SHOT_TARGET_LUFS, loop);
       yield { id, variant, bus: loop ? padLoop(mastered) : mastered };

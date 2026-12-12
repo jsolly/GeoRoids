@@ -142,43 +142,64 @@ function rattle(rng: Rng, seconds: number, density: number, low: number, high: n
 // Weapons
 // ---------------------------------------------------------------------------
 
+/**
+ * A shot is a blast of air and grit first and a pitch second: a crushed noise
+ * burst carries the attack (the Sky Force crackle), a doubled square chirp
+ * snaps down an octave and a half in a few tens of milliseconds, an FM ring
+ * gives it metal and a sub kick gives it recoil. The pitch never sings on its
+ * own, so nineteen chips in a row read as gunfire, not a synth line.
+ */
 function laser(variant: number, heavy: boolean): Stereo {
   const seed = (heavy ? 7100 : 7000) + variant;
   const pitch = [1, 1.06, 0.95, 1.12][variant - 1] ?? 1;
   return oneShot(heavy ? 0.6 : 0.42, seed, SMALL_ROOM, (bus, rng) => {
     const seconds = heavy ? 0.5 : 0.34;
-    const top = (heavy ? 1100 : 2100) * pitch;
-    const bottom = (heavy ? 150 : 380) * pitch;
-    const glide = heavy ? 0.075 : 0.045;
+    const top = (heavy ? 1300 : 2600) * pitch;
+    const bottom = (heavy ? 140 : 420) * pitch;
+    const glide = heavy ? 0.05 : 0.028;
     const chirp = (t: number) => bottom + (top - bottom) * Math.exp(-t / glide);
     const zap = heavy
-      ? supersaw(seconds, chirp, 3, 18, rng)
-      : oscillator(seconds, chirp, 'square', rng.next());
-    filter(zap, 'lowpass', (t) => 900 + 9000 * Math.exp(-t / 0.05), 1.6);
-    shape(zap, strike(0.001, heavy ? 0.09 : 0.055));
+      ? supersaw(seconds, chirp, 4, 22, rng)
+      : sum(seconds, [
+          [oscillator(seconds, chirp, 'square', rng.next()), 0.7],
+          [oscillator(seconds, (t) => chirp(t) * 1.012, 'saw', rng.next()), 0.5],
+        ]);
+    filter(zap, 'lowpass', (t) => 1100 + 9500 * Math.exp(-t / 0.035), 1.4);
+    shape(zap, strike(0.0008, heavy ? 0.07 : 0.04));
     const ring = fm(
       seconds,
       (t) => chirp(t) * 1.5,
       1.41,
-      (t) => 3.2 * Math.exp(-t / 0.03)
+      (t) => 3.2 * Math.exp(-t / 0.025)
     );
-    shape(ring, strike(0.0008, heavy ? 0.06 : 0.04));
-    const click = crack(rng, 0.03, 0.0035, 6500);
-    const sub = subDrop(seconds, heavy ? 180 : 240, heavy ? 48 : 90, 0.03, heavy ? 0.09 : 0.045);
+    shape(ring, strike(0.0008, heavy ? 0.05 : 0.03));
+    // The blast: broadband grit that falls from 5 to 1.5 kHz, bit-crushed for edge.
+    const blast = noise(seconds, rng);
+    filter(blast, 'bandpass', (t) => 1500 + 3500 * Math.exp(-t / 0.03), 0.8);
+    crush(shape(blast, strike(0.0005, heavy ? 0.045 : 0.03)), heavy ? 5 : 6, heavy ? 3 : 2);
+    const click = crack(rng, 0.03, 0.003, 7000);
+    const sub = subDrop(seconds, heavy ? 180 : 260, heavy ? 52 : 95, 0.022, heavy ? 0.08 : 0.04);
     const hiss = noise(seconds, rng);
-    filter(hiss, 'bandpass', (t) => 6000 * Math.exp(-t / 0.08) + 1500, 0.9);
-    shape(hiss, strike(0.001, 0.07));
+    filter(hiss, 'bandpass', (t) => 7000 * Math.exp(-t / 0.06) + 2000, 0.9);
+    shape(hiss, strike(0.0008, 0.05));
     const core = sum(seconds, [
-      [zap, heavy ? 0.5 : 0.42],
-      [ring, 0.32],
-      [click, 0.5],
+      [zap, heavy ? 0.42 : 0.32],
+      [ring, 0.24],
+      [blast, heavy ? 0.6 : 0.5],
+      [click, 0.55],
     ]);
-    if (heavy) {
-      saturate(core, 1.8);
-    }
+    saturate(core, heavy ? 2 : 1.4);
     place(bus, core, 0, 1, 0);
-    place(bus, sub, 0, heavy ? 0.95 : 0.6, 0);
-    mixStereo(bus, widen(hiss, 0.9, seed), 0, 0.22);
+    if (heavy) {
+      // The Hauler's bolt shoves air: a short low body under the chirp.
+      const body = noise(0.25, rng, 'brown');
+      filter(body, 'lowpass', 700, 1);
+      shape(body, strike(0.002, 0.06));
+      place(bus, body, 0, 0.7, 0);
+    }
+    place(bus, sub, 0, heavy ? 0.8 : 0.3, 0);
+    mixStereo(bus, widen(hiss, 1, seed), 0, 0.3);
+    eq(bus, 'highshelf', 6000, 0.7, 2);
   });
 }
 
@@ -581,11 +602,65 @@ function furnaceSwallow(variant: number): Stereo {
 }
 
 /**
- * The reward: a bright music-box chime (pure partials, nothing like a mining
- * bell), a rising sparkle and a coin shimmer on top of a soft low bloom.
+ * The reward is the one sound that resolves rather than breaks: a register
+ * "cha-ching" (a latch clack, then a bright coin chord), a warm brass stab of
+ * a C major chord whose filter blooms open and closes like a horn section,
+ * the music-box chime rising through the chord and a sparkle on top. Nothing
+ * in it is noise-led, so a delivery can never be mistaken for a smash.
  */
 function furnaceReward(): Stereo {
-  return oneShot(2, 11100, HALL, (bus, rng) => {
+  return oneShot(2.2, 11100, HALL, (bus, rng) => {
+    // Cha: the register's latch, a short inharmonic clack.
+    const clack = modes(
+      0.2,
+      [
+        { frequency: 2350, gain: 0.5, decay: 0.03 },
+        { frequency: 3720, gain: 0.35, decay: 0.02 },
+        { frequency: 5890, gain: 0.25, decay: 0.015 },
+      ],
+      rng
+    );
+    shape(clack, strike(0.0004, 0.035));
+    place(bus, clack, 0, 0.55, -0.15);
+    place(bus, crack(rng, 0.03, 0.002, 7500), 0, 0.35, -0.15);
+    // Ching: a bright coin chord that rings, 90 ms later.
+    const ching = modes(
+      1.2,
+      [2637, 3136, 3951, 5274, 6272].map((frequency, k) => ({
+        frequency,
+        gain: 0.42 - k * 0.05,
+        decay: 0.45 - k * 0.06,
+      })),
+      rng
+    );
+    shape(ching, strike(0.0006, 0.5));
+    mixStereo(bus, widen(ching, 1, 11104), 0.09, 0.5);
+    // The brass: C3-E3-G3-C4 saw stacks through a blooming low-pass, with a little vibrato.
+    for (const [k, midi] of [48, 52, 55, 60].entries()) {
+      const hz = midiHz(midi);
+      const horn = supersaw(
+        1.4,
+        (t) => hz * (1 + 0.004 * Math.sin(t * 2 * Math.PI * 5.5)),
+        3,
+        9,
+        rng
+      );
+      filter(horn, 'lowpass', (t) => 600 + 3400 * Math.min(1, t / 0.06) * Math.exp(-t / 0.35), 1.2);
+      shape(
+        horn,
+        envelope(
+          [
+            [0, 0],
+            [0.03, 1],
+            [0.35, 0.7],
+            [1.3, 0],
+          ],
+          1.6
+        )
+      );
+      saturate(horn, 1.4);
+      place(bus, horn, 0.08 + k * 0.008, 0.1, (k - 1.5) * 0.4);
+    }
     const chime = (midi: number) => {
       const hz = midiHz(midi);
       return sum(1.2, [
@@ -595,30 +670,13 @@ function furnaceReward(): Stereo {
       ]);
     };
     [84, 88, 91, 96].forEach((midi, k) => {
-      place(bus, chime(midi), k * 0.06, 0.42, (k - 1.5) * 0.35);
+      place(bus, chime(midi), 0.12 + k * 0.06, 0.4, (k - 1.5) * 0.35);
     });
     const sparkle = noise(0.5, rng);
     filter(sparkle, 'bandpass', (t) => 3000 * 4 ** Math.min(1, t / 0.4), 4);
     shape(sparkle, (t) => Math.sin(Math.min(1, t / 0.45) * Math.PI));
-    mixStereo(bus, widen(sparkle, 1, 11101), 0, 0.28);
-    const coin = shards(rng, 0.8, 5200, 10, 1.8);
-    shape(coin, strike(0.001, 0.16));
-    mixStereo(bus, widen(coin, 1, 11102), 0.18, 0.22);
-    const bloom = supersaw(1.2, midiHz(60), 5, 16, rng);
-    filter(bloom, 'lowpass', 2400, 0.7);
-    shape(
-      bloom,
-      envelope(
-        [
-          [0, 0],
-          [0.12, 1],
-          [1.1, 0],
-        ],
-        1.5
-      )
-    );
-    mixStereo(bus, widen(bloom, 1, 11103), 0.06, 0.1);
-    place(bus, thump(0.4, 140, 60, 0.08), 0, 0.5, 0);
+    mixStereo(bus, widen(sparkle, 1, 11101), 0.1, 0.22);
+    place(bus, thump(0.4, 140, 60, 0.08), 0.08, 0.45, 0);
   });
 }
 
@@ -1015,9 +1073,6 @@ function engineLoop(heavy: boolean): Stereo {
   const harmonic = oscillator(render, base * (heavy ? 1.5 : 4), heavy ? 'saw' : 'triangle', 0);
   filter(harmonic, 'lowpass', heavy ? 600 : 3000, 1);
   place(bus, harmonic, 0, heavy ? 0.12 : 0.06, 0);
-  // The hull's weight sits at 55 Hz, low enough to feel and high enough for a laptop to play.
-  const sub = oscillator(render, 55, 'sine', 0);
-  place(bus, sub, 0, heavy ? 0.3 : 0.2, 0);
   const hiss = noise(render, rng, 'pink');
   filter(hiss, 'bandpass', heavy ? 1400 : 3200, 0.6);
   shape(hiss, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
@@ -1031,9 +1086,11 @@ function engineLoop(heavy: boolean): Stereo {
     filter(growl, 'lowpass', 400, 1);
     place(bus, saturate(growl, 2), 0, 0.12, 0);
   }
-  // Nothing under 40 Hz: brown noise piles its energy there, where it only eats headroom.
-  filter(bus.left, 'highpass', 40, 0.7, 0, 2);
-  filter(bus.right, 'highpass', 40, 0.7, 0, 2);
+  // An engine is heard, not felt: it plays for as long as the pilot thrusts, so
+  // it keeps out of the sub, which belongs to impacts (the Hauler reads deeper
+  // through its harmonics rather than a 55 Hz drone under every flight).
+  filter(bus.left, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
+  filter(bus.right, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
 }
 
@@ -1055,6 +1112,9 @@ function towStrainLoop(): Stereo {
   const sing = oscillator(render, 660, 'sine', 0);
   shape(sing, (t) => 0.5 + 0.5 * Math.sin(2 * Math.PI * 1 * t));
   place(bus, sing, 0, 0.04, 0);
+  // The strain sits over the sub, so a towed rock's smash owns the low end.
+  filter(bus.left, 'highpass', 90, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 90, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
 }
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MUSIC_ASSETS } from '../../../src/audio/soundBank';
 import {
   chainOf,
-  type FakeAudioContext,
+  FakeAudioContext,
   FakeGain,
   type FakeSource,
   fakeAudioFiles,
@@ -119,23 +119,78 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('where the browser allows autoplay the title theme opens with the page; elsewhere it waits for the first touch', async () => {
-  music.mountMusic();
-  await settleAudio();
-  expect(() => onlyContext()).toThrow();
-  music.disposeMusic();
-
+/** Report an autoplay policy the way Firefox does, for the rest of the test. */
+function reportAutoplay(policy: 'allowed' | 'disallowed'): void {
   Object.defineProperty(navigator, 'getAutoplayPolicy', {
     configurable: true,
-    value: (type: string) => (type === 'audiocontext' ? 'allowed' : 'disallowed'),
+    value: (type: string) => (type === 'audiocontext' ? policy : 'disallowed'),
   });
+}
+
+function titlePlaying(): boolean {
+  const context = FakeAudioContext.instances.at(-1);
+  return (context?.playingFrom('/audio/music/title-').length ?? 0) > 0;
+}
+
+test('a browser that reports autoplay allowed opens the title theme with the page; one that forbids it waits for the first touch', async () => {
   try {
+    reportAutoplay('allowed');
     music.mountMusic();
     await settleAudio();
-    expect(onlyContext().playingFrom('/audio/music/title-')).toHaveLength(1);
+    expect(titlePlaying()).toBe(true);
+    music.disposeMusic();
+    runtime.disposeAudioRuntime();
+
+    reportAutoplay('disallowed');
+    FakeAudioContext.instances = [];
+    music.mountMusic();
+    await settleAudio();
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    document.dispatchEvent(new Event('pointerdown'));
+    await settleAudio();
+    expect(titlePlaying()).toBe(true);
   } finally {
     Reflect.deleteProperty(navigator, 'getAutoplayPolicy');
   }
+});
+
+test('in Chromium, which cannot report its policy, the theme starts as soon as the browser lets the audio run', async () => {
+  // A Chromium tab without autoplay permission holds a new context suspended until a gesture.
+  let gestured = false;
+  class HeldUntilGesture extends FakeAudioContext {
+    override resume = vi.fn((): Promise<void> => {
+      if (!gestured) {
+        return new Promise<void>(() => undefined);
+      }
+      this.changeState('running');
+      return Promise.resolve();
+    });
+  }
+  vi.stubGlobal('AudioContext', HeldUntilGesture);
+
+  music.mountMusic();
+  await settleAudio();
+  // The context exists from the start, so the first touch only has to resume it.
+  expect(FakeAudioContext.instances).toHaveLength(1);
+  expect(titlePlaying()).toBe(false);
+
+  gestured = true;
+  document.dispatchEvent(new Event('pointerdown'));
+  await settleAudio();
+  expect(FakeAudioContext.instances).toHaveLength(1);
+  expect(titlePlaying()).toBe(true);
+});
+
+test('in WebKit, which must create audio inside a gesture, the theme waits for the first touch', async () => {
+  vi.stubGlobal('webkitAudioContext', FakeAudioContext);
+
+  music.mountMusic();
+  await settleAudio();
+  expect(FakeAudioContext.instances).toHaveLength(0);
+
+  document.dispatchEvent(new Event('pointerdown'));
+  await settleAudio();
+  expect(titlePlaying()).toBe(true);
 });
 
 test('the title theme loops on the start screen even with Sound Effects off', async () => {

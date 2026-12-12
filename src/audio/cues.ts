@@ -59,11 +59,11 @@ export interface CueSpec {
  * `gainDb` is the level it plays at. Events off the ladder never sit above
  * the delivery rung.
  */
-export const LOUDNESS_LADDER = {
-  damage: { gainDb: 5, duck: [10, 0.3], reach: 1, priority: 9 },
-  smash: { gainDb: 3, duck: [12, 0.45], reach: 2.2, priority: 8 },
-  break: { gainDb: 0, duck: [8, 0.25], reach: 1.8, priority: 6 },
-  delivery: { gainDb: -2, duck: [8, 0.5], reach: 1.6, priority: 5 },
+const LOUDNESS_LADDER = {
+  damage: { gainDb: 6, duck: [10, 0.3], reach: 1, priority: 9 },
+  smash: { gainDb: 4, duck: [12, 0.45], reach: 2.2, priority: 8 },
+  break: { gainDb: 2, duck: [8, 0.25], reach: 1.8, priority: 6 },
+  delivery: { gainDb: 0, duck: [8, 0.5], reach: 2, priority: 5 },
   attach: { gainDb: -6, reach: 1.2, priority: 4 },
   chip: { gainDb: -8, reach: 1, priority: 3 },
   shot: { gainDb: -10, reach: 1, priority: 2 },

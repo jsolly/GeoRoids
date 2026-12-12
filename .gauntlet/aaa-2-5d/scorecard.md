@@ -4,6 +4,8 @@
 
 Players who open `www.georoids.com` in a desktop or phone browser, alone or with friends. The game should look and feel like a premium, AAA-polished indie space game at the level of CYGNI and Sky Force Reloaded, from the first title frame to a busy co-op mining moment.
 
+**North star: two players vs the world, mining, exploring and building together.** GeoRoids should be the most fun two-player game there is. Two pilots mine the belt, explore for things worth finding, and build up an outpost of their own that grows over time and is still there next session. The world pushes back with storms, leeches and guardians. A solo pilot flies with a companion wingman who plays the second player in all three pillars and reads as a friend with intent, not a bot.
+
 ## Must-hit facts
 
 - **Look:** flat-plane play seen from straight above. Ships, rocks, stations and pickups read as lit, faceted, slightly dimensional objects with subtle shading and rim light, about the depth of Starblast.io and Sky Force Reloaded. Not a tilted 3D scene, and no depth-of-field blur.
@@ -11,6 +13,8 @@ Players who open `www.georoids.com` in a desktop or phone browser, alone or with
 - **HUD, menus and audio** match the in-world quality: one coherent visual language from title screen to in-game HUD, and a sound and music pass at the same level.
 - **Ship inventory and hangar:** a juicy screen that shows your ship as a lit hero model you can turn, its systems and stats; choosing parts animates an exploded view where the ship splits into its modules (hull, engines, weapons, tow rig, scanner and so on), each selectable and swappable, then reassembles with a satisfying snap; and your equipment, satellites and cargo with a big preview and compare-to-equipped deltas. It matches Starfield's ship and inventory screens in craft, in GeoRoids' own style.
 - **Phones:** the mobile layout looks just as premium and stays smooth on a mid-range phone.
+- **Mining, exploring and building:** each pillar is real and needs two pilots. Mining has rocks worth risking, such as volatile ones. Exploring has signals, derelicts and landmarks worth discovering, on a shared chart both pilots fill in. Building has an outpost the pair plants, grows module by module from delivered ore and keeps across sessions.
+- **Two players vs the world:** every feature creates moments where the two pilots need each other, such as one towing while the other escorts, one baiting a guardian while the other flanks, or two ships holding a two-key lock. Played solo, the companion fills the second seat in each of those moments.
 
 ## Quality bar
 
@@ -22,7 +26,7 @@ The topographic contour floor stays crisp and prominent; mineral colors stay cya
 
 ## Automatic fail
 
-- It stops being a cooperative space mining game, or any mechanic that ships is half-built or not worth doing.
+- It stops being two players vs the world, mining, exploring and building together; any of the three pillars is missing or token; the solo companion does not play the second seat; or any mechanic that ships is half-built or not worth doing.
 - Multiplayer drifts out of sync between pilots, or the local ship visibly snaps or rubber-bands at 150 ms latency with 2% packet loss.
 - Reconnects or world persistence break within the new version (resetting old saves is fine).
 - The repository's gate or CI fails, including the Wiki media lane, or tests are skipped or deleted to pass it.

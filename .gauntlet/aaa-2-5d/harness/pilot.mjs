@@ -371,6 +371,15 @@ export class Pilot {
     }
   }
 
+  /** Toggle Contour Lock (Shift on desktop, the Contour Lock button on phone). */
+  async toggleContourLock() {
+    if (this.touch) {
+      await this.tapElement(this.page.locator(UI.touchContourLock));
+    } else {
+      await this.page.keyboard.press('ShiftLeft');
+    }
+  }
+
   async brake(on) {
     if (on === this.braking) {
       return;

@@ -52,6 +52,72 @@ export const scenarios = {
     ],
   },
 
+  'fly-turns': {
+    description:
+      'Scout carves tight turns and fires while two wingmen follow and fire: bank, engine trails, crew colours.',
+    observerKit: 'scout',
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: true },
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 150,
+        fire: true,
+        captures: [
+          { atMs: 2200, name: 'turn-a' },
+          { atMs: 4600, name: 'turn-b' },
+          { atMs: 7000, name: 'turn-c' },
+        ],
+      },
+    ],
+  },
+
+  'fly-hauler': {
+    description:
+      'Hauler cruises and turns past rocks, firing, with a Scout and a Hauler wingman: the Hauler hero model.',
+    observerKit: 'hauler',
+    wingmanKits: ['scout', 'hauler'],
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: true },
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 220,
+        clockwise: false,
+        fire: true,
+        captures: [
+          { atMs: 2500, name: 'cruise-a' },
+          { atMs: 5000, name: 'turn-a' },
+          { atMs: 7500, name: 'cruise-b' },
+        ],
+      },
+    ],
+  },
+
+  'contour-lock': {
+    description:
+      'Cruise over the contour floor, lock onto a contour, ride it with streamlines, release.',
+    observerKit: 'scout',
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      {
+        action: 'contourRide',
+        approachMs: 2500,
+        rideMs: 4200,
+        captures: {
+          approach: 'approach',
+          locked: 'locked',
+          ride: [
+            { atMs: 250, name: 'lock-pulse' },
+            { atMs: 1600, name: 'ride-a' },
+            { atMs: 3600, name: 'ride-b' },
+          ],
+          release: 'release',
+        },
+      },
+    ],
+  },
+
   mine: {
     description: 'Shoot a rock until it breaks; wingmen mine nearby for a busy frame.',
     observerKit: 'scout',

@@ -15,6 +15,7 @@ export const UI = {
   canvas: '#gameCanvas',
   flyIn: '#spawn-fly-in',
   touchAbility: '#touch-ability',
+  touchContourLock: '#touch-contour-lock',
   brake: '.touch-brake',
 };
 
@@ -102,6 +103,8 @@ export function readGameState(rockRadius = 900) {
       transit: ship.furnaceTransit != null,
       // Carrying cargo into a furnace intake parks the hull until the pilot steers away.
       cargoHover: ship.cargoHover === true,
+      // Contour Lock: the ridden level while locked, else null.
+      contourLock: ship.contourLock ? { height: ship.contourLock.height } : null,
     },
     // Where world-space directions are measured from on screen. The camera is ship-centred,
     // north-up and 1:1 today (src/rendering/playfieldCamera.ts); if a camera lead or zoom

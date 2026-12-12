@@ -1,0 +1,117 @@
+{
+  "note": "Reviewed the audio overhaul: Sound Effects and Music both default on; the flight score is four intensity-driven stems with beat-quantized break and delivery accents; deposit chips rise with server-reported wear; hull damage dulls the mix and a warning climbs at low health; furnaces roar on approach and wingmen engines are heard. Updated hud-network Sound and haptics, asteroids Mining sound and terrain Ride the music. Hauler's smash and cable sounds, loot-growth's delivery completion sound and the controls, scout, combat-survival, teamwork and field-manual articles stay accurate: the server and controller changes only add a hit's wear and pass wingmen to the audio. No demonstration GIF carries audio, so no media changes.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:5384d87187f6677c4d60a0c99592c4c189ee7ed2a07af1280a9bb68933ced65e",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "scripts/sounds/generate.ts": {
+      "reviewed": "sha256:5494e02838d824153c528b13b8cebf4c117ddd14d6ced369d4c37c5724e2eb72",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:598c84fd4f7fdbf5995e3fadcded957985fe572bc692eb62fabeaf2247309aa6",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "server/core/AsteroidMining.ts": {
+      "reviewed": "sha256:f8e658dec9339d3a46b0596f8babcc1336e4686577f403e60843848a87759c73",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:401af037357888aae2493564a2f6b1605606f2d6815f659224646cb371d710c2",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:5f6cc7efc17aa2747a20a19ad77df13725d12e3905ff08ae216b1abad9defede",
+      "replaces": ["20261212T045432907Z-12c4570270.json"]
+    },
+    "src/audio/cues.ts": {
+      "reviewed": "sha256:cef524e3612d4d66382814fae0be664bf2c3fc914a232dc5958165d32eb4fbf9",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "src/audio/menuSounds.ts": {
+      "reviewed": "sha256:222152f07cf0bb08ce17dde27d0b53c3664be23220fb391596a4ef4d2679b2a7",
+      "replaces": []
+    },
+    "src/audio/mixer.ts": {
+      "reviewed": "sha256:2df63179ac2cb2612fcc36d9f21888417519b4232468fa16b222f1d5690b84da",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "src/audio/music.ts": {
+      "reviewed": "sha256:b0184f222b07cbe4eb28591590a6d9c36e0a26f901538529eb778ce22e6d6dc8",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "src/audio/musicIntensity.ts": {
+      "reviewed": "sha256:24899064886c69d925d3c4a6c63db95c49c0776df6ab3fbf9e6c82807612ffd5",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "src/audio/shipLoops.ts": {
+      "reviewed": "sha256:339a0071c400ee9bb27c49215149b178f44af237253236127f787a3917736599",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "src/audio/soundBank.ts": {
+      "reviewed": "sha256:19bbb312e32a26579d53e0d5afd906b2e29febac2260c0b69e794a1f23494742",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "src/audio/soundEngine.ts": {
+      "reviewed": "sha256:224b2595842bbf94d06613c0e409fcb9369e832f0408d1c879713a984edc46df",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "src/audio/worldSounds.ts": {
+      "reviewed": "sha256:daef77411a356e61ba96c6b69ec02c646ba20eaefbd15103230db5b5a04020f4",
+      "replaces": ["20261212T045432907Z-12c4570270.json"]
+    },
+    "src/constants/user-preferences.ts": {
+      "reviewed": "sha256:b9fd706420adb79fde97261017082ad55fd009e82f9b080bbf8d04f4cf89406c",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:60eb5efeb1e6faf6e010bec9b05f2bcc2edb3864f71444ae23eb822fbccdf764",
+      "replaces": ["20261212T045432907Z-12c4570270.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:34c37e365330b09c594bf5085056bab2de877956282ae2403465eb1e7f27e45d",
+      "replaces": ["20261212T045432907Z-12c4570270.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:b977e0b4a583342d6b734a4f7780d9ade92c31150836f92d0962af521622d712",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "tests/unit/audio/adaptive-score-follows-what-the-crew-is-doing.test.ts": {
+      "reviewed": "sha256:8660f9ad3243bdcf7f35207b0f0c0c7276030ba84882613366b2cd5adbc3f794",
+      "replaces": ["20261212T051637338Z-d1b72d60d1.json"]
+    },
+    "tests/unit/audio/game-events-play-placed-varied-and-budgeted-sounds.test.ts": {
+      "reviewed": "sha256:d84ab02d38645dd7abde276d02c2efa159e8c7d5112d84695cee146d799ae9e5",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "tests/unit/audio/one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts": {
+      "reviewed": "sha256:57afa4f5701a550b2b715f9336a0d3d78b50971cbcda567539b614f0efc6fa76",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "tests/unit/audio/the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts": {
+      "reviewed": "sha256:28a1c1cca8daea4d73901f59c909ff15e674f14ceb9f219d9a5069aa2e687920",
+      "replaces": ["20261212T045432907Z-12c4570270.json"]
+    },
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": {
+      "reviewed": "sha256:897cbdfffed761bddfde536d89e04d4b6b017185fd7b95a28a71fd48a4ee5ab5",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/audio/menuSounds.ts": "hud-network"
+  }
+}

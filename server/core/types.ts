@@ -304,6 +304,8 @@ export interface AppliedAsteroidHit {
   points: number;
   newAsteroids: AsteroidData[];
   origin?: Position;
+  /** Share of a surviving rock's health spent once this hit landed (0..1). */
+  wear?: number;
 }
 
 export type AsteroidMiningInputs = {

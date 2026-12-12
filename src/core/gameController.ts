@@ -538,7 +538,8 @@ export class GameController {
     const cargoId = currPlayer.ship.towCable?.targetId;
     updateShipLoops(
       currPlayer.ship,
-      cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId)
+      cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
+      playersToRender.filter((player) => player !== currPlayer)
     );
     // Render the current game state
     drawGame(currPlayer, this.currRoidBelt, playersToRender);

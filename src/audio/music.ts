@@ -1,12 +1,16 @@
 /**
- * The score: a title theme on the start screen and, in flight, three loops
- * that start on the same sample and crossfade with play — calm cruise always,
- * a mining and towing groove while work is happening near the pilot, and a
- * combat layer under danger. Stingers mark deliveries, settlement milestones
- * and the local pilot's death, ducking the layers while they speak.
+ * The score: a title theme on the start screen and, in flight, four stems of
+ * one arrangement (pad, pulse, drums, lead) that start on the same sample and
+ * enter one by one as play heats up (`musicIntensity.ts`). A stem coming in
+ * lands on the next beat; one leaving fades over a couple of seconds.
  *
- * Music follows its own checkbox, independently of Sound Effects.
+ * Stingers are musical accents. Breaks, deliveries, milestones and discoveries
+ * are quantized to the score's grid and voiced in the chord that is sounding
+ * when they land, while the stems dip under them. Enter Universe plays a swell
+ * that lands as the title fades. Music follows its own checkbox, independently
+ * of Sound Effects.
  */
+import type { Position } from '../../shared-types';
 import { LOCAL_STORAGE_KEYS, musicIsOn } from '../constants/user-preferences';
 import { isPlayViewOn } from '../ui/uiUtils';
 import { logger } from '../utils/Logger';
@@ -23,32 +27,121 @@ import { readMusicIntensity, resetMusicIntensity } from './musicIntensity';
 import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
 import { registerRouteMusicListener, resetRouteMusic } from './routeMusic';
 import { type DecodedAsset, readyAsset, requestAsset } from './sampleBank';
-import type { MusicAssetId } from './soundBank';
+import {
+  LAUNCH_SWELL_SECONDS,
+  type MusicAssetId,
+  SCORE_BAR_SECONDS,
+  SCORE_BARS_PER_CHORD,
+  SCORE_CHORD_SET,
+  SCORE_LOOP_SECONDS,
+  SCORE_PROGRESSION,
+} from './soundBank';
+import { planBoundPlayback } from './spatialAudio';
 
-const LAYERS = ['score-cruise', 'score-work', 'score-threat'] as const;
-type LayerId = (typeof LAYERS)[number];
-/** Score accents; discovery and build-complete wait for the exploring and outpost pieces. */
-export type StingerId = 'delivery' | 'milestone' | 'death' | 'discovery' | 'build-complete';
+const STEMS = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
+type StemId = (typeof STEMS)[number];
 
-const STINGER_ASSETS: Record<StingerId, MusicAssetId> = {
-  delivery: 'stinger-delivery',
-  milestone: 'stinger-milestone',
-  death: 'stinger-death',
-  discovery: 'stinger-discovery',
-  'build-complete': 'stinger-build',
+/** Intensity at which each stem starts to enter and is fully in. */
+const STEM_GATES: Record<StemId, readonly [number, number]> = {
+  'score-pad': [-1, 0],
+  'score-pulse': [0.14, 0.3],
+  'score-drums': [0.42, 0.55],
+  'score-lead': [0.72, 0.86],
 };
 
+const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
+type Grid = 'none' | 'eighth' | 'beat' | 'bar';
+const GRID_SECONDS: Record<Grid, number> = {
+  none: 0,
+  eighth: BEAT_SECONDS / 2,
+  beat: BEAT_SECONDS,
+  bar: SCORE_BAR_SECONDS,
+};
+
+interface StingerSpec {
+  asset: MusicAssetId;
+  /** Grid the accent lands on while the score plays. */
+  grid: Grid;
+  /** How far the stems dip while it speaks, dB, and for how long, seconds. */
+  duck: readonly [number, number];
+  /** One rendered variant per chord of the score. */
+  perChord: boolean;
+  /** A repeat sooner than this is dropped, so a chain of breaks stays musical. */
+  minGapSeconds: number;
+}
+
+/**
+ * Score accents. Discovery, build-complete and the reserved slots wait for
+ * the exploring, outpost and world-event pieces: they are rendered, graded and
+ * quantized, ready for their owning events to call `playStinger`.
+ */
+const STINGERS = {
+  launch: {
+    asset: 'stinger-launch',
+    grid: 'none',
+    duck: [0, 0],
+    perChord: false,
+    minGapSeconds: 2,
+  },
+  break: {
+    asset: 'stinger-break',
+    grid: 'eighth',
+    duck: [4, 0.5],
+    perChord: true,
+    minGapSeconds: 0.9,
+  },
+  delivery: {
+    asset: 'stinger-delivery',
+    grid: 'beat',
+    duck: [8, 1.6],
+    perChord: true,
+    minGapSeconds: 1.5,
+  },
+  milestone: {
+    asset: 'stinger-milestone',
+    grid: 'beat',
+    duck: [10, 3],
+    perChord: false,
+    minGapSeconds: 3,
+  },
+  death: {
+    asset: 'stinger-death',
+    grid: 'none',
+    duck: [12, 2.5],
+    perChord: false,
+    minGapSeconds: 2,
+  },
+  discovery: {
+    asset: 'stinger-discovery',
+    grid: 'bar',
+    duck: [6, 2.2],
+    perChord: true,
+    minGapSeconds: 3,
+  },
+  'build-complete': {
+    asset: 'stinger-build',
+    grid: 'beat',
+    duck: [9, 2.6],
+    perChord: false,
+    minGapSeconds: 3,
+  },
+} as const satisfies Record<string, StingerSpec>;
+export type StingerId = keyof typeof STINGERS;
+
 /** Everything flight needs, fetched while the title plays so Enter Universe never waits. */
-const FLIGHT_MUSIC: readonly MusicAssetId[] = [...LAYERS, ...Object.values(STINGER_ASSETS)];
+const FLIGHT_MUSIC: readonly MusicAssetId[] = [
+  ...STEMS,
+  ...Object.values(STINGERS).map((spec) => spec.asset),
+];
 
 const TITLE_FADE_SECONDS = 1.2;
-const LAYER_RISE_SECONDS = 0.7;
-const LAYER_FALL_SECONDS = 2.2;
+const STEM_RISE_CONSTANT = 0.05;
+const STEM_FALL_CONSTANT = 0.7;
 const INTENSITY_TICK_MS = 250;
-/** Cruise layer level with nothing going on: about 3 dB under its full level. */
-const CRUISE_CALM = 0.7;
-/** Never let the stinger and the bed fight: layers dip this far while it plays. */
-const STINGER_DUCK_DB = 9;
+/** Never schedule onto a grid line closer than this: the audio thread needs the notice. */
+const SCHEDULE_LEAD_SECONDS = 0.03;
+/** Only breaks this close to the pilot earn a musical answer. */
+const BREAK_STINGER_VOLUME = 0.5;
 
 interface Loop {
   source: AudioBufferSourceNode;
@@ -56,14 +149,19 @@ interface Loop {
 }
 
 let title: Loop | null = null;
-let layers: Map<LayerId, Loop> | null = null;
-let layerTargets: Record<LayerId, number> = {
-  'score-cruise': 1,
-  'score-work': 0,
-  'score-threat': 0,
+let stems: Map<StemId, Loop> | null = null;
+/** Context time at which the score's loop position zero sounds. */
+let scoreOrigin = 0;
+let stemTargets: Record<StemId, number> = {
+  'score-pad': 1,
+  'score-pulse': 0,
+  'score-drums': 0,
+  'score-lead': 0,
 };
+let intensity = 0;
 let tick: ReturnType<typeof setInterval> | undefined;
 let wanted: 'title' | 'score' | null = null;
+const lastStinger = new Map<StingerId, number>();
 
 /** Assets this module is already waiting on, for the context that requested them. */
 let awaiting: { context: BaseAudioContext; ids: Set<MusicAssetId> } | null = null;
@@ -155,19 +253,31 @@ function stopLoopNow(loop: Loop): void {
   loop.gain.disconnect();
 }
 
-function stopImmediate(): void {
+function stopTick(): void {
   if (tick !== undefined) {
     clearInterval(tick);
     tick = undefined;
   }
+}
+
+function stopImmediate(): void {
+  stopTick();
   if (title) {
     stopLoopNow(title);
     title = null;
   }
-  for (const loop of layers?.values() ?? []) {
+  for (const loop of stems?.values() ?? []) {
     stopLoopNow(loop);
   }
-  layers = null;
+  stems = null;
+}
+
+function fadeOutScore(mixer: Mixer): void {
+  for (const loop of stems?.values() ?? []) {
+    fadeOutLoop(loop, mixer, TITLE_FADE_SECONDS);
+  }
+  stems = null;
+  stopTick();
 }
 
 function desired(): 'title' | 'score' | null {
@@ -177,59 +287,89 @@ function desired(): 'title' | 'score' | null {
   return isPlayViewOn() ? 'score' : 'title';
 }
 
-function layerLevels(): Record<LayerId, number> {
-  const { work, threat } = readMusicIntensity();
-  // Below about -40 dB a layer is inaudible; settle it to silence instead of creeping.
-  const eased = (x: number) => (x < 0.12 ? 0 : x * x * (3 - 2 * x));
-  const groove = eased(work);
-  const danger = eased(threat);
-  return {
-    // Cruise sits back while nothing happens, so action has room to rise above it.
-    'score-cruise': CRUISE_CALM + (1 - CRUISE_CALM) * groove * (1 - danger) - 0.15 * danger,
-    'score-work': eased(Math.min(1, Math.max(work, threat * 0.8))),
-    'score-threat': danger,
-  };
+const smoothstep = (x: number) => x * x * (3 - 2 * x);
+
+function stemLevels(level: number): Record<StemId, number> {
+  const out = {} as Record<StemId, number>;
+  for (const id of STEMS) {
+    const [from, to] = STEM_GATES[id];
+    const x = Math.min(1, Math.max(0, (level - from) / (to - from)));
+    // Settle a barely-open stem to silence instead of letting it creep at -40 dB.
+    const eased = smoothstep(x);
+    out[id] = eased < 0.08 ? 0 : Math.round(eased * 100) / 100;
+  }
+  return out;
+}
+
+/** The next line of `grid` at least the scheduling lead from now, on the score's clock. */
+function nextGridTime(mixer: Mixer, grid: Grid): number {
+  const now = mixer.context.currentTime + SCHEDULE_LEAD_SECONDS;
+  const unit = GRID_SECONDS[grid];
+  if (!stems || unit === 0) {
+    return now;
+  }
+  return scoreOrigin + Math.ceil((now - scoreOrigin) / unit - 1e-6) * unit;
+}
+
+/** Index into `SCORE_CHORD_SET` of the chord the score plays at context time `at`. */
+function chordVariantAt(at: number): number {
+  if (!stems) {
+    return 0;
+  }
+  const position =
+    (((at - scoreOrigin) % SCORE_LOOP_SECONDS) + SCORE_LOOP_SECONDS) % SCORE_LOOP_SECONDS;
+  const slot = Math.floor(position / (SCORE_BAR_SECONDS * SCORE_BARS_PER_CHORD) + 1e-6);
+  const chord = SCORE_PROGRESSION[slot % SCORE_PROGRESSION.length] ?? 'Am';
+  return Math.max(0, SCORE_CHORD_SET.indexOf(chord));
 }
 
 function applyIntensity(): void {
   const mixer = getRunningMixer();
-  if (!mixer || !layers) {
+  if (!mixer || !stems) {
     return;
   }
+  intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
-  const next = layerLevels();
-  for (const id of LAYERS) {
-    const loop = layers.get(id);
+  const next = stemLevels(intensity);
+  const beat = nextGridTime(mixer, 'beat');
+  for (const id of STEMS) {
+    const loop = stems.get(id);
     const target = next[id];
-    if (loop === undefined || Math.abs(target - layerTargets[id]) < 0.01) {
+    if (loop === undefined || Math.abs(target - stemTargets[id]) < 0.01) {
       continue;
     }
-    const rising = target > layerTargets[id];
-    loop.gain.gain.setTargetAtTime(
+    const rising = target > stemTargets[id];
+    const param = loop.gain.gain;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    // A stem comes in on the beat, like a player entering; it leaves by fading.
+    param.setTargetAtTime(
       target,
-      now,
-      (rising ? LAYER_RISE_SECONDS : LAYER_FALL_SECONDS) / 3
+      rising ? beat : now,
+      rising ? STEM_RISE_CONSTANT : STEM_FALL_CONSTANT
     );
-    layerTargets[id] = target;
+    stemTargets[id] = target;
   }
 }
 
 function startScore(mixer: Mixer): void {
-  const assets = LAYERS.map((id) => readyAsset(mixer.context, id));
+  const assets = STEMS.map((id) => readyAsset(mixer.context, id));
   for (const id of FLIGHT_MUSIC) {
     void requestAsset(mixer.context, id);
   }
   if (assets.some((asset) => asset === undefined)) {
-    whenDecoded(LAYERS);
+    whenDecoded(STEMS);
     return;
   }
-  // One start time for every layer keeps them locked to the same beat forever.
+  // One start time for every stem keeps them locked to the same grid forever.
   const when = mixer.context.currentTime + 0.05;
-  layerTargets = layerLevels();
-  layers = new Map(
-    LAYERS.map((id, index) => [
+  scoreOrigin = when;
+  intensity = readMusicIntensity();
+  stemTargets = stemLevels(intensity);
+  stems = new Map(
+    STEMS.map((id, index) => [
       id,
-      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, layerTargets[id], 2.4),
+      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 2.4),
     ])
   );
   tick = setInterval(applyIntensity, INTENSITY_TICK_MS);
@@ -241,7 +381,7 @@ function startTitle(mixer: Mixer): void {
     whenDecoded(['title']);
     return;
   }
-  title = startLoop(mixer, asset, mixer.music, mixer.context.currentTime + 0.02, 1, 2.5);
+  title = startLoop(mixer, asset, mixer.music, mixer.context.currentTime + 0.02, 1, 0.6);
   for (const id of FLIGHT_MUSIC) {
     void requestAsset(mixer.context, id);
   }
@@ -257,14 +397,7 @@ function sync(): void {
         fadeOutLoop(title, mixer, TITLE_FADE_SECONDS);
         title = null;
       }
-      if (layers) {
-        for (const loop of layers.values()) {
-          fadeOutLoop(loop, mixer, TITLE_FADE_SECONDS);
-        }
-        layers = null;
-        clearInterval(tick);
-        tick = undefined;
-      }
+      fadeOutScore(mixer);
     } else {
       stopImmediate();
     }
@@ -281,45 +414,70 @@ function sync(): void {
       fadeOutLoop(title, mixer, TITLE_FADE_SECONDS);
       title = null;
     }
-    if (!layers) {
+    if (!stems) {
       startScore(mixer);
     } else {
       applyIntensity();
     }
     return;
   }
-  if (layers) {
-    for (const loop of layers.values()) {
-      fadeOutLoop(loop, mixer, TITLE_FADE_SECONDS);
-    }
-    layers = null;
-    clearInterval(tick);
-    tick = undefined;
-  }
+  fadeOutScore(mixer);
   if (!title) {
     startTitle(mixer);
   }
 }
 
-/** Play a score accent now. Returns whether it sounded. */
-export function playStinger(kind: StingerId): boolean {
+/**
+ * Play a score accent, on the music grid when the score is running. `at` places
+ * a world event: a break only earns its stinger near the pilot. Returns whether
+ * it was scheduled.
+ */
+export function playStinger(kind: StingerId, options: { at?: Position } = {}): boolean {
   const mixer = getRunningMixer();
-  if (!mixer || desired() !== 'score') {
+  const want = desired();
+  if (!mixer || want === null || (want === 'title' && kind !== 'launch')) {
     return false;
   }
-  const id = STINGER_ASSETS[kind];
-  const asset = readyAsset(mixer.context, id);
-  const buffer = asset?.buffers[0];
-  if (!asset || !buffer) {
-    void requestAsset(mixer.context, id);
+  if (kind === 'launch' && want !== 'title') {
     return false;
   }
+  const spec: StingerSpec = STINGERS[kind];
+  if (options.at !== undefined) {
+    const plan = planBoundPlayback(options.at);
+    if (!plan.shouldPlay || plan.volumeScale < BREAK_STINGER_VOLUME) {
+      return false;
+    }
+  }
+  const now = mixer.context.currentTime;
+  const last = lastStinger.get(kind);
+  if (last !== undefined && now - last < spec.minGapSeconds) {
+    return false;
+  }
+  const asset = readyAsset(mixer.context, spec.asset);
+  if (!asset) {
+    void requestAsset(mixer.context, spec.asset);
+    return false;
+  }
+  const when = nextGridTime(mixer, spec.grid);
+  const variant = spec.perChord ? chordVariantAt(when) : 0;
+  const buffer = asset.buffers[variant];
+  if (!buffer) {
+    return false;
+  }
+  lastStinger.set(kind, now);
   const source = mixer.context.createBufferSource();
   source.buffer = buffer;
   source.connect(mixer.music);
   source.onended = () => source.disconnect();
-  source.start(mixer.context.currentTime, asset.starts[0] ?? 0);
-  mixer.duckLayers(STINGER_DUCK_DB, buffer.duration * 0.6);
+  source.start(when, asset.starts[variant] ?? 0);
+  if (spec.duck[0] > 0) {
+    mixer.duckLayers(spec.duck[0], spec.duck[1], when);
+  }
+  if (kind === 'launch' && title) {
+    // The title swells away into the launch hit.
+    fadeOutLoop(title, mixer, LAUNCH_SWELL_SECONDS + 0.3);
+    title = null;
+  }
   return true;
 }
 
@@ -391,12 +549,14 @@ export function disposeMusic(): void {
   stopImmediate();
   resetMusicThreats();
   resetMusicIntensity();
+  lastStinger.clear();
 }
 
 export function readMusicDiagnostics() {
   return {
     desiredMusic: wanted,
     titlePlaying: title !== null,
-    layerLevels: layers ? { ...layerTargets } : null,
+    intensity: Math.round(intensity * 100) / 100,
+    stemLevels: stems ? { ...stemTargets } : null,
   };
 }

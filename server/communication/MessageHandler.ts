@@ -825,11 +825,12 @@ export class MessageHandler {
       // shatter is already audible as a destruction, and 'missing' and
       // 'ignored' never applied, so both stay silent.
       if (hit.outcome === 'damaged' && hit.origin !== undefined) {
-        const material = this.gameEngine.asteroidManager.getAsteroid(hit.asteroidId)?.material;
+        const rock = this.gameEngine.asteroidManager.getAsteroid(hit.asteroidId);
         this.broadcaster.broadcastAsteroidHit({
           asteroidId: hit.asteroidId,
           position: hit.origin,
-          ...(material ? { material } : {}),
+          ...(rock?.material ? { material: rock.material } : {}),
+          ...(hit.wear === undefined ? {} : { wear: hit.wear }),
         });
       }
 

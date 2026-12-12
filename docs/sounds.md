@@ -18,7 +18,7 @@ npm run sounds:generate -- --wav /tmp/georoids-wav # also write float WAVs to au
 | `scripts/sounds/dsp.ts` | Seeded RNG, oscillators, noise, biquads, envelopes, stereo widening, short algorithmic reverb, look-ahead limiter |
 | `scripts/sounds/instruments.ts` | Reusable layers: transients, bodies, tails, sub-bass drops, plucks, pads, drums |
 | `scripts/sounds/sfx.ts` | One recipe per effect asset; each variant uses its own seed |
-| `scripts/sounds/music.ts` | Title theme, the three adaptive score layers and the stingers |
+| `scripts/sounds/music.ts` | Title theme, the four score stems and the chord-matched stingers |
 | `scripts/sounds/loudness.ts` | ITU-R BS.1770 K-weighted loudness (integrated and momentary maximum) |
 | `scripts/sounds/generate.ts` | Renders, normalizes, limits and encodes every asset in `src/audio/soundBank.ts` |
 
@@ -29,17 +29,21 @@ on Linux, macOS, Windows and CI. Assets are 48 kHz stereo VBR MP3 at
 
 Each effect is stacked the way a sound designer would build it: a bright
 transient for the attack, a pitched or noisy body, a filtered tail, a sub-bass
-drop under big events, stereo width and a short room. Loudness is normalized
-before encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18
-LUFS, score layers to -15 LUFS and stingers to -13 LUFS, with a -1.2 dBFS
-ceiling enforced by the limiter. The previous palette sat near -45 LUFS in busy
+drop under big events, stereo width and a short room. Impacts are layered on
+purpose: a sub thump under 120 Hz, a 2-8 kHz crack, a crunch body, a 300-800 ms
+debris rattle and, on big breaks and smashes, a shockwave whoosh, with a high
+shelf so the top end survives the MP3 encoder. Loudness is normalized before
+encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18 LUFS,
+the four score stems together to -15 LUFS integrated (so their balance survives)
+and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter. The previous palette sat near -45 LUFS in busy
 play. In three-pilot harness captures the new mix sits near -19 LUFS
 (momentary median) while cruising, -15 to -17 LUFS integrated while mining,
 smashing or taking damage, and big events peak near -10 LUFS momentary, so
 action rises clearly above the bed.
 
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
-loop, score layer, stinger, title) and its variant count. Adding an asset means a
+loop or stinger) and its variant count, plus the score's tempo, bar length and
+chord progression, which the renderer and `src/audio/music.ts` share. Adding an asset means a
 catalog entry plus a recipe, then rendering only that id with `--only`.
 `scripts/assets/references.ts` reads the same catalog, so the static-asset
 manifest (`npm run assets -- inventory`) follows it.
@@ -61,8 +65,8 @@ mineral, hull or impact intensity), bus, level, voice budget, pitch and level
 jitter, flam guard (`minIntervalMs`), steal priority and optional music duck.
 Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`,
 `playSettlementMilestone`, `playShipDestroyed`) combine cues with stingers.
-`src/audio/music.ts` exports `playStinger(kind)` for `delivery`, `milestone`,
-`death`, `discovery` and `build-complete`.
+`src/audio/music.ts` exports `playStinger(kind)` for `launch`, `break`,
+`delivery`, `milestone`, `death`, `discovery` and `build-complete`.
 
 Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
 arming), `impact` (body-to-body contact; `intensity` above 0.7 plays a full
@@ -74,16 +78,18 @@ break), and the `discovery` and `build-complete` stingers. They are rendered and
 | Event | Cue | Character |
 | --- | --- | --- |
 | Laser fire | `shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each |
-| Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud |
-| Rock break | `rock-break` | Per-mineral shatter with a debris tail; big rocks add `big-explosion` |
+| Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
+| Rock break | `rock-break` | Per-mineral crack, crunch, thump, shockwave and debris rattle; big rocks add `big-explosion`; the score answers with a `break` accent on the next eighth note |
 | Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Deepest blast in the set; the local pilot also hears the `death` stinger |
-| Local hull damage | `hull-damage` | Short metallic knock with a low punch |
+| Local hull damage | `hull-damage` | Inharmonic metal plate, crunch, low thump and scrape; dulls the world and the score through a 700 Hz low-pass for a quarter second and ducks the score 5 dB |
+| Low hull | `hull-alarm` | Two-tone warning added to a hit below 40% health; climbs up to 4 semitones as health runs out |
 | Respawn | `respawn` | Rising shimmer as the hull assembles |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
-| Furnace intake | `furnace-swallow` | Roaring gulp; the reward plays `furnace-reward` and the `delivery` stinger |
+| Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays the music-box `furnace-reward` chime and the `delivery` stinger on the next beat |
+| Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 900 units |
 | Settlement level reached | stinger | `milestone` fanfare |
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
 | Loot break | `loot-break` | Light glassy burst |
@@ -92,7 +98,8 @@ break), and the `discovery` and `build-complete` stingers. They are rendered and
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
 | Engine | loop | One loop per hull class; level, pitch and brightness follow thrust and speed |
-| Interface | `ui-tick`, `ui-select`, `ui-confirm` | Overlay toggles, ship selection, Enter Universe |
+| Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
+| Interface | `ui-hover`, `ui-tick`, `ui-select`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, ship selection, Enter Universe (click, thump, rising whoosh and bell dyad, then the `launch` stinger) |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust, steering, regeneration, map pan/zoom, ordinary snapshot updates
@@ -100,23 +107,30 @@ and repeated clicks on the equipped tool stay silent. Rewards, resource notes,
 damage, equip and coupling ignition follow authoritative notifications or state
 changes; duplicate and stale events cannot replay their cues. Local shots and
 predicted boundary death answer input immediately. The server includes the hit
-rock's `material` in `asteroidHit`, so a chip on a metal deposit clanks.
+rock's `material` and `wear` (the share of its health spent once the chip
+landed, read when the hit is applied) in `asteroidHit`, so a chip on a metal
+deposit clanks and each chip rings higher than the last.
 
 ## Mix
 
 ```text
-world/local effects ─ sfx ──┐
-interface clicks ──── ui ───┤
-score layers ─ layers ─┐    ├─ master ─ glue compressor ─ limiter ─ speakers
-stingers ──────────── music ┘
+world effects ─────── sfx ────┐
+score stems ─ layers ─┐       ├─ muffle ─┐
+stingers ──────────── music ──┘          │
+own hull hit ─────── focus ──────────────┼─ master ─ glue ─ limiter ─ soft clip ─ speakers
+interface ─────────── ui ────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. A gentle glue compressor (2:1 above -12
-dBFS) takes a couple of dB off busy moments and a brick-wall limiter keeps the
-output below about -1 dBFS. Big events duck the whole score (ship death 10 dB,
-towed smash 9 dB, big explosion 8 dB, a rock break 4 dB) and stingers duck the
-looping layers by 9 dB; overlapping ducks keep the deepest depth and the latest
-release.
+`src/audio/mixer.ts` builds the graph. A glue compressor (2.5:1 above -14
+dBFS) takes a couple of dB off busy moments, a fast limiter holds -4 dBFS, and
+a 4x-oversampled soft clipper is linear to -4 dBFS and bends into a -1 dBFS
+ceiling, so inter-sample peaks stay near -1 dBTP. `muffle` is a shared low-pass
+over the world and the score that idles open; `hull-damage` closes it for a
+moment, while the pilot's own hit (`focus`) and the interface stay crisp. Big
+events duck the whole score (ship death 8 dB, towed smash and big explosion 6
+dB, a rock break 4 dB, a hull hit 5 dB), and stingers duck the stems by their
+own depth from the moment they land; overlapping ducks keep the deepest depth
+and the latest release.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
 low-pass and stereo panner:
@@ -124,9 +138,12 @@ low-pass and stereo panner:
 - **Placement.** World cues are culled outside the viewport, attenuated with a
   smoothstep falloff, panned by screen position (at most 80% to one side) and
   muffled by a low-pass as they recede. Cues without a position play centred.
-- **Variation.** Each cue picks a take that differs from its last one and
-  applies its own pitch and level jitter, so repeated shots never play the same
-  take at the same pitch twice in a row.
+- **Variation.** Each cue picks a take that differs from its last one (round
+  robin across 4 takes for shots and hits) and applies its own pitch jitter (±1
+  semitone for shots and breaks, ±1.5 for mining hits) and level jitter, so
+  repeated shots never play the same take at the same pitch twice in a row. A
+  cue with a `rise` also climbs with its `progress`, which is how worn deposits
+  and a failing hull sound more urgent.
 - **Budgets.** Each cue has a voice limit (a new voice replaces that cue's
   oldest), a flam guard merges near-identical hits on one frame, and the engine
   never exceeds 32 voices. When full, a cue takes over the oldest voice of the
@@ -141,32 +158,49 @@ applies a reconnect baseline without replaying events the pilot missed.
 
 ## Adaptive score
 
-The title screen plays the title theme. After Enter Universe, three 16-bar
-layers at 100 BPM (`score-cruise`, `score-work`, `score-threat`) start on one
-sample-accurate time and keep running while flying; only their levels move.
+The title screen loops a 16-bar theme at 100 BPM: a bell statement of the hook
+over a pad, then bass, drums and the lead melody, and a breakdown back to the
+bells. Enter Universe plays the `launch` swell, fades the title over 1.2
+seconds and starts the flight score.
 
-`src/audio/musicIntensity.ts` turns what the pilot hears into two levels. Nearby
-mining hits, breaks, extraction and tow activity raise **work**; damage, death,
-big explosions and smashes raise **threat**. Each activity decays on its own over
-5 to 7 seconds. Held states keep a floor: an attached tow (work 0.85), a travel
-route (work 0.6), and any `pushMusicThreat()` holder such as a hunting spider
-(threat 1). Pair every push with `clearMusicThreat()`
+The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
+bars per chord) rendered as four stems that start on the same sample and loop
+together forever: `score-pad` (pad, sub and bell arpeggio), `score-pulse` (bass
+and a sixteenth-note pluck), `score-drums` and `score-lead` (the hook, its
+double, stabs and risers). Only their levels move.
+
+`src/audio/musicIntensity.ts` reduces play to one intensity from 0 to 1. Cues
+heard at a meaningful level (shots and mining hits about 0.5, breaks 0.66, a
+latch 0.6, damage 0.95, a towed smash 1) hold their level for 2 to 4 seconds
+and then fall away over 2.5 seconds; the strongest source wins, plus a small
+bonus when two overlap. Held states keep a floor while true: a towed rock (0.5,
+rising to 0.85 at full speed), other pilots on screen (0.22 for one, 0.28 for
+two or more), a travel route (0.36) and any `pushMusicThreat()` holder such as a
+hunting spider (1). Pair every push with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
+New events add a row to `CUE_ENERGY` or call `noteMoment`.
 
-Every 250 ms `src/audio/music.ts` glides the layers toward their targets: the
-cruise layer sits about 3 dB back while nothing happens, lifts with the work
-groove and dips under threat, work and threat rise in 0.7 seconds and
-fall over 2.2 seconds, and levels below about -40 dB settle to silence. Stingers
-and the score are preloaded on entering flight so the first delivery is heard.
-Music off stops every layer and stinger without muting effects.
+Every 250 ms `src/audio/music.ts` maps intensity to stem levels: the pad always
+plays, the pulse fades in between 0.14 and 0.3, the drums between 0.42 and 0.55
+and the lead between 0.72 and 0.86. A stem coming in glides up from the next
+beat, so it enters in time; one leaving fades over a couple of seconds.
+
+Stingers are quantized to the score clock and voiced in the chord sounding when
+they land: a break waits for the next eighth note (at most one every 0.9
+seconds, and only for breaks heard at half level or more), a delivery,
+milestone or build for the next beat, and a discovery for the next bar. Breaks,
+deliveries and discoveries have one rendering per chord. Stingers and the stems
+are preloaded on entering flight so the first delivery is heard. Music off
+stops every stem and stinger without muting effects. The diagnostics panel
+reports the current intensity and stem levels.
 
 ## Terrain spiders
 
 Nearby spiders play sparse ominous tones; being hunted adds a descending
 stinger and a faster pulse. These tones are synthesized live on the effect bus,
 follow Sound Effects and stop on mute, hidden tabs and session cleanup. A hunted
-pilot holds one threat reference, independently of Sound Effects, so the score's
-threat layer rises while Music is on.
+pilot holds one threat reference, independently of Sound Effects, so every
+score stem comes in while Music is on.
 
 ## Satellite orbit
 
@@ -195,8 +229,10 @@ advance the melody. No sound delays simulation, input or collection.
 
 ## Mobile audio lifecycle
 
-One realtime `AudioContext` serves effects, loops, the orbit chime and music. It
-is created only inside a trusted user gesture with Sound Effects or Music on;
+Sound Effects and Music both start on; each checkbox's choice is saved in the
+browser. One realtime `AudioContext` serves effects, loops, the orbit chime and
+music. It is created only inside a trusted user gesture with Sound Effects or
+Music on;
 entering with both off creates no audio resources and requests no files.
 Muting effects closes the effect and interface buses and stops their voices;
 hiding the tab or turning both settings off suspends the context. Delayed loads

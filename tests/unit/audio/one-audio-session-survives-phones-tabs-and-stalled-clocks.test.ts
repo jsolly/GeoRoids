@@ -74,6 +74,7 @@ afterEach(() => {
 });
 
 test('muted play allocates no context and downloads nothing, frame after frame', async () => {
+  localStorage.setItem('soundOn', 'false');
   for (let frame = 0; frame < 60; frame++) {
     engine.playCue('shot', { kit: 'scout' });
     runtime.activateAudio();

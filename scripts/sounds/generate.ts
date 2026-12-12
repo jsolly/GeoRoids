@@ -24,7 +24,7 @@ import {
 } from '../../src/audio/soundBank';
 import { dbToGain, gainBus, limit, peakDb, SAMPLE_RATE, type Stereo, samples } from './dsp';
 import { integratedLufs, momentaryMaxLufs } from './loudness';
-import { renderScoreLayers, STINGER_RECIPES, TITLE_RECIPE } from './music';
+import { renderScoreStems, STINGER_RECIPES, TITLE_RECIPE } from './music';
 import { SFX_RECIPES } from './sfx';
 
 /** One-shots are levelled by their loudest 400 ms; the engine mixes them from there. */
@@ -172,29 +172,34 @@ function* renderAll(options: Options): Generator<Rendered> {
       bus: padLoop(master(raw, integratedLufs(raw), SCORE_TARGET_LUFS - 1, true)),
     };
   }
-  if (wanted('score-cruise') || wanted('score-work') || wanted('score-threat')) {
-    const { cruise, work, threat } = renderScoreLayers();
-    // One gain for all three keeps the composed balance between layers.
+  const stemIds = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
+  if (stemIds.some(wanted)) {
+    const { pad, pulse, drums, lead } = renderScoreStems();
+    const stems = [pad, pulse, drums, lead];
+    // One gain for all four keeps the composed balance between stems.
     const together: Stereo = {
-      left: cruise.left.map((v, i) => v + (work.left[i] ?? 0) + (threat.left[i] ?? 0)),
-      right: cruise.right.map((v, i) => v + (work.right[i] ?? 0) + (threat.right[i] ?? 0)),
+      left: pad.left.map((_, i) => stems.reduce((sum, stem) => sum + (stem.left[i] ?? 0), 0)),
+      right: pad.right.map((_, i) => stems.reduce((sum, stem) => sum + (stem.right[i] ?? 0), 0)),
     };
     const level = integratedLufs(together);
-    const layers = [
-      ['score-cruise', cruise],
-      ['score-work', work],
-      ['score-threat', threat],
-    ] as const;
-    for (const [id, layer] of layers) {
-      if (wanted(id)) {
-        yield { id, variant: 1, bus: padLoop(master(layer, level, SCORE_TARGET_LUFS, true)) };
+    for (const [index, id] of stemIds.entries()) {
+      const stem = stems[index];
+      if (stem && wanted(id)) {
+        yield { id, variant: 1, bus: padLoop(master(stem, level, SCORE_TARGET_LUFS, true)) };
       }
     }
   }
   for (const id of Object.keys(STINGER_RECIPES) as Array<keyof typeof STINGER_RECIPES>) {
-    if (wanted(id)) {
-      const raw = STINGER_RECIPES[id]();
-      yield { id, variant: 1, bus: master(raw, momentaryMaxLufs(raw), STINGER_TARGET_LUFS, false) };
+    if (!wanted(id)) {
+      continue;
+    }
+    for (let variant = 1; variant <= variantCount(id); variant++) {
+      const raw = STINGER_RECIPES[id](variant);
+      yield {
+        id,
+        variant,
+        bus: master(raw, momentaryMaxLufs(raw), STINGER_TARGET_LUFS, false),
+      };
     }
   }
 }

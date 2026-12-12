@@ -3,6 +3,7 @@ import type { TowCable } from '../../../shared-types';
 import {
   chainOf,
   FakeGain,
+  FakePanner,
   installFakeWebAudio,
   onlyContext,
   settleAudio,
@@ -121,6 +122,28 @@ test('each hull has its own engine, which swells under thrust and stops when the
   expect(onlyContext().playingFrom('/engine-')).toEqual([]);
 });
 
+test('a lit furnace roars louder as the ship flies in, from its side of the screen, and falls quiet once the ship leaves', async () => {
+  // Town Square burns at the origin; the ship starts at the edge of earshot, east of it.
+  const ship = hull({ position: { x: 900, y: 0 } });
+  await frame(ship);
+  const approach = loopLevel('/furnace-roar-') ?? 0;
+  expect(approach).toBeGreaterThan(0);
+
+  ship.position = { x: 200, y: 0 };
+  loops.updateShipLoops(ship);
+  expect(loopLevel('/furnace-roar-')).toBeGreaterThan(approach * 4);
+  const [roar] = onlyContext().playingFrom('/furnace-roar-');
+  if (!roar) {
+    throw new Error('Expected the furnace roar');
+  }
+  const panner = chainOf(roar).find((node): node is FakePanner => node instanceof FakePanner);
+  expect(panner?.pan.settled).toBeLessThan(-0.1);
+
+  ship.position = { x: 2000, y: 0 };
+  loops.updateShipLoops(ship);
+  expect(loopLevel('/furnace-roar-')).toBeNull();
+});
+
 test('a tow cable creaks with the pull it puts on the cargo, and falls silent on release', async () => {
   const ship = hull({ towCable: { targetId: 'rock-1', restLength: 100 } });
   await frame(ship, rockAt(-60));
@@ -137,17 +160,20 @@ test('a tow cable creaks with the pull it puts on the cargo, and falls silent on
   const hauling = loopLevel('/tow-strain-') ?? 0;
   expect(taking).toBeGreaterThan(slack);
   expect(hauling).toBeGreaterThan(taking * 2);
-  // Holding a tow keeps the score's work layer up.
-  expect(intensity.readMusicIntensity().work).toBeGreaterThanOrEqual(0.85);
+  // Holding a tow lifts the score past its pulse layer...
+  const holding = intensity.readMusicIntensity();
+  expect(holding).toBeGreaterThanOrEqual(0.5);
 
-  // Once the cargo catches up, the cable slackens again.
+  // Once the cargo catches up, the cable slackens again...
   loops.updateShipLoops(ship, rockAt(-104, { x: 2, y: 0 }));
   expect(loopLevel('/tow-strain-')).toBeLessThan(hauling);
+  // ...and a rock in motion drives the score harder than a rock at rest.
+  expect(intensity.readMusicIntensity()).toBeGreaterThan(holding);
 
   ship.towCable = null;
   loops.updateShipLoops(ship, rockAt(-104));
   expect(loopLevel('/tow-strain-')).toBeNull();
-  expect(intensity.readMusicIntensity().work).toBeLessThan(0.85);
+  expect(intensity.readMusicIntensity()).toBeLessThan(holding);
 });
 
 test('a towed rock breaking snaps its cable, and one swung into another rock lands the heavy smash', () => {

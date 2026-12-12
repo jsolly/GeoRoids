@@ -92,19 +92,6 @@ export const bellVoice: Voice = (note, rng) => {
   return shape(out, strike(0.003, 0.55));
 };
 
-export const pluckVoice: Voice = (note, rng) => {
-  const seconds = 0.7;
-  const hz = midiHz(note.midi);
-  const saw = oscillator(seconds, hz, 'saw', rng.next());
-  const square = oscillator(seconds, hz * 1.002, 'square', rng.next());
-  const out = sum(seconds, [
-    [saw, 0.55],
-    [square, 0.3],
-  ]);
-  filter(out, 'lowpass', (t) => 500 + 5200 * Math.exp(-t / 0.07), 1.4);
-  return shape(out, strike(0.002, 0.18));
-};
-
 export const bassVoice: Voice = (note, rng) => {
   const seconds = note.length + 0.12;
   const hz = midiHz(note.midi);
@@ -127,28 +114,6 @@ export const bassVoice: Voice = (note, rng) => {
   );
 };
 
-export const growlBassVoice: Voice = (note, rng) => {
-  const seconds = note.length + 0.08;
-  const hz = midiHz(note.midi);
-  const saw = supersaw(seconds, hz, 3, 9, rng);
-  const sub = oscillator(seconds, hz / 2, 'sine', 0);
-  filter(saw, 'lowpass', (t) => 300 + 1800 * Math.exp(-t / 0.06), 2.2);
-  saturate(saw, 3);
-  const out = sum(seconds, [
-    [saw, 0.5],
-    [sub, 0.8],
-  ]);
-  return shape(
-    out,
-    envelope([
-      [0, 0],
-      [0.003, 1],
-      [note.length, 0.6],
-      [seconds, 0],
-    ])
-  );
-};
-
 export const subVoice: Voice = (note) => {
   const seconds = note.length + 0.6;
   const out = oscillator(seconds, midiHz(note.midi), 'sine', 0);
@@ -160,32 +125,6 @@ export const subVoice: Voice = (note) => {
       [note.length, 0.9],
       [seconds, 0],
     ])
-  );
-};
-
-export const leadVoice: Voice = (note, rng) => {
-  const seconds = note.length + 0.5;
-  const hz = midiHz(note.midi);
-  const vibrato = (t: number) =>
-    hz * (1 + 0.006 * Math.sin(2 * Math.PI * 5.2 * t) * Math.min(1, Math.max(0, (t - 0.25) / 0.3)));
-  const body = supersaw(seconds, vibrato, 3, 8, rng);
-  const square = oscillator(seconds, vibrato, 'square', rng.next());
-  const out = sum(seconds, [
-    [body, 0.6],
-    [square, 0.22],
-  ]);
-  filter(out, 'lowpass', (t) => 1400 + 2600 * Math.exp(-t / 0.4), 1);
-  return shape(
-    out,
-    envelope(
-      [
-        [0, 0],
-        [0.03, 1],
-        [note.length, 0.8],
-        [seconds, 0],
-      ],
-      1.3
-    )
   );
 };
 

@@ -18,12 +18,15 @@ export interface CueOptions {
   intensity?: number;
   /** Exact transposition for tuned phrases (no random pitch is added). */
   semitones?: number;
+  /** 0..1 how close the struck body is to breaking; cues with `rise` climb in pitch with it. */
+  progress?: number;
 }
 
 export interface CueSpec {
   asset: SfxAssetId | ((options: CueOptions) => SfxAssetId);
   gainDb: number;
-  bus: 'sfx' | 'ui';
+  /** `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls. */
+  bus: 'sfx' | 'ui' | 'focus';
   /** Simultaneous voices of this cue; the oldest is faded out to make room. */
   voices: number;
   /** Random transposition, +- semitones, so repeats never sound identical. */
@@ -33,6 +36,10 @@ export interface CueSpec {
   minIntervalMs: number;
   /** Duck the score under this event: dB and hold seconds. */
   duck?: readonly [number, number];
+  /** Close a low-pass over the world and score: cutoff Hz and seconds. */
+  muffle?: readonly [number, number];
+  /** Semitones added at `progress` 1, so repeated hits climb toward the break. */
+  rise?: number;
   /** Higher survives the global voice cap. */
   priority: number;
 }
@@ -54,26 +61,30 @@ export const CUES = {
   shot: {
     ...base,
     asset: (options) => (options.kit === 'hauler' ? 'laser-hauler' : 'laser-scout'),
-    gainDb: -7,
+    gainDb: -8,
     voices: 6,
-    pitchJitter: 0.5,
+    pitchJitter: 1,
+    gainJitterDb: 1.5,
     minIntervalMs: 20,
   },
   'mining-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -4,
+    gainDb: -5,
     voices: 6,
-    pitchJitter: 0.8,
+    pitchJitter: 1.5,
+    gainJitterDb: 2,
+    rise: 5,
     minIntervalMs: 25,
     priority: 3,
   },
   'rock-break': {
     ...base,
     asset: mineral('break'),
-    gainDb: -1,
+    gainDb: 0,
     voices: 4,
-    duck: [4, 0.3],
+    pitchJitter: 1,
+    duck: [4, 0.35],
     priority: 5,
   },
   'big-explosion': {
@@ -81,25 +92,41 @@ export const CUES = {
     asset: 'explosion-big',
     gainDb: 0,
     voices: 3,
-    duck: [8, 0.7],
+    duck: [6, 0.7],
     priority: 7,
   },
-  'tow-smash': { ...base, asset: 'smash', gainDb: 0, voices: 2, duck: [9, 0.8], priority: 8 },
+  'tow-smash': { ...base, asset: 'smash', gainDb: 0, voices: 2, duck: [6, 0.9], priority: 8 },
   'ship-death': {
     ...base,
     asset: 'ship-explode',
     gainDb: 0,
     voices: 3,
-    duck: [10, 1],
+    duck: [8, 1],
     priority: 9,
   },
   'hull-damage': {
     ...base,
+    bus: 'focus',
     asset: 'hull-hit',
-    gainDb: -1,
+    gainDb: 0,
     voices: 2,
-    duck: [4, 0.25],
+    pitchJitter: 0.8,
+    duck: [5, 0.3],
+    muffle: [700, 0.25],
     minIntervalMs: 60,
+    priority: 8,
+  },
+  /** Health running low: an alarm that climbs as the hull weakens (`progress` = damage taken). */
+  'hull-alarm': {
+    ...base,
+    bus: 'focus',
+    asset: 'hull-alarm',
+    gainDb: -7,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    rise: 4,
+    minIntervalMs: 900,
     priority: 8,
   },
   respawn: { ...base, asset: 'respawn', gainDb: -3, voices: 2, pitchJitter: 0, priority: 6 },
@@ -203,6 +230,18 @@ export const CUES = {
     voices: 1,
     pitchJitter: 0,
     priority: 9,
+  },
+  /** Pointer or focus arriving on a menu control. */
+  'ui-hover': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-hover',
+    gainDb: -14,
+    voices: 2,
+    pitchJitter: 0.6,
+    gainJitterDb: 1,
+    minIntervalMs: 45,
+    priority: 1,
   },
   'ui-tick': {
     ...base,

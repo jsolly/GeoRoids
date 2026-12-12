@@ -41,8 +41,11 @@ function voiceGain(source: FakeSource): number {
   return gain?.gain.value ?? 1;
 }
 
+/** The voice's own distance low-pass; the mix's shared muffle filter idles wide open. */
 function muffled(source: FakeSource): boolean {
-  return chainOf(source).some((node) => node instanceof FakeFilter && node.type === 'lowpass');
+  return chainOf(source).some(
+    (node) => node instanceof FakeFilter && node.type === 'lowpass' && node.frequency.value < 20000
+  );
 }
 
 /** Advance the audio clock past every flam guard. */
@@ -74,6 +77,7 @@ afterEach(() => {
 });
 
 test('Sound Effects off creates no audio at all, whatever the game does', async () => {
+  localStorage.setItem('soundOn', 'false');
   audio.runtime.activateAudio();
   expect(audio.engine.playCue('shot', { kit: 'scout' })).toBe(false);
   expect(audio.engine.playCue('ship-death')).toBe(false);
@@ -129,8 +133,8 @@ test('repeated shots never play the same take at the same pitch twice in a row',
   const rates = new Set(shots.map((source) => source.playbackRate.value.toFixed(4)));
   expect(rates.size).toBeGreaterThan(8);
   for (const rate of rates) {
-    // Half a semitone of jitter at most.
-    expect(Math.abs(Math.log2(Number(rate)) * 12)).toBeLessThanOrEqual(0.5 + 1e-9);
+    // A semitone of jitter at most, so the gun keeps its identity.
+    expect(Math.abs(Math.log2(Number(rate)) * 12)).toBeLessThanOrEqual(1 + 1e-9);
   }
 });
 

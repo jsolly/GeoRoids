@@ -1,31 +1,45 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world/local effects ─ sfx ──┐
- *   interface clicks ──── ui ───┤
- *   score layers ─ layers ─┐    ├─ master ─ bus compressor ─ limiter ─ speakers
- *   stingers ──────────── music ┘
+ *   world effects ──── sfx ────┐
+ *   score stems ─ layers ─┐    ├─ muffle ─┐
+ *   stingers ─────────── music ┘          ├─ master ─ glue ─ limiter ─ true-peak clip ─ speakers
+ *   the pilot's own hull hits ─ focus ────┤
+ *   interface clicks ───────── ui ────────┘
  *
  * Big events duck `music` (the whole score) and stingers duck `layers`, the way
- * a game mix pulls the bed down under an explosion or a fanfare.
+ * a game mix pulls the bed down under an explosion or a fanfare. A hull hit
+ * closes the `muffle` low-pass over the world and the score for a moment while
+ * the hit itself, on `focus`, stays crisp. The last stage is a soft clipper
+ * whose curve never exceeds -1 dBFS, oversampled so inter-sample peaks stay
+ * under it too: the limiter catches what it can, the clipper guarantees the
+ * ceiling, so the biggest smash can never clip the output.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -15 LUFS, cruising near -19. */
-const MASTER_GAIN = 0.9;
+/** Overall level into the limiter: a busy co-op scene lands near -14 LUFS, cruising near -22. */
+const MASTER_GAIN = 0.95;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
-const MUSIC_GAIN = 0.45;
+const MUSIC_GAIN = 0.6;
+/** Output ceiling of the final clipper, linear (-1 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-1 / 20);
+/** Below this the clipper is a straight wire (-4 dBFS). */
+const CLIP_KNEE = 10 ** (-4 / 20);
+const MUFFLE_OPEN_HZ = 20000;
 
 export interface Mixer {
   readonly context: AudioContext;
   readonly sfx: GainNode;
+  readonly focus: GainNode;
   readonly ui: GainNode;
   readonly music: GainNode;
   readonly layers: GainNode;
   /** Pull the whole score down under a big moment, then let it breathe back. */
   duckMusic(depthDb: number, holdSeconds: number): void;
-  /** Pull only the looping layers down while a stinger speaks. */
-  duckLayers(depthDb: number, holdSeconds: number): void;
+  /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
+  duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
+  /** Close a low-pass over the world and score for `seconds`, then open it again. */
+  muffle(cutoffHz: number, seconds: number): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
   setEffectsOpen(open: boolean): void;
   dispose(): void;
@@ -36,18 +50,35 @@ function duck(
   context: AudioContext,
   depthDb: number,
   holdSeconds: number,
-  state: { until: number; depth: number }
+  state: { until: number; depth: number },
+  at = context.currentTime
 ): void {
-  const now = context.currentTime;
+  const start = Math.max(context.currentTime, at);
   // Overlapping ducks keep the deepest one and extend to the latest release.
-  const depth = now < state.until ? Math.max(state.depth, depthDb) : depthDb;
+  const depth = start < state.until ? Math.max(state.depth, depthDb) : depthDb;
   state.depth = depth;
-  state.until = Math.max(state.until, now + holdSeconds);
+  state.until = Math.max(state.until, start + holdSeconds);
   const floor = 10 ** (-depth / 20);
-  param.cancelScheduledValues(now);
-  param.setValueAtTime(param.value, now);
-  param.setTargetAtTime(floor, now, 0.025);
-  param.setTargetAtTime(1, state.until, 0.45);
+  param.cancelScheduledValues(context.currentTime);
+  param.setValueAtTime(param.value, context.currentTime);
+  param.setTargetAtTime(floor, start, 0.02);
+  param.setTargetAtTime(1, state.until, 0.35);
+}
+
+/** Linear below the knee, then a smooth curve that only approaches the ceiling. */
+function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  const room = TRUE_PEAK_CEILING - CLIP_KNEE;
+  for (let index = 0; index < points; index++) {
+    const x = (index / (points - 1)) * 2 - 1;
+    const magnitude = Math.abs(x);
+    const y =
+      magnitude <= CLIP_KNEE
+        ? magnitude
+        : CLIP_KNEE + room * Math.tanh((magnitude - CLIP_KNEE) / room);
+    curve[index] = Math.sign(x) * y;
+  }
+  return curve;
 }
 
 export function createMixer(context: AudioContext): Mixer {
@@ -55,51 +86,85 @@ export function createMixer(context: AudioContext): Mixer {
   master.gain.value = MASTER_GAIN;
   // Gentle glue: a couple of dB on busy moments, like a game's master bus.
   const glue = context.createDynamicsCompressor();
-  glue.threshold.value = -12;
-  glue.knee.value = 10;
-  glue.ratio.value = 2;
-  glue.attack.value = 0.012;
-  glue.release.value = 0.2;
-  // Brick wall: nothing reaches the speakers above roughly -1 dBFS.
+  glue.threshold.value = -14;
+  glue.knee.value = 8;
+  glue.ratio.value = 2.5;
+  glue.attack.value = 0.008;
+  glue.release.value = 0.18;
   const limiter = context.createDynamicsCompressor();
-  limiter.threshold.value = -3;
+  limiter.threshold.value = -4;
   limiter.knee.value = 0;
   limiter.ratio.value = 20;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.1;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.08;
+  const clip = context.createWaveShaper();
+  clip.curve = truePeakCurve();
+  clip.oversample = '4x';
   master.connect(glue);
   glue.connect(limiter);
-  limiter.connect(context.destination);
+  limiter.connect(clip);
+  clip.connect(context.destination);
+
+  const muffleFilter = context.createBiquadFilter();
+  muffleFilter.type = 'lowpass';
+  muffleFilter.frequency.value = MUFFLE_OPEN_HZ;
+  muffleFilter.Q.value = 0.7;
+  muffleFilter.connect(master);
 
   const sfx = context.createGain();
   sfx.gain.value = SFX_GAIN;
+  const focus = context.createGain();
+  focus.gain.value = SFX_GAIN;
   const ui = context.createGain();
   ui.gain.value = UI_GAIN;
   const music = context.createGain();
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
   const layers = context.createGain();
-  sfx.connect(master);
+  sfx.connect(muffleFilter);
+  focus.connect(master);
   ui.connect(master);
   layers.connect(music);
   music.connect(musicDuck);
-  musicDuck.connect(master);
+  musicDuck.connect(muffleFilter);
 
   const musicState = { until: 0, depth: 0 };
   const layerState = { until: 0, depth: 0 };
-  const nodes: AudioNode[] = [master, glue, limiter, sfx, ui, music, musicDuck, layers];
+  const nodes: AudioNode[] = [
+    master,
+    glue,
+    limiter,
+    clip,
+    muffleFilter,
+    sfx,
+    focus,
+    ui,
+    music,
+    musicDuck,
+    layers,
+  ];
   return {
     context,
     sfx,
+    focus,
     ui,
     music,
     layers,
     duckMusic: (depthDb, holdSeconds) =>
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState),
-    duckLayers: (depthDb, holdSeconds) =>
-      duck(layers.gain, context, depthDb, holdSeconds, layerState),
+    duckLayers: (depthDb, holdSeconds, at) =>
+      duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
+    muffle: (cutoffHz, seconds) => {
+      const now = context.currentTime;
+      const param = muffleFilter.frequency;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+      param.setTargetAtTime(cutoffHz, now, 0.012);
+      param.setTargetAtTime(MUFFLE_OPEN_HZ, now + seconds, seconds * 0.6);
+    },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
+      focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;
     },
     dispose: () => {

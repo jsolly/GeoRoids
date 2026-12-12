@@ -396,6 +396,8 @@ export interface AsteroidHitEvent {
   position: Position;
   /** The deposit's mineral, so the chip rings with its own voice. */
   material?: AsteroidMaterial;
+  /** Share of the deposit's health already lost (0..1), so chips climb toward the shatter. */
+  wear?: number;
 }
 
 /** A furnace a Scout lit with their own score. */

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { MUSIC_ASSETS } from '../../../src/audio/soundBank';
 import {
   chainOf,
   type FakeAudioContext,
@@ -17,13 +18,16 @@ vi.mock('../../../src/utils/logForwarder', () => ({
   forwardLogToServer: vi.fn(),
 }));
 
+/** Music downloads only: the effects preload is not the score's business. */
 const requests = { count: 0 };
 vi.mock('../../../src/audio/sampleBank', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../src/audio/sampleBank')>();
   return {
     ...original,
     requestAsset: (...args: Parameters<typeof original.requestAsset>) => {
-      requests.count++;
+      if (args[1] in MUSIC_ASSETS) {
+        requests.count++;
+      }
       return original.requestAsset(...args);
     },
   };
@@ -34,25 +38,38 @@ let music: typeof import('../../../src/audio/music');
 let engine: typeof import('../../../src/audio/soundEngine');
 let worldSounds: typeof import('../../../src/audio/worldSounds');
 let threat: typeof import('../../../src/audio/musicThreat');
+let intensity: typeof import('../../../src/audio/musicIntensity');
+let spatial: typeof import('../../../src/audio/spatialAudio');
 let ui: typeof import('../../../src/ui/uiUtils');
 
-const LAYERS = ['score-cruise', 'score-work', 'score-threat'] as const;
+const STEMS = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
+type Stem = (typeof STEMS)[number];
+const listener = { x: 0, y: 0 };
 
-/** The fade gain each looping layer owns, keyed by layer. */
-function layerGains(context: FakeAudioContext): Record<(typeof LAYERS)[number], number> {
-  const levels = {} as Record<(typeof LAYERS)[number], number>;
-  for (const layer of LAYERS) {
-    const [source] = context.playingFrom(`/${layer}-`);
-    if (!source) {
-      throw new Error(`Expected ${layer} to be playing`);
-    }
-    levels[layer] = (chainOf(source)[1] as FakeGain).gain.settled;
+function stemSource(context: FakeAudioContext, stem: Stem): FakeSource {
+  const [source] = context.playingFrom(`/${stem}-`);
+  if (!source) {
+    throw new Error(`Expected ${stem} to be playing`);
   }
-  return levels;
+  return source;
+}
+
+/** The fade gain each stem owns. */
+function stemGain(context: FakeAudioContext, stem: Stem): FakeGain {
+  return chainOf(stemSource(context, stem))[1] as FakeGain;
+}
+
+function audibleStems(context: FakeAudioContext): Stem[] {
+  return STEMS.filter((stem) => stemGain(context, stem).gain.settled > 0.5);
 }
 
 function scoreSources(context: FakeAudioContext): FakeSource[] {
-  return LAYERS.flatMap((layer) => context.playingFrom(`/${layer}-`));
+  return STEMS.flatMap((stem) => context.playingFrom(`/${stem}-`));
+}
+
+/** Context time at which the score's loop position zero sounds. */
+function scoreOrigin(context: FakeAudioContext): number {
+  return stemSource(context, 'score-pad').started?.when ?? Number.NaN;
 }
 
 async function titleScreenWithMusic(): Promise<FakeAudioContext> {
@@ -67,6 +84,11 @@ async function enterUniverse(): Promise<void> {
   await settleAudio();
 }
 
+/** Let the score's intensity tick read the game. */
+async function listen(ms = 300): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+}
+
 beforeEach(async () => {
   vi.resetModules();
   localStorage.clear();
@@ -78,19 +100,27 @@ beforeEach(async () => {
   engine = await import('../../../src/audio/soundEngine');
   worldSounds = await import('../../../src/audio/worldSounds');
   threat = await import('../../../src/audio/musicThreat');
+  intensity = await import('../../../src/audio/musicIntensity');
+  spatial = await import('../../../src/audio/spatialAudio');
   ui = await import('../../../src/ui/uiUtils');
+  spatial.bindGameAudio({
+    getListenerPosition: () => listener,
+    getViewport: () => ({ width: 1440, height: 900 }),
+  });
 });
 
 afterEach(() => {
   ui.resetPlayView();
   music.disposeMusic();
   runtime.disposeAudioRuntime();
+  spatial.resetGameAudio();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 test('the title theme loops on the start screen even with Sound Effects off', async () => {
+  localStorage.setItem('soundOn', 'false');
   const context = await titleScreenWithMusic();
 
   const [title] = context.playingFrom('/audio/music/title-');
@@ -100,77 +130,137 @@ test('the title theme loops on the start screen even with Sound Effects off', as
   expect(context.playing()).toHaveLength(1);
 });
 
-test('Enter Universe fades the title out and starts every score layer on one beat, cruise alone audible', async () => {
+test('Enter Universe swells the title away into the launch hit, then every stem starts on one sample with the pad alone audible', async () => {
   const context = await titleScreenWithMusic();
   const [title] = context.playingFrom('/title-');
 
-  await enterUniverse();
-
+  expect(music.playStinger('launch')).toBe(true);
+  expect(context.playingFrom('/stinger-launch-')).toHaveLength(1);
   expect(title?.stoppedAt).not.toBeNull();
-  const layers = scoreSources(context);
-  expect(layers).toHaveLength(3);
-  const starts = new Set(layers.map((source) => source.started?.when));
-  expect(starts.size).toBe(1);
-  expect(layerGains(context)).toEqual({ 'score-cruise': 0.7, 'score-work': 0, 'score-threat': 0 });
+
+  await enterUniverse();
+  const stems = scoreSources(context);
+  expect(stems).toHaveLength(4);
+  expect(new Set(stems.map((source) => source.started?.when)).size).toBe(1);
+  expect(audibleStems(context)).toEqual(['score-pad']);
 });
 
-test('mining near the pilot brings in the work groove, danger brings in the threat layer, and both settle back to cruise', async () => {
+test('play heats the score up stem by stem, each entering on a beat, and it settles back to the pad', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+  const context = await titleScreenWithMusic();
+  await enterUniverse();
+  const origin = scoreOrigin(context);
+
+  // Wingmen flying close keep the pulse ticking under a cruise.
+  intensity.setNearbyPilots(2);
+  context.currentTime = origin + 3.1;
+  await listen();
+  expect(audibleStems(context)).toEqual(['score-pad', 'score-pulse']);
+  // The pulse came in on the next beat, not halfway through one.
+  const entry = stemGain(context, 'score-pulse').gain.scheduled.findLast(
+    (event) => event.kind === 'target'
+  );
+  expect(entry?.at).toBeCloseTo(origin + 3.5, 6);
+
+  // Firing and mining in the last two seconds bring in the drums.
+  engine.playCue('shot', { kit: 'scout' });
+  engine.playCue('mining-hit', { material: 'metal' });
+  await listen();
+  expect(audibleStems(context)).toEqual(['score-pad', 'score-pulse', 'score-drums']);
+
+  // A hull hit calls the lead.
+  worldSounds.playHullDamage(0.7);
+  await listen();
+  expect(audibleStems(context)).toEqual(STEMS);
+
+  // Quiet again: back to cruise once every moment has passed.
+  intensity.setNearbyPilots(0);
+  await listen(12_000);
+  expect(audibleStems(context)).toEqual(['score-pad']);
+});
+
+test('hauling a towed rock keeps the drums in, a fast swing brings the lead, and a hunting spider holds everything up', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
   const context = await titleScreenWithMusic();
   await enterUniverse();
 
-  // The score follows play even while Sound Effects stay off.
-  for (let hit = 0; hit < 4; hit++) {
-    engine.playCue('mining-hit', { material: 'metal' });
-    await vi.advanceTimersByTimeAsync(300);
-  }
-  engine.playCue('rock-break', { material: 'metal', intensity: 0.5 });
-  await vi.advanceTimersByTimeAsync(300);
-  const mining = layerGains(context);
-  expect(mining['score-work']).toBeGreaterThan(0.9);
-  expect(mining['score-threat']).toBe(0);
-  // The calm cruise layer lifts with the groove.
-  expect(mining['score-cruise']).toBeGreaterThan(0.9);
+  intensity.setTowMotion(0.2);
+  await listen();
+  expect(audibleStems(context)).toEqual(['score-pad', 'score-pulse', 'score-drums']);
 
+  intensity.setTowMotion(1);
+  engine.playCue('mining-hit', { material: 'ice' });
+  await listen();
+  expect(audibleStems(context)).toEqual(STEMS);
+
+  intensity.setTowMotion(null);
   threat.pushMusicThreat();
-  await vi.advanceTimersByTimeAsync(300);
-  const danger = layerGains(context);
-  expect(danger['score-threat']).toBe(1);
-  expect(danger['score-cruise']).toBeLessThan(0.7);
+  await listen(12_000);
+  expect(audibleStems(context)).toEqual(STEMS);
 
   threat.clearMusicThreat();
-  await vi.advanceTimersByTimeAsync(40_000);
-  expect(layerGains(context)).toEqual({ 'score-cruise': 0.7, 'score-work': 0, 'score-threat': 0 });
+  await listen(12_000);
+  expect(audibleStems(context)).toEqual(['score-pad']);
 });
 
-test('a delivery stinger plays over the score and pulls the layers down while it speaks', async () => {
+test('a delivery lands as a payoff on the next beat, in the chord that is sounding, while the stems dip under it', async () => {
   const context = await titleScreenWithMusic();
   expect(music.playStinger('delivery')).toBe(false);
   await enterUniverse();
+  const origin = scoreOrigin(context);
 
+  // 5.2 s in: the next beat is 5.5 s, inside bars 2-3, which play F.
+  context.currentTime = origin + 5.2;
   worldSounds.playDeliveryReward();
 
   const [stinger] = context.playingFrom('/stinger-delivery-');
-  expect(stinger).toBeDefined();
-  const [cruise] = context.playingFrom('/score-cruise-');
-  if (!cruise) {
-    throw new Error('Expected the cruise layer');
-  }
-  const layersBus = chainOf(cruise)[2] as FakeGain;
-  expect(layersBus).toBeInstanceOf(FakeGain);
-  expect(layersBus.gain.lowest).toBeLessThan(0.4);
+  expect(stinger?.buffer?.url).toBe('/audio/music/stinger-delivery-2.mp3');
+  expect(stinger?.started?.when).toBeCloseTo(origin + 5.5, 6);
+  expect(context.playingFrom('/furnace-reward-')).toHaveLength(1);
+  const layersBus = chainOf(stemSource(context, 'score-pad'))[2] as FakeGain;
+  expect(layersBus.gain.lowest).toBeLessThan(0.45);
   expect(layersBus.gain.settled).toBe(1);
+  const dip = layersBus.gain.scheduled.find((event) => event.kind === 'target' && event.value < 1);
+  expect(dip?.at).toBeCloseTo(origin + 5.5, 6);
+});
+
+test('a rock breaking near the pilot is answered on the next eighth note; a distant break and a quick repeat are not', async () => {
+  const context = await titleScreenWithMusic();
+  await enterUniverse();
+  const origin = scoreOrigin(context);
+
+  // Bars 12-13 play Dm: 24.1 s in, the next eighth note is 24.25 s.
+  context.currentTime = origin + 24.1;
+  worldSounds.playRockDestroyed({
+    at: { x: 40, y: 0 },
+    material: 'ice',
+    size: 30,
+  });
+  const [answer] = context.playingFrom('/stinger-break-');
+  expect(answer?.buffer?.url).toBe('/audio/music/stinger-break-5.mp3');
+  expect(answer?.started?.when).toBeCloseTo(origin + 24.25, 6);
+
+  context.currentTime += 0.4;
+  worldSounds.playRockDestroyed({
+    at: { x: -40, y: 10 },
+    material: 'ice',
+    size: 30,
+  });
+  context.currentTime += 1;
+  worldSounds.playRockDestroyed({
+    at: { x: 700, y: 400 },
+    material: 'ice',
+    size: 30,
+  });
+  expect(context.playingFrom('/stinger-break-')).toHaveLength(1);
 });
 
 test('a ship death ducks the whole score under the blast', async () => {
-  localStorage.setItem('soundOn', 'true');
   const context = await titleScreenWithMusic();
   await enterUniverse();
-  const [cruise] = context.playingFrom('/score-cruise-');
-  if (!cruise) {
-    throw new Error('Expected the cruise layer');
-  }
-  const ducks = chainOf(cruise).filter((node): node is FakeGain => node instanceof FakeGain);
+  const ducks = chainOf(stemSource(context, 'score-pad')).filter(
+    (node): node is FakeGain => node instanceof FakeGain
+  );
   const before = ducks.map((gain) => gain.gain.lowest);
 
   engine.playCue('mining-hit', { material: 'ice' });
@@ -182,10 +272,9 @@ test('a ship death ducks the whole score under the blast', async () => {
 });
 
 test('Music off stops the score while effects keep playing; Sound Effects off leaves the score running', async () => {
-  localStorage.setItem('soundOn', 'true');
   const context = await titleScreenWithMusic();
   await enterUniverse();
-  expect(scoreSources(context)).toHaveLength(3);
+  expect(scoreSources(context)).toHaveLength(4);
 
   music.setMusic(false);
   expect(scoreSources(context)).toHaveLength(0);
@@ -193,9 +282,9 @@ test('Music off stops the score while effects keep playing; Sound Effects off le
 
   music.setMusic(true);
   await settleAudio();
-  expect(scoreSources(context)).toHaveLength(3);
+  expect(scoreSources(context)).toHaveLength(4);
   runtime.setSound(false);
-  expect(scoreSources(context)).toHaveLength(3);
+  expect(scoreSources(context)).toHaveLength(4);
   expect(context.state).toBe('running');
 });
 
@@ -211,25 +300,25 @@ test('hiding the tab silences the score at once and returning restarts it', asyn
   hidden.mockReturnValue(false);
   document.dispatchEvent(new Event('visibilitychange'));
   await settleAudio();
-  expect(scoreSources(context)).toHaveLength(3);
+  expect(scoreSources(context)).toHaveLength(4);
 });
 
-test('a layer that decodes late starts the whole score together without spinning the main thread', async () => {
-  const release = holdDecode('/audio/music/score-threat-1.mp3');
+test('a stem that decodes late starts the whole score together without spinning the main thread', async () => {
+  const release = holdDecode('/audio/music/score-lead-1.mp3');
   const context = await titleScreenWithMusic();
   await enterUniverse();
   const waiting = requests.count;
   await settleAudio();
   await settleAudio();
-  // Waiting for the slow layer costs no further requests, however long it takes.
+  // Waiting for the slow stem costs no further requests, however long it takes.
   expect(requests.count).toBe(waiting);
   expect(scoreSources(context)).toHaveLength(0);
 
   release();
   await settleAudio();
-  const layers = scoreSources(context);
-  expect(layers).toHaveLength(3);
-  expect(new Set(layers.map((source) => source.started?.when)).size).toBe(1);
+  const stems = scoreSources(context);
+  expect(stems).toHaveLength(4);
+  expect(new Set(stems.map((source) => source.started?.when)).size).toBe(1);
 });
 
 test('a broken title file is reported once and never retried in a loop', async () => {
@@ -240,7 +329,7 @@ test('a broken title file is reported once and never retried in a loop', async (
   document.dispatchEvent(new Event('pointerdown'));
   await settleAudio();
 
-  expect(context.playing()).toHaveLength(0);
+  expect(context.playingFrom('/music/')).toHaveLength(0);
   expect(
     errors.mock.calls.filter((call) => String(call[0]).includes('Failed to load sound'))
   ).toHaveLength(1);
@@ -267,5 +356,5 @@ test('an interrupted phone session restarts the score after a deferred device st
   rejectResume(new DOMException('Failed to start the audio device', 'InvalidStateError'));
   await settleAudio();
   expect(context.state).toBe('running');
-  expect(scoreSources(context)).toHaveLength(3);
+  expect(scoreSources(context)).toHaveLength(4);
 });

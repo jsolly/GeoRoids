@@ -42,9 +42,9 @@ A pulsing cyan radar marker identifies a live Survey Probe. Follow its moving ho
 
 ## Sound and haptics
 
-The title screen has separate Sound, Music, and Haptics settings, saved in this browser; Sound starts off and Music starts on. They live only on the title screen. Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
+The title screen has separate Sound, Music, and Haptics settings, saved in this browser; Sound and Music both start on. They live only on the title screen. Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
 
-In flight the music follows your crew: a calm cruise layer, a driving layer that rises while you mine and tow, and a heavier layer under damage and explosions, with short fanfares for furnace deliveries and settlement milestones. Effects sound from where they happen on screen, quieter and duller with distance, and big blasts briefly duck the music. Sound and Music are independent, so either can stay on alone.
+In flight the music follows your crew: a calm pad alone while you cruise, then bass, drums and the lead melody join on the beat as you fire, mine, tow a moving rock, take damage or fly near other pilots, and drop away again once things calm down. Rock breaks and furnace deliveries add short accents on the music's beat, and taking hull damage briefly dulls the world with a warning tone once health runs low. Effects sound from where they happen on screen, quieter and duller with distance; lit furnaces roar as you approach and nearby wingmen's engines hum from their side. Sound and Music are independent, so either can stay on alone.
 
 ## Connection interruptions
 

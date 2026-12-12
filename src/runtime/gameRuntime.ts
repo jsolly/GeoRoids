@@ -2,7 +2,8 @@ import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
-import { disposeMusic, mountMusic, setMusic } from '../audio/music';
+import { mountMenuSounds } from '../audio/menuSounds';
+import { disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { musicIsOn, soundIsOn } from '../constants/user-preferences';
@@ -144,6 +145,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusic);
     mountMusic();
+    cleanup.push(mountMenuSounds());
     window.addEventListener('playViewOff', stopShipLoops);
     cleanup.push(() => window.removeEventListener('playViewOff', stopShipLoops));
     clientPerformance.observeServerRelease(() =>
@@ -504,6 +506,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
         playCue('ui-confirm');
+        playStinger('launch');
         joining = true;
         joinError = null;
         failureNotice = null;

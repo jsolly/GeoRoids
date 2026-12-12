@@ -82,6 +82,12 @@ export class AsteroidMining {
     }
 
     const origin = result.outcome === 'destroyed' ? result.destroyed.position : asteroid.position;
+    // Read now, not when the hit is broadcast: two chips in one frame each keep
+    // their own place on the rock's way down.
+    const wear =
+      result.outcome === 'damaged' && asteroid.maxHealth > 0
+        ? Math.round((1 - Math.max(0, asteroid.health) / asteroid.maxHealth) * 100) / 100
+        : undefined;
 
     return {
       applied: true,
@@ -91,6 +97,7 @@ export class AsteroidMining {
       points: result.outcome === 'destroyed' ? pointsForRoidSize(result.destroyed.size) : 0,
       newAsteroids: result.newAsteroids,
       origin,
+      ...(wear === undefined ? {} : { wear }),
     };
   }
 }

@@ -66,6 +66,20 @@ export function playRockDestroyed(event: RockDestruction): void {
   if (event.tow === 'cargo') {
     playCue('tow-snap', { at });
   }
+  // The band answers a break near the pilot on the next eighth note.
+  playStinger('break', { at });
+}
+
+/** Below this share of health the hull alarm sounds with every hit. */
+const HULL_ALARM_SHARE = 0.4;
+
+/** The local hull took a hit; `remaining` is the share of health left. */
+export function playHullDamage(remaining: number): void {
+  const left = Math.min(1, Math.max(0, remaining));
+  playCue('hull-damage', { intensity: 1 - left * 0.5 });
+  if (left > 0 && left < HULL_ALARM_SHARE) {
+    playCue('hull-alarm', { progress: 1 - left / HULL_ALARM_SHARE });
+  }
 }
 
 /** A furnace accepted a delivery that rewarded the local pilot. */

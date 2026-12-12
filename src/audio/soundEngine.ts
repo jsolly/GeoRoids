@@ -35,7 +35,7 @@ function resolveAsset(spec: CueSpec, options: CueOptions): SfxAssetId {
 }
 
 function busFor(mixer: Mixer, spec: CueSpec): AudioNode {
-  return spec.bus === 'ui' ? mixer.ui : mixer.sfx;
+  return mixer[spec.bus];
 }
 
 /** A looping layer (engine, cable strain) whose level, pitch and tone follow the game. */
@@ -79,11 +79,12 @@ export class LoopVoice {
   }
 
   /** Glide toward new targets; repeated identical calls schedule nothing new. */
-  set(level: number, rate: number, cutoff: number, glideSeconds = 0.08): void {
+  set(level: number, rate: number, cutoff: number, glideSeconds = 0.08, pan = 0): void {
     if (this.stopped) {
       return;
     }
     const now = this.context.currentTime;
+    this.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, glideSeconds);
     this.level.gain.setTargetAtTime(Math.max(0, level), now, glideSeconds);
     this.source.playbackRate.setTargetAtTime(Math.max(0.25, rate), now, glideSeconds);
     this.tone.frequency.setTargetAtTime(Math.max(60, cutoff), now, glideSeconds);
@@ -155,7 +156,8 @@ export class SoundEngine {
 
     const source = context.createBufferSource();
     source.buffer = buffer;
-    const semitones = options.semitones ?? (Math.random() * 2 - 1) * spec.pitchJitter;
+    const rise = (spec.rise ?? 0) * Math.min(1, Math.max(0, options.progress ?? 0));
+    const semitones = options.semitones ?? (Math.random() * 2 - 1) * spec.pitchJitter + rise;
     source.playbackRate.value = 2 ** (semitones / 12);
     const intensity =
       options.intensity === undefined
@@ -191,6 +193,9 @@ export class SoundEngine {
     source.start(now, asset.starts[variant] ?? 0);
     if (spec.duck && plan.volumeScale > 0.4) {
       mixer.duckMusic(spec.duck[0] * plan.volumeScale, spec.duck[1]);
+    }
+    if (spec.muffle) {
+      mixer.muffle(spec.muffle[0], spec.muffle[1]);
     }
     return true;
   }

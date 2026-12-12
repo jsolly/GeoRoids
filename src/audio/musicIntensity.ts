@@ -1,88 +1,131 @@
 /**
- * How busy and how dangerous play feels right now, for the adaptive score.
+ * One number for how intense play feels right now, 0 (drifting alone) to 1
+ * (a towed rock just smashed, the hull just took a hit). The adaptive score
+ * maps it onto its stems: pad always, then pulse, drums and lead.
  *
- * Cues the pilot hears feed short-lived activity (mining hits and breaks keep
- * the work layer up; damage and big blasts raise the threat layer), and held
- * states (an attached tow, a travel route, a hunting spider) keep a floor while
- * they last. Levels decay on their own, so the score settles back to cruise.
+ * Two kinds of input feed it:
+ *   - moments the pilot hears (`noteCueActivity`): firing or mining in the last
+ *     two seconds, a rock breaking, a tow latching, damage. Each holds its
+ *     level for a while, then falls away linearly;
+ *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
+ *     hunting spider) that keep a floor while they are true.
+ *
+ * Future events (discoveries, traps, world events, a build finishing) add a
+ * row to `CUE_ENERGY` or call `noteMoment` with their own level and hold.
  */
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
 import { isRouteMusicActive } from './routeMusic';
 
-type Activity = 'mining' | 'towing' | 'combat' | 'danger';
-
-const CUE_ACTIVITY: Partial<Record<CueId, readonly [Activity, number]>> = {
-  shot: ['mining', 0.1],
-  'mining-hit': ['mining', 0.22],
-  'rock-break': ['mining', 0.45],
-  impact: ['mining', 0.15],
-  'tap-eject': ['mining', 0.15],
-  'tow-launch': ['towing', 0.35],
-  'tow-latch': ['towing', 0.7],
-  'furnace-swallow': ['towing', 0.4],
-  'tow-smash': ['combat', 0.8],
-  'big-explosion': ['combat', 0.55],
-  'tow-snap': ['combat', 0.4],
-  'hull-damage': ['danger', 0.75],
-  'ship-death': ['danger', 1],
+/** [level reached, seconds held at that level] when the pilot hears the cue nearby. */
+const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
+  shot: [0.5, 2],
+  'mining-hit': [0.56, 2],
+  impact: [0.5, 1.5],
+  'tap-eject': [0.45, 2],
+  boost: [0.5, 2],
+  'rock-break': [0.66, 2.5],
+  'tow-launch': [0.5, 2.5],
+  'tow-latch': [0.6, 3],
+  'furnace-swallow': [0.62, 3],
+  'tow-snap': [0.78, 2.5],
+  'big-explosion': [0.92, 3],
+  'tow-smash': [1, 3.5],
+  'trap-warning': [0.85, 3],
+  'hull-damage': [0.95, 4],
+  'ship-death': [1, 4],
 };
 
-/** Seconds for each activity to fall to about a third once it stops. */
-const DECAY_SECONDS: Record<Activity, number> = { mining: 6, towing: 7, combat: 5, danger: 7 };
+/** Seconds a moment takes to fall from its level to nothing once its hold ends. */
+const FALL_SECONDS = 2.5;
 /** Only events near the listener move the score. */
 const NEARBY_VOLUME = 0.35;
+/** Pilots flying close by keep the pulse ticking under a cruise. */
+const NEARBY_PILOT_LEVEL = [0, 0.22, 0.28] as const;
+/** Two things at once (towing while mining, fighting while hauling) push a little higher. */
+const OVERLAP_BONUS = 0.1;
 
-const levels: Record<Activity, number> = { mining: 0, towing: 0, combat: 0, danger: 0 };
-let updatedAt = 0;
-let towHeld = false;
+interface Moment {
+  level: number;
+  heldUntil: number;
+}
 
-function decayTo(now: number): void {
-  const elapsed = Math.max(0, (now - updatedAt) / 1000);
-  updatedAt = now;
-  for (const activity of Object.keys(levels) as Activity[]) {
-    levels[activity] *= Math.exp(-elapsed / DECAY_SECONDS[activity]);
+const moments = new Map<string, Moment>();
+let towMotion: number | null = null;
+let nearbyPilots = 0;
+
+function momentLevel(moment: Moment, now: number): number {
+  if (now <= moment.heldUntil) {
+    return moment.level;
   }
+  return Math.max(0, moment.level * (1 - (now - moment.heldUntil) / 1000 / FALL_SECONDS));
+}
+
+/** A short-lived burst of intensity: `level` held for `holdSeconds`, then falling away. */
+export function noteMoment(
+  key: string,
+  level: number,
+  holdSeconds: number,
+  now = performance.now()
+): void {
+  const previous = moments.get(key);
+  const current = previous ? momentLevel(previous, now) : 0;
+  moments.set(key, {
+    level: Math.max(level, current),
+    heldUntil: Math.max(now + holdSeconds * 1000, previous?.heldUntil ?? 0),
+  });
 }
 
 export function noteCueActivity(cue: CueId, volumeScale: number, now = performance.now()): void {
-  const entry = CUE_ACTIVITY[cue];
-  if (!entry || volumeScale < NEARBY_VOLUME) {
+  const energy = CUE_ENERGY[cue];
+  if (!energy || volumeScale < NEARBY_VOLUME) {
     return;
   }
-  decayTo(now);
-  const [activity, amount] = entry;
-  levels[activity] = Math.min(1, levels[activity] + amount * volumeScale);
+  const [level, hold] = energy;
+  noteMoment(cue, level * Math.min(1, 0.4 + volumeScale * 0.6), hold, now);
 }
 
-/** The local pilot is holding a tow: hauling keeps the work layer up. */
-export function setTowMusicHeld(held: boolean): void {
-  towHeld = held;
+/**
+ * The local pilot's towed rock: `speed` is its share of a hull's top speed, or
+ * null without a tow. Hauling keeps the drums in and a fast swing calls the lead.
+ */
+export function setTowMotion(speed: number | null): void {
+  towMotion = speed === null ? null : Math.min(1, Math.max(0, speed));
 }
 
-interface MusicIntensity {
-  /** 0..1 level of the mining and towing layer. */
-  work: number;
-  /** 0..1 level of the combat and danger layer. */
-  threat: number;
+/** Other pilots flying within sight of the local ship. */
+export function setNearbyPilots(count: number): void {
+  nearbyPilots = Math.max(0, Math.floor(count));
 }
 
-export function readMusicIntensity(now = performance.now()): MusicIntensity {
-  decayTo(now);
-  const work = Math.max(
-    levels.mining * 1.4,
-    levels.towing * 1.2,
-    towHeld ? 0.85 : 0,
-    isRouteMusicActive() ? 0.6 : 0
-  );
-  const threat = Math.max(levels.combat, levels.danger * 1.2, isMusicThreatActive() ? 1 : 0);
-  return { work: Math.min(1, work), threat: Math.min(1, threat) };
+export function readMusicIntensity(now = performance.now()): number {
+  const levels: number[] = [];
+  for (const [key, moment] of moments) {
+    const level = momentLevel(moment, now);
+    if (level <= 0) {
+      moments.delete(key);
+    } else {
+      levels.push(level);
+    }
+  }
+  if (towMotion !== null) {
+    levels.push(0.5 + 0.35 * towMotion);
+  }
+  if (isRouteMusicActive()) {
+    levels.push(0.36);
+  }
+  if (isMusicThreatActive()) {
+    levels.push(1);
+  }
+  levels.push(NEARBY_PILOT_LEVEL[Math.min(2, nearbyPilots)] ?? 0);
+  levels.sort((a, b) => b - a);
+  const [top = 0, second = 0] = levels;
+  return Math.min(1, top + (second > 0.3 ? OVERLAP_BONUS : 0));
 }
 
 /** A new flight or a reconnect starts calm. */
 export function resetMusicIntensity(): void {
-  for (const activity of Object.keys(levels) as Activity[]) {
-    levels[activity] = 0;
-  }
-  towHeld = false;
+  moments.clear();
+  towMotion = null;
+  nearbyPilots = 0;
 }

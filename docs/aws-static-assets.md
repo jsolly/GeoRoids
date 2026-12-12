@@ -23,8 +23,9 @@ At main `1982ff0d4bfcc85dcfd913b512e570829dea6c63` the media inventory is:
 | Total | 87 | 33,967,450 | 54 candidates, 32,102,101 bytes |
 
 The audio overhaul later replaced the Ogg/MP3 music beds and M4A effects with
-82 generated MP3 files under `public/audio/sfx/` and `public/audio/music/`
-([sounds](sounds.md)), so the manifest now holds 104 candidates.
+generated MP3 files under `public/audio/sfx/` and `public/audio/music/`
+([sounds](sounds.md)); with the stemmed score and its chord-matched stingers
+that is 108 files, so the manifest now holds 132 candidates.
 
 `scripts/assets/references.ts` follows the production audio catalog (`src/audio/soundBank.ts`),
 parsed published Wiki articles, their active demonstrations and first-party

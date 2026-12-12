@@ -1,16 +1,22 @@
 /**
- * Continuous sound of the local pilot's own ship: its engine (one loop per
- * hull class, rising in level, pitch and brightness with thrust and speed)
- * and the creak of its tow cable, which tightens with the same pull the
- * shared cable model applies to the cargo. Called every frame with plain state; it only schedules
- * parameter glides when something audible changes.
+ * Continuous sound of flight: the local pilot's engine (one loop per hull
+ * class, rising in level, pitch and brightness with thrust and speed), the
+ * creak of its tow cable, which tightens with the same pull the shared cable
+ * model applies to the cargo, and the engines of the nearest wingmen, panned
+ * and attenuated by where they fly on screen, and the roar of a lit furnace the
+ * ship approaches, swelling as it nears the intake. It also tells the adaptive score
+ * how fast the towed rock moves and how many pilots fly close by. Called every
+ * frame with plain state; it only schedules parameter glides when something
+ * audible changes.
  */
 import { SHIP } from '../../shared/constants/gameplay';
 import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
 import type { Position, ShipKitId, TowCable } from '../../shared-types';
-import { setTowMusicHeld } from './musicIntensity';
+import { worldFurnaces } from '../network/worldExploration';
+import { setNearbyPilots, setTowMotion } from './musicIntensity';
 import type { SfxAssetId } from './soundBank';
 import { type LoopVoice, soundEngine } from './soundEngine';
+import { planBoundPlayback } from './spatialAudio';
 
 interface LocalShip {
   kitId: ShipKitId;
@@ -30,11 +36,32 @@ interface Cargo {
   velocity: Position;
 }
 
+/** Another pilot's ship as drawn this frame. */
+export interface WingmanShip {
+  id: string;
+  ship: {
+    kitId: ShipKitId;
+    thrusting: boolean;
+    velocity: Position;
+    health: number;
+    exploding: boolean;
+    position: Position;
+  };
+}
+
+/** Wingmen whose engines are voiced at once; farther pilots stay silent. */
+const WINGMAN_VOICES = 2;
+
 /**
- * Drive both loops from the local ship's presented state, once per rendered
- * frame. `cargo` is the towed rock as drawn, when the ship holds one.
+ * Drive every loop from the presented state, once per rendered frame. `cargo`
+ * is the towed rock as drawn, when the ship holds one; `wingmen` are the other
+ * pilots on screen.
  */
-export function updateShipLoops(ship: LocalShip, cargo?: Cargo): void {
+export function updateShipLoops(
+  ship: LocalShip,
+  cargo?: Cargo,
+  wingmen: readonly WingmanShip[] = []
+): void {
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
   updateEngineSound({
@@ -45,7 +72,112 @@ export function updateShipLoops(ship: LocalShip, cargo?: Cargo): void {
     alive,
   });
   const cable = alive ? ship.towCable : null;
-  updateTowStrain(cable && cargo ? cableTension(ship, cargo, cable) : null);
+  const towing = cable !== null && cargo !== undefined;
+  updateTowStrain(towing ? cableTension(ship, cargo, cable) : null);
+  setTowMotion(towing ? Math.hypot(cargo.velocity.x, cargo.velocity.y) / SHIP.MAX_VELOCITY : null);
+  updateWingmen(wingmen);
+  updateFurnaceRoar(alive ? ship.position : null);
+}
+
+/** World units past a furnace's rim at which its roar first reaches the pilot. */
+const FURNACE_HEARING = 900;
+/** Screen-width-ish distance that pans a furnace fully to one side. */
+const FURNACE_PAN_SPAN = 700;
+let roar: LoopVoice | null = null;
+let roarLevel = -1;
+
+function updateFurnaceRoar(position: Position | null): void {
+  const hearth =
+    position === null
+      ? undefined
+      : worldFurnaces
+          .nearby(position, FURNACE_HEARING + 200)
+          .map((site) => ({
+            site,
+            gap: Math.max(
+              0,
+              Math.hypot(site.position.x - position.x, site.position.y - position.y) - site.radius
+            ),
+          }))
+          .filter(({ gap }) => gap < FURNACE_HEARING)
+          .sort((a, b) => a.gap - b.gap)[0];
+  if (!hearth || position === null) {
+    roar?.stop(0.8);
+    roar = null;
+    roarLevel = -1;
+    return;
+  }
+  if (roar && !roar.alive) {
+    roar = null;
+  }
+  if (!roar) {
+    roar = soundEngine.startLoop('furnace-roar');
+    roarLevel = -1;
+    if (!roar) {
+      return;
+    }
+  }
+  const near = 1 - hearth.gap / FURNACE_HEARING;
+  const level = 0.3 * near * near;
+  if (differs(level, roarLevel)) {
+    const pan = Math.max(
+      -0.7,
+      Math.min(0.7, (hearth.site.position.x - position.x) / FURNACE_PAN_SPAN)
+    );
+    roar.set(level, 0.9 + 0.12 * near, 500 + 6000 * near * near, 0.3, pan);
+    roarLevel = level;
+  }
+}
+
+const wingmanEngines = new Map<string, { voice: LoopVoice; kit: ShipKitId; level: number }>();
+
+function updateWingmen(wingmen: readonly WingmanShip[]): void {
+  const heard = wingmen
+    .filter(({ ship }) => ship.health > 0 && !ship.exploding)
+    .map((pilot) => ({ pilot, plan: planBoundPlayback(pilot.ship.position) }))
+    .filter(({ plan }) => plan.shouldPlay && plan.offset !== undefined)
+    .sort((a, b) => b.plan.volumeScale - a.plan.volumeScale);
+  setNearbyPilots(heard.length);
+  const voiced = new Set<string>();
+  for (const { pilot, plan } of heard.slice(0, WINGMAN_VOICES)) {
+    voiced.add(pilot.id);
+    let engine = wingmanEngines.get(pilot.id);
+    if (engine && (!engine.voice.alive || engine.kit !== pilot.ship.kitId)) {
+      engine.voice.stop();
+      engine = undefined;
+    }
+    if (!engine) {
+      const voice = soundEngine.startLoop(ENGINE_ASSET[pilot.ship.kitId]);
+      if (!voice) {
+        continue;
+      }
+      engine = { voice, kit: pilot.ship.kitId, level: -1 };
+      wingmanEngines.set(pilot.id, engine);
+    }
+    const speed = Math.min(
+      1,
+      Math.hypot(pilot.ship.velocity.x, pilot.ship.velocity.y) / SHIP.MAX_VELOCITY
+    );
+    const push = pilot.ship.thrusting ? 1 : 0;
+    // A wingman's engine sits well under the pilot's own and loses its top with distance.
+    const level = (0.03 + 0.05 * speed + 0.07 * push) * plan.volumeScale;
+    if (differs(level, engine.level)) {
+      engine.voice.set(
+        level,
+        0.86 + 0.2 * speed + 0.08 * push,
+        (400 + 2200 * speed + 2000 * push) * (1 - 0.6 * plan.distance),
+        0.15,
+        plan.pan
+      );
+      engine.level = level;
+    }
+  }
+  for (const [id, engine] of wingmanEngines) {
+    if (!voiced.has(id)) {
+      engine.voice.stop(0.3);
+      wingmanEngines.delete(id);
+    }
+  }
 }
 
 /** The cable's own pull, as a share of the most it can give, over a slack floor. */
@@ -122,11 +254,13 @@ function stopEngineSound(): void {
 export function stopShipLoops(): void {
   stopEngineSound();
   updateTowStrain(null);
+  setTowMotion(null);
+  updateWingmen([]);
+  updateFurnaceRoar(null);
 }
 
 /** 0 = slack or no tow; 1 = the cable is hauling at its limit. */
 function updateTowStrain(tension: number | null): void {
-  setTowMusicHeld(tension !== null);
   if (tension === null) {
     strain?.stop(0.2);
     strain = null;

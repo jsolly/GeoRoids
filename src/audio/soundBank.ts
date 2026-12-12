@@ -10,35 +10,50 @@
 /** Seconds of wrapped loop audio stored before and after every loop. */
 export const LOOP_PAD_SECONDS = 0.3;
 
-export const SCORE_BPM = 100;
+export const SCORE_BPM = 120;
 const SCORE_BARS = 16;
-export const TITLE_BPM = 84;
+export const TITLE_BPM = 100;
 export const TITLE_BARS = 16;
 
+/**
+ * The score's harmony, one chord per two bars. Chord-aware stingers ship one
+ * variant per entry of `SCORE_CHORD_SET` (in that order), and the runtime
+ * picks the variant for the chord sounding when the stinger lands, so an
+ * accent always sits inside the harmony under it.
+ */
+export const SCORE_CHORD_SET = ['Am', 'F', 'C', 'G', 'Dm'] as const;
+export type ScoreChord = (typeof SCORE_CHORD_SET)[number];
+export const SCORE_PROGRESSION: readonly ScoreChord[] = ['Am', 'F', 'C', 'G', 'Am', 'F', 'Dm', 'G'];
+export const SCORE_BARS_PER_CHORD = 2;
+/** Seconds of swell before the Enter Universe stinger lands on its downbeat. */
+export const LAUNCH_SWELL_SECONDS = 0.9;
+
 const barSeconds = (bpm: number): number => (4 * 60) / bpm;
-export const SCORE_LOOP_SECONDS = barSeconds(SCORE_BPM) * SCORE_BARS;
+export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
+export const SCORE_LOOP_SECONDS = SCORE_BAR_SECONDS * SCORE_BARS;
 const TITLE_LOOP_SECONDS = barSeconds(TITLE_BPM) * TITLE_BARS;
 
 type AssetSpec =
   | { kind: 'oneShot'; variants: number }
   | { kind: 'loop'; seconds: number }
-  | { kind: 'stinger' };
+  | { kind: 'stinger'; variants: number };
 
 export const SFX_ASSETS = {
   'laser-scout': { kind: 'oneShot', variants: 4 },
   'laser-hauler': { kind: 'oneShot', variants: 4 },
-  'hit-ice': { kind: 'oneShot', variants: 3 },
-  'hit-metal': { kind: 'oneShot', variants: 3 },
-  'hit-rubble': { kind: 'oneShot', variants: 3 },
-  'hit-crystal': { kind: 'oneShot', variants: 3 },
-  'break-ice': { kind: 'oneShot', variants: 2 },
-  'break-metal': { kind: 'oneShot', variants: 2 },
-  'break-rubble': { kind: 'oneShot', variants: 2 },
-  'break-crystal': { kind: 'oneShot', variants: 2 },
+  'hit-ice': { kind: 'oneShot', variants: 4 },
+  'hit-metal': { kind: 'oneShot', variants: 4 },
+  'hit-rubble': { kind: 'oneShot', variants: 4 },
+  'hit-crystal': { kind: 'oneShot', variants: 4 },
+  'break-ice': { kind: 'oneShot', variants: 3 },
+  'break-metal': { kind: 'oneShot', variants: 3 },
+  'break-rubble': { kind: 'oneShot', variants: 3 },
+  'break-crystal': { kind: 'oneShot', variants: 3 },
   'explosion-big': { kind: 'oneShot', variants: 3 },
   smash: { kind: 'oneShot', variants: 2 },
   'ship-explode': { kind: 'oneShot', variants: 2 },
   'hull-hit': { kind: 'oneShot', variants: 3 },
+  'hull-alarm': { kind: 'oneShot', variants: 1 },
   respawn: { kind: 'oneShot', variants: 1 },
   'tow-launch': { kind: 'oneShot', variants: 2 },
   'tow-latch': { kind: 'oneShot', variants: 2 },
@@ -59,6 +74,7 @@ export const SFX_ASSETS = {
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
   'ui-tick': { kind: 'oneShot', variants: 2 },
+  'ui-hover': { kind: 'oneShot', variants: 3 },
   'ui-select': { kind: 'oneShot', variants: 1 },
   'ui-confirm': { kind: 'oneShot', variants: 1 },
   warning: { kind: 'oneShot', variants: 1 },
@@ -66,18 +82,23 @@ export const SFX_ASSETS = {
   'engine-scout': { kind: 'loop', seconds: 2 },
   'engine-hauler': { kind: 'loop', seconds: 2 },
   'tow-strain': { kind: 'loop', seconds: 2 },
+  'furnace-roar': { kind: 'loop', seconds: 2 },
 } as const satisfies Record<string, AssetSpec>;
 
 export const MUSIC_ASSETS = {
   title: { kind: 'loop', seconds: TITLE_LOOP_SECONDS },
-  'score-cruise': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-work': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'score-threat': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
-  'stinger-delivery': { kind: 'stinger' },
-  'stinger-milestone': { kind: 'stinger' },
-  'stinger-death': { kind: 'stinger' },
-  'stinger-discovery': { kind: 'stinger' },
-  'stinger-build': { kind: 'stinger' },
+  // Four stems of one arrangement, layered in by game intensity.
+  'score-pad': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-pulse': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-drums': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'score-lead': { kind: 'loop', seconds: SCORE_LOOP_SECONDS },
+  'stinger-launch': { kind: 'stinger', variants: 1 },
+  'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-milestone': { kind: 'stinger', variants: 1 },
+  'stinger-death': { kind: 'stinger', variants: 1 },
+  'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-build': { kind: 'stinger', variants: 1 },
 } as const satisfies Record<string, AssetSpec>;
 
 export type SfxAssetId = keyof typeof SFX_ASSETS;
@@ -96,7 +117,7 @@ export function assetSpec(id: AssetId): AssetSpec {
 
 export function variantCount(id: AssetId): number {
   const spec = ALL_ASSETS[id];
-  return spec.kind === 'oneShot' ? spec.variants : 1;
+  return spec.kind === 'loop' ? 1 : spec.variants;
 }
 
 /** Root-relative URL of one rendered variant (1-based). */

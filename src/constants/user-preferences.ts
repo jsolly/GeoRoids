@@ -11,7 +11,7 @@ export const LOCAL_STORAGE_KEYS = {
 /* Preferences from Localstorage */
 
 export function soundIsOn(): boolean {
-  return getStoredItem(LOCAL_STORAGE_KEYS.soundOn) === 'true';
+  return getStoredItem(LOCAL_STORAGE_KEYS.soundOn) !== 'false';
 }
 
 export function musicIsOn(): boolean {

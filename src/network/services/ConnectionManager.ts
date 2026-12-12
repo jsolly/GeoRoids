@@ -48,7 +48,7 @@ import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
-import { playSettlementMilestone } from '../../audio/worldSounds';
+import { playHullDamage, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -2201,6 +2201,9 @@ export class ConnectionManager {
     playCue('mining-hit', {
       at: data.position,
       ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
+      ...(typeof data.wear === 'number' && Number.isFinite(data.wear)
+        ? { progress: data.wear }
+        : {}),
     });
   }
 
@@ -2276,7 +2279,7 @@ export class ConnectionManager {
     if (data.remainingHealth > 0 && data.damage > 0) {
       targetPlayer.ship.takeDamage(0);
       if (isLocalTarget && beforeHealth !== undefined && data.remainingHealth < beforeHealth) {
-        playCue('hull-damage');
+        playHullDamage(data.remainingHealth / Math.max(1, targetPlayer.ship.maxHealth));
         playLocalHaptic(true, 'hit');
       }
     }

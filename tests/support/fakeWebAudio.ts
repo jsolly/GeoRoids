@@ -123,6 +123,11 @@ export class FakePanner extends FakeNode {
   readonly pan = new FakeParam(0);
 }
 
+class FakeShaper extends FakeNode {
+  curve: Float32Array | null = null;
+  oversample = 'none';
+}
+
 class FakeCompressor extends FakeNode {
   readonly threshold = new FakeParam(-24);
   readonly knee = new FakeParam(30);
@@ -195,6 +200,9 @@ export class FakeAudioContext extends EventTarget {
   }
   createDynamicsCompressor() {
     return new FakeCompressor(this);
+  }
+  createWaveShaper() {
+    return new FakeShaper(this);
   }
   createOscillator() {
     const oscillator = new FakeOscillator(this);

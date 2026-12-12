@@ -38,7 +38,7 @@ class OrbitContext {
   }
 }
 let context: OrbitContext;
-let getContext: ReturnType<typeof vi.fn>;
+let getContext: ReturnType<typeof vi.fn<() => OrbitContext | null>>;
 let stopHook = () => {};
 let sync: typeof import('../../../src/audio/satelliteOrbitSound').syncSatelliteOrbit;
 let stop: typeof import('../../../src/audio/satelliteOrbitSound').stopSatelliteOrbit;
@@ -46,9 +46,12 @@ let stop: typeof import('../../../src/audio/satelliteOrbitSound').stopSatelliteO
 beforeEach(async () => {
   vi.resetModules();
   context = new OrbitContext();
-  getContext = vi.fn(() => context);
+  getContext = vi.fn<() => OrbitContext | null>(() => context);
   vi.doMock('../../../src/audio/audioRuntime', () => ({
-    getRunningAudioContext: getContext,
+    getSfxOutput: () => {
+      const running = getContext();
+      return running ? { context: running, output: running.destination } : null;
+    },
     registerSoundStopHook: (hook: () => void) => {
       stopHook = hook;
     },

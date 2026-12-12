@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { PILOT_MOVED_CLOSE_CODE, SHARED_GUEST_KEY_ERROR } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
-import * as feedback from '../../../src/audio/feedbackSounds';
+import * as feedback from '../../../src/audio/soundEngine';
 import { readDebugHudMetrics } from '../../../src/diagnostics/debugHudMetrics';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { createPlayer } from '../../../src/entities/player/createPlayer';
@@ -347,7 +347,7 @@ test('a menu join whose socket drops before joined returns to the title screen o
 });
 
 test('a menu join whose reconnects are all refused ends at the title screen with its pilot saved', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   const token = 'b'.repeat(64);
   await savedPilot(token);
@@ -398,7 +398,7 @@ test('a menu join whose reconnects are all refused ends at the title screen with
 });
 
 test('a menu join whose every reconnect opens and then drops before joined still runs out and returns to the title screen', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   const socket = await open();
   const lifecycle = recordLifecycle();
@@ -507,7 +507,7 @@ test('a reconnect is announced only once its resumed join completes, and a stall
 });
 
 test('a pilot another tab takes over stays off: no reconnect, no loss cue, and the banner offers Play here', async () => {
-  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const sound = vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   const lifecycle = recordLifecycle();
   try {
@@ -541,7 +541,7 @@ test('a pilot another tab takes over stays off: no reconnect, no loss cue, and t
     expect(manager.isConnected).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
     // The pilot flies on in the other tab: nothing was lost.
-    expect(sound).not.toHaveBeenCalledWith('connectionLost');
+    expect(sound).not.toHaveBeenCalledWith('connection-lost');
   } finally {
     lifecycle.stop();
     unmountStatus();
@@ -698,7 +698,7 @@ test('another tab ending a reconnect run records a refused recovery, and a refus
 });
 
 test('an automatic reconnect refused because another tab holds the pilot stops at once and offers Play here', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   const lifecycle = recordLifecycle();
   try {
@@ -914,7 +914,7 @@ test('a handshake that fails mid-run ends no menu join: the join ends as the run
 });
 
 test('an attempt that fails for another reason drops the last refusal from the reconnect banner', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   const token = 'c'.repeat(64);
   await savedPilot(token);
@@ -1208,7 +1208,7 @@ test('a keyless join an older server asked for lasts only its socket: the reconn
 });
 
 test('a page keeps flying its own pilot when an older release’s tab stores another key: Enter Universe and Play here both present it', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const own = 'e'.repeat(64);
   const olderTabKey = '9'.repeat(64);
   const storageName = 'georoids-resume-token';
@@ -1485,7 +1485,7 @@ test('a reconnect that comes back as a new pilot says so; a first join and a sam
 });
 
 test('a key the server cannot load ends the join with a banner saying what to do, and the key stays', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const unmountStatus = mountNetworkStatus();
   try {
     const own = '7'.repeat(64);
@@ -1510,7 +1510,7 @@ test('a key the server cannot load ends the join with a banner saying what to do
 test('a key the server cannot load counts as a refused join and recovery, never a failed one', async ({
   onTestFinished,
 }) => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const page = window.location.href;
   window.history.replaceState(null, '', '/?performance=1');
   onTestFinished(() => window.history.replaceState(null, '', page));
@@ -1543,7 +1543,7 @@ test('a key the server cannot load counts as a refused join and recovery, never 
 });
 
 test('once this site’s data is cleared after a key the server cannot load, the next Enter Universe makes a new key', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const storageName = 'georoids-resume-token';
   const shared = '6'.repeat(64);
   await savedPilot(shared);
@@ -1575,7 +1575,7 @@ test('once this site’s data is cleared after a key the server cannot load, the
 });
 
 test('a key a rolled-back server rotates is kept even though that server is too old for the atlas', async () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const storageName = 'georoids-resume-token';
   const own = '5'.repeat(64);
   const rotated = '4'.repeat(64);

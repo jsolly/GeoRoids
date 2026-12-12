@@ -13,12 +13,7 @@ import type {
   ScoutUtilityId,
   ShipKitId,
 } from '../../../shared-types';
-import {
-  playHarpoonLatch,
-  playHarpoonLaunch,
-  playHarpoonRelease,
-  playRespawn,
-} from '../../audio/interactionSounds';
+import { playCue } from '../../audio/soundEngine';
 import { playLocalHaptic } from '../../fx/haptics';
 import { getPlayerColor } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
@@ -338,7 +333,9 @@ export class Player {
         ) {
           this.ship.beginHullAssembly();
 
-          playRespawn(!isLocal && data.position ? data.position : this.ship.position);
+          playCue('respawn', {
+            at: !isLocal && data.position ? data.position : this.ship.position,
+          });
           playLocalHaptic(this.type === 'local', 'pickup');
         }
       }
@@ -396,10 +393,10 @@ export class Player {
       this.ship.utilityFlight?.kind === 'tow' && this.ship.utilityFlight.phase === 'outbound';
     const target = this.ship.harpoonTargetId;
     if (outgoingTow && !this.soundedTowOutbound) {
-      playHarpoonLaunch(this.ship.position);
+      playCue('tow-launch', { at: this.ship.position });
     }
     if (target != null && target !== '' && target !== this.soundedHarpoonTarget) {
-      playHarpoonLatch(this.ship.harpoonLatchPos ?? this.ship.position);
+      playCue('tow-latch', { at: this.ship.harpoonLatchPos ?? this.ship.position });
       recordAsteroidLatch(target);
     } else if (
       (this.soundedHarpoonTarget != null &&
@@ -407,7 +404,7 @@ export class Player {
         (target == null || target === '')) ||
       (this.soundedTowOutbound && !outgoingTow && (target == null || target === ''))
     ) {
-      playHarpoonRelease(this.ship.position);
+      playCue('tow-release', { at: this.ship.position });
     }
     this.soundedTowOutbound = outgoingTow;
     this.soundedHarpoonTarget = target;

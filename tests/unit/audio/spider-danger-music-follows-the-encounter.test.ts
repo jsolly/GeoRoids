@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { setPlayView } from '../../../src/ui/uiUtils';
 
 vi.mock('../../../src/audio/audioRuntime', () => ({
-  getRunningAudioContext: () => null,
+  getSfxOutput: () => null,
   registerSoundStopHook: vi.fn(),
 }));
 

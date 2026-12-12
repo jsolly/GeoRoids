@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PILOT_MOVED_CLOSE_CODE, SHARED_GUEST_KEY_ERROR } from '../../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import * as audioRuntime from '../../../src/audio/audioRuntime';
-import * as feedbackSounds from '../../../src/audio/feedbackSounds';
+import * as soundEngine from '../../../src/audio/soundEngine';
 import { GameController } from '../../../src/core/gameController';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { drawLootRelative } from '../../../src/entities/loot/lootRenderer';
@@ -422,18 +422,18 @@ test('changing the title ship plays one interface cue and repeating the same sel
     throw new Error('Expected a title ship selection');
   }
   const next = initial === 'scout' ? 'hauler' : 'scout';
-  const feedback = vi.spyOn(feedbackSounds, 'playFeedback');
+  const feedback = vi.spyOn(soundEngine, 'playCue');
 
   current.commands.selectShip(next);
   expect(views.at(-1)?.menu.selectedKit).toBe(next);
-  expect(feedback).toHaveBeenCalledExactlyOnceWith('interface');
+  expect(feedback).toHaveBeenCalledExactlyOnceWith('ui-select');
 
   current.commands.selectShip(next);
   expect(feedback).toHaveBeenCalledTimes(1);
 
   current.commands.selectShip(initial);
   expect(views.at(-1)?.menu.selectedKit).toBe(initial);
-  expect(feedback.mock.calls).toEqual([['interface'], ['interface']]);
+  expect(feedback.mock.calls).toEqual([['ui-select'], ['ui-select']]);
   unsubscribe();
 });
 
@@ -596,7 +596,7 @@ test('M opens the shared overlay once, releases held controls, ignores repeats a
   if (!current) {
     throw new Error('Missing runtime');
   }
-  const cue = vi.spyOn(feedbackSounds, 'playFeedback');
+  const cue = vi.spyOn(soundEngine, 'playCue');
   const views: GamePresentation[] = [];
   current.subscribe((view) => views.push(view));
   const player = GameController.getInstance().getCurrPlayer();
@@ -610,7 +610,7 @@ test('M opens the shared overlay once, releases held controls, ignores repeats a
   player.ship.canShoot = false;
   expect(keyboard('KeyM').defaultPrevented).toBe(true);
   expect(views.at(-1)?.overlay).toBe('universe-map');
-  expect(cue).toHaveBeenCalledExactlyOnceWith('interface');
+  expect(cue).toHaveBeenCalledExactlyOnceWith('ui-tick');
   expect(getPressedKeysForPlayer(player).size).toBe(0);
   expect(controlSources.pointerHeading).toBeNull();
   expect(controlSources.touchFire).toBe(false);
@@ -618,7 +618,7 @@ test('M opens the shared overlay once, releases held controls, ignores repeats a
   expect(player.ship.movementLocked).toBe(true);
   expect(keyboard('KeyM', document, true).defaultPrevented).toBe(true);
   expect(views.at(-1)?.overlay).toBe('universe-map');
-  expect(cue).toHaveBeenCalledExactlyOnceWith('interface');
+  expect(cue).toHaveBeenCalledExactlyOnceWith('ui-tick');
   keyboard('Space');
   expect(player.ship.lasers).toHaveLength(0);
   keyboard('KeyM');

@@ -5,16 +5,14 @@ import { setTimeout } from 'node:timers/promises';
 
 export const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const PUBLIC_PATH =
-  /^\/(?:(?:music\/[a-z0-9-]+\.(?:ogg|mp3))|(?:sounds\/[a-z0-9-]+\.m4a)|(?:wiki\/(?:media|uploads)\/[a-zA-Z0-9_./-]+\.(?:webp|png|jpe?g|gif))|favicon\.ico)$/u;
+  /^\/(?:(?:audio\/(?:sfx|music)\/[a-z0-9-]+\.mp3)|(?:wiki\/(?:media|uploads)\/[a-zA-Z0-9_./-]+\.(?:webp|png|jpe?g|gif))|favicon\.ico)$/u;
 type MediaType =
   | 'image/webp'
   | 'image/png'
   | 'image/jpeg'
   | 'image/gif'
   | 'image/vnd.microsoft.icon'
-  | 'audio/mpeg'
-  | 'audio/ogg'
-  | 'audio/mp4';
+  | 'audio/mpeg';
 const DISTRIBUTION = /^d[a-z0-9]+\.cloudfront\.net$/u;
 const TYPES: Readonly<Record<string, MediaType>> = {
   webp: 'image/webp',
@@ -24,8 +22,6 @@ const TYPES: Readonly<Record<string, MediaType>> = {
   gif: 'image/gif',
   ico: 'image/vnd.microsoft.icon',
   mp3: 'audio/mpeg',
-  ogg: 'audio/ogg',
-  m4a: 'audio/mp4',
 };
 export const digest = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex');

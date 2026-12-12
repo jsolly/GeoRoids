@@ -4,8 +4,7 @@ import type {
   SatellitePickupState,
   SatellitePickupTypeId,
 } from '../../../shared-types';
-import { playDestructionSound } from '../../audio/destructionSounds';
-import { playFeedback } from '../../audio/feedbackSounds';
+import { playCue } from '../../audio/soundEngine';
 import { playLocalHaptic } from '../../fx/haptics';
 import { PlayerManager } from '../player/PlayerManager';
 
@@ -38,11 +37,11 @@ export class SatellitePickup {
 
   updateFromServer(data: SatellitePickupData): void {
     if (this.state === 'stored' && data.state === 'orbiting') {
-      playFeedback('satelliteEquip', data.position);
+      playCue('satellite-equip', { at: data.position });
       playLocalHaptic(data.ownerId === PlayerManager.getInstance().getLocalPlayer()?.id, 'pickup');
     }
     if (data.state === 'broken' && this.state !== 'broken') {
-      playDestructionSound('satellite', data.position);
+      playCue('satellite-break', { at: data.position });
     }
     this.name = data.name;
     this.typeId = data.typeId;

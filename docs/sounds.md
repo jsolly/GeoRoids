@@ -1,183 +1,225 @@
 # Sound design
 
-All shipped samples are original GeoRoids synthesis from
-`scripts/generate-sounds.ts`, covered by the repository's Apache-2.0 license. They use
-sine partials, rounded attacks, short decays, and the C-major pentatonic palette.
-No third-party sample pack, external service, or runtime CDN is needed.
+Every shipped sound effect and every bar of music is original GeoRoids
+synthesis, rendered offline by `scripts/sounds/` and covered by the repository's
+Apache-2.0 license. No sample pack, external service or runtime CDN is involved.
 
-Regenerate on macOS from the checkout root with `npm run sounds:generate`.
-The deterministic PCM generator uses the system `afconvert` to encode mono
-48 kHz AAC at 96 kbps. An optional output path writes a WAV audition reel:
-`npm run sounds:generate -- /tmp/georoids-palette.wav`.
+## Offline pipeline
+
+```sh
+npm run sounds:generate                            # render every asset into public/audio
+npm run sounds:generate -- --only laser-scout,title
+npm run sounds:generate -- --verify                # re-render; fail on any byte change
+npm run sounds:generate -- --wav /tmp/georoids-wav # also write float WAVs to audition
+```
+
+| Module | Role |
+| --- | --- |
+| `scripts/sounds/dsp.ts` | Seeded RNG, oscillators, noise, biquads, envelopes, stereo widening, short algorithmic reverb, look-ahead limiter |
+| `scripts/sounds/instruments.ts` | Reusable layers: transients, bodies, tails, sub-bass drops, plucks, pads, drums |
+| `scripts/sounds/sfx.ts` | One recipe per effect asset; each variant uses its own seed |
+| `scripts/sounds/music.ts` | Title theme, the three adaptive score layers and the stingers |
+| `scripts/sounds/loudness.ts` | ITU-R BS.1770 K-weighted loudness (integrated and momentary maximum) |
+| `scripts/sounds/generate.ts` | Renders, normalizes, limits and encodes every asset in `src/audio/soundBank.ts` |
+
+Synthesis is plain arithmetic with seeded randomness, and the encoder is LAME
+compiled to WebAssembly (`wasm-media-encoders`), so the output bytes are the same
+on Linux, macOS, Windows and CI. Assets are 48 kHz stereo VBR MP3 at
+`public/audio/sfx/<id>-<variant>.mp3` and `public/audio/music/<id>-<variant>.mp3`.
+
+Each effect is stacked the way a sound designer would build it: a bright
+transient for the attack, a pitched or noisy body, a filtered tail, a sub-bass
+drop under big events, stereo width and a short room. Loudness is normalized
+before encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18
+LUFS, score layers to -15 LUFS and stingers to -13 LUFS, with a -1.2 dBFS
+ceiling enforced by the limiter. The previous palette sat near -45 LUFS in busy
+play; the new mix lands near -13 to -15 LUFS in a busy scene, comparable to the
+action games it is benchmarked against.
+
+`src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
+loop, score layer, stinger, title) and its variant count. Adding an asset means a
+catalog entry plus a recipe, then rendering only that id with `--only`.
+`scripts/assets/references.ts` reads the same catalog, so the static-asset
+manifest (`npm run assets -- inventory`) follows it.
+
+## Playing sounds
+
+Gameplay code never touches Web Audio directly. It names a cue:
+
+```ts
+import { playCue } from '../audio/soundEngine';
+
+playCue('rock-break', { at: rock.position, material: rock.material });
+playCue('shot', { at: laser.position, kit: ship.kitId });
+playCue('ui-confirm');
+```
+
+`src/audio/cues.ts` maps each cue to its asset (which may depend on the
+mineral, hull or impact intensity), bus, level, voice budget, pitch and level
+jitter, flam guard (`minIntervalMs`), steal priority and optional music duck.
+Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`,
+`playSettlementMilestone`, `playShipDestroyed`) combine cues with stingers.
+`src/audio/music.ts` exports `playStinger(kind)` for `delivery`, `milestone`,
+`death`, `discovery` and `build-complete`.
+
+Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
+arming), `impact` (body-to-body contact; `intensity` above 0.7 plays a full
+break), `tow-snap` (a cable giving way), and the `discovery` and
+`build-complete` stingers. They are rendered and budgeted; wire them by calling
+`playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
-| Action or event | Voice and musical role |
-| --- | --- |
-| Resource Tap ejection | Lower C4–G4–E4–C5 plucks with a small rounded pop |
-| Material pickup | C5-root crystal instrument; three-note answers begin E5–G5–C6 |
-| Orbital pickup | G4–C5 answering interval |
-| Harpoon launch, latch, release | Low plucks, seated latch tone, descending release |
-| Scout scan | C4–G4–D5 rising shimmer |
-| Flight entry and respawn | C4–E4–G4–C5 welcoming phrase |
-| Ship shots | Short G4 pulse, without pitch randomization |
-| Hits | Rounded low impact with a soft C4 overtone |
-| Asteroid destruction | Low body, quiet G3/E4 tail, low-pass dust |
-| Satellite and loot destruction | Shorter, lighter relatives of the asteroid impact |
-| Ship destruction | Deeper and longer C/G body, without sharp noise |
-| Local hull damage | Short low knock, only on a surviving damage event |
-| Boost Coupling ignition | Rounded push with a rising C/G crystal tail |
-| Surge ring release | Reuses the Boost Coupling push, placed at the broken surge rock |
-| Furnace reward | E4–G4–C5 cadence for each rewarded pilot, including distant collaborators |
-| Ship selection, map, tool picker and utility selection | Quiet crystal tick on actual open/close/change |
-| Satellite equip | C4–G4 confirmation when stored hardware enters orbit |
-| Local satellite orbit | Soft C4/C5 chime once per orbit, with silence between passes; HRTF movement follows orbital phase |
-| Permanent disconnect | One quiet D4–G3 warning, never on each reconnect attempt |
+| Event | Cue | Character |
+| --- | --- | --- |
+| Laser fire | `shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each |
+| Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud |
+| Rock break | `rock-break` | Per-mineral shatter with a debris tail; big rocks add `big-explosion` |
+| Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
+| Ship destruction | `ship-death` | Deepest blast in the set; the local pilot also hears the `death` stinger |
+| Local hull damage | `hull-damage` | Short metallic knock with a low punch |
+| Respawn | `respawn` | Rising shimmer as the hull assembles |
+| Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
+| Tow under load | loop | Creaking cable strain that grows with thrust and speed |
+| Furnace intake | `furnace-swallow` | Roaring gulp; the reward plays `furnace-reward` and the `delivery` stinger |
+| Settlement level reached | stinger | `milestone` fanfare |
+| Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
+| Loot break | `loot-break` | Light glassy burst |
+| Satellite collect, equip, break | `satellite-collect`, `satellite-equip`, `satellite-break` | Confirming arpeggio, seated click, crunch |
+| Contour lock, release, flick, blocked flick | `contour-*` | Magnetic clunk, soft release, swish, dull refusal |
+| Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
+| Scout scan | `scan` | Sweeping sonar ping |
+| Engine | loop | One loop per hull class; level, pitch and brightness follow thrust and speed |
+| Interface | `ui-tick`, `ui-select`, `ui-confirm` | Overlay toggles, ship selection, Enter Universe |
+| Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
-## Coverage decisions
+Automatic thrust, steering, regeneration, map pan/zoom, ordinary snapshot updates
+and repeated clicks on the equipped tool stay silent. Rewards, resource notes,
+damage, equip and coupling ignition follow authoritative notifications or state
+changes; duplicate and stale events cannot replay their cues. Local shots and
+predicted boundary death answer input immediately. The server includes the hit
+rock's `material` in `asteroidHit`, so a chip on a metal deposit clanks.
 
-The audit traced firing, damage/death/respawn, asteroid destruction,
-resource extraction/collection, tools, asteroid ignition, satellite inventory, furnace
-rewards, and in-flight menus. Missing asteroid ignition, surviving hull damage,
-coupling ignition, satellite equip and menu feedback now have cues.
-Furnace delivery now has its own cadence rather than reusing orbital pickup.
-A permanent connection failure sounds once until connection recovery. Local
-shots and predicted boundary death intentionally acknowledge
-input immediately; their existing prediction rules remain unchanged. Rewards,
-resource notes, surviving damage, equip and coupling ignition use authoritative
-notifications or state changes. Duplicate/stale damage and loot-break events
-cannot replay their cues; coupling ignition is an accepted ability event rather
-than an inferred snapshot transition. Release confirms at the ship even when
-the ignition itself is offscreen.
+## Mix
 
-Automatic thrust, steering, regeneration, map pan/zoom, ordinary score/snapshot
-updates, cooldown/recharge ticks, and repeated clicks on the equipped tool stay
-silent. These continuous or repetitive actions should not compete with the
-musical feedback. Changing the selected title-screen ship plays a crystal tick;
-successfully entering a flight plays the welcoming phrase. Selecting the same
-ship, title-screen typing, hover, and other settings remain silent;
-Sound-off must not initialize the effect backend. Optional instrumental beds
-live in `public/music/` and follow the Music checkbox instead: a title loop
-on the start screen, a playfield loop after Enter Universe, and an optional
-danger loop while gameplay holds `pushMusicThreat()`. Pair every push with
-`clearMusicThreat()` (`src/audio/musicThreat.ts`); counts nest. Iso Threat
-(`danger-bed.ogg` / `danger-bed.mp3`) is the danger keeper; a missing or failed
-decode still keeps Playfield Drift slightly louder and faster. Music off
-silences every bed, including danger, without muting cues.
-Leaving the playfield zeros the threat count. All beds stay quieter than
-cues. Satellite break, respawn, scan and latch/release use the same family.
+```text
+world/local effects ─ sfx ──┐
+interface clicks ──── ui ───┤
+score layers ─ layers ─┐    ├─ master ─ glue compressor ─ limiter ─ speakers
+stingers ──────────── music ┘
+```
+
+`src/audio/mixer.ts` builds the graph. A gentle glue compressor takes a couple of
+dB off busy moments and a brick-wall limiter keeps the output below about -1
+dBFS. Big events duck the whole score (ship death 8 dB, towed smash 7 dB, big
+explosion 6 dB) and stingers duck the looping layers by 9 dB; overlapping ducks
+keep the deepest depth and the latest release.
+
+`src/audio/soundEngine.ts` plays each voice through its own gain, optional
+low-pass and stereo panner:
+
+- **Placement.** World cues are culled outside the viewport, attenuated with a
+  smoothstep falloff, panned by screen position (at most 80% to one side) and
+  muffled by a low-pass as they recede. Cues without a position play centred.
+- **Variation.** Each cue picks a take that differs from its last one and
+  applies its own pitch and level jitter, so repeated shots never play the same
+  take at the same pitch twice in a row.
+- **Budgets.** Each cue has a voice limit (a new voice replaces that cue's
+  oldest), a flam guard merges near-identical hits on one frame, and the engine
+  never exceeds 32 voices. When full, a cue takes over the oldest voice of the
+  lowest priority not above its own, with a 30 ms fade; a stray shot cannot
+  displace a ship death.
+- **Loading.** Assets decode once per context. A cue whose file is still loading
+  is skipped, never replayed late. MP3 encoder delay is trimmed by onset
+  detection, and loops play inside a padded region so they wrap seamlessly.
+
+`src/audio/spatialAudio.ts` owns the placement plan and `withoutWorldAudio`, which
+applies a reconnect baseline without replaying events the pilot missed.
+
+## Adaptive score
+
+The title screen plays the title theme. After Enter Universe, three 16-bar
+layers at 100 BPM (`score-cruise`, `score-work`, `score-threat`) start on one
+sample-accurate time and keep running while flying; only their levels move.
+
+`src/audio/musicIntensity.ts` turns what the pilot hears into two levels. Nearby
+mining hits, breaks, extraction and tow activity raise **work**; damage, death,
+big explosions and smashes raise **threat**. Each activity decays on its own over
+5 to 7 seconds. Held states keep a floor: an attached tow (work 0.85), a travel
+route (work 0.6), and any `pushMusicThreat()` holder such as a hunting spider
+(threat 1). Pair every push with `clearMusicThreat()`
+(`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
+
+Every 250 ms `src/audio/music.ts` glides the layers toward their targets: the
+cruise layer dips a little under threat, work and threat rise in 0.7 seconds and
+fall over 2.2 seconds, and levels below about -40 dB settle to silence. Stingers
+and the score are preloaded on entering flight so the first delivery is heard.
+Music off stops every layer and stinger without muting effects.
 
 ## Terrain spiders
 
 Nearby spiders play sparse ominous tones; being hunted adds a descending
-stinger and a faster pulse. These effects use the shared audio context and
-follow Sound Effects. A hunted pilot also holds one reference in the danger
-music API, independently of Sound Effects; Music controls that background bed.
-Escaping or resetting the spider session releases its reference without clearing
-other hazards. Spider tones stop on mute, hidden tabs, and session cleanup.
+stinger and a faster pulse. These tones are synthesized live on the effect bus,
+follow Sound Effects and stop on mute, hidden tabs and session cleanup. A hunted
+pilot holds one threat reference, independently of Sound Effects, so the score's
+threat layer rises while Music is on.
 
 ## Satellite orbit
 
 Only the local pilot's orbiting satellite plays a soft C4/C5 chime once per
-revolution (about every 2.3 seconds at the current speed). Each chime lasts
-0.65 seconds, with a rounded attack, fading tail and complete silence between
-passes. The authoritative orbit angle controls HRTF position and a subtle
-±18-cent pitch movement during each chime. Two sine oscillators share the
-game's existing context without per-frame node allocation, requests or decoding.
-Stored, broken, loose and remote satellites remain silent. Muting, tab hiding,
-loss of orbit and connection reset stop/disconnect both oscillators. Joining,
-unmuting and reconnecting wait for the next pass without replaying missed chimes
-or the equip cue.
+revolution. Each chime lasts 0.65 seconds with silence between passes. The
+authoritative orbit angle drives an HRTF panner and a subtle ±18-cent pitch
+movement. Two oscillators share the game's context without per-frame node
+allocation. Stored, broken, loose and remote satellites stay silent. Muting, tab
+hiding, loss of orbit and connection reset stop both oscillators; joining,
+unmuting and reconnecting wait for the next pass without replaying missed chimes.
 
 ## Resource orchestration
 
 Extraction and collection share an activity clock and compatible notes, with
-separate lower accompaniment and upper melody positions. They never steal one
-another's melody steps. Each accepted event sounds immediately; simultaneous
-pickups form a chord instead of queuing a delayed tune. Pickups cycle through
-four composed three-note answers, with bounded register rather than endless
-ascending pitch. After 1.4 seconds without an audible resource note the phrase
-restarts.
+separate lower accompaniment and upper melody positions. Each accepted event
+sounds immediately; simultaneous pickups form a chord instead of queuing a
+delayed tune. Pickups cycle through four composed three-note answers with a
+bounded register. After 1.4 seconds without an audible resource note the phrase
+restarts. Resource notes use exact semitone playback ratios.
 
 The server emits `tapEjected` for each created canister before collection
-notifications and snapshots. The client validates positions and deduplicates
-by loot ID. Existing loot in join/reconnect snapshots does not play an ejection. World
-messages arriving before the first accepted snapshot update state silently,
-including events queued just before a pilot joins an active world.
-Resetting the network session, muting, or hiding the tab clears the phrase and
-stops its active notes. Muted, offscreen, unavailable, and voice-limited notes do
-not advance the melody. No sound delays simulation, input, or collection.
-
-## Playback
-
-Samples retain their authored tuning. Resource notes use exact semitone ratios;
-playback rate also shortens higher notes' tails.
-
-World cues retain viewport culling and distance attenuation. Sound Effects off
-stops active cues and prevents new ones. Music off stops looping beds without
-muting cues. Each effect retains its configured
-simultaneous-voice limit; finished voices release their resources. Resource
-pickups allow eight overlapping voices, extraction four.
-
-## Directional playback
-
-All positioned samples, including nearby players' lasers and asteroid breaks,
-use a separate HRTF panner per active voice. Screen right maps to audio right;
-screen up maps to front, with the local ship at the listener origin. Turning the
-ship does not rotate the soundfield: it remains aligned with the screen. The
-satellite's chime source follows its authoritative orbit angle, including
-front/back motion. Instantaneous events retain the direction of their origin
-at playback; they do not follow the departing laser.
-
-Howler panners are allocated before starting playback to avoid its spatial
-plugin's pause/restart when inserting a new panner into an active voice. Each
-play sets its own coordinates, including recentering local/interface cues on
-reused voices. Native distance rolloff is disabled because the existing game
-attenuation already controls volume. Viewport culling remains unchanged.
-
-[Web Audio HRTF](https://developer.mozilla.org/en-US/docs/Web/API/PannerNode/panningModel)
-provides binaural directional cues, most apparent on headphones. The browser's
-[PannerNode outputs stereo](https://developer.mozilla.org/en-US/docs/Web/API/PannerNode),
-not discrete 5.1/7.1 or Atmos channels. Speakers and OS spatial-audio processing
-use that browser output according to the user's device configuration. Mono
-output retains the melody, distance gain, and orbit pitch/amplitude movement.
+notifications and snapshots. Existing loot in join and reconnect snapshots does
+not play an ejection. Resetting the network session, muting or hiding the tab
+clears the phrase. Muted, offscreen, still-loading and voice-limited notes do not
+advance the melody. No sound delays simulation, input or collection.
 
 ## Mobile audio lifecycle
 
-Short effects use shared Web Audio rather than pools of HTML media elements.
-The audio backend initializes only after an enabled user interaction. Entering
-with Sound off does not create audio resources or request sound files. The
-backend loads and decodes samples once for reuse; firing does not fetch or decode
-another copy. Cues that occur before an asset is ready are skipped, not replayed
-later in a burst. Audio failures must not block simulation or networking.
+One realtime `AudioContext` serves effects, loops, the orbit chime and music. It
+is created only inside a trusted user gesture with Sound Effects or Music on;
+entering with both off creates no audio resources and requests no files.
+Muting effects closes the effect and interface buses and stops their voices;
+hiding the tab or turning both settings off suspends the context. Delayed loads
+or resumes cannot undo a mute.
 
-One realtime audio context serves sample effects, the orbit chime and looping
-beds.
-Muting sound effects stops active cue sources; hiding the tab or turning both
-Sound Effects and Music off suspends audio work. Delayed loads or resumes
-cannot undo a mute.
-Tab visibility and mobile interruptions are lifecycle events rather than work
-repeated by the simulation loop. iOS WebKit can reject `AudioContext.resume()`
-with `InvalidStateError: Failed to start the audio device` after a background
-stall or reconnect. An interrupted context is not resumed from visibility
-alone; touch-end and keyboard gestures retry synchronously even while an
-earlier resume is still pending. A pending promise must never consume the
-next gesture by queuing its retry outside the gesture handler. That rejection is a deferred device start, not an
-initialization failure. Looping beds start again once the shared context is
-running.
+iOS WebKit can reject `AudioContext.resume()` with `InvalidStateError: Failed to
+start the audio device` after a background stall or reconnect. An interrupted
+context is not resumed from visibility alone; touch-end and keyboard gestures
+retry synchronously, even while an earlier resume is pending. A visible, enabled
+context can report `running` while its clock is stalled, so the runtime checks
+clock progress outside the simulation loop and replaces a stalled context on the
+next trusted gesture. Recovery rebuilds the mixer and restarts the current music
+with both preferences intact, without reconnecting the player or replaying old
+cues. Diagnostics record clock progress, recovery state, the sample bank and the
+score's layer levels.
 
-Context state and a library's playing flag do not prove speaker output. A visible,
-enabled context can report `running` while its clock is stalled. The runtime
-checks clock progress outside the simulation loop and defers a detected stall's
-context replacement until the next trusted user gesture. Recovery preserves the
-current music bed and Sound Effects and Music preferences without reconnecting
-the player or replaying old cues. Diagnostics preserve clock progress and
-recovery state for the next report. A progressing clock can still accompany an
-inaudible device route.
+These choices follow [MDN's Web Audio best practices](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Best_practices)
+and its [shared-context recommendation](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext).
+Desktop mobile emulation is not evidence of physical-phone audio.
 
-These choices follow [MDN's short-sample guidance](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Best_practices)
-and [shared-context recommendation](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext).
-Decoded [buffers can be reused across inexpensive playback nodes](https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode).
-Mobile testing includes [interrupted context states](https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/state),
-muted starts, repeated firing, enable/mute transitions, and returning from another
-app. Desktop mobile emulation is not evidence of physical-phone frame pacing.
+## Tests
+
+`tests/support/fakeWebAudio.ts` is a recording Web Audio double: it decodes
+fetched URLs into fake buffers and lets a test ask which sources actually reach
+the speakers, and through which gains, filters and panners. The audio scenarios
+in `tests/unit/audio/` drive the real engine with it:
+`game-events-play-placed-varied-and-budgeted-sounds.test.ts`,
+`adaptive-score-follows-what-the-crew-is-doing.test.ts`,
+`one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts` and
+`pickups-and-extraction-form-a-crystal-phrase.test.ts`.

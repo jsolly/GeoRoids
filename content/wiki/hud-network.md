@@ -44,6 +44,8 @@ A pulsing cyan radar marker identifies a live Survey Probe. Follow its moving ho
 
 The title screen has separate Sound, Music, and Haptics settings, saved in this browser; Sound starts off and Music starts on. They live only on the title screen. Haptics appears only on touch devices whose browser can vibrate, so it is hidden on desktop and iPhone. If sound stops, tap the game to let automatic audio recovery retry, and check your device volume and output.
 
+In flight the music follows your crew: a calm cruise layer, a driving layer that rises while you mine and tow, and a heavier layer under damage and explosions, with short fanfares for furnace deliveries and settlement milestones. Effects sound from where they happen on screen, quieter and duller with distance, and big blasts briefly duck the music. Sound and Music are independent, so either can stay on alone.
+
 ## Connection interruptions
 
 Crew ships and AI craft keep moving briefly between network updates. If updates stop, their displayed movement stops until updates resume.

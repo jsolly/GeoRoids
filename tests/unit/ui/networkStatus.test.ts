@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import * as feedback from '../../../src/audio/feedbackSounds';
+import * as feedback from '../../../src/audio/soundEngine';
 import {
   DISCONNECT_BANNER_TEXT,
   hideNetworkBanner,
@@ -34,7 +34,7 @@ test('a new network status is hidden until an explicit terminal message is shown
 });
 
 test('terminal loss publishes the banner and either connection event clears it', () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   dispose = mountNetworkStatus();
   for (const reconnect of ['networkConnected', 'networkReconnected']) {
     window.dispatchEvent(
@@ -47,7 +47,7 @@ test('terminal loss publishes the banner and either connection event clears it',
 });
 
 test('retrying publishes a temporary notice and terminal failure announces loss once until recovery', () => {
-  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const sound = vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   dispose = mountNetworkStatus();
   window.dispatchEvent(new CustomEvent('networkReconnecting'));
   expect(readNetworkStatus()).toEqual({ message: RECONNECTING_BANNER_TEXT });
@@ -56,7 +56,7 @@ test('retrying publishes a temporary notice and terminal failure announces loss 
   window.dispatchEvent(new CustomEvent('networkPermanentlyDisconnected', { detail: {} }));
   window.dispatchEvent(new CustomEvent('networkPermanentlyDisconnected', { detail: {} }));
   expect(readNetworkStatus()).toEqual({ message: DISCONNECT_BANNER_TEXT });
-  expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+  expect(sound).toHaveBeenCalledExactlyOnceWith('connection-lost');
   window.dispatchEvent(new Event('networkConnected'));
   window.dispatchEvent(new CustomEvent('networkPermanentlyDisconnected', { detail: {} }));
   expect(sound).toHaveBeenCalledTimes(2);
@@ -87,17 +87,17 @@ test('unchanged messages do not republish and disposing retires only the mounted
 });
 
 test('a kept credential shows its retry banner and announces the loss once', () => {
-  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const sound = vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   dispose = mountNetworkStatus();
   window.dispatchEvent(
     new CustomEvent('networkPermanentlyDisconnected', { detail: { refusal: 'conflict' } })
   );
   expect(readNetworkStatus()).toEqual({ message: RESUME_REFUSED_BANNER_TEXT.conflict });
-  expect(sound).toHaveBeenCalledExactlyOnceWith('connectionLost');
+  expect(sound).toHaveBeenCalledExactlyOnceWith('connection-lost');
 });
 
 test('a pilot taken over by another tab says so and offers Play here, with no loss cue', () => {
-  const sound = vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  const sound = vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   dispose = mountNetworkStatus();
   window.dispatchEvent(
     new CustomEvent('networkPermanentlyDisconnected', {
@@ -115,7 +115,7 @@ test('a pilot taken over by another tab says so and offers Play here, with no lo
 });
 
 test('a server restarting on a held pilot says so while it retries and after it gives up', () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   dispose = mountNetworkStatus();
   window.dispatchEvent(
     new CustomEvent('networkReconnecting', { detail: { attempt: 1, refusal: 'restarting' } })
@@ -132,7 +132,7 @@ test('a server restarting on a held pilot says so while it retries and after it 
 });
 
 test('a refusal with no banner of its own logs an error and falls back to the plain text', () => {
-  vi.spyOn(feedback, 'playFeedback').mockImplementation(() => {});
+  vi.spyOn(feedback, 'playCue').mockImplementation(() => true);
   const errors = vi.spyOn(logger, 'error').mockImplementation(() => {});
   dispose = mountNetworkStatus();
   window.dispatchEvent(

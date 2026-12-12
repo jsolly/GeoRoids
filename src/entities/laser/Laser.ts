@@ -3,7 +3,6 @@ import { reflectVector } from '../../../shared/asteroidReflection';
 import { GAME, LASER } from '../../../shared/constants/gameplay';
 import { findLaserSurfaceImpact } from '../../../shared/laserSurface';
 import type { Position, Velocity } from '../../../shared-types';
-import { playLaserSound as playLaserSoundAt } from '../../audio/gameSounds';
 import { getVelocityMagnitude } from '../../utils/mathUtils';
 
 export class Laser {
@@ -72,9 +71,5 @@ export class Laser {
   shouldBeRemoved(): boolean {
     // Remove if traveled max distance OR finished exploding
     return this.isExpired() || (this.hasExploded && this.explodeTime <= 0);
-  }
-
-  playLaserSound(): void {
-    playLaserSoundAt(this.position);
   }
 }

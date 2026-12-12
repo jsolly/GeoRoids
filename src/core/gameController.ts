@@ -10,12 +10,12 @@ import type {
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { playDestructionSound } from '../audio/destructionSounds';
-import { playFeedback } from '../audio/feedbackSounds';
-import { playRespawn } from '../audio/interactionSounds';
 import { updateRouteMusic } from '../audio/routeMusic';
+import { updateShipLoops } from '../audio/shipLoops';
+import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
+import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { clearLootArtwork } from '../entities/loot/lootRenderer';
@@ -238,7 +238,7 @@ export class GameController {
       // Begin sending continuous local player updates to server
       this.startPoseUpdates();
 
-      playRespawn();
+      playCue('respawn');
       playSpawnFlyIn();
       window.dispatchEvent(new CustomEvent('gameStart'));
       return true;
@@ -282,7 +282,13 @@ export class GameController {
       return;
     }
     if (showDestructionVfx) {
-      playDestructionSound('asteroid', roid.position);
+      playRockDestroyed({
+        at: roid.position,
+        ...(roid.material ? { material: roid.material } : {}),
+        size: roid.r,
+        ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
+        smashed: this.towSmashed(roid),
+      });
       recordAsteroidShatter(
         roid,
         performance.now(),
@@ -291,6 +297,32 @@ export class GameController {
     }
     this.currRoidBelt.remove(roid);
   };
+
+  /** The rock was on a tow line, or a towed rock was swung into it. */
+  private towSmashed(roid: Roid): boolean {
+    const local = this.playerManager.getLocalPlayer();
+    const players = local
+      ? [local, ...this.networkManager.getAllPlayers()]
+      : this.networkManager.getAllPlayers();
+    for (const player of players) {
+      const target = player.ship.harpoonTargetId;
+      if (!target) {
+        continue;
+      }
+      if (target === roid.id) {
+        return true;
+      }
+      const towed = this.currRoidBelt.getById(target);
+      if (
+        towed &&
+        Math.hypot(towed.position.x - roid.position.x, towed.position.y - roid.position.y) <=
+          towed.r + roid.r + 30
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   private applyServerAsteroidDestroyed = (event: AsteroidDestroyEvent): void => {
     this.removeServerAsteroid(event, true);
@@ -322,7 +354,7 @@ export class GameController {
       return;
     }
     this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    playFeedback('delivery');
+    playDeliveryReward();
     playLocalHaptic(true, 'pickup');
   };
 
@@ -518,6 +550,7 @@ export class GameController {
       : this.playersWithLocal(currPlayer, allPlayers);
 
     updateRouteMusic(currPlayer.ship);
+    updateShipLoops(currPlayer.ship);
     // Render the current game state
     drawGame(currPlayer, this.currRoidBelt, playersToRender);
   }

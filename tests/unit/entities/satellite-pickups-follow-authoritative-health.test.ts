@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { SatellitePickupData } from '../../../shared-types';
-import * as destructionSounds from '../../../src/audio/destructionSounds';
+import * as soundEngine from '../../../src/audio/soundEngine';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { SatellitePickupManager } from '../../../src/entities/satellitePickup/SatellitePickupManager';
 import { ConnectionManager } from '../../../src/network/services/ConnectionManager';
@@ -50,14 +50,14 @@ test('a collected satellite keeps its identity while damage and breakage arrive 
 });
 
 test('orbital breakage sounds once and a reconnect to a broken orbital stays silent', () => {
-  const sound = vi.spyOn(destructionSounds, 'playDestructionSound').mockImplementation(() => {});
+  const sound = vi.spyOn(soundEngine, 'playCue').mockImplementation(() => true);
   const broken: SatellitePickupData = { ...landsat, state: 'broken', health: 0 };
   manager.syncFromServer([broken]);
   expect(sound).not.toHaveBeenCalled();
   manager.syncFromServer([landsat]);
   manager.syncFromServer([broken]);
   manager.syncFromServer([broken]);
-  expect(sound).toHaveBeenCalledExactlyOnceWith('satellite', landsat.position);
+  expect(sound).toHaveBeenCalledExactlyOnceWith('satellite-break', { at: landsat.position });
   manager.clear();
   manager.syncFromServer([broken]);
   expect(sound).toHaveBeenCalledTimes(1);

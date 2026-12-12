@@ -14,7 +14,9 @@ import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { captureSnapshot, SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidData, ContourBridge, RolyPolyState } from '../../../shared-types';
-import { Sound, setSound } from '../../../src/audio/Sound';
+import { disposeAudioRuntime, setSound } from '../../../src/audio/audioRuntime';
+import type { CueId } from '../../../src/audio/cues';
+import { soundEngine } from '../../../src/audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../../../src/audio/spatialAudio';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
 import { LootField } from '../../../src/entities/loot/LootField';
@@ -63,6 +65,7 @@ import {
   subscribeNetworkStatus,
 } from '../../../src/ui/networkStatus';
 import { logger } from '../../../src/utils/Logger';
+import { FakeAudioContext, installFakeWebAudio, settleAudio } from '../../support/fakeWebAudio';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../../support/liveSnapshotFixture';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { emptySnapshotFixture, snapshotFixture } from './snapshotFixture';
@@ -70,13 +73,6 @@ import { emptySnapshotFixture, snapshotFixture } from './snapshotFixture';
 /** The public id the server assigns the pilot in these exchanges. */
 const ACCEPTED_PILOT_ID = 'pilot-accepted';
 
-const LASER_SOUND_PATH_PATTERN = /sounds\/laser\.m4a$/u;
-const LOOT_PICKUP_SOUND_PATH_PATTERN = /sounds\/loot-pickup\.m4a$/u;
-const SURVEY_SCAN_SOUND_PATH_PATTERN = /survey-scan\.m4a$/u;
-const ORBITAL_PICKUP_SOUND_PATH_PATTERN = /orbital-pickup\.m4a$/u;
-const HIT_SOUND_PATH_PATTERN = /sounds\/hit\.m4a$/u;
-const BOOST_IGNITE_SOUND_PATH_PATTERN = /sounds\/boost-ignite\.m4a$/u;
-const CONNECTION_LOST_SOUND_PATH_PATTERN = /sounds\/connection-lost\.m4a$/u;
 const CLIENT_RELEASE_ID_PATTERN = /^(dev|[a-f0-9]{40})$/u;
 const RESUME_TOKEN_PATTERN = /^[0-9a-f]{64}$/u;
 const PAGE_SESSION_PATTERN = /^[0-9a-f]{32}$/u;
@@ -136,6 +132,27 @@ beforeAll(() => {
   const network = ConnectionManager.getInstance();
   PlayerManager.getInstance({ networkPort: network, combatNetwork: network.combatNetwork });
 });
+
+/**
+ * Turn Sound on against a recording Web Audio double and list every cue that
+ * actually started a voice: culled, muted, flammed and baseline cues never appear.
+ */
+async function listen(): Promise<CueId[]> {
+  disposeAudioRuntime();
+  installFakeWebAudio();
+  setSound(true);
+  await settleAudio();
+  const heard: CueId[] = [];
+  const play = soundEngine.play.bind(soundEngine);
+  vi.spyOn(soundEngine, 'play').mockImplementation((cue, options) => {
+    const started = play(cue, options);
+    if (started) {
+      heard.push(cue);
+    }
+    return started;
+  });
+  return heard;
+}
 
 describe('actual ConnectionManager WebSocket message path', () => {
   let manager: ConnectionManager;
@@ -702,15 +719,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const played: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      played.push(this.src);
-      return Promise.resolve();
-    });
-    vi.spyOn(Sound.prototype, 'playNote').mockImplementation(function (this: Sound) {
-      played.push(this.src);
-      return true;
-    });
+    const played = await listen();
     try {
       ws.receive('playerShotFired', {
         id: 'remote-shot',
@@ -718,7 +727,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         position: { x: 30, y: 0 },
       });
       expect(played).toHaveLength(1);
-      expect(played[0]).toMatch(LASER_SOUND_PATH_PATTERN);
+      expect(played[0]).toBe('shot');
       ws.receive('playerShotFired', {
         id: 'self-shot',
         ownerId: player.id,
@@ -740,13 +749,13 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('lootCollected', collection);
       ws.receive('lootCollected', collection);
       expect(played).toHaveLength(2);
-      expect(played[1]).toMatch(LOOT_PICKUP_SOUND_PATH_PATTERN);
+      expect(played[1]).toBe('loot-pickup');
       ws.receive('lootCollected', { ...collection, lootId: 'tap-canister', kind: 'tap' });
       expect(played).toHaveLength(3);
-      expect(played[2]).toMatch(LOOT_PICKUP_SOUND_PATH_PATTERN);
+      expect(played[2]).toBe('loot-pickup');
       ws.receive('lootCollected', { ...collection, lootId: 'mined-points', kind: 'points' });
       expect(played).toHaveLength(4);
-      expect(played[3]).toMatch(LOOT_PICKUP_SOUND_PATH_PATTERN);
+      expect(played[3]).toBe('loot-pickup');
       ws.receive('lootCollected', { ...collection, lootId: 'invalid-kind', kind: 'unknown' });
       ws.receive('lootCollected', {
         ...collection,
@@ -791,7 +800,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const played = vi.spyOn(Sound.prototype, 'playNote').mockReturnValue(true);
+    const played = await listen();
     const vibrate = vi.fn();
     vi.stubGlobal('navigator', { vibrate });
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
@@ -814,7 +823,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('lootCollected', { ...collection, eventId: 'second-collection' });
       ws.receive('lootCollected', { ...collection, eventId: '' });
       ws.receive('lootCollected', { ...collection, eventId: 42 });
-      expect(played).toHaveBeenCalledTimes(2);
+      expect(played).toHaveLength(2);
       expect(vibrate).toHaveBeenCalledTimes(2);
       now += 1000;
       ws.receive('lootCollected', {
@@ -822,7 +831,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         eventId: 'remote-collection',
         collectorId: 'other-pilot',
       });
-      expect(played).toHaveBeenCalledTimes(3);
+      expect(played).toHaveLength(3);
       expect(vibrate).toHaveBeenCalledTimes(2);
     } finally {
       setHaptics(false);
@@ -842,13 +851,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
     actor.cargo = 50;
     actor.bankedCargo = 200;
     setSound(true);
-    const deliveries = vi.fn();
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      if (this.src.endsWith('/sounds/delivery.m4a')) {
-        deliveries();
-      }
-      return Promise.resolve();
-    });
+    const heard = await listen();
+    const deliveries = () => heard.filter((cue) => cue === 'furnace-reward');
     const send = (sequence: number) =>
       ws.receive('snapshot', new SnapshotEncoder(frame).encode(sequence));
     try {
@@ -856,21 +860,21 @@ describe('actual ConnectionManager WebSocket message path', () => {
       actor.cargo = 25;
       actor.bankedCargo = 225;
       send(2);
-      expect(deliveries).not.toHaveBeenCalled();
+      expect(deliveries()).toEqual([]);
       actor.cargo = 0;
       actor.bankedCargo = 250;
       send(3);
       send(4);
       actor.score = 0;
       send(5);
-      expect(deliveries).toHaveBeenCalledOnce();
+      expect(deliveries()).toHaveLength(1);
       actor.cargo = 10;
       send(6);
       expect(actor.health).toBeGreaterThan(0);
       expect(actor.exploding).toBe(false);
       actor.cargo = 0;
       send(7);
-      expect(deliveries).toHaveBeenCalledOnce();
+      expect(deliveries()).toHaveLength(1);
       actor.cargo = 10;
       send(8);
       manager.disconnect();
@@ -879,14 +883,14 @@ describe('actual ConnectionManager WebSocket message path', () => {
       actor.bankedCargo = 260;
       actor.cargo = 0;
       send(1);
-      expect(deliveries).toHaveBeenCalledOnce();
+      expect(deliveries()).toHaveLength(1);
       actor.cargo = 10;
       send(2);
       actor.cargo = 0;
       actor.health = 0;
       actor.exploding = true;
       send(3);
-      expect(deliveries).toHaveBeenCalledOnce();
+      expect(deliveries()).toHaveLength(1);
     } finally {
       setSound(false);
     }
@@ -900,7 +904,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const notes = vi.spyOn(Sound.prototype, 'playNote').mockReturnValue(true);
+    const notes = await listen();
     try {
       const event = { lootId: 'tap-1', position: { x: 10, y: 0 } };
       ws.receive('tapEjected', { ...event, lootId: 'before-baseline' });
@@ -910,23 +914,23 @@ describe('actual ConnectionManager WebSocket message path', () => {
         collectorId: 'other',
         position: { x: 10, y: 0 },
       });
-      expect(notes).not.toHaveBeenCalled();
+      expect(notes).toEqual([]);
       const state = captureSnapshot(emptySnapshotFixture());
       state.loot = [
         { id: 'existing-tap', kind: 'tap', position: { x: 10, y: 0 }, mass: 0.1, radius: 5 },
       ];
       ws.receive('snapshot', new SnapshotEncoder(state).encode(1));
-      expect(notes).not.toHaveBeenCalled();
+      expect(notes).toEqual([]);
       ws.receive('tapEjected', event);
       ws.receive('tapEjected', event);
       ws.receive('tapEjected', { ...event, lootId: 'bad', position: { x: 'bad', y: 0 } });
       ws.receive('tapEjected', { ...event, lootId: 'far', position: { x: 5000, y: 0 } });
-      expect(notes).toHaveBeenCalledTimes(1);
+      expect(notes).toHaveLength(1);
       setSound(false);
       ws.receive('tapEjected', { ...event, lootId: 'muted' });
       setSound(true);
       ws.receive('tapEjected', { ...event, lootId: 'muted' });
-      expect(notes).toHaveBeenCalledTimes(1);
+      expect(notes).toHaveLength(1);
     } finally {
       resetGameAudio();
       setSound(false);
@@ -945,10 +949,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     acknowledge(ws);
     ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
     setSound(true);
-    const played: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      played.push(this.src);
-    });
+    const played = await listen();
     const damage = {
       targetPlayerId: player.id,
       attackerId: 'asteroid',
@@ -957,7 +958,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       isDestroyed: false,
     };
     ws.receive('playerDamaged', damage);
-    expect(played).toContain('/sounds/hull-damage.m4a');
+    expect(played).toContain('hull-damage');
     played.length = 0;
     ws.receive('playerDamaged', damage);
     expect(played).toEqual([]);
@@ -990,10 +991,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         getListenerPosition: () => player.ship.position,
         getViewport: () => ({ width: 390, height: 844 }),
       });
-      const played: string[] = [];
-      vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-        played.push(this.src);
-      });
+      const played = await listen();
       try {
         ws.receive('abilityUsed', {
           id: player.id,
@@ -1010,7 +1008,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
               }
             : {}),
         });
-        expect(played).toEqual(['/sounds/harpoon-release.m4a']);
+        expect(played).toEqual(['tow-release']);
       } finally {
         resetGameAudio();
         setSound(false);
@@ -1041,10 +1039,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => player.ship.position,
       getViewport: () => ({ width: 390, height: 844 }),
     });
-    const played: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      played.push(this.src);
-    });
+    const played = await listen();
     try {
       const outbound = {
         id: player.id,
@@ -1073,11 +1068,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       player.updateFromServer(latched);
       ws.receive('abilityUsed', { ...latched, harpoonTargetId: null });
       player.updateFromServer({ harpoonTargetId: null });
-      expect(played).toEqual([
-        '/sounds/harpoon-launch.m4a',
-        '/sounds/harpoon-latch.m4a',
-        '/sounds/harpoon-release.m4a',
-      ]);
+      expect(played).toEqual(['tow-launch', 'tow-latch', 'tow-release']);
     } finally {
       resetGameAudio();
       setSound(false);
@@ -1129,16 +1120,16 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const played = vi.spyOn(Sound.prototype, 'play').mockResolvedValue(undefined);
+    const played = await listen();
     try {
       resumed.receive('snapshot', new SnapshotEncoder(dead).encode(1));
       expect(SatellitePickupManager.getInstance().get(retained.id)).toBe(retained);
       expect(retained.state).toBe('broken');
-      expect(played).not.toHaveBeenCalled();
+      expect(played).toEqual([]);
       resumed.receive('snapshot', new SnapshotEncoder(alive).encode(2));
-      played.mockClear();
+      played.length = 0;
       resumed.receive('snapshot', new SnapshotEncoder(dead).encode(3));
-      expect(played).toHaveBeenCalledTimes(dead.satellitePickups?.length ?? 0);
+      expect(played).toHaveLength(dead.satellitePickups?.length ?? 0);
     } finally {
       resetGameAudio();
       setSound(false);
@@ -1162,11 +1153,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const paths: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      paths.push(this.src);
-      return Promise.resolve();
-    });
+    const paths = await listen();
     try {
       expect(player.ship.activateAbility()).toBe(true);
       expect(ws.sent.filter((message) => message.type === 'useAbility')).toEqual([
@@ -1178,7 +1165,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(paths).toEqual([]);
       ws.receive('abilityUsed', { id: player.id, kitId: 'scout', abilityId: 'surveyScan' });
       expect(paths).toHaveLength(1);
-      expect(paths[0]).toMatch(SURVEY_SCAN_SOUND_PATH_PATTERN);
+      expect(paths[0]).toBe('scan');
       const pickup = {
         pickupId: 'uncached',
         playerId: 'uncached-pilot',
@@ -1191,7 +1178,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(paths).toHaveLength(1);
       ws.receive('satellitePickupCollected', { ...pickup, position: { x: 30, y: 0 } });
       expect(paths).toHaveLength(2);
-      expect(paths[1]).toMatch(ORBITAL_PICKUP_SOUND_PATH_PATTERN);
+      expect(paths[1]).toBe('satellite-collect');
     } finally {
       resetGameAudio();
       setSound(false);
@@ -1215,11 +1202,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const paths: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      paths.push(this.src);
-      return Promise.resolve();
-    });
+    const paths = await listen();
     try {
       // An event without a rock, or without a usable position, never sounds.
       // The position-less shape is the one the guard exists for: without it the
@@ -1233,9 +1216,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 10000, y: 0 } });
       expect(paths).toEqual([]);
 
-      ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 30, y: 0 } });
+      ws.receive('asteroidHit', {
+        asteroidId: 'ore',
+        position: { x: 30, y: 0 },
+        material: 'metal',
+      });
       expect(paths).toHaveLength(1);
-      expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
+      expect(paths[0]).toBe('mining-hit');
+      // The chip rings with the deposit's own mineral.
+      expect(FakeAudioContext.instances.at(-1)?.playingFrom('/hit-metal-')).toHaveLength(1);
     } finally {
       resetGameAudio();
       setSound(false);
@@ -1263,11 +1252,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       getListenerPosition: () => ({ x: 0, y: 0 }),
       getViewport: () => ({ width: 800, height: 600 }),
     });
-    const paths: string[] = [];
-    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-      paths.push(this.src);
-      return Promise.resolve();
-    });
+    const paths = await listen();
     const strokes = vi.spyOn(canvasManager.requireContext(), 'stroke');
     try {
       const ring = { ringId: 'surge:1', asteroidId: 'surge', origin: { x: 40, y: 0 } };
@@ -1280,7 +1265,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       ws.receive('surgeRing', ring);
       ws.receive('surgeRing', ring);
       expect(paths).toHaveLength(1);
-      expect(paths[0]).toMatch(BOOST_IGNITE_SOUND_PATH_PATTERN);
+      expect(paths[0]).toBe('boost');
       drawSurgeRings({ x: 0, y: 0 }, performance.now() + 500);
       // One ring of five contour lines, not two.
       expect(strokes).toHaveBeenCalledTimes(5);
@@ -2559,15 +2544,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       const refusedSocket = new RecordingSocket();
       handler.handleMessage(refused.join, refusedSocket);
       setSound(true);
-      const played: string[] = [];
-      vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
-        played.push(this.src);
-        return Promise.resolve();
-      });
-      vi.spyOn(Sound.prototype, 'playNote').mockImplementation(function (this: Sound) {
-        played.push(this.src);
-        return true;
-      });
+      const played = await listen();
       const errors = vi.spyOn(logger, 'error');
       const warnings = vi.spyOn(logger, 'warn');
       const joinFailures = vi.spyOn(clientPerformance, 'joinFailed');
@@ -2583,7 +2560,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(readNetworkStatus()?.message).toBe(RESUME_REFUSED_BANNER_TEXT.capacity);
       // The refusal arrives before any world, yet its loss cue still sounds,
       // and a retry the server invited is not logged as a failed join.
-      expect(played.filter((src) => CONNECTION_LOST_SOUND_PATH_PATTERN.test(src))).toHaveLength(1);
+      expect(played.filter((cue) => cue === 'connection-lost')).toHaveLength(1);
       expect(errors).not.toHaveBeenCalledWith(
         'NETWORK',
         'Failed to complete server join',

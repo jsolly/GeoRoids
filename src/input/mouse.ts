@@ -1,6 +1,6 @@
 import { sampleGradient } from '../../shared/heightfield';
 import { getTerrainField } from '../../shared/terrainField';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getOpenGameOverlay } from '../runtime/overlayState';
@@ -136,7 +136,7 @@ function surfStep(ev: PointerEvent, player: Player, press: RightPress): void {
     return;
   }
   const hopped = player.ship.hopContour({ x: dx, y: dy });
-  playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+  playCue(hopped ? 'contour-flick' : 'contour-blocked');
 }
 
 export function resetDesktopMouse(player?: Player | null): void {
@@ -318,7 +318,7 @@ export function handleCanvasWheel(ev: WheelEvent, player: Player): void {
       { x: gradient.x * elevationDir, y: gradient.y * elevationDir },
       true
     );
-    playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+    playCue(hopped ? 'contour-flick' : 'contour-blocked');
   } else {
     cycleOwnedTool(player, scrollDown ? 1 : -1);
   }

@@ -30,19 +30,19 @@ import {
 import { publishedReferences } from '../../../scripts/assets/references';
 
 const bytes = new TextEncoder().encode('audio-fixture');
-const path = '/music/test.ogg';
+const path = '/audio/music/test-1.mp3';
 const sha256 = digest(bytes);
 const asset: Asset = {
   path,
   sha256,
   bytes: bytes.length,
   key: objectKey(path, sha256),
-  contentType: 'audio/ogg',
+  contentType: 'audio/mpeg',
 };
 const manifest: AssetManifest = { version: 1, assets: [asset] };
 const object = (): ObjectResponse => ({
   bytes,
-  contentType: 'audio/ogg',
+  contentType: 'audio/mpeg',
   cacheControl: CACHE_CONTROL,
 });
 function fake(
@@ -72,11 +72,11 @@ test('immutable keys preserve public paths while malformed, duplicate and source
   assert.deepEqual(parseManifest(manifest), manifest);
   assert.equal(
     assetUrl('https://d123.cloudfront.net', asset),
-    `https://d123.cloudfront.net/sha256/${sha256}/music/test.ogg`
+    `https://d123.cloudfront.net/sha256/${sha256}/audio/music/test-1.mp3`
   );
   for (const change of [
     { key: 'other' },
-    { path: '/music/../private.ogg' },
+    { path: '/audio/music/../private.mp3' },
     { path: '/src/private.png' },
     { contentType: 'text/html' },
     { bytes: 0 },
@@ -93,8 +93,8 @@ test('the committed manifest covers production media catalogs and every pinned s
   const references = await publishedReferences(root);
   assertCoverage(current, references);
   assert.deepEqual(await createManifest(root, references), current);
-  assert.ok(references.has('/music/menu-bed.ogg'));
-  assert.ok(references.has('/music/menu-bed.mp3'));
+  assert.ok(references.has('/audio/music/title-1.mp3'));
+  assert.ok(references.has('/audio/sfx/laser-scout-1.mp3'));
   assert.ok(references.has('/wiki/media/movement.gif'));
   assert.ok(references.has('/wiki/media/movement.png'));
   assert.ok(references.has('/wiki/uploads/georoids-first-flight.png'));
@@ -102,20 +102,23 @@ test('the committed manifest covers production media catalogs and every pinned s
 
 test('reference completeness rejects missing and no-longer-published paths', () => {
   assertCoverage(manifest, new Set([path]));
-  assert.throws(() => assertCoverage(manifest, new Set([path, '/sounds/new.m4a'])), /missing/u);
+  assert.throws(
+    () => assertCoverage(manifest, new Set([path, '/audio/sfx/new-1.mp3'])),
+    /missing/u
+  );
   assert.throws(() => assertCoverage(manifest, new Set()), /no longer published/u);
 });
 
 test('source preservation refuses missing bytes, hash changes and symlinked inputs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'georoids-assets-'));
   try {
-    await mkdir(join(root, 'public/music'), { recursive: true });
+    await mkdir(join(root, 'public/audio/music'), { recursive: true });
     await assert.rejects(createManifest(root, new Set([path])));
     await writeFile(join(root, `public${path}`), bytes);
     assert.deepEqual(await createManifest(root, new Set([path])), manifest);
     await rm(join(root, `public${path}`));
-    await writeFile(join(root, 'private.ogg'), bytes);
-    await symlink(join(root, 'private.ogg'), join(root, `public${path}`));
+    await writeFile(join(root, 'private.mp3'), bytes);
+    await symlink(join(root, 'private.mp3'), join(root, `public${path}`));
     await assert.rejects(createManifest(root, new Set([path])), /Symlink/u);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -219,13 +222,13 @@ test('the real CLI verifies the repository manifest without AWS credentials or a
     cwd: root,
     encoding: 'utf8',
   });
-  assert.match(result, /Verified 56 source media files/u);
+  assert.match(result, /Verified 104 source media files/u);
   const plan = execFileSync(
     process.execPath,
     ['--import', 'tsx', cli, 'plan', 'reviewed-georoids-assets'],
     { cwd: root, encoding: 'utf8' }
   );
-  assert.equal(plan.trim().split('\n').length, 56);
+  assert.equal(plan.trim().split('\n').length, 104);
   assert.ok(
     plan
       .trim()
@@ -253,7 +256,7 @@ test('manual plans reject changed, missing and symlinked bytes and pin the check
     });
   try {
     await mkdir(join(root, 'config/aws/static-assets'), { recursive: true });
-    await mkdir(join(root, 'public/music'), { recursive: true });
+    await mkdir(join(root, 'public/audio/music'), { recursive: true });
     await writeFile(join(root, 'config/aws/static-assets/manifest.json'), JSON.stringify(manifest));
     await writeFile(local, bytes);
     const good = run();
@@ -278,8 +281,8 @@ test('manual plans reject changed, missing and symlinked bytes and pin the check
     const missing = run();
     assert.equal(missing.status, 1);
     assert.equal(missing.stdout, '');
-    await writeFile(join(root, 'private.ogg'), bytes);
-    await symlink(join(root, 'private.ogg'), local);
+    await writeFile(join(root, 'private.mp3'), bytes);
+    await symlink(join(root, 'private.mp3'), local);
     const linked = run();
     assert.equal(linked.status, 1);
     assert.equal(linked.stdout, '');
@@ -301,7 +304,7 @@ test('the real upload CLI sends actual source bytes and conditional headers then
   const signed = `https://${bucket}.s3.us-east-1.amazonaws.com/${asset.key}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=fake`;
   try {
     await mkdir(join(root, 'config/aws/static-assets'), { recursive: true });
-    await mkdir(join(root, 'public/music'), { recursive: true });
+    await mkdir(join(root, 'public/audio/music'), { recursive: true });
     await writeFile(join(root, 'config/aws/static-assets/manifest.json'), JSON.stringify(manifest));
     await writeFile(join(root, `public${path}`), bytes);
     await writeFile(authorization, JSON.stringify({ [asset.key]: signed }));
@@ -317,7 +320,7 @@ globalThis.fetch = async (url, options) => {
   if (options.method === 'PUT') {
     assert.equal(url, ${JSON.stringify(signed)});
     assert.equal(options.headers['if-none-match'], '*');
-    assert.equal(options.headers['content-type'], 'audio/ogg');
+    assert.equal(options.headers['content-type'], 'audio/mpeg');
     assert.equal(options.headers['cache-control'], ${JSON.stringify(CACHE_CONTROL)});
     uploaded = new Uint8Array(options.body);
     assert.deepEqual([...uploaded], ${JSON.stringify([...bytes])});
@@ -329,7 +332,7 @@ globalThis.fetch = async (url, options) => {
   calls.push(uploaded ? 'GET verified bytes' : 'GET missing');
   writeFileSync(${JSON.stringify(calls)}, JSON.stringify(calls));
   return uploaded
-    ? new Response(uploaded, { headers: { 'content-type': 'audio/ogg', 'cache-control': ${JSON.stringify(CACHE_CONTROL)} } })
+    ? new Response(uploaded, { headers: { 'content-type': 'audio/mpeg', 'cache-control': ${JSON.stringify(CACHE_CONTROL)} } })
     : new Response(null, { status: 403 });
 };`
     );
@@ -389,7 +392,7 @@ test('a manifest edit during network verification cannot produce a preservation 
       `import { writeFileSync } from 'node:fs';
 globalThis.fetch = async () => {
   writeFileSync(${JSON.stringify(manifestPath)}, '{}');
-  return new Response(new Uint8Array(${JSON.stringify([...bytes])}), { headers: { 'content-type': 'audio/ogg', 'cache-control': ${JSON.stringify(CACHE_CONTROL)} } });
+  return new Response(new Uint8Array(${JSON.stringify([...bytes])}), { headers: { 'content-type': 'audio/mpeg', 'cache-control': ${JSON.stringify(CACHE_CONTROL)} } });
 };`
     );
     const result = spawnSync(

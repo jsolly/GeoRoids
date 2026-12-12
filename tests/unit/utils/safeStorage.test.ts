@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { setSound } from '../../../src/audio/Sound';
+import { setSound } from '../../../src/audio/audioRuntime';
 import { soundIsOn } from '../../../src/constants/user-preferences';
 import { Player } from '../../../src/entities/player/Player';
 import { hapticsPreferenceOn, setHaptics } from '../../../src/fx/haptics';

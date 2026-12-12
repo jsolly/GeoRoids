@@ -383,6 +383,8 @@ export interface SurgeRingEvent {
 export interface AsteroidHitEvent {
   asteroidId: string;
   position: Position;
+  /** The deposit's mineral, so the chip rings with its own voice. */
+  material?: AsteroidMaterial;
 }
 
 /** A furnace a Scout lit with their own score. */

@@ -1,16 +1,21 @@
 import type { Position } from '../../shared-types';
 import { AUDIO } from '../constants';
-import { soundIsOn } from '../constants/user-preferences';
 import { getDistance } from '../utils/mathUtils';
-import { playSound, type Sound } from './Sound';
 
 type ViewportSize = { width: number; height: number };
 
-interface PlaybackPlan {
+export interface PlaybackPlan {
   shouldPlay: boolean;
   volumeScale: number;
   offset?: Position;
+  /** Stereo position, -1 hard left to 1 hard right; 0 for local cues. */
+  pan: number;
+  /** 0 at the listener, 1 at the edge of hearing: distant cues lose their top end. */
+  distance: number;
 }
+
+/** Keep a little of the opposite speaker even at the screen edge. */
+const MAX_PAN = 0.8;
 
 type ListenerProvider = () => Position | undefined;
 type ViewportProvider = () => ViewportSize | undefined;
@@ -87,45 +92,37 @@ export function planPositionalPlayback(
   viewport: ViewportSize | undefined
 ): PlaybackPlan {
   if (sourcePosition === undefined || listener === undefined) {
-    return { shouldPlay: true, volumeScale: 1 };
+    return { shouldPlay: true, volumeScale: 1, pan: 0, distance: 0 };
   }
 
   const inViewport = viewport ? isInViewport(sourcePosition, listener, viewport) : true;
 
   if (viewport && !inViewport) {
-    return { shouldPlay: false, volumeScale: 0 };
+    return { shouldPlay: false, volumeScale: 0, pan: 0, distance: 1 };
   }
 
-  let volumeScale = volumeScaleForDistance(
-    getDistance(sourcePosition, listener),
-    maxAudibleDistance(viewport)
-  );
+  const maxDistance = maxAudibleDistance(viewport);
+  const distance = getDistance(sourcePosition, listener);
+  let volumeScale = volumeScaleForDistance(distance, maxDistance);
 
   if (inViewport) {
     volumeScale = Math.max(volumeScale, AUDIO.MIN_IN_VIEWPORT_VOLUME);
   }
 
+  const offset = { x: sourcePosition.x - listener.x, y: sourcePosition.y - listener.y };
+  const halfWidth = viewport ? viewport.width / 2 : maxDistance;
   return {
     shouldPlay: volumeScale > 0,
     volumeScale,
-    offset: { x: sourcePosition.x - listener.x, y: sourcePosition.y - listener.y },
+    offset,
+    pan: Math.max(-1, Math.min(1, offset.x / halfWidth)) * MAX_PAN,
+    distance: Math.min(1, distance / maxDistance),
   };
 }
 
 export function planBoundPlayback(sourcePosition: Position | undefined): PlaybackPlan {
   if (worldAudioSuppressed) {
-    return { shouldPlay: false, volumeScale: 0 };
+    return { shouldPlay: false, volumeScale: 0, pan: 0, distance: 1 };
   }
   return planPositionalPlayback(sourcePosition, getListenerPosition(), getViewportSize());
-}
-
-export function playWorldSound(sound: Sound, position?: Position): void {
-  if (!soundIsOn()) {
-    return;
-  }
-  const plan = planBoundPlayback(position);
-  if (!plan.shouldPlay) {
-    return;
-  }
-  playSound(sound, plan.volumeScale, plan.offset);
 }

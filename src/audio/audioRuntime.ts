@@ -1,35 +1,46 @@
-import type { Howl } from 'howler';
-import { musicIsOn, soundIsOn } from '../constants/user-preferences';
+/**
+ * One AudioContext for the whole game: created inside a trusted gesture,
+ * resumed and suspended with the Sound and Music preferences and the tab's
+ * visibility, and rebuilt when the platform leaves its clock stalled.
+ *
+ * Effects and music register a session: `start` runs whenever the context is
+ * running and that half is enabled (it must be idempotent), `stop` silences
+ * every source, and `reset` forgets anything tied to a retired context.
+ */
+import { LOCAL_STORAGE_KEYS, musicIsOn, soundIsOn } from '../constants/user-preferences';
 import { logger } from '../utils/Logger';
+import { setStoredItem } from '../utils/safeStorage';
+import { createMixer, type Mixer } from './mixer';
 
-type AudioLibrary = typeof import('howler');
-let library: AudioLibrary | undefined;
-let generation = 0;
-let _loading: Promise<void> | undefined;
+export interface AudioSession {
+  start: (mixer: Mixer) => void;
+  stop: () => void;
+  reset: () => void;
+}
+
 let context: AudioContext | undefined;
+let mixer: Mixer | undefined;
 let unlockSource: AudioBufferSourceNode | undefined;
 let resuming: Promise<void> | undefined;
 let suspending: Promise<void> | undefined;
 let needsPlaybackRestart = false;
-let musicBedsRegistered = false;
+let musicAvailable = false;
 let listenersInstalled = false;
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 let clockSample: { time: number; observedAt: number } | undefined;
 let clockProgress: 'not-observed' | 'advancing' | 'stalled' = 'not-observed';
 let contextRestarts = 0;
 let lastRestartReason: 'stalled-clock' | null = null;
-const resetHooks = new Set<() => void>();
-const sfxInitializers = new Set<(audio: AudioLibrary) => void>();
-const musicInitializers = new Set<(audio: AudioLibrary) => void>();
+const sfxSessions = new Set<AudioSession>();
+const musicSessions = new Set<AudioSession>();
 const sfxStopHooks = new Set<() => void>();
-const musicStopHooks = new Set<() => void>();
 
 function sfxEnabled(): boolean {
   return soundIsOn() && !document.hidden;
 }
 
 function musicEnabled(): boolean {
-  return musicBedsRegistered && musicIsOn() && !document.hidden;
+  return musicAvailable && musicIsOn() && !document.hidden;
 }
 
 function sessionEnabled(): boolean {
@@ -74,24 +85,24 @@ function handleContextControlError(error: unknown): void {
   report(error);
 }
 
-function syncState(): void {
-  // Howler exposes this runtime state, but @types/howler omits it.
-  const howler = library?.Howler;
-  if (howler && context && 'state' in howler) {
-    howler.state = context.state;
-  }
-}
-
 function stopSfxSources(): void {
+  for (const session of sfxSessions) {
+    session.stop();
+  }
   for (const stop of sfxStopHooks) {
     stop();
   }
 }
 
 function stopMusicSources(): void {
-  for (const stop of musicStopHooks) {
-    stop();
+  for (const session of musicSessions) {
+    session.stop();
   }
+}
+
+/** Silence the effect bus at once, so a muted mix never leaks a tail. */
+function setSfxBusOpen(open: boolean): void {
+  mixer?.setEffectsOpen(open);
 }
 
 function stopSources(): void {
@@ -161,7 +172,6 @@ function suspend(): void {
     .finally(() => {
       if (context === target) {
         suspending = undefined;
-        syncState();
         if (sessionEnabled()) {
           resume();
         }
@@ -183,7 +193,6 @@ function resume(fromGesture = false): void {
     return;
   }
   if (context.state === 'running') {
-    syncState();
     if (fromGesture || needsPlaybackRestart) {
       restartPlayback();
     }
@@ -202,7 +211,6 @@ function resume(fromGesture = false): void {
         if (resuming === attempt) {
           resuming = undefined;
         }
-        syncState();
         if (!sessionEnabled()) {
           suspend();
         } else if (context.state === 'running') {
@@ -222,7 +230,6 @@ function resumeFromGesture(event: Event): void {
 }
 
 function onContextStateChange(): void {
-  syncState();
   if (context?.state !== 'running') {
     stopClockMonitor();
     stopSources();
@@ -234,7 +241,6 @@ function onContextStateChange(): void {
   }
   if (!sessionEnabled()) {
     stopSources();
-    library?.Howler.mute(true);
     suspend();
     return;
   }
@@ -246,48 +252,42 @@ function onContextStateChange(): void {
 function onVisibilityChange(): void {
   stopClockMonitor();
   if (sessionEnabled()) {
-    library?.Howler.mute(false);
     resume();
     initializeSfx();
     initializeMusic();
   } else {
     stopSources();
-    library?.Howler.mute(true);
     suspend();
   }
 }
 
 function initializeSfx(): void {
-  if (!library || !sfxEnabled()) {
+  setSfxBusOpen(sfxEnabled());
+  if (!mixer || !sfxEnabled() || context?.state !== 'running') {
     return;
   }
-  for (const initialize of sfxInitializers) {
-    initialize(library);
+  for (const session of sfxSessions) {
+    session.start(mixer);
   }
 }
 
 function initializeMusic(): void {
-  if (!library || !musicEnabled()) {
+  if (!mixer || !musicEnabled() || context?.state !== 'running') {
     return;
   }
-  for (const initialize of musicInitializers) {
-    initialize(library);
+  for (const session of musicSessions) {
+    session.start(mixer);
+  }
+}
+
+function resetSessions(): void {
+  for (const session of [...sfxSessions, ...musicSessions]) {
+    session.reset();
   }
 }
 
 function contextIsLive(): boolean {
   return sessionEnabled() && context?.state === 'running';
-}
-
-function bindLibraryContext(): void {
-  if (!library || !context || library.Howler.ctx === context) {
-    return;
-  }
-  library.Howler.masterGain?.disconnect();
-  library.Howler.ctx = context;
-  library.Howler.masterGain = context.createGain();
-  library.Howler.masterGain.connect(context.destination);
-  syncState();
 }
 
 function rebuildAudio(): void {
@@ -297,11 +297,11 @@ function rebuildAudio(): void {
   const previous = context;
   stopClockMonitor();
   stopSources();
-  // Remove Howler listeners before unloading, so discarded beds cannot restart.
-  for (const reset of resetHooks) {
-    reset();
-  }
+  // Forget buffers and voices of the old context, so nothing it owned can restart.
+  resetSessions();
   previous?.removeEventListener('statechange', onContextStateChange);
+  mixer?.dispose();
+  mixer = undefined;
   context = undefined;
   resuming = undefined;
   suspending = undefined;
@@ -325,21 +325,9 @@ function rebuildAudio(): void {
   });
 }
 
-/** Retire Howler's transport as well as its sources before replacing a sound. */
-export function disposeAudioSound(sound: Howl): void {
-  sound.off();
-  sound.unload();
-  // Howler 2.2.4 leaves XHRs alive after unload. Its late onerror otherwise
-  // deletes the shared URL buffer cache and reloads the discarded Howl as HTML
-  // media. Disable that fallback only after unload has cleaned Web Audio nodes.
-  if ('_webAudio' in sound) {
-    sound._webAudio = false;
-  }
-}
-
-/** Music beds register here so SFX-only tests never open a music session. */
-export function registerMusicBedAvailability(available: boolean): void {
-  musicBedsRegistered = available;
+/** The music module declares itself, so effect-only tests never open a music session. */
+export function registerMusicAvailability(available: boolean): void {
+  musicAvailable = available;
 }
 
 /** Called synchronously by the enabled Play/checkbox gesture, never by gameplay. */
@@ -352,7 +340,7 @@ export function activateAudio(): void {
       return;
     }
     try {
-      // Creating/resuming before the dynamic import preserves iOS user activation.
+      // Creating and resuming inside the gesture preserves iOS user activation.
       context = new AudioContext();
       context.addEventListener('statechange', onContextStateChange);
       if (!listenersInstalled) {
@@ -378,68 +366,23 @@ export function activateAudio(): void {
       return;
     }
   }
-  bindLibraryContext();
+  mixer ??= createMixer(context);
   resume(true);
-  if (library) {
-    library.Howler.mute(false);
-    initializeSfx();
-    initializeMusic();
-    return;
-  }
-  const ticket = generation;
-  _loading ??= import('howler')
-    .then((audio) => {
-      if (ticket !== generation) {
-        return;
-      }
-      library = audio;
-      // The gesture-created context is also Howler's context. Avoid Howler's
-      // HTML-media unlock pool and automatic context replacement on mobile.
-      audio.Howler.autoUnlock = false;
-      audio.Howler.autoSuspend = false;
-      if (!context) {
-        return;
-      }
-      bindLibraryContext();
-      audio.Howler.mute(!sessionEnabled());
-      initializeSfx();
-      initializeMusic();
-      if (!sessionEnabled()) {
-        suspend();
-      }
-    })
-    .catch((error: unknown) => {
-      if (ticket !== generation) {
-        return;
-      }
-      _loading = undefined;
-      report(error);
-    });
+  initializeSfx();
+  initializeMusic();
 }
 
-export function registerAudioSound(
-  initialize: (audio: AudioLibrary) => void,
-  stop: () => void,
-  reset: () => void
-): void {
-  sfxInitializers.add(initialize);
-  sfxStopHooks.add(stop);
-  resetHooks.add(reset);
-  if (library && context && sfxEnabled()) {
-    initialize(library);
+export function registerSfxSession(session: AudioSession): void {
+  sfxSessions.add(session);
+  if (mixer && sfxEnabled() && context?.state === 'running') {
+    session.start(mixer);
   }
 }
 
-export function registerMusicSound(
-  initialize: (audio: AudioLibrary) => void,
-  stop: () => void,
-  reset: () => void
-): void {
-  musicInitializers.add(initialize);
-  musicStopHooks.add(stop);
-  resetHooks.add(reset);
-  if (library && context && musicEnabled()) {
-    initialize(library);
+export function registerMusicSession(session: AudioSession): void {
+  musicSessions.add(session);
+  if (mixer && musicEnabled() && context?.state === 'running') {
+    session.start(mixer);
   }
 }
 
@@ -450,13 +393,24 @@ export function registerSoundStopHook(stop: () => void): void {
 export function muteAudio(): void {
   stopClockMonitor();
   stopSources();
-  library?.Howler.mute(true);
+  setSfxBusOpen(false);
   suspend();
+}
+
+/** The Sound Effects checkbox. */
+export function setSound(pref: boolean): void {
+  setStoredItem(LOCAL_STORAGE_KEYS.soundOn, String(pref));
+  if (pref) {
+    activateAudio();
+  } else {
+    muteSfxKeepSession();
+  }
 }
 
 /** Stop cues without tearing down a live music session. */
 export function muteSfxKeepSession(): void {
   stopSfxSources();
+  setSfxBusOpen(false);
   if (!sessionEnabled()) {
     muteAudio();
   }
@@ -470,19 +424,16 @@ export function muteMusicKeepSession(): void {
   }
 }
 
-export function getRunningAudioContext(): AudioContext | null {
-  return sfxEnabled() && context?.state === 'running' ? context : null;
+/** The live effect bus, only while Sound Effects are on and the context runs. */
+export function getSfxOutput(): { context: AudioContext; output: AudioNode } | null {
+  return sfxEnabled() && context?.state === 'running' && mixer
+    ? { context, output: mixer.sfx }
+    : null;
 }
 
-export function canPlayAudio(sound: Howl): boolean {
-  // Howler falls back to HTML media after an XHR transport error. Never play
-  // that fallback: every audible source must share this context's lifecycle.
-  return (
-    contextIsLive() &&
-    sound.state() === 'loaded' &&
-    '_webAudio' in sound &&
-    sound._webAudio === true
-  );
+/** The live mix while the context runs, for whichever half is enabled. */
+export function getRunningMixer(): Mixer | null {
+  return contextIsLive() && mixer ? mixer : null;
 }
 
 /** Snapshot only: copying diagnostics never creates or resumes audio. */
@@ -496,23 +447,18 @@ export function readAudioDiagnostics() {
     contextRestarts,
     lastRestartReason,
     sampleRate: context?.sampleRate ?? null,
-    libraryLoaded: library !== undefined,
+    mixerReady: mixer !== undefined,
     resumePending: resuming !== undefined,
     suspendPending: suspending !== undefined,
     needsPlaybackRestart,
-    masterGain: library?.Howler.masterGain?.gain.value ?? null,
   };
 }
 
-/** Retire the mounted game's audio, including a delayed Howler import. */
+/** Retire the mounted game's audio. */
 export function disposeAudioRuntime(): void {
-  generation++;
-  _loading = undefined;
   stopClockMonitor();
   stopSources();
-  for (const reset of resetHooks) {
-    reset();
-  }
+  resetSessions();
   document.removeEventListener('visibilitychange', onVisibilityChange);
   document.removeEventListener('pointerdown', resumeFromGesture, true);
   document.removeEventListener('touchend', resumeFromGesture, true);
@@ -520,6 +466,8 @@ export function disposeAudioRuntime(): void {
   listenersInstalled = false;
   const previous = context;
   previous?.removeEventListener('statechange', onContextStateChange);
+  mixer?.dispose();
+  mixer = undefined;
   context = undefined;
   resuming = undefined;
   suspending = undefined;

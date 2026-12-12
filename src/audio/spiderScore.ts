@@ -1,4 +1,4 @@
-import { getRunningAudioContext, registerSoundStopHook } from './audioRuntime';
+import { getSfxOutput, registerSoundStopHook } from './audioRuntime';
 import { clearMusicThreat, pushMusicThreat } from './musicThreat';
 
 export type SpiderDanger = 'quiet' | 'nearby' | 'hunted';
@@ -46,6 +46,7 @@ export function mountSpiderScore(signal: AbortSignal): void {
 
 function tone(
   context: AudioContext,
+  output: AudioNode,
   frequency: number,
   end: number,
   duration: number,
@@ -61,7 +62,7 @@ function tone(
   gain.gain.exponentialRampToValueAtTime(volume, now + 0.025);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   oscillator.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(output);
   voices.set(oscillator, gain);
   oscillator.onended = () => {
     oscillator.disconnect();
@@ -75,15 +76,16 @@ function tone(
 /** A sparse ominous motif turns into a rapid dissonant pulse on being hunted. */
 export function updateSpiderScore(danger: SpiderDanger): void {
   syncThreat(danger === 'hunted');
-  const context = getRunningAudioContext();
-  if (!context || danger === 'quiet') {
+  const sfx = getSfxOutput();
+  const context = sfx?.context;
+  if (!sfx || !context || danger === 'quiet') {
     if (previous !== 'quiet' || voices.size > 0) {
       silence();
     }
     return;
   }
   if (danger === 'hunted' && previous !== 'hunted' && voices.size < MAX_VOICES) {
-    tone(context, 330, 55, 0.65, 0.12);
+    tone(context, sfx.output, 330, 55, 0.65, 0.12);
     nextBeat = 0;
   }
   previous = danger;
@@ -93,7 +95,14 @@ export function updateSpiderScore(danger: SpiderDanger): void {
   const hunted = danger === 'hunted';
   const notes = hunted ? [73.42, 77.78, 110, 77.78] : [73.42, 110, 77.78, 110];
   const frequency = notes[beat % notes.length] ?? 73.42;
-  tone(context, frequency, frequency * 0.99, hunted ? 0.22 : 0.7, hunted ? 0.075 : 0.035);
+  tone(
+    context,
+    sfx.output,
+    frequency,
+    frequency * 0.99,
+    hunted ? 0.22 : 0.7,
+    hunted ? 0.075 : 0.035
+  );
   nextBeat = context.currentTime + (hunted ? 0.23 : 0.85);
   beat++;
 }

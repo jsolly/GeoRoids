@@ -51,7 +51,7 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 ### Wave 3: coherence and qualification
 
 1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
-2. Perf qualification: busy co-op scene, 3 pilots, 390x844 at 4x throttle and 1440x900.
+2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
 3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
 4. Wiki pages, `wiki:review` batches, regenerated Wiki media, `npm run gate`, CI green.
 5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
@@ -64,15 +64,11 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
 5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
 
-## Real-GPU baselines
+## Self-sufficiency and perf
 
-| Date | Build | Device | Viewport and throttle | Result |
-| --- | --- | --- | --- | --- |
-| 2026-12-12 | Today's game on the Railway preview (`711c20e`) | MacBook, Apple M3, Chrome 159 | 1920x936, DPR 1, no throttle | 60 fps vsync-locked; frame interval p95 17.0 ms, p99 17.4 ms; frame CPU p50 1.2 ms, p95 2.6 ms; no frame over 18 ms |
+Every check in this loop runs in this container. Nothing waits on John or on his Chrome.
 
-The Chrome session cannot apply DevTools emulation itself; John sets 390x844 with 4x CPU throttle when the new renderer is qualified.
-
-John, 2026-12-12 01:47 UTC: omit real-phone testing for now and use browsers only. Perf qualification is then:
-
-1. Real GPU: John's Chrome on the Apple M3 at desktop size, against the Railway preview.
-2. Phone size: this container's headless Chrome at 390x844 with 4x CPU throttle, labelled emulated. The transferable number is main-thread work per frame; SwiftShader fps is reported but not gated.
+- **Main focus:** look, feel, juice, readability and fun, judged blind against the references.
+- **Perf is a light guardrail only:** no new per-frame work that obviously regresses the emulated busy co-op run (headless Chrome here, 390x844 at 4x CPU throttle, labelled emulated). The number watched is main-thread work per frame; SwiftShader fps is noted, never gated.
+- **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
+- No real-phone testing for now (John, 2026-12-12).

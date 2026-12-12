@@ -189,7 +189,7 @@ node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
 
 ```bash
 node perf.mjs --client-port 4310 --case both --out ../harness-out/perf.json
-node perf.mjs --client-port 4310 --case phone --seconds 30 --runs 3
+node perf.mjs --client-port 4310 --case phone --seconds 30 --runs 3 --quiet-load 1.5
 ```
 
 Each case runs a fresh 3-pilot session: the wingmen fly with the observer and
@@ -208,7 +208,11 @@ over 16.7, 20, 25 and 33.3 ms, long-task count and time, local-ship snap
 frames and motion jerk p99 (to check prediction under netem), and the
 environment: browser version, Chromium flags, headless or not, GPU feature
 status, WebGL renderer, DPR, canvas backing size and CPU count. Recording is
-off while measuring.
+off while measuring. Crew counts include only harness pilots (the server's AI
+Workers are players too). Each run records the machine's load average at its
+start and end; `--quiet-load N` waits (up to 5 minutes) before each run for the
+1-minute load average to fall to N, because another stack or test run on the
+same machine moves these numbers by several times.
 
 Methodology follows `benchmarks/README.md` and
 `docs/mobile-performance-research.md`: rAF intervals observe main-thread

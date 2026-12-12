@@ -26,7 +26,7 @@ The topographic contour floor stays crisp and prominent; mineral colors stay cya
 - Multiplayer drifts out of sync between pilots, or the local ship visibly snaps or rubber-bands at 150 ms latency with 2% packet loss.
 - Reconnects or world persistence break within the new version (resetting old saves is fine).
 - The repository's gate or CI fails, including the Wiki media lane, or tests are skipped or deleted to pass it.
-- A busy co-op scene (at least three connected pilots) drops below 60 fps at a 390x844 phone viewport under 4x CPU throttle in Chrome, or below 60 fps at 1440x900 unthrottled.
+- A busy co-op scene (at least three connected pilots) shows an obvious performance regression in the emulated run this container can do itself (headless Chrome, 390x844 under 4x CPU throttle; main-thread work per frame). Perf is a light guardrail, not a focus (John, 2026-12-12).
 - Drawn ship, rock or pickup bounds no longer match their hit sizes.
 - A tilted 3D camera, perspective distortion or depth-of-field blur.
 - Contours, mineral colors or crew colors become hard to read, or a ship can't be told apart from rocks or teammates at a glance.

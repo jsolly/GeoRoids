@@ -78,6 +78,11 @@ holds a rock, and `null` otherwise. `targetId` always equals the row's
 past which the cable pulls the rock. The cable lives on the authoritative actor
 row, not in a side table, so every snapshot, the client's ship and a resumed
 session see the same cable, and any path that clears the latch clears it.
+A keyframe or delta that leaves a cable naming another rock, a cable with no
+latch, or a cable whose `restLength` is not a finite positive number is refused
+whole (`Incomplete or invalid public snapshot DTO`);
+`tests/unit/network/snapshot-v4-refuses-a-tow-cable-that-disowns-its-latch.test.ts`
+guards each case.
 
 Top-level `set` replaces a value; `clear` deletes named optional fields. An
 omitted field is unchanged, and omitted operation lists are empty. Unknown

@@ -12,9 +12,15 @@ client and server, follow one input through client prediction, server
 acceptance, the snapshot and rendering. Trace every changed shared field from
 its producer through the wire format to its consumer.
 
-Build on the existing TypeScript, Canvas 2D and WebSocket stack, the
-`getInstance()` managers and the tuning constants. Do not add a second renderer,
-physics engine, network layer or game loop.
+Build on the existing TypeScript and WebSocket stack, the `getInstance()`
+managers and the tuning constants. Do not add a second physics engine, network
+layer or game loop. The world renderer follows the
+[art canon](../georoids-art/style-guide.md#renderers): one shading model shared
+by a hand-written WebGL2 world renderer and its Canvas 2D twin, which draws Wiki
+media, browsers without WebGL2 and context loss. Add no rendering library,
+engine or third backend. The HUD stays on its own 2D canvas or Svelte DOM above
+the world. Each body has one hit circle that every collision path and the
+drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per-body)).
 
 ## Authority and timing
 
@@ -64,7 +70,7 @@ screenshot alone does not prove a gameplay change.
 | Input or HUD | Current bindings, focus/blur and resize at the affected desktop and touch widths |
 | Multiplayer or snapshots | Two independent clients see each other's actions and the same authoritative result; disconnect and rejoin leave no duplicate entities |
 | Saved world or pilot state | An isolated database: change state, disconnect, restart, return and read it back |
-| Rendering or performance | The changed scene and camera states, console and network errors, matched-workload measurements |
+| Rendering or performance | The changed scene and camera states on both world backends, console and network errors, matched-workload measurements |
 
 Two mocked players are not two connected browsers. For a multiplayer check
 without a local browser, use the hosted smoke's

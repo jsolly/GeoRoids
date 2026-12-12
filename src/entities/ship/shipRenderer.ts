@@ -292,7 +292,7 @@ export function drawPlayerName(
   ctx.restore();
 }
 
-// Vector break-up: hull edges pop, then drift; ring + ticks — no filled fireball.
+// Break-up: hull edges pop, then drift, with a ring and ticks.
 function drawVectorExplosion(
   ctx: DrawingContext,
   x: number,
@@ -851,7 +851,7 @@ function drawToolCycleNotice(
   ctx.restore();
 }
 
-/** Tether geometry is already in screen space; keep it hairline at every zoom. */
+/** Tether geometry is already in screen space, so its width stays fixed at every zoom. */
 export function harpoonTetherStyle(): { dash: number[]; lineWidth: number; tipRadius: number } {
   return {
     // Solid cream — dashes ate the GD lock pixels on zoomed 1:1 samples.

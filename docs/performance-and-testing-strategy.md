@@ -9,7 +9,7 @@ correctness acceptance requirements or browser test suites.
 
 ## Recommendation
 
-Use the repeatable benchmark framework in [`benchmarks/README.md`](../benchmarks/README.md) to establish evidence, protect gameplay with behavioral tests, then optimize the work that dominates on real phones. Keep Astro-managed Vite, the Svelte interfaces, Canvas2D renderer, Node server, and current WebSocket protocol while establishing evidence. A renderer rewrite, binary protocol, or multiple Railway replicas should require a demonstrated bottleneck and a passing compatibility experiment.
+Use the repeatable benchmark framework in [`benchmarks/README.md`](../benchmarks/README.md) to establish evidence, protect gameplay with behavioral tests, then optimize the work that dominates on real phones. Keep Astro-managed Vite, the Svelte interfaces and the Node server. The world renderer is the WebGL2 renderer with its Canvas 2D twin that the [art canon](../georoids-art/style-guide.md#renderers) sets out; judge it by main-thread work per frame. The wire protocol may move to a new version (v4) with no backward compatibility: saved worlds and pilots may reset, and every client and the server change together. A binary encoding or multiple Railway replicas still require a demonstrated bottleneck.
 
 The current framework produces separate client, server, codec and transport measurements with workload counts and outcome witnesses. The broader plan still calls for an automated report connecting frame pacing, client update/render/decode time, server tick deadlines, and transport pressure to the same workload and release. Follow it with small changes to terrain traversal, HUD work, clock recovery, and collision candidate selection where traces show material cost. Every optimization must preserve authoritative combat, touch controls, readable projectiles, and reconnect behavior.
 
@@ -189,7 +189,7 @@ Instrument update, draw submission, decode, manager application, and audio/effec
 
 On hidden-page recovery, neutralize input, reset presentation timing, and reconcile with a current authoritative state. Define how a long absence affects player identity versus reconnect grace. Avoid running hundreds of stale prediction steps before showing the live world. Test pointer cancellation and released fire/ability controls across visibility changes.
 
-OffscreenCanvas can transfer rendering to a worker.[^11] It is a later experiment because this renderer directly accesses managers, DOM-dependent HUD layout, input, and audio. First establish a render-data boundary; then measure total transfer/clone cost and main-thread responsiveness with a fallback. A worker does not remove GPU fill cost. Likewise, evaluate WebGL only after Canvas2D profiling shows a persistent rendering bottleneck that simpler caching and quality controls cannot meet.
+OffscreenCanvas can transfer rendering to a worker.[^11] It is a later experiment because this renderer directly accesses managers, DOM-dependent HUD layout, input, and audio. First establish a render-data boundary; then measure total transfer/clone cost and main-thread responsiveness with a fallback. A worker does not remove GPU fill cost. The WebGL2 world renderer and its Canvas 2D twin follow the [art canon](../georoids-art/style-guide.md#renderers); measure them by main-thread work per frame as that canon sets out.
 
 ## Server and protocol optimization opportunities
 

@@ -156,7 +156,7 @@ export function shouldApplyDamagedHealth(
   return isDestroyed || remainingHealth < currentHealth;
 }
 
-/** Short phosphor ring so a roid graze is visible before the server health packet. */
+/** Short impact ring so a roid graze is visible before the server health packet. */
 export function applyShipImpactFlash(ship: ShipImpactFlashState): void {
   ship.impactFlashFrames = SHIP.IMPACT_FLASH_FRAMES;
 }

@@ -69,7 +69,9 @@ Observe transient events before triggering them.
 
 Mocks control external boundaries or failures; they must not return the exact
 outcome being claimed. Source-token matches cannot prove game behavior or drawing.
-Observe executed canvas calls or DOM state for those claims. Static contract tests
+Observe executed canvas calls or DOM state for those claims. Prove WebGL2 world
+drawing through the draw list and shading-model outputs a frame submits, never
+through pixels or `readPixels`. Static contract tests
 may inspect configuration or dependency policy when that is the actual contract.
 Keep independent known positions, counts or ratios when expected geometry uses a
 production helper, so the helper cannot change both sides of the assertion.

@@ -22,7 +22,10 @@ GeoRoids — a cooperative open-world multiplayer spaceship game (surveying, ast
 
 Astro owns static `/`, `/debug` and `/wiki` documents and manages Vite. Svelte 5
 and committed shadcn-svelte primitives own page and DOM interfaces. TypeScript
-owns canvas painting, geometry, simulation and multiplayer. Keep ordinary document navigation, relative
+owns world rendering, geometry, simulation and multiplayer. The world follows the
+[art canon](georoids-art/style-guide.md): flat-plane top-down play with lit,
+faceted objects, drawn by a WebGL2 renderer and a Canvas 2D twin that share one
+shading model. Keep ordinary document navigation, relative
 imports and imports from defining modules. Preserve the committed Svelte/shadcn-svelte components and accessible controls.
 
 ## Deploy

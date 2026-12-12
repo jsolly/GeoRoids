@@ -14,6 +14,7 @@ import {
 import { GAME_TICK_MS, MAX_CATCH_UP_TICKS, MAX_TICK_DEBT_MS } from '../../shared/gameClock';
 import { navigationCaptureRadius } from '../../shared/navigationSalvage';
 import { capMotionVelocity, finiteMotionVector, PLAYER_MOTION } from '../../shared/playerMotion';
+import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { terrainSpeedLimit } from '../../shared/terrainTravel';
@@ -427,9 +428,8 @@ export class PlayerMotionService {
 
   private clearHarpoon(actor: GameEntity): void {
     actor.abilityActiveFrames = 0;
-    actor.harpoonTargetId = null;
+    clearHaulerLatch(actor);
     actor.utilityFlight = null;
-    delete actor.harpoonLatchPos;
   }
 
   private handoff(session: Session, now: number, poseCredit?: number): void {

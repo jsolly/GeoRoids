@@ -455,14 +455,14 @@ The Svelte shell owns the start screen, preferences, phone tool picker, store, f
 
 Astro's Vite development server proxies `/ws`, `/logs` and `/debug-reports` to the owned local game-server port, normally `3001`, so the client connects through the Astro origin. The Wiki route is a separate Svelte-enhanced static manual and does not initialize the game; see [Wiki maintenance](wiki-maintenance.md).
 
-Gameplay requires snapshot v3 and asteroid interactions. The client adds
-`snapshotVersion=3` and `asteroidInteractions=1` to the WebSocket URL and sends both capabilities at join.
+Gameplay requires snapshot v4 and asteroid interactions. The client adds
+`snapshotVersion=4` and `asteroidInteractions=1` to the WebSocket URL and sends both capabilities at join.
 Unsupported clients receive HTTP 426 or an explicit join error; there are no
 protocol opt-out flags or older-version bridge. Client and server deploy independently;
 joining can be unavailable until both hosts publish matching versions. A browser
 keeps one pilot through one private guest key that never rotates; see
 [pilot identity](persistent-world.md#pilot-identity) and
-[snapshot deployment](protocol/snapshot-v3.md#deployment).
+[snapshot deployment](protocol/snapshot-v4.md#deployment).
 
 ### Server-authoritative model
 

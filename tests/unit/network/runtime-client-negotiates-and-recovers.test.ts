@@ -1242,6 +1242,63 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
+  test('a hull or cargo impact plays one hit cue per batch; rock knocks and malformed batches stay silent', async () => {
+    const player = createPlayer({
+      name: 'Bumping pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      ...(manager.combatNetwork !== undefined ? { combatNetwork: manager.combatNetwork } : {}),
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+    const ws = await connect();
+    acknowledge(ws);
+    ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
+    setSound(true);
+    bindGameAudio({
+      getListenerPosition: () => ({ x: 0, y: 0 }),
+      getViewport: () => ({ width: 800, height: 600 }),
+    });
+    const paths: string[] = [];
+    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
+      paths.push(this.src);
+      return Promise.resolve();
+    });
+    const warnings = vi.spyOn(logger, 'warn');
+    const impact = (kinds: [string, string], speed: number) => ({
+      position: { x: 30, y: 0 },
+      normal: { x: 1, y: 0 },
+      impulse: 200,
+      speed,
+      kinds,
+    });
+    try {
+      // Rocks knocking each other are left to the picture, not the speaker.
+      ws.receive('impacts', { impacts: [impact(['rock', 'rock'], 2)] });
+      expect(paths).toEqual([]);
+
+      // A malformed entry spoils the batch, and the client says so.
+      ws.receive('impacts', { impacts: [impact(['ship', 'comet'], 2)] });
+      ws.receive('impacts', { impacts: [{ ...impact(['ship', 'rock'], 2), impulse: Number.NaN }] });
+      expect(paths).toEqual([]);
+      expect(warnings).toHaveBeenCalledTimes(2);
+
+      // Several hull and cargo blows in one batch are heard once.
+      ws.receive('impacts', {
+        impacts: [
+          impact(['ship', 'rock'], 1),
+          impact(['cargo', 'rock'], 3),
+          impact(['rock', 'rock'], 5),
+        ],
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
+    } finally {
+      resetGameAudio();
+      setSound(false);
+    }
+  });
+
   test('a nearby surge ring is drawn and sounds once; malformed or repeated rings do nothing', async () => {
     const player = createPlayer({
       name: 'Surging pilot',
@@ -1782,12 +1839,17 @@ describe('actual ConnectionManager WebSocket message path', () => {
     assert.ok(firstPilot, 'first pilot entity');
     firstPilot.harpoonTargetId = 'asteroid-1';
     firstPilot.harpoonLatchPos = { x: 1, y: 2 };
+    firstPilot.towCable = { targetId: 'asteroid-1', restLength: 88 };
     firstPilot.name = 'Runtime pilot'; // Display names are not session identities.
     firstPilot.kitId = 'hauler';
     ws.receive('snapshot', new SnapshotEncoder(first).encode(1));
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.harpoonTargetId
     ).toBe('asteroid-1');
+    // The cable the server row carries is the cable this client's hull holds.
+    expect(
+      manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.towCable
+    ).toEqual({ targetId: 'asteroid-1', restLength: 88 });
     expect(ws.sent.filter((message) => message.type === 'snapshotAck')).toEqual([
       { type: 'snapshotAck', data: { sequence: 1 } },
     ]);
@@ -1824,6 +1886,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.harpoonLatchPos
     ).toBeUndefined();
+    expect(
+      manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.towCable
+    ).toBeNull();
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.kitId
     ).toBe('scout');
@@ -3305,7 +3370,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       id,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
-      snapshotVersion: 2,
+      snapshotVersion: SNAPSHOT_VERSION - 1,
       asteroidInteractions: 1,
       explorationVersion: 1,
       terrainSeed: 7,
@@ -3323,7 +3388,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
   test.each([
     {
       label: 'previous snapshot version',
-      snapshotVersion: 2,
+      snapshotVersion: SNAPSHOT_VERSION - 1,
       asteroidInteractions: 1,
       explorationVersion: 1,
       resumeToken: 'a'.repeat(64),

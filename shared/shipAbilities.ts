@@ -6,6 +6,7 @@ import type {
   ScoutUtilityId,
   ShipKitId,
   ToolTargetPose,
+  TowCable,
   UtilityFlight,
   Velocity,
 } from '../shared-types';
@@ -50,6 +51,8 @@ export interface AbilityHost {
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
+  /** The attached tow cable, on the row itself; see `shared/towCable.ts`. */
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;
   scoutUtility?: ScoutUtilityId;
@@ -106,11 +109,12 @@ export function abilityCooldownFramesFor(host: { kitId: unknown; scoutUtility?: 
 export function clearHaulerLatch(
   host: Pick<
     AbilityHost,
-    'harpoonTargetId' | 'harpoonLatchPos' | 'tapExtractFrames' | 'tapExtractCompleted'
+    'harpoonTargetId' | 'harpoonLatchPos' | 'towCable' | 'tapExtractFrames' | 'tapExtractCompleted'
   >
 ): void {
   host.harpoonTargetId = null;
   delete host.harpoonLatchPos;
+  host.towCable = null;
   delete host.tapExtractFrames;
   delete host.tapExtractCompleted;
 }
@@ -122,6 +126,7 @@ export function setHaulerUtilityOnHost(
     | 'haulerUtility'
     | 'harpoonTargetId'
     | 'harpoonLatchPos'
+    | 'towCable'
     | 'tapExtractFrames'
     | 'tapExtractCompleted'
     | 'utilityFlight'

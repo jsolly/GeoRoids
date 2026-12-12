@@ -151,6 +151,7 @@ export class Player {
     utilityFlight?: import('../../../shared-types').UtilityFlight | null;
     harpoonTargetId?: string | null;
     harpoonLatchPos?: { x: number; y: number };
+    towCable?: import('../../../shared-types').TowCable | null;
     haulerUtility?: HaulerUtilityId;
     scoutUtility?: ScoutUtilityId;
   }): void {
@@ -361,6 +362,7 @@ export class Player {
     applySharedHarpoonLatch(this.ship, {
       ...(data.harpoonTargetId !== undefined ? { harpoonTargetId: data.harpoonTargetId } : {}),
       ...(data.harpoonLatchPos !== undefined ? { harpoonLatchPos: data.harpoonLatchPos } : {}),
+      ...(data.towCable !== undefined ? { towCable: data.towCable } : {}),
     });
     if (data.haulerUtility !== undefined && this.type !== 'local') {
       this.ship.haulerUtility = data.haulerUtility;

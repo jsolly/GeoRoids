@@ -140,8 +140,10 @@ test('a tow feedback laser kill cancels a queued bite before contact consumes it
     attachTowForScenario(engine, hauler.id, cargo.id);
     engine.advanceCombatFrame();
     engine.advanceCombatFrame();
+    // The Hauler swings its cargo into the other rock hard enough to smash both.
     cargo.position = { x: 1080, y: 1000 };
-    other.position = { x: 1105, y: 1000 };
+    cargo.velocity = { x: 1.5, y: 0 };
+    other.position = { x: 1129.5, y: 1000 };
     engine.asteroidLifecycle.insert(cargo);
     engine.asteroidLifecycle.insert(other);
     const health = pilot.health;

@@ -11,7 +11,7 @@ import { ServerClock } from '../server/core/ServerClock';
 import { GameStateBroadcaster } from '../server/services/GameStateBroadcaster';
 import { InlineWorldPersistence } from '../server/world/InlineWorldPersistence';
 import { WorldStore } from '../server/world/WorldStore';
-import { SnapshotDecoder } from '../shared/snapshotProtocol';
+import { SNAPSHOT_VERSION, SnapshotDecoder } from '../shared/snapshotProtocol';
 import { WORLD } from '../shared/world';
 import type { ServerGameSnapshot } from '../shared-types';
 import { RecordingSocket } from '../tests/support/recordingSocket';
@@ -299,7 +299,7 @@ function measureAtlasResync(fixturePath: string): WindowEvidence[] {
             name: 'Atlas measurement',
             position: fixture.pilot,
             kitId: 'scout',
-            snapshotVersion: 3,
+            snapshotVersion: SNAPSHOT_VERSION,
             asteroidInteractions: 1,
             explorationVersion: 1,
             cooperativeVersion: 1,

@@ -10,7 +10,7 @@ import {
 import { quantizeSnapshotKinematics, SNAPSHOT_KINEMATIC_FACTOR } from './snapshotPrecision';
 import { boundedDiagnosticError } from './stateDiagnostics';
 
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 4;
 /** Required join capability; clients without it are refused before any actor exists. */
 export const ASTEROID_INTERACTIONS_CAPABILITY = 1;
 // A late join includes the entire explored atlas plus nearby asteroid geometry.
@@ -56,11 +56,23 @@ interface ObjectPatch {
 interface SnapshotPatch extends ObjectPatch {
   objects?: { spiderField: ObjectPatch };
 }
+/**
+ * Every frame names the authoritative simulation tick its state was captured
+ * at, so a client can place it on the server timeline before decoding it.
+ * The decoded state's `gameTime` must equal it.
+ */
 export type SnapshotFrame = (
-  | { version: 3; sequence: number; kind: 'keyframe'; state: SnapshotState }
   | {
-      version: 3;
+      version: typeof SNAPSHOT_VERSION;
       sequence: number;
+      tick: number;
+      kind: 'keyframe';
+      state: SnapshotState;
+    }
+  | {
+      version: typeof SNAPSHOT_VERSION;
+      sequence: number;
+      tick: number;
       kind: 'delta';
       baseline: number;
       patch: Immutable<SnapshotPatch>;
@@ -837,6 +849,7 @@ export class SnapshotEncoder {
     const full = {
       version: SNAPSHOT_VERSION,
       sequence,
+      tick: this.state.gameTime,
       kind: 'keyframe',
       state: this.state,
     } satisfies SnapshotFrame;
@@ -859,6 +872,7 @@ export class SnapshotEncoder {
     const delta = {
       version: SNAPSHOT_VERSION,
       sequence,
+      tick: this.state.gameTime,
       kind: 'delta',
       baseline: baseline.sequence,
       patch: change.patch,
@@ -1154,8 +1168,13 @@ function applyPatch(
   return state;
 }
 
+/**
+ * Diagnostic envelope fields, read before decoding so a rejected frame can be
+ * reported. An applied snapshot's tick is its state's `gameTime`.
+ */
 export type SnapshotMetadata = Pick<SnapshotFrame, 'kind' | 'sequence'> & {
   readonly baseline?: number;
+  readonly tick?: number;
 };
 
 interface SnapshotReadTimings {
@@ -1195,9 +1214,11 @@ function readSnapshotMetadata(value: unknown): SnapshotMetadata | undefined {
   if (kind !== 'keyframe' && kind !== 'delta') {
     return undefined;
   }
+  const tick = value['tick'];
   return {
     kind,
     sequence: sequence as number,
+    ...(Number.isSafeInteger(tick) && (tick as number) >= 0 ? { tick: tick as number } : {}),
     ...(kind === 'delta' && Number.isSafeInteger(value['baseline'])
       ? { baseline: value['baseline'] as number }
       : {}),
@@ -1284,11 +1305,14 @@ export class SnapshotDecoder {
       !object(frame) ||
       frame['version'] !== SNAPSHOT_VERSION ||
       !Number.isSafeInteger(frame['sequence']) ||
-      (frame['sequence'] as number) <= 0
+      (frame['sequence'] as number) <= 0 ||
+      !Number.isSafeInteger(frame['tick']) ||
+      (frame['tick'] as number) < 0
     ) {
       throw new Error('Unsupported or malformed snapshot');
     }
     const sequence = frame['sequence'] as number;
+    const tick = frame['tick'] as number;
     if (this.baseline && sequence <= this.baseline.sequence) {
       throw new Error('Stale snapshot sequence');
     }
@@ -1296,7 +1320,14 @@ export class SnapshotDecoder {
     if (frame['kind'] === 'keyframe') {
       structural(
         frame,
-        ['version', 'sequence', 'kind', 'state', ...(this.mode === 'live' ? ['atlas'] : [])],
+        [
+          'version',
+          'sequence',
+          'tick',
+          'kind',
+          'state',
+          ...(this.mode === 'live' ? ['atlas'] : []),
+        ],
         'keyframe'
       );
       validateSnapshot(frame['state'], this.mode);
@@ -1312,6 +1343,7 @@ export class SnapshotDecoder {
         [
           'version',
           'sequence',
+          'tick',
           'kind',
           'baseline',
           'patch',
@@ -1319,9 +1351,16 @@ export class SnapshotDecoder {
         ],
         'delta'
       );
+      // A delta continues its baseline's timeline; only a keyframe may start another.
+      if (tick < this.baseline.state.gameTime) {
+        throw new Error('Snapshot tick moved backwards');
+      }
       state = applyPatch(this.baseline.state, frame['patch'], this.mode);
     } else {
       throw new Error('Snapshot baseline missing; keyframe required');
+    }
+    if (state.gameTime !== tick) {
+      throw new Error('Snapshot tick does not match its state');
     }
     const retained = copyOwnedSnapshot(state);
     const commitAtlas =

@@ -16,7 +16,7 @@ test('authoritative death leaves nearby decorative remains with no new collectib
     const pilot = world.join('Pilot', { x: 0, y: 0 });
     const near = world.join('Nearby', { x: 0, y: 0 }, { worldRemains: 1 });
     const far = world.join('Far away', { x: 0, y: 0 }, { worldRemains: 1 });
-    const legacy = world.join('Cached v3 client', { x: 4100, y: 4000 });
+    const legacy = world.join('Remainless client', { x: 4100, y: 4000 });
     const actor = world.entity(pilot);
     actor.position = { x: 4000, y: 4000 };
     actor.spawnProtectionTimer = 0;

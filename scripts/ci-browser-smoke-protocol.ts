@@ -184,7 +184,7 @@ function observation(value: unknown, ownId: string | null, targetId: string | nu
       record(data) &&
         typeof data['id'] === 'string' &&
         data['id'].length > 0 &&
-        data['snapshotVersion'] === 3 &&
+        data['snapshotVersion'] === 4 &&
         data['asteroidInteractions'] === 1,
       'Invalid candidate joined identity'
     );

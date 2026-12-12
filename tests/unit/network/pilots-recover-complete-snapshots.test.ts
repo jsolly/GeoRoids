@@ -4,6 +4,7 @@ import { emptySettlement } from '../../../shared/economy';
 import { readRelativeMotion } from '../../../shared/snapshotMotion';
 import {
   captureSnapshot,
+  SNAPSHOT_VERSION,
   type SnapshotBaseline,
   SnapshotDecoder,
   SnapshotEncoder,
@@ -261,8 +262,9 @@ describe('pilots reconstruct complete authoritative worlds', () => {
         JSON.stringify({
           type: 'snapshot',
           data: {
-            version: 3,
+            version: SNAPSHOT_VERSION,
             sequence: 2,
+            tick: first.state.gameTime,
             kind: 'delta',
             baseline: 1,
             patch: {
@@ -287,7 +289,7 @@ describe('pilots reconstruct complete authoritative worlds', () => {
     expect(() =>
       decodeSnapshotMessage(
         decoder,
-        '{"type":"snapshot","data":{"version":3,"sequence":3,"kind":"delta","baseline":2,"patch":{"set":{"__proto__":{"polluted":true}},"clear":[],"collections":{}}}}'
+        `{"type":"snapshot","data":{"version":${SNAPSHOT_VERSION},"sequence":3,"tick":${nextEncoder.state.gameTime},"kind":"delta","baseline":2,"patch":{"set":{"__proto__":{"polluted":true}},"clear":[],"collections":{}}}}`
       )
     ).toThrow(UNSAFE_SNAPSHOT_ERROR_PATTERN);
     expect(decodeSnapshotMessage(decoder, snapshotMessage(first.encode(50)))).toEqual(first.state);
@@ -332,11 +334,18 @@ describe('pilots reconstruct complete authoritative worlds', () => {
         };
         for (const shorterBaseline of [9, 99]) {
           const sequence = shorterBaseline + 2;
-          const full = { version: 3, sequence, kind: 'keyframe', state: world };
+          const full = {
+            version: SNAPSHOT_VERSION,
+            sequence,
+            tick: world.gameTime,
+            kind: 'keyframe',
+            state: world,
+          };
           const clear: string[] = [retiredPrefix];
           const delta = {
-            version: 3,
+            version: SNAPSHOT_VERSION,
             sequence,
+            tick: world.gameTime,
             kind: 'delta',
             baseline: shorterBaseline + 1,
             patch: { clear },
@@ -715,12 +724,19 @@ describe('pilots reconstruct complete authoritative worlds', () => {
         [0, 9, 1, 2, 3],
       ]) {
         const decoder = new SnapshotDecoder('diagnostic');
-        const keyframe = { version: 3, sequence: 1, kind: 'keyframe', state: baseline } as const;
+        const keyframe = {
+          version: SNAPSHOT_VERSION,
+          sequence: 1,
+          tick: baseline.gameTime,
+          kind: 'keyframe',
+          state: baseline,
+        } as const;
         const app = decodeSnapshotMessage(decoder, snapshotMessage(keyframe));
         const original = structuredClone(app);
         const corrupt = {
-          version: 3,
+          version: SNAPSHOT_VERSION,
           sequence: 2,
+          tick: baseline.gameTime,
           kind: 'delta',
           baseline: 1,
           patch: { collections: { asteroids: { update: [tuple] } } },
@@ -875,7 +891,14 @@ describe('pilots reconstruct complete authoritative worlds', () => {
       const rejected = decoder.readMessage(
         JSON.stringify({
           type: 'snapshot',
-          data: { version: 3, sequence: 2, kind: 'delta', baseline: 1, patch },
+          data: {
+            version: SNAPSHOT_VERSION,
+            sequence: 2,
+            tick: first.state.gameTime,
+            kind: 'delta',
+            baseline: 1,
+            patch,
+          },
         }),
         { acceptSnapshots: true }
       );
@@ -886,7 +909,7 @@ describe('pilots reconstruct complete authoritative worlds', () => {
     decodeSnapshotMessage(decoder, snapshotMessage(first.encode(1)));
     expect(
       decoder.readMessage(
-        '{"type":"snapshot","data":{"version":3,"sequence":2,"kind":"delta","baseline":1,"patch":{"collections":{"asteroids":{"update":[[0,1,1e999,2]]}}}}}',
+        `{"type":"snapshot","data":{"version":${SNAPSHOT_VERSION},"sequence":2,"tick":${first.state.gameTime},"kind":"delta","baseline":1,"patch":{"collections":{"asteroids":{"update":[[0,1,1e999,2]]}}}}}`,
         { acceptSnapshots: true }
       ).kind
     ).toBe('snapshot-rejected');

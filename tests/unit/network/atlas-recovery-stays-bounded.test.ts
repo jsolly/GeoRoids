@@ -12,7 +12,11 @@ import {
 } from '../../../shared/atlasTransport';
 import { ExplorationMap, explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import type { SnapshotBaseline } from '../../../shared/snapshotProtocol';
-import { SnapshotDecoder, SnapshotEncoder } from '../../../shared/snapshotProtocol';
+import {
+  SNAPSHOT_VERSION,
+  SnapshotDecoder,
+  SnapshotEncoder,
+} from '../../../shared/snapshotProtocol';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { snapshotFixture } from './snapshotFixture';
 
@@ -216,7 +220,7 @@ test('missing or unsupported atlas joins fail before creating or resuming any pi
           id: 'unsupported',
           data: {
             name: 'Unsupported',
-            snapshotVersion: 3,
+            snapshotVersion: SNAPSHOT_VERSION,
             asteroidInteractions: 1,
             explorationVersion: offer,
             resumeToken: 'a'.repeat(64),

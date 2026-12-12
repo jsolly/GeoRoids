@@ -445,7 +445,7 @@ test('world remains negotiation is additive and rejects malformed offers', () =>
     name: 'Pilot',
     data: {
       position: { x: 0, y: 0 },
-      snapshotVersion: 3,
+      snapshotVersion: SNAPSHOT_VERSION,
       asteroidInteractions: 1,
       explorationVersion: 1,
     },

@@ -1,7 +1,7 @@
-# Snapshots v3
+# Snapshots v4
 
-Gameplay uses snapshot v3 with reflective asteroid support. Every join must offer
-`snapshotVersion:3`, `asteroidInteractions:1`, and `explorationVersion:1`; the server acknowledges all three
+Gameplay uses snapshot v4 with reflective asteroid support. Every join must offer
+`snapshotVersion:4`, `asteroidInteractions:1`, and `explorationVersion:1`; the server acknowledges all three
 and echoes the browser's private guest key (or a key it made for a keyless
 join) before the client starts play. Missing or
 unsupported capabilities fail explicitly. There is no full-state `gameState`
@@ -10,14 +10,27 @@ transport, disabled-offer build, or legacy-client mode.
 ## Deployment
 
 Merge through the CI-gated PR flow. Vercel publishes the client through Git and
-Railway publishes the server independently. Version 3 removes cooperative tags
-and split effects with a clean break: no version-2 decoder, negotiation bridge,
-rollout flag or protocol rollback mode remains. Diagnostic log envelopes and player-motion epochs keep their existing schemas.
+Railway publishes the server independently. Version 4 stamps every frame with the
+simulation tick and puts tow cable state on the ship row, with a clean break: no
+version-3 decoder, negotiation bridge, rollout flag or protocol rollback mode
+remains. Diagnostic log envelopes and player-motion epochs keep their existing schemas.
 Campaign persistence uses a separately reviewed additive migration.
 
+Version 4 ships with a world reset. `WORLD.generation` is 2 (`shared/world.ts`);
+a server that finds a saved world of any other generation discards every saved
+sector, the economy, every saved pilot and any cooperative records, logs
+`Saved world generation does not match; reset world` at warning level, and
+starts a fresh generation-2 world with its own seed. `WorldStore` reads only the
+world row's `generation` before it does this, so rows written by a version-3
+server that no longer validate cannot stop the boot; a world row that is not
+JSON, not an object or has a non-integer generation still refuses to start
+rather than replace progress it cannot identify. A second boot finds generation 2
+and keeps the world. Wiping production's saved world is a destructive data
+change and needs the owner's go-ahead before this server deploys.
+
 Publish the matching client and server revisions close together. Either deployment
-order has a temporary mismatch window: a version-2 tab cannot join a version-3
-server, and a version-3 client cannot join a version-2 server. Refreshing obtains
+order has a temporary mismatch window: a version-3 tab cannot join a version-4
+server, and a version-4 client cannot join a version-3 server. Refreshing obtains
 the current client; it cannot finish a pending server deployment. The release
 watcher notices a changed client manifest and reloads a stale tab only after
 the player consents.
@@ -26,7 +39,7 @@ both deployments finish. Pilot resume credentials are retained. A version
 mismatch fails explicitly rather than starting gameplay with incomplete or
 incompatible state.
 
-Gameplay WebSocket URLs must include `snapshotVersion=3`,
+Gameplay WebSocket URLs must include `snapshotVersion=4`,
 `asteroidInteractions=1`, and `explorationVersion=1`. Missing or unsupported offers receive HTTP 426 before
 upgrade. The join message is validated again, so URL parameters alone do not
 grant access. The client rejects an unsupported server acknowledgment. The log
@@ -45,10 +58,26 @@ Omission means unlocked. Lock state is transient and is not persisted.
 ## Wire contract
 
 The envelope is `{type:"snapshot",data:<frame>,timestamp}`. A frame carries
-`version:3`, positive integer `sequence`, and either:
+`version:4`, positive integer `sequence`, integer `tick` at least 0, and either:
 
 - `kind:"keyframe", state:<complete LiveGameSnapshot>`.
 - `kind:"delta", baseline:<previous sequence>, patch:{set?,clear?,collections?,objects?}`.
+
+`tick` is the authoritative simulation frame the state describes (60 per second),
+and the decoded state's `gameTime` must equal it, so `gameTime` is an integer
+tick count rather than seconds. The decoder rejects, as a malformed frame, one
+whose `tick` is missing, fractional or negative, or differs from the decoded
+`gameTime` (`Snapshot tick does not match its state`), and a delta whose `tick`
+is lower than its baseline's (`Snapshot tick moved backwards`). A keyframe may
+start a new timeline, as after a server restart. A rejected frame takes the
+ordinary recovery path below, and its rejection log carries the received tick.
+
+Ship rows carry `towCable: {targetId, restLength}` while a Hauler's tow cable
+holds a rock, and `null` otherwise. `targetId` always equals the row's
+`harpoonTargetId`; `restLength` is the positive slack length, in world units,
+past which the cable pulls the rock. The cable lives on the authoritative actor
+row, not in a side table, so every snapshot, the client's ship and a resumed
+session see the same cable, and any path that clears the latch clears it.
 
 Top-level `set` replaces a value; `clear` deletes named optional fields. An
 omitted field is unchanged, and omitted operation lists are empty. Unknown
@@ -94,7 +123,7 @@ local prediction do not wait for full chart completion.
 
 ### Coordinated code release
 
-This capability changes compatibility while snapshot version remains 3. The
+This capability changed compatibility while snapshot version stayed 3. The
 matching Railway server and Vercel client deploy independently from the same main
 merge; that release path does not guarantee their ordering. Verify both actual
 releases and assess the intermediate protocol skew.
@@ -441,7 +470,7 @@ recreate this archived table.
 
 ## Reflective asteroid capability
 
-The required `asteroidInteractions:1` join capability requires snapshot v3 and an
+The required `asteroidInteractions:1` join capability requires snapshot v4 and an
 explicit matching acknowledgment. The joined socket alone receives the guest key
 in `joined.resumeToken`.
 
@@ -555,7 +584,7 @@ the gap.
 
 ## Activated cooperative campaign
 
-Snapshot version stays 3. An activated campaign additionally requires
+The snapshot version does not change for it. An activated campaign additionally requires
 `cooperativeVersion: 1` in the join body; older clients are refused before an
 actor is created. The shipped client, benchmark pilots and production smoke
 advertise this capability. It is not a client-controlled activation switch:
@@ -565,7 +594,7 @@ Snapshots advertise `cooperativeActive` and an optional `campaign` containing
 nearby hive states, commissioned/cleared identities,
 nearby supply stock, current UTC hazard phase and nearby meteors. Hive and meteor
 rows are filtered for each recipient's existing world-interest area. Campaign
-objects use ordinary v3 replacement/clear patches. Ship rows carry nullable
+objects use ordinary replacement/clear patches. Ship rows carry nullable
 `downedUntil` and `rescue`; identified physical asteroids may carry
 `supply` provenance/value. All fields pass the public DTO validator and survive
 keyframes, deltas and clears.

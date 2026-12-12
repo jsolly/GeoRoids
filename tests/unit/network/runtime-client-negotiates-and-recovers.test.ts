@@ -1782,12 +1782,17 @@ describe('actual ConnectionManager WebSocket message path', () => {
     assert.ok(firstPilot, 'first pilot entity');
     firstPilot.harpoonTargetId = 'asteroid-1';
     firstPilot.harpoonLatchPos = { x: 1, y: 2 };
+    firstPilot.towCable = { targetId: 'asteroid-1', restLength: 88 };
     firstPilot.name = 'Runtime pilot'; // Display names are not session identities.
     firstPilot.kitId = 'hauler';
     ws.receive('snapshot', new SnapshotEncoder(first).encode(1));
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.harpoonTargetId
     ).toBe('asteroid-1');
+    // The cable the server row carries is the cable this client's hull holds.
+    expect(
+      manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.towCable
+    ).toEqual({ targetId: 'asteroid-1', restLength: 88 });
     expect(ws.sent.filter((message) => message.type === 'snapshotAck')).toEqual([
       { type: 'snapshotAck', data: { sequence: 1 } },
     ]);
@@ -1824,6 +1829,9 @@ describe('actual ConnectionManager WebSocket message path', () => {
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.harpoonLatchPos
     ).toBeUndefined();
+    expect(
+      manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.towCable
+    ).toBeNull();
     expect(
       manager.getAllPlayers().find((candidate) => candidate.id === 'pilot-1')?.ship.kitId
     ).toBe('scout');
@@ -3305,7 +3313,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
       id,
       name: 'Runtime pilot',
       position: { x: 0, y: 0 },
-      snapshotVersion: 2,
+      snapshotVersion: SNAPSHOT_VERSION - 1,
       asteroidInteractions: 1,
       explorationVersion: 1,
       terrainSeed: 7,
@@ -3323,7 +3331,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
   test.each([
     {
       label: 'previous snapshot version',
-      snapshotVersion: 2,
+      snapshotVersion: SNAPSHOT_VERSION - 1,
       asteroidInteractions: 1,
       explorationVersion: 1,
       resumeToken: 'a'.repeat(64),

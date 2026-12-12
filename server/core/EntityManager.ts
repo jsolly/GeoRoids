@@ -20,6 +20,7 @@ import type {
   RescueState,
   ScoutUtilityId,
   ShipKitId,
+  TowCable,
   UtilityFlight,
   Velocity,
 } from '../../shared-types';
@@ -77,6 +78,8 @@ export interface GameEntity {
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
+  /** The attached tow cable; written by `shared/towCable.ts`, sent on every snapshot row. */
+  towCable: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;
   scoutUtility?: ScoutUtilityId;
@@ -215,6 +218,7 @@ export class EntityManager {
       abilityCooldownFrames: 0,
       abilityActiveFrames: 0,
       harpoonTargetId: null,
+      towCable: null,
     };
     applyShipKitStats(entity, kitId ?? DEFAULT_SHIP_KIT_ID);
 

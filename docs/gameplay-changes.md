@@ -19,7 +19,8 @@ layer or game loop. The world renderer follows the
 by a hand-written WebGL2 world renderer and its Canvas 2D twin, which draws Wiki
 media, browsers without WebGL2 and context loss. Add no rendering library,
 engine or third backend. The HUD stays on its own 2D canvas or Svelte DOM above
-the world, and drawn ship, rock and pickup bounds match their hit sizes.
+the world. Each body has one hit circle that every collision path and the
+drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per-body)).
 
 ## Authority and timing
 

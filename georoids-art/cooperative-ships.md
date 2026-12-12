@@ -8,8 +8,9 @@ The silhouette pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
 Each lit hull model is raised and faceted from that outline and lit as the
 [art canon](style-guide.md) describes, in the pilot's crew color. Scout
 play-scale is `SHIP.SIZE` (30px); Hauler is `2×` that barge footprint on the
-playfield. Hull outlines stay normalized; kit `size` sets draw, collision, and
-latch radii, so the drawn hull matches its hit size.
+playfield. `hullRadiusForKit` (half the kit `size`) is the one hit circle for
+draw, collision and latch, and the lit hull's farthest point sits on it
+([one shape per body](style-guide.md#one-shape-per-body)).
 
 | Kit | Hull | Role |
 | --- | --- | --- |

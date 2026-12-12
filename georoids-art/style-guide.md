@@ -18,12 +18,46 @@ effects with weight. It is never a tilted 3D scene.
   Height feeds shading, shadows and draw order only; it never changes where an
   object is.
 - A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
-  hull lighting follows the bank.
-- Drawn bounds match hit sizes. An object's solid silhouette, rim included,
-  traces its shared collision shape: the kit `size` for ships, the server
-  vertex offsets for rocks, the pickup radius for pickups. Glow, bloom, shadows,
-  trails and particles may extend beyond it; solid geometry may not, and it may
-  not fall visibly short of it either.
+  hull lighting follows the bank. Nothing else rotates out of the plane.
+
+## One shape per body
+
+Drawn bounds match hit sizes. Each body has exactly one hit shape, a circle,
+and every collision path uses that same circle: ship and rock rams, rock on
+rock, towed impacts, lasers, tools, pickups and the broad phase. Drawing uses
+it too.
+
+| Body | Hit radius |
+| --- | --- |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (15, 30) |
+| Rock | `asteroid.size` |
+| Shot | `LASER.HIT_RADIUS` (4) |
+| EO satellite, pickup | `pickup.radius` |
+| Spider | `spiderHitRadius(id)` |
+| Belt crawler | `BELT_CRAWLER.HIT_RADIUS` (12) |
+| Roly-poly | `ROLY_POLY.radius` (16) |
+
+- **Solid extent.** A body's farthest solid point, rim included, lies between
+  0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
+  and thin line parts (legs, cables) may extend beyond it; solid geometry may
+  not.
+- **Rocks.** Vertex offsets are normalized so the largest is 1.0 and the
+  smallest is at least 0.85, so the faceted rock lies between `0.85 × size`
+  and `size`. Lasers and tools stop at the `size` circle, the same circle a ram
+  uses. Today offsets reach about 1.32 and lasers and tools trace the offset
+  polygon; the change that normalizes the offsets also moves those paths to the
+  circle.
+- **Ships.** Lit hulls are scaled from `src/entities/ship/hullOutlines.ts` so
+  the farthest hull point sits at the hit radius. Today's outlines reach 1.20×
+  (Scout) and 1.32× (Hauler).
+- **Shots.** The solid core of a bolt is the hit radius; the rest of today's
+  14 px ball becomes glow.
+- **Enforced by** `tests/unit/shared/drawn-bounds-match-hit-sizes.test.ts`. It
+  measures every mesh class through the extent function the renderers use and
+  compares it with the radius the server collides with, within the bands
+  above, so it fails if a mesh or the offsets drift outside them. The first
+  change that normalizes rock offsets or lands a lit mesh adds it; no such test
+  exists today.
 
 ## Light
 
@@ -99,14 +133,20 @@ the survey marks; it never recolors a rock the pilot has not surveyed.
 - **Contour floor.** Crisp glowing lines on the void, never lit or embossed.
   Lines brighten under a ship within one frame on contour lock.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
-  the furnace intake ring, tow cables, scan rings and surge rings stay
-  line-drawn with glow. They may gain an emissive core and bloom.
+  the furnace intake ring, tow cables, scan rings, surge rings and the fiery
+  boundary wall stay line-drawn with glow. They may gain an emissive core and
+  bloom.
+- **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
+  died, drawn in line with no lit hull, so they never read as a live body.
 - **Silhouettes.** The Scout is the delta wing with a forward dish; the Hauler
   is the U-shaped cargo yoke with twin towers and two engine bells
   (`src/entities/ship/hullOutlines.ts`). The six EO hulls follow
-  `src/entities/satellite/eoOutlines.ts`. Rock outlines follow the server's
+  `src/entities/satellite/eoOutlines.ts`. Rock outlines follow the normalized
   vertex offsets. Lit models are raised and faceted from these outlines, so a
   silhouette stays recognizable at a glance.
+- **Creatures.** Spiders, belt crawlers and roly-polys are lit, faceted bodies.
+  Spider and roly-poly legs stay thin lines, crawler eyes are red emissive
+  points, and a curled roly-poly is a lit, ridged shell.
 
 See [cooperative ships](cooperative-ships.md) for kit roles and
 [EO satellites](eo-satellites/roster-and-briefs.md) for the hardware briefs.
@@ -175,17 +215,26 @@ change that replaces it ports each assertion to the new seam (draw-list rows and
 shading-model outputs) in the same commit. No test is skipped or deleted to get
 there.
 
-| Piece | Tests that change with it |
-| --- | --- |
-| Render seam and quality tiers | `rendering/mobile-quality-keeps-gameplay-coordinates-and-cues`, `entities/spinning-asteroids-reuse-bounded-silhouette-art`, `performance/gpu-benchmarks-reject-skipped-rendering` |
-| Contour floor | `systems/visualPolish` (terrain and contour laser strokes) |
-| Scout and Hauler models | `systems/visualPolish` (kit hulls and thrusters) |
-| Rocks by mineral | `entities/roidDrawGuard`, `entities/roidInteractionCues`, `entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke` |
-| Weapons | `systems/visualPolish` (shots and hit rings) |
-| Ship death | `systems/visualPolish` (destroyed scout break-up) |
-| Tow cable | `entities/haulerHarpoonVfx` |
-| Furnace and Town Square | `rendering/furnace-hearth-roars-inside-the-delivery-zone`, `rendering/static-halos-reuse-artwork-without-freezing-fire` |
-| Pickups | `systems/lootCreamReadability` |
-| HUD and radar | `systems/hudReadability`, `rendering/radar-marks-a-discovered-furnace-as-fire` |
+| Piece | Lit or line | Tests that change with it |
+| --- | --- | --- |
+| Render seam and quality tiers | — | `rendering/mobile-quality-keeps-gameplay-coordinates-and-cues`, `rendering/scan-easing-reuses-reduced-glow-art`, `rendering/scanning-pilots-reuse-world-scenery-with-live-foreground`, `entities/spinning-asteroids-reuse-bounded-silhouette-art`, `performance/gpu-benchmarks-reject-skipped-rendering` |
+| WebGL2 backend and context loss | — | `rendering/gpu-failures-preserve-canvas-and-report-the-cause` (today's rear-renderer fallback becomes: `webglcontextlost` hands the frame to the Canvas 2D twin, reports the cause once, and starts no second loop) |
+| Drawn bounds | — | Adds `shared/drawn-bounds-match-hit-sizes`; `systems/playfieldCamera` (asteroid outline offsets) moves to the normalized offsets |
+| Contour floor | Line | `systems/visualPolish` (terrain and contour laser strokes) |
+| Scout and Hauler models | Lit | `systems/visualPolish` (`every playable kit draws its outlined hull…`, thrusters), `rendering/ship-light-casts-wreck-shadows-and-colors-speed` |
+| Rocks by mineral | Lit | `entities/roidDrawGuard`, `entities/roidInteractionCues`, `entities/furnace-intake-turns-the-roid-outline-red-and-poofs-smoke`, `systems/playfieldCamera` |
+| Weapons | Lit core, glow | `systems/visualPolish` (shots and hit rings) |
+| Ship death | Lit debris | `systems/visualPolish` (destroyed scout break-up) |
+| Tow cable | Line | `entities/haulerHarpoonVfx` |
+| Furnace and Town Square | Lit hearth, line spokes and conduits | `rendering/furnace-hearth-roars-inside-the-delivery-zone`, `rendering/static-halos-reuse-artwork-without-freezing-fire` |
+| Pickups | Lit | `systems/lootCreamReadability` |
+| Creatures | Lit bodies, line legs | `rendering/nest-spiders-reuse-independent-contour-work`, `entities/spider-feet-traverse-existing-contours`, `rendering/low-end-flight-drops-spider-eye-glow` (belt crawlers), `rendering/neutral-wildlife-has-walking-and-curled-silhouettes` (roly-polys), `rendering/wildlife-asks-the-motion-preference-once-a-frame` |
+| Remains | Line | `rendering/remains-draw-broken-ribs-without-solid-hulls` keeps its no-fill assertion; it moves to the remains draw-list rows |
+| Boundary wall | Line, emissive | `rendering/arena-wall-appears-as-the-camera-approaches` |
+| HUD and radar | Lit panels, line marks | `systems/hudReadability`, `rendering/radar-marks-a-discovered-furnace-as-fire`, `rendering/map-minerals-keep-one-rock-silhouette` (radar mineral marks stay one outline per mineral) |
+
+Each `expect(fill).not.toHaveBeenCalled()` in a Lit row ports to an assertion
+that the object's draw-list row uses the shared shading model. Line rows keep
+their no-fill assertions.
 
 Test paths are under `tests/unit/` and end in `.test.ts`.

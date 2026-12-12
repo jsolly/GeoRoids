@@ -4,7 +4,7 @@
 
 Players who open `www.georoids.com` in a desktop or phone browser, alone or with friends. The game should look and feel like a premium, AAA-polished indie space game at the level of CYGNI and Sky Force Reloaded, from the first title frame to a busy co-op mining moment.
 
-**North star: two players vs the world, mining, exploring and building together.** GeoRoids should be the most fun two-player game there is. Two pilots mine the belt, explore for things worth finding, and build up an outpost of their own that grows over time and is still there next session. The world pushes back with storms, leeches and guardians. A solo pilot flies with a companion wingman who plays the second player in all three pillars and reads as a friend with intent, not a bot.
+**North star: two players vs the world, mining, exploring and building together.** GeoRoids should be the most fun two-player game there is. Two pilots mine the belt, explore for things worth finding, and build up an outpost of their own that grows over time and is still there next session. The world pushes back with traps, storms, leeches and guardians, and many finds are guarded by a trap or set off an event. A solo pilot flies with a companion wingman who plays the second player in all three pillars and reads as a friend with intent, not a bot.
 
 ## Must-hit facts
 
@@ -13,7 +13,7 @@ Players who open `www.georoids.com` in a desktop or phone browser, alone or with
 - **HUD, menus and audio** match the in-world quality: one coherent visual language from title screen to in-game HUD, and a sound and music pass at the same level.
 - **Ship inventory and hangar:** a juicy screen that shows your ship as a lit hero model you can turn, its systems and stats; choosing parts animates an exploded view where the ship splits into its modules (hull, engines, weapons, tow rig, scanner and so on), each selectable and swappable, then reassembles with a satisfying snap; and your equipment, satellites and cargo with a big preview and compare-to-equipped deltas. It matches Starfield's ship and inventory screens in craft, in GeoRoids' own style.
 - **Phones:** the mobile layout looks just as premium and stays smooth on a mid-range phone.
-- **Mining, exploring and building:** each pillar is real and needs two pilots. Mining has rocks worth risking, such as volatile ones. Exploring has signals, derelicts and landmarks worth discovering, on a shared chart both pilots fill in. Building has an outpost the pair plants, grows module by module from delivered ore and keeps across sessions.
+- **Mining, exploring and building:** each pillar is real and needs two pilots. Mining has rocks worth risking, such as volatile ones. Exploring has signals, derelicts and landmarks worth discovering, on a shared chart both pilots fill in, and a world full of triggers, traps and events: pressure pads that need both ships, fair, telegraphed traps around the best finds, discoveries that set off events, and chain reactions the pair can set up on purpose. Building has an outpost the pair plants, grows module by module from delivered ore and keeps across sessions.
 - **Two players vs the world:** every feature creates moments where the two pilots need each other, such as one towing while the other escorts, one baiting a guardian while the other flanks, or two ships holding a two-key lock. Played solo, the companion fills the second seat in each of those moments.
 
 ## Quality bar

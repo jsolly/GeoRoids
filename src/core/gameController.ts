@@ -482,7 +482,6 @@ export class GameController {
       ship,
       currPlayer.serverSpawnProtectionTimer,
       network.rockMotion,
-      frame,
       network.motionDiagnostics
     );
     network.rockMotion.present();

@@ -13,7 +13,7 @@ import { emptyContactResult, resolveContact } from '../../shared/physics/contact
 import { hullImpactDamage, IMPACT, rockBreaksOnImpact } from '../../shared/physics/impact';
 import {
   hullRams,
-  POSE_CONTACT,
+  resolvePoseContact,
   rockIsAnchored,
   rockTakesRam,
   SHIP_CONTACT,
@@ -26,7 +26,7 @@ import type { PoseKinematics } from './PlayerMotionService';
 import type { AppliedAsteroidHit, CombatBroadcast, CombatSink, ContactCombatInputs } from './types';
 
 /** Hulls bump without separating by force: two pilots only push apart while closing. */
-const HULL_BUMP: Separation = { fraction: 0, maxPush: 0 };
+const HULL_BUMP: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
  * Frames before the same two hulls bump again, or the same hull rams the same
@@ -185,42 +185,27 @@ export class ContactCombat {
         }
       }
     );
+    // The hull's velocity before the pose; each rock it meets changes it in turn.
     const hull = this.poseHull;
-    hull.position = { x: pose.position.x, y: pose.position.y };
-    hull.velocity = { x: incoming.x, y: incoming.y };
-    hull.spin = 0;
+    const velocity = { x: incoming.x, y: incoming.y };
     let fastest: number | undefined;
     for (const rock of candidates) {
-      const rockX = rock.position.x - rock.velocity.x * rewind;
-      const rockY = rock.position.y - rock.velocity.y * rewind;
-      const dx = rockX - pose.position.x;
-      const dy = rockY - pose.position.y;
-      const distance = Math.hypot(dx, dy);
-      const touching = radius + rock.size;
-      if (distance >= touching + SHIP_CONTACT.POSE_SKIN || distance < 1e-6) {
-        continue;
-      }
-      if (distance >= touching) {
-        const bounce =
-          ((pose.velocity.x - incoming.x) * dx + (pose.velocity.y - incoming.y) * dy) / distance;
-        if (bounce > -SHIP_CONTACT.BOUNCE_EVIDENCE) {
-          continue;
-        }
-      }
-      shipBodyInto(hull, hull, actor.kitId, Math.max(radius, distance - rock.size + 0.01));
       const body = asteroidBodyInto(this.poseRock, rock, anchored(rock));
-      body.position = { x: rockX, y: rockY };
+      body.position = {
+        x: rock.position.x - rock.velocity.x * rewind,
+        y: rock.position.y - rock.velocity.y * rewind,
+      };
       const before = { x: rock.velocity.x, y: rock.velocity.y };
       if (!commit) {
-        body.velocity = before;
+        body.velocity = { x: before.x, y: before.y };
       }
       const contact = this.contact;
-      const hullBeforeX = hull.velocity.x;
-      const hullBeforeY = hull.velocity.y;
-      if (!resolveContact(hull, body, POSE_CONTACT, contact) || contact.impulse === 0) {
+      const hullBeforeX = velocity.x;
+      const hullBeforeY = velocity.y;
+      if (!resolvePoseContact(hull, pose, velocity, actor.kitId, body, contact)) {
         continue;
       }
-      fastest = Math.max(fastest ?? 0, Math.hypot(hull.velocity.x, hull.velocity.y));
+      fastest = Math.max(fastest ?? 0, Math.hypot(velocity.x, velocity.y));
       if (!commit) {
         continue;
       }
@@ -237,8 +222,8 @@ export class ContactCombat {
         (pose.velocity.y - incoming.y) * contact.normalY;
       if (fresh && shown > -SHIP_CONTACT.BOUNCE_EVIDENCE) {
         this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
-          x: hull.velocity.x - hullBeforeX,
-          y: hull.velocity.y - hullBeforeY,
+          x: velocity.x - hullBeforeX,
+          y: velocity.y - hullBeforeY,
         });
       }
       if (!anchored(rock)) {

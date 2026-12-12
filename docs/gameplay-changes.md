@@ -42,7 +42,13 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   corrections of the local hull are a render-only offset that fades in about
   150 ms (`LocalCorrection`); heading and input are never smoothed. Rocks near
   the hull are predicted at its tick and eased onto each snapshot carried
-  forward to that tick (`RockMotion`); remote ships, their cargo and other rocks
+  forward to that tick, all together, through rock-on-rock contact and the
+  contacts of every pose the snapshot has not read (`RockMotion`,
+  `resolvePoseContact`), so a shoved rock, and the rocks it knocks, never wait
+  on a hold and every pilot draws them in one place once the shove has reached
+  them
+  (`tests/unit/scenarios/combat/three-pilots-draw-a-shoved-rock-in-one-place.test.ts`,
+  8 px); remote ships, their cargo and other rocks
   are drawn 100 ms behind the newest snapshot (`NetClock`,
   `RemoteShipTimeline`). Epochs are only for teleports and refused poses.
   `GameController.motionReport()` counts drawn-hull jumps and corrections.

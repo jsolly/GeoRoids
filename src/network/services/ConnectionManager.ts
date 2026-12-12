@@ -87,6 +87,7 @@ import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
 import { logger } from '../../utils/Logger';
 import { LocalCorrection } from '../prediction/localCorrection';
+import { localHullRams } from '../prediction/localShipContacts';
 import { MotionDiagnostics } from '../prediction/motionDiagnostics';
 import { NetClock } from '../prediction/netClock';
 import { RockMotion } from '../prediction/rockMotion';
@@ -1151,7 +1152,18 @@ export class ConnectionManager {
       return false;
     }
     this.updateEnvelope.data = playerState;
-    return this.sendPayload(this.updateEnvelope);
+    const sent = this.sendPayload(this.updateEnvelope);
+    if (sent && pose) {
+      // Rocks near the hull are carried through this pose's contacts until a snapshot reads it.
+      const local = PlayerManager.getInstance().getLocalPlayer();
+      this.rockMotion.notePoseSent(
+        pose.motionSequence,
+        pose.motionTick,
+        pose,
+        local !== null && localHullRams(ship, local.serverSpawnProtectionTimer)
+      );
+    }
+    return sent;
   }
 
   // Send shoot event to server

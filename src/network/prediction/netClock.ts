@@ -52,7 +52,6 @@ export class NetClock {
   private leads: Sample[] = [];
   private newestTick = -1;
   private renderTick: number | undefined;
-  private lastSentSequence = -1;
   private lastAck = -1;
 
   /** One local simulation frame passed; the drawn timeline eases toward its target. */
@@ -85,12 +84,6 @@ export class NetClock {
     const slot = sequence % SENT_CAPACITY;
     this.sentSequences[slot] = sequence;
     this.sentFrames[slot] = this.frame;
-    this.lastSentSequence = sequence;
-  }
-
-  /** The sequence the next pose leaves with: whatever the local ship does this frame rides on it. */
-  nextPoseSequence(): number {
-    return this.lastSentSequence + 1;
   }
 
   /** Whether the server has read pose `sequence` (or a later one) and said so in a snapshot. */
@@ -152,7 +145,6 @@ export class NetClock {
     this.newestTick = -1;
     this.renderTick = undefined;
     this.sentSequences.fill(-1);
-    this.lastSentSequence = -1;
     this.lastAck = -1;
   }
 

@@ -1,45 +1,28 @@
 import { isCombatantImmune } from '../../../shared/combat';
-import { asteroidBodyInto, emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
+import { emptyContactBody, shipBodyInto } from '../../../shared/physics/body';
 import { emptyContactResult, resolveContact } from '../../../shared/physics/contact';
-import {
-  FLOWN_HULL_SEPARATION,
-  hullRams,
-  rockIsAnchored,
-  rockTakesRam,
-} from '../../../shared/physics/shipContact';
+import { FLOWN_HULL_SEPARATION, hullRams, rockTakesRam } from '../../../shared/physics/shipContact';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { Ship } from '../../entities/ship/Ship';
 import type { MotionDiagnostics } from './motionDiagnostics';
-import type { RockFrame, RockMotion } from './rockMotion';
+import type { RockMotion } from './rockMotion';
 
 const hull = emptyContactBody();
 const rock = emptyContactBody();
 const contact = emptyContactResult();
 
 /**
- * The local hull meets the rocks it predicts, with the same contact the
- * server repeats from its poses (`ContactCombat.poseContact`): both bodies
- * take the impulse at once, so a ram bounces this frame and the pilot keeps
- * flying, and the hull is eased out of any overlap at most
- * `SHIP_CONTACT.HULL_PUSH_PER_TICK` a frame, so a snapshot that corrects a
- * rock onto it never throws the ship. The bounce is the ship's own motion,
- * so the speed it leaves with is let past the cruise cap while it bleeds off,
- * as a server knockback is; a rail ride ends on the blow. Returns how many
- * rocks the hull hit.
+ * Whether the local hull meets rocks this frame: it flies itself, is not on
+ * a ride or downed, and is past its protection unless a rail or bridge holds
+ * it (`hullRams`). The server applies the same rule to the poses it reads.
  */
-export function resolveLocalShipContacts(
-  ship: Ship,
-  spawnProtectionFrames: number,
-  rocks: RockMotion,
-  frame: RockFrame,
-  diagnostics: MotionDiagnostics
-) {
-  if (
-    ship.serverOwnsMotion ||
-    ship.furnaceTransit ||
-    ship.rescue ||
-    (ship.downedUntil !== null && ship.downedUntil !== 0) ||
-    !hullRams({
+export function localHullRams(ship: Ship, spawnProtectionFrames: number): boolean {
+  return (
+    !ship.serverOwnsMotion &&
+    !ship.furnaceTransit &&
+    !ship.rescue &&
+    (ship.downedUntil === null || ship.downedUntil === 0) &&
+    hullRams({
       immune: isCombatantImmune({
         exploding: ship.exploding,
         health: ship.health,
@@ -50,7 +33,28 @@ export function resolveLocalShipContacts(
       contourLocked: ship.contourLock !== null,
       contourTransit: false,
     })
-  ) {
+  );
+}
+
+/**
+ * The local hull meets the rocks it predicts, with the same contact the
+ * server repeats from its poses (`ContactCombat.poseContact`): both bodies
+ * take the impulse at once, so a ram bounces this frame and the pilot keeps
+ * flying. Only the hull is eased out of an overlap, at most
+ * `SHIP_CONTACT.HULL_PUSH_PER_TICK` a frame, so a snapshot that corrects a
+ * rock onto it never throws the ship and the rock stays where the server,
+ * which never pushes it for this hull, will put it. The bounce is the ship's
+ * own motion, so the speed it leaves with is let past the cruise cap while it
+ * bleeds off, as a server knockback is; a rail ride ends on the blow. Returns
+ * how many rocks the hull hit.
+ */
+export function resolveLocalShipContacts(
+  ship: Ship,
+  spawnProtectionFrames: number,
+  rocks: RockMotion,
+  diagnostics: MotionDiagnostics
+) {
+  if (!localHullRams(ship, spawnProtectionFrames)) {
     return 0;
   }
   const radius = hullRadiusForKit(ship.kitId);
@@ -68,17 +72,7 @@ export function resolveLocalShipContacts(
       continue;
     }
     shipBodyInto(hull, ship, ship.kitId, radius);
-    asteroidBodyInto(
-      rock,
-      {
-        position: body.position,
-        velocity: body.velocity,
-        angularVelocity: body.angularVelocity,
-        size: roid.r,
-        ...(roid.material !== undefined ? { material: roid.material } : {}),
-      },
-      rockIsAnchored(roid)
-    );
+    predicted.contactBodyInto(rock);
     if (!resolveContact(hull, rock, FLOWN_HULL_SEPARATION, contact) || contact.impulse === 0) {
       continue;
     }
@@ -88,7 +82,6 @@ export function resolveLocalShipContacts(
       Math.hypot(ship.velocity.x, ship.velocity.y)
     );
     ship.releaseContourLock();
-    rocks.holdForContact(predicted, frame);
     diagnostics.noteLocalContact();
     hits += 1;
   }

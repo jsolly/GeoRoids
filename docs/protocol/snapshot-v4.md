@@ -97,8 +97,13 @@ server checks a late pose against rocks rewound to that tick, at most
 `SHIP_CONTACT.MAX_REWIND_TICKS`, and refuses a negative or fractional value.
 Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
-core and keeps flying, the server repeats it against its own rock, and only the
-speed the server itself computes for that bounce widens the pose envelope. A
+core and keeps flying, the server repeats it against its own rock with the
+shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
+speed the server itself computes for that bounce widens the pose envelope. The
+browser pushes only its own hull out of an overlap, as the server never pushes
+the rock for it, and when it carries a snapshot forward it repeats the same
+`resolvePoseContact` for every pose that snapshot's `ack` has not read yet, so
+the rammer draws the rock where the server is about to put it. A
 pose claiming a bounce off a rock the server does not have, or faster than the
 server's bounce, fails the velocity check like any over-speed pose
 (`tests/unit/scenarios/combat/a-ram-only-widens-the-envelope-for-a-rock-the-server-knows.test.ts`).

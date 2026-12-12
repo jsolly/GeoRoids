@@ -38,7 +38,8 @@ const COINCIDENT = 1e-6;
 /**
  * Resolve one circle-circle contact in place: a restitution impulse along the
  * normal, a Coulomb-capped friction impulse along the tangent (the part that
- * turns a glancing blow into spin), then position correction by inverse mass.
+ * turns a glancing blow into spin), then position correction, split by
+ * inverse mass or given to the first body alone (`Separation.moves`).
  * Returns false when the circles do not touch. Pure and allocation-free, so
  * identical inputs give identical results on every side.
  */
@@ -132,7 +133,10 @@ export function resolveContact(
 
   const overlap = penetration - PHYSICS.POSITION_SLOP;
   const correction = overlap > 0 ? Math.min(separation.maxPush, overlap * separation.fraction) : 0;
-  if (correction > 0) {
+  if (correction > 0 && separation.moves === 'first') {
+    a.position.x -= nx * correction;
+    a.position.y -= ny * correction;
+  } else if (correction > 0) {
     const push = correction / invMassSum;
     a.position.x -= nx * push * a.invMass;
     a.position.y -= ny * push * a.invMass;

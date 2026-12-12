@@ -180,7 +180,12 @@ describe('Rocks trade momentum and spin when they touch', () => {
     // No position correction here, so the orbital part of the angular
     // momentum only changes through the impulses being checked.
     expect(
-      resolveContact(glancing[0], glancing[1], { fraction: 0, maxPush: 0 }, emptyContactResult())
+      resolveContact(
+        glancing[0],
+        glancing[1],
+        { fraction: 0, maxPush: 0, moves: 'both' },
+        emptyContactResult()
+      )
     ).toBe(true);
     expect(resolveContact(square[0], square[1], ROCK_SEPARATION, emptyContactResult())).toBe(true);
 

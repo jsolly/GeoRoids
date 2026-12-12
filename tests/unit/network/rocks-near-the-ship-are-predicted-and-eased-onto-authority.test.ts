@@ -4,7 +4,10 @@ import { hullRadiusForKit } from '../../../shared/shipKits';
 import type { AsteroidData } from '../../../shared-types';
 import { Player } from '../../../src/entities/player/Player';
 import { Roid } from '../../../src/entities/roid/Roid';
-import { resolveLocalShipContacts } from '../../../src/network/prediction/localShipContacts';
+import {
+  localHullRams,
+  resolveLocalShipContacts,
+} from '../../../src/network/prediction/localShipContacts';
 import { MotionDiagnostics } from '../../../src/network/prediction/motionDiagnostics';
 import { INTERPOLATION_DELAY_TICKS, NetClock } from '../../../src/network/prediction/netClock';
 import {
@@ -45,10 +48,21 @@ function browser() {
       clock.advanceFrame();
       moveShip();
       rocks.step(frame);
-      const hits = resolveLocalShipContacts(ship, 0, rocks, frame, diagnostics);
+      const hits = resolveLocalShipContacts(ship, 0, rocks, diagnostics);
       rocks.present();
-      clock.notePoseSent(++sequence);
+      sequence += 1;
+      clock.notePoseSent(sequence);
+      rocks.notePoseSent(
+        sequence,
+        Math.round(clock.predictionTick()),
+        { position: { ...ship.position }, velocity: { ...ship.velocity } },
+        localHullRams(ship, 0)
+      );
       return hits;
+    },
+    /** The sequence of the last pose sent. */
+    lastPose() {
+      return sequence;
     },
     /** The server, ten ticks ahead of the frame count, reports rows and the last pose it read. */
     snapshot(rows: { roid: Roid; row: AsteroidData }[], ack = sequence) {
@@ -133,11 +147,13 @@ test('only a correction past the snap limit jumps', () => {
   view.rocks.receive(near.roid, near.row, 10);
   view.tick();
   view.rocks.receive(near.roid, { ...near.row, position: { x: 100, y: ROCK_SNAP_PX + 1 } }, 11);
+  // The next frame folds the snapshot in, and jumps there.
+  view.tick();
   expect(near.roid.position.y).toBe(ROCK_SNAP_PX + 1);
   expect(view.diagnostics.report()).toMatchObject({ rockBlends: 0, rockSnaps: 1 });
 });
 
-test('a correction that lands a rock on the parked ship eases the hull out instead of throwing it', () => {
+test('a correction that lands a rock on the parked ship eases the hull out instead of throwing it, and leaves the rock where the server put it', () => {
   const view = browser();
   const near = rock(100, 0, 20);
   view.rocks.receive(near.roid, near.row, 10);
@@ -161,6 +177,9 @@ test('a correction that lands a rock on the parked ship eases the hull out inste
   );
   expect(gap).toBeGreaterThan(reach - 1);
   expect(view.ship.position.x).toBeLessThan(-8);
+  // Only the hull moved: the server never pushes a rock for a hull its
+  // browser flies, so the predicted rock stays on the server's.
+  expect(body?.position).toEqual({ x: reach - 16, y: 0 });
 });
 
 test('a distant rock is drawn from snapshots 100 ms behind, like another pilot', () => {
@@ -183,7 +202,84 @@ test('a distant rock is drawn from snapshots 100 ms behind, like another pilot',
   expect(far.roid.position.x).toBeCloseTo(2000 + drawnTick - 10, 5);
 });
 
-test('ramming a rock bounces the ship that frame, knocks the rock, and the stale snapshots in flight do not undo it', () => {
+test('a distant rock coasts through a snapshot stall and eases onto the knock it missed instead of jumping', () => {
+  const view = browser();
+  const far = rock(2000, 0);
+  far.row.velocity = { x: 1, y: 0 };
+  // Where the server has the rock at `tick`: drifting, until a knock at tick 40
+  // sends it sideways at 1 px a tick.
+  const truth = (tick: number) => ({
+    x: 2000 + tick - 10,
+    y: tick > 40 ? tick - 40 : 0,
+  });
+  const send = (tick: number) => {
+    view.clock.noteSnapshot(tick);
+    view.rocks.receive(
+      far.roid,
+      { ...far.row, position: truth(tick), velocity: { x: 1, y: tick > 40 ? 1 : 0 } },
+      tick
+    );
+  };
+  view.rocks.receive(far.roid, far.row, 10);
+  let previous: { x: number; y: number } | undefined;
+  let largestStep = 0;
+  let smallestStep = Number.POSITIVE_INFINITY;
+  for (let frame = 1; frame <= 120; frame++) {
+    const tick = view.clock.currentFrame() + 10;
+    // A lost segment holds every snapshot between frames 30 and 54; they then arrive together.
+    if (frame % 2 === 0 && (frame < 30 || frame >= 54)) {
+      if (frame === 54) {
+        for (let held = 30; held < 54; held += 2) {
+          send(held + 10);
+        }
+      }
+      send(tick);
+    }
+    view.tick();
+    const drawn = { x: far.roid.position.x, y: far.roid.position.y };
+    // Measured once the drawn tick has passed the first snapshot.
+    if (previous && frame > 10) {
+      const step = Math.hypot(drawn.x - previous.x, drawn.y - previous.y);
+      largestStep = Math.max(largestStep, step);
+      smallestStep = Math.min(smallestStep, step);
+    }
+    previous = drawn;
+  }
+  expect(view.rocks.predicted()).toEqual([]);
+  // It never stopped and never jumped: a frame of drift plus at most the 4 px ease.
+  expect(smallestStep).toBeGreaterThan(0.5);
+  expect(largestStep).toBeLessThanOrEqual(Math.SQRT2 + 4);
+  const drawnTick = view.clock.interpolationTick() ?? 0;
+  expect(far.roid.position.x).toBeCloseTo(truth(drawnTick).x, 1);
+  expect(far.roid.position.y).toBeCloseTo(truth(drawnTick).y, 1);
+});
+
+test('a predicted rock that drifts into another knocks it on that frame, and the next snapshot carries both forward through the knock', () => {
+  const view = browser();
+  const mover = rock(100, 0, 20, 'mover');
+  mover.row.velocity = { x: 2, y: 0 };
+  const resting = rock(160, 0, 20, 'resting');
+  view.rocks.receive(mover.roid, mover.row, 10);
+  view.rocks.receive(resting.roid, resting.row, 10);
+  // Edges 20 px apart closing at 2 px a tick: they meet on the tenth frame.
+  for (let frame = 1; frame <= 12; frame++) {
+    view.tick();
+  }
+  // The knock lands in the browser at once: the struck rock moves off and
+  // the one that struck it slows, with no snapshot telling it so.
+  expect(resting.roid.velocity.x).toBeGreaterThan(0.5);
+  expect(mover.roid.velocity.x).toBeLessThan(1.5);
+  const knocked = { x: resting.roid.position.x, y: resting.roid.position.y };
+  // A late snapshot from before the knock is carried forward through the
+  // same contact, so nothing is corrected.
+  view.rocks.receive(mover.roid, { ...mover.row, position: { x: 102, y: 0 } }, 11);
+  view.rocks.receive(resting.roid, resting.row, 11);
+  view.tick();
+  expect(resting.roid.position.x).toBeCloseTo(knocked.x + resting.roid.velocity.x, 6);
+  expect(view.diagnostics.report()).toMatchObject({ rockBlends: 0, rockSnaps: 0 });
+});
+
+test('ramming a rock bounces the ship that frame, knocks the rock, and snapshots that have not read the ram do not undo it', () => {
   const view = browser();
   const target = rock(60, 0, 30);
   view.rocks.receive(target.roid, target.row, 10);
@@ -207,8 +303,9 @@ test('ramming a rock bounces the ship that frame, knocks the rock, and the stale
   expect(view.ship.velocity.x).toBeLessThan(4);
   const knocked = target.roid.velocity.x;
   expect(knocked).toBeGreaterThan(view.ship.velocity.x);
-  const contactPose = view.clock.nextPoseSequence() - 1;
-  // Snapshots from before the server read that pose still show the rock at rest.
+  const contactPose = view.lastPose();
+  // Snapshots from before the server read that pose still show the rock at
+  // rest; each one is carried forward through the pose's contact.
   for (let stale = 0; stale < 5; stale++) {
     const before = target.roid.position.x;
     view.snapshot([{ roid: target.roid, row: target.row }], contactPose - 1);

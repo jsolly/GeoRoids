@@ -1,5 +1,13 @@
-import type { AsteroidBoost, AsteroidPhenomenon, ShipKitId } from '../../shared-types';
-import type { Separation } from './body';
+import type {
+  AsteroidBoost,
+  AsteroidPhenomenon,
+  Position,
+  ShipKitId,
+  Velocity,
+} from '../../shared-types';
+import { hullRadiusForKit } from '../shipKits';
+import { type ContactBody, type Separation, shipBodyInto } from './body';
+import { type ContactResult, resolveContact } from './contact';
 
 /**
  * Ship-on-rock contact for a client-flown hull. The browser resolves its own
@@ -38,18 +46,68 @@ export const SHIP_CONTACT = {
   HULL_PUSH_PER_TICK: 2,
 } as const;
 
-/** How a client-flown hull is pushed clear of the rock it hit. */
+/**
+ * How a client-flown hull is pushed clear of the rock it hit: the hull alone
+ * moves. The server repeats the contact from the pose without pushing the
+ * rock (`POSE_CONTACT`), so a browser that pushed its predicted rock would
+ * drift it away from the rock every other pilot is shown.
+ */
 export const FLOWN_HULL_SEPARATION: Separation = {
   fraction: 1,
   maxPush: SHIP_CONTACT.HULL_PUSH_PER_TICK,
+  moves: 'first',
 };
 
 /**
- * The server checks a pose against rocks without moving either body: the
- * browser owns where its hull ends up, and the rock keeps the position the
- * server already gave it.
+ * A pose is checked against rocks without moving either body: the browser
+ * owns where its hull ends up, and the rock keeps its position.
  */
-export const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0 };
+const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
+
+/**
+ * Repeat the contact one flown pose made with one rock. The server runs it on
+ * every pose it accepts (`server/core/ContactCombat.ts`), and the browser runs
+ * it on the poses the server has not read yet when it carries a snapshot
+ * forward (`src/network/prediction/rockMotion.ts`), so both arrive at the
+ * same knocked rock.
+ *
+ * `incoming` is the hull's velocity before the pose, which the hull's share
+ * of the blow changes in place; `rock` stands where it was on the tick the
+ * pose was flown for, and takes its share in its velocity and spin. Neither
+ * body moves. `hull` is scratch. A pose that sits within
+ * `SHIP_CONTACT.POSE_SKIN` of the rock counts only when it shows the bounce:
+ * that is the contact the browser resolved against a rock it predicted a few
+ * px off. Returns whether the pose met the rock and exchanged an impulse.
+ */
+export function resolvePoseContact(
+  hull: ContactBody,
+  pose: { position: Position; velocity: Velocity },
+  incoming: Velocity,
+  kitId: ShipKitId,
+  rock: ContactBody,
+  out: ContactResult
+): boolean {
+  const radius = hullRadiusForKit(kitId);
+  const dx = rock.position.x - pose.position.x;
+  const dy = rock.position.y - pose.position.y;
+  const distance = Math.hypot(dx, dy);
+  const touching = radius + rock.radius;
+  if (distance >= touching + SHIP_CONTACT.POSE_SKIN || distance < 1e-6) {
+    return false;
+  }
+  if (distance >= touching) {
+    const bounce =
+      ((pose.velocity.x - incoming.x) * dx + (pose.velocity.y - incoming.y) * dy) / distance;
+    if (bounce > -SHIP_CONTACT.BOUNCE_EVIDENCE) {
+      return false;
+    }
+  }
+  hull.position = pose.position;
+  hull.velocity = incoming;
+  // Inside the skin the hull counts as just touching.
+  shipBodyInto(hull, hull, kitId, Math.max(radius, distance - rock.radius + 0.01));
+  return resolveContact(hull, rock, POSE_CONTACT, out) && out.impulse !== 0;
+}
 
 /** Whether a hull rams rocks at all. Protection lets a hull pass, except on a rail or a bridge. */
 export function hullRams(hull: {

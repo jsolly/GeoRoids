@@ -120,9 +120,10 @@ test('120 predicted rock frames reuse each live roid vector pair and advance the
   clock.noteSnapshot(0);
   const rocks = new RockMotion(new MotionDiagnostics());
   const first = new Roid({ ...roid('first-moving-rock', 10, 4), velocity: { x: 1, y: -0.5 } });
-  const second = new Roid({ ...roid('second-moving-rock', -20, 8), velocity: { x: -1, y: 0.25 } });
+  // Clear of each other, so no rock-on-rock contact moves them off their drift.
+  const second = new Roid({ ...roid('second-moving-rock', -40, 8), velocity: { x: -1, y: 0.25 } });
   rocks.receive(first, { ...roid('first-moving-rock', 10, 4), velocity: { x: 1, y: -0.5 } }, 0);
-  rocks.receive(second, { ...roid('second-moving-rock', -20, 8), velocity: { x: -1, y: 0.25 } }, 0);
+  rocks.receive(second, { ...roid('second-moving-rock', -40, 8), velocity: { x: -1, y: 0.25 } }, 0);
   const hull = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
@@ -146,6 +147,6 @@ test('120 predicted rock frames reuse each live roid vector pair and advance the
   expect(second.velocity).toBe(velocities[1]);
   expect(first.position.x).toBeCloseTo(130, 10);
   expect(first.position.y).toBeCloseTo(-56, 10);
-  expect(second.position.x).toBeCloseTo(-140, 10);
+  expect(second.position.x).toBeCloseTo(-160, 10);
   expect(second.position.y).toBeCloseTo(38, 10);
 });

@@ -1,4 +1,9 @@
-import { emptySampledPose, MotionSamples, type SampledPose } from './motionSamples';
+import {
+  emptySampledPose,
+  MAX_EXTRAPOLATION_TICKS,
+  MotionSamples,
+  type SampledPose,
+} from './motionSamples';
 
 /**
  * A discontinuity larger than this is a teleport (a respawn, a furnace ride's
@@ -27,7 +32,7 @@ interface TimelineHull {
  * last one was heading starts the timeline over at the new pose.
  */
 export class RemoteShipTimeline {
-  private readonly samples = new MotionSamples();
+  private readonly samples = new MotionSamples(MAX_EXTRAPOLATION_TICKS);
   private readonly before = emptySampledPose();
   private readonly after = emptySampledPose();
   private readonly incoming = emptySampledPose();

@@ -1,7 +1,13 @@
 /** Snapshots kept per body: 270 ms at 30 Hz, enough to straddle the interpolation delay. */
 const CAPACITY = 8;
-/** A stalled body coasts on its last velocity at most this long (200 ms), then holds. */
+/** A stalled ship coasts on its last velocity at most this long (200 ms), then holds. */
 export const MAX_EXTRAPOLATION_TICKS = 12;
+/**
+ * A stalled rock coasts longer, half a second: it drifts on its own momentum,
+ * so carrying it on is right far more often than for a steered ship, and a
+ * lost TCP segment stalls every snapshot behind it for about 200-300 ms.
+ */
+export const ROCK_EXTRAPOLATION_TICKS = 30;
 
 /** One body's pose at a fractional tick. Velocity is px and spin rad per tick. */
 export interface SampledPose {
@@ -26,9 +32,11 @@ function wrapAngle(angle: number): number {
  * ticks, and the pose between them at any tick. Between two samples the path
  * is a cubic Hermite through both positions with both velocities, so a curve
  * stays a curve; past the newest it coasts on the last velocity for at most
- * `MAX_EXTRAPOLATION_TICKS`, then holds.
+ * `coastTicks`, then holds.
  */
 export class MotionSamples {
+  constructor(private readonly coastTicks: number) {}
+
   private readonly ticks = new Float64Array(CAPACITY);
   private readonly xs = new Float64Array(CAPACITY);
   private readonly ys = new Float64Array(CAPACITY);
@@ -102,7 +110,7 @@ export class MotionSamples {
     const lastTick = this.ticks[last] ?? 0;
     if (tick >= lastTick) {
       this.copy(last, out);
-      const ahead = Math.min(MAX_EXTRAPOLATION_TICKS, tick - lastTick);
+      const ahead = Math.min(this.coastTicks, tick - lastTick);
       out.x += out.vx * ahead;
       out.y += out.vy * ahead;
       out.angle = wrapAngle(out.angle + out.spin * ahead);

@@ -320,23 +320,26 @@ test('prediction rejects invalid elapsed ticks, spider targets, unsafe projectio
   for (const patch of patches) {
     const decoder = new SnapshotDecoder('diagnostic');
     decodeSnapshotMessage(decoder, snapshotMessage(first.encode(1)));
-    expect(
-      decoder.readMessage(
-        JSON.stringify({
-          type: 'snapshot',
-          data: {
-            version: SNAPSHOT_VERSION,
-            sequence: 2,
-            // The envelope names the tick each patch claims; the patch's own time is what is refused.
-            tick: Math.floor(patch.set?.gameTime ?? first.state.gameTime),
-            baseline: 1,
-            kind: 'delta',
-            patch,
-          },
-        }),
-        { acceptSnapshots: true }
-      ).kind
-    ).toBe('snapshot-rejected');
+    const rejected = decoder.readMessage(
+      JSON.stringify({
+        type: 'snapshot',
+        data: {
+          version: SNAPSHOT_VERSION,
+          sequence: 2,
+          // A valid envelope tick (the baseline's own) passes the envelope's timeline
+          // check, so the patch reaches prediction and its time is what prediction refuses.
+          tick: first.state.gameTime,
+          baseline: 1,
+          kind: 'delta',
+          patch,
+        },
+      }),
+      { acceptSnapshots: true }
+    );
+    assert(rejected.kind === 'snapshot-rejected');
+    // Zero, fractional and backwards elapsed ticks, and nested spider targets, all
+    // leave prediction without a baseline; the envelope never decides these frames.
+    expect(rejected.error.message).toBe('Invalid snapshot motion prediction baseline');
     expect(decodeSnapshotMessage(decoder, snapshotMessage(valid))).toEqual(next.state);
   }
   const max = Number.MAX_SAFE_INTEGER;
@@ -389,25 +392,26 @@ test('unsafe and unknown velocity references retain ordinary motion while large 
     const decoder = new SnapshotDecoder('diagnostic');
     decodeSnapshotMessage(decoder, snapshotMessage(first.encode(1)));
     expect(decodeSnapshotMessage(decoder, snapshotMessage(frame))).toEqual(next.state);
-    expect(
-      decoder.readMessage(
-        JSON.stringify({
-          type: 'snapshot',
-          data: {
-            version: SNAPSHOT_VERSION,
-            sequence: 3,
-            tick: 106,
-            baseline: 2,
-            kind: 'delta',
-            patch: {
-              set: { gameTime: 106 },
-              collections: { asteroids: { motion: encodedBytes(25, 0, 0) } },
-            },
+    const refused = decoder.readMessage(
+      JSON.stringify({
+        type: 'snapshot',
+        data: {
+          version: SNAPSHOT_VERSION,
+          sequence: 3,
+          tick: 106,
+          baseline: 2,
+          kind: 'delta',
+          patch: {
+            set: { gameTime: 106 },
+            collections: { asteroids: { motion: encodedBytes(25, 0, 0) } },
           },
-        }),
-        { acceptSnapshots: true }
-      ).kind
-    ).toBe('snapshot-rejected');
+        },
+      }),
+      { acceptSnapshots: true }
+    );
+    assert(refused.kind === 'snapshot-rejected');
+    // The frame's tick is valid; the unusable velocity reference is what prediction refuses.
+    expect(refused.error.message).toBe('Invalid snapshot motion prediction baseline');
     const recovery = new SnapshotEncoder(next.state);
     expect(decodeSnapshotMessage(decoder, snapshotMessage(recovery.encode(3)))).toEqual(
       recovery.state

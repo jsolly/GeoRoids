@@ -107,7 +107,14 @@ export const scenarios = {
     observerKit: 'hauler',
     steps: [
       { action: 'wingmen', mode: 'follow', fire: false },
-      { action: 'tow', minR: 34, maxR: 60, dragMs: 0, captures: { attach: 'attach' } },
+      {
+        action: 'tow',
+        minR: 34,
+        fallbackMinR: 24,
+        maxR: 60,
+        dragMs: 0,
+        captures: { attach: 'attach' },
+      },
       { action: 'smash', captures: { pass: 'swing', impact: 'impact', after: 'debris' } },
       { action: 'wait', ms: 1000 },
     ],

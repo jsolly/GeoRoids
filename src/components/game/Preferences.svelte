@@ -16,6 +16,7 @@
     { kind: 'sound', label: 'Sound' },
     { kind: 'music', label: 'Music' },
     { kind: 'haptics', label: 'Haptics' },
+    { kind: 'motion', label: 'Motion' },
   ] satisfies { kind: GamePreference; label: string }[];
 </script>
 

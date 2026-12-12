@@ -1,0 +1,333 @@
+/**
+ * Faceted relief meshes raised from flat outlines. A closed outline becomes a
+ * shallow "pillow": the outline sits on the floor (z = 0) and the interior rises
+ * with its distance from the outline, capped at the relief height. Faces are
+ * flat-shaded, so every triangle carries one normal.
+ *
+ * Vertex layout (8 floats): x, y, z, edge, nx, ny, nz, material + jitter.
+ * `edge` is 1 on the outline and 0 at the deepest interior point; the rim term
+ * and the soft drop shadow read it. `material` is an integer id; the fraction
+ * is the facet's tone jitter.
+ */
+
+import { facetJitter } from './shading';
+
+export const MESH_FLOATS_PER_VERTEX = 8;
+
+export const MESH_MATERIAL = {
+  /** Identity-colored body. */
+  body: 0,
+  /** Darker inset hardware: panels, bays, solar cells. */
+  panel: 1,
+  /** Glossy dark glass: canopies and lenses. */
+  glass: 2,
+  /** Unlit identity-colored emissive: engine bells, lamps. */
+  emissive: 3,
+} as const;
+type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
+
+export type Point2 = readonly [number, number];
+
+function signedArea(points: readonly Point2[]): number {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i] as Point2;
+    const b = points[(i + 1) % points.length] as Point2;
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  return area / 2;
+}
+
+function cross(o: Point2, a: Point2, b: Point2): number {
+  return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+}
+
+function pointInTriangle(p: Point2, a: Point2, b: Point2, c: Point2): boolean {
+  const d1 = cross(a, b, p);
+  const d2 = cross(b, c, p);
+  const d3 = cross(c, a, p);
+  return d1 >= 0 && d2 >= 0 && d3 >= 0;
+}
+
+/** Drop repeated closing points and collinear runs that would make zero-area ears. */
+function cleanOutline(outline: readonly Point2[]): Point2[] {
+  const points: Point2[] = [];
+  for (const point of outline) {
+    const last = points[points.length - 1];
+    if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-9) {
+      points.push(point);
+    }
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (
+    first &&
+    last &&
+    points.length > 1 &&
+    Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-9
+  ) {
+    points.pop();
+  }
+  if (points.length < 3) {
+    throw new Error('A faceted outline needs at least three distinct points');
+  }
+  return points;
+}
+
+/** Ear clipping for a simple polygon. Returns index triples, counter-clockwise. */
+function triangulateOutline(outline: readonly Point2[]): {
+  points: Point2[];
+  triangles: [number, number, number][];
+} {
+  let points = cleanOutline(outline);
+  if (signedArea(points) < 0) {
+    points = points.slice().reverse();
+  }
+  const remaining = points.map((_, index) => index);
+  const triangles: [number, number, number][] = [];
+  let guard = 0;
+  while (remaining.length > 3) {
+    if (guard++ > points.length * points.length) {
+      throw new Error('Outline is not a simple polygon; ear clipping found no ear');
+    }
+    let clipped = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const ia = remaining[(i + remaining.length - 1) % remaining.length] as number;
+      const ib = remaining[i] as number;
+      const ic = remaining[(i + 1) % remaining.length] as number;
+      const a = points[ia] as Point2;
+      const b = points[ib] as Point2;
+      const c = points[ic] as Point2;
+      const turn = cross(a, b, c);
+      if (turn <= 1e-12) {
+        if (Math.abs(turn) <= 1e-12) {
+          // Collinear vertex: drop it without emitting a sliver.
+          remaining.splice(i, 1);
+          clipped = true;
+          break;
+        }
+        continue;
+      }
+      let contains = false;
+      for (const other of remaining) {
+        if (other !== ia && other !== ib && other !== ic) {
+          if (pointInTriangle(points[other] as Point2, a, b, c)) {
+            contains = true;
+            break;
+          }
+        }
+      }
+      if (!contains) {
+        triangles.push([ia, ib, ic]);
+        remaining.splice(i, 1);
+        clipped = true;
+        break;
+      }
+    }
+    if (!clipped) {
+      throw new Error('Outline is not a simple polygon; ear clipping found no ear');
+    }
+  }
+  if (remaining.length === 3) {
+    triangles.push([remaining[0] as number, remaining[1] as number, remaining[2] as number]);
+  }
+  return { points, triangles };
+}
+
+function distanceToSegment(p: Point2, a: Point2, b: Point2): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 > 0 ? Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2)) : 0;
+  return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+}
+
+function distanceToOutline(p: Point2, points: readonly Point2[]): number {
+  let best = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    best = Math.min(
+      best,
+      distanceToSegment(p, points[i] as Point2, points[(i + 1) % points.length] as Point2)
+    );
+  }
+  return best;
+}
+
+type Vertex3 = [number, number, number, number];
+
+export interface MeshBuilder {
+  readonly vertices: number[];
+  seed: number;
+  facets: number;
+}
+
+export function createMeshBuilder(seed: number): MeshBuilder {
+  return { vertices: [], seed, facets: 0 };
+}
+
+/** Append one flat-shaded triangle; its normal faces the viewer (+z). */
+function addFacet(
+  builder: MeshBuilder,
+  a: Vertex3,
+  b: Vertex3,
+  c: Vertex3,
+  material: MeshMaterial
+): void {
+  const ux = b[0] - a[0];
+  const uy = b[1] - a[1];
+  const uz = b[2] - a[2];
+  const vx = c[0] - a[0];
+  const vy = c[1] - a[1];
+  const vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy;
+  let ny = uz * vx - ux * vz;
+  let nz = ux * vy - uy * vx;
+  const length = Math.hypot(nx, ny, nz);
+  if (length < 1e-12) {
+    return;
+  }
+  if (nz < 0) {
+    nx = -nx;
+    ny = -ny;
+    nz = -nz;
+  }
+  nx /= length;
+  ny /= length;
+  nz /= length;
+  const tone = material + Math.min(0.999, facetJitter(builder.seed, builder.facets));
+  builder.facets += 1;
+  for (const vertex of [a, b, c]) {
+    builder.vertices.push(vertex[0], vertex[1], vertex[2], vertex[3], nx, ny, nz, tone);
+  }
+}
+
+export interface PillowOptions {
+  /** Height of the highest interior point, in outline units. */
+  relief: number;
+  /** Distance from the outline at which the relief reaches its cap. */
+  rise: number;
+  /** Floor height of the outline ring. */
+  base?: number;
+  material: MeshMaterial;
+  /** Edge weight given to the outline ring (1 for silhouettes, lower for inset parts). */
+  outlineEdge?: number;
+}
+
+/** Surface height of a pillow at `p`, for parts mounted on top of it. */
+export function pillowHeightAt(
+  outline: readonly Point2[],
+  p: Point2,
+  options: PillowOptions
+): number {
+  const points = cleanOutline(outline);
+  return (
+    (options.base ?? 0) + options.relief * Math.min(1, distanceToOutline(p, points) / options.rise)
+  );
+}
+
+/**
+ * Raise a closed outline into a faceted pillow. Each ear-clipped triangle is
+ * fanned from its raised centroid; interior diagonals get a raised midpoint so
+ * no crease drops to the floor inside the body.
+ */
+export function addPillow(
+  builder: MeshBuilder,
+  outline: readonly Point2[],
+  options: PillowOptions
+): void {
+  const { points, triangles } = triangulateOutline(outline);
+  const base = options.base ?? 0;
+  const outlineEdge = options.outlineEdge ?? 1;
+  const height = (p: Point2) => {
+    const depth = Math.min(1, distanceToOutline(p, points) / options.rise);
+    return { z: base + options.relief * depth, edge: outlineEdge * (1 - depth) };
+  };
+  const lift = (p: Point2): Vertex3 => {
+    const h = height(p);
+    return [p[0], p[1], h.z, h.edge];
+  };
+  const ring = (index: number): Vertex3 => {
+    const p = points[index] as Point2;
+    return [p[0], p[1], base, outlineEdge];
+  };
+  const isOutlineEdge = (i: number, j: number) => {
+    const n = points.length;
+    return (i + 1) % n === j || (j + 1) % n === i;
+  };
+  for (const [ia, ib, ic] of triangles) {
+    const a = points[ia] as Point2;
+    const b = points[ib] as Point2;
+    const c = points[ic] as Point2;
+    const centroid = lift([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]);
+    const corners: Vertex3[] = [];
+    for (const [from, to] of [
+      [ia, ib],
+      [ib, ic],
+      [ic, ia],
+    ] as const) {
+      corners.push(ring(from));
+      if (!isOutlineEdge(from, to)) {
+        const p = points[from] as Point2;
+        const q = points[to] as Point2;
+        corners.push(lift([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]));
+      }
+    }
+    for (let i = 0; i < corners.length; i++) {
+      addFacet(
+        builder,
+        corners[i] as Vertex3,
+        corners[(i + 1) % corners.length] as Vertex3,
+        centroid,
+        options.material
+      );
+    }
+  }
+}
+
+/** A faceted dome over an ellipse, sitting at `base`. */
+export function addDome(
+  builder: MeshBuilder,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  base: number,
+  relief: number,
+  material: MeshMaterial,
+  steps = 8
+): void {
+  const ring: Point2[] = [];
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    ring.push([cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry]);
+  }
+  const apex: Vertex3 = [cx, cy, base + relief, 0];
+  for (let i = 0; i < steps; i++) {
+    const p = ring[i] as Point2;
+    const q = ring[(i + 1) % steps] as Point2;
+    addFacet(builder, [p[0], p[1], base, 0.6], [q[0], q[1], base, 0.6], apex, material);
+  }
+}
+
+/** Largest planar distance of any vertex from the mesh origin. */
+export function meshPlanarExtent(vertices: ArrayLike<number>): number {
+  let extent = 0;
+  for (let i = 0; i < vertices.length; i += MESH_FLOATS_PER_VERTEX) {
+    extent = Math.max(extent, Math.hypot(vertices[i] as number, vertices[i + 1] as number));
+  }
+  return extent;
+}
+
+/** Rescale a mesh so its farthest planar point sits exactly at radius 1. */
+export function normalizeMeshExtent(vertices: number[]): void {
+  const extent = meshPlanarExtent(vertices);
+  if (!(extent > 0)) {
+    throw new Error('A mesh needs a positive extent');
+  }
+  for (let i = 0; i < vertices.length; i += MESH_FLOATS_PER_VERTEX) {
+    vertices[i] = (vertices[i] as number) / extent;
+    vertices[i + 1] = (vertices[i + 1] as number) / extent;
+    vertices[i + 2] = (vertices[i + 2] as number) / extent;
+  }
+}

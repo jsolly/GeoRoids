@@ -1,0 +1,12 @@
+{
+  "note": "shared/exploration.ts: explorationCellsInView is no longer exported now that the radar fog draws from its own cell raster; the exploration grid, reveal ranges and every rule the field-manual, hud-network, scout and teamwork articles describe are unchanged, so their text stands. The scout GIF is unaffected by this change.",
+  "sources": {
+    "shared/exploration.ts": {
+      "reviewed": "sha256:25cb18d4adc4407c2f0736f8db3c60822a4584eb1420976e7ac45a33e2023e59",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    }
+  },
+  "topics": ["field-manual", "hud-network", "scout", "teamwork"],
+  "media": ["scout"],
+  "owners": {}
+}

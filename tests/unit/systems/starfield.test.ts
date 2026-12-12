@@ -1,39 +1,35 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawStarfield } from '../../../src/rendering/starfield';
+import { beforeAll, expect, test } from 'vitest';
+import { ensureTerrain } from '../../../shared/terrainField';
+import { PALETTE, VISUAL } from '../../../src/constants';
+import { Player } from '../../../src/entities/player/Player';
+import { hexToRgb } from '../../../src/rendering/scene/shading';
+import { buildTestScene, lineRows } from '../../support/sceneRows';
 
-const view = vi.hoisted(() => ({
-  width: 1920,
-  height: 1080,
-  scale: 1,
-  points: [] as number[][],
-}));
-vi.mock('../../../src/rendering/canvasSurface', () => ({
-  canvasManager: {
-    getCanvas: () => ({}),
-    getContext: () => ({
-      fillStyle: '',
-      fillRect: (x: number, y: number, width: number, height: number) => {
-        view.points.push([x, y, width, height]);
-      },
-    }),
-    getViewportSize: () => view,
-    getPlayfieldScale: () => view.scale,
-  },
-}));
-afterEach(() => {
-  view.scale = 1;
-  view.points = [];
+// Stars are glowing points on the scene floor: zero-length floor lines in the star colour.
+const STAR = hexToRgb(PALETTE.STARS);
+
+beforeAll(() => {
+  ensureTerrain();
 });
 
-function sky(x: number, y: number) {
-  view.points = [];
-  const context = canvasManager.getContext();
-  if (!context) {
-    throw new Error('Missing star painter test context');
-  }
-  drawStarfield(context, { x, y }, view, view.scale);
-  return view.points;
+function sky(x: number, y: number, zoom = 1) {
+  const pilot = new Player({ id: 'sky', name: 'Vega', type: 'local' });
+  pilot.ship.position = { x, y };
+  pilot.ship.health = 0;
+  const { frame } = buildTestScene(pilot, { width: 1920, height: 1080, zoom });
+  return lineRows(frame, 'floor')
+    .filter(
+      (row) =>
+        row.ax === row.bx &&
+        row.ay === row.by &&
+        row.color.every((channel, index) => Math.abs(channel - (STAR[index] as number)) < 1e-6)
+    )
+    .map((row) => ({
+      x: (row.ax - x) * zoom + 960,
+      y: (row.ay - y) * zoom + 540,
+      size: row.halfWidth * 2,
+      alpha: row.alpha,
+    }));
 }
 
 test('launch and distant sectors retain a sparse visible sky on a 1080p viewport', () => {
@@ -44,19 +40,15 @@ test('launch and distant sectors retain a sparse visible sky on a 1080p viewport
     const stars = sky(x, y);
     expect(stars.length).toBeGreaterThanOrEqual(15);
     expect(stars.length).toBeLessThanOrEqual(80);
-    expect(
-      stars.every(
-        ([px, py, width, height]) =>
-          px !== undefined &&
-          py !== undefined &&
-          px >= -1 &&
-          px <= 1921 &&
-          py >= -1 &&
-          py <= 1081 &&
-          width === 1 &&
-          height === 1
-      )
-    ).toBe(true);
+    for (const star of stars) {
+      expect(star.x).toBeGreaterThanOrEqual(-2);
+      expect(star.x).toBeLessThanOrEqual(1922);
+      expect(star.y).toBeGreaterThanOrEqual(-2);
+      expect(star.y).toBeLessThanOrEqual(1082);
+      expect(star.size).toBeCloseTo(VISUAL.STAR_SIZE, 6);
+      expect(star.alpha).toBeGreaterThanOrEqual(VISUAL.STAR_ALPHA_MIN - 1e-6);
+      expect(star.alpha).toBeLessThanOrEqual(VISUAL.STAR_ALPHA_MAX + 1e-6);
+    }
   }
 });
 
@@ -69,9 +61,8 @@ test('returning after distant travel reconstructs the same stars without drift',
 });
 
 test('zooming out fills all visible world tiles, including the viewport edges', () => {
-  view.scale = 0.5;
-  const stars = sky(0, 0);
+  const stars = sky(0, 0, 0.5);
   expect(stars.length).toBeGreaterThan(70);
-  expect(stars.some(([x]) => x !== undefined && x < 150)).toBe(true);
-  expect(stars.some(([x]) => x !== undefined && x > 1770)).toBe(true);
+  expect(stars.some((star) => star.x < 150)).toBe(true);
+  expect(stars.some((star) => star.x > 1770)).toBe(true);
 });

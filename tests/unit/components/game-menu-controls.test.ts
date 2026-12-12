@@ -8,7 +8,7 @@ const menuView: GameMenuView = {
   initialName: 'Saved Pilot',
   fallbackName: 'Pilot 42',
   selectedKit: 'scout',
-  preferences: { sound: true, music: false, haptics: true, hapticsAvailable: true },
+  preferences: { sound: true, music: false, haptics: true, motion: true, hapticsAvailable: true },
   buildInfo: 'v1 · test-build',
 };
 let menu: ReturnType<typeof mount> | undefined;
@@ -198,11 +198,12 @@ test('pilots change supported preferences and ship selection through real contro
   expect(onselectship).toHaveBeenCalledTimes(shipCalls);
 });
 
-test('a device without haptics receives only sound and music controls', async () => {
+test('a device without haptics receives sound, music and motion controls', async () => {
   await start(true, {
     ...menuView,
     preferences: { ...menuView.preferences, hapticsAvailable: false },
   });
   expect(document.querySelector('#preference-haptics')).toBeNull();
-  expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(2);
+  expect(document.querySelector('#preference-motion')).not.toBeNull();
+  expect(document.querySelectorAll('[role="checkbox"]')).toHaveLength(3);
 });

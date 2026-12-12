@@ -6,7 +6,13 @@ import { mountMenuSounds } from '../audio/menuSounds';
 import { disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
-import { musicIsOn, soundIsOn } from '../constants/user-preferences';
+import {
+  cameraMotionAllowed,
+  motionIsOn,
+  musicIsOn,
+  setMotionPreference,
+  soundIsOn,
+} from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
@@ -72,6 +78,8 @@ export interface GameRuntime extends PresentationSubscription<GamePresentation> 
 
 export interface GameRuntimeHosts {
   readonly canvas: HTMLCanvasElement;
+  /** WebGL2 world canvas under the HUD canvas; absent, the 2D twin paints the world. */
+  readonly worldCanvas?: HTMLCanvasElement;
   readonly titleCanvas: HTMLCanvasElement;
   readonly spawnCanvas: HTMLCanvasElement;
   readonly placeChrome: (geometry: PlayfieldGeometry) => void;
@@ -156,7 +164,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(mountNetworkStatus());
     cleanup.push(initTitleTerrain(hosts.titleCanvas));
     cleanup.push(() => canvasManager.destroy());
-    canvasManager.initialize(hosts.canvas, hosts.placeChrome);
+    canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
     cleanup.push(() => controller.detachRuntime(), stopSpawnFlyIn);
     controller.attachRuntime();
@@ -220,6 +228,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
             sound: soundIsOn(),
             music: musicIsOn(),
             haptics: hapticsPreferenceOn(),
+            motion: motionIsOn(),
             hapticsAvailable: hapticsApiAvailable(),
           }),
           buildInfo: getBuildInfoString(),
@@ -560,6 +569,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           setSound(enabled);
         } else if (kind === 'music') {
           setMusic(enabled);
+        } else if (kind === 'motion') {
+          setMotionPreference(enabled);
+          canvasManager.camera.setMotionAllowed(cameraMotionAllowed());
         } else {
           setHaptics(enabled);
         }

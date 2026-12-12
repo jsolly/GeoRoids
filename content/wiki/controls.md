@@ -38,7 +38,7 @@ Pick a tool from the Equipment menu in the top corner; locked tools stay greyed 
 
 ## Contour Lock
 
-Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
+Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The line you would catch glows in your crew color near your ship, brighter once locked. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
 
 ## Contour hopping
 
@@ -70,7 +70,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 Tab reaches menu controls and the action bar buttons (your tool and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
-Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
+The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, steady prominent loot, and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 
 ## Campaign controls
 

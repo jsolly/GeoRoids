@@ -67,17 +67,11 @@ import { getTerrainField, getTerrainSeed } from '../shared/terrainField';
 import type { AsteroidData, Position, SatellitePickupTypeId, Velocity } from '../shared-types';
 import { PALETTE, TITLE, VISUAL } from '../src/constants';
 import { lootScreenRadius } from '../src/entities/loot/lootRenderer';
-import { drawAsteroidMaterialDetails } from '../src/entities/roid/materialArt';
 import { drawRoidInteractionCues } from '../src/entities/roid/roidRenderer';
-import { drawEoSatelliteOutline } from '../src/entities/satellite/eoOutlines';
 import { advanceCruiseVelocity } from '../src/entities/ship/cruiseMotion';
 import { getKitHullOutline, projectHullPoint } from '../src/entities/ship/hullOutlines';
 import { Ship } from '../src/entities/ship/Ship';
-import {
-  drawScoutScanFx,
-  strokeKitHullOutline,
-  strokePhosphorSegment,
-} from '../src/entities/ship/shipRenderer';
+import { drawScoutScanFx } from '../src/entities/ship/shipRenderer';
 import { applyShipImpactFlash, tickShipImpactFlash } from '../src/entities/ship/shipUtils';
 import { steeringTurn } from '../src/input/pointerSteering';
 import { extractIsoContours } from '../src/physics/terrain/contours';
@@ -85,14 +79,17 @@ import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import { drawContourSpeedLines } from '../src/rendering/contourSpeedLines';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-import { drawFurnaceArtwork } from '../src/rendering/furnaceRenderer';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
-import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import {
-  polygonPoints,
-  strokePhosphorPolyline,
-  thrusterFlameGeometry,
-} from '../src/rendering/vectorJuice';
+  CanvasSceneRenderer,
+  type SceneCanvasContext,
+} from '../src/rendering/scene/canvasSceneRenderer';
+import { emitHearth } from '../src/rendering/scene/furnaceScene';
+import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
+import { pushLine, pushMesh, pushRock, SceneFrame } from '../src/rendering/scene/sceneFrame';
+import { hexToRgb, MINERAL_LOOK } from '../src/rendering/scene/shading';
+import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
+import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
 import { RecordingSocket } from '../tests/support/recordingSocket';
 import { parkSatellitePickups } from '../tests/support/satellitePickups';
@@ -141,6 +138,62 @@ const BASELINE_PLATFORM = 'linux-x64';
 const HOST_PLATFORM = `${process.platform}-${process.arch}`;
 const COMMITTED_OUTPUT = resolve('public/wiki/media');
 
+/**
+ * World subjects are lit scene rows painted by the game's Canvas 2D twin, the
+ * same renderer the client falls back to without WebGL2. Each frame collects
+ * its rows here (screen coordinates double as world coordinates), then
+ * `composeFrame` paints the twin under the chrome, tags and HUD cues.
+ */
+let world = createWorldFrame();
+const twin = new CanvasSceneRenderer();
+
+function createWorldFrame(): SceneFrame {
+  return new SceneFrame({
+    meshes: 512,
+    rocks: 256,
+    floorLines: 4096,
+    lines: 4096,
+    particles: 2000,
+  });
+}
+
+function beginWorldFrame(frame: number): void {
+  world.begin(
+    { centerX: WIDTH / 2, centerY: HEIGHT / 2, zoom: 1, width: WIDTH, height: HEIGHT },
+    frame / FPS
+  );
+}
+
+/** Deterministic flame jitter: media frames must hash identically on every run. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let flameRandom = seededRandom(SEED);
+
+/** A rock's facet seed follows its outline, so a moving rock keeps its shading. */
+function rockSeed(offsets: readonly number[]): number {
+  let seed = 0x811c9dc5;
+  for (const offset of offsets) {
+    seed = Math.imul(seed ^ Math.round(offset * 4096), 0x01000193) >>> 0;
+  }
+  return seed;
+}
+
+function composeFrame(overlay: ReturnType<typeof createCanvas>): ReturnType<typeof createCanvas> {
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext('2d');
+  twin.render(ctx as unknown as SceneCanvasContext, world, 1);
+  ctx.drawImage(overlay, 0, 0);
+  return canvas;
+}
+
 function renderHull(
   ctx: RenderContext,
   x: number,
@@ -150,7 +203,13 @@ function renderHull(
   color: string,
   kitId: ShipKitId
 ): void {
-  strokeKitHullOutline(ctx, x, y, radius, angle, color, kitId);
+  pushMesh(world, meshAtlas().entries[shipMeshId(kitId, null)], x, y, radius, -angle, {
+    identity: hexToRgb(color),
+    gloss: 0.95,
+    albedo: 0.8,
+    alpha: ctx.globalAlpha,
+    lift: 0.35,
+  });
 }
 
 function renderSegment(
@@ -163,7 +222,13 @@ function renderSegment(
   width: number,
   glow: number
 ): void {
-  strokePhosphorSegment(ctx, x1, y1, x2, y2, color, width, glow);
+  pushLine(world, 'air', x1, y1, x2, y2, {
+    color: hexToRgb(color),
+    halfWidth: width / 2,
+    glow: glow * 1.2,
+    alpha: ctx.globalAlpha,
+    occlusion: 1,
+  });
 }
 
 function renderPolyline(
@@ -172,22 +237,16 @@ function renderPolyline(
   color: string,
   width: number,
   glow: number,
-  closed: boolean,
-  alpha?: number
+  closed: boolean
 ): void {
-  strokePhosphorPolyline(ctx, points, color, width, glow, closed, alpha);
-}
-
-function renderMaterial(
-  ctx: RenderContext,
-  material: 'ice' | 'metal' | 'rubble' | 'crystal',
-  x: number,
-  y: number,
-  radius: number,
-  rotation: number,
-  healthFraction: number
-): void {
-  drawAsteroidMaterialDetails(ctx, material, x, y, radius, rotation, healthFraction);
+  const count = closed ? points.length : points.length - 1;
+  for (let index = 0; index < count; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    if (a && b) {
+      renderSegment(ctx, a.x, a.y, b.x, b.y, color, width, glow);
+    }
+  }
 }
 
 function renderRoidCue(
@@ -202,12 +261,41 @@ function renderRoidCue(
 
 function renderSatellite(
   ctx: RenderContext,
-  typeId: Parameters<typeof drawEoSatelliteOutline>[1],
+  typeId: SatellitePickupTypeId,
+  x: number,
+  y: number,
   radius: number,
   angle: number,
   color: string
 ): void {
-  drawEoSatelliteOutline(ctx, typeId, radius, angle, color);
+  pushMesh(world, meshAtlas().entries[eoMeshId(typeId)], x, y, radius, -angle, {
+    identity: hexToRgb(color),
+    gloss: 0.8,
+    albedo: 0.78,
+    alpha: ctx.globalAlpha,
+    lift: 0.45,
+  });
+}
+
+function renderFurnace(x: number, y: number, radius: number, now: number): void {
+  emitHearth(world, x, y, radius, now, 2, flameRandom);
+}
+
+function renderLoot(
+  mesh: MeshId,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha: number
+): void {
+  pushMesh(world, meshAtlas().entries[mesh], x, y, radius, 0.4, {
+    identity: hexToRgb(color),
+    gloss: 0.9,
+    albedo: 0.85,
+    alpha,
+    lift: 0.35,
+  });
 }
 
 interface Demo {
@@ -280,6 +368,8 @@ function assertSubjectBounds(kind: string, screen: Position, radius: number): vo
   );
 }
 
+const starLook = { color: hexToRgb('#8BA3C7'), halfWidth: 0.5, glow: 0, alpha: 1, occlusion: 0 };
+
 function drawFrameChrome(
   ctx: RenderContext,
   title: string,
@@ -288,9 +378,7 @@ function drawFrameChrome(
   accent: string = TITLE.ACCENT
 ): void {
   ctx.save();
-  ctx.fillStyle = PALETTE.BG;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
+  // The twin paints the void; the stars are floor dots beneath every body.
   let state = STAR_SEED;
   for (let index = 0; index < 90; index += 1) {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -301,8 +389,16 @@ function drawFrameChrome(
     value = Math.imul(state ^ (state >>> 15), state | 1);
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     const y = (((value ^ (value >>> 14)) >>> 0) / 4294967296) * HEIGHT;
-    ctx.fillStyle = `rgba(139,163,199,${0.18 + ((index % 5) * 0.08).toFixed(2)})`;
-    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    starLook.alpha = 0.18 + (index % 5) * 0.08;
+    pushLine(
+      world,
+      'floor',
+      Math.round(x) + 0.5,
+      Math.round(y) + 0.5,
+      Math.round(x) + 0.5,
+      Math.round(y) + 0.5,
+      starLook
+    );
   }
 
   ctx.fillStyle = PALETTE.HUD;
@@ -392,28 +488,14 @@ function drawRoid(
   const screen = screenPoint(rock.position, scale);
   const radius = rock.size * scale;
   assertSubjectBounds(`${rock.material} asteroid`, screen, radius);
-  const points = polygonPoints(
-    screen.x,
-    screen.y,
-    radius,
-    rock.rotation,
-    rock.vertices,
-    rock.offsets
-  );
+  const look = MINERAL_LOOK[rock.material ?? 'plain'];
+  const health = rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1;
+  pushRock(world, screen.x, screen.y, radius, rock.rotation, rock.offsets, rockSeed(rock.offsets), {
+    ...look,
+    albedo: look.albedo * (0.75 + 0.25 * health),
+    alpha,
+  });
   ctx.save();
-  ctx.globalAlpha = alpha;
-  renderPolyline(ctx, points, PALETTE.ROID, Math.max(1, radius * 0.045), VISUAL.ROID_GLOW, true);
-  if (rock.material) {
-    renderMaterial(
-      ctx,
-      rock.material,
-      screen.x,
-      screen.y,
-      radius,
-      rock.rotation,
-      rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1
-    );
-  }
   const cues: Pick<AsteroidData, 'phenomenon' | 'surge'> = {};
   if (rock.phenomenon !== undefined) {
     cues.phenomenon = rock.phenomenon;
@@ -482,23 +564,34 @@ function drawArrow(
 }
 
 function drawRing(
-  ctx: RenderContext,
+  _ctx: RenderContext,
   position: Position,
   radius: number,
   color: string,
   alpha = 0.8
 ): void {
   const screen = screenPoint(position);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = VISUAL.LASER_GLOW;
-  ctx.lineWidth = VISUAL.LASER_STROKE_WIDTH;
-  ctx.beginPath();
-  ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  const look = {
+    color: hexToRgb(color),
+    halfWidth: VISUAL.LASER_STROKE_WIDTH / 2,
+    glow: 6,
+    alpha,
+    occlusion: 0,
+  };
+  const segments = Math.max(12, Math.min(64, Math.round(radius / 2)));
+  for (let index = 0; index < segments; index += 1) {
+    const a = (index / segments) * Math.PI * 2;
+    const b = ((index + 1) / segments) * Math.PI * 2;
+    pushLine(
+      world,
+      'air',
+      screen.x + Math.cos(a) * radius,
+      screen.y + Math.sin(a) * radius,
+      screen.x + Math.cos(b) * radius,
+      screen.y + Math.sin(b) * radius,
+      look
+    );
+  }
 }
 
 function drawCable(
@@ -510,13 +603,13 @@ function drawCable(
   const start = screenPoint(from);
   const end = screenPoint(to);
   renderSegment(ctx, start.x, start.y, end.x, end.y, color, 1.5, 2.5);
-  ctx.save();
-  ctx.strokeStyle = PALETTE.LASER_LOCAL;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(end.x, end.y, 3.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  pushLine(world, 'air', end.x, end.y, end.x, end.y, {
+    color: hexToRgb(PALETTE.LASER_LOCAL),
+    halfWidth: 3.5,
+    glow: 5,
+    alpha: 1,
+    occlusion: 1,
+  });
 }
 
 function makeAbilityHost(kitId: ShipKitId, position: Position, angle = 0): AbilityHost {
@@ -695,7 +788,7 @@ function makeCargoDemo(): Demo {
         frame,
         PALETTE.LOOT
       );
-      drawFurnaceArtwork(ctx, 350, 210, 55, now);
+      renderFurnace(350, 210, 55, now);
       renderHull(
         ctx,
         shipScreen.x,
@@ -756,11 +849,11 @@ function makeHaulerDemo(): Demo {
   const scan = predictAbilityOnHost(scout, []);
   invariant(scan.activated && scan.abilityId === 'surveyScan', 'Scout scan did not tag the haul');
   invariant(scannedMaterial(scout, target) === 'metal', 'Scout scan missed the hauled metal');
-  const world: AbilityWorld = {
+  const abilityWorld: AbilityWorld = {
     asteroids: [target],
   };
-  const bodies = world.asteroids;
-  const result = activateAbilityOnHost(host, world);
+  const bodies = abilityWorld.asteroids;
+  const result = activateAbilityOnHost(host, abilityWorld);
   invariant(
     result.activated && result.abilityId === 'harpoon',
     'Hauler E did not latch a nearby rock'
@@ -813,7 +906,7 @@ function makeHaulerDemo(): Demo {
               ) <= furnace.radius
             ) {
               delivered = true;
-              const released = activateAbilityOnHost(host, world);
+              const released = activateAbilityOnHost(host, abilityWorld);
               invariant(
                 released.activated && host.harpoonTargetId === null,
                 'E did not release the tow cable'
@@ -863,8 +956,7 @@ function makeHaulerDemo(): Demo {
         hullRadiusForKit('scout') * displayScale
       );
       const furnaceScreen = screenPoint({ x: 0, y: 0 });
-      drawFurnaceArtwork(
-        ctx,
+      renderFurnace(
         furnaceScreen.x,
         furnaceScreen.y,
         furnace.radius * displayScale,
@@ -1200,7 +1292,7 @@ function makeTerrainDemo(): Demo {
 }
 
 function drawLootDiamond(
-  ctx: RenderContext,
+  _ctx: RenderContext,
   position: Position,
   radius: number,
   color: string,
@@ -1212,20 +1304,7 @@ function drawLootDiamond(
   if (screenRadius === null) {
     return;
   }
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = VISUAL.LOOT_GLOW;
-  ctx.lineWidth = VISUAL.LOOT_STROKE_WIDTH;
-  ctx.beginPath();
-  ctx.moveTo(screen.x, screen.y - screenRadius);
-  ctx.lineTo(screen.x + screenRadius, screen.y);
-  ctx.lineTo(screen.x, screen.y + screenRadius);
-  ctx.lineTo(screen.x - screenRadius, screen.y);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.restore();
+  renderLoot('loot-gem', screen.x, screen.y, screenRadius, color, alpha);
 }
 
 function makeLootDemo(): Demo {
@@ -1792,10 +1871,7 @@ function makeSatellitesDemo(): Demo {
         };
         const screen = screenPoint(position);
         drawSatellitePickupGlow(ctx, pickup, screen, 17);
-        ctx.save();
-        ctx.translate(screen.x, screen.y);
-        renderSatellite(ctx, pickup.typeId, 17, pickup.angle, pickup.color);
-        ctx.restore();
+        renderSatellite(ctx, pickup.typeId, screen.x, screen.y, 17, pickup.angle, pickup.color);
         ctx.save();
         ctx.fillStyle = PALETTE.HUD;
         ctx.font = '700 18px Arial';
@@ -1822,12 +1898,7 @@ function drawPickup(ctx: RenderContext, pickup: PickupView, scale = 1): void {
   const screen = screenPoint(pickup.position, scale);
   const radius = Math.max(6, pickup.radius * scale);
   drawSatellitePickupGlow(ctx, pickup, screen, radius);
-  ctx.save();
-  ctx.translate(screen.x, screen.y);
-  ctx.shadowColor = pickup.color;
-  ctx.shadowBlur = pickup.state === 'loose' ? 3 : 0;
-  renderSatellite(ctx, pickup.typeId, radius, pickup.angle, pickup.color);
-  ctx.restore();
+  renderSatellite(ctx, pickup.typeId, screen.x, screen.y, radius, pickup.angle, pickup.color);
   drawSatelliteHealth(ctx, pickup, screen, radius);
 }
 
@@ -2192,10 +2263,13 @@ function renderRun(root: string): RenderedRun {
     const directory = join(root, demo.id);
     mkdirSync(directory, { recursive: true });
     const hashes: string[] = [];
+    world = createWorldFrame();
+    flameRandom = seededRandom(SEED);
     for (let frame = 0; frame < FRAME_COUNT; frame += 1) {
-      const canvas = createCanvas(WIDTH, HEIGHT);
-      const ctx = canvas.getContext('2d');
-      demo.render(ctx, frame);
+      beginWorldFrame(frame);
+      const overlay = createCanvas(WIDTH, HEIGHT);
+      demo.render(overlay.getContext('2d'), frame);
+      const canvas = composeFrame(overlay);
       const png = canvas.toBuffer('image/png');
       const path = join(directory, `frame-${String(frame).padStart(2, '0')}.png`);
       writeFileSync(path, png);

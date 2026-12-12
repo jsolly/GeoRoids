@@ -23,7 +23,6 @@ export function drawSurveyProbe(
   const color = warning ? PALETTE.LASER_LOCAL : PALETTE.LOCAL;
   const radius = SURVEY_PROBE.RADIUS * scale;
   ctx.save();
-  ctx.shadowBlur = 0;
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.globalAlpha = (1 - phase) * 0.25;

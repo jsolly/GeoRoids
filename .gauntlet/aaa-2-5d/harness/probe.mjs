@@ -91,8 +91,17 @@ export function readGameState(rockRadius = 900) {
       exploding: ship.exploding === true,
       blinking: (ship.blinkCount ?? 0) > 0 || (ship.spawnProtectionTimer ?? 0) > 0,
       towId: ship.harpoonTargetId ?? null,
+      // Ship tool state: frames until the tool is ready again, and the tow line in flight
+      // ('outbound' while it can still latch, 'reeling' after a miss).
+      toolCooldown: ship.abilityCooldownFrames ?? 0,
+      toolFlight: ship.utilityFlight?.phase ?? null,
+      // A held beam charge swallows ordinary shots; bolts in flight cap the next shot.
+      charging: ship.weaponChargeStartedAt != null,
+      bolts: ship.lasers?.length ?? 0,
       utility: ship.haulerUtility ?? ship.scoutUtility ?? null,
       transit: ship.furnaceTransit != null,
+      // Carrying cargo into a furnace intake parks the hull until the pilot steers away.
+      cargoHover: ship.cargoHover === true,
     },
     // Where world-space directions are measured from on screen. The camera is ship-centred,
     // north-up and 1:1 today (src/rendering/playfieldCamera.ts); if a camera lead or zoom

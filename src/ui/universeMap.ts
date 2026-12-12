@@ -43,7 +43,6 @@ import {
   drawSurgeMapRing,
 } from '../rendering/hud/resourceMapMark';
 import { drawRemainsMark } from '../rendering/remainsRenderer';
-import { resolveGlow } from '../rendering/renderQuality';
 import { drawCourtMapMark } from '../rendering/ricochetCourtRenderer';
 
 import { hexToRgba } from '../utils/colorUtils';
@@ -381,10 +380,6 @@ function mapStrokeWidth(screen: number, nearSize: number, frame: MapFrame): numb
   return (1.5 * screen) / nearSize / frame.scale;
 }
 
-function mapGlowBlur(screen: number, nearSize: number, frame: MapFrame): number {
-  return resolveGlow((8 * screen) / nearSize / frame.scale);
-}
-
 function drawMapAsset(
   context: CanvasRenderingContext2D,
   asset: MapAsset,
@@ -399,7 +394,6 @@ function drawMapAsset(
   context.save();
   context.translate(asset.position.x, asset.position.y);
   context.lineWidth = mapStrokeWidth(screen, UNIVERSE_MAP_LANDMARK_SIZE, frame);
-  context.shadowBlur = mapGlowBlur(screen, UNIVERSE_MAP_LANDMARK_SIZE, frame);
   if (asset.kind === 'furnace') {
     context.save();
     context.scale(1 / frame.scale, 1 / frame.scale);
@@ -606,12 +600,9 @@ function drawCrew(
     context.lineCap = 'round';
     context.strokeStyle = color;
     context.fillStyle = hexToRgba(color, player.type === 'local' ? 0.22 : 0.12);
-    context.shadowColor = color;
-    context.shadowBlur = mapGlowBlur(screen, nearSize, frame);
     const hull = projectHullPolyline(0, 0, size, player.ship.angle, outline.hull);
     if (traceMapPolyline(context, hull, outline.hull.closed)) {
       context.fill();
-      context.shadowBlur = 0;
       context.stroke();
     }
     for (const extra of outline.extras) {
@@ -680,15 +671,7 @@ function drawLitFurnacePipes(context: CanvasRenderingContext2D, frame: MapFrame)
       continue;
     }
     const hop = pipeHopToParent(lot.id);
-    strokeFurnaceFireTrail(
-      context,
-      hop,
-      hop.length,
-      now,
-      width,
-      resolveGlow(12 / frame.scale),
-      480
-    );
+    strokeFurnaceFireTrail(context, hop, hop.length, now, width, 480);
   }
 }
 

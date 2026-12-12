@@ -101,8 +101,10 @@ export const PROFILES = {
     context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
     video: { width: 1440, height: 900 },
     followDistance: 170,
-    // How far from a rock's rim the observer stops to shoot or tow (keeps it in frame).
+    // How far from a rock's rim the observer stops to shoot (keeps it in frame).
     standoff: 170,
+    // How far from a rock's centre a hauler stops to throw the tow cable.
+    towStandoff: 150,
   },
   phone: {
     label: 'phone',
@@ -119,6 +121,8 @@ export const PROFILES = {
     video: { width: 780, height: 1688 },
     followDistance: 100,
     standoff: 90,
+    // Rock and hauler both stay inside the 390 px-wide view.
+    towStandoff: 130,
   },
   // Unrecorded crew. Desktop layout needs width > 500 and height > 430 (src/ui/viewportChrome.ts);
   // DPR 0.5 keeps the backing canvas at 480x270 so the crew costs little CPU.

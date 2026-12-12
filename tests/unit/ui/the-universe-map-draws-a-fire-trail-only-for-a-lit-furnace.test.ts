@@ -21,6 +21,7 @@ import {
   type UniverseMapChrome,
   type UniverseMapController,
 } from '../../../src/ui/universeMap';
+import { hexToRgba } from '../../../src/utils/colorUtils';
 import { asteroidRow } from '../../support/asteroid-row';
 
 let controller: UniverseMapController | undefined;
@@ -176,7 +177,7 @@ test('the universe map draws a fire trail only for a lit furnace', () => {
   expect(fireTrail()).toBe(1);
 });
 
-test('a low-end pilot sees their ship, landmarks and fire trail on the universe map without glow', () => {
+test('desktop and low-end pilots see the same crisp ship, landmarks and fire trail on the universe map', () => {
   const furnace = civicLot('street-1-0');
   if (!furnace) {
     throw new Error('Missing furnace lot');
@@ -194,6 +195,12 @@ test('a low-end pilot sees their ship, landmarks and fire trail on the universe 
   const pilot = new Player({ id: 'low-end-pilot', name: 'Ada', type: 'local' });
   pilot.ship.position = { ...TOWN_HEARTH.position };
   vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(pilot);
+  const probe = document.createElement('canvas').getContext('2d');
+  if (!probe) {
+    throw new Error('Expected a probe canvas');
+  }
+  probe.fillStyle = hexToRgba(pilot.ship.color, 0.22);
+  const pilotFill = String(probe.fillStyle);
   type Paint = { blur: number; trail: boolean; hull: boolean };
   const paintsAt = (audience: 'desktop' | 'low-end'): Paint[] => {
     configureRenderQuality('', audience);
@@ -207,9 +214,12 @@ test('a low-end pilot sees their ship, landmarks and fire trail on the universe 
       Reflect.apply(stroke, this, args);
     });
     vi.spyOn(ctx, 'fill').mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
-      // The local pilot's chart hull is the only fill whose shadow takes the ship colour.
-      const hull = String(this.shadowColor) === String(pilotShadow);
-      paints.push({ blur: this.shadowBlur, trail: false, hull });
+      // The local pilot's chart hull is filled with a wash of the ship colour.
+      paints.push({
+        blur: this.shadowBlur,
+        trail: false,
+        hull: String(this.fillStyle) === pilotFill,
+      });
       Reflect.apply(fill, this, args);
     });
     open();
@@ -218,22 +228,12 @@ test('a low-end pilot sees their ship, landmarks and fire trail on the universe 
     closeMap();
     return paints;
   };
-  const probe = document.createElement('canvas').getContext('2d');
-  if (!probe) {
-    throw new Error('Expected a probe canvas');
-  }
-  probe.shadowColor = pilot.ship.color;
-  const pilotShadow = probe.shadowColor;
-  const full = paintsAt('desktop');
-  const fullTrail = full.filter((paint) => paint.trail);
-  const fullHull = full.filter((paint) => paint.hull);
-  expect(fullTrail.length).toBeGreaterThan(0);
-  expect(fullHull.length).toBeGreaterThan(0);
-  expect(Math.min(...fullTrail.map((paint) => paint.blur))).toBeGreaterThan(0);
-  expect(Math.min(...fullHull.map((paint) => paint.blur))).toBeGreaterThan(0);
+  const desktop = paintsAt('desktop');
+  expect(desktop.filter((paint) => paint.trail).length).toBeGreaterThan(0);
+  expect(desktop.filter((paint) => paint.hull).length).toBeGreaterThan(0);
+  expect(Math.max(...desktop.map((paint) => paint.blur))).toBe(0);
   const lowEnd = paintsAt('low-end');
-  expect(lowEnd.length).toBe(full.length);
-  expect(Math.max(...lowEnd.map((paint) => paint.blur))).toBe(0);
+  expect(lowEnd).toEqual(desktop);
 });
 
 test('the universe map marks furnace lots before that ground is explored', () => {

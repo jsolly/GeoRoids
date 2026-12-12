@@ -252,49 +252,6 @@ export function projectHullPolyline(
   return line.points.map((point) => projectHullPoint(centerX, centerY, radius, angle, point));
 }
 
-function hullPolylineEdges(
-  points: readonly { x: number; y: number }[],
-  closed: boolean
-): [{ x: number; y: number }, { x: number; y: number }][] {
-  const edges: [{ x: number; y: number }, { x: number; y: number }][] = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i];
-    const b = points[i + 1];
-    if (a && b) {
-      edges.push([a, b]);
-    }
-  }
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (closed && points.length > 2 && first && last) {
-    edges.push([last, first]);
-  }
-  return edges;
-}
-
-export function projectKitHullEdges(
-  centerX: number,
-  centerY: number,
-  radius: number,
-  angle: number,
-  kitId: unknown
-): [{ x: number; y: number }, { x: number; y: number }][] {
-  const outline = getKitHullOutline(kitId);
-  const edges = hullPolylineEdges(
-    projectHullPolyline(centerX, centerY, radius, angle, outline.hull),
-    outline.hull.closed
-  );
-  for (const extra of outline.extras) {
-    edges.push(
-      ...hullPolylineEdges(
-        projectHullPolyline(centerX, centerY, radius, angle, extra),
-        extra.closed
-      )
-    );
-  }
-  return edges;
-}
-
 function roundSvgCoord(value: number): number {
   return Math.round(value * 100) / 100;
 }

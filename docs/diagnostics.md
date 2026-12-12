@@ -450,46 +450,32 @@ adding caches or layers. Preserve smooth vector motion and the existing visual
 style; image-coordinate rounding advice does not justify quantizing ship or
 asteroid simulation coordinates.
 
-## Compare cached Scan scenery
+## World renderer and frame work
 
-The Canvas renderer has an opt-in scenery-cache prototype. Open
-`/debug?performance=collect&scanScenery=cache` to collect it, and use
-`scanScenery=native` with the same collection, DPR, glow and orientation as the
-control. Outside performance mode the parameter has no effect. The default
-renderer stays native. A requested WebGL2 backend bypasses this Canvas prototype,
-even when GPU initialization fails and the existing renderer falls back to Canvas.
+The world (contour floor, rocks, ships, pickups, furnaces, spiders, shots and
+particles) is drawn by a WebGL2 canvas under the transparent HUD canvas. One
+scene of lit rows feeds both that renderer and its Canvas 2D twin, which paints
+the same scene when WebGL2 is unavailable, after a lost context until the
+browser restores it, and in `npm run wiki:media`. Open
+`/?worldRenderer=canvas2d` to force the twin for a visit; there is no other
+renderer switch.
 
-The prototype reuses only the background, stars and neutral contours through the
-wide Mineral Scan. Moving ships, spiders, rocks, shots, controls, labels and radar
-stay live. Static stars and thin contour lines can look softer or change pixel
-coverage while the cached image scales; gameplay coordinates and glow settings
-are unchanged. Inspect contour navigation and hazard readability before treating
-this as an acceptable device preset.
+Copied diagnostics include `graphics.world`: the active `backend`, the
+governor's `renderScale` (phones start at most at DPR 2 and step 1.5, 1.25,
+1.0 when frames run long), `contextLosses` and `contextRestores`, live
+`particles` against `particleCap` (3000 on desktop, 1800 with a coarse pointer),
+and the WebGL2 frame's draw-call statistics. The renderer never reads pixels
+back from the GPU.
 
-One active buffer and one temporary replacement share an 8-million-pixel limit,
-approximately 32 MB of RGBA before browser overhead. Each backing dimension is
-limited to 4096. A missing terrain source, coverage gap, limit or drawing failure
-uses the complete existing renderer. Allocation and painting failures disable the
-cache for that projection until resize, DPR, terrain or scan-session invalidation;
-source misses can recover once the existing renderer has built the needed patch.
-The first cold scan can still pay existing contour extraction and a measured
-raster build. A requested cache mode is not evidence that frames used it.
-
-Compare scan entry, stable wide view and return separately. Cache hits, builds,
-misses and native fallback counts describe the actual rendering path; build
-latency includes selection, allocation and paint. Scan-conditioned frame
-intervals describe the preceding completed scene, while conditioned CPU work
-describes the scene just rendered. These observations do not prove GPU
-presentation or identify a complete event timeline. Physical-device frame cadence
-and live steering/firing remain required for performance acceptance.
-
-Copied diagnostics include `graphics.sceneryCache`: current and peak owned backing
-pixels plus the last source-patch radius, scoped to the canvas lifetime. These
-changing observations are separate from the recording's fixed graphics settings.
-Stopped phone reports retain the 16 largest recorded intervals over 25 ms across
-all chunks, with the preceding completed frame's Scan stage, scenery path, visible
-spider count and CPU work. The report includes the total number of slow intervals;
-the retained examples are neither a complete event timeline nor causal attribution.
+`frameCpuMs` in a `?performance=collect` recording is the main-thread JavaScript
+work of one frame: simulation update plus scene building and submission. It is
+the budget the world renderer is held to (p95 within 8 ms at 390x844 with a 4x
+CPU throttle in a busy three-pilot scene); it does not include GPU or compositor
+time. Stopped phone reports retain the 16 largest recorded intervals over 25 ms
+across all chunks, with the preceding completed frame's Scan stage, visible
+spider count and CPU work. The report includes the total number of slow
+intervals; the retained examples are neither a complete event timeline nor
+causal attribution.
 
 ## Canvas backing budget and recording heartbeat
 

@@ -1,5 +1,3 @@
-import type { DrawingContext } from '../../rendering/drawingContext';
-
 /** Authored EO hardware outlines, shared by the canvas renderer and exported SVG pack. */
 interface EoOutline {
   readonly name: string;
@@ -112,43 +110,6 @@ export const EO_OUTLINES = {
 
 export type EoOutlineId = keyof typeof EO_OUTLINES;
 const EO_HULL_COLOR = '#C4B5FD';
-
-export function drawEoSatelliteOutline(
-  ctx: DrawingContext,
-  typeId: EoOutlineId,
-  radius: number,
-  angle: number,
-  color: string
-): void {
-  if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(angle)) {
-    return;
-  }
-  const outline: EoOutline = EO_OUTLINES[typeId];
-  if (outline == null) {
-    return;
-  }
-  const scale = radius / 32;
-  ctx.save();
-  ctx.rotate(-angle);
-  ctx.scale(scale, scale);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.15 / scale;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (const line of outline.lines) {
-    ctx.moveTo(line[0] ?? 0, line[1] ?? 0);
-    for (let i = 2; i < line.length; i += 2) {
-      ctx.lineTo(line[i] ?? 0, line[i + 1] ?? 0);
-    }
-  }
-  for (const [x, y, rx, ry] of outline.ellipses) {
-    ctx.moveTo(x + rx, y);
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
 
 export function serializeEoSatelliteSvg(typeId: EoOutlineId): string {
   const outline: EoOutline = EO_OUTLINES[typeId];

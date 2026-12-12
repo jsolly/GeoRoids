@@ -83,7 +83,6 @@ export class SimpleScanRenderer {
     try {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-      ctx.shadowBlur = 0;
       ctx.setLineDash([]);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';

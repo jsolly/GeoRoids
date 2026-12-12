@@ -78,8 +78,21 @@
     overflow: hidden;
   }
 
-  #gameCanvas {
+  /* WebGL2 world under the transparent HUD/input canvas. */
+  #worldCanvas {
     background: #000011;
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  #gameCanvas {
+    background: transparent;
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;

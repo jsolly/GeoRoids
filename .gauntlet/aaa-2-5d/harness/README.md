@@ -132,6 +132,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--image-format` | `jpeg` | `jpeg` (quality 90) or `png` |
 | `--max-clip-s N` | 20 | Longer clips keep their last N seconds |
 | `--no-sound` | off | Leave the observer's sound off |
+| `--music on\|off` | follows sound | Force the observer's Music checkbox: `--music off` isolates effects, `--no-sound --music on` the score |
 | `--keep-raw` | off | Keep Playwright's raw WebM |
 | `--headed` | off | Show the browsers |
 
@@ -264,6 +265,37 @@ yamllint, gitleaks and Semgrep pass with the harness in place. Cleanup is:
 - delete `.gauntlet/aaa-2-5d/.gitignore` (it only ignores `harness-out/`);
 - remove leftover state in `/tmp/georoids-harness` (stopped stacks keep only
   their logs there).
+
+## Phone touch input
+
+The phone observer drives the game's own touch gestures through CDP
+`Input.dispatchTouchEvent`, which is stateful: `touchStart` presses listed
+points it does not hold yet, `touchMove` moves held points, and `touchEnd`
+releases **the listed points** (all of them when the list is empty).
+`pilot.mjs` therefore lifts a finger by sending only that finger with
+`touchEnd`, gives every press a fresh id, and taps in-flight controls through
+its own `tapAt`/`tapElement` instead of Playwright's `tap()`, whose empty
+`touchEnd` would lift the held steer and brake fingers too. Sending the
+fingers that stay down with `touchEnd` (as the harness once did) lifted the
+steering finger instead of the brake: the brake stuck on, the ship stopped,
+and phone `mine`, `deliver`, `smash` and `take-damage` failed.
+
+Other phone rules the pilot follows: a steering finger lands only on the game
+canvas (never on a HUD prompt), is held at least 320 ms so lifting it is never
+a tap (a stray shot), and is lifted before a canvas tap, since a second
+canvas finger turns a tap into a beam charge. The brake finger rests on its
+own button, which canvas gestures ignore, so it stays down through taps. Taps
+lift at once because the game only counts a finger lifted within 250 ms.
+
+Step reports say why a mechanic was not achieved: `tow` lists each throw
+(`latched`, `missed`, `tool did not fire`, `rock gone before the throw` with
+where it was last seen), `deliver` lists each lost tow, and `mine` names the
+rocks it gave up on (broken before the first bolt, or a dozen bolts without
+damage). Hauls stop `towStandoff` from a rock (150 desktop, 130 phone),
+braking early in proportion to speed, and throw from a standstill. `smash`
+asks for a rock of r 34 or more and settles for r 24 (`fallbackMinR`) when
+none is found. A hauler whose cargo parks it on a furnace intake rim turns
+aside once to be released, as a player would.
 
 ## Known limitations
 

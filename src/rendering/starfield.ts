@@ -1,13 +1,10 @@
 import { WORLD_BOUNDARY } from '../../shared/boundary';
 import type { Position } from '../../shared-types';
-import { PALETTE, VISUAL } from '../constants';
-import { hexToRgba } from '../utils/colorUtils';
-import { drawStarLayers, type StarPoint } from './nativeStarPainter';
+import { VISUAL } from '../constants';
 import type { PlayfieldSize } from './playfieldCamera';
 
-interface Star extends StarPoint {
-  fillStyle: string;
-}
+/** One deterministic star: the scene draws it as a glowing point on the floor. */
+type Star = { x: number; y: number; alpha: number };
 
 // Keep deterministic stars only in the camera's visible tiles.
 const STAR_TILE_SIZE = 1600;
@@ -75,12 +72,7 @@ function generateStarTile(
       continue;
     }
     const alpha = VISUAL.STAR_ALPHA_MIN + rng() * alphaRange;
-    stars.push({
-      x,
-      y,
-      alpha,
-      fillStyle: hexToRgba(PALETTE.STARS, alpha),
-    });
+    stars.push({ x, y, alpha });
   }
   return stars;
 }
@@ -112,7 +104,7 @@ function getStarTile(tileX: number, tileY: number): readonly Star[] {
   return stars;
 }
 
-/** Both backends retain only the deterministic tiles intersecting the current view. */
+/** The scene retains only the deterministic tiles intersecting the current view. */
 export function visibleStarTiles(
   shipPosition: Position,
   viewport: Readonly<PlayfieldSize>,
@@ -152,19 +144,4 @@ export function visibleStarTiles(
     }
   }
   return tiles;
-}
-
-export function drawStarfield(
-  ctx: CanvasRenderingContext2D,
-  shipPosition: Position,
-  viewport: Readonly<PlayfieldSize>,
-  scale: number
-): void {
-  drawStarLayers(
-    ctx,
-    visibleStarTiles(shipPosition, viewport, scale),
-    shipPosition,
-    viewport,
-    scale
-  );
 }

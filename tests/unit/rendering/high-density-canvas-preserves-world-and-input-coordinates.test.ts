@@ -246,15 +246,16 @@ describe('the playfield viewport stays in CSS-logical coordinates', () => {
 
     const secondQuery = mediaQueries[1];
     setWindowValue('devicePixelRatio', 2.25);
+    // The HUD paints at most two device pixels per CSS pixel; the rebind still follows the real ratio.
     secondQuery?.emitChange();
 
     expect(canvasManager.getViewportSize()).toEqual({ width: 1200, height: 900 });
-    expect(canvas.width).toBe(2700);
-    expect(canvas.height).toBe(2025);
-    expect(canvasManager.requireContext().getTransform().a).toBe(2.25);
+    expect(canvas.width).toBe(2400);
+    expect(canvas.height).toBe(1800);
+    expect(canvasManager.requireContext().getTransform().a).toBe(2);
     expect(secondQuery?.listenerCount()).toBe(0);
     expect(mediaQueries.at(-1)?.media).toBe('(resolution: 2.25dppx)');
-    expect(readBitmapBudget().owners['playfield']).toBe(2700 * 2025 * 4);
+    expect(readBitmapBudget().owners['playfield']).toBe(2400 * 1800 * 4);
 
     const lastQueryBeforeDestroy = mediaQueries.at(-1);
     canvasManager.destroy();

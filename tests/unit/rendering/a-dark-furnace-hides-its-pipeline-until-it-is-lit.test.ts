@@ -1,44 +1,21 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { frontierSite } from '../../../shared/frontier';
-import { civicLot } from '../../../shared/furnaces';
+import { civicLot, TOWN_HEARTH } from '../../../shared/furnaces';
 import { worldFurnaces } from '../../../src/network/worldExploration';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawFurnacePipes } from '../../../src/rendering/furnaceRenderer';
-import { setWindowViewport } from '../../support/viewport';
+import { hexToRgb } from '../../../src/rendering/scene/shading';
+import { buildFurnaceScene, type LineRow, lineRows, sameColor } from '../../support/sceneRows';
 
 afterEach(() => {
   worldFurnaces.replaceLit([]);
   worldFurnaces.replaceFrontier([]);
-  canvasManager.destroy();
-  document.querySelector('#gameCanvas')?.remove();
-  vi.restoreAllMocks();
 });
 
-function recordStrokes(): {
-  strokes: Array<{ points: Array<{ x: number; y: number }>; width: number }>;
-  restoreViewport: () => void;
-} {
-  const restoreViewport = setWindowViewport(800, 600);
-  const canvas = document.createElement('canvas');
-  canvas.id = 'gameCanvas';
-  document.body.append(canvas);
-  canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
-  const ctx = canvasManager.requireContext();
-  const strokes: Array<{ points: Array<{ x: number; y: number }>; width: number }> = [];
-  let points: Array<{ x: number; y: number }> = [];
-  vi.spyOn(ctx, 'beginPath').mockImplementation(() => {
-    points = [];
-  });
-  vi.spyOn(ctx, 'moveTo').mockImplementation((x, y) => {
-    points.push({ x, y });
-  });
-  vi.spyOn(ctx, 'lineTo').mockImplementation((x, y) => {
-    points.push({ x, y });
-  });
-  vi.spyOn(ctx, 'stroke').mockImplementation(() => {
-    strokes.push({ points: [...points], width: ctx.lineWidth });
-  });
-  return { strokes, restoreViewport };
+const CONDUIT = hexToRgb('#FB923C');
+
+function conduits(frame: ReturnType<typeof buildFurnaceScene>): LineRow[] {
+  return lineRows(frame, 'floor').filter(
+    (line) => sameColor(line.color, CONDUIT) && (line.ax !== line.bx || line.ay !== line.by)
+  );
 }
 
 test('a dark furnace draws no pipeline back to Town Square', () => {
@@ -47,76 +24,78 @@ test('a dark furnace draws no pipeline back to Town Square', () => {
     throw new Error('Missing furnace lot');
   }
   worldFurnaces.replaceLit([]);
-  const recorded = recordStrokes();
-  drawFurnacePipes(furnace.position, 1_000);
-  expect(recorded.strokes).toHaveLength(0);
-  recorded.restoreViewport();
+  expect(conduits(buildFurnaceScene(furnace.position, { nowMs: 1_000 }))).toHaveLength(0);
 });
 
-test('a lit furnace draws a right-angle fire trail toward Town Square', () => {
+test('a lit furnace draws a right-angle fire trail from its rim to the Town Square rim', () => {
   const furnace = civicLot('street-1-0');
   if (!furnace) {
     throw new Error('Missing furnace lot');
   }
   worldFurnaces.light(furnace.id, 'Ada');
-  const recorded = recordStrokes();
-  drawFurnacePipes(furnace.position, 1_000);
-  const strokes = recorded.strokes;
-  expect(strokes).toHaveLength(3);
-  const trail = strokes[0];
-  if (!trail) {
+  // Wide enough that the whole run back to Town Square is near the view.
+  const frame = buildFurnaceScene(furnace.position, { nowMs: 1_000, width: 4000, height: 4000 });
+  const trail = conduits(frame);
+  expect(trail.length).toBeGreaterThanOrEqual(3);
+  for (const line of trail) {
+    expect(Math.abs(line.ax - line.bx) < 0.001 || Math.abs(line.ay - line.by) < 0.001).toBe(true);
+  }
+  const start = trail[0];
+  const end = trail.at(-1);
+  if (!start || !end) {
     throw new Error('Missing fire trail');
   }
-  expect(trail.points.length).toBeGreaterThanOrEqual(5);
-  expect(trail.points[0]).toEqual({ x: 400, y: 300 });
-  const end = trail.points[trail.points.length - 1];
-  expect(end?.x).toBeCloseTo(400 - furnace.position.x, 4);
-  expect(end?.y).toBeCloseTo(300 - furnace.position.y, 4);
-  for (const stroke of strokes) {
-    const last = stroke.points[stroke.points.length - 1];
-    expect(last?.x).toBeCloseTo(400 - furnace.position.x, 4);
-    expect(last?.y).toBeCloseTo(300 - furnace.position.y, 4);
-  }
+  expect(Math.hypot(start.ax - furnace.position.x, start.ay - furnace.position.y)).toBeCloseTo(
+    furnace.radius,
+    4
+  );
+  expect(Math.hypot(end.bx - TOWN_HEARTH.position.x, end.by - TOWN_HEARTH.position.y)).toBeCloseTo(
+    TOWN_HEARTH.radius,
+    4
+  );
+  // Glow and hot core run together, so each run appears twice; the glow runs chain end to end.
+  const glow = trail.filter((line) => line.halfWidth > 1.5);
   let corners = 0;
-  for (let index = 1; index < trail.points.length - 1; index += 1) {
-    const previous = trail.points[index - 1];
-    const point = trail.points[index];
-    const next = trail.points[index + 1];
-    if (!previous || !point || !next) {
+  for (let index = 1; index < glow.length; index += 1) {
+    const previous = glow[index - 1];
+    const line = glow[index];
+    if (!previous || !line) {
       continue;
     }
-    const enteredHorizontally = Math.abs(previous.y - point.y) < 0.001;
-    const leftHorizontally = Math.abs(point.y - next.y) < 0.001;
-    expect(Math.abs(previous.x - point.x) < 0.001 || Math.abs(previous.y - point.y) < 0.001).toBe(
-      true
-    );
-    if (enteredHorizontally !== leftHorizontally) {
+    expect(line.ax).toBeCloseTo(previous.bx, 4);
+    expect(line.ay).toBeCloseTo(previous.by, 4);
+    const enteredHorizontally = Math.abs(previous.ay - previous.by) < 0.001;
+    const leavesHorizontally = Math.abs(line.ay - line.by) < 0.001;
+    if (enteredHorizontally !== leavesHorizontally) {
       corners += 1;
     }
   }
   expect(corners).toBeGreaterThanOrEqual(3);
-  for (let index = 1; index < trail.points.length; index += 1) {
-    const previous = trail.points[index - 1];
-    const point = trail.points[index];
-    expect(
-      Math.abs((previous?.x ?? 0) - (point?.x ?? 0)) < 0.001 ||
-        Math.abs((previous?.y ?? 0) - (point?.y ?? 0)) < 0.001
-    ).toBe(true);
-  }
-  recorded.restoreViewport();
+  // Embers ride the lit pipe.
+  const embers = lineRows(frame, 'floor').filter(
+    (line) => line.ax === line.bx && line.ay === line.by && line.halfWidth === 2
+  );
+  expect(embers.length).toBeGreaterThan(3);
 });
 
-test('a commissioned outer furnace paints only nearby pipe segments, not fifty thousand units of embers', () => {
+test('a commissioned outer furnace emits only nearby pipe segments, not fifty thousand units of embers', () => {
   const site = frontierSite('frontier:10,0');
   if (!site) {
     throw new Error('Missing frontier site');
   }
   worldFurnaces.replaceFrontier([site.id]);
-  const recorded = recordStrokes();
-  drawFurnacePipes(site.position, 1000);
-  expect(recorded.strokes).toHaveLength(3);
-  const points = recorded.strokes.flatMap((stroke) => stroke.points);
-  expect(points.some((point) => point.x < 0)).toBe(true);
-  expect(points.every((point) => Math.abs(point.x) < 2000 && Math.abs(point.y) < 2000)).toBe(true);
-  recorded.restoreViewport();
+  const frame = buildFurnaceScene(site.position, { nowMs: 1000 });
+  const trail = conduits(frame);
+  expect(trail.length).toBeGreaterThan(0);
+  const points = trail.flatMap((line) => [
+    { x: line.ax, y: line.ay },
+    { x: line.bx, y: line.by },
+  ]);
+  expect(points.some((point) => point.x < site.position.x - 400)).toBe(true);
+  expect(
+    points.every(
+      (point) =>
+        Math.abs(point.x - site.position.x) < 2000 && Math.abs(point.y - site.position.y) < 2000
+    )
+  ).toBe(true);
 });

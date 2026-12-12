@@ -8,9 +8,13 @@ as the fallback. Phones render the world at no more than DPR 2; a render-scale
 governor (`src/rendering/qualityGovernor.ts`) steps 1.5, 1.25, 1.0 when frames
 run long and recovers after sustained fast windows. Glow is budgeted bloom in the
 post pass (half resolution on desktop, quarter on phones), and MSAA runs on
-desktop only below DPR 1.5. Live particles are capped at 3000 on desktop and 1800
-with a coarse pointer. The HUD canvas keeps native resolution, so text stays
-sharp.
+desktop only when the capped DPR is below 1.5. Live particles are capped at 3000
+on desktop and 1800 with a coarse pointer. The HUD canvas also stops at DPR 2 and
+never follows the governor, so text stays sharp. The world canvas and its GPU
+targets keep one size for a given viewport and DPR: a governor step only lowers
+the share of the fixed scene target the frame draws into, so it never resizes a
+canvas or reallocates a target mid-flight
+([frame work](world-render-frame-work.md)).
 
 `src/rendering/renderQuality.ts` owns the flight backing-resolution cap and
 `src/rendering/canvasSurface.ts` applies it. There is no Canvas shadow-blur tier:

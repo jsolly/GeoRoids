@@ -17,7 +17,7 @@ media:
 
 ## Field and materials
 
-Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
+Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, and a glancing knock sets both spinning. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
 
 ## Mining and score
 
@@ -29,7 +29,7 @@ With Sound Effects on, every laser hit a durable deposit survives plays a direct
 
 ## Colossal deposits
 
-These rare, stationary landmarks resist rams and need many laser hits to fragment. Move one with two Tow Cables, or launch it with a Boost Coupling: alone it crawls, and a second coupling brings it to full speed. Both Haulers earn delivery credit.
+These rare, stationary landmarks barely move when rammed, never shatter from a blow, and need many laser hits to fragment. Move one with two Tow Cables, or launch it with a Boost Coupling: alone it crawls, and a second coupling brings it to full speed. Both Haulers earn delivery credit.
 
 ## Reflection and charge
 

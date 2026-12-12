@@ -13,6 +13,7 @@ import { RegionalAsteroidField } from '../../../server/world/RegionalAsteroidFie
 import { WorldStore } from '../../../server/world/WorldStore';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
+import { instrumentBeltTraversals } from '../../support/beltTraversalInstrumentation';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 const SEED = 731;
@@ -113,6 +114,8 @@ test('an explored world with hundreds of saved sectors keeps each simulation fra
   // about the saved world needs to touch SQLite on these frames.
   const statements = vi.spyOn(DatabaseSync.prototype, 'prepare');
   const scripts = vi.spyOn(DatabaseSync.prototype, 'exec');
+  const probe = instrumentBeltTraversals(engine);
+  cleanups.push(() => probe.dispose());
   for (let frame = 0; frame < 3; frame++) {
     elapsed += 1000 / 60;
     engine.advanceOneFrame(clock.now());
@@ -120,6 +123,12 @@ test('an explored world with hundreds of saved sectors keeps each simulation fra
   expect(engine.getDiagnostics().gameTime).toBe(3);
   expect(statements).not.toHaveBeenCalled();
   expect(scripts).not.toHaveBeenCalled();
+  // Those same frames resolved rock contacts around the pilot: the active
+  // set is in-memory work over the pilot's neighbourhood, not the saved world.
+  const work = probe.snapshot();
+  expect(work.activeRows).toBeGreaterThan(0);
+  expect(work.activeRows).toBeLessThanOrEqual(work.beltRows * 3);
+  probe.reset();
 
   // Mapping harvested ground does not wall it off, move the ship, or refill it.
   engine.discovery.revealArea({ x: 7_000, y: 9_000 }, WORLD.sectorSize);

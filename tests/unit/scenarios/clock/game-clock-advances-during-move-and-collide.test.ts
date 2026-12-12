@@ -33,6 +33,9 @@ describe('The game clock keeps ticking', () => {
     world.move(ace, { x: 8, y: 4 });
     world.hitAsteroid(ace);
     expect(world.entity(ace).health).toBe(SHIP.MAX_HEALTH - DAMAGE.LASER_HIT);
+    // The blow pushed the hull clear of the rock; from here only the pilot moves it.
+    const afterRam = { ...world.entity(ace).position };
+    expect(Math.hypot(afterRam.x - 8, afterRam.y - 4)).toBeLessThan(1);
 
     vi.advanceTimersByTime(1000);
 
@@ -40,7 +43,7 @@ describe('The game clock keeps ticking', () => {
     expect(timeAfter).toBeGreaterThan(timeBefore);
     expect(timeAfter - timeBefore).toBeGreaterThanOrEqual(50);
     expect(timeAfter - timeBefore).toBeLessThanOrEqual(80);
-    expect(world.entity(ace).position).toEqual({ x: 8, y: 4 });
+    expect(world.entity(ace).position).toEqual(afterRam);
     // Destroy-drop can leave a shard on the hull; the 1s clock may collect it.
     // This scenario is about the clock, not post-ram loot HP.
   });

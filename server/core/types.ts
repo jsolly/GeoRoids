@@ -31,6 +31,7 @@ import type { FurnaceDeliveryManager } from './FurnaceDeliveryManager';
 import type { FurnaceTravelManager } from './FurnaceTravelManager';
 import type { GlowtoyManager } from './GlowtoyManager';
 import type { HiveEncounters } from './HiveEncounters';
+import type { ImpactFeed } from './ImpactFeed';
 import type { ServerLaser } from './LaserCombat';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
@@ -59,9 +60,6 @@ export interface CombatBroadcast {
 
   isDestroyed: boolean;
   targetType: 'player';
-  destroyedAsteroidId?: string;
-  newAsteroids?: AsteroidData[];
-  origin?: { x: number; y: number };
 }
 
 export type CombatSink = (result: CombatBroadcast) => void;
@@ -69,17 +67,24 @@ export type CombatSink = (result: CombatBroadcast) => void;
 export type ContactCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
   readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'applyExternalImpulse'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
-  readonly mining: Pick<AsteroidMining, 'hit' | 'apply'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'wake' | 'refileContact'>;
+  readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly collisions: Pick<
     CollisionAuthority,
-    'collectAsteroidPickupHits' | 'collectShipAsteroidHits' | 'collectTowedAsteroidHits'
+    'collectAsteroidPickupHits' | 'collectShipAsteroidHits'
   >;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
   readonly spiders: Pick<SpiderField, 'drainAttacks' | 'isAttackActive'>;
   readonly serverNow: () => number;
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
+};
+
+export type BeltPhysicsInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly rocks: Pick<AsteroidManager, 'wakeAround' | 'collideAwake'>;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
 };
 
 export type ShipDamageOutcome =

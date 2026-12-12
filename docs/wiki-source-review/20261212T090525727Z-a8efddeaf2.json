@@ -1,0 +1,14 @@
+{
+  "note": "Merge of gauntlet/aaa-2-5d into the render track: articleSources.json now carries both sides' source mappings (the lead's protocol v4 and shared physics sources, and this track's renamed hull-deployment test). The merged mapping was read entry by entry; no article text depends on the file itself, so the field-manual and every mapped article stand.",
+  "sources": {
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:6aa6b0dc11f2b96923d024ae364fb59ded57c1099f348e317737213b17f2f723",
+      "replaces": ["20261212T014000982Z-62d82146a2.json", "20261212T085813105Z-d4b8e12641.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

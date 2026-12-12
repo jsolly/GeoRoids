@@ -78,6 +78,17 @@ export type UtilityFlight =
   | { kind: 'tow'; phase: 'reeling'; position: Position; framesLeft: number }
   | { kind: 'probe'; phase: 'disintegrating'; position: Position; framesLeft: number };
 
+/**
+ * A Hauler's attached tow cable. It lives on the pilot's row, so snapshots,
+ * client prediction and reconnects all read the same cable.
+ */
+export interface TowCable {
+  /** The cargo the cable holds; always the row's `harpoonTargetId`. */
+  targetId: string;
+  /** Slack length: the cable pulls only while the cargo is farther than this. */
+  restLength: number;
+}
+
 export interface AbilityUsedEvent {
   id: string;
   kitId: ShipKitId;
@@ -111,7 +122,7 @@ export interface PlayerUpdate {
 
 export interface PlayerJoin {
   /** Required current-protocol acknowledgement. */
-  snapshotVersion: 3;
+  snapshotVersion: 4;
   asteroidInteractions: 1;
   explorationVersion: 1;
   /** This server accepts start/release/cancel charge commands. */
@@ -369,6 +380,23 @@ export interface AsteroidDestroyEvent {
   consumedBy?: 'furnace';
 }
 
+/** What took part in a physical contact (`shared/physics/impact.ts`). */
+export type ImpactBodyKind = 'rock' | 'cargo' | 'ship';
+
+/**
+ * One physical contact hard enough to see: where it landed, which way the
+ * blow pointed (unit normal from the first body towards the second), the
+ * normal impulse, and the larger speed change either body felt, which is what
+ * a client scales sparks and shake by without knowing either mass.
+ */
+export interface ImpactEvent {
+  position: Position;
+  normal: Position;
+  impulse: number;
+  speed: number;
+  kinds: [ImpactBodyKind, ImpactBodyKind];
+}
+
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */
 export interface SurgeRingEvent {
   ringId: string;
@@ -432,6 +460,7 @@ export interface ServerGameState {
   asteroids: AsteroidData[];
   loot: LootData[];
   satellitePickups: SatellitePickupData[];
+  /** Authoritative simulation tick this state was captured at; equals its frame's `tick`. */
   gameTime: number;
   isPaused: boolean;
   /** Same seed on every client → same contours and slope field. */
@@ -525,6 +554,8 @@ export interface ServerEntityData {
 
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
+  /** The attached tow cable; null when none. Every snapshot-v4 row carries it. */
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   /** Equipped Hauler utility. Omitted on other kits. Missing means tow cable. */
   haulerUtility?: HaulerUtilityId;
@@ -552,7 +583,7 @@ export type ClientWireMessage =
         name: string;
         position: Position;
         kitId: ShipKitId;
-        snapshotVersion: 3;
+        snapshotVersion: 4;
         asteroidInteractions: 1;
         explorationVersion: 1;
         cooperativeVersion?: 1;

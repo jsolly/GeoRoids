@@ -1,0 +1,41 @@
+{
+  "note": "Reviewed comment-only edits that retire the outline-only art canon in favor of georoids-art/style-guide.md. No code, rule, value or drawing changed, so article text and demonstrations are unchanged; the lit look and media regeneration land with the renderer pieces.",
+  "sources": {
+    "src/constants/index.ts": {
+      "reviewed": "sha256:1ebbc684e50b44c014303bd95aaaf1041bafe1c962b79cd0506f5bda7648f38a",
+      "replaces": ["20261207T000827321Z-9d8653481c.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:ace8d670e2ba710c885b3aec497b850d4147022abd5f0a54560b8b995a17d075",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/entities/ship/shipUtils.ts": {
+      "reviewed": "sha256:367afca6cb3118aca8c0c118a4492e990ac55c9b7bf71ebd2aa95fc0e03c1e89",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/rendering/furnaceRenderer.ts": {
+      "reviewed": "sha256:cebf46f1ac3f587c15c77ed507b897de6157a1a5c7bf3935b37287db3c504f44",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/vectorJuice.ts": {
+      "reviewed": "sha256:f69bc2b1576f51c235ccde9c7517bebd0f69301fa923237931fdd8e2967260d1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork"
+  ],
+  "media": ["hauler", "movement", "pickups", "scout", "survival"],
+  "owners": {
+    "src/rendering/vectorJuice.ts": "combat-survival"
+  }
+}

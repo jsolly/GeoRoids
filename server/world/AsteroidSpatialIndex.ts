@@ -12,6 +12,8 @@ interface Entry {
   order: number;
   previous?: ToolTargetPose | undefined;
   motionFrame?: number;
+  /** The `visitNear` call that last reached this entry, so a multi-cell hull is visited once. */
+  visit: number;
   /** Inclusive cell range the rock's hull covers. */
   x0: number;
   x1: number;
@@ -50,6 +52,7 @@ export class AsteroidSpatialIndex {
   private readonly motionCells = new Map<number, Entry[]>();
   private capturingMotion = false;
   private motionFrame = 0;
+  private visitCount = 0;
 
   constructor(asteroids: Iterable<AsteroidData>) {
     for (const rock of asteroids) {
@@ -66,7 +69,15 @@ export class AsteroidSpatialIndex {
       this.place(existing);
       return;
     }
-    const entry: Entry = { rock, order: this.nextOrder++, x0: 0, x1: -1, y0: 0, y1: -1 };
+    const entry: Entry = {
+      rock,
+      order: this.nextOrder++,
+      visit: 0,
+      x0: 0,
+      x1: -1,
+      y0: 0,
+      y1: -1,
+    };
     this.place(entry);
     this.entries.set(rock.id, entry);
   }
@@ -195,6 +206,39 @@ export class AsteroidSpatialIndex {
       }
     });
     return [...found].sort((a, b) => a.order - b.order).map((entry) => entry.rock);
+  }
+
+  /**
+   * Visit each rock filed in a cell `bounds` touches, once, without building
+   * a list: the per-frame contact pass runs this for every awake body. Order
+   * is cell by cell, then filing order, so it is stable for a stable history.
+   * `visit` must not add, remove or re-file rocks; collect them and `move`
+   * afterwards.
+   */
+  visitNear(bounds: QueryBounds, visit: (rock: AsteroidData) => void): void {
+    const stamp = ++this.visitCount;
+    for (
+      let y = Math.floor(bounds.minY / CELL_SIZE);
+      y <= Math.floor(bounds.maxY / CELL_SIZE);
+      y++
+    ) {
+      for (
+        let x = Math.floor(bounds.minX / CELL_SIZE);
+        x <= Math.floor(bounds.maxX / CELL_SIZE);
+        x++
+      ) {
+        const cell = this.cells.get(cellKey(x, y));
+        if (!cell) {
+          continue;
+        }
+        for (const entry of cell) {
+          if (entry.visit !== stamp) {
+            entry.visit = stamp;
+            visit(entry.rock);
+          }
+        }
+      }
+    }
   }
 
   /** Local candidates include every hull crossed during this frame, regardless of speed. */

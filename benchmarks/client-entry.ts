@@ -750,8 +750,6 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
         const { drawMiniMap } = await import('../src/rendering/hud/minimap');
         const { drawLeaderboard } = await import('../src/rendering/hud/leaderboard');
         const { createPlayer } = await import('../src/entities/player/createPlayer');
-        const { drawFieryBoundary } = await import('../src/rendering/boundaryRenderer');
-        const { WORLD_BOUNDARY } = await import('../shared/boundary');
         const reads = { safeAreaStyles: 0, pointerMediaQueries: 0 };
         const originalStyle = window.getComputedStyle;
         const originalMedia = window.matchMedia;
@@ -820,33 +818,10 @@ async function runClientFixture(options: ClientOptions & { observe: boolean }) {
         untimed['hud'] = { layout, text: [...textCalls] };
         const hudCalls = canvasCalls;
         const hudEnvironmentReads = { ...reads };
-        canvasCalls = {};
-        record = true;
-        drawFieryBoundary({ x: 0, y: 0 });
-        record = false;
-        const centered = canvasCalls;
-        canvasCalls = {};
-        record = true;
-        const boundary = WORLD_BOUNDARY;
-        drawFieryBoundary({ x: boundary.cx + boundary.radius, y: boundary.cy });
-        record = false;
-        if (
-          (centered['canvas.arc'] ?? 0) !== 0 ||
-          canvasCalls['canvas.arc'] !== 1 ||
-          canvasCalls['canvas.stroke'] !== 1
-        ) {
-          throw new Error('Arena boundary must cull at center and draw at its visible edge');
-        }
-        untimed['arenaBoundary'] = {
-          centeredCulled: (centered['canvas.arc'] ?? 0) === 0,
-          visibleEdgeDrawn: canvasCalls['canvas.arc'] === 1 && canvasCalls['canvas.stroke'] === 1,
-        };
         for (const [prefix, counts] of [
           ['untimed.renderGame.environment', renderEnvironmentReads],
           ['untimed.hud.environment', hudEnvironmentReads],
           ['untimed.hud', hudCalls],
-          ['untimed.arenaBoundary.centered', centered],
-          ['untimed.arenaBoundary.edge', canvasCalls],
         ] satisfies [string, Record<string, number>][]) {
           for (const [name, count] of Object.entries(counts)) {
             untimedCounts[`${prefix}.${name}`] = count;

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { CONTOUR_LOCK } from '../../../shared/contourLock';
-import { sampleGradient } from '../../../shared/heightfield';
+import { sampleGradient, sampleHeight } from '../../../shared/heightfield';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { ensureTerrain, getTerrainField } from '../../../shared/terrainField';
@@ -20,6 +20,7 @@ import {
 } from '../../../src/physics/terrain/terrainSession';
 import { drawGame } from '../../../src/rendering/canvas';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
+import { CONTOUR_INK, type SceneFrame } from '../../../src/rendering/scene/sceneFrame';
 import { simpleScanNavigation } from '../../../src/rendering/simpleScanNavigation';
 import { TestPath2D, type TestPathCommand } from '../../support/TestPath2D';
 import { setWindowViewport } from '../../support/viewport';
@@ -222,20 +223,40 @@ test('an active rail and charged bridge remain drawn while full and simple Scan 
     });
   }
   record(ctx, 'native');
+  const scenes = vi.spyOn(canvasManager, 'beginScene');
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
   const belt = new RoidBelt();
   drawGame(pilot, belt, [pilot]);
   clock.mockReturnValue(400);
   drawGame(pilot, belt, [pilot]);
-  const fullTrack = strokes.findLast(
-    (stroke) =>
-      stroke.path !== null && stroke.ink === PALETTE.LOCAL.toLowerCase() && stroke.alpha === 0.5
-  );
-  if (!fullTrack) {
-    throw new Error('Expected the full route to draw its active exact contour track');
+  // The full route lights the locked level inside the lit scene instead of stroking a HUD track.
+  const frame = scenes.mock.results.at(-1)?.value as SceneFrame | null | undefined;
+  if (!frame) {
+    throw new Error('Expected the full route to build a lit scene');
   }
-  expect(fullTrack.commands.length).toBeGreaterThan(20);
-  expect(fullTrack.width).toBe(1.5);
+  const lockLevel = Math.round(0.16 / TERRAIN.CONTOUR_INTERVAL);
+  expect(frame.contourFocus).toMatchObject({
+    x: pilot.ship.position.x,
+    y: pilot.ship.position.y,
+    level: lockLevel,
+    strength: 1,
+  });
+  const lockedLayer = frame.contours.find((layer) => layer.index === lockLevel);
+  if (!lockedLayer) {
+    throw new Error('Expected the lit scene to carry the locked contour level');
+  }
+  const { x: shipX, y: shipY } = pilot.ship.position;
+  expect(
+    Math.min(
+      ...lockedLayer.segments.map((segment) => segmentDistanceSquared(segment, shipX, shipY))
+    )
+  ).toBeLessThan(CONTOUR_INK.lockRadius ** 2);
+  expect(
+    strokes.some(
+      (stroke) =>
+        stroke.path !== null && stroke.ink === PALETTE.LOCAL.toLowerCase() && stroke.alpha === 0.5
+    )
+  ).toBe(false);
   expect(
     labels.some(
       (label) => label.origin === 'native' && label.text === '3 · DRAFT' && label.ink === '#a4eeff'
@@ -266,9 +287,14 @@ test('an active rail and charged bridge remain drawn while full and simple Scan 
       stroke.ink === PALETTE.LOCAL.toLowerCase() &&
       stroke.alpha === 0.5
   );
-  expect(simpleTrack?.path).toBe(fullTrack.path);
-  expect(simpleTrack?.commands).toEqual(fullTrack.commands);
-  expect(simpleTrack?.width).toBe(1.5);
+  if (!simpleTrack) {
+    throw new Error('Expected the simple route to draw its active exact contour track');
+  }
+  expect(simpleTrack.commands.length).toBeGreaterThan(20);
+  for (const command of simpleTrack.commands) {
+    expect(sampleHeight(getTerrainField(), command.x, command.y)).toBeCloseTo(0.16, 3);
+  }
+  expect(simpleTrack.width).toBe(1.5);
   expect(simpleTrack?.transform.a).toBeLessThan(1.5);
   expect(
     labels.some(

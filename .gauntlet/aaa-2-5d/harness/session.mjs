@@ -1,0 +1,282 @@
+// A co-op session: one recorded observer pilot plus wingmen, each in its own browser
+// context, all joined through the real title -> ship picker -> Enter Universe flow.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchBrowser, PROFILES } from './browser.mjs';
+import { Pilot } from './pilot.mjs';
+import { ensureDir, log, sleep } from './util.mjs';
+
+const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
+/** Wingmen hold this far off the rim of the rock the observer is working on. */
+const PROTECTED_CLEARANCE = 90;
+
+/**
+ * Move a formation slot out of the rock the observer is mining or towing. A wingman parked
+ * beside the observer otherwise noses into that rock (the phone formation is tight) and
+ * breaks it or knocks it away before the shot or throw the scene is waiting for.
+ */
+function keepClearOfProtectedRock(state, rockId, slot) {
+  const rock = rockId ? state.rocks.find((candidate) => candidate.id === rockId) : null;
+  if (!rock) {
+    return slot;
+  }
+  const clearance = rock.r + PROTECTED_CLEARANCE;
+  // Measure from wherever is nearer the rock: the slot itself or the wingman on its way.
+  for (const from of [slot, state.ship]) {
+    const dx = from.x - rock.x;
+    const dy = from.y - rock.y;
+    const away = Math.hypot(dx, dy);
+    if (away < clearance) {
+      const angle = away > 1 ? Math.atan2(dy, dx) : Math.atan2(slot.y - rock.y, slot.x - rock.x);
+      return { x: rock.x + Math.cos(angle) * clearance, y: rock.y + Math.sin(angle) * clearance };
+    }
+  }
+  return slot;
+}
+
+export class Session {
+  /**
+   * @param {object} options
+   * @param {string} options.baseUrl client URL from stack.mjs
+   * @param {'desktop'|'phone'} options.observerProfile
+   * @param {string} options.observerKit scout | hauler
+   * @param {number} options.pilots total pilots including the observer (default 3)
+   * @param {string[]} options.wingmanKits kits cycled across wingmen
+   * @param {string|null} options.outDir where frames/videos go (null: perf, no recording)
+   * @param {boolean} options.sound enable observer sound + music
+   */
+  constructor(options) {
+    this.options = {
+      pilots: 3,
+      wingmanKits: ['hauler', 'scout'],
+      sound: true,
+      observerName: 'Vega',
+      ...options,
+    };
+    this.marks = [];
+    this.frames = [];
+    this.wingmanMode = { mode: 'follow', fire: false };
+    this.stopWingmen = false;
+  }
+
+  async open() {
+    const { browser, executablePath } = await launchBrowser({ headed: this.options.headed });
+    this.browser = browser;
+    this.executablePath = executablePath;
+    const { outDir } = this.options;
+    this.videoDir = outDir ? ensureDir(join(outDir, '.video-raw')) : null;
+    this.observer = new Pilot({
+      browser,
+      profile: PROFILES[this.options.observerProfile],
+      name: this.options.observerName,
+      kit: this.options.observerKit,
+      baseUrl: this.options.baseUrl,
+      videoDir: this.videoDir,
+      log,
+    });
+    this.wingmen = [];
+    for (let index = 0; index < this.options.pilots - 1; index++) {
+      this.wingmen.push(
+        new Pilot({
+          browser,
+          profile: PROFILES.wingman,
+          name: WINGMAN_NAMES[index % WINGMAN_NAMES.length],
+          kit: this.options.wingmanKits[index % this.options.wingmanKits.length],
+          baseUrl: this.options.baseUrl,
+          log,
+        })
+      );
+    }
+    await this.observer.open();
+    await Promise.all(this.wingmen.map((pilot) => pilot.open()));
+    await Promise.all([this.observer, ...this.wingmen].map((pilot) => pilot.title()));
+    return this;
+  }
+
+  /** Wingmen join first so the observer's arrival lands in a populated square. */
+  async joinAll({ skipObserverFlyIn = true, flyInCaptures = [] } = {}) {
+    if (!this.wingmenJoined) {
+      for (const wingman of this.wingmen) {
+        await wingman.join({ sound: false, music: false });
+        await wingman.skipFlyIn();
+      }
+      this.wingmenJoined = true;
+    }
+    await this.observer.join({
+      sound: this.options.sound,
+      music: this.options.music ?? this.options.sound,
+    });
+    this.mark('observer-joined');
+    if (skipObserverFlyIn) {
+      await this.observer.skipFlyIn();
+    } else {
+      for (const capture of flyInCaptures) {
+        await sleep(capture.delayMs ?? 0);
+        await this.capture(capture.name);
+      }
+      await this.observer.page
+        .locator('#spawn-fly-in')
+        .waitFor({ state: 'hidden', timeout: 20_000 })
+        .catch(() => undefined);
+    }
+    await this.waitForCrew();
+    this.wingmanLoops = this.wingmen.map((pilot, index) => this.runWingman(pilot, index));
+  }
+
+  /** Until every pilot sees every other pilot (sync sanity check). */
+  async waitForCrew(timeoutMs = 20_000) {
+    const want = this.options.pilots;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const states = await Promise.all(
+        [this.observer, ...this.wingmen].map((pilot) => pilot.state(0))
+      );
+      if (states.every((state) => state && state.players.length >= want)) {
+        return true;
+      }
+      await sleep(250);
+    }
+    log(`warning: not every pilot sees ${want} pilots after ${timeoutMs} ms`);
+    return false;
+  }
+
+  setWingmen(mode) {
+    this.wingmanMode = { ...this.wingmanMode, ...mode };
+  }
+
+  async runWingman(pilot, index) {
+    // Abreast of the leader, alternating sides, a little ahead of where it is heading:
+    // every hull has the same cruise speed, so a slot behind would never be reached.
+    const side = index % 2 === 0 ? 1 : -1;
+    const rank = 1 + Math.floor(index / 2) * 0.6;
+    let lastHeading = Math.PI / 2;
+    let lastShot = 0;
+    while (!this.stopWingmen) {
+      try {
+        const state = await pilot.state(450);
+        const { mode, fire } = this.wingmanMode;
+        const leader = state?.players.find((player) => player.name === this.options.observerName);
+        if (!(state && leader) || mode === 'idle') {
+          await pilot.brake(true);
+          await sleep(200);
+          continue;
+        }
+        const distance = PROFILES[this.options.observerProfile].followDistance;
+        const speed = Math.hypot(leader.vx, leader.vy);
+        if (speed > 0.3) {
+          lastHeading = Math.atan2(leader.vy, leader.vx);
+        }
+        const slotAngle = lastHeading + side * 1.35;
+        const slot = keepClearOfProtectedRock(state, this.protectedRockId, {
+          x: leader.x + Math.cos(slotAngle) * distance * rank + leader.vx * 20,
+          y: leader.y + Math.sin(slotAngle) * distance * rank + leader.vy * 20,
+        });
+        const gap = Math.hypot(slot.x - state.ship.x, slot.y - state.ship.y);
+        if (gap < 50) {
+          await pilot.brake(true);
+          await pilot.steerToward(state, leader);
+        } else {
+          await pilot.approach(state, slot, gap);
+        }
+        const target = state.rocks.find(
+          (rock) => rock.distance < 320 && rock.id !== this.protectedRockId
+        );
+        if (fire && target && Date.now() - lastShot > 650) {
+          lastShot = Date.now();
+          await pilot.fire(state, target);
+        }
+      } catch (error) {
+        if (this.stopWingmen) {
+          break;
+        }
+        log(`wingman ${pilot.name}: ${error.message}`);
+      }
+      await sleep(110);
+    }
+  }
+
+  mark(name, extra = {}) {
+    const entry = { name, epoch: Date.now(), ...extra };
+    this.marks.push(entry);
+    return entry;
+  }
+
+  /** Clean frame of the observer page (viewport only; headless has no browser chrome). */
+  async capture(name, { format = this.options.imageFormat ?? 'jpeg' } = {}) {
+    const framesDir = ensureDir(join(this.options.outDir, 'frames'));
+    const state = await this.observer.state(0).catch(() => null);
+    const file = join(
+      framesDir,
+      `${this.options.prefix}${name}.${format === 'png' ? 'png' : 'jpg'}`
+    );
+    const epoch = Date.now();
+    await this.observer.page.screenshot({
+      path: file,
+      type: format === 'png' ? 'png' : 'jpeg',
+      ...(format === 'png' ? {} : { quality: 90 }),
+      animations: 'allow',
+      caret: 'hide',
+    });
+    const crew = new Set([this.observer.name, ...this.wingmen.map((pilot) => pilot.name)]);
+    const visible = state
+      ? state.players.filter(
+          (player) =>
+            Math.abs(player.x - state.ship.x) < state.screen.w / 2 &&
+            Math.abs(player.y - state.ship.y) < state.screen.h / 2
+        )
+      : null;
+    // Crew = harness pilots; server AI Workers also count as ships on screen.
+    const onScreen = visible ? visible.filter((player) => crew.has(player.name)).length : null;
+    const frame = {
+      name,
+      file,
+      epoch,
+      pilotsOnScreen: onScreen,
+      shipsOnScreen: visible?.length ?? null,
+      pilotsConnected: state
+        ? state.players.filter((player) => crew.has(player.name)).length
+        : null,
+    };
+    this.frames.push(frame);
+    log(`frame ${name} (pilots on screen: ${onScreen ?? 'n/a'})`);
+    return frame;
+  }
+
+  /** Stop loops, pull the observer's audio, close contexts; returns raw media paths. */
+  async close() {
+    this.stopWingmen = true;
+    await Promise.allSettled(this.wingmanLoops ?? []);
+    let audio = { results: [], errors: ['not collected'] };
+    let video = null;
+    try {
+      if (this.observer?.page) {
+        audio = await this.observer.page.evaluate(() => window.__harnessAudio.stop());
+      }
+    } catch (error) {
+      audio = {
+        results: [],
+        errors: [error instanceof Error ? error.message : 'audio pull failed'],
+      };
+    }
+    const errors = {};
+    for (const pilot of [this.observer, ...(this.wingmen ?? [])].filter(Boolean)) {
+      errors[pilot.name] = pilot.errors;
+    }
+    try {
+      if (this.observer?.page) {
+        video = await this.observer.close();
+      }
+    } catch (error) {
+      errors.close = error instanceof Error ? error.message : 'close failed';
+    }
+    await Promise.allSettled(
+      (this.wingmen ?? []).filter((pilot) => pilot.page).map((pilot) => pilot.close())
+    );
+    await this.browser?.close().catch(() => undefined);
+    return { video, videoStartEpoch: this.observer?.videoStartEpoch, audio, errors };
+  }
+
+  writeJson(file, data) {
+    writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+  }
+}

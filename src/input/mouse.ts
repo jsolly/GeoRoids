@@ -72,8 +72,10 @@ function headingFromClientPoint(
   hullRadius: number
 ): number | null {
   const rect = canvas.getBoundingClientRect();
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; aim is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   return pointerHeadingFromCenter(dx, dy, hullRadius);
 }
 

@@ -1,0 +1,226 @@
+// Run named scenarios in fresh co-op sessions and save clean frames plus an H.264/AAC clip
+// (game audio included) of the observer for each.
+//
+//   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
+//     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
+//     [--no-sound] [--music on|off] [--keep-raw] [--headed]
+//   --music overrides the observer's Music checkbox (default: follows sound), so a
+//   run can isolate effects (--music off) or the score (--no-sound --music on).
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
+import { actions } from './actions.mjs';
+import { analyzeAudio, muxClip } from './media.mjs';
+import { ALL_SCENARIOS, scenarios } from './scenarios.mjs';
+import { Session } from './session.mjs';
+import {
+  DEFAULT_OUT_ROOT,
+  ensureDir,
+  exitOnSignals,
+  HARNESS_DIR,
+  intArg,
+  listArg,
+  log,
+  numArg,
+  parseArgs,
+  stamp,
+} from './util.mjs';
+
+async function runScenario({ name, scenario, profile, options, outDir }) {
+  const session = new Session({
+    baseUrl: options.baseUrl,
+    observerProfile: profile,
+    observerKit: scenario.observerKit ?? 'scout',
+    wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
+    pilots: options.pilots,
+    outDir,
+    prefix: `${name}--`,
+    sound: options.sound,
+    ...(options.music === undefined ? {} : { music: options.music }),
+    imageFormat: options.imageFormat,
+    headed: options.headed,
+  });
+  const memo = {};
+  const ctx = {
+    session,
+    memo,
+    log,
+    capture: (frame) => session.capture(frame),
+    mark: (mark) => session.mark(mark),
+  };
+  const report = { scenario: name, profile, description: scenario.description, steps: [] };
+  const started = Date.now();
+  try {
+    await session.open();
+    ctx.observer = session.observer;
+    if ((scenario.join ?? 'auto') === 'auto') {
+      await session.joinAll();
+    }
+    session.mark('clip-start');
+    for (const step of scenario.steps) {
+      const action = actions[step.action];
+      if (!action) {
+        throw new Error(`Unknown action ${step.action} in scenario ${name}`);
+      }
+      const stepStarted = Date.now();
+      const result = (await action(ctx, step)) ?? {};
+      report.steps.push({ action: step.action, ms: Date.now() - stepStarted, ...result });
+      if (result.achieved === false) {
+        log(`${name}/${profile}: ${step.action} not achieved (${result.reason ?? 'unknown'})`);
+      }
+    }
+    report.ok = report.steps.every((step) => step.achieved !== false);
+  } catch (error) {
+    report.ok = false;
+    report.error = error.stack ?? String(error);
+    log(`${name}/${profile} failed: ${error.message}`);
+  }
+  session.mark('clip-end');
+  let closed = null;
+  try {
+    closed = await session.close();
+  } catch (error) {
+    report.closeError = String(error);
+  }
+  report.frames = session.frames.map((frame) => ({
+    ...frame,
+    file: frame.file.slice(outDir.length + 1),
+  }));
+  report.marks = session.marks;
+  report.pageErrors = closed?.errors ?? {};
+  report.audioCapture = {
+    recordings: (closed?.audio?.results ?? []).map((recording) => ({
+      startedEpoch: recording.startedEpoch,
+      bytes: recording.bytes,
+      mimeType: recording.mimeType,
+    })),
+    errors: closed?.audio?.errors ?? [],
+  };
+  if (closed?.video && existsSync(closed.video)) {
+    const clipsDir = ensureDir(join(outDir, 'clips'));
+    const startMark = session.marks.find((mark) => mark.name === 'clip-start');
+    const endMark = session.marks.findLast((mark) => mark.name === 'clip-end');
+    let startEpoch = (startMark?.epoch ?? closed.videoStartEpoch) - 300;
+    const endEpoch = endMark.epoch + 300;
+    if ((endEpoch - startEpoch) / 1000 > options.maxClipS) {
+      startEpoch = endEpoch - options.maxClipS * 1000;
+    }
+    const clip = join(clipsDir, `${name}.mp4`);
+    try {
+      report.clip = {
+        file: clip.slice(outDir.length + 1),
+        ...muxClip({
+          video: closed.video,
+          videoStartEpoch: closed.videoStartEpoch,
+          audio: closed.audio,
+          startEpoch,
+          endEpoch,
+          out: clip,
+          workDir: join(outDir, '.work', name),
+        }),
+        bytes: statSync(clip).size,
+      };
+      const audio = analyzeAudio(clip);
+      delete audio.envelope50ms;
+      report.clip.audio = audio;
+      report.clip.audible = audio.hasAudio && (audio.activeShare ?? 0) > 0.05;
+    } catch (error) {
+      report.clipError = String(error);
+    }
+    if (!options.keepRaw) {
+      rmSync(closed.video, { force: true });
+    }
+  }
+  rmSync(join(outDir, '.work', name), { recursive: true, force: true });
+  report.seconds = Math.round((Date.now() - started) / 1000);
+  return report;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const clientPort = intArg(options['client-port'], 4310);
+  const settings = {
+    baseUrl: options.url ?? `http://127.0.0.1:${clientPort}/`,
+    pilots: intArg(options.pilots, 3),
+    sound: options['no-sound'] !== true,
+    music: options.music === undefined ? undefined : options.music === 'on',
+    imageFormat: options['image-format'] ?? 'jpeg',
+    keepRaw: options['keep-raw'] === true,
+    headed: options.headed === true,
+    maxClipS: numArg(options['max-clip-s'], 20),
+  };
+  const profiles = listArg(options.profiles, ['desktop', 'phone']);
+  const names =
+    options.scenarios === undefined || options.scenarios === 'all'
+      ? ALL_SCENARIOS
+      : listArg(options.scenarios, ALL_SCENARIOS);
+  for (const name of names) {
+    if (!scenarios[name]) {
+      throw new Error(`Unknown scenario ${name}; known: ${ALL_SCENARIOS.join(', ')}`);
+    }
+  }
+  const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `capture-${stamp()}`));
+  ensureDir(out);
+  log(`capturing ${names.join(', ')} for ${profiles.join(', ')} into ${out}`);
+  const summary = { harness: HARNESS_DIR, startedAt: new Date().toISOString(), settings, runs: [] };
+  // Re-running some scenarios into an existing output replaces just those runs.
+  const previous = join(out, 'summary.json');
+  if (existsSync(previous)) {
+    const rerun = new Set(profiles.flatMap((profile) => names.map((name) => `${profile}/${name}`)));
+    summary.runs = JSON.parse(readFileSync(previous, 'utf8')).runs.filter(
+      (run) => !rerun.has(`${run.profile}/${run.scenario}`)
+    );
+  }
+  for (const profile of profiles) {
+    const outDir = ensureDir(join(out, profile));
+    for (const name of names) {
+      log(`--- ${profile} / ${name}`);
+      const framesDir = join(outDir, 'frames');
+      if (existsSync(framesDir)) {
+        for (const file of readdirSync(framesDir)) {
+          if (file.startsWith(`${name}--`)) {
+            rmSync(join(framesDir, file));
+          }
+        }
+      }
+      const report = await runScenario({
+        name,
+        scenario: scenarios[name],
+        profile,
+        options: settings,
+        outDir,
+      });
+      summary.runs.push(report);
+      writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+      log(
+        `${profile}/${name}: ${report.ok ? 'ok' : 'NOT OK'}; frames ${report.frames.length}; clip ${report.clip ? `${(report.clip.bytes / 1e6).toFixed(1)} MB, audible ${report.clip.audible}` : 'none'}`
+      );
+    }
+    rmSync(join(outDir, '.video-raw'), { recursive: true, force: true });
+    rmSync(join(outDir, '.work'), { recursive: true, force: true });
+  }
+  summary.finishedAt = new Date().toISOString();
+  writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  const rows = summary.runs.map(
+    (run) =>
+      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.ok ? 'ok ' : 'NO '} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
+  );
+  process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
+  const bytes = folderBytes(out);
+  process.stdout.write(`output size: ${(bytes / 1e6).toFixed(1)} MB\n`);
+}
+
+function folderBytes(dir) {
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    total += entry.isDirectory() ? folderBytes(path) : statSync(path).size;
+  }
+  return total;
+}
+
+exitOnSignals();
+main().catch((error) => {
+  process.stderr.write(`${error.stack ?? error}\n`);
+  process.exitCode = 1;
+});

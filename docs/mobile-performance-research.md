@@ -10,10 +10,13 @@ separates deferred software Canvas work from GPU-backed browser behavior.
 The [phone testing setup follow-up](phone-testing-setup.md) records the Samsung
 and AWS investigation and the remaining real-device setup procedure.
 The research below retains its original source revision and evidence limits.
+Its Canvas 2D recommendation and WebGL escalation gate are superseded: the
+[art canon](../georoids-art/style-guide.md#renderers) moves the world to a
+WebGL2 renderer with a Canvas 2D twin for its look, with its own frame budget.
 
 ## Recommendation and evidence limits
 
-Prioritize a repeatable mobile test path with constrained CPU and network conditions, then calibrate it against physical-phone sessions. Use that path to compare render resolution and glow effects while recording snapshot delivery and server timing. Keep Canvas 2D and the current single-world Railway architecture for this first round. The available evidence does not establish that a renderer rewrite, more Railway resources, or a different hosting provider would fix the reported slowdown.
+Prioritize a repeatable mobile test path with constrained CPU and network conditions, then calibrate it against physical-phone sessions. Use that path to compare render resolution and glow effects while recording snapshot delivery and server timing. Keep the current single-world Railway architecture for this first round (the original Canvas 2D recommendation is superseded, as noted above). The available evidence does not establish that a renderer rewrite, more Railway resources, or a different hosting provider would fix the reported slowdown.
 
 Physical-device traces, sustained phone frame delivery, player-location RTT, and loaded Railway capacity remain unmeasured. No FPS improvement or supported player count is claimed here. The earlier performance work explicitly left those acceptance questions open. Its touch benchmarks used Chromium on an Apple M3, including 390×844 and 844×390 viewports. Small viewport CPU timings do not establish iPhone or Android performance.[^1]
 
@@ -140,7 +143,7 @@ OffscreenCanvas can move canvas work into a worker, and Safari added 2D Offscree
 
 Use a worker prototype only when main-thread contention remains after simpler changes. GeoRoids' renderer reaches through canvas and manager singletons, so worker rendering requires an explicit rendering input representation, ownership of resources, and a bounded message handoff. Measure serialization or transfer cost and state freshness. Moving work can improve responsiveness without reducing total pixel cost or energy demand.
 
-Consider a WebGL renderer when traces show that the required scene remains too expensive in Canvas 2D. The prototype should cover actual contours, glow, labels, ships, particles, and context loss rather than a synthetic sprite count. WebGL still needs batching, memory budgeting, and appropriate backing resolution.[^13] Require an end-to-end phone advantage large enough to justify replacing drawing code and visual tests. A technology migration is not the first experiment.
+This research originally deferred WebGL until traces showed the scene too expensive in Canvas 2D; the [art canon](../georoids-art/style-guide.md#renderers) has since adopted a WebGL2 world renderer for the lit look. It covers actual contours, glow, labels, ships, particles, and context loss rather than a synthetic sprite count, and still needs batching, memory budgeting, and appropriate backing resolution.[^13] Judge it by main-thread work per frame on a phone viewport under CPU throttle.
 
 ## Networking and Railway
 
@@ -246,7 +249,7 @@ Drain bounded metric recorders often enough to avoid silently dropping samples. 
 | 5 | 60 Hz presentation cap on high-refresh devices | Better sustained behavior with acceptable input response | Incorrect timing or visible cadence artifacts |
 | Conditional | Lower snapshot cadence or compression | Better freshness/data use under measured constraint | More corrections, CPU pressure, or longer recovery |
 | Conditional | Server hot-path or region adjustment | Correlated server lateness or geographic RTT evidence | Phone rendering remains the limiting stage |
-| Escalation | Worker/WebGL renderer or room scaling | Simpler candidates fail a defined supported-device/load target | Added architecture lacks a demonstrated end-to-end advantage |
+| Escalation | Worker renderer or room scaling (WebGL2 is adopted by the art canon) | Simpler candidates fail a defined supported-device/load target | Added architecture lacks a demonstrated end-to-end advantage |
 
 Do not apply every row. Each conditional candidate has an evidence gate; rejecting an ineffective experiment is a completed decision. Keep raw results and the reason for adoption or rejection with the relevant revision.
 
@@ -254,7 +257,7 @@ Do not apply every row. Each conditional candidate has an evidence gate; rejecti
 
 The first implementation change should connect DPR, CPU throttling, and ordered network impairment to the existing production-client runner and prove that each constraint actually applies. Add missing attribution counters and the controlled rendering-scale comparison next. Follow with the smallest successful rendering change. Add a production quality policy only after fixed settings prove useful on real phones. Remove temporary switches and unused experiment paths once decisions are made.
 
-Server or protocol work follows the measurements, with client and server changes coordinated when necessary. Preserve [current snapshot recovery](protocol/snapshot-v3.md) and authoritative asteroid and projectile behavior. Any accepted quality setting or changed user-visible behavior needs corresponding Wiki controls, behavior, and troubleshooting updates with source-review verification. This research-only addition changes no Wiki behavior.
+Server or protocol work follows the measurements, with client and server changes coordinated when necessary. Preserve [current snapshot recovery](protocol/snapshot-v4.md) and authoritative asteroid and projectile behavior. Any accepted quality setting or changed user-visible behavior needs corresponding Wiki controls, behavior, and troubleshooting updates with source-review verification. This research-only addition changes no Wiki behavior.
 
 Run the focused canvas/input/protocol tests appropriate to each implementation, then the repository gate. Integration and browser scenarios must use the repository runner. Include simultaneous steering/fire, scan/tow feedback, rotation, death/respawn, background recovery, and two-player reconnect. Visual checks must cover low-quality rendering as well as the normal tier.
 

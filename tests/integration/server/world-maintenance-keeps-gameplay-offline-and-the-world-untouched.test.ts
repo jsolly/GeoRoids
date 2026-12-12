@@ -10,6 +10,7 @@ import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { afterEach, expect, test } from 'vitest';
 import { WorldStore } from '../../../server/world/WorldStore';
+import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
 
 const children: ChildProcess[] = [];
@@ -148,7 +149,7 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
   peer.setTimeout(3000, () => peer.destroy(new Error('Upgrade response did not close')));
   await once(peer, 'connect');
   const capabilities = new URLSearchParams({
-    snapshotVersion: '3',
+    snapshotVersion: String(SNAPSHOT_VERSION),
     asteroidInteractions: '1',
     explorationVersion: '1',
     cooperativeVersion: '1',

@@ -1,0 +1,142 @@
+{
+  "note": "Snapshot protocol v4 and a generation-2 world reset. A version-3 tab is refused as outdated, which hud-network's Can't join section already covers (your tab is outdated, reload); every frame now carries the simulation tick, which no article mentions. Tow cable state moved from a module WeakMap onto the ship row and now rides snapshots and reconnects; re-read hauler (Tow cable E), asteroids, terrain and teamwork: aiming, latching, slack, pull, release and recall rules are unchanged, so no text changes. Paths that dropped a harpoon latch directly (crew downing, pilot departure and kit change, harpoon clear) now go through clearHaulerLatch, which also clears the cable, as the visible line already ended there. WORLD.generation is 2: the saved world resets once on the next start, which teamwork's 'survive server restarts until the expedition resets' already describes; field-manual's banked-points line is about deaths and stays right. Re-read controls, combat-survival, loot-growth, satellites and scout, flagged through shared-types, PilotSessionLifecycle, PlayerMotionService and world.ts: no control, rescue, loot, satellite or scan rule changes. The cooperative-state and recover-snapshot tests were renamed or re-stamped for v4 with the same assertions. Media: the scout, hauler, movement, terrain, surge and survival demonstrations are flagged through shipAbilities, towCable, harpoonField, Ship and GameStateBroadcaster; none of them draws differently (the Ship change is one towCable field the renderer does not read, and the cable is drawn from the same latch), so they should be unchanged. Regenerating and inspecting them on linux-x64 is deferred to the track's final wave, not done here.",
+  "sources": {
+    "docs/protocol/snapshot-v4.md": {
+      "reviewed": "sha256:913e3df8ce218a4749850baf2e005d3722f284e26093c194cd66e3522c13ca61",
+      "replaces": []
+    },
+    "server/core/CrewRescueManager.ts": {
+      "reviewed": "sha256:d715053a5a09c02b9f28c4f1ca3ab1de1843001abbf4e433d734d119da57f6fa",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/EntityManager.ts": {
+      "reviewed": "sha256:4cb072034338b70eacd2d1004b4ffd46258f9c170115ceb71dcd2d4f82247cb6",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/core/PilotSessionLifecycle.ts": {
+      "reviewed": "sha256:25854660807c3cd98813f2502524a45239ca9b204893b26737ebb30d93436182",
+      "replaces": ["20261210T143914100Z-da45fc3dfc.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:7769859385b0c33c3b82dcfe7048cb92d2b97d3902e5e982ba455d5904345dad",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/SnapshotProjection.ts": {
+      "reviewed": "sha256:52ca85553b1dca3b9fd609e9decae3e5edcba7a979d08ef3b49125c91f436aab",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:6eb7eca79f6ddd4c5d34acdbc630c3e10c05d1f0b8f64d3b35888ff7c2640b68",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:8708ac2769700ec20408ec4114149e0fcc55a34b98e1b16d56f8753d2fdc8806",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "server/world/cooperativeSchema.ts": {
+      "reviewed": "sha256:e3999d1bc3b97c788d5166891f42a625b5af7179f437d57ed474eff4dc9f4547",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/world/readSavedWorld.ts": {
+      "reviewed": "sha256:d9edb9a7b0519d0c52b9413517bd5885518bb7216d9a8e75bdf08f006a9d1417",
+      "replaces": ["20261206T030922000Z-3d38e7d10d.json"]
+    },
+    "server/world/worldDataValidation.ts": {
+      "reviewed": "sha256:1d3c4edcd3c073b8533f953a7fccf1ed807323f6ecc06efd5aaae78740dbe477",
+      "replaces": ["20261208T205723966Z-c6993a6f77.json"]
+    },
+    "server/world/worldPersistence.ts": {
+      "reviewed": "sha256:20d222b4afb88b0dfc9b7b69d2ce5a7c7765da12689d72c59175bfa1e0714ba5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:4a9580ae00670b499f5a8aabf341f13755561cc6017994c3702d6225dbd6f409",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "shared/shipAbilities.ts": {
+      "reviewed": "sha256:276b5dd6d1657a13bbe809a7604d405f3105e730a43de4cc03b6848d2c49fc57",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:44466146362e764b3bc8cd68fc03d893da2b311f1729cbbfe171cbbc85bdd35c",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "shared/snapshotProtocol.ts": {
+      "reviewed": "sha256:4bac6f225b0f3e32823b8e6c945c31b8e3f0fa5c89327a50fe792a6096f72d4c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/towCable.ts": {
+      "reviewed": "sha256:1b7291f5cfceaeb8c9e1d261c53c57b607ed29eca4149a1c74cafd0c52efa63b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/world.ts": {
+      "reviewed": "sha256:48defafb77b46c6bf9dc4de4829fd5bbc8558bbd55817d53957901121e6dd4c5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:50df25b83d0e0824011c515e45891585aee9b695eaa94c1f6c344c9ca5ef8c99",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:09fdb4b0d24cfc325f1a728f6bd74b82558fec08271f55ffd3f85d95c6649b0d",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/entities/ship/harpoonField.ts": {
+      "reviewed": "sha256:23c98cd841a00787ac1a84fc91cd886ba6a9c8eb006895719ed58b4fcdd67a01",
+      "replaces": ["20261206T232609981Z-e8c30ba471.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:4dd2fba36f9cc31f6c5abccaeebfd8420715e8f1e58de961c74bb92b46b8ddb0",
+      "replaces": ["20261210T141956555Z-6da0afb06c.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:45283c3f05b8b500d003400f024766d01def7b94a318b1327ce6004f1bdf38b9",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/network/cooperative-state-survives-snapshot-v4.test.ts": {
+      "reviewed": "sha256:fb32d2c810a484fe186d8284b966290d49e5d72c7ba7afdd65fdc1103bb4d5c4",
+      "replaces": []
+    },
+    "tests/unit/network/pilots-recover-complete-snapshots.test.ts": {
+      "reviewed": "sha256:424f56cc6db6f5bc872a275be4ed496c962a0d402b56c2da8acf36d0007dabe9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/crew-rescues-persist-and-cancel.test.ts": {
+      "reviewed": "sha256:03cf6ca97d77f34cd8dbbbf48fd35476031853c6e2e8871f1acdea0e50fbbd40",
+      "replaces": ["20261208T231918502Z-bc9c2d1122.json"]
+    },
+    "tests/unit/server/crew-resumes-a-persistent-open-world.test.ts": {
+      "reviewed": "sha256:184f614f27d55cbcf53604b4a5596ca9be4ac065b9a409d52686be9f137aa4c2",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "tests/unit/server/furnace-intake-tells-clients-the-rock-was-consumed.test.ts": {
+      "reviewed": "sha256:abea87d90c685558cf663d70b811803817627ebfe44551a7560f772752b48f2b",
+      "replaces": ["20261206T063935070Z-06873b4169.json"]
+    },
+    "tests/unit/server/remains-stay-local-and-expire-without-awarding-loot.test.ts": {
+      "reviewed": "sha256:24e306835cebb98f56f3ef7dd1b746cde8e8b11d874c070b6831d6f61e3aa308",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "movement", "scout", "surge", "survival", "terrain"],
+  "owners": {
+    "server/world/cooperativeSchema.ts": "teamwork",
+    "server/world/worldDataValidation.ts": "teamwork",
+    "server/world/worldPersistence.ts": "teamwork",
+    "shared/snapshotDto.ts": "hud-network",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

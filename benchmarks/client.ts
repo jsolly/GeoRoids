@@ -250,7 +250,7 @@ export async function runClientSample(options: ClientOptions) {
           }
         });
         await page.goto(
-          `${origin}/benchmarks/client.html?renderer=${options.renderer ?? 'canvas'}`,
+          `${origin}/benchmarks/client.html${(options.renderer ?? 'canvas') === 'canvas' ? '?worldRenderer=canvas2d' : ''}`,
           {
             waitUntil: 'load',
             timeout: 30_000,

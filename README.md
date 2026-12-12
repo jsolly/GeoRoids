@@ -61,7 +61,7 @@ Successful production Git deployments establish the release; metadata is diagnos
 
 ## Art and contributions
 
-The recovered reference sheets, canonical vector assets, palette and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG assets.
+The art canon (lit, faceted objects over the contour floor, identity colors and the shared shading model), silhouette assets and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG silhouettes.
 
 Contributions use topic branches and pull requests that merge on green `CI / ci`. The agent that opens a pull request arms native squash auto-merge on its reviewed head; convert one to a draft, or run `gh pr merge --disable-auto`, to hold it. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
 

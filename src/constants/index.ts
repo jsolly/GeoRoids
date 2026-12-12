@@ -48,8 +48,8 @@ export const TITLE = {
   ACCENT: '#A78BFA',
 } as const;
 
-// Wave 2 feel: classic Asteroids silhouettes + Geometry Wars juice, still matt-blush.
-// Ships stay hairline. Lasers / thrust / hits may bloom a little past stroke.
+// Stroke and glow tuning for today's outline renderer. The art canon in
+// georoids-art/style-guide.md replaces it with lit, faceted models piece by piece.
 export const VISUAL = {
   SHIP_STROKE_WIDTH: 1.25,
   SHIP_GLOW: 1.25,
@@ -88,7 +88,7 @@ export const VISUAL = {
   FURNACE_GLOW: 1.4,
   FURNACE_FLAME_STROKE_WIDTH: 2,
   FURNACE_FLAME_GLOW: 3.75,
-  // Hull edges pop, then drift; ring + ticks, no filled fireball.
+  // Today's break-up: hull edges pop, then drift, with a ring and ticks.
   EXPLOSION_STROKE_WIDTH: 1.25,
   EXPLOSION_SPREAD_RATIO: 2.05,
   EXPLOSION_SPARKS: 8,
@@ -101,7 +101,7 @@ export const VISUAL = {
   STAR_ALPHA_MAX: 0.8,
   LOOT_STROKE_WIDTH: 2,
   LOOT_GLOW: 2,
-  /** Tap canister aura is slightly larger than stroke, still hairline-adjacent. */
+  /** Tap canister aura is slightly larger than its stroke. */
   TAP_LOOT_GLOW: 2.5,
   TAP_LOOT_PULSE_MS: 1200,
   LOOT_UNDERSTROKE: 3.5,
@@ -117,7 +117,7 @@ export const VISUAL = {
   HUD_INSET: 16,
   NAME_LABEL_FONT: '11px Arial',
   NAME_LABEL_ALPHA: 0.4,
-  // Hairline gray contours with no glow; index lines are slightly stronger.
+  // Thin gray contour lines; index lines are slightly stronger.
   CONTOUR_STROKE_WIDTH: 1,
   CONTOUR_ALPHA: 0.28,
   CONTOUR_INDEX_ALPHA: 0.42,

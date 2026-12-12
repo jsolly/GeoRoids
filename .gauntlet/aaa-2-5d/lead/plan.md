@@ -1,0 +1,97 @@
+# Lead plan: AAA 2.5D overhaul
+
+Lead-only. Never hand this file, its folder or its names to a blind critic.
+
+## Machine limits
+
+- 4 cores, 15 GB RAM, no GPU: WebGL runs on SwiftShader. Every capture or perf run goes through `flock /tmp/claude-0/s/855914813762/scratchpad/harness.lock`, so only one browser session measures at a time.
+- At most two repository gates at once.
+- Critics cannot hear. Audio is judged from spectrograms, loudness, onset timing and event sync against the reference clips.
+
+## Waves
+
+### Wave 0: references, maps, harness, stack spike
+
+1. Reference capture (done): CYGNI, Sky Force Reloaded, Starblast.io, Nova Drift, GALAK-Z.
+2. Client and server maps (done): `map-client.md`, `map-server.md`.
+3. Judging harness: `../harness/README.md`.
+4. Renderer stack spike: custom WebGL2 versus three.js versus Canvas 2D, measured at 390x844 under 4x throttle.
+
+### Wave 1: foundations (gate-judged, not art-judged)
+
+1. F1 canon: rewrite `georoids-art/style-guide.md` and every doc rule that forbids lit, filled, faceted objects (map-client section 7).
+2. F2 protocol v4 skeleton and world reset (map-server 8.3 step 1).
+3. F3 render seam: draw list, one shading model, GPU world backend, portable 2D backend for Wiki media and fallback, HUD canvas split, camera module. Perf go or no-go.
+4. F4 shared physics core: bodies, mass, impulse contacts, sleep, active-body set; ship contact without epochs; client prediction and correction model; tow spring on the actor row; fragments and impact events.
+
+### Wave 2: art and feel pieces (builder and blind-critic loop each)
+
+| Id | Piece | Reference frames and clips for the blind set |
+| --- | --- | --- |
+| P1 | Contour floor, contour lock, streamlines | mockups in-game, starblast flight |
+| P2 | Scout and Hauler lit models, bank, engine trails, crew colors | cygni flight and ship detail, sky-force flight, galak-z flight |
+| P3 | Rocks by mineral: faceted, lit, rim, hit flash and wobble | starblast busy asteroids, nova-drift, mockups |
+| P4 | Mining hits and rock breaks: sparks, fragments, dust, hit-stop | starblast hit sparks, nova-drift hit sparks |
+| P5 | Big explosion and towed-rock smash: layered blast, shockwave, shake | cygni explosions, sky-force explosions, galak-z explosions |
+| P6 | Weapons: muzzle flash, tracers, impact flares, ricochets | cygni weapons fire, galak-z weapons fire |
+| P7 | Tow cable: spring rope, snap, sag, swing | mockup haulers towing |
+| P8 | Furnace and delivery: golden flame, intake swallow, reward pop | mockups town square and haulers towing |
+| P9 | Town Square and orange conduits | mockups town square |
+| P10 | Lilac EO satellites and loot pickups | sky-force pickup stars, starblast gems |
+| P11 | Spiders and combat with them | mockups hauler spider combat, motion clip |
+| P12 | Ship damage, death, respawn | cygni and galak-z hit and death moments |
+| P13 | Camera feel: follow, lead, speed zoom, shake | all flight and combat clips |
+| P14 | In-game HUD and radar | sky-force HUD, starblast HUD, nova-drift HUD |
+| P15 | Title screen and ship picker | mockups title |
+| P16 | Hangar and inventory: hero model, exploded view, compare deltas | starfield ship systems and inventory, cygni and sky-force upgrade screens |
+| P17 | Sound effects | every clip with sound |
+| P18 | Music | every clip with sound |
+| P19 | Phone layout and touch controls | sky-force and starblast HUD, mockups |
+
+### Wave 2b: new gameplay (builder, live-play fun critic and blind look critic each)
+
+**North star (John, 2026-12-12): two players vs the world, mining, exploring and building together.** It is the most fun two-player game there is, and in single player the companion wingman is the second player. Every feature serves one of the three pillars, makes the two pilots need each other, or makes the world push back against the pair. Before this note the plan was mostly mining and fighting; exploring and building are now first-class pillars, and they are built first.
+
+John also asked for new enemies and game elements, not only restyles; the lead picks them. Each feature ships fully built in the new look, needs no backward compatibility, keeps every pilot in sync, and respects the game-loop guards (tracked sets, no O(world) work, no disk in the loop). They start once the render engine (F3a) and the physics core (F4a to F4d) land, because each leans on lit objects, impacts, fragments or the spring tow. Build order: building, exploring, companion, then mining and the world's threats.
+
+| Id | Pillar | Feature | What it is | How the pair needs each other |
+| --- | --- | --- | --- | --- |
+| B1 | Building | Crew outpost | The pair plants a beacon anywhere in open space and grows it into their own base from delivered ore: a furnace, a dock, a scanner mast that widens the pair's radar, turrets, a beacon light, and conduits that link back to Town Square. Each module visibly builds up (scaffold, welding sparks, lights on). The outpost is saved with the world, so it is still there next session, and it is the place the pair flies home to | One pilot tows ore in while the other fetches the next load or guards the cargo; the outpost belongs to the crew, not to one pilot |
+| B2 | Building | Build orders | The outpost's next module posts a shared bill of materials on the HUD, such as 3 ice, 2 metal and a crystal core for the scanner mast, with a progress ring on the module's scaffold. Replaces the old crew-contracts idea (old G6) | Gives every session a shared goal and a reason to split roles; both pilots' deliveries fill the same bar |
+| X1 | Exploring | Signals and derelicts | Faint signals appear at the edge of the scanner. Flying out finds things worth discovering: derelict ships to crack open, sealed caches, ancient beacons and buried crystal veins. Some need two ships at once: two clamps holding a hatch, or one ship powering a door while the other flies in. Finds pay out rare salvage and the blueprints that unlock outpost modules (feeds B1) | Two-key locks and split roles: one opens, one loots; one scouts ahead, one hauls the prize home |
+| X2 | Exploring | Shared star chart | A fog-of-war chart that both pilots fill in as they fly. Discovered landmarks (derelicts, rich fields, gravity eddies, the outpost) stay marked and are saved, and either pilot can ping a find so the partner's HUD points to it. Gravity eddies (old G5) become a landmark type: drifting wells with rich rock fields at their rims, slingshot routes and a hull-crushing core | Splitting up to chart faster, then regrouping on a ping, is the core exploring loop |
+| X3 | Exploring | Triggers, traps and events | John, 2026-12-12: "I love the idea of triggers, traps, events." The world is full of things the pair can set off, fall into and react to, and discoveries are often guarded by a trap or start an event. **Triggers:** twin pressure pads, paired beacons or relays on opposite sides of a wreck that must be held or hit within two seconds of each other to open a vault, power a gate or light a beacon that reveals part of the star chart. **Traps** around rich deposits and wrecks: drifting proximity mines that wake when a prize rock is lifted off its cradle, tripwire lasers between pylons that call leeches or the Warden, a rock ring that collapses shut when the core is pulled out unless one ship holds it open with its tow cable, and decoy wrecks whose hatch opens onto a leech nest. **Events** started by discoveries: cracking a derelict starts a reactor countdown (tow the core out before it blows), lighting an ancient beacon calls a meteor storm or wakes a Warden, and a distress signal turns into escorting a drifting pod home. **Chain reactions on purpose:** mines, volatile rocks, tripwires and the physics shockwave can be set up against enemies or to crack a vault. Every trap is telegraphed (glow, sound cue, HUD warning), so it feels fair and learnable | Triggers need two ships at once; a trap is a puzzle one pilot holds open while the other grabs the prize; events turn a find into a shared escape or a shared race; chains are something the pair plans together |
+| C1 | All | Companion wingman (old G7) | A solo pilot gets an AI wingman that plays the second player in all three pillars: it mines beside you and tows ore to the outpost's current build order, flies out to scan signals and pings finds, holds the second clamp on a two-key lock or the second pressure pad, calls out traps, helps set up chain reactions, escorts your cargo and baits the Warden while you flank. It reads as a teammate with intent, not a bot wandering about. Built on `server/core/BotFleet.ts` and `shared/aiShips.ts`, or a replacement | John, 2026-12-12: in single player the companion acts as the second player |
+| M1 | Mining | Volatile rocks (old G4) | Plasma-veined rocks that glow brighter under stress from hits, cable tension or bumps, and chain-detonate when overloaded. Worth a lot if towed gently home, and the source of the crystal cores build orders ask for; they can be flung at enemies | One pilot shoots off the leeches and clears a path while the other tows gently; one primes a rock while the other throws it |
+| W1 | World | Leech swarm (old G1) | Small flocking drones that hunt towed cargo and outposts, latch on, siphon ore and drag the tow; bright blasts scatter them | Escort play: the hauler tows, the partner defends. Raids on the outpost give the pair a reason to build turrets and fly home |
+| W2 | World | Warden (old G2) | A slow armored sentinel guarding the richest derelicts and crystal veins: a shielded front, a glowing weak core at the rear, and a telegraphed sweeping beam. Drops rare salvage and blueprints | A co-op gatekeeper on the exploring map: one pilot baits while the other flanks |
+| W3 | World | Meteor storm (old G3) | An announced sector event, sometimes set off by lighting an ancient beacon (X3): burning meteors streak in with warning trails, knock rocks around, hurt ships, threaten the outpost and leave cooling star-iron chunks worth towing home fast | Shared chaos and a race against time; matches the mockup HUD line "Meteor shower ends in 29s" |
+
+**What changed from the first gameplay list:** crew contracts became build orders on the pair's own outpost (B2). The gravity eddy became an exploring landmark (X2) rather than a standalone hazard. Triggers, traps and events (X3) were added at John's request and tie into exploring. The Warden now guards exploring sites, and leeches raid outposts as well as cargo, so the world's threats push on mining, exploring and building instead of standing alone.
+
+**Fun test for each piece:** a fresh critic plays it live with 2 pilots, then solo with the companion (does it feel like playing with a good friend?), then with 3 pilots as the sync and busy-scene check, on desktop and phone. The critic asks three questions: does it make two players mining, exploring or building together more fun; do the two pilots need each other; and does it fit the whole game. Then it blind-compares the piece's look and juice against the references. If, after a real improvement attempt, the critic says a feature does not earn its place, it is removed completely (`/remove-feature` discipline), not left half-built.
+
+### Wave 3: coherence and qualification
+
+1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
+2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
+3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
+4. Wiki pages, `wiki:review` batches, regenerated Wiki media, `npm run gate`, CI green.
+5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
+
+## Loop rules per piece
+
+1. Builder works in its own worktree branch off `gauntlet/aaa-2-5d`.
+2. A capture agent runs the harness against that worktree and builds blind sets.
+3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
+4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
+5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
+
+## Self-sufficiency and perf
+
+Every check in this loop runs in this container. Nothing waits on John or on his Chrome.
+
+- **Main focus:** look, feel, juice, readability and fun, judged blind against the references.
+- **Perf is a light guardrail only:** no new per-frame work that obviously regresses the emulated busy co-op run (headless Chrome here, 390x844 at 4x CPU throttle, labelled emulated). The number watched is main-thread work per frame; SwiftShader fps is noted, never gated.
+- **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
+- No real-phone testing for now (John, 2026-12-12).

@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../../server/createServer';
-import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
+import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import { closePlayerMotionScenario } from '../../support/playerMotionCleanup';
 import { WireClient } from '../../support/wireClient';
 
@@ -51,6 +51,8 @@ test('the server rejects stale gameplay clients before open and accepts a refres
     '/ws?asteroidInteractions=1&explorationVersion=1',
     '/ws?snapshotVersion=1&asteroidInteractions=1&explorationVersion=1',
     '/ws?snapshotVersion=2&asteroidInteractions=1&explorationVersion=1',
+    // A tab still running the snapshot-v3 client.
+    '/ws?snapshotVersion=3&asteroidInteractions=1&explorationVersion=1',
     '/other?snapshotVersion=1&asteroidInteractions=1&explorationVersion=1',
     `/ws?snapshotVersion=${SNAPSHOT_VERSION + 1}&asteroidInteractions=1&explorationVersion=1`,
     `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=2`,
@@ -76,6 +78,11 @@ test('the server rejects stale gameplay clients before open and accepts a refres
   );
   await updated.open();
   const joined = receive(updated, 'joined');
+  const world = updated.waitFor(
+    () => updated.wireMessages.find(({ message }) => message.type === 'snapshot'),
+    'first snapshot',
+    5000
+  );
   updated.send({
     type: 'join',
     data: {
@@ -95,6 +102,16 @@ test('the server rejects stale gameplay clients before open and accepts a refres
       explorationVersion: 1,
     },
   });
+  // The refreshed pilot plays: its first world is a v4 frame stamped with the server tick.
+  const decoder = new SnapshotDecoder('live');
+  const first = (await world).raw;
+  expect(JSON.parse(first)).toMatchObject({ data: { version: 4, kind: 'keyframe' } });
+  const applied = decoder.readMessage(first, { acceptSnapshots: true });
+  if (applied.kind !== 'snapshot') {
+    throw new Error('The refreshed pilot could not apply its first v4 world');
+  }
+  expect(applied.metadata.tick).toBe(applied.state.gameTime);
+  expect(applied.state.entities.map((entity) => entity.id)).toContain('current-pilot');
   const logs = connect(port, '/logs');
   await logs.open();
   expect(logs.ws.readyState).toBe(WebSocket.OPEN);
@@ -103,7 +120,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
 test('a current gameplay socket rejects missing, retired and future snapshot join offers', async () => {
   server = createServerInstance({ port: 0, nodeEnv: 'test' });
   const port = await server.listening;
-  for (const offer of [undefined, 1, 2, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {
+  for (const offer of [undefined, 1, 2, 3, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {
     const socket = connect(
       port,
       `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`

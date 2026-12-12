@@ -1,8 +1,12 @@
 # October 2 performance results
 
-Canvas remains the default renderer. WebGL2 is available through
+This record is historical. The [art canon](../../georoids-art/style-guide.md#renderers)
+supersedes its renderer default: the world moves to a WebGL2 renderer with a
+Canvas 2D twin.
+
+On October 2, Canvas remained the default renderer. WebGL2 was available through
 `?renderer=webgl2`, with performance explicitly unqualified. Production WebSocket
-compression remains disabled. The user revised the stopping rule to completion
+compression remained disabled. The user revised the stopping rule to completion
 and diminishing returns; further blind retries on a heavily loaded host would
 not establish a useful result.
 
@@ -99,7 +103,7 @@ either candidate for responsive slow-link play. See
 No push, PR, deployment, production configuration or data change was performed.
 The protocol migration requires matching independently verified client and
 server releases plus a refresh window; see
-[the release contract](../protocol/snapshot-v3.md).
+[the release contract](../protocol/snapshot-v4.md).
 
 Performance qualification can resume on a quiet host. Start with one short
 matched Canvas/GPU diagnostic to investigate a repeated common stall; success

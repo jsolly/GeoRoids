@@ -341,18 +341,27 @@ export function readSavedWorld(value: unknown): SavedWorld {
     ...(asteroidBelt ? { asteroidBelt } : {}),
     civicModules,
     startedAt: value.startedAt,
-    generation:
-      'generation' in value &&
-      typeof value.generation === 'number' &&
-      Number.isSafeInteger(value.generation)
-        ? value.generation
-        : 0,
+    generation: currentGeneration(value),
     ...releaseField(
       'writtenReleaseId',
       'writtenReleaseId' in value ? value.writtenReleaseId : undefined
     ),
     exploration: value.exploration,
   };
+}
+
+/**
+ * `WorldStore` discards a world from another generation when it opens, before
+ * reading it; a row that still names one here got past that, so refuse it.
+ */
+function currentGeneration(value: object): number {
+  const generation = 'generation' in value ? value.generation : undefined;
+  if (generation !== WORLD.generation) {
+    throw new Error(
+      `Saved world is generation ${String(generation)}, not ${WORLD.generation}; refusing to read it`
+    );
+  }
+  return generation;
 }
 
 function readCivicModules(value: object): CivicModule[] {

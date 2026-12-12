@@ -457,7 +457,6 @@ const { values } = parseArgs({
     seed: { type: 'string', default: '42' },
     scenario: { type: 'string', default: 'traversal' },
     'render-dpr': { type: 'string', default: 'native' },
-    'render-glow': { type: 'string', default: 'full' },
     renderer: { type: 'string', default: 'canvas' },
     'cpu-profile': { type: 'string' },
     trace: { type: 'string' },
@@ -503,7 +502,6 @@ const combatWorkload = workload !== 'traversal';
 const compression = readBenchmarkCompression(process.env['GEOROIDS_BENCHMARK_COMPRESSION']);
 const regionalWorkload = workload === 'regional-combat';
 parseRenderDprLimit(values['render-dpr']);
-assert(['full', 'off'].includes(values['render-glow']), 'Invalid render-glow');
 assert(values.browser === 'chromium' || cpuSlowdown === 1, 'CPU slowdown requires Chromium');
 assert(
   values.browser === 'chromium' || values.viewport === 'desktop',
@@ -739,7 +737,6 @@ function createMeasurement(): Measurement | undefined {
       profileRecorded,
       compression: compression.mode,
       renderDpr: values['render-dpr'],
-      renderGlow: values['render-glow'],
       renderer,
       build: 'production',
       warmupSeconds: warmup,
@@ -1728,7 +1725,7 @@ try {
         profile: networkProfiles[network],
       });
       await page.goto(
-        `${origin}/?performance=collect&renderDpr=${values['render-dpr']}&renderGlow=${values['render-glow']}&renderer=${renderer}`,
+        `${origin}/?performance=collect&renderDpr=${values['render-dpr']}${renderer === 'canvas' ? '&worldRenderer=canvas2d' : ''}`,
         { waitUntil: 'load' }
       );
       await page.locator('#start-game').click();

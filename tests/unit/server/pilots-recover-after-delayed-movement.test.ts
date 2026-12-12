@@ -7,6 +7,7 @@ import { createGuestKey } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import { Ship } from '../../../src/entities/ship/Ship';
 import { PlayerMotionReconciliation } from '../../../src/network/services/PlayerMotionReconciliation';
+import { rammingRock } from '../../support/ram';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 const engines: GameEngine[] = [];
@@ -157,19 +158,21 @@ test('a rejected pose rebases the pilot once, then movement, shooting and astero
   for (const rock of f.engine.asteroidManager.getAllAsteroids()) {
     f.engine.asteroidLifecycle.remove(rock.id);
   }
-  f.engine.asteroidLifecycle.insert({
-    id: 'impact-rock',
-    position: { ...f.ship.position },
-    velocity: { x: 0, y: 0 },
-    size: 10,
-    jaggedness: 0.4,
-    rotation: 0,
-    angularVelocity: 0,
-    health: 25,
-    maxHealth: 25,
-    vertices: 8,
-    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-  });
+  f.engine.asteroidLifecycle.insert(
+    rammingRock(f.actor, {
+      id: 'impact-rock',
+      position: { x: 0, y: 0 },
+      velocity: { x: 0, y: 0 },
+      size: 10,
+      jaggedness: 0.4,
+      rotation: 0,
+      angularVelocity: 0,
+      health: 25,
+      maxHealth: 25,
+      vertices: 8,
+      offsets: [1, 1, 1, 1, 1, 1, 1, 1],
+    }).rock
+  );
   const health = f.actor.health;
   f.engine.contactCombat.advance();
   expect(f.actor.health).toBeLessThan(health);

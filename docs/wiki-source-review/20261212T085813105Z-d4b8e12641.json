@@ -1,0 +1,104 @@
+{
+  "note": "Round-two render fixes reviewed against every article these sources map to. controls 'Keyboard access and motion' now names the title-screen Motion setting and what it and the device reduced-motion setting stop (camera shake, speed zoom, hit-stop, prominent loot motion, hull deployment), separates what only the device setting changes (opening dive, travel flames, Wiki animations), and states the ship is always drawn where it flies; 'Contour Lock' describes the crew-colored glow on the catchable level. hud-network 'Sound and haptics' lists Sound, Music, Haptics and Motion with their defaults and links to the motion text; its Graphics and radar text was reread and still holds (the world canvas and its targets keep one size while the governor lowers the scene's share, the HUD is capped at two device pixels per CSS pixel, the radar fog is drawn from one cell raster with the same solid inks). combat-survival 'Hull deployment' now describes lit facets converging in the scene, skipped by Motion off or reduced motion; the old outline assembly painter is deleted. asteroids, field-manual, hauler, scout and teamwork were reread: their controls, radar, exploration and deployment text is unchanged by this presentation-only work (shared mesh placement for both backends, dropped-row counters, frame timing metrics). The scout, hauler and surge GIFs were not regenerated here: they show the earlier renderer and regeneration is deferred to the final wave's wiki-media lane. Checks: typecheck, biome, rendering/shared/diagnostics/systems vitest suites, mutation checks of the drawn-extent test.",
+  "sources": {
+    "shared/exploration.ts": {
+      "reviewed": "sha256:31aa15cfacd2bf6b7beb9dc969baec9050dc3fc2a2525f4f033c0b322a0b936e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/diagnostics/performanceMetrics.ts": {
+      "reviewed": "sha256:5d6cf97cbf2d7fa79ac3c38b18f3e498047f818eab9aa0ef07986c9f0ac2998f",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/entities/roid/roidRenderer.ts": {
+      "reviewed": "sha256:5efd10ba2cac070a6bac23a6e90ad0c69311cf5bec2a98c1d372af3b6a32d2e7",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:b241825fee66f08fe2756952d976123c7c334790edfc6fe701b1979053feab1b",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:c2fa2dfbf32039277e000bddee4c210caf1494c72cd7c27a26489246ae24dcd7",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:bb171754560d2805bfbfa1e7e1e20c60b93e996e556a5e6398fc04dfd0a27fc0",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/gl/glSceneRenderer.ts": {
+      "reviewed": "sha256:0918979d908abdc19415371013f090e77f3c874d932db8a06ef70aeeab304793",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:0ab49e530f6f5d96de6ae398171d5756f37138213a6f99f28db81aa2e994224c",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/hud/minimap.ts": {
+      "reviewed": "sha256:55be5a066e445155e011c91b0cfa933f14bbd52e5164324c6f39295ed3384a02",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/qualityGovernor.ts": {
+      "reviewed": "sha256:59e3fbd7295660feb5796970ae0a4d25c5eb9bc42e7ff647ef2ab615d0425bee",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/renderQuality.ts": {
+      "reviewed": "sha256:594720518a600a3d7bfa6decef44b3d7218095103f524b07cb936b732b570e93",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:85d8a5d8e6d7758f6db68052652c46cc7c45dc950fae106fda8adc5a1c7a8c9e",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/meshPlacement.ts": {
+      "reviewed": "sha256:168df9da71c10faf98a2f2d06459affb12bdba9d84e4342eaf645d11c3814819",
+      "replaces": []
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:55ce9cc3ae106b5e6b95580aabbcbfe42bc7bb544386e10391fa21ad891df206",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/sceneFrame.ts": {
+      "reviewed": "sha256:eb8fe7d38761af840743195a42597547cd06ac4eb0232f5ff59eb3b12bf48b08",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/worldRenderer.ts": {
+      "reviewed": "sha256:e7708762b76a8be5de68c79d080b642b5737ac8c04c96ebb1849a4b31de20d7d",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:290e62d57de4424feff656bbae33971987daebe2baf46bde70235a99d5140f98",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "tests/unit/rendering/ship-deployment-converges-the-lit-hull-facets.test.ts": {
+      "reviewed": "sha256:f7565d8404a76d5b6ccb5e6f7034a0000f22af71cb63c4793597b36816421a27",
+      "replaces": []
+    },
+    "tests/unit/systems/hudReadability.test.ts": {
+      "reviewed": "sha256:10129ffc57af9146568a054bd1619fcc4ef7830cd586cf0bf9adc938dad6befd",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "scout",
+    "teamwork"
+  ],
+  "media": ["hauler", "scout", "surge"],
+  "owners": {
+    "src/rendering/scene/meshPlacement.ts": "combat-survival",
+    "src/wiki/articleSources.json": "field-manual",
+    "src/rendering/gl/glSceneRenderer.ts": "hud-network",
+    "src/rendering/gl/glShaders.ts": "hud-network",
+    "src/rendering/qualityGovernor.ts": "hud-network",
+    "src/rendering/renderQuality.ts": "hud-network",
+    "src/rendering/scene/canvasSceneRenderer.ts": "hud-network",
+    "src/rendering/scene/sceneBuilder.ts": "hud-network",
+    "src/rendering/scene/sceneFrame.ts": "hud-network",
+    "src/rendering/worldRenderer.ts": "hud-network"
+  }
+}

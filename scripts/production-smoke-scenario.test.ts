@@ -192,7 +192,7 @@ function codedSocket(
   const createSocket = (url: string, options: WebSocket.ClientOptions) => {
     assert.equal(
       url,
-      'wss://georoids-production-2403.up.railway.app/ws?snapshotVersion=3&asteroidInteractions=1&explorationVersion=1'
+      'wss://georoids-production-2403.up.railway.app/ws?snapshotVersion=4&asteroidInteractions=1&explorationVersion=1'
     );
     assert.equal(options.origin, new URL(productionUrl).origin);
     assert.equal(options.handshakeTimeout, 15000);
@@ -233,7 +233,7 @@ function codedSocket(
         assert.match(text(data['pageSession']), /^[0-9a-f]{32}$/u);
         assert.equal(message['id'], data['pageSession']);
         assert.equal(data['takeover'], true);
-        assert.equal(data['snapshotVersion'], 3);
+        assert.equal(data['snapshotVersion'], 4);
         assert.equal(data['asteroidInteractions'], 1);
         assert.equal(data['cooperativeVersion'], 1);
         assert.equal(data['clientReleaseId'], release);
@@ -265,7 +265,7 @@ function codedSocket(
         }
         receive('joined', {
           id: outcome === 'wrong-player' ? 'other' : id,
-          snapshotVersion: outcome === 'old-protocol' ? 2 : 3,
+          snapshotVersion: outcome === 'old-protocol' ? 3 : 4,
           asteroidInteractions: 1,
           explorationVersion: 1,
           resumeToken: guestKeyServer === 'wrong-key' ? 'f'.repeat(64) : data['resumeToken'],
@@ -478,7 +478,7 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     assert.equal(record(transport.sent().at(-1))['type'], 'leave');
     const evidence = parseRecord(await readFile(join(artifacts, 'gameplay-server.json'), 'utf8'));
     assert.equal(evidence['acceptedSnapshots'], 3);
-    assert.equal(record(evidence['admission'])['snapshotVersion'], 3);
+    assert.equal(record(evidence['admission'])['snapshotVersion'], 4);
     // The receipt's evidence comes from the one pilot the server made.
     assert.equal(
       record(evidence['admission'])['playerId'],

@@ -9,7 +9,7 @@ Players who open `www.georoids.com` in a desktop or phone browser, alone or with
 - **Look:** flat-plane play seen from straight above. Ships, rocks, stations and pickups read as lit, faceted, slightly dimensional objects with subtle shading and rim light, about the depth of Starblast.io and Sky Force Reloaded. Not a tilted 3D scene, and no depth-of-field blur.
 - **Feel:** shooting, mining hits, rock breaks, towing, delivery and death each land with weight: impact flashes, debris, camera response and sound that match the visuals.
 - **HUD, menus and audio** match the in-world quality: one coherent visual language from title screen to in-game HUD, and a sound and music pass at the same level.
-- **Ship inventory and hangar:** a juicy screen that shows your ship as a lit hero model you can turn, its systems and stats, and your equipment, satellites and cargo with a big preview and compare-to-equipped deltas. It matches Starfield's ship and inventory screens in craft, in GeoRoids' own style.
+- **Ship inventory and hangar:** a juicy screen that shows your ship as a lit hero model you can turn, its systems and stats; choosing parts animates an exploded view where the ship splits into its modules (hull, engines, weapons, tow rig, scanner and so on), each selectable and swappable, then reassembles with a satisfying snap; and your equipment, satellites and cargo with a big preview and compare-to-equipped deltas. It matches Starfield's ship and inventory screens in craft, in GeoRoids' own style.
 - **Phones:** the mobile layout looks just as premium and stays smooth on a mid-range phone.
 
 ## Quality bar

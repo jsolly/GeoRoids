@@ -32,6 +32,8 @@ The ranges are starting targets. The lead tunes inside them against recorded ref
 | Ship tilt | Bank toward the turn by 10–25 degrees of visual roll; hull lighting follows |
 | Engine trail | Grows with thrust, 200–500 ms tail, colored by crew color |
 
+| Hangar exploded view | Modules fly apart along their mount axes in 400–700 ms with stagger and slight overshoot; hovering a part lifts and lights it; reassembly snaps in 250–450 ms with a click, flash and small shake |
+
 ## Physics
 
 John wants advanced physics, and the server is in scope. Put physics that changes play (momentum, collisions, mass, towing forces, fragments that can hit things) in the authoritative simulation, and purely visual physics on the client. Either way:

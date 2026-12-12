@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { encodeRelativeMotion, readRelativeMotion } from '../../../shared/snapshotMotion';
 import {
   captureSnapshot,
+  SNAPSHOT_VERSION,
   SnapshotDecoder,
   SnapshotEncoder,
 } from '../../../shared/snapshotProtocol';
@@ -118,8 +119,9 @@ test('pilots reject noncanonical or truncated packed numbers without losing the 
       JSON.stringify({
         type: 'snapshot',
         data: {
-          version: 3,
+          version: SNAPSHOT_VERSION,
           sequence: 2,
+          tick: first.state.gameTime,
           baseline: 1,
           kind: 'delta',
           patch: { collections: { asteroids: { motion } } },
@@ -180,8 +182,9 @@ test('pilots reject overlapping operations and invalid relative baselines after 
         JSON.stringify({
           type: 'snapshot',
           data: {
-            version: 3,
+            version: SNAPSHOT_VERSION,
             sequence: 2,
+            tick: first.state.gameTime,
             baseline: 1,
             kind: 'delta',
             patch,
@@ -322,8 +325,10 @@ test('prediction rejects invalid elapsed ticks, spider targets, unsafe projectio
         JSON.stringify({
           type: 'snapshot',
           data: {
-            version: 3,
+            version: SNAPSHOT_VERSION,
             sequence: 2,
+            // The envelope names the tick each patch claims; the patch's own time is what is refused.
+            tick: Math.floor(patch.set?.gameTime ?? first.state.gameTime),
             baseline: 1,
             kind: 'delta',
             patch,
@@ -389,8 +394,9 @@ test('unsafe and unknown velocity references retain ordinary motion while large 
         JSON.stringify({
           type: 'snapshot',
           data: {
-            version: 3,
+            version: SNAPSHOT_VERSION,
             sequence: 3,
+            tick: 106,
             baseline: 2,
             kind: 'delta',
             patch: {

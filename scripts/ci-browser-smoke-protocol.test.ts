@@ -46,7 +46,7 @@ function joined(id = 'self'): string {
     kind: 'message',
     message: {
       type: 'joined',
-      data: { id, snapshotVersion: 3, asteroidInteractions: 1, resumeToken: privateMarker },
+      data: { id, snapshotVersion: 4, asteroidInteractions: 1, resumeToken: privateMarker },
     },
   });
 }
@@ -363,7 +363,7 @@ test('only finite identified poses after common protocol admission can become ev
       kind: 'message',
       message: {
         type: 'joined',
-        data: { id: 'self', snapshotVersion: 3, asteroidInteractions: 0 },
+        data: { id: 'self', snapshotVersion: 4, asteroidInteractions: 0 },
       },
     },
   ];
@@ -425,7 +425,7 @@ test('the actual production codec supplies independent keyframe, delta, rejectio
           name: 'Codec observer',
           position: { x: 0, y: 0 },
           kitId: 'scout',
-          snapshotVersion: 3,
+          snapshotVersion: 4,
           asteroidInteractions: 1,
           explorationVersion: 1,
           cooperativeVersion: 1,

@@ -1,12 +1,16 @@
 import { expect, test } from 'vitest';
 import { validateSnapshotDto } from '../../../shared/snapshotDto';
-import { SnapshotDecoder, SnapshotEncoder } from '../../../shared/snapshotProtocol';
+import {
+  SNAPSHOT_VERSION,
+  SnapshotDecoder,
+  SnapshotEncoder,
+} from '../../../shared/snapshotProtocol';
 import type { LootData } from '../../../shared-types';
 import { LootField } from '../../../src/entities/loot/LootField';
 import { decodeSnapshotMessage, snapshotMessage } from '../../support/decodeSnapshotMessage';
 import { snapshotFixture } from './snapshotFixture';
 
-test('a snapshot v3 client displays cargo markers and rejects retired debris loot rows', () => {
+test('a snapshot v4 client displays cargo markers and rejects retired debris loot rows', () => {
   const field = new LootField();
   const cargo: LootData = {
     id: 'cargo',
@@ -27,7 +31,7 @@ test('a snapshot v3 client displays cargo markers and rejects retired debris loo
   ).toThrow('Incomplete or invalid public snapshot DTO');
 });
 
-test('a snapshot v3 client rejects patches to the retired spider consumption collection', () => {
+test('a snapshot v4 client rejects patches to the retired spider consumption collection', () => {
   const world = snapshotFixture();
   world.spiderField = Object.assign(world.spiderField ?? { spiders: [], nests: [] }, {
     consumed: [{ id: 'old-spider', position: { x: 2, y: 3 }, furnaceId: 'hearth', frame: 4 }],
@@ -39,8 +43,9 @@ test('a snapshot v3 client rejects patches to the retired spider consumption col
     decodeSnapshotMessage(
       decoder,
       snapshotMessage({
-        version: 3,
+        version: SNAPSHOT_VERSION,
         sequence: 2,
+        tick: world.gameTime,
         kind: 'delta',
         baseline: 1,
         patch: {
@@ -74,7 +79,13 @@ test.each(['serverTime', 'civicModules', 'spiderField', 'beltRecovery'])(
         decoder,
         JSON.stringify({
           type: 'snapshot',
-          data: { version: 3, sequence: 2, kind: 'keyframe', state: missing },
+          data: {
+            version: SNAPSHOT_VERSION,
+            sequence: 2,
+            tick: world.gameTime,
+            kind: 'keyframe',
+            state: missing,
+          },
         })
       )
     ).toThrow('Incomplete or invalid public snapshot DTO');
@@ -83,8 +94,9 @@ test.each(['serverTime', 'civicModules', 'spiderField', 'beltRecovery'])(
       decodeSnapshotMessage(
         decoder,
         snapshotMessage({
-          version: 3,
+          version: SNAPSHOT_VERSION,
           sequence: 4,
+          tick: world.gameTime,
           kind: 'delta',
           baseline: 3,
           patch: { clear: [field] },

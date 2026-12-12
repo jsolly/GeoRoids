@@ -1,0 +1,14 @@
+{
+  "note": "Formatter-only reflow of the snapshot-v4 towCable row rule reviewed in the previous batch; the validator accepts and rejects the same rows, and hud-network's connection and Can't join text is unchanged. No media.",
+  "sources": {
+    "shared/snapshotDto.ts": {
+      "reviewed": "sha256:4e11855b5fcff84cbf17d3b2aa6fedb8eef45be0de7c6f308852d2d748bee0fc",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "shared/snapshotDto.ts": "hud-network"
+  }
+}

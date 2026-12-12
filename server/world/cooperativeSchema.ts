@@ -13,6 +13,11 @@ export function readCooperativeWorld(db: DatabaseSync): CooperativeWorld | undef
   return { schemaVersion: 1, activated, records: [...iterateCooperativeRecords(db)] };
 }
 
+/** True when the cooperative tables exist, without reading any record. */
+export function hasCooperativeSchema(db: DatabaseSync): boolean {
+  return readCooperativeSchema(db) !== undefined;
+}
+
 /** Read-only marker validation; false means a prepared, inactive schema. */
 function readCooperativeSchema(db: DatabaseSync): boolean | undefined {
   const tables = db

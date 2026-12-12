@@ -24,6 +24,7 @@ import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
 import { FURNACES } from '../../../shared/furnaces';
 import { createPageSessionId } from '../../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
+import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { getTerrainSeed } from '../../../shared/terrainField';
 import { nearbyWorldRows, WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
@@ -507,7 +508,7 @@ test('a first join whose credential cannot be saved leaves no pilot, session or 
       name: 'Newcomer',
       position: { x: 0, y: 0 },
       kitId: 'scout',
-      snapshotVersion: 3,
+      snapshotVersion: SNAPSHOT_VERSION,
       asteroidInteractions: 1,
       explorationVersion: 1,
     },
@@ -629,7 +630,7 @@ test('a resume whose undo also fails leaves the pilot’s saved row on disk thro
       data: {
         name: 'banked',
         resumeToken: banked.token,
-        snapshotVersion: 3,
+        snapshotVersion: SNAPSHOT_VERSION,
         asteroidInteractions: 1,
         explorationVersion: 1,
       },
@@ -927,7 +928,7 @@ test('a join on a socket already carrying a pilot makes no pilot for an unknown 
           name: 'Forged',
           resumeToken,
           ...(pageSession === undefined ? {} : { pageSession }),
-          snapshotVersion: 3,
+          snapshotVersion: SNAPSHOT_VERSION,
           asteroidInteractions: 1,
           explorationVersion: 1,
         },

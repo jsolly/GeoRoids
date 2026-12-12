@@ -51,7 +51,7 @@ Run `npm run check:changed` before publication; CI runs the complete battery. Te
 
 ## Architecture
 
-Astro serves and builds the static client with Vite; the Node WebSocket server owns authoritative world state. Shared gameplay rules live once under `shared/`; import them on both sides. Gameplay requires snapshot v3 and asteroid interactions; unsupported clients must reject, with no protocol opt-outs. Reconnects use private resume tokens. Read [architecture and diagnostics](docs/agent-operations.md#architecture) for module ownership and debugging. Before changing gameplay, physics, controls, rendering, multiplayer, saved-world or frame-pacing behavior, read [changing gameplay](docs/gameplay-changes.md).
+Astro serves and builds the static client with Vite; the Node WebSocket server owns authoritative world state. Shared gameplay rules live once under `shared/`; import them on both sides. Gameplay requires snapshot v4 and asteroid interactions; unsupported clients must reject, with no protocol opt-outs. Reconnects use private resume tokens. Read [architecture and diagnostics](docs/agent-operations.md#architecture) for module ownership and debugging. Before changing gameplay, physics, controls, rendering, multiplayer, saved-world or frame-pacing behavior, read [changing gameplay](docs/gameplay-changes.md).
 
 ## Tests
 

@@ -37,6 +37,7 @@ import type {
   RescueState,
   ScoutUtilityId,
   ShipKitId,
+  TowCable,
   Velocity,
 } from '../../../shared-types';
 import { playExplosionSound } from '../../audio/explosionSound';
@@ -167,6 +168,8 @@ class Ship {
   utilityFlight: import('../../../shared-types').UtilityFlight | null = null;
   harpoonTargetId: string | null = null;
   harpoonLatchPos?: Position;
+  /** The tow cable on this hull's authoritative row, or a local offline latch. */
+  towCable: TowCable | null = null;
   furnaceTransit: FurnaceTransit | null = null;
   furnaceClockOffsetMs = 0;
   equipment: EquipmentId[] = [];

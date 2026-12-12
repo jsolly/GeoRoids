@@ -428,6 +428,8 @@ export class Pilot {
     { arrive = 120, timeoutMs = 15_000, brakeOnArrive = true, brakeLeadFrames = 0 } = {}
   ) {
     const deadline = Date.now() + timeoutMs;
+    const startedAt = Date.now();
+    let firstEpoch = null;
     let seen = null;
     while (Date.now() < deadline) {
       const state = await this.state();
@@ -441,6 +443,7 @@ export class Pilot {
         return { arrived: false, state, seen, reason: 'target lost' };
       }
       seen = state;
+      firstEpoch ??= state.ship.motionEpoch;
       const distance = Math.hypot(point.x - state.ship.x, point.y - state.ship.y);
       // `brakeLeadFrames` arrives early by that many frames of travel at the current speed:
       // the brake takes about a second to stop a cruising hull, and the game is only read
@@ -476,6 +479,12 @@ export class Pilot {
       distance: point ? Math.round(Math.hypot(point.x - last.ship.x, point.y - last.ship.y)) : null,
       speed: last ? Number(Math.hypot(last.ship.vx, last.ship.vy).toFixed(2)) : null,
       cargoHover: last?.ship.cargoHover ?? null,
+      // Server motion restarts during the attempt (see probe.mjs motionEpoch).
+      motionEpochs:
+        Number.isFinite(firstEpoch) && Number.isFinite(last?.ship.motionEpoch)
+          ? last.ship.motionEpoch - firstEpoch
+          : null,
+      seconds: Math.round((Date.now() - startedAt) / 1000),
     };
   }
 

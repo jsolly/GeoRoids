@@ -307,6 +307,14 @@ it.
 
 ## Known limitations
 
+- A hull held against a rock can be pinned by the game itself: the server
+  resolves the contact on every tick and each impulse starts a new motion
+  epoch, which snaps the client back to the server's pose before any of its
+  poses can land (`ContactCombat` → `PlayerMotionService.applyExternalImpulse`).
+  The ship then ignores steering for many seconds, so a haul times out. `tow`
+  reports the epoch count it saw (`motionEpochs`) and names the pin in its
+  reason; it is a game fault, not a harness one, and is not worked around.
+
 - Choreography is scripted against today's mechanics. Pilots act through real
   input, but the harness decides when to fire, tow and brake by reading
   `window.gameController`; a scenario whose mechanic changes needs its action

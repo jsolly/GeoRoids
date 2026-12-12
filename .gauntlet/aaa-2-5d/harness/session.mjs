@@ -166,10 +166,13 @@ export class Session {
         if (speed > 0.3) {
           lastHeading = Math.atan2(leader.vy, leader.vx);
         }
+        // `spread` (optional, per wingman index) holds a wingman that many slots further out,
+        // so a scenario can split the crew and show partner markers and ranges.
+        const spread = this.wingmanMode.spread?.[index] ?? 1;
         const slotAngle = lastHeading + side * 1.35;
         const slot = keepClearOfProtectedRock(state, this.protectedRockId, {
-          x: leader.x + Math.cos(slotAngle) * distance * rank + leader.vx * 20,
-          y: leader.y + Math.sin(slotAngle) * distance * rank + leader.vy * 20,
+          x: leader.x + Math.cos(slotAngle) * distance * rank * spread + leader.vx * 20,
+          y: leader.y + Math.sin(slotAngle) * distance * rank * spread + leader.vy * 20,
         });
         const gap = Math.hypot(slot.x - state.ship.x, slot.y - state.ship.y);
         if (gap < 50) {

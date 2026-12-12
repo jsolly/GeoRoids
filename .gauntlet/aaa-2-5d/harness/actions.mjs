@@ -185,6 +185,18 @@ function lastSighting(state, rockId) {
   };
 }
 
+/**
+ * Name the game's contact livelock when an approach saw it: a server impulse on every tick
+ * (a hull held against a rock) starts a new motion epoch each time and snaps the ship back
+ * to the server's pose, so none of the pilot's input lands. Not a harness steering fault.
+ */
+function pinnedNote(outcomes) {
+  const restarts = outcomes.reduce((sum, outcome) => sum + (outcome.motionEpochs ?? 0), 0);
+  return restarts > 60
+    ? `; the server restarted the ship's motion ${restarts} times during approaches (ship pinned by a contact)`
+    : '';
+}
+
 function summarizeOutcomes(outcomes) {
   const counts = {};
   for (const outcome of outcomes) {
@@ -226,7 +238,11 @@ export const actions = {
   },
 
   wingmen(ctx, step) {
-    ctx.session.setWingmen({ mode: step.mode ?? 'follow', fire: step.fire === true });
+    ctx.session.setWingmen({
+      mode: step.mode ?? 'follow',
+      fire: step.fire === true,
+      spread: step.spread ?? null,
+    });
     return Promise.resolve();
   },
 
@@ -399,6 +415,7 @@ export const actions = {
     const lost = [];
     let approachCaptured = false;
     let hitCaptured = false;
+    const damageCaptured = new Set();
     let lastAttempt = { shots: 0, health: null, startHealth: null };
     while (lost.length < (step.rocks ?? 3) && Date.now() < deadline) {
       let rock = null;
@@ -468,6 +485,19 @@ export const actions = {
         }
         if (target.health < landed.health) {
           landed = { health: target.health, shots };
+          // Optional damage-state frames: `damageCaptures: [{ belowShare: 0.6, name }]` fire
+          // once each when the rock first drops to that share of the health it started with.
+          for (const wanted of step.damageCaptures ?? []) {
+            if (
+              !damageCaptured.has(wanted.name) &&
+              startHealth > 0 &&
+              target.health <= startHealth * wanted.belowShare
+            ) {
+              damageCaptured.add(wanted.name);
+              await sleep(wanted.delayMs ?? 60);
+              await captureIf(ctx, wanted.name);
+            }
+          }
         } else if (shots - landed.shots >= MINE_UNLANDED_BOLTS) {
           // A dozen bolts and no damage: the game is not taking the shots (a stale finger it
           // still counts can turn taps into a beam charge) or the bolts miss. Lift every
@@ -607,6 +637,8 @@ export const actions = {
               distance: arrival.distance,
               speed: arrival.speed,
               cargoHover: arrival.cargoHover,
+              motionEpochs: arrival.motionEpochs,
+              seconds: arrival.seconds,
               ...observer.inputReport(),
             };
           } else {
@@ -674,7 +706,7 @@ export const actions = {
     if (!latched) {
       return {
         achieved: false,
-        reason: `tow never latched (${tried.length} rocks, ${outcomes.length} throws: ${summarizeOutcomes(outcomes)})`,
+        reason: `tow never latched (${tried.length} rocks, ${outcomes.length} throws: ${summarizeOutcomes(outcomes)})${pinnedNote(outcomes)}`,
         tried: tried.length,
         outcomes,
       };

@@ -280,7 +280,8 @@ export const actions = {
    * Cruise, catch a contour with Contour Lock, ride it, then let go. Captures: `approach`
    * (cruising before the lock), `locked` (as soon as the lock lands), `ride` (timed list
    * after the lock) and `release` (just after letting go). Lock is retried every 350 ms
-   * while orbiting until a contour is within capture reach.
+   * while orbiting until a contour is within capture reach (and, with `clearOfRocks`, no rock
+   * rim is that close to the ship).
    */
   async contourRide(ctx, step) {
     const observer = ctx.observer;
@@ -310,8 +311,18 @@ export const actions = {
     const deadline = Date.now() + (step.timeoutMs ?? 45_000);
     let attempts = 0;
     let locked = false;
+    let crowdedTicks = 0;
+    // `clearOfRocks`: only try to lock with every rock's rim at least this far away, so asteroid
+    // contact (which releases the lock) does not end the ride before the `locked` frame.
+    const crowded = (state) =>
+      step.clearOfRocks != null &&
+      state.rocks.some((rock) => rock.distance < rock.r + step.clearOfRocks);
     while (!locked && Date.now() < deadline) {
-      await orbit();
+      if (crowded(await orbit())) {
+        crowdedTicks += 1;
+        await sleep(TICK_MS);
+        continue;
+      }
       await observer.toggleContourLock();
       attempts += 1;
       await sleep(60);
@@ -321,7 +332,10 @@ export const actions = {
       }
     }
     if (!locked) {
-      return { achieved: false, reason: `no contour caught after ${attempts} lock attempts` };
+      return {
+        achieved: false,
+        reason: `no contour caught after ${attempts} lock attempts (${crowdedTicks} ticks too near a rock)`,
+      };
     }
     await captureIf(ctx, captures.locked);
     const due = scheduleCaptures(ctx, captures.ride ?? []);

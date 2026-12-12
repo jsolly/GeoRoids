@@ -1,0 +1,136 @@
+{
+  "note": "Physics core: rocks, hulls and towed cargo now collide as impulse bodies (mass from material density x size squared, Hauler heavier than Scout, restitution, friction, spin). Reviewed asteroids (field collisions, colossal rams), hauler (Cargo collisions: hard swings shatter both and drop the cable, gentle nudges bounce), combat-survival (rocks are solid; hard blows damage the hull) and the generated reference values in src/wiki/gameReference.ts; teamwork, terrain, scout, loot-growth, hud-network, satellites, controls and field-manual text was read and still holds (ship-to-ship bumps stay harmless, towed rocks can still hurt teammates, the wall still bounces rocks). Test-only sources were ported to the new contact rules without changing player-facing behaviour they describe. Demonstration media were not regenerated: the surge, survival, scout and hauler GIFs may show rams that now bounce the rock away, so their linux-x64 baseline is left to the wiki-media lane.",
+  "sources": {
+    "docs/protocol/snapshot-v4.md": {
+      "reviewed": "sha256:a37222a09f41377ba11610e5ff3638e5c7fbc53499afc32eb767efbe4165d749",
+      "replaces": ["20261212T041423910Z-44340f3498.json"]
+    },
+    "server/core/AsteroidManager.ts": {
+      "reviewed": "sha256:3383a7fa510892ec97ff22e1c7b55d49c9c283764e62d60339dece51d546166c",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/BeltPhysics.ts": {
+      "reviewed": "sha256:af54d8174651e6ac4a8b8a4e6d50ee582a3049fafc1ce5eefa70269f106c3bb4",
+      "replaces": []
+    },
+    "server/core/CollisionAuthority.ts": {
+      "reviewed": "sha256:b557d8630e01aea139986a61562377cf474fd36d8e2f4f1ff369756745b7f30c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/ContactCombat.ts": {
+      "reviewed": "sha256:17a627d70a61667d02d9c7e54f9d8b660cca7d4fb54475db87c7eb9840dbe611",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:81436c5629bf93dd34ad91952b3a7990b71c3f67476013994a80803098d1c8bf",
+      "replaces": ["20261210T143914100Z-da45fc3dfc.json"]
+    },
+    "server/core/ImpactFeed.ts": {
+      "reviewed": "sha256:93103829bc1388ade1e117c5cabd96af051b45ca32e4d52cf1b066f7119320a9",
+      "replaces": []
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:27a99e2fa1566b2b01aca12469a67d8f52596c6e8e390999dac0cbae6c7fb246",
+      "replaces": ["20261210T133255596Z-7592dad0e0.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:035bd299e2239223381143be7017bec030182d95216c2269efda64628d9f69ca",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    },
+    "server/world/AsteroidSpatialIndex.ts": {
+      "reviewed": "sha256:2c3bdae5ecfdcd53e83332d3eb999395606f8031b6141234fb322e46e5abca6d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:638adc5799dcce1d0f142274dd1c82b75da6bbe6f406d80b9454381ccdccf1d6",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    },
+    "shared/physics/activeBodies.ts": {
+      "reviewed": "sha256:3026144278b104aa143f374e78c4e24a0e0a18db10ae93c7ce2143e6713c5893",
+      "replaces": []
+    },
+    "shared/physics/body.ts": {
+      "reviewed": "sha256:7f5d5dffc132ec58f84931c629e18f0a2946597c37a846d125d33117f1c081fd",
+      "replaces": []
+    },
+    "shared/physics/contact.ts": {
+      "reviewed": "sha256:32623c4ff7ce609c1eea58c6fe06d4e38a2561a8752be6cd81cbdfe6968adef8",
+      "replaces": []
+    },
+    "shared/physics/impact.ts": {
+      "reviewed": "sha256:95629b5f44c4c21d6c8835f0653e0bc74717f7066195612fa677e710cc101c5e",
+      "replaces": []
+    },
+    "shared/shipKits.ts": {
+      "reviewed": "sha256:3be65bee5e4f40918686189fee03eff80c5fcd321e1751db4b29a1e7ea1bce42",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/Roid.ts": {
+      "reviewed": "sha256:92afdded9829b48ffac3fcd599dbb9e8a40f0f325186853800654c0b509dcd85",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:131504f87687d0e74d323219129f4e3003b3604229d5f3e5deda91797184b3ac",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    },
+    "src/wiki/gameReference.ts": {
+      "reviewed": "sha256:d40d2b09775f0b3617cd08b01d22bd9bd98af13de82592d11c1b2d538b218477",
+      "replaces": ["20261210T143914100Z-da45fc3dfc.json"]
+    },
+    "tests/unit/scenarios/combat/hauler-harpoons-a-nearby-asteroid.test.ts": {
+      "reviewed": "sha256:b60e3d06e9a9a6fb8b344af3beff8a597380e4d9ed061c8c700a23efadc770ae",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/authoritative-boundaries.test.ts": {
+      "reviewed": "sha256:57ac1a272bd43aca2e4755a2066ca25f755a29fcc5e0b054860e2c994e290799",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    },
+    "tests/unit/server/authoritative-combat.test.ts": {
+      "reviewed": "sha256:e8408cfbdf16867bfa7cd84b5c4e5d1214c274a3bdc107c9405b38299d392bdf",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/server/colossal-asteroids-need-a-crew.test.ts": {
+      "reviewed": "sha256:7e8483e0efbad276d05a4bc4ba95b236b6ba32f38b3d61281a3b9755154b99ff",
+      "replaces": ["20261206T060138167Z-13d6376d2a.json"]
+    },
+    "tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts": {
+      "reviewed": "sha256:47c16f293ccef9afb4b4d6dc356c00cf216bc9a22637c5d165ffaed4e2b63c2e",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "tests/unit/server/pilots-haul-bank-die-and-build-a-settlement.test.ts": {
+      "reviewed": "sha256:2bd1b534e21ff08e7ffae483ebd96db77576669b4a4e48d1c63ed5f56616d062",
+      "replaces": ["20261206T071307318Z-ea869349c0.json"]
+    },
+    "tests/unit/server/pilots-recover-after-delayed-movement.test.ts": {
+      "reviewed": "sha256:a69cfcbd797b21d5ea3ddf5bc3ff25c86b913479d6981cd2ca4026a7bf24477c",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    },
+    "tests/unit/server/spider-shots-respect-nearer-obstacles.test.ts": {
+      "reviewed": "sha256:9546078e25ffe14d04a402a65b294d87edb134aca6de59b48c4c7913701d44ea",
+      "replaces": ["20261206T065607630Z-a0073654f4.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["hauler", "scout", "surge", "survival"],
+  "owners": {
+    "src/wiki/gameReference.ts": "asteroids",
+    "server/core/BeltPhysics.ts": "asteroids",
+    "server/core/ImpactFeed.ts": "combat-survival",
+    "shared/physics/activeBodies.ts": "asteroids",
+    "shared/physics/body.ts": "asteroids",
+    "shared/physics/contact.ts": "asteroids",
+    "shared/physics/impact.ts": "combat-survival"
+  }
+}

@@ -8,6 +8,7 @@ import { beltAsteroid } from '../../../shared/asteroidBelt';
 import { BELT_CRAWLER, isNativeCrawlerSlot } from '../../../shared/beltCrawler';
 import { GAME } from '../../../shared/constants/gameplay';
 import { TOWN_HEARTH } from '../../../shared/furnaces';
+import { PHYSICS } from '../../../shared/physics/body';
 import { PLAYER_MOTION } from '../../../shared/playerMotion';
 import type { AsteroidData } from '../../../shared-types';
 import { instrumentBeltTraversals } from '../../support/beltTraversalInstrumentation';
@@ -140,15 +141,31 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     rowsVisited: number;
     beltCopies: number;
     trackedRows: number;
+    activeRows: number;
   } {
     const started = probe.snapshot().beltRows;
     probe.reset();
     world.engine.advanceOneFrame();
-    const { beltPasses, rowsVisited, beltCopies, trackedRows } = probe.snapshot();
+    const { beltPasses, rowsVisited, beltCopies, trackedRows, activeRows } = probe.snapshot();
     expect(beltPasses).toBe(BELT_PASSES_PER_FRAME);
     expect(beltCopies).toBe(0);
     expect(rowsVisited).toBeLessThanOrEqual(started * BELT_PASSES_PER_FRAME);
-    return { beltPasses, rowsVisited, beltCopies, trackedRows };
+    // The contact pass reaches its bodies through the active set, never the
+    // belt, and that set can never hold more rocks than the frame started with.
+    expect(activeRows).toBeLessThanOrEqual(started);
+    return { beltPasses, rowsVisited, beltCopies, trackedRows, activeRows };
+  }
+
+  /** Rocks parked around `centre` inside a hull's wake reach, on a 60 px grid. */
+  function fillNear(prefix: string, centre: { x: number; y: number }, count: number): void {
+    for (let i = 0; i < count; i++) {
+      world.engine.asteroidLifecycle.insert(
+        cargo(`${prefix}-${i}`, {
+          x: centre.x + 200 + (i % 8) * 60,
+          y: centre.y - 200 + Math.floor(i / 8) * 60,
+        })
+      );
+    }
   }
 
   beforeEach(() => {
@@ -517,5 +534,40 @@ describe('A frame walks the asteroid belt once, for physics', () => {
     // The tracked sets hold the rare case, not the belt, so what the frame
     // reaches through them does not grow with the belt behind it.
     expect(large.trackedRows).toBe(small.trackedRows);
+    // Nor does the active set: distant sleepers drift without a pair test.
+    expect(large.activeRows).toBe(small.activeRows);
+  });
+
+  test('contacts consider the rocks around pilots, and those fall asleep once the pilots leave', () => {
+    fillBelt(300);
+    fillNear('nearby', world.entity(hauler).position, 24);
+
+    // The first frame wakes every rock within reach of a hull, and no other.
+    const first = frameCost();
+    expect(first.activeRows).toBe(24);
+    expect(world.engine.asteroidManager.isAwake('sleeper-0')).toBe(false);
+    expect(world.engine.asteroidManager.isAwake('nearby-0')).toBe(true);
+
+    // The hauler flies off: the rocks it left behind sleep once nothing has
+    // woken them for a while, and only what is near it now stays awake.
+    // (Those frames include a once-a-second sector frame, whose extra copies
+    // the tests above pin, so they run without the per-frame budget.)
+    const away = { x: 150, y: 3_000 };
+    world.entity(hauler).position = away;
+    for (let frame = 0; frame < PHYSICS.SLEEP_FRAMES + PHYSICS.WAKE_REFRESH_FRAMES; frame++) {
+      world.engine.advanceOneFrame();
+    }
+    const withinReach = world.engine.asteroidManager
+      .getAllAsteroids()
+      .filter(
+        (rock) =>
+          Math.hypot(rock.position.x - away.x, rock.position.y - away.y) <=
+          PHYSICS.WAKE_RADIUS + rock.size
+      ).length;
+    const settled = frameCost();
+    expect(settled.activeRows).toBe(withinReach);
+    for (let i = 0; i < 24; i++) {
+      expect(world.engine.asteroidManager.isAwake(`nearby-${i}`)).toBe(false);
+    }
   });
 });

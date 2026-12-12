@@ -1,3 +1,4 @@
+import { readImpacts } from '../../../shared/physics/impact';
 import {
   createPageSessionId,
   isGuestKey,
@@ -31,6 +32,7 @@ import type {
   ClientGameplayMessage,
   ClientWireMessage,
   FurnaceDelivery,
+  ImpactEvent,
   LootCollected,
   PingMessage,
   PlayerJoin,
@@ -1369,6 +1371,9 @@ export class ConnectionManager {
       case 'surgeRing':
         this.handleSurgeRing(data);
         break;
+      case 'impacts':
+        this.handleImpacts(data);
+        break;
       case 'satellitePickupCollected':
         this.handleSatellitePickupCollected(data as SatellitePickupCollected);
         break;
@@ -2194,6 +2199,31 @@ export class ConnectionManager {
       return;
     }
     playHitSound(data.position);
+  }
+
+  /**
+   * Physical contacts near this pilot since the last broadcast. The hardest
+   * one a hull or towed cargo took is heard; rock-on-rock knocks stay silent
+   * here and are left to visual juice.
+   */
+  private handleImpacts(data: unknown): void {
+    const impacts = readImpacts(data);
+    if (!impacts) {
+      logger.warn('NETWORK', 'Ignored a malformed impacts message', { data });
+      return;
+    }
+    let loudest: ImpactEvent | undefined;
+    for (const impact of impacts) {
+      if (
+        impact.kinds.some((kind) => kind !== 'rock') &&
+        (loudest === undefined || impact.speed > loudest.speed)
+      ) {
+        loudest = impact;
+      }
+    }
+    if (loudest) {
+      playHitSound(loudest.position);
+    }
   }
 
   /** A nearby surge rock broke; the server already owns the push this ring draws. */

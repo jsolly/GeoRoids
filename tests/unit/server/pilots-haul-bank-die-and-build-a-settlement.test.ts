@@ -19,6 +19,7 @@ import { civicLot, TOWN_HEARTH, TOWN_SPAWN_RADIUS } from '../../../shared/furnac
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TOWN_STORE_ISSUE } from '../../../shared/townStore';
 import type { AsteroidData } from '../../../shared-types';
+import { rammingRock } from '../../support/ram';
 import { RecordingSocket } from '../../support/recordingSocket';
 
 afterEach(() => vi.useRealTimers());
@@ -242,8 +243,18 @@ test.each(['death', 'separation'] as const)(
       for (let frame = 0; frame < 11; frame++) {
         engine.cargoOffload.advance();
       }
-      const impact = rock('banking-impact', null, outcome === 'death' ? 25 : 500);
-      impact.position = { x: actor.position.x - 1, y: 0 };
+      // A rock slams into the hull from the hearth side; the separation case's
+      // deposit is massive and sits 2 px deeper, so the blow pushes the ship
+      // clear of the hearth rim before the pulse is due.
+      const { rock: impact } = rammingRock(
+        actor,
+        rock('banking-impact', null, outcome === 'death' ? 25 : 500),
+        undefined,
+        { x: -1, y: 0 }
+      );
+      if (outcome === 'separation') {
+        impact.position.x += 2;
+      }
       engine.asteroidLifecycle.insert(impact);
 
       engine.advanceOneFrame();

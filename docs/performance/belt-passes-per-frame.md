@@ -145,6 +145,58 @@ because the invariant is that only a *missing* entry is a defect. What they
 protect is the bound, and the masking is why a pair test rather than a line
 test is what pins it.
 
+## The active body set
+
+Rocks collide with each other (`shared/physics/`), but the pair tests never
+walk the belt. `BeltPhysics.advance` runs right after `updateMotion` and asks
+`AsteroidManager.collideAwake` to resolve contacts for the rocks in its
+`awake` set (`ActiveBodySet` in `shared/physics/activeBodies.ts`). A rock joins
+the set when it comes within `PHYSICS.WAKE_RADIUS` of a hull (refreshed every
+`PHYSICS.WAKE_REFRESH_FRAMES`, through the same index), when a hull or cargo
+contact touches it, when a rock-on-rock contact reaches it mid-pass, when it is
+born as a fragment, and when it is added, edited or re-filed while awake or
+beside an awake rock. It leaves the set `PHYSICS.SLEEP_FRAMES` after it was
+last woken or touched anything, and removals forget it at once. Iteration
+follows wake order, so the same history resolves the same contacts in the same
+order. Every other rock still drifts in the one motion pass and simply skips
+pair tests; two sleepers that meet pass through each other.
+
+An awake rock does not search the index every frame. It keeps a neighbour list:
+every rock within `PHYSICS.SCAN_MARGIN` of its circle when the list was built,
+found through `AsteroidSpatialIndex.visitNear`, a list-free walk of the cells
+its circle touches. Each frame it tests only that list and spends the margin by
+twice the fastest rock's travel in the belt pass (`updateMotion` records it
+while it sheds excess speed), and by twice its own share of any contact's
+position correction; once the margin is spent it lists again, because only then
+can a rock outside the list have reached it. A hull or cargo push, an edit or a
+fresh wake spends the margin outright. The margin also drains by at least
+`2 × SCAN_MARGIN / SLEEP_FRAMES` a frame, so every list is rebuilt at least
+twice while its rock stays awake, however slowly the belt drifts. A resting
+contact that neither pushes nor separates reports nothing and moves nothing.
+
+In the busiest generated field (seed 42, sector (-1, 11), 327 deposits) with
+four pilots weaving through it, about 690 rocks are awake, each lists about
+five neighbours, and about 48 lists are rebuilt a frame. Measured over five
+interleaved runs of 2,100 frames against the tree without rock contacts, the
+median server-frame p95 went from 2.89 ms to 3.21 ms and the mean from 1.73 ms
+to 2.04 ms.
+
+So the pair work grows with the rocks around pilots, never with the belt
+behind them. The guard counts it the way it counts the tracked sets: the
+instrumentation adds the set's size each time `collideAwake` runs (including
+sleepers a contact woke during the pass) as `activeRows`. Every frame's
+`activeRows` must stay at or below the rows the frame started with; a belt
+four times larger must cost exactly the same `activeRows`; and the rocks a
+pilot leaves behind must be asleep `SLEEP_FRAMES` plus one refresh later, with
+only the rocks near the pilot's new position still awake.
+`tests/unit/server/explored-world-keeps-the-simulation-frame-off-the-database.test.ts`
+confirms frames that resolve contacts still never touch SQLite, and
+`nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts` confirms the
+pass reads none of 10,000 distant rocks.
+
+Hull, cargo and hull-to-hull contacts stay in `ContactCombat`, as before:
+they start from the pilots, not the belt.
+
 ## Obstacles that shaped this
 
 Two designs were tried first and rejected.

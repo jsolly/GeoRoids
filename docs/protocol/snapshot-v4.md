@@ -84,6 +84,18 @@ whole (`Incomplete or invalid public snapshot DTO`);
 `tests/unit/network/snapshot-v4-refuses-a-tow-cable-that-disowns-its-latch.test.ts`
 guards each case.
 
+Physical contacts reach clients beside snapshots, not in them. Each 30 Hz
+broadcast drains `GameEngine.impacts` and sends a pilot one
+`{type:"impacts",data:{impacts:ImpactEvent[]}}` message holding the contacts
+inside its interest square since the last broadcast. An `ImpactEvent`
+(`shared-types.ts`) carries the contact `position`, the unit `normal` from the
+first body to the second, the normal `impulse`, the larger speed change either
+body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
+`ship`. Contacts too gentle to see (`IMPACT.EVENT_SPEED`) are never queued,
+and when more than `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest
+are kept. `readImpacts` (`shared/physics/impact.ts`) validates the batch; the
+client warns and drops a batch with any malformed entry.
+
 Top-level `set` replaces a value; `clear` deletes named optional fields. An
 omitted field is unchanged, and omitted operation lists are empty. Unknown
 valid JSON fields still use ordinary replacement patches. Complete empty

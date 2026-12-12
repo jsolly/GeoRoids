@@ -30,7 +30,7 @@ Meet at the cyan court northeast of Town Square for informal bank-shot duels; it
 
 ## Damage and protection
 
-Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an empty hold, the outer wall and a spider bite can kill outright. Spawn blinking and open map, tool picker, or store menus protect your hull. A vulnerable ship that rams an ordinary rock also breaks it, leaving its points and a shard, while a protected ship passes through unharmed. Ship-to-ship ramming, tow cables, and loot blasts do not hurt crew hulls.
+Hazards spill [cargo](/wiki/#loot-growth) before damaging your hull; with an empty hold, the outer wall and a spider bite can kill outright. Spawn blinking and open map, tool picker, or store menus protect your hull. Rocks are solid: bumping one shoves it away spinning, and a hard blow damages your hull and can shatter a light rock, leaving its points and a shard, while heavy metal and big rocks only tumble off. A protected ship passes through unharmed. Ships bump gently off each other, and ship-to-ship contact, tow cables, and loot blasts do not hurt crew hulls.
 
 ## Lives and respawn
 

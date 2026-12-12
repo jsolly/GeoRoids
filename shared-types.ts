@@ -380,6 +380,23 @@ export interface AsteroidDestroyEvent {
   consumedBy?: 'furnace';
 }
 
+/** What took part in a physical contact (`shared/physics/impact.ts`). */
+export type ImpactBodyKind = 'rock' | 'cargo' | 'ship';
+
+/**
+ * One physical contact hard enough to see: where it landed, which way the
+ * blow pointed (unit normal from the first body towards the second), the
+ * normal impulse, and the larger speed change either body felt, which is what
+ * a client scales sparks and shake by without knowing either mass.
+ */
+export interface ImpactEvent {
+  position: Position;
+  normal: Position;
+  impulse: number;
+  speed: number;
+  kinds: [ImpactBodyKind, ImpactBodyKind];
+}
+
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */
 export interface SurgeRingEvent {
   ringId: string;

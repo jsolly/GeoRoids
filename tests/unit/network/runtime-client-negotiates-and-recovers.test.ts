@@ -1242,6 +1242,63 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
+  test('a hull or cargo impact plays one hit cue per batch; rock knocks and malformed batches stay silent', async () => {
+    const player = createPlayer({
+      name: 'Bumping pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      ...(manager.combatNetwork !== undefined ? { combatNetwork: manager.combatNetwork } : {}),
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+    const ws = await connect();
+    acknowledge(ws);
+    ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
+    setSound(true);
+    bindGameAudio({
+      getListenerPosition: () => ({ x: 0, y: 0 }),
+      getViewport: () => ({ width: 800, height: 600 }),
+    });
+    const paths: string[] = [];
+    vi.spyOn(Sound.prototype, 'play').mockImplementation(function (this: Sound) {
+      paths.push(this.src);
+      return Promise.resolve();
+    });
+    const warnings = vi.spyOn(logger, 'warn');
+    const impact = (kinds: [string, string], speed: number) => ({
+      position: { x: 30, y: 0 },
+      normal: { x: 1, y: 0 },
+      impulse: 200,
+      speed,
+      kinds,
+    });
+    try {
+      // Rocks knocking each other are left to the picture, not the speaker.
+      ws.receive('impacts', { impacts: [impact(['rock', 'rock'], 2)] });
+      expect(paths).toEqual([]);
+
+      // A malformed entry spoils the batch, and the client says so.
+      ws.receive('impacts', { impacts: [impact(['ship', 'comet'], 2)] });
+      ws.receive('impacts', { impacts: [{ ...impact(['ship', 'rock'], 2), impulse: Number.NaN }] });
+      expect(paths).toEqual([]);
+      expect(warnings).toHaveBeenCalledTimes(2);
+
+      // Several hull and cargo blows in one batch are heard once.
+      ws.receive('impacts', {
+        impacts: [
+          impact(['ship', 'rock'], 1),
+          impact(['cargo', 'rock'], 3),
+          impact(['rock', 'rock'], 5),
+        ],
+      });
+      expect(paths).toHaveLength(1);
+      expect(paths[0]).toMatch(HIT_SOUND_PATH_PATTERN);
+    } finally {
+      resetGameAudio();
+      setSound(false);
+    }
+  });
+
   test('a nearby surge ring is drawn and sounds once; malformed or repeated rings do nothing', async () => {
     const player = createPlayer({
       name: 'Surging pilot',

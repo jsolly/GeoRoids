@@ -1,4 +1,5 @@
 /* @vitest-environment node */
+import { strict as assert } from 'node:assert';
 import { afterEach, describe, expect, test } from 'vitest';
 import { AsteroidManager } from '../../../server/core/AsteroidManager';
 import { GameEngine } from '../../../server/core/GameEngine';
@@ -18,6 +19,7 @@ import { DAMAGE, ROID } from '../../../shared/constants/gameplay';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData, HaulerUtilityId } from '../../../shared-types';
+import { rammingRock } from '../../support/ram';
 import { attachTowForScenario, resolveToolFlights } from '../../support/tool-flight';
 import {
   GameServerWorld,
@@ -280,10 +282,14 @@ describe('Colossal asteroids need a crew', () => {
     world = new GameServerWorld();
     const alice = world.join('Alice', { x: 0, y: 0 }, { kitId: 'scout' });
     world.clearAsteroids();
-    const rock = colossalRock('colossal-ram', { x: 0, y: 0 });
-    world.engine.asteroidLifecycle.insert(rock);
     world.engine.entityManager.updateEntity(alice.id, { spawnProtectionTimer: 0 });
     const actor = world.entity(alice);
+    const rammed = rammingRock(actor, colossalRock('colossal-ram'));
+    // Even a blow hard enough to hurt the hull barely moves a colossal deposit.
+    expect(rammed.rockDelta).toBeLessThan(0.1);
+    world.engine.asteroidLifecycle.insert(rammed.rock);
+    const rock = world.engine.asteroidManager.getAsteroid('colossal-ram');
+    assert.ok(rock);
     const healthBefore = actor.health;
     const overlap = { ...actor.position };
     const epoch = actor.playerMotion?.epoch ?? 0;
@@ -319,14 +325,14 @@ describe('Colossal asteroids need a crew', () => {
 
   test('towing a colossal deposit into another rock breaks the other rock only', () => {
     world = new GameServerWorld();
-    const alice = world.join('Alice', { x: 140, y: 0 }, { kitId: 'hauler' });
-    const bob = world.join('Bob', { x: 40, y: 0 }, { kitId: 'hauler' });
+    const alice = world.join('Alice', { x: 0, y: 0 }, { kitId: 'hauler' });
+    const bob = world.join('Bob', { x: 0, y: 400 }, { kitId: 'hauler' });
     world.clearAsteroids();
-    const rock = colossalRock('colossal-bumper', { x: 80, y: 0 });
+    const rock = colossalRock('colossal-bumper', { x: 200, y: 200 });
     world.engine.asteroidLifecycle.insert(rock);
-    world.engine.asteroidLifecycle.insert({
+    const fieldRock: AsteroidData = {
       id: 'field-rock',
-      position: { x: 155, y: 0 },
+      position: { x: 600, y: 200 },
       velocity: { x: 0, y: 0 },
       size: 20,
       jaggedness: 0.4,
@@ -336,7 +342,8 @@ describe('Colossal asteroids need a crew', () => {
       maxHealth: 20,
       vertices: 8,
       offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-    });
+    };
+    world.engine.asteroidLifecycle.insert(fieldRock);
     equip(alice, 'tow_cable');
     equip(bob, 'tow_cable');
     attachTowForScenario(world.engine, alice.id, rock.id);
@@ -345,6 +352,10 @@ describe('Colossal asteroids need a crew', () => {
     expect(world.entity(bob).harpoonTargetId).toBe(rock.id);
     world.engine.entityManager.updateEntity(alice.id, { spawnProtectionTimer: 0 });
     world.engine.entityManager.updateEntity(bob.id, { spawnProtectionTimer: 0 });
+    // The crew swings the deposit into the field rock.
+    rock.position = { x: fieldRock.position.x - rock.size - fieldRock.size + 0.5, y: 200 };
+    rock.velocity = { x: 1.2, y: 0 };
+    world.engine.asteroidLifecycle.insert(rock);
     const healthBefore = world.entity(alice).health;
     const feedback: AppliedAsteroidHit[] = [];
     world.engine.asteroidHitFeedback.setListener((hits) => feedback.push(...hits));

@@ -1279,26 +1279,33 @@ export class ConnectionManager {
         noteDebugPong(message.probeId, now);
         return;
       }
-      case 'playerShotFired':
+      case 'playerShotFired': {
         if (
-          data !== null &&
-          typeof data === 'object' &&
-          'ownerId' in data &&
-          typeof data.ownerId === 'string' &&
-          (data.ownerId !== PlayerManager.getInstance().getLocalPlayer()?.id ||
-            ('charged' in data && data.charged === true)) &&
-          'position' in data &&
-          isFinitePosition(data.position)
+          data === null ||
+          typeof data !== 'object' ||
+          !('ownerId' in data) ||
+          typeof data.ownerId !== 'string' ||
+          !('position' in data) ||
+          !isFinitePosition(data.position)
         ) {
-          playCue('shot', {
+          break;
+        }
+        const own = data.ownerId === PlayerManager.getInstance().getLocalPlayer()?.id;
+        const charged = 'charged' in data && data.charged === true;
+        // The pilot's own plain shots already sounded on the trigger; a
+        // charged release is heard when the server fires it. Anyone else's
+        // gun sits a layer back.
+        if (!own || charged) {
+          playCue(own ? 'shot' : 'wing-shot', {
             at: data.position,
             kit: this.allPlayers.get(data.ownerId)?.ship.kitId ?? 'scout',
           });
-          if ('charged' in data && data.charged === true) {
+          if (charged) {
             playLocalHaptic(data.ownerId === this.getLocalPlayerId(), 'shot');
           }
         }
         break;
+      }
       case 'shotAcknowledged':
         if (
           data !== null &&
@@ -2197,12 +2204,21 @@ export class ConnectionManager {
     });
   }
 
-  /** A durable deposit took a chip; its shatter plays a destruction sound instead. */
+  /**
+   * A durable deposit took a chip; its shatter plays a destruction sound
+   * instead. The pilot's own chips ring up front and drive the score; a
+   * wingman's ring a layer back.
+   */
   private handleAsteroidHit(data: AsteroidHitEvent): void {
-    if (!data?.asteroidId || !isFinitePosition(data.position)) {
+    if (
+      !data?.asteroidId ||
+      !isFinitePosition(data.position) ||
+      typeof data.shooterId !== 'string'
+    ) {
       return;
     }
-    playCue('mining-hit', {
+    const own = data.shooterId === PlayerManager.getInstance().getLocalPlayer()?.id;
+    playCue(own ? 'mining-hit' : 'wing-hit', {
       at: data.position,
       ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
       ...(typeof data.wear === 'number' && Number.isFinite(data.wear)

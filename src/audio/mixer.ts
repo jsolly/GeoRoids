@@ -25,7 +25,7 @@
 const MASTER_GAIN = 0.95;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
-const MUSIC_GAIN = 0.6;
+const MUSIC_GAIN = 0.7;
 /** Output ceiling of the final clipper, linear (-1 dBFS). */
 const TRUE_PEAK_CEILING = 10 ** (-1 / 20);
 /** Below this the clipper is a straight wire (-4 dBFS). */

@@ -20,8 +20,10 @@ import { isRouteMusicActive } from './routeMusic';
 /** [level reached, seconds held at that level] when the pilot hears the cue nearby. */
 const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
   shot: [0.5, 2],
+  /** A wingman firing close by keeps the pulse going; only the pilot's own trigger calls the drums. */
+  'wing-shot': [0.3, 2],
   'mining-hit': [0.56, 2],
-  impact: [0.5, 1.5],
+  'wing-hit': [0.3, 2],
   'tap-eject': [0.45, 2],
   boost: [0.5, 2],
   'rock-break': [0.66, 2.5],

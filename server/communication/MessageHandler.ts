@@ -831,6 +831,7 @@ export class MessageHandler {
           position: hit.origin,
           ...(rock?.material ? { material: rock.material } : {}),
           ...(hit.wear === undefined ? {} : { wear: hit.wear }),
+          shooterId: hit.playerId,
         });
       }
 

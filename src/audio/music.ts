@@ -46,8 +46,17 @@ const STEM_GATES: Record<StemId, readonly [number, number]> = {
   'score-pad': [-1, 0],
   'score-pulse': [0.14, 0.3],
   'score-drums': [0.42, 0.55],
-  'score-lead': [0.72, 0.86],
+  'score-lead': [0.62, 0.8],
 };
+
+/**
+ * The whole score leans in as play heats up: a calm cruise sits this far
+ * under the full arrangement (linear gain), so the distance from drifting to
+ * a smash is carried by the music's level as well as its layers.
+ */
+const CRUISE_DRIVE = 0.62;
+/** Intensity at which the score reaches its full level. */
+const FULL_DRIVE_AT = 0.8;
 
 const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
 type Grid = 'none' | 'eighth' | 'beat' | 'bar';
@@ -291,12 +300,14 @@ const smoothstep = (x: number) => x * x * (3 - 2 * x);
 
 function stemLevels(level: number): Record<StemId, number> {
   const out = {} as Record<StemId, number>;
+  const drive =
+    CRUISE_DRIVE + (1 - CRUISE_DRIVE) * smoothstep(Math.min(1, Math.max(0, level / FULL_DRIVE_AT)));
   for (const id of STEMS) {
     const [from, to] = STEM_GATES[id];
     const x = Math.min(1, Math.max(0, (level - from) / (to - from)));
     // Settle a barely-open stem to silence instead of letting it creep at -40 dB.
     const eased = smoothstep(x);
-    out[id] = eased < 0.08 ? 0 : Math.round(eased * 100) / 100;
+    out[id] = eased < 0.08 ? 0 : Math.round(eased * drive * 100) / 100;
   }
   return out;
 }

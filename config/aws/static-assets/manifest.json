@@ -3,30 +3,30 @@
   "assets": [
     {
       "path": "/audio/music/score-drums-1.mp3",
-      "sha256": "504b4f2d97840e1d0016131ddb765aae48a476c51de48e6bc1fd7f99b811c5a8",
-      "bytes": 728544,
-      "key": "sha256/504b4f2d97840e1d0016131ddb765aae48a476c51de48e6bc1fd7f99b811c5a8/audio/music/score-drums-1.mp3",
+      "sha256": "c09bba2c86d940c2ad1c8f585847c6894b72aacc778b7a73508ae93b3f5d0485",
+      "bytes": 762912,
+      "key": "sha256/c09bba2c86d940c2ad1c8f585847c6894b72aacc778b7a73508ae93b3f5d0485/audio/music/score-drums-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-lead-1.mp3",
-      "sha256": "270412e3222f3184dee56f4ac4dcf45bb0918ff904dca0094cd1a9946ca00eef",
-      "bytes": 545664,
-      "key": "sha256/270412e3222f3184dee56f4ac4dcf45bb0918ff904dca0094cd1a9946ca00eef/audio/music/score-lead-1.mp3",
+      "sha256": "0ad3eacd788912fb0fa921818115de096f2b463968533c7a3aab29ce827cc089",
+      "bytes": 559248,
+      "key": "sha256/0ad3eacd788912fb0fa921818115de096f2b463968533c7a3aab29ce827cc089/audio/music/score-lead-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-pad-1.mp3",
-      "sha256": "9dbed644b6a8a4800b820cd97604ce37cddd9e717f4a7d62134a26628d5ac88c",
-      "bytes": 581016,
-      "key": "sha256/9dbed644b6a8a4800b820cd97604ce37cddd9e717f4a7d62134a26628d5ac88c/audio/music/score-pad-1.mp3",
+      "sha256": "fd21ed584dcdb4ac09abfb82196f530ce520bc2fec3561ab428610d092e09ada",
+      "bytes": 596208,
+      "key": "sha256/fd21ed584dcdb4ac09abfb82196f530ce520bc2fec3561ab428610d092e09ada/audio/music/score-pad-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/score-pulse-1.mp3",
-      "sha256": "03b0544d83f18fc11fb1c569509b583335f675388db48ddc6d70536bd5b40eed",
-      "bytes": 583056,
-      "key": "sha256/03b0544d83f18fc11fb1c569509b583335f675388db48ddc6d70536bd5b40eed/audio/music/score-pulse-1.mp3",
+      "sha256": "d7b1a7bc5ec35ffd6691f413e4fd4f106293f6c514f89f6fd7dbc45e5bedb28f",
+      "bytes": 703536,
+      "key": "sha256/d7b1a7bc5ec35ffd6691f413e4fd4f106293f6c514f89f6fd7dbc45e5bedb28f/audio/music/score-pulse-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -164,9 +164,9 @@
     },
     {
       "path": "/audio/music/title-1.mp3",
-      "sha256": "983c7d22656968ca35af137384dcedebaad454936248779df13979f04309efc3",
-      "bytes": 777264,
-      "key": "sha256/983c7d22656968ca35af137384dcedebaad454936248779df13979f04309efc3/audio/music/title-1.mp3",
+      "sha256": "da0e824b6e038eb131942df4f62f2ffd26dc65bb85a52cefc52e4f68b8a82541",
+      "bytes": 777696,
+      "key": "sha256/da0e824b6e038eb131942df4f62f2ffd26dc65bb85a52cefc52e4f68b8a82541/audio/music/title-1.mp3",
       "contentType": "audio/mpeg"
     },
     {

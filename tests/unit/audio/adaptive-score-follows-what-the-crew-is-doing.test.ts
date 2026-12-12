@@ -162,16 +162,23 @@ test('play heats the score up stem by stem, each entering on a beat, and it sett
   );
   expect(entry?.at).toBeCloseTo(origin + 3.5, 6);
 
+  // A wingman firing beside the pilot is company, not combat: no drums yet.
+  engine.playCue('wing-shot', { kit: 'hauler' });
+  await listen();
+  expect(audibleStems(context)).toEqual(['score-pad', 'score-pulse']);
+  const cruisePad = stemGain(context, 'score-pad').gain.settled;
+
   // Firing and mining in the last two seconds bring in the drums.
   engine.playCue('shot', { kit: 'scout' });
   engine.playCue('mining-hit', { material: 'metal' });
   await listen();
   expect(audibleStems(context)).toEqual(['score-pad', 'score-pulse', 'score-drums']);
 
-  // A hull hit calls the lead.
+  // A hull hit calls the lead, and the whole score leans in above its cruise level.
   worldSounds.playHullDamage(0.7);
   await listen();
   expect(audibleStems(context)).toEqual(STEMS);
+  expect(stemGain(context, 'score-pad').gain.settled).toBeGreaterThan(cruisePad * 1.2);
 
   // Quiet again: back to cruise once every moment has passed.
   intensity.setNearbyPilots(0);

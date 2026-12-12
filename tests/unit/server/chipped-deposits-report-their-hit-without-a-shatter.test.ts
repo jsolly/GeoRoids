@@ -66,12 +66,12 @@ function chip(asteroidId: string): AppliedAsteroidHit {
   return hit;
 }
 
-test('a surviving deposit reports each chip with its mineral and wear, and only its shatter reports destruction', () => {
+test('a surviving deposit reports each chip with its mineral, wear and shooter, and only its shatter reports destruction', () => {
   engine.asteroidLifecycle.insert(deposit('ore'));
 
   expect(chip('ore').outcome).toBe('damaged');
   expect(socket.received('asteroidHit').map((message) => message.data)).toEqual([
-    { asteroidId: 'ore', position, material: 'metal', wear: 0.33 },
+    { asteroidId: 'ore', position, material: 'metal', wear: 0.33, shooterId: 'pilot' },
   ]);
   expect(socket.received('asteroidDestroy')).toEqual([]);
 
@@ -96,7 +96,7 @@ test('a chip reaches pilots who could hear it and no one else', () => {
 
   expect(chip('ore').outcome).toBe('damaged');
   expect(socket.received('asteroidHit').map((message) => message.data)).toEqual([
-    { asteroidId: 'ore', position, material: 'metal', wear: 0.33 },
+    { asteroidId: 'ore', position, material: 'metal', wear: 0.33, shooterId: 'pilot' },
   ]);
   // The client culls the cue outside its viewport, so a pilot far past the
   // interest radius is never sent a message it would only discard.
@@ -164,9 +164,9 @@ test('a late listener receives only actual applied chips in order and keeps thei
   expect(batches[0]?.[1]).toBe(second);
   expect(batches[0]?.[2]).toBe(third);
   expect(socket.received('asteroidHit').map((message) => message.data)).toEqual([
-    { asteroidId: 'first-ore', position, material: 'metal', wear: 0.33 },
-    { asteroidId: 'second-ore', position, material: 'metal', wear: 0.33 },
-    { asteroidId: 'first-ore', position, material: 'metal', wear: 0.67 },
+    { asteroidId: 'first-ore', position, material: 'metal', wear: 0.33, shooterId: 'pilot' },
+    { asteroidId: 'second-ore', position, material: 'metal', wear: 0.33, shooterId: 'pilot' },
+    { asteroidId: 'first-ore', position, material: 'metal', wear: 0.67, shooterId: 'pilot' },
   ]);
   engine.asteroidHitFeedback.emit([missing]);
   expect(batches).toHaveLength(1);

@@ -727,7 +727,8 @@ describe('actual ConnectionManager WebSocket message path', () => {
         position: { x: 30, y: 0 },
       });
       expect(played).toHaveLength(1);
-      expect(played[0]).toBe('shot');
+      // A wingman's gun sits a layer behind the pilot's own.
+      expect(played[0]).toBe('wing-shot');
       ws.receive('playerShotFired', {
         id: 'self-shot',
         ownerId: player.id,
@@ -785,6 +786,15 @@ describe('actual ConnectionManager WebSocket message path', () => {
       expect(played).toHaveLength(4);
       reconnected.receive('lootCollected', { ...collection, lootId: 'new-live-pickup' });
       expect(played).toHaveLength(5);
+      // The pilot's own charged release is heard when the server fires it, at full weight.
+      reconnected.receive('playerShotFired', {
+        id: 'charged-shot',
+        ownerId: player.id,
+        position: { x: 0, y: 0 },
+        charged: true,
+      });
+      expect(played).toHaveLength(6);
+      expect(played[5]).toBe('shot');
     } finally {
       resetGameAudio();
       setSound(false);
@@ -1185,7 +1195,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a chipped deposit plays one directional hit cue and malformed events stay silent', async () => {
+  test("a chip the pilot lands rings up front, a wingman's rings a layer back, and malformed events stay silent", async () => {
     const player = createPlayer({
       name: 'Mining pilot',
       type: 'local',
@@ -1207,24 +1217,48 @@ describe('actual ConnectionManager WebSocket message path', () => {
       // An event without a rock, or without a usable position, never sounds.
       // The position-less shape is the one the guard exists for: without it the
       // cue would play centred at full volume instead of being culled.
-      ws.receive('asteroidHit', { asteroidId: '', position: { x: 30, y: 0 } });
-      ws.receive('asteroidHit', { asteroidId: 'ore' });
-      ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: Number.NaN, y: 0 } });
+      ws.receive('asteroidHit', {
+        asteroidId: '',
+        position: { x: 30, y: 0 },
+        shooterId: player.id,
+      });
+      ws.receive('asteroidHit', { asteroidId: 'ore', shooterId: player.id });
+      ws.receive('asteroidHit', {
+        asteroidId: 'ore',
+        position: { x: Number.NaN, y: 0 },
+        shooterId: player.id,
+      });
+      // Nor does a chip that does not say who landed it.
+      ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 30, y: 0 } });
       expect(paths).toEqual([]);
 
       // The cue is directional, so a chip beyond the viewport stays silent.
-      ws.receive('asteroidHit', { asteroidId: 'ore', position: { x: 10000, y: 0 } });
+      ws.receive('asteroidHit', {
+        asteroidId: 'ore',
+        position: { x: 10000, y: 0 },
+        shooterId: player.id,
+      });
       expect(paths).toEqual([]);
 
       ws.receive('asteroidHit', {
         asteroidId: 'ore',
         position: { x: 30, y: 0 },
         material: 'metal',
+        shooterId: player.id,
       });
-      expect(paths).toHaveLength(1);
-      expect(paths[0]).toBe('mining-hit');
+      expect(paths).toEqual(['mining-hit']);
       // The chip rings with the deposit's own mineral.
       expect(FakeAudioContext.instances.at(-1)?.playingFrom('/hit-metal-')).toHaveLength(1);
+
+      // A wingman's chip on the same deposit rings with it too, a layer back.
+      ws.receive('asteroidHit', {
+        asteroidId: 'ore',
+        position: { x: 30, y: 0 },
+        material: 'metal',
+        shooterId: 'wingman',
+      });
+      expect(paths).toEqual(['mining-hit', 'wing-hit']);
+      expect(FakeAudioContext.instances.at(-1)?.playingFrom('/hit-metal-')).toHaveLength(2);
     } finally {
       resetGameAudio();
       setSound(false);

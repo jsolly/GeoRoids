@@ -1,0 +1,77 @@
+{
+  "note": "Reviewed the round-2 audio mix and the merged contact core. Physics impacts knock (hulls and towed cargo) and clatter (loose rocks) without moving the score; the pilot's own laser and chips play up front while wingmen's shots and chips, now identified by the asteroidHit shooterId, sit a layer back and only bring in the pulse; the score plays about 4 dB under full level while cruising and the lead joins at lower intensity; the master drops its glue compressor and one-shots lose sub-40 Hz rumble; the Town Square furnace roar is quieter and shorter-ranged. Updated hud-network Sound and haptics, asteroids Mining sound and hauler Cargo collisions (merged with the lead's new collision text). Combat-survival, teamwork, controls, field-manual and terrain stay accurate: terrain's route music still brings forward a richer mix of the same track. No demonstration GIF carries audio, so no media changes.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:e4be59429aab7ec911f2f7f86cf802707f668b608872a01534622df50a607f22",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "scripts/sounds/generate.ts": {
+      "reviewed": "sha256:9173c44cc64bfd5594390fd8a6cbd74126d4cbbc8a9b5789162a2003071b29eb",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:97dcc58e88512144fb8504b5b461adc4a1a7ce7c38a94f4c565ee3b48536cbbd",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:3aa188a522474fdf1af327225f69500f95dacf9ff60aa6a630e5ec04effc5be9",
+      "replaces": ["20261212T051751750Z-88dec8d68f.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:20ca17839f9da6c435a6f40b7181411bd9d7a12e9e015af6d2257021c23c3f81",
+      "replaces": ["20261212T051751750Z-88dec8d68f.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/cues.ts": {
+      "reviewed": "sha256:d5951927fc7894b51b2a18af61ffbb39defbda598c6360bedf1521633beaabe8",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/mixer.ts": {
+      "reviewed": "sha256:d68ebd6be8ef02d7c4668428211e962a57729d90a5d71c12c4d1e54a4dc80f48",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/music.ts": {
+      "reviewed": "sha256:3242beaf1cd3dedd4679089668438d3d72119830ecc00b1426b03d4e32b442b8",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/musicIntensity.ts": {
+      "reviewed": "sha256:331d3a7f5ece2a41581852e42e2ed5c8777d3a35f6c7ce826f150b64cd26ebd2",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/shipLoops.ts": {
+      "reviewed": "sha256:fdef5ed3b8fb822b9301b71a0de9352866864315c2c6b437ed1db215a4c9768d",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/worldSounds.ts": {
+      "reviewed": "sha256:8d2f0967f387d0b73a2ff3747b15a0f73ee547f5e676bcb2e7e8a2a4222fbf6a",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:2ae5bb9815da34e563680861e1f562ca956676106974fbaa849239ce7f1dc2a1",
+      "replaces": ["20261212T051751750Z-88dec8d68f.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "tests/unit/audio/adaptive-score-follows-what-the-crew-is-doing.test.ts": {
+      "reviewed": "sha256:b3461a9eb15ba6629f51189ff17ec41256dfa7cafb9d136bde8aca42257ddfa8",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "tests/unit/audio/the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts": {
+      "reviewed": "sha256:fac4f4a200433f91d7cab9759b405debaf22a6381190e79f663bb11877cd3afb",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "tests/unit/server/chipped-deposits-report-their-hit-without-a-shatter.test.ts": {
+      "reviewed": "sha256:b3631ddc50202287c31ebb4faf532616f1c2425b4d470e9a1ca04a0730590ca7",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

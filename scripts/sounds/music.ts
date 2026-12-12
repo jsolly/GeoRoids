@@ -184,7 +184,7 @@ function hookVoice(note: Note, rng: Rng): Mono {
     [square, 0.2],
     [breath, 0.15],
   ]);
-  filter(out, 'lowpass', (t) => 2600 + 4200 * Math.exp(-t / 0.18), 1.1);
+  filter(out, 'lowpass', (t) => 3600 + 5200 * Math.exp(-t / 0.18), 1.1);
   return shape(out, (t) => {
     if (t < 0.008) {
       return t / 0.008;
@@ -202,7 +202,7 @@ function glassPluck(note: Note, rng: Rng): Mono {
   const hz = midiHz(note.midi);
   const tone = fm(seconds, hz, 2, (t) => 2.2 * Math.exp(-t / 0.04) + 0.15);
   const saw = oscillator(seconds, hz * 1.003, 'saw', rng.next());
-  filter(saw, 'lowpass', (t) => 700 + 6000 * Math.exp(-t / 0.05), 1.6);
+  filter(saw, 'lowpass', (t) => 1100 + 9000 * Math.exp(-t / 0.05), 1.6);
   const out = sum(seconds, [
     [tone, 0.5],
     [saw, 0.35],
@@ -272,6 +272,9 @@ function bassPart(g: Grid, fromBar = 0, toBar = g.bars): Note[] {
 function finishLoop(bus: Stereo, g: Grid, room: number, mix: number, seed: number): Stereo {
   const folded = foldLoop(bus, g.loop);
   eq(folded, 'highpass', 26, 0.7);
+  // Air: synth voices roll off early, and a game mix needs top end to cut
+  // through effects on small speakers.
+  eq(folded, 'highshelf', 5000, 0.7, 3);
   reverb(folded, {
     decay: room,
     preDelay: 0.02,
@@ -315,6 +318,16 @@ function stemPulse(g: Grid): Stereo {
   pingPong(arp, g.step * 3, 0.35, 0.3, 6000);
   pump(arp, g.beat, 0.35, g.loop);
   mixStereo(bus, arp, 0, 1);
+  // A light sixteenth tick, accented on the off-beats, keeps the cruise moving.
+  hits(
+    bus,
+    g.step,
+    stepsWhere(g, () => true),
+    (rng) => shaker(rng),
+    (step) => [0.05, 0.03, 0.09, 0.03][step % 4] ?? 0.03,
+    0.35,
+    24
+  );
   return finishLoop(bus, g, 1.4, 0.18, 23);
 }
 
@@ -506,6 +519,7 @@ function title(): Stereo {
   mixStereo(bus, widen(riser(new Rng(81), g.bar * 2), 1, 82), g.bar * 10, 0.12);
   const out = foldLoop(bus, g.loop);
   eq(out, 'highpass', 26, 0.7);
+  eq(out, 'highshelf', 5000, 0.7, 3);
   reverb(out, {
     decay: 3.4,
     preDelay: 0.03,

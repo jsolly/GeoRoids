@@ -49,6 +49,9 @@ const mineral =
   (options: CueOptions): SfxAssetId =>
     `${prefix}-${options.material ?? 'rubble'}`;
 
+const kitLaser = (options: CueOptions): SfxAssetId =>
+  options.kit === 'hauler' ? 'laser-hauler' : 'laser-scout';
+
 const base = {
   bus: 'sfx',
   pitchJitter: 0.35,
@@ -58,19 +61,34 @@ const base = {
 } as const;
 
 export const CUES = {
+  /** The local pilot's own laser: the loudest gun in the mix. */
   shot: {
     ...base,
-    asset: (options) => (options.kit === 'hauler' ? 'laser-hauler' : 'laser-scout'),
-    gainDb: -8,
+    asset: kitLaser,
+    gainDb: -6,
     voices: 6,
     pitchJitter: 1,
     gainJitterDb: 1.5,
     minIntervalMs: 20,
   },
+  /**
+   * Another pilot's laser: the same gun a layer back, so a wingman's
+   * firing reads as company and the pilot's own trigger stays in front.
+   */
+  'wing-shot': {
+    ...base,
+    asset: kitLaser,
+    gainDb: -15,
+    voices: 4,
+    pitchJitter: 1.5,
+    gainJitterDb: 2,
+    minIntervalMs: 35,
+    priority: 1,
+  },
   'mining-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -5,
+    gainDb: -3,
     voices: 6,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -78,10 +96,22 @@ export const CUES = {
     minIntervalMs: 25,
     priority: 3,
   },
+  /** A wingman's chip on a deposit: the same mineral voice a layer back, still climbing with wear. */
+  'wing-hit': {
+    ...base,
+    asset: mineral('hit'),
+    gainDb: -11,
+    voices: 4,
+    pitchJitter: 1.5,
+    gainJitterDb: 2,
+    rise: 5,
+    minIntervalMs: 40,
+    priority: 2,
+  },
   'rock-break': {
     ...base,
     asset: mineral('break'),
-    gainDb: 0,
+    gainDb: 1,
     voices: 4,
     pitchJitter: 1,
     duck: [4, 0.35],
@@ -90,12 +120,12 @@ export const CUES = {
   'big-explosion': {
     ...base,
     asset: 'explosion-big',
-    gainDb: 0,
+    gainDb: 2,
     voices: 3,
     duck: [6, 0.7],
     priority: 7,
   },
-  'tow-smash': { ...base, asset: 'smash', gainDb: 0, voices: 2, duck: [6, 0.9], priority: 8 },
+  'tow-smash': { ...base, asset: 'smash', gainDb: 3, voices: 2, duck: [6, 0.9], priority: 8 },
   'ship-death': {
     ...base,
     asset: 'ship-explode',
@@ -275,7 +305,7 @@ export const CUES = {
   /**
    * A hull or towed cargo striking a body: a knock whose weight follows
    * `intensity`. Breaks, smashes and hull damage arrive as their own events
-   * and layer over it.
+   * and layer over it; only those move the score.
    */
   impact: {
     ...base,

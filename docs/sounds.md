@@ -71,8 +71,9 @@ Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`
 Physics contacts arrive in the server's `impacts` broadcast and play through
 `playImpacts`: a hull or towed cargo striking anything plays `impact`, a knock
 whose weight follows the blow (a crushing hit at full level), and loose rocks
-clattering into each other play the quieter `rock-knock`, which never moves the
-score. Only the hardest contact of each kind in a broadcast is heard; breaks,
+clattering into each other play the quieter `rock-knock`. Neither moves the
+score: a wingman bumping rocks in formation is not combat, and a blow that
+hurts the pilot already arrives as `hull-damage`. Only the hardest contact of each kind in a broadcast is heard; breaks,
 smashes and hull damage arrive as their own events and layer over the knock.
 
 Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
@@ -83,8 +84,8 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 | Event | Cue | Character |
 | --- | --- | --- |
-| Laser fire | `shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each |
-| Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
+| Laser fire | `shot`, `wing-shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each; other pilots' shots a layer back |
+| Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
 | Rock break | `rock-break` | Per-mineral crack, crunch, thump, shockwave and debris rattle; big rocks add `big-explosion`; the score answers with a `break` accent on the next eighth note |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock scaled by the blow; quiet clatter between loose rocks |
 | Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
@@ -115,8 +116,17 @@ damage, equip and coupling ignition follow authoritative notifications or state
 changes; duplicate and stale events cannot replay their cues. Local shots and
 predicted boundary death answer input immediately. The server includes the hit
 rock's `material` and `wear` (the share of its health spent once the chip
-landed, read when the hit is applied) in `asteroidHit`, so a chip on a metal
-deposit clanks and each chip rings higher than the last.
+landed, read when the hit is applied) and the `shooterId` in `asteroidHit`, so a
+chip on a metal deposit clanks, each chip rings higher than the last, and a
+wingman's chip plays as `wing-hit` a layer behind the pilot's own.
+
+## Who is in front
+
+The local pilot's own gun and chips play at full weight and drive the score. A
+wingman's laser (`wing-shot`, 9 dB down) and chips (`wing-hit`, 8 dB down) are
+the same voices a layer back and only nudge the score toward its pulse, so a
+crew firing beside a cruising pilot reads as company, and the pilot's own
+trigger is the loudest gun in the mix.
 
 ## Mix
 
@@ -179,8 +189,8 @@ and a sixteenth-note pluck), `score-drums` and `score-lead` (the hook, its
 double, stabs and risers). Only their levels move.
 
 `src/audio/musicIntensity.ts` reduces play to one intensity from 0 to 1. Cues
-heard at a meaningful level (shots and mining hits about 0.5, breaks 0.66, a
-latch 0.6, damage 0.95, a towed smash 1) hold their level for 2 to 4 seconds
+heard at a meaningful level (the pilot's own shots and mining hits about 0.5,
+a wingman's 0.3, breaks 0.66, a latch 0.6, damage 0.95, a towed smash 1) hold their level for 2 to 4 seconds
 and then fall away over 2.5 seconds; the strongest source wins, plus a small
 bonus when two overlap. Held states keep a floor while true: a towed rock (0.5,
 rising to 0.85 at full speed), other pilots on screen (0.22 for one, 0.28 for
@@ -191,8 +201,11 @@ New events add a row to `CUE_ENERGY` or call `noteMoment`.
 
 Every 250 ms `src/audio/music.ts` maps intensity to stem levels: the pad always
 plays, the pulse fades in between 0.14 and 0.3, the drums between 0.42 and 0.55
-and the lead between 0.72 and 0.86. A stem coming in glides up from the next
-beat, so it enters in time; one leaving fades over a couple of seconds.
+and the lead between 0.62 and 0.8. The whole score also leans in: a calm cruise
+plays it at 0.62 of full level (about 4 dB down), rising to full by intensity
+0.8, so drifting to a smash spans the music's level as well as its layers. A
+stem coming in glides up from the next beat, so it enters in time; one leaving
+fades over a couple of seconds.
 
 Stingers are quantized to the score clock and voiced in the chord sounding when
 they land: a break waits for the next eighth note (at most one every 0.9

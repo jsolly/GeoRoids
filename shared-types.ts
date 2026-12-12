@@ -415,6 +415,8 @@ export interface AsteroidHitEvent {
   material?: AsteroidMaterial;
   /** Share of the deposit's health already lost (0..1), so chips climb toward the shatter. */
   wear?: number;
+  /** Who landed the chip: the shooter hears it up front, everyone else a layer back. */
+  shooterId: string;
 }
 
 /** A furnace a Scout lit with their own score. */

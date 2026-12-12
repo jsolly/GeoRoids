@@ -32,6 +32,12 @@ const barSeconds = (bpm: number): number => (4 * 60) / bpm;
 export const SCORE_BAR_SECONDS = barSeconds(SCORE_BPM);
 export const SCORE_LOOP_SECONDS = SCORE_BAR_SECONDS * SCORE_BARS;
 const TITLE_LOOP_SECONDS = barSeconds(TITLE_BPM) * TITLE_BARS;
+/**
+ * Where the title theme opens: the tom fill of bar 3, so the first thing a
+ * player hears is the kit rolling into the full hook two seconds later rather
+ * than a slow intro. The loop still plays every bar from then on.
+ */
+export const TITLE_ENTRY_SECONDS = barSeconds(TITLE_BPM) * 3;
 
 type AssetSpec =
   | { kind: 'oneShot'; variants: number }

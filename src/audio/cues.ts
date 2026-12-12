@@ -42,7 +42,34 @@ export interface CueSpec {
   rise?: number;
   /** Higher survives the global voice cap. */
   priority: number;
+  /**
+   * How far the event carries, as a multiple of the usual hearing distance:
+   * a smash across the screen still lands nearly full, a chip there is faint.
+   */
+  reach?: number;
 }
+
+/**
+ * The mix's loudness ladder, loudest first. Every event on it takes its
+ * level, how hard it side-chains the score, how far it carries and how it
+ * survives a full voice budget from its rung, so the order a player hears
+ * is written once: the pilot's own hull taking damage, then a towed rock's
+ * smash, a rock breaking, a delivery, a tow line latching, a mining chip, a
+ * laser shot. One-shots are rendered to the same loudness, so a rung's
+ * `gainDb` is the level it plays at. Events off the ladder never sit above
+ * the delivery rung.
+ */
+export const LOUDNESS_LADDER = {
+  damage: { gainDb: 5, duck: [10, 0.3], reach: 1, priority: 9 },
+  smash: { gainDb: 3, duck: [12, 0.45], reach: 2.2, priority: 8 },
+  break: { gainDb: 0, duck: [8, 0.25], reach: 1.8, priority: 6 },
+  delivery: { gainDb: -2, duck: [8, 0.5], reach: 1.6, priority: 5 },
+  attach: { gainDb: -6, reach: 1.2, priority: 4 },
+  chip: { gainDb: -8, reach: 1, priority: 3 },
+  shot: { gainDb: -10, reach: 1, priority: 2 },
+} as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
+type Rung = keyof typeof LOUDNESS_LADDER;
+const rung = (name: Rung) => LOUDNESS_LADDER[name];
 
 const mineral =
   (prefix: 'hit' | 'break') =>
@@ -64,8 +91,8 @@ export const CUES = {
   /** The local pilot's own laser: the loudest gun in the mix. */
   shot: {
     ...base,
+    ...rung('shot'),
     asset: kitLaser,
-    gainDb: -6,
     voices: 6,
     pitchJitter: 1,
     gainJitterDb: 1.5,
@@ -78,7 +105,7 @@ export const CUES = {
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -15,
+    gainDb: -17,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -87,20 +114,19 @@ export const CUES = {
   },
   'mining-hit': {
     ...base,
+    ...rung('chip'),
     asset: mineral('hit'),
-    gainDb: -3,
     voices: 6,
     pitchJitter: 1.5,
     gainJitterDb: 2,
     rise: 5,
     minIntervalMs: 25,
-    priority: 3,
   },
   /** A wingman's chip on a deposit: the same mineral voice a layer back, still climbing with wear. */
   'wing-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -11,
+    gainDb: -15,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -110,41 +136,36 @@ export const CUES = {
   },
   'rock-break': {
     ...base,
+    ...rung('break'),
     asset: mineral('break'),
-    gainDb: 1,
     voices: 4,
     pitchJitter: 1,
-    duck: [4, 0.35],
-    priority: 5,
   },
+  /** A big rock's blast: the smash's weight without a tow line behind it. */
   'big-explosion': {
     ...base,
+    ...rung('smash'),
     asset: 'explosion-big',
-    gainDb: 2,
     voices: 3,
-    duck: [6, 0.7],
-    priority: 7,
   },
-  'tow-smash': { ...base, asset: 'smash', gainDb: 3, voices: 2, duck: [6, 0.9], priority: 8 },
+  'tow-smash': { ...base, ...rung('smash'), asset: 'smash', voices: 2 },
   'ship-death': {
     ...base,
+    ...rung('damage'),
     asset: 'ship-explode',
-    gainDb: 0,
     voices: 3,
-    duck: [8, 1],
-    priority: 9,
+    duck: [12, 1],
+    reach: 2.2,
   },
   'hull-damage': {
     ...base,
+    ...rung('damage'),
     bus: 'focus',
     asset: 'hull-hit',
-    gainDb: 0,
     voices: 2,
     pitchJitter: 0.8,
-    duck: [5, 0.3],
     muffle: [700, 0.25],
     minIntervalMs: 60,
-    priority: 8,
   },
   /** Health running low: an alarm that climbs as the hull weakens (`progress` = damage taken). */
   'hull-alarm': {
@@ -159,26 +180,26 @@ export const CUES = {
     minIntervalMs: 900,
     priority: 8,
   },
-  respawn: { ...base, asset: 'respawn', gainDb: -3, voices: 2, pitchJitter: 0, priority: 6 },
-  'tow-launch': { ...base, asset: 'tow-launch', gainDb: -4, voices: 3, priority: 4 },
-  'tow-latch': { ...base, asset: 'tow-latch', gainDb: -3, voices: 3, priority: 5 },
-  'tow-release': { ...base, asset: 'tow-release', gainDb: -5, voices: 2, priority: 4 },
-  'tow-snap': { ...base, asset: 'tow-snap', gainDb: -2, voices: 2, duck: [3, 0.3], priority: 6 },
+  respawn: { ...base, asset: 'respawn', gainDb: -4, voices: 2, pitchJitter: 0, priority: 6 },
+  'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -8, voices: 3 },
+  'tow-latch': { ...base, ...rung('attach'), asset: 'tow-latch', voices: 3 },
+  'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -8, voices: 2 },
+  /** A tow line parting as its cargo breaks: it rides on the break, a rung under it. */
+  'tow-snap': { ...base, ...rung('delivery'), asset: 'tow-snap', voices: 2, duck: [6, 0.3] },
+  /** The furnace's intake: a whoosh sucked upward into a roaring flare. */
   'furnace-swallow': {
     ...base,
+    ...rung('delivery'),
     asset: 'furnace-swallow',
-    gainDb: -2,
     voices: 2,
-    duck: [4, 0.5],
-    priority: 6,
   },
+  /** The bright payoff chime when the delivery is credited, about 0.7 s after the swallow. */
   'furnace-reward': {
     ...base,
+    ...rung('delivery'),
     asset: 'furnace-reward',
-    gainDb: -3,
     voices: 2,
     pitchJitter: 0,
-    priority: 7,
   },
   'loot-pickup': {
     ...base,
@@ -198,11 +219,11 @@ export const CUES = {
     gainJitterDb: 0.6,
     priority: 3,
   },
-  'loot-break': { ...base, asset: 'loot-break', gainDb: -5, voices: 3, priority: 3 },
+  'loot-break': { ...base, asset: 'loot-break', gainDb: -7, voices: 3, priority: 3 },
   'satellite-collect': {
     ...base,
     asset: 'satellite-collect',
-    gainDb: -4,
+    gainDb: -5,
     voices: 3,
     pitchJitter: 0,
     priority: 5,
@@ -215,7 +236,7 @@ export const CUES = {
     pitchJitter: 0,
     priority: 5,
   },
-  'satellite-break': { ...base, asset: 'satellite-break', gainDb: -3, voices: 2, priority: 5 },
+  'satellite-break': { ...base, asset: 'satellite-break', gainDb: -5, voices: 2, priority: 5 },
   'contour-lock': {
     ...base,
     asset: 'contour-lock',
@@ -241,7 +262,7 @@ export const CUES = {
     pitchJitter: 0,
     priority: 3,
   },
-  boost: { ...base, asset: 'boost', gainDb: -3, voices: 3, duck: [3, 0.3], priority: 5 },
+  boost: { ...base, asset: 'boost', gainDb: -7, voices: 3, duck: [3, 0.3], priority: 5 },
   scan: { ...base, asset: 'scan', gainDb: -6, voices: 2, pitchJitter: 0, priority: 4 },
   /** A telegraphed trap arming near the pilot; loud and directional so it reads as fair. */
   'trap-warning': {
@@ -266,7 +287,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-hover',
-    gainDb: -14,
+    gainDb: -10,
     voices: 2,
     pitchJitter: 0.6,
     gainJitterDb: 1,
@@ -277,7 +298,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-tick',
-    gainDb: -12,
+    gainDb: -10,
     voices: 2,
     pitchJitter: 0.2,
     minIntervalMs: 30,
@@ -287,7 +308,7 @@ export const CUES = {
     ...base,
     bus: 'ui',
     asset: 'ui-select',
-    gainDb: -8,
+    gainDb: -6,
     voices: 2,
     pitchJitter: 0.15,
     priority: 1,
@@ -310,7 +331,7 @@ export const CUES = {
   impact: {
     ...base,
     asset: (options) => mineral('hit')(options),
-    gainDb: -4,
+    gainDb: -6,
     voices: 4,
     pitchJitter: 1.5,
     minIntervalMs: 40,

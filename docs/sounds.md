@@ -36,12 +36,12 @@ shelf so the top end survives the MP3 encoder. Loudness is normalized before
 encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18 LUFS,
 the four score stems together to -15 LUFS integrated (so their balance survives)
 and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter.
-The previous palette sat near -45 LUFS in busy play. In three-pilot harness
-captures (desktop and phone) whole scenes land at -15 to -18 LUFS integrated,
-close to the in-game reference clips (-13 to -16), with true peaks at or under
--1.7 dBTP after the capture's lossy encode. Short-term loudness spans about 7
-LU from a quiet stretch before a tow to the towed smash (-21 to -14 LUFS), and
-the title theme alone has a loudness range of about 11 LU.
+The score stems are also high-passed at 100 Hz (24 dB per octave) before they
+are levelled, so the music never holds a 40-100 Hz drone under the bar: the low
+end belongs to impacts, and a smash's kick is not buried in the bass line.
+Impact thumps (breaks, smashes, explosions, hull hits, the furnace's flare)
+settle at 44-56 Hz rather than gliding below 40 Hz, where small speakers play
+nothing and the subsonic clean-up would remove them.
 
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
 loop or stinger) and its variant count, plus the score's tempo, bar length and
@@ -64,7 +64,24 @@ playCue('ui-confirm');
 
 `src/audio/cues.ts` maps each cue to its asset (which may depend on the
 mineral, hull or impact intensity), bus, level, voice budget, pitch and level
-jitter, flam guard (`minIntervalMs`), steal priority and optional music duck.
+jitter, flam guard (`minIntervalMs`), steal priority, optional music duck and
+`reach` (how far it carries). The events that matter most take their level,
+duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
+
+| Rung | Cues | Level | Score duck | Reach |
+| --- | --- | --- | --- | --- |
+| `damage` | `hull-damage`, `ship-death` | +5 dB | 10 dB for 0.3 s (death 12 dB for 1 s) | local |
+| `smash` | `tow-smash`, `big-explosion` | +3 dB | 12 dB for 0.45 s | 2.2x |
+| `break` | `rock-break` | 0 dB | 8 dB for 0.25 s | 1.8x |
+| `delivery` | `furnace-swallow`, `furnace-reward`, `tow-snap` | -2 dB | 8 dB for 0.5 s | 1.6x |
+| `attach` | `tow-latch` (launch and release 2 dB under it) | -6 dB | none | 1.2x |
+| `chip` | `mining-hit` | -8 dB | none | 1x |
+| `shot` | `shot` | -10 dB | none | 1x |
+
+Every one-shot is rendered to the same momentary loudness, so these levels are
+the order a player hears, and a unit test plays the ladder and fails if any rung
+comes within 1.5 dB of the one above it. Cues off the ladder (pickups,
+satellites, contour, boost, the interface) stay at or under the delivery rung.
 Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`,
 `playSettlementMilestone`, `playShipDestroyed`) combine cues with stingers.
 `src/audio/music.ts` exports `playStinger(kind)` for `launch`, `break`,
@@ -93,7 +110,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Deepest blast in the set; the local pilot also hears the `death` stinger |
-| Local hull damage | `hull-damage` | Inharmonic metal plate, crunch, low thump and scrape; dulls the world and the score through a 700 Hz low-pass for a quarter second and ducks the score 5 dB |
+| Local hull damage | `hull-damage` | Inharmonic metal plate, crunch, low thump and scrape; dulls the world and the score through a 700 Hz low-pass for a quarter second and ducks the score 10 dB |
 | Low hull | `hull-alarm` | Two-tone warning added to a hit below 40% health; climbs up to 4 semitones as health runs out |
 | Respawn | `respawn` | Rising shimmer as the hull assembles |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
@@ -125,7 +142,7 @@ wingman's chip plays as `wing-hit` a layer behind the pilot's own.
 ## Who is in front
 
 The local pilot's own gun and chips play at full weight and drive the score. A
-wingman's laser (`wing-shot`, 9 dB down) and chips (`wing-hit`, 8 dB down) are
+wingman's laser (`wing-shot`, 7 dB down) and chips (`wing-hit`, 7 dB down) are
 the same voices a layer back and only nudge the score toward its pulse, so a
 crew firing beside a cruising pilot reads as company, and the pilot's own
 trigger is the loudest gun in the mix.
@@ -140,7 +157,10 @@ own hull hit ─────── focus ─────────────
 interface ─────────── ui ────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. A fast 20:1 limiter above -4 dBFS
+`src/audio/mixer.ts` builds the graph. The score is a bed: the `music` bus sits
+8 dB down, so the full arrangement plays around -21 LUFS and a smash's loudest
+moment stands about 12 dB over it, while the title theme (which plays alone) and
+the stingers set their own level on that bus. A fast 20:1 limiter above -4 dBFS
 touches only peaks, `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
 4x-oversampled soft clipper is linear to -5 dBFS and bends into a -2 dBFS
@@ -149,9 +169,12 @@ recording or stream of the game overshoots a hard-held ceiling by about that
 much. There is no glue compressor: it narrowed the distance between cruising
 and a smash. `muffle` is a shared low-pass over the world and the score that
 idles open; `hull-damage` closes it for a moment, while the pilot's own hit
-(`focus`) and the interface stay crisp. Big events duck the whole score (ship
-death 8 dB, towed smash and big explosion 6 dB, a rock break 4 dB, a hull hit 5
-dB), and stingers duck the stems by their own depth from the moment they land;
+(`focus`) and the interface stay crisp. Big events side-chain the whole score
+by their rung's depth: it closes within a few milliseconds (time constant 4 ms),
+so the bed is already down on the hit's first frame, holds, then opens with a
+130 ms time constant (about 0.4 s back to full). Only the musical stinger waits
+for the grid; the impact itself always sounds on the frame of the event.
+Stingers duck the stems by their own depth from the moment they land;
 overlapping ducks keep the deepest depth and the latest release.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
@@ -159,7 +182,9 @@ low-pass and stereo panner:
 
 - **Placement.** World cues are culled outside the viewport, attenuated with a
   smoothstep falloff, panned by screen position (at most 80% to one side) and
-  muffled by a low-pass as they recede. Cues without a position play centred.
+  muffled by a low-pass as they recede. A cue's `reach` stretches that falloff,
+  so a smash at the far side of the screen still lands nearly full while a chip
+  there is faint. Cues without a position play centred.
 - **Variation.** Each cue picks a take that differs from its last one (round
   robin across 4 takes for shots and hits) and applies its own pitch jitter (±1
   semitone for shots and breaks, ±1.5 for mining hits) and level jitter, so
@@ -182,12 +207,15 @@ applies a reconnect baseline without replaying events the pilot missed.
 
 The title screen loops a 16-bar theme at 100 BPM: a bell statement of the hook
 over a pad, then bass, drums and the lead melody, and a breakdown back to the
-bells. Enter Universe plays the `launch` swell, fades the title over 1.2
-seconds and starts the flight score.
+bells. It opens on the tom fill of bar 3, so the kit rolls into the full hook
+two seconds after the first touch instead of easing in, and where the browser
+reports that autoplay is allowed (`navigator.getAutoplayPolicy`) it starts with
+the page rather than waiting for that touch. Enter Universe plays the `launch`
+swell, fades the title over 1.2 seconds and starts the flight score.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop
-together forever: `score-pad` (pad, sub and bell arpeggio), `score-pulse` (bass
+together forever: `score-pad` (pad and bell arpeggio), `score-pulse` (bass
 and a sixteenth-note pluck), `score-drums` and `score-lead` (the hook, its
 double, stabs and risers). Only their levels move.
 
@@ -204,9 +232,10 @@ New events add a row to `CUE_ENERGY` or call `noteMoment`.
 
 Every 250 ms `src/audio/music.ts` maps intensity to stem levels: the pad always
 plays, the pulse fades in between 0.14 and 0.3, the drums between 0.42 and 0.55
-and the lead between 0.62 and 0.8. The whole score also leans in: a calm cruise
-plays it at 0.62 of full level (about 4 dB down), rising to full by intensity
-0.8, so drifting to a smash spans the music's level as well as its layers. A
+and the lead between 0.62 and 0.8. The pad sits 6 dB forward of its written
+balance so it carries a cruise alone. The whole score also leans in: a calm
+cruise plays it at 0.7 of full level (about 3 dB down), rising to full by
+intensity 0.8, so drifting to a smash spans the music's level as well as its layers. A
 stem coming in glides up from the next beat, so it enters in time; one leaving
 fades over a couple of seconds.
 

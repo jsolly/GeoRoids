@@ -119,6 +119,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('where the browser allows autoplay the title theme opens with the page; elsewhere it waits for the first touch', async () => {
+  music.mountMusic();
+  await settleAudio();
+  expect(() => onlyContext()).toThrow();
+  music.disposeMusic();
+
+  Object.defineProperty(navigator, 'getAutoplayPolicy', {
+    configurable: true,
+    value: (type: string) => (type === 'audiocontext' ? 'allowed' : 'disallowed'),
+  });
+  try {
+    music.mountMusic();
+    await settleAudio();
+    expect(onlyContext().playingFrom('/audio/music/title-')).toHaveLength(1);
+  } finally {
+    Reflect.deleteProperty(navigator, 'getAutoplayPolicy');
+  }
+});
+
 test('the title theme loops on the start screen even with Sound Effects off', async () => {
   localStorage.setItem('soundOn', 'false');
   const context = await titleScreenWithMusic();
@@ -127,6 +146,8 @@ test('the title theme loops on the start screen even with Sound Effects off', as
   expect(title?.loop).toBe(true);
   // The stored file has wrapped padding on both sides; the loop window skips it.
   expect(title?.loopStart).toBeCloseTo(0.3);
+  // It opens on the kit's fill into the hook (bar 3 at 100 BPM), not on a slow intro.
+  expect(title?.started?.offset).toBeCloseTo(0.3 + 7.2);
   expect(context.playing()).toHaveLength(1);
 });
 
@@ -276,6 +297,53 @@ test('a ship death ducks the whole score under the blast', async () => {
   worldSounds.playShipDestroyed({ x: 0, y: 0 }, true);
   expect(context.playingFrom('/ship-explode-')).toHaveLength(1);
   expect(Math.min(...ducks.slice(2).map((gain) => gain.gain.lowest))).toBeLessThan(0.45);
+});
+
+/** The score's level at context time `at` against `before`, in dB, past its own stem fades. */
+function scoreDuckDb(context: FakeAudioContext, at: number, before: number): number {
+  const level = chainOf(stemSource(context, 'score-pad'))
+    .filter((node): node is FakeGain => node instanceof FakeGain)
+    .slice(1)
+    .reduce((product, gain) => product * gain.gain.valueAt(at), 1);
+  return 20 * Math.log10(level / before);
+}
+
+function scoreLevel(context: FakeAudioContext, at: number): number {
+  return 10 ** (scoreDuckDb(context, at, 1) / 20);
+}
+
+test('a towed-rock smash side-chains the score at least 10 dB down by its first frame, while mining chips leave it alone', async () => {
+  const context = await titleScreenWithMusic();
+  await enterUniverse();
+  const before = scoreLevel(context, context.currentTime);
+
+  engine.playCue('mining-hit', { material: 'ice' });
+  expect(scoreDuckDb(context, context.currentTime + 0.02, before)).toBeCloseTo(0, 3);
+
+  const hit = context.currentTime;
+  worldSounds.playRockDestroyed({
+    at: { x: 120, y: 40 },
+    material: 'rubble',
+    size: 40,
+    tow: 'struck',
+  });
+  expect(context.playingFrom('/smash-')).toHaveLength(1);
+  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-10);
+  // The bed comes back for the debris: within about a second and a half everything is up again.
+  expect(scoreDuckDb(context, hit + 1.5, before)).toBeGreaterThan(-0.5);
+});
+
+test('a hull hit drops the score 9 dB under it and lets it back over half a second', async () => {
+  const context = await titleScreenWithMusic();
+  await enterUniverse();
+  const before = scoreLevel(context, context.currentTime);
+  const hit = context.currentTime;
+
+  worldSounds.playHullDamage(0.8);
+
+  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-9);
+  expect(scoreDuckDb(context, hit + 0.3, before)).toBeLessThan(-9);
+  expect(scoreDuckDb(context, hit + 0.8, before)).toBeGreaterThan(-0.5);
 });
 
 test('Music off stops the score while effects keep playing; Sound Effects off leaves the score running', async () => {

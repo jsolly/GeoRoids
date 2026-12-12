@@ -122,7 +122,7 @@ export class SoundEngine {
 
   play(cue: CueId, options: CueOptions = {}): boolean {
     const spec: CueSpec = CUES[cue];
-    const plan = planBoundPlayback(options.at);
+    const plan = planBoundPlayback(options.at, spec.reach);
     if (!plan.shouldPlay) {
       return false;
     }

@@ -89,7 +89,8 @@ function maxAudibleDistance(viewport?: ViewportSize): number {
 export function planPositionalPlayback(
   sourcePosition: Position | undefined,
   listener: Position | undefined,
-  viewport: ViewportSize | undefined
+  viewport: ViewportSize | undefined,
+  reach = 1
 ): PlaybackPlan {
   if (sourcePosition === undefined || listener === undefined) {
     return { shouldPlay: true, volumeScale: 1, pan: 0, distance: 0 };
@@ -101,7 +102,8 @@ export function planPositionalPlayback(
     return { shouldPlay: false, volumeScale: 0, pan: 0, distance: 1 };
   }
 
-  const maxDistance = maxAudibleDistance(viewport);
+  // A big event carries farther: it fades over `reach` times the hearing distance.
+  const maxDistance = maxAudibleDistance(viewport) * reach;
   const distance = getDistance(sourcePosition, listener);
   let volumeScale = volumeScaleForDistance(distance, maxDistance);
 
@@ -110,7 +112,7 @@ export function planPositionalPlayback(
   }
 
   const offset = { x: sourcePosition.x - listener.x, y: sourcePosition.y - listener.y };
-  const halfWidth = viewport ? viewport.width / 2 : maxDistance;
+  const halfWidth = viewport ? viewport.width / 2 : maxAudibleDistance(viewport);
   return {
     shouldPlay: volumeScale > 0,
     volumeScale,
@@ -120,9 +122,9 @@ export function planPositionalPlayback(
   };
 }
 
-export function planBoundPlayback(sourcePosition: Position | undefined): PlaybackPlan {
+export function planBoundPlayback(sourcePosition: Position | undefined, reach = 1): PlaybackPlan {
   if (worldAudioSuppressed) {
     return { shouldPlay: false, volumeScale: 0, pan: 0, distance: 1 };
   }
-  return planPositionalPlayback(sourcePosition, getListenerPosition(), getViewportSize());
+  return planPositionalPlayback(sourcePosition, getListenerPosition(), getViewportSize(), reach);
 }

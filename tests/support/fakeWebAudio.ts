@@ -14,27 +14,91 @@ type Scheduled =
 
 class FakeParam {
   readonly scheduled: Scheduled[] = [];
-  constructor(public value: number) {}
+  /** The value before anything was scheduled, where the timeline starts. */
+  private start: number;
+  constructor(public value: number) {
+    this.start = value;
+  }
+  private schedule(event: Scheduled) {
+    if (this.scheduled.length === 0) {
+      this.start = this.value;
+    }
+    this.scheduled.push(event);
+  }
   setValueAtTime(value: number, at: number) {
-    this.scheduled.push({ kind: 'set', value, at });
+    this.schedule({ kind: 'set', value, at });
     this.value = value;
     return this;
   }
   setTargetAtTime(value: number, at: number, constant: number) {
-    this.scheduled.push({ kind: 'target', value, at, constant });
+    this.schedule({ kind: 'target', value, at, constant });
     return this;
   }
   linearRampToValueAtTime(value: number, at: number) {
-    this.scheduled.push({ kind: 'ramp', value, at });
+    this.schedule({ kind: 'ramp', value, at });
     return this;
   }
   exponentialRampToValueAtTime(value: number, at: number) {
-    this.scheduled.push({ kind: 'ramp', value, at });
+    this.schedule({ kind: 'ramp', value, at });
     return this;
   }
   cancelScheduledValues(at: number) {
-    this.scheduled.push({ kind: 'cancel', at });
+    this.schedule({ kind: 'cancel', at });
     return this;
+  }
+  /**
+   * What the parameter sounds like at context time `time`, evaluating the
+   * schedule the way Web Audio does: a cancel drops everything scheduled at or
+   * after it, a target approaches exponentially from where the value is when it
+   * starts, and a ramp runs linearly from the previous event.
+   */
+  valueAt(time: number): number {
+    let timeline: Exclude<Scheduled, { kind: 'cancel' }>[] = [];
+    for (const event of this.scheduled) {
+      if (event.kind === 'cancel') {
+        timeline = timeline.filter((kept) => kept.at < event.at);
+      } else {
+        timeline.push(event);
+      }
+    }
+    if (timeline.length === 0) {
+      return this.value;
+    }
+    timeline.sort((a, b) => a.at - b.at);
+    let value = this.start;
+    let since = 0;
+    let target: { value: number; constant: number } | null = null;
+    const advance = (to: number) => {
+      if (target && to > since) {
+        value = target.value + (value - target.value) * Math.exp(-(to - since) / target.constant);
+      }
+      since = Math.max(since, to);
+    };
+    for (const event of timeline) {
+      if (event.kind === 'ramp') {
+        if (time < event.at) {
+          advance(since);
+          const share = (time - since) / Math.max(1e-9, event.at - since);
+          return value + (event.value - value) * Math.max(0, share);
+        }
+        value = event.value;
+        since = event.at;
+        target = null;
+        continue;
+      }
+      if (event.at > time) {
+        break;
+      }
+      advance(event.at);
+      if (event.kind === 'set') {
+        value = event.value;
+        target = null;
+      } else {
+        target = { value: event.value, constant: event.constant };
+      }
+    }
+    advance(time);
+    return value;
   }
   /** The value the parameter is heading to after everything scheduled so far. */
   get settled(): number {

@@ -35,6 +35,7 @@ import {
   SCORE_CHORD_SET,
   SCORE_LOOP_SECONDS,
   SCORE_PROGRESSION,
+  TITLE_ENTRY_SECONDS,
 } from './soundBank';
 import { planBoundPlayback } from './spatialAudio';
 
@@ -50,11 +51,25 @@ const STEM_GATES: Record<StemId, readonly [number, number]> = {
 };
 
 /**
+ * Each stem's level against the composed balance. The pad carries a cruise on
+ * its own, so it sits forward; the rest enter at the level they were written.
+ */
+const STEM_TRIM: Record<StemId, number> = {
+  'score-pad': 2,
+  'score-pulse': 1,
+  'score-drums': 1,
+  'score-lead': 1,
+};
+
+/**
  * The whole score leans in as play heats up: a calm cruise sits this far
  * under the full arrangement (linear gain), so the distance from drifting to
  * a smash is carried by the music's level as well as its layers.
  */
-const CRUISE_DRIVE = 0.62;
+const CRUISE_DRIVE = 0.7;
+/** The title theme and the score's accents play over the bus's bed level, which sits under the effects. */
+const TITLE_LEVEL = 1.7;
+const STINGER_LEVEL = 1.6;
 /** Intensity at which the score reaches its full level. */
 const FULL_DRIVE_AT = 0.8;
 
@@ -214,7 +229,8 @@ function startLoop(
   output: AudioNode,
   when: number,
   level: number,
-  fade: number
+  fade: number,
+  entrySeconds = 0
 ): Loop {
   const { context } = mixer;
   const buffer = asset.buffers[0];
@@ -231,7 +247,7 @@ function startLoop(
   gain.gain.setTargetAtTime(level, when, fade / 3);
   source.connect(gain);
   gain.connect(output);
-  source.start(when, asset.loop.start);
+  source.start(when, asset.loop.start + entrySeconds);
   return { source, gain };
 }
 
@@ -307,7 +323,7 @@ function stemLevels(level: number): Record<StemId, number> {
     const x = Math.min(1, Math.max(0, (level - from) / (to - from)));
     // Settle a barely-open stem to silence instead of letting it creep at -40 dB.
     const eased = smoothstep(x);
-    out[id] = eased < 0.08 ? 0 : Math.round(eased * drive * 100) / 100;
+    out[id] = eased < 0.08 ? 0 : Math.round(eased * drive * STEM_TRIM[id] * 100) / 100;
   }
   return out;
 }
@@ -392,7 +408,15 @@ function startTitle(mixer: Mixer): void {
     whenDecoded(['title']);
     return;
   }
-  title = startLoop(mixer, asset, mixer.music, mixer.context.currentTime + 0.02, 1, 0.6);
+  title = startLoop(
+    mixer,
+    asset,
+    mixer.music,
+    mixer.context.currentTime + 0.02,
+    TITLE_LEVEL,
+    0.25,
+    TITLE_ENTRY_SECONDS
+  );
   for (const id of FLIGHT_MUSIC) {
     void requestAsset(mixer.context, id);
   }
@@ -478,8 +502,14 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
   lastStinger.set(kind, now);
   const source = mixer.context.createBufferSource();
   source.buffer = buffer;
-  source.connect(mixer.music);
-  source.onended = () => source.disconnect();
+  const level = mixer.context.createGain();
+  level.gain.value = STINGER_LEVEL;
+  source.connect(level);
+  level.connect(mixer.music);
+  source.onended = () => {
+    source.disconnect();
+    level.disconnect();
+  };
   source.start(when, asset.starts[variant] ?? 0);
   if (spec.duck[0] > 0) {
     mixer.duckLayers(spec.duck[0], spec.duck[1], when);
@@ -497,6 +527,18 @@ function onGesture(): void {
     activateAudio();
     sync();
   }
+}
+
+/**
+ * Whether the browser lets an AudioContext start without a gesture. Browsers
+ * that cannot say (most of them, today) keep the theme for the first
+ * pointer, touch or key anywhere on the page.
+ */
+function autoplayAllowed(): boolean {
+  const policy = (
+    navigator as Navigator & { getAutoplayPolicy?: (type: 'audiocontext') => string }
+  ).getAutoplayPolicy?.('audiocontext');
+  return policy === 'allowed';
 }
 
 function onPlayViewOff(): void {
@@ -551,6 +593,10 @@ export function mountMusic(): void {
     },
     { signal }
   );
+  // Where autoplay is allowed the title theme opens with the page, not the first click.
+  if (autoplayAllowed()) {
+    onGesture();
+  }
 }
 
 export function disposeMusic(): void {

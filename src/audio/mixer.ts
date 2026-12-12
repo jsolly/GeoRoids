@@ -7,8 +7,11 @@
  *   the pilot's own hull hits ─ focus ────┤
  *   interface clicks ───────── ui ────────┘
  *
- * Big events duck `music` (the whole score) and stingers duck `layers`, the way
- * a game mix pulls the bed down under an explosion or a fanfare. A hull hit
+ * Big events side-chain the score: `duckMusic` pulls the whole score down 8-12
+ * dB within a few milliseconds of the hit and lets it back over about half a
+ * second, so a break, smash, delivery or hull hit is the loudest thing in its
+ * moment instead of a ripple on a wall of music. Stingers duck only `layers`,
+ * the way a fanfare sits over its own band. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp. The last stage is a soft clipper
  * whose curve never exceeds -2 dBFS, oversampled so inter-sample peaks stay
@@ -23,11 +26,20 @@
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -15 LUFS, a cruise near -20, like the in-game references. */
+/** Overall level into the limiter: a busy co-op scene lands near -17 LUFS, a cruise near -24. */
 const MASTER_GAIN = 1.2;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
-const MUSIC_GAIN = 0.7;
+/**
+ * The score is a bed, not the lead: at full intensity it sits about 12 dB
+ * under a smash's loudest moment, so every big event has room to rise out of
+ * it. The title theme, which plays alone, sets its own level on this bus.
+ */
+const MUSIC_GAIN = 0.4;
+/** How fast a duck closes (time constant, s): the bed is down by the hit's first frame. */
+const DUCK_ATTACK = 0.004;
+/** How fast it opens again after its hold: about 95% back within 0.4 s. */
+const DUCK_RELEASE = 0.13;
 /** Output ceiling of the final clipper, linear (-2 dBFS). */
 const TRUE_PEAK_CEILING = 10 ** (-2 / 20);
 /** Below this the clipper is a straight wire (-5 dBFS). */
@@ -75,8 +87,8 @@ function duck(
   const floor = 10 ** (-depth / 20);
   param.cancelScheduledValues(context.currentTime);
   param.setValueAtTime(param.value, context.currentTime);
-  param.setTargetAtTime(floor, start, 0.02);
-  param.setTargetAtTime(1, state.until, 0.35);
+  param.setTargetAtTime(floor, start, DUCK_ATTACK);
+  param.setTargetAtTime(1, state.until, DUCK_RELEASE);
 }
 
 /** Linear below the knee, then a smooth curve that only approaches the ceiling. */

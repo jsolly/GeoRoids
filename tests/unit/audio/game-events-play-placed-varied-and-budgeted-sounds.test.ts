@@ -144,7 +144,7 @@ test('a rock breaking to the right of the ship sounds from the right; a distant 
 
   audio.engine.playCue('rock-break', { at: { x: 1250, y: 1000 }, material: 'rubble' });
   later();
-  audio.engine.playCue('rock-break', { at: { x: 400, y: 1250 }, material: 'rubble' });
+  audio.engine.playCue('rock-break', { at: { x: 300, y: 1400 }, material: 'rubble' });
   later();
   audio.engine.playCue('rock-break', { at: { x: 1010, y: 1000 }, material: 'rubble' });
 
@@ -159,6 +159,57 @@ test('a rock breaking to the right of the ship sounds from the right; a distant 
   expect(muffled(close)).toBe(false);
   // Level jitter is at most 1.2 dB either way, far smaller than the distance falloff.
   expect(voiceGain(farLeft)).toBeLessThan(voiceGain(close) * 0.6);
+});
+
+test('the loudest thing a pilot hears is its own hull breaking, then a smash, a break, a delivery, a latch, a chip and a shot', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  // No level jitter, so each voice plays exactly at its place in the mix.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const ladder = [
+    ['hull-damage', '/hull-hit-'],
+    ['tow-smash', '/smash-'],
+    ['rock-break', '/break-rubble-'],
+    ['furnace-reward', '/furnace-reward-'],
+    ['tow-latch', '/tow-latch-'],
+    ['mining-hit', '/hit-rubble-'],
+    ['shot', '/laser-scout-'],
+  ] as const;
+
+  const levels = ladder.map(([cue, file]) => {
+    audio.engine.playCue(cue, { material: 'rubble', kit: 'scout' });
+    later();
+    const [voice] = context.playingFrom(file);
+    if (!voice) {
+      throw new Error(`Expected ${cue} to play`);
+    }
+    return voiceGain(voice);
+  });
+
+  for (let rung = 1; rung < levels.length; rung++) {
+    // At least 1.5 dB between neighbours, so the order survives level jitter.
+    expect(levels[rung]).toBeLessThan((levels[rung - 1] ?? 0) * 0.85);
+  }
+  // A smash stands at least 10 dB over a mining chip.
+  expect(levels[1]).toBeGreaterThan((levels[5] ?? 0) * 3.16);
+});
+
+test('a smash across the screen still lands nearly full, while a chip that far is faint', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const across = { x: listener.x + 600, y: listener.y };
+
+  audio.engine.playCue('tow-smash', {});
+  audio.engine.playCue('mining-hit', { material: 'ice' });
+  later();
+  audio.engine.playCue('tow-smash', { at: across });
+  audio.engine.playCue('mining-hit', { at: across, material: 'ice' });
+
+  const [smashHere, smashThere] = context.playingFrom('/smash-').map(voiceGain);
+  const [chipHere, chipThere] = context.playingFrom('/hit-ice-').map(voiceGain);
+  expect(smashThere).toBeGreaterThan((smashHere ?? 0) * 0.7);
+  expect(chipThere).toBeLessThan((chipHere ?? 0) * 0.3);
 });
 
 test('an explosion outside the view makes no sound, and a reconnect baseline replays nothing', async () => {

@@ -73,6 +73,28 @@ function clearSubsonic(bus: Stereo): Stereo {
   return bus;
 }
 
+/** The score leaves the low end to impacts: below this it rolls off at 24 dB per octave. */
+const SCORE_FLOOR_HZ = 100;
+
+/**
+ * Carve the score's sub out of a loop: a 40-100 Hz drone under every bar is
+ * what made a smash's thump vanish into the bed. The loop is filtered as its
+ * second of two tiled copies, so the filter enters it already settled and
+ * the seam stays seamless.
+ */
+function carveScoreLoop(bus: Stereo): Stereo {
+  const length = bus.left.length;
+  const out: Stereo = { left: new Float32Array(length), right: new Float32Array(length) };
+  for (const side of ['left', 'right'] as const) {
+    const tiled = new Float32Array(length * 2);
+    tiled.set(bus[side], 0);
+    tiled.set(bus[side], length);
+    filter(tiled, 'highpass', SCORE_FLOOR_HZ, 0.7, 0, 2);
+    out[side] = tiled.slice(length);
+  }
+  return out;
+}
+
 /** Normalize, then limit; loops limit three tiled copies so the seam stays periodic. */
 function master(bus: Stereo, loudness: number, target: number, loop: boolean): Stereo {
   gainBus(bus, dbToGain(target - loudness));
@@ -187,8 +209,9 @@ function* renderAll(options: Options): Generator<Rendered> {
   }
   const stemIds = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
   if (stemIds.some(wanted)) {
-    const { pad, pulse, drums, lead } = renderScoreStems();
-    const stems = [pad, pulse, drums, lead];
+    const rendered = renderScoreStems();
+    const pad = carveScoreLoop(rendered.pad);
+    const stems = [pad, ...[rendered.pulse, rendered.drums, rendered.lead].map(carveScoreLoop)];
     // One gain for all four keeps the composed balance between stems.
     const together: Stereo = {
       left: pad.left.map((_, i) => stems.reduce((sum, stem) => sum + (stem.left[i] ?? 0), 0)),

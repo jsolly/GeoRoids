@@ -99,7 +99,8 @@ function updateEngineSound(state: EngineState): void {
   }
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
-  const level = 0.1 + 0.18 * speed + 0.32 * push;
+  // The engine is a bed under the action, not a lead: about -5 dB under full scale at full burn.
+  const level = 0.06 + 0.1 * speed + 0.18 * push;
   const rate = 0.82 + 0.22 * speed + 0.1 * push;
   const cutoff = 500 + 2600 * speed + 3500 * push;
   if (

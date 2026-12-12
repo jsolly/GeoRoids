@@ -10,11 +10,11 @@
  * a game mix pulls the bed down under an explosion or a fanfare.
  */
 
-/** Overall level into the limiter, tuned so a busy co-op scene lands near -14 LUFS. */
+/** Overall level into the limiter: a busy co-op scene lands near -15 LUFS, cruising near -19. */
 const MASTER_GAIN = 0.9;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
-const MUSIC_GAIN = 0.62;
+const MUSIC_GAIN = 0.45;
 
 export interface Mixer {
   readonly context: AudioContext;
@@ -55,9 +55,9 @@ export function createMixer(context: AudioContext): Mixer {
   master.gain.value = MASTER_GAIN;
   // Gentle glue: a couple of dB on busy moments, like a game's master bus.
   const glue = context.createDynamicsCompressor();
-  glue.threshold.value = -16;
+  glue.threshold.value = -12;
   glue.knee.value = 10;
-  glue.ratio.value = 2.5;
+  glue.ratio.value = 2;
   glue.attack.value = 0.012;
   glue.release.value = 0.2;
   // Brick wall: nothing reaches the speakers above roughly -1 dBFS.

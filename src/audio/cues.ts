@@ -73,7 +73,7 @@ export const CUES = {
     asset: mineral('break'),
     gainDb: -1,
     voices: 4,
-    duck: [3, 0.25],
+    duck: [4, 0.3],
     priority: 5,
   },
   'big-explosion': {
@@ -81,16 +81,16 @@ export const CUES = {
     asset: 'explosion-big',
     gainDb: 0,
     voices: 3,
-    duck: [6, 0.6],
+    duck: [8, 0.7],
     priority: 7,
   },
-  'tow-smash': { ...base, asset: 'smash', gainDb: 0, voices: 2, duck: [7, 0.7], priority: 8 },
+  'tow-smash': { ...base, asset: 'smash', gainDb: 0, voices: 2, duck: [9, 0.8], priority: 8 },
   'ship-death': {
     ...base,
     asset: 'ship-explode',
     gainDb: 0,
     voices: 3,
-    duck: [8, 0.9],
+    duck: [10, 1],
     priority: 9,
   },
   'hull-damage': {

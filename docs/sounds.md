@@ -33,8 +33,10 @@ drop under big events, stereo width and a short room. Loudness is normalized
 before encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18
 LUFS, score layers to -15 LUFS and stingers to -13 LUFS, with a -1.2 dBFS
 ceiling enforced by the limiter. The previous palette sat near -45 LUFS in busy
-play; the new mix lands near -13 to -15 LUFS in a busy scene, comparable to the
-action games it is benchmarked against.
+play. In three-pilot harness captures the new mix sits near -19 LUFS
+(momentary median) while cruising, -15 to -17 LUFS integrated while mining,
+smashing or taking damage, and big events peak near -10 LUFS momentary, so
+action rises clearly above the bed.
 
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
 loop, score layer, stinger, title) and its variant count. Adding an asset means a
@@ -109,11 +111,12 @@ score layers ─ layers ─┐    ├─ master ─ glue compressor ─ limiter 
 stingers ──────────── music ┘
 ```
 
-`src/audio/mixer.ts` builds the graph. A gentle glue compressor takes a couple of
-dB off busy moments and a brick-wall limiter keeps the output below about -1
-dBFS. Big events duck the whole score (ship death 8 dB, towed smash 7 dB, big
-explosion 6 dB) and stingers duck the looping layers by 9 dB; overlapping ducks
-keep the deepest depth and the latest release.
+`src/audio/mixer.ts` builds the graph. A gentle glue compressor (2:1 above -12
+dBFS) takes a couple of dB off busy moments and a brick-wall limiter keeps the
+output below about -1 dBFS. Big events duck the whole score (ship death 10 dB,
+towed smash 9 dB, big explosion 8 dB, a rock break 4 dB) and stingers duck the
+looping layers by 9 dB; overlapping ducks keep the deepest depth and the latest
+release.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
 low-pass and stereo panner:
@@ -151,7 +154,8 @@ route (work 0.6), and any `pushMusicThreat()` holder such as a hunting spider
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
 
 Every 250 ms `src/audio/music.ts` glides the layers toward their targets: the
-cruise layer dips a little under threat, work and threat rise in 0.7 seconds and
+cruise layer sits about 3 dB back while nothing happens, lifts with the work
+groove and dips under threat, work and threat rise in 0.7 seconds and
 fall over 2.2 seconds, and levels below about -40 dB settle to silence. Stingers
 and the score are preloaded on entering flight so the first delivery is heard.
 Music off stops every layer and stinger without muting effects.

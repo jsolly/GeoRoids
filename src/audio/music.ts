@@ -45,6 +45,8 @@ const TITLE_FADE_SECONDS = 1.2;
 const LAYER_RISE_SECONDS = 0.7;
 const LAYER_FALL_SECONDS = 2.2;
 const INTENSITY_TICK_MS = 250;
+/** Cruise layer level with nothing going on: about 3 dB under its full level. */
+const CRUISE_CALM = 0.7;
 /** Never let the stinger and the bed fight: layers dip this far while it plays. */
 const STINGER_DUCK_DB = 9;
 
@@ -179,10 +181,13 @@ function layerLevels(): Record<LayerId, number> {
   const { work, threat } = readMusicIntensity();
   // Below about -40 dB a layer is inaudible; settle it to silence instead of creeping.
   const eased = (x: number) => (x < 0.12 ? 0 : x * x * (3 - 2 * x));
+  const groove = eased(work);
+  const danger = eased(threat);
   return {
-    'score-cruise': 1 - 0.3 * threat,
+    // Cruise sits back while nothing happens, so action has room to rise above it.
+    'score-cruise': CRUISE_CALM + (1 - CRUISE_CALM) * groove * (1 - danger) - 0.15 * danger,
     'score-work': eased(Math.min(1, Math.max(work, threat * 0.8))),
-    'score-threat': eased(threat),
+    'score-threat': danger,
   };
 }
 

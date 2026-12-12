@@ -111,7 +111,7 @@ test('Enter Universe fades the title out and starts every score layer on one bea
   expect(layers).toHaveLength(3);
   const starts = new Set(layers.map((source) => source.started?.when));
   expect(starts.size).toBe(1);
-  expect(layerGains(context)).toEqual({ 'score-cruise': 1, 'score-work': 0, 'score-threat': 0 });
+  expect(layerGains(context)).toEqual({ 'score-cruise': 0.7, 'score-work': 0, 'score-threat': 0 });
 });
 
 test('mining near the pilot brings in the work groove, danger brings in the threat layer, and both settle back to cruise', async () => {
@@ -129,16 +129,18 @@ test('mining near the pilot brings in the work groove, danger brings in the thre
   const mining = layerGains(context);
   expect(mining['score-work']).toBeGreaterThan(0.9);
   expect(mining['score-threat']).toBe(0);
+  // The calm cruise layer lifts with the groove.
+  expect(mining['score-cruise']).toBeGreaterThan(0.9);
 
   threat.pushMusicThreat();
   await vi.advanceTimersByTimeAsync(300);
   const danger = layerGains(context);
   expect(danger['score-threat']).toBe(1);
-  expect(danger['score-cruise']).toBeLessThan(1);
+  expect(danger['score-cruise']).toBeLessThan(0.7);
 
   threat.clearMusicThreat();
   await vi.advanceTimersByTimeAsync(40_000);
-  expect(layerGains(context)).toEqual({ 'score-cruise': 1, 'score-work': 0, 'score-threat': 0 });
+  expect(layerGains(context)).toEqual({ 'score-cruise': 0.7, 'score-work': 0, 'score-threat': 0 });
 });
 
 test('a delivery stinger plays over the score and pulls the layers down while it speaks', async () => {

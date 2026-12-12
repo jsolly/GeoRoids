@@ -4,7 +4,7 @@ import {
   type AbilityHost,
   clearHaulerLatch,
 } from '../../../shared/shipAbilities';
-import type { Position, UtilityFlight } from '../../../shared-types';
+import type { Position, TowCable, UtilityFlight } from '../../../shared-types';
 import { getWorldCampaign } from '../../network/worldCampaign';
 
 let field: readonly AbilityBody[] = [];
@@ -61,6 +61,7 @@ export function findHarpoonFieldBody(id: string | null | undefined): AbilityBody
 interface HarpoonLatchSnapshot {
   harpoonTargetId?: string | null;
   harpoonLatchPos?: Position;
+  towCable?: TowCable | null;
   utilityFlight?: UtilityFlight | null;
 }
 
@@ -78,14 +79,17 @@ function rememberLatchPos(
   }
 }
 
-/** Explicit null detaches the tow on every client. */
+/** Explicit null detaches the tow on every client; the row's cable follows it. */
 export function applySharedHarpoonLatch(
-  host: Pick<AbilityHost, 'kitId' | 'harpoonTargetId' | 'harpoonLatchPos'>,
+  host: Pick<AbilityHost, 'kitId' | 'harpoonTargetId' | 'harpoonLatchPos' | 'towCable'>,
   snapshot: HarpoonLatchSnapshot
 ): void {
   if (host.kitId !== 'hauler') {
     clearHaulerLatch(host);
     return;
+  }
+  if (snapshot.towCable !== undefined) {
+    host.towCable = snapshot.towCable === null ? null : { ...snapshot.towCable };
   }
   if (snapshot.harpoonTargetId === undefined) {
     return;
@@ -93,6 +97,7 @@ export function applySharedHarpoonLatch(
   host.harpoonTargetId = snapshot.harpoonTargetId;
   if (host.harpoonTargetId === null) {
     delete host.harpoonLatchPos;
+    host.towCable = null;
   } else {
     rememberLatchPos(host, snapshot);
   }

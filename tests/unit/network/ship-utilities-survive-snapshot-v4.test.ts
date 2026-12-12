@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { haulerUtilityOf, scoutUtilityOf } from '../../../shared/shipUtilities';
-import { SnapshotDecoder } from '../../../shared/snapshotProtocol';
+import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../../shared/snapshotProtocol';
 import { decodeSnapshotMessage } from '../../support/decodeSnapshotMessage';
 import { snapshotFixture } from './snapshotFixture';
 
@@ -15,9 +15,10 @@ function receivePilot(utilityFields: Record<string, unknown>) {
     JSON.stringify({
       type: 'snapshot',
       data: {
-        version: 3,
+        version: SNAPSHOT_VERSION,
         kind: 'keyframe',
         sequence: 1,
+        tick: world.gameTime,
         state: { ...world, entities: [{ ...pilot, ...utilityFields }] },
       },
     })
@@ -29,7 +30,7 @@ function receivePilot(utilityFields: Record<string, unknown>) {
   return received;
 }
 
-test('snapshot v3 accepts every current Hauler and Scout utility', () => {
+test('snapshot v4 accepts every current Hauler and Scout utility', () => {
   for (const haulerUtility of ['tow_cable', 'resource_tap', 'boost_coupling']) {
     const pilot = receivePilot({ kitId: 'hauler', haulerUtility });
     expect(pilot.haulerUtility).toBe(haulerUtility);
@@ -51,7 +52,7 @@ test('missing utility fields preserve the Tow Cable and Mineral Scan defaults', 
   expect(scoutUtilityOf(scout)).toBe('mineral_scan');
 });
 
-test('snapshot v3 rejects unknown, cross-kit, and malformed utility tokens', () => {
+test('snapshot v4 rejects unknown, cross-kit, and malformed utility tokens', () => {
   for (const scoutUtility of [
     'tow_cable',
     'build_furnace',

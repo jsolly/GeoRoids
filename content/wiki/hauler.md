@@ -29,7 +29,7 @@ Aim at a rock or spider and middle-click to shoot a tow line; it attaches on con
 
 ## Cargo collisions
 
-Ordinary towed rocks break when they hit another rock or ship, damaging other ships but sparing their own Hauler. Colossal deposits survive these collisions and need two Haulers towing together to move. Untowed rocks pass through each other.
+Ordinary towed rocks break when they hit another rock or ship, damaging other ships but sparing their own Hauler; with Sound Effects on, the smash lands heavy and the snapping cable whips, while a taut cable creaks harder the more it pulls. Colossal deposits survive these collisions and need two Haulers towing together to move. Untowed rocks pass through each other.
 
 ## Reach and release
 

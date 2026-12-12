@@ -64,8 +64,7 @@ Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`
 
 Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
 arming), `impact` (body-to-body contact; `intensity` above 0.7 plays a full
-break), `tow-snap` (a cable giving way), and the `discovery` and
-`build-complete` stingers. They are rendered and budgeted; wire them by calling
+break), and the `discovery` and `build-complete` stingers. They are rendered and budgeted; wire them by calling
 `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
@@ -76,11 +75,12 @@ break), `tow-snap` (a cable giving way), and the `discovery` and
 | Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud |
 | Rock break | `rock-break` | Per-mineral shatter with a debris tail; big rocks add `big-explosion` |
 | Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
+| Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Deepest blast in the set; the local pilot also hears the `death` stinger |
 | Local hull damage | `hull-damage` | Short metallic knock with a low punch |
 | Respawn | `respawn` | Rising shimmer as the hull assembles |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loop | Creaking cable strain that grows with thrust and speed |
+| Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
 | Furnace intake | `furnace-swallow` | Roaring gulp; the reward plays `furnace-reward` and the `delivery` stinger |
 | Settlement level reached | stinger | `milestone` fanfare |
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
@@ -221,5 +221,6 @@ the speakers, and through which gains, filters and panners. The audio scenarios
 in `tests/unit/audio/` drive the real engine with it:
 `game-events-play-placed-varied-and-budgeted-sounds.test.ts`,
 `adaptive-score-follows-what-the-crew-is-doing.test.ts`,
-`one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts` and
+`one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts`,
+`the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts` and
 `pickups-and-extraction-form-a-crystal-phrase.test.ts`.

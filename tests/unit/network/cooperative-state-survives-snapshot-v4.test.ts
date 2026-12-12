@@ -6,7 +6,7 @@ import { worldFurnaces } from '../../../src/network/worldExploration';
 import { decodeSnapshotMessage, snapshotMessage } from '../../support/decodeSnapshotMessage';
 import { snapshotFixture } from './snapshotFixture';
 
-test('v3 keyframe, delta and clear preserve campaign, downed deadlines and physical shipment provenance', () => {
+test('v4 keyframe, delta and clear preserve campaign, downed deadlines and physical shipment provenance', () => {
   const world = snapshotFixture();
   const pilot = world.entities[0];
   const rock = world.asteroids[0];

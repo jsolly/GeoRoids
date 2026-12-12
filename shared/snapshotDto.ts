@@ -20,6 +20,7 @@ import type {
   ShipKitId,
   SpiderFieldState,
   TerrainSpider,
+  TowCable,
   UtilityFlight,
 } from '../shared-types';
 import type { BeltRecoveryWarning } from './asteroidBelt';
@@ -141,7 +142,11 @@ const transit = shape<FurnaceTransit>({
     value >= FURNACE_TRAVEL.MIN_DURATION_MS &&
     value <= FURNACE_TRAVEL.MAX_DURATION_MS,
 });
-const entity = shape<ServerEntityData>({
+const towCable = shape<TowCable>({
+  targetId: string,
+  restLength: (value) => number(value) && (value as number) > 0,
+});
+const entityRow = shape<ServerEntityData>({
   botRole: optional(choice('worker')),
   // Additive marker, exactly `true`: readers that predate it ignore the key.
   unsaved: optional((value) => value === true),
@@ -190,11 +195,17 @@ const entity = shape<ServerEntityData>({
 
   harpoonTargetId: optional((value) => value === null || string(value)),
   harpoonLatchPos: optional(position),
+  towCable: optional((value) => value === null || towCable(value)),
   utilityFlight: optional((value) => value === null || utilityFlight(value)),
   haulerUtility: optional(isHaulerUtilityId),
   scoutUtility: optional(isScoutUtilityId),
   playerMotion: optional(motion),
 });
+/** A cable always holds the row's own latch target. */
+const entity: Rule = (value) =>
+  entityRow(value) &&
+  ((value as ServerEntityData).towCable == null ||
+    (value as ServerEntityData).towCable?.targetId === (value as ServerEntityData).harpoonTargetId);
 const armedBoost = shape<Extract<AsteroidBoost, { phase: 'armed' }>>({
   phase: choice('armed'),
   ownerId: string,
@@ -476,7 +487,8 @@ const worldRules = {
   asteroids: array(asteroid),
   loot: array(loot),
   satellitePickups: array(pickup),
-  gameTime: number,
+  // The authoritative simulation tick: a whole frame count, never a clock reading.
+  gameTime: counter,
   isPaused: boolean,
   terrainSeed: number,
 } satisfies Shape<ServerGameState>;

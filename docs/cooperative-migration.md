@@ -216,7 +216,7 @@ node --import tsx scripts/migrate-cooperative-world.ts activate /data/world.sqli
 
 Return to the game server by restoring its start command as described above;
 the server reads activation state only at startup. Verify a fresh genuine join
-with snapshot v3, asteroid interactions and cooperative capability 1; observe
+with snapshot v4, asteroid interactions and cooperative capability 1; observe
 campaign state, accepted movement/firing and healthy write-behind persistence. Client deployment alone cannot prove server activation.
 
 ## A leftover Deep Scanner row

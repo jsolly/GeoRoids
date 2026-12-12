@@ -1,11 +1,13 @@
 /**
  * Continuous sound of the local pilot's own ship: its engine (one loop per
  * hull class, rising in level, pitch and brightness with thrust and speed)
- * and the strain of a tow cable under load. Called every frame with plain
- * state; it only schedules parameter glides when something audible changes.
+ * and the creak of its tow cable, which tightens with the same pull the
+ * shared cable model applies to the cargo. Called every frame with plain state; it only schedules
+ * parameter glides when something audible changes.
  */
 import { SHIP } from '../../shared/constants/gameplay';
-import type { Position, ShipKitId } from '../../shared-types';
+import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
+import type { Position, ShipKitId, TowCable } from '../../shared-types';
 import { setTowMusicHeld } from './musicIntensity';
 import type { SfxAssetId } from './soundBank';
 import { type LoopVoice, soundEngine } from './soundEngine';
@@ -16,11 +18,23 @@ interface LocalShip {
   velocity: Position;
   health: number;
   exploding: boolean;
-  harpoonTargetId: string | null;
+  position: Position;
+  towCable: TowCable | null;
 }
 
-/** Drive both loops from the local ship's presented state, once per rendered frame. */
-export function updateShipLoops(ship: LocalShip): void {
+/** A slack cable still sways and ticks a little. */
+const SLACK_TENSION = 0.1;
+
+interface Cargo {
+  position: Position;
+  velocity: Position;
+}
+
+/**
+ * Drive both loops from the local ship's presented state, once per rendered
+ * frame. `cargo` is the towed rock as drawn, when the ship holds one.
+ */
+export function updateShipLoops(ship: LocalShip, cargo?: Cargo): void {
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
   updateEngineSound({
@@ -30,10 +44,14 @@ export function updateShipLoops(ship: LocalShip): void {
     maxSpeed: SHIP.MAX_VELOCITY,
     alive,
   });
-  const towing = alive && ship.harpoonTargetId !== null && ship.harpoonTargetId !== '';
-  // Hauling under thrust loads the cable; coasting lets it sag.
-  const load = Math.min(1, speed / SHIP.MAX_VELOCITY);
-  updateTowStrain(towing ? (ship.thrusting ? 0.45 + 0.55 * load : 0.12) : null);
+  const cable = alive ? ship.towCable : null;
+  updateTowStrain(cable && cargo ? cableTension(ship, cargo, cable) : null);
+}
+
+/** The cable's own pull, as a share of the most it can give, over a slack floor. */
+function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
+  const pull = towCablePull(ship, cargo, cable.restLength);
+  return SLACK_TENSION + (1 - SLACK_TENSION) * ((pull?.impulse ?? 0) / TOW_CABLE_MAX_PULL);
 }
 
 interface EngineState {

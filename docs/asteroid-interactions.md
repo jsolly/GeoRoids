@@ -30,7 +30,7 @@ undecorated slot in one sector of `SURGE.sectorPeriod` with the additive
 `surge: true` key, using a pure sector hash and no random draws,
 so other slots keep their seeded properties; the marker saves with the sector's
 rows and a regrown slot is a surge rock again, while split fragments never
-inherit it ([release skew](protocol/snapshot-v3.md#coordinated-code-release)).
+inherit it ([release skew](protocol/snapshot-v4.md#coordinated-code-release)).
 Breaking one (laser, ram, towed impact) reaches `AsteroidLifecycle.afterDestruction`, which ignites a ring in
 `server/core/SurgeRings.ts`; furnace intake is consumption and releases none.
 Each frame the front grows `SURGE.ringSpeed` up to `SURGE.maxRadius` and pushes
@@ -60,7 +60,7 @@ friendly fire, bounce limits, and shot expiration still apply.
 
 ## Multiplayer protocol
 
-Every pilot uses snapshot v3 with `asteroidInteractions:1`, acknowledged by the
+Every pilot uses snapshot v4 with `asteroidInteractions:1`, acknowledged by the
 server with a private resume token. Unsupported clients cannot join. The server
 owns projectile collisions, and clients render keyed projectile snapshots.
 Reflective phenomena are generated with each world sector and persist with its
@@ -69,7 +69,7 @@ browser's bank, cargo and purchase receipts across disconnects and server restar
 Tokens appear only on the joined socket, not in the common public world. Join
 records the client and server Git identities that issued the token and last
 wrote the bank, plus the server times of those writes. Server-only bank writes
-omit a client identity. Those stamps do not replace the snapshot-v3 join gate.
+omit a client identity. Those stamps do not replace the snapshot-v4 join gate.
 A brief reconnect keeps the current pose; carrying cargo preserves that field
 position even after a longer absence. Death discards carried points and always schedules a respawn. Banked points survive. Bank balances and
 the shared world stay until `WORLD.generation` changes.

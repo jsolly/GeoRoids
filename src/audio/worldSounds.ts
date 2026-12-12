@@ -14,8 +14,40 @@ export interface RockDestruction {
   material?: AsteroidMaterial;
   size: number;
   consumedBy?: 'furnace';
-  /** A towed rock was swung into it, or it was the towed rock. */
-  smashed: boolean;
+  /** `cargo`: it was on a tow line, which snaps; `struck`: a towed rock was swung into it. */
+  tow?: 'cargo' | 'struck';
+}
+
+interface Body {
+  id: string;
+  position: Position;
+  r: number;
+}
+
+/** How close a towed rock must pass a breaking one, beyond touching, to have smashed it. */
+const SMASH_REACH = 30;
+
+/**
+ * Whether a breaking rock was a pilot's tow cargo (its cable snaps) or was
+ * struck by a towed rock swinging into it (the heavy smash).
+ */
+export function towRoleOf(
+  rock: Body,
+  towedIds: readonly string[],
+  findRock: (id: string) => Body | undefined
+): Pick<RockDestruction, 'tow'> {
+  if (towedIds.includes(rock.id)) {
+    return { tow: 'cargo' };
+  }
+  const struck = towedIds.some((id) => {
+    const towed = findRock(id);
+    return (
+      towed !== undefined &&
+      Math.hypot(towed.position.x - rock.position.x, towed.position.y - rock.position.y) <=
+        towed.r + rock.r + SMASH_REACH
+    );
+  });
+  return struck ? { tow: 'struck' } : {};
 }
 
 export function playRockDestroyed(event: RockDestruction): void {
@@ -26,10 +58,13 @@ export function playRockDestroyed(event: RockDestruction): void {
   }
   const intensity = Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE);
   playCue('rock-break', { at, ...(material ? { material } : {}), intensity });
-  if (event.smashed) {
+  if (event.tow === 'struck') {
     playCue('tow-smash', { at, intensity });
   } else if (event.size >= BIG_ROCK_SIZE) {
     playCue('big-explosion', { at, intensity });
+  }
+  if (event.tow === 'cargo') {
+    playCue('tow-snap', { at });
   }
 }
 

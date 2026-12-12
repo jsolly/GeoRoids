@@ -15,6 +15,7 @@ import {
 import { InlineWorldPersistence } from '../../../server/world/InlineWorldPersistence';
 import { WorldStore } from '../../../server/world/WorldStore';
 import { logger } from '../../../setup/serverLogger';
+import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../../shared-types';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { resolveToolFlights } from '../../support/tool-flight';
@@ -289,7 +290,7 @@ test('an activated campaign refuses unsupported clients before creating a pilot'
     name: 'Newcomer',
     position: { x: 0, y: 0 },
     kitId: 'scout',
-    snapshotVersion: 3,
+    snapshotVersion: SNAPSHOT_VERSION,
     asteroidInteractions: 1,
     explorationVersion: 1,
   };

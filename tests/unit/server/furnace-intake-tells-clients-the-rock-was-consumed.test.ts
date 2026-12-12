@@ -60,7 +60,7 @@ test('furnace intake tells every client the rock was consumed so they play the r
         furnaceId: furnace.id,
       });
     }
-    // The reward reaches the pilot only through snapshot v3 rows.
+    // The reward reaches the pilot only through snapshot v4 rows.
     const delivered = world.snapshot(hauler).entities.find((entity) => entity.id === hauler.id);
     expect(delivered?.score).toBe(actor.score);
     expect(actor.score - scoreBefore).toBe(300);

@@ -15,7 +15,7 @@ import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
+import { playDeliveryReward, playRockDestroyed, towRoleOf } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { clearLootArtwork } from '../entities/loot/lootRenderer';
@@ -287,7 +287,7 @@ export class GameController {
         ...(roid.material ? { material: roid.material } : {}),
         size: roid.r,
         ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
-        smashed: this.towSmashed(roid),
+        ...towRoleOf(roid, this.towedRockIds(), (id) => this.currRoidBelt.getById(id)),
       });
       recordAsteroidShatter(
         roid,
@@ -298,30 +298,15 @@ export class GameController {
     this.currRoidBelt.remove(roid);
   };
 
-  /** The rock was on a tow line, or a towed rock was swung into it. */
-  private towSmashed(roid: Roid): boolean {
+  /** Every rock some pilot currently holds on a tow line. */
+  private towedRockIds(): string[] {
     const local = this.playerManager.getLocalPlayer();
     const players = local
       ? [local, ...this.networkManager.getAllPlayers()]
       : this.networkManager.getAllPlayers();
-    for (const player of players) {
-      const target = player.ship.harpoonTargetId;
-      if (!target) {
-        continue;
-      }
-      if (target === roid.id) {
-        return true;
-      }
-      const towed = this.currRoidBelt.getById(target);
-      if (
-        towed &&
-        Math.hypot(towed.position.x - roid.position.x, towed.position.y - roid.position.y) <=
-          towed.r + roid.r + 30
-      ) {
-        return true;
-      }
-    }
-    return false;
+    return players.flatMap(({ ship }) =>
+      ship.harpoonTargetId === null || ship.harpoonTargetId === '' ? [] : [ship.harpoonTargetId]
+    );
   }
 
   private applyServerAsteroidDestroyed = (event: AsteroidDestroyEvent): void => {
@@ -550,7 +535,11 @@ export class GameController {
       : this.playersWithLocal(currPlayer, allPlayers);
 
     updateRouteMusic(currPlayer.ship);
-    updateShipLoops(currPlayer.ship);
+    const cargoId = currPlayer.ship.towCable?.targetId;
+    updateShipLoops(
+      currPlayer.ship,
+      cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId)
+    );
     // Render the current game state
     drawGame(currPlayer, this.currRoidBelt, playersToRender);
   }

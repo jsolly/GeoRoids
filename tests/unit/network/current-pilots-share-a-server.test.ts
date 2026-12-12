@@ -192,7 +192,7 @@ describe('current pilots share the production handler and broadcaster', () => {
       ws
     );
 
-  test('current offers receive a joined acknowledgment before snapshot-v3 frames', () => {
+  test('current offers receive a joined acknowledgment before snapshot-v4 frames', () => {
     const pilot = socket();
     joinPilot(handler, pilot.ws, 'pilot');
     const [baseline] = applySnapshots(pilot, handler);
@@ -218,7 +218,7 @@ describe('current pilots share the production handler and broadcaster', () => {
     expect(joined.data).not.toHaveProperty('scoreReleaseId');
     expect(pilot.messages[0]?.type).toBe('joined');
     const snapshot = applySnapshots(pilot, handler)[0];
-    assert.ok(snapshot, 'snapshot-v3 state');
+    assert.ok(snapshot, 'snapshot-v4 state');
     expect(snapshot).toMatchObject({
       entities: expect.any(Array),
       playerProjectiles: expect.any(Array),

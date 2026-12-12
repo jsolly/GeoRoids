@@ -18,7 +18,7 @@ export function emptySnapshotFixture(tick = 0): ServerGameSnapshot {
     loot: [],
     satellitePickups: [],
     playerProjectiles: [],
-    gameTime: tick / 30,
+    gameTime: tick,
     isPaused: false,
     terrainSeed: 2345,
   };

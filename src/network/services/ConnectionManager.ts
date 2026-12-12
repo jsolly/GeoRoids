@@ -1579,6 +1579,7 @@ export class ConnectionManager {
               receivedSequence: metadata.sequence,
               receivedKind: metadata.kind,
               ...(metadata.baseline !== undefined ? { receivedBaseline: metadata.baseline } : {}),
+              ...(metadata.tick !== undefined ? { receivedTick: metadata.tick } : {}),
             }
           : {}),
         ...(this.serverReleaseId != null && this.serverReleaseId !== ''

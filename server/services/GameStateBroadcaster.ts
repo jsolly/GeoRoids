@@ -533,7 +533,7 @@ export class GameStateBroadcaster {
     }
   }
 
-  /** Register the current snapshot-v3 recipient before the join acknowledgment. */
+  /** Register the current snapshot-v4 recipient before the join acknowledgment. */
   public negotiateSnapshot(ws: WebSocket, worldRemains = false): typeof SNAPSHOT_VERSION {
     const existing = this.snapshotRecipients.get(ws);
     if (existing) {

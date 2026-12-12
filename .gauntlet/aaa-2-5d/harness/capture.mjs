@@ -3,7 +3,9 @@
 //
 //   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
 //     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
-//     [--no-sound] [--keep-raw] [--headed]
+//     [--no-sound] [--music on|off] [--keep-raw] [--headed]
+//   --music overrides the observer's Music checkbox (default: follows sound), so a
+//   run can isolate effects (--music off) or the score (--no-sound --music on).
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -34,6 +36,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
     outDir,
     prefix: `${name}--`,
     sound: options.sound,
+    ...(options.music === undefined ? {} : { music: options.music }),
     imageFormat: options.imageFormat,
     headed: options.headed,
   });
@@ -140,6 +143,7 @@ async function main() {
     baseUrl: options.url ?? `http://127.0.0.1:${clientPort}/`,
     pilots: intArg(options.pilots, 3),
     sound: options['no-sound'] !== true,
+    music: options.music === undefined ? undefined : options.music === 'on',
     imageFormat: options['image-format'] ?? 'jpeg',
     keepRaw: options['keep-raw'] === true,
     headed: options.headed === true,

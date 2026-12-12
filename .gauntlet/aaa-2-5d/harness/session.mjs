@@ -7,6 +7,32 @@ import { Pilot } from './pilot.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
 
 const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
+/** Wingmen hold this far off the rim of the rock the observer is working on. */
+const PROTECTED_CLEARANCE = 90;
+
+/**
+ * Move a formation slot out of the rock the observer is mining or towing. A wingman parked
+ * beside the observer otherwise noses into that rock (the phone formation is tight) and
+ * breaks it or knocks it away before the shot or throw the scene is waiting for.
+ */
+function keepClearOfProtectedRock(state, rockId, slot) {
+  const rock = rockId ? state.rocks.find((candidate) => candidate.id === rockId) : null;
+  if (!rock) {
+    return slot;
+  }
+  const clearance = rock.r + PROTECTED_CLEARANCE;
+  // Measure from wherever is nearer the rock: the slot itself or the wingman on its way.
+  for (const from of [slot, state.ship]) {
+    const dx = from.x - rock.x;
+    const dy = from.y - rock.y;
+    const away = Math.hypot(dx, dy);
+    if (away < clearance) {
+      const angle = away > 1 ? Math.atan2(dy, dx) : Math.atan2(slot.y - rock.y, slot.x - rock.x);
+      return { x: rock.x + Math.cos(angle) * clearance, y: rock.y + Math.sin(angle) * clearance };
+    }
+  }
+  return slot;
+}
 
 export class Session {
   /**
@@ -141,10 +167,10 @@ export class Session {
           lastHeading = Math.atan2(leader.vy, leader.vx);
         }
         const slotAngle = lastHeading + side * 1.35;
-        const slot = {
+        const slot = keepClearOfProtectedRock(state, this.protectedRockId, {
           x: leader.x + Math.cos(slotAngle) * distance * rank + leader.vx * 20,
           y: leader.y + Math.sin(slotAngle) * distance * rank + leader.vy * 20,
-        };
+        });
         const gap = Math.hypot(slot.x - state.ship.x, slot.y - state.ship.y);
         if (gap < 50) {
           await pilot.brake(true);

@@ -88,6 +88,96 @@ async function captureIf(ctx, name) {
   }
 }
 
+/** Surface gap (world units) within which a thrown tow cable reliably reaches a rock. */
+const TOW_REACH = 220;
+/** Largest nose error (rad) at which the miner fires (less for a small or far rock). */
+const MINE_AIM_TOLERANCE = 0.12;
+/** Bolts without any damage to the rock before the miner suspects its input. */
+const MINE_UNLANDED_BOLTS = 12;
+/** Start braking this many frames of travel early when stopping beside a rock to tow it. */
+const TOW_BRAKE_LEAD_FRAMES = 35;
+
+/** Nothing suitable nearby (mined out, or all tried): fly further out to look again. */
+async function searchOutward(observer, state, searches) {
+  const outward = Math.atan2(state.ship.y, state.ship.x) + searches * 0.9;
+  await observer.flyTo(
+    {
+      x: state.ship.x + Math.cos(outward) * 650,
+      y: state.ship.y + Math.sin(outward) * 650,
+    },
+    { arrive: 140, timeoutMs: 9000 }
+  );
+}
+
+/**
+ * Use the tow tool once and read what happened. A tap the game did not take (no cooldown,
+ * no line) is retried once; a line that flies and reels in without a latch is a miss.
+ */
+async function throwTowCable(observer, rockId) {
+  for (let tap = 0; tap < 2; tap++) {
+    await observer.tool();
+    const started = Date.now();
+    let launched = false;
+    while (Date.now() - started < 2500) {
+      const state = await observer.state();
+      if (state?.ship.towId) {
+        return {
+          result: state.ship.towId === rockId ? 'latched' : 'latched a neighbour',
+          towId: state.ship.towId,
+          state,
+        };
+      }
+      if (state?.ship.toolFlight === 'reeling') {
+        return { result: 'missed' };
+      }
+      if (state?.ship.toolFlight || state?.ship.toolCooldown > 0) {
+        launched = true;
+      } else if (launched) {
+        return { result: 'missed' };
+      } else if (Date.now() - started > 900) {
+        break;
+      }
+      await sleep(50);
+    }
+    if (launched) {
+      return { result: 'missed' };
+    }
+  }
+  return { result: 'tool did not fire' };
+}
+
+/** Where a rock that then vanished was last seen, and who was near it, for the report. */
+function lastSighting(state, rockId) {
+  const rock = rockById(state, rockId);
+  if (!rock) {
+    return null;
+  }
+  const near = state.players
+    .filter((player) => !player.local)
+    .map((player) => ({
+      name: player.name,
+      gap: Math.round(distance(player, rock) - rock.r - player.r),
+    }))
+    .sort((a, b) => a.gap - b.gap)[0];
+  return {
+    fromShip: Math.round(rock.distance),
+    r: Math.round(rock.r),
+    health: rock.health,
+    speed: Number(Math.hypot(rock.vx, rock.vy).toFixed(2)),
+    nearestShip: near ?? null,
+  };
+}
+
+function summarizeOutcomes(outcomes) {
+  const counts = {};
+  for (const outcome of outcomes) {
+    counts[outcome.result] = (counts[outcome.result] ?? 0) + 1;
+  }
+  return Object.entries(counts)
+    .map(([result, count]) => `${count}x ${result}`)
+    .join(', ');
+}
+
 export const actions = {
   async wait(_ctx, step) {
     await sleep(step.ms ?? 1000);
@@ -180,81 +270,181 @@ export const actions = {
     return { arrived: result.arrived };
   },
 
-  /** Shoot a rock until it breaks. Captures: approach, hit (first damage), break, after. */
+  /**
+   * Shoot a rock until it breaks. Captures: approach, hit (first bolt), break, after.
+   * A rock that breaks before the first bolt (rammed on arrival, or hit by someone else)
+   * did not show mining, so another rock is tried, up to `rocks` in all.
+   */
   async mine(ctx, step) {
     const observer = ctx.observer;
     const captures = step.captures ?? {};
-    const state = await observer.state();
-    const rock = pickRock(state, {
+    const criteria = {
       minR: step.minR ?? 18,
       maxR: step.maxR ?? 45,
       maxHealth: step.maxHealth ?? 80,
       prefer: step.prefer ?? [],
-    });
-    if (!rock) {
-      return { achieved: false, reason: 'no suitable rock in range' };
-    }
-    ctx.session.protectedRockId = rock.id;
-    const startHealth = rock.health;
+      exclude: [],
+    };
     const standoff = observer.profile.standoff;
-    // Arrive a little long: cruise speed carries the ship on while the brake bites, and a
-    // small rock rammed on arrival would break before the first bolt.
-    await observer.flyTo((s) => rockById(s, rock.id), {
-      arrive: rock.r + standoff + 50,
-      timeoutMs: 15_000,
-    });
-    await captureIf(ctx, captures.approach);
-    let hit = false;
-    let lastShot = 0;
-    const deadline = Date.now() + (step.timeoutMs ?? 25_000);
-    while (Date.now() < deadline) {
-      const current = await observer.state();
-      const target = rockById(current, rock.id);
-      if (!target) {
-        await captureIf(ctx, captures.break);
-        await sleep(step.afterMs ?? 450);
-        await captureIf(ctx, captures.after);
-        ctx.session.protectedRockId = null;
-        return { achieved: true, rock: { r: rock.r, material: rock.material, startHealth } };
-      }
-      if (target.distance > target.r + standoff + 90) {
-        await observer.flyTo((s) => rockById(s, rock.id), {
-          arrive: target.r + standoff,
-          timeoutMs: 6000,
-        });
-        continue;
-      }
-      await observer.brake(true);
-      if (Date.now() - lastShot > (step.shotIntervalMs ?? 270)) {
-        lastShot = Date.now();
-        await observer.fire(current, target);
-        if (!hit) {
-          // First bolt in flight / landing; later damage is visible in the clip.
-          hit = true;
-          await sleep(step.hitDelayMs ?? 140);
-          await captureIf(ctx, captures.hit);
+    const deadline = Date.now() + (step.timeoutMs ?? 45_000);
+    const lost = [];
+    let approachCaptured = false;
+    let hitCaptured = false;
+    let lastAttempt = { shots: 0, health: null, startHealth: null };
+    while (lost.length < (step.rocks ?? 3) && Date.now() < deadline) {
+      let rock = null;
+      for (let searches = 0; !rock; searches++) {
+        // Snapshots fill the belt in over the first moments after joining.
+        const state = await observer.state();
+        rock = pickRock(state, criteria);
+        if (!rock && searches >= 3) {
+          return {
+            achieved: false,
+            reason: `no rock (r ${criteria.minR}-${criteria.maxR}, health <= ${criteria.maxHealth}) within 700 after ${searches} searches`,
+            lost,
+          };
         }
-      } else {
-        await observer.steerToward(current, target);
+        if (!rock) {
+          await searchOutward(observer, state, searches);
+        }
       }
-      await sleep(TICK_MS);
+      criteria.exclude.push(rock.id);
+      ctx.session.protectedRockId = rock.id;
+      const startHealth = rock.health;
+      // Arrive a little long: cruise speed carries the ship on while the brake bites, and a
+      // small rock rammed on arrival would break before the first bolt.
+      await observer.flyTo((s) => rockById(s, rock.id), {
+        arrive: rock.r + standoff + 50,
+        timeoutMs: 15_000,
+        brakeLeadFrames: 20,
+      });
+      if (!approachCaptured) {
+        approachCaptured = true;
+        await captureIf(ctx, captures.approach);
+      }
+      let shots = 0;
+      let lastShot = 0;
+      let lastTarget = rock;
+      let landed = { health: rock.health, shots: 0 };
+      let reset = false;
+      while (Date.now() < deadline) {
+        const current = await observer.state();
+        const target = rockById(current, rock.id);
+        if (!target) {
+          if (shots === 0) {
+            lost.push(rock.id);
+            ctx.log?.(`mine: rock broke before the first bolt (${lost.length}); trying another`);
+            break;
+          }
+          await captureIf(ctx, captures.break);
+          await sleep(step.afterMs ?? 450);
+          await captureIf(ctx, captures.after);
+          ctx.session.protectedRockId = null;
+          return {
+            achieved: true,
+            shots,
+            rock: { r: rock.r, material: rock.material, startHealth },
+            lost: lost.length,
+          };
+        }
+        if (target.distance > target.r + standoff + 90) {
+          await observer.flyTo((s) => rockById(s, rock.id), {
+            arrive: target.r + standoff,
+            timeoutMs: 6000,
+          });
+          continue;
+        }
+        if (target.health < landed.health) {
+          landed = { health: target.health, shots };
+        } else if (shots - landed.shots >= MINE_UNLANDED_BOLTS) {
+          // A dozen bolts and no damage: the game is not taking the shots (a stale finger it
+          // still counts can turn taps into a beam charge) or the bolts miss. Lift every
+          // finger once and carry on; if that does not help, try another rock.
+          const weapon = {
+            rock: `${target.material ?? '?'} r${Math.round(target.r)} health ${target.health}/${target.maxHealth} at ${Math.round(target.distance)}`,
+            charging: current.ship.charging,
+            bolts: current.ship.bolts,
+          };
+          if (reset) {
+            lost.push(rock.id);
+            ctx.log?.(
+              `mine: ${shots} bolts without damage (${JSON.stringify(weapon)}); trying another rock`
+            );
+            break;
+          }
+          reset = true;
+          ctx.log?.(
+            `mine: ${shots} bolts without damage (${JSON.stringify(weapon)}); lifting fingers`
+          );
+          await observer.liftAllFingers();
+          landed = { health: target.health, shots };
+        }
+        await observer.brake(true);
+        lastTarget = target;
+        // Bolts leave along the nose, so turn onto the rock before each shot. On phone a shot
+        // lifts the steering finger, so firing while still turning would never finish the turn.
+        const tolerance = Math.min(
+          MINE_AIM_TOLERANCE,
+          0.8 * Math.atan2(target.r, Math.max(target.distance, 1))
+        );
+        const aimed = Math.abs(observer.headingError(current, target)) <= tolerance;
+        if (aimed && Date.now() - lastShot > (step.shotIntervalMs ?? 270)) {
+          lastShot = Date.now();
+          await observer.fire(current, target);
+          shots++;
+          if (!hitCaptured) {
+            hitCaptured = true;
+            // First bolt in flight / landing; later damage is visible in the clip.
+            await sleep(step.hitDelayMs ?? 140);
+            await captureIf(ctx, captures.hit);
+          }
+        } else {
+          await observer.steerToward(current, target);
+        }
+        lastAttempt = { shots, health: lastTarget.health, startHealth };
+        await sleep(TICK_MS);
+      }
     }
     ctx.session.protectedRockId = null;
-    return { achieved: false, reason: 'timeout', hit };
+    return {
+      achieved: false,
+      reason:
+        Date.now() >= deadline
+          ? `timeout (${lost.length} rocks given up; the last rock took ${lastAttempt.shots} bolts, health ${lastAttempt.health} of ${lastAttempt.startHealth})`
+          : `${lost.length} rocks given up (broke before the first bolt, or bolts did no damage)`,
+      lost: lost.length,
+      lastAttempt,
+    };
   },
 
-  /** Hauler: latch the tow cable onto a rock and drag it. Captures: aim, attach, drag. */
+  /**
+   * Hauler: latch the tow cable onto a rock and drag it. Captures: aim, attach, drag.
+   * Each candidate rock gets up to `throwsPerRock` throws: stop at `towStandoff` from it,
+   * wait for the tool, face it, throw, and read the outcome (latched, missed, or the tap did
+   * not fire the tool) before trying again or moving on.
+   */
   async tow(ctx, step) {
     const observer = ctx.observer;
     const captures = step.captures ?? {};
+    const standoff = step.standoff ?? observer.profile.towStandoff ?? 150;
     let latched = null;
     const tried = [];
+    const outcomes = [];
     let searches = 0;
-    for (let attempt = 0; attempt < (step.attempts ?? 5) && !latched; attempt++) {
+    let minR = step.minR ?? 20;
+    let relaxed = false;
+    let aimCaptured = false;
+    const deadline = Date.now() + (step.timeoutMs ?? 100_000);
+    for (
+      let attempt = 0;
+      attempt < (step.attempts ?? 5) && !latched && Date.now() < deadline;
+      attempt++
+    ) {
       const state = await observer.state();
+      const smallest = minR;
       const towable = state.rocks.filter(
         (candidate) =>
-          candidate.r >= (step.minR ?? 20) &&
+          candidate.r >= smallest &&
           candidate.r <= (step.maxR ?? 48) &&
           candidate.distance < (step.within ?? 900) &&
           !tried.includes(candidate.id) &&
@@ -265,53 +455,109 @@ export const actions = {
         (a, b) => neighbours(state, a) - neighbours(state, b) || a.distance - b.distance
       );
       const rock = towable[0] ?? null;
+      if (!rock && searches >= 3 && step.fallbackMinR !== undefined && !relaxed) {
+        // Big rocks are scarce in places: settle for a smaller one rather than no scene.
+        relaxed = true;
+        minR = step.fallbackMinR;
+        ctx.log?.(`tow: no rock of r >= ${step.minR} found; accepting r >= ${minR}`);
+        attempt--;
+        continue;
+      }
       if (!rock) {
         if (searches >= 3) {
-          return { achieved: false, reason: 'no towable rock in range', tried: tried.length };
+          return {
+            achieved: false,
+            reason: `no towable rock (r ${minR}-${step.maxR ?? 48}) within ${step.within ?? 900} after ${searches} searches`,
+            tried: tried.length,
+            outcomes,
+          };
         }
-        // Nothing suitable nearby (mined out, or all tried): fly further out and look again.
-        searches++;
-        const outward = Math.atan2(state.ship.y, state.ship.x) + (searches - 1) * 0.9;
-        await observer.flyTo(
-          {
-            x: state.ship.x + Math.cos(outward) * 650,
-            y: state.ship.y + Math.sin(outward) * 650,
-          },
-          { arrive: 140, timeoutMs: 9000 }
-        );
+        await searchOutward(observer, state, searches++);
         attempt--;
         continue;
       }
       tried.push(rock.id);
       ctx.session.protectedRockId = rock.id;
-      await observer.flyTo((s) => rockById(s, rock.id), {
-        arrive: rock.r + Math.min(150, observer.profile.standoff + 30),
-        timeoutMs: 15_000,
-      });
-      const live = rockById(await observer.state(), rock.id);
-      if (!live) {
-        continue;
-      }
-      await observer.faceToward(live, { tolerance: 0.07 });
-      if (attempt === 0) {
-        await captureIf(ctx, captures.aim);
-      }
-      await observer.tool();
-      const result = await observer
-        .waitFor((s) => s?.ship.towId === rock.id, 2500, 'tow latch')
-        .catch(() => null);
-      if (result) {
-        latched = rock;
-      } else {
-        await sleep(1200);
+      for (let throwIndex = 0; throwIndex < (step.throwsPerRock ?? 3) && !latched; throwIndex++) {
+        const arrival = await observer.flyTo((s) => rockById(s, rock.id), {
+          arrive: rock.r + standoff,
+          timeoutMs: 15_000,
+          brakeLeadFrames: TOW_BRAKE_LEAD_FRAMES,
+        });
+        if (!arrival.arrived) {
+          outcomes.push({
+            rock: rock.id,
+            result: `approach ${arrival.reason}`,
+            ...(arrival.reason === 'timeout'
+              ? { distance: arrival.distance, speed: arrival.speed, cargoHover: arrival.cargoHover }
+              : {}),
+          });
+          break;
+        }
+        // Throw from a standstill: a ship still coalescing at cruise speed overruns the rock
+        // (or rams it) between one read of the game and the next.
+        const arrived = await observer.settle();
+        await observer
+          .waitFor(
+            (s) => s?.ship && s.ship.toolCooldown <= 0 && !s.ship.toolFlight,
+            8000,
+            'tow cable ready'
+          )
+          .catch(() => null);
+        let live = rockById(await observer.state(), rock.id);
+        if (!live) {
+          outcomes.push({
+            rock: rock.id,
+            result: 'rock gone before the throw',
+            lastSeen: lastSighting(rockById(arrived, rock.id) ? arrived : arrival.state, rock.id),
+          });
+          break;
+        }
+        await observer.faceToward(live, { tolerance: 0.06, timeoutMs: 3000 });
+        const before = await observer.state();
+        live = rockById(before, rock.id);
+        if (!live) {
+          outcomes.push({ rock: rock.id, result: 'rock gone before the throw' });
+          break;
+        }
+        const gap = live.distance - live.r - before.ship.r;
+        if (gap > TOW_REACH) {
+          // It drifted out of reach while the ship stopped and turned: close in again.
+          outcomes.push({ rock: rock.id, result: `out of reach (gap ${Math.round(gap)})` });
+          continue;
+        }
+        if (!aimCaptured) {
+          aimCaptured = true;
+          await captureIf(ctx, captures.aim);
+        }
+        const thrown = await throwTowCable(observer, rock.id);
+        outcomes.push({
+          rock: rock.id,
+          result: thrown.result,
+          aimError: Number(Math.abs(observer.headingError(before, live)).toFixed(3)),
+          gap: Math.round(gap),
+        });
+        if (thrown.towId) {
+          latched = rockById(thrown.state, thrown.towId) ?? { ...rock, id: thrown.towId };
+        }
       }
     }
     if (!latched) {
-      return { achieved: false, reason: 'tow never latched', tried: tried.length };
+      return {
+        achieved: false,
+        reason: `tow never latched (${tried.length} rocks, ${outcomes.length} throws: ${summarizeOutcomes(outcomes)})`,
+        tried: tried.length,
+        outcomes,
+      };
     }
     ctx.memo.towedRockId = latched.id;
     ctx.memo.towedRock = latched;
-    ctx.memo.towStep = { minR: step.minR, maxR: step.maxR, within: step.within };
+    ctx.memo.towStep = {
+      minR: step.minR,
+      fallbackMinR: step.fallbackMinR,
+      maxR: step.maxR,
+      within: step.within,
+    };
     await observer.brake(false);
     await captureIf(ctx, captures.attach);
     if (step.dragMs) {
@@ -337,6 +583,8 @@ export const actions = {
       achieved: true,
       heldUntilEnd: after.ship.towId === latched.id,
       rock: { r: latched.r, material: latched.material },
+      throws: outcomes.length,
+      outcomes,
     };
   },
 
@@ -354,10 +602,11 @@ export const actions = {
     const eventsBefore = await observer.page.evaluate(() => window.__harnessEvents.length);
     let approached = false;
     let lost = 0;
+    const losses = [];
     let lastRock = null;
     let pass = null;
     let passes = 0;
-    const deadline = Date.now() + (step.timeoutMs ?? 60_000);
+    const deadline = Date.now() + (step.timeoutMs ?? 100_000);
     await observer.brake(false);
     while (Date.now() < deadline) {
       const rockId = ctx.memo.towedRockId;
@@ -383,16 +632,30 @@ export const actions = {
           achieved: true,
           via: delivered ? 'furnaceDelivery event' : 'towed rock consumed at the hearth',
           lost,
+          losses,
           passes,
         };
       }
       if (state.ship.towId !== rockId) {
         // The rock broke or the cable let go away from the hearth: tow another one.
         lost++;
-        if (lost > (step.retries ?? 2)) {
-          return { achieved: false, reason: 'towed rock lost before the hearth', lost };
+        losses.push({
+          rock: rock ? 'released' : 'destroyed',
+          health: lastRock?.health ?? null,
+          rockToTown: lastRock ? Math.round(distance(lastRock, WORLD.townSquare)) : null,
+          shipToTown: Math.round(distance(state.ship, WORLD.townSquare)),
+          braking: observer.braking,
+          passes,
+        });
+        if (lost > (step.retries ?? 4)) {
+          return {
+            achieved: false,
+            reason: `towed rock lost before the hearth ${lost} times (${losses.map((loss) => `${loss.rock} ${loss.rockToTown ?? '?'} from the hearth`).join('; ')})`,
+            lost,
+            losses,
+          };
         }
-        ctx.log?.(`deliver: tow lost (${lost}), towing another rock`);
+        ctx.log?.(`deliver: tow lost (${lost}, ${losses.at(-1).rock}), towing another rock`);
         const again = await actions.tow(ctx, { ...(ctx.memo.towStep ?? {}), captures: {} });
         if (!again.achieved) {
           return { achieved: false, reason: `re-tow failed: ${again.reason}`, lost };
@@ -420,7 +683,7 @@ export const actions = {
       await observer.approach(state, pass);
       await sleep(TICK_MS);
     }
-    return { achieved: false, reason: 'timeout', lost, passes };
+    return { achieved: false, reason: 'timeout', lost, losses, passes };
   },
 
   /** Swing the towed rock into another rock. Captures: pass, impact, after. */
@@ -433,6 +696,7 @@ export const actions = {
     }
     const deadline = Date.now() + (step.timeoutMs ?? 30_000);
     let passes = 0;
+    let searches = 0;
     let target = null;
     await observer.brake(false);
     while (Date.now() < deadline) {
@@ -455,7 +719,12 @@ export const actions = {
               distance(rock, WORLD.townSquare) > 300
           ) ?? null;
         if (!target) {
-          return { achieved: false, reason: 'no second rock nearby' };
+          if (searches >= 3) {
+            return { achieved: false, reason: 'no second rock within 900 to swing into' };
+          }
+          // Haul the cargo further out and look again.
+          await searchOutward(observer, state, searches++);
+          continue;
         }
       }
       const live = rockById(state, target.id);
@@ -473,8 +742,10 @@ export const actions = {
         if (passes === 1) {
           await captureIf(ctx, captures.pass);
         }
-        // Carry on past, then come round again.
-        const beyond = { x: live.x + Math.cos(bearing) * 380, y: live.y + Math.sin(bearing) * 380 };
+        // Carry on past along the passing line, then come round again. Steering through the
+        // target's centre instead parks the hull against the rock with the cargo still behind.
+        const line = Math.atan2(aim.y - state.ship.y, aim.x - state.ship.x);
+        const beyond = { x: aim.x + Math.cos(line) * 380, y: aim.y + Math.sin(line) * 380 };
         await observer.steerToward(state, beyond);
         await sleep(900);
         continue;
@@ -489,10 +760,15 @@ export const actions = {
   async ram(ctx, step) {
     const observer = ctx.observer;
     const captures = step.captures ?? {};
-    const state = await observer.state();
-    const rock = pickRock(state, { minR: step.minR ?? 24, maxR: step.maxR ?? 70, within: 900 });
+    let state = await observer.state();
+    let rock = pickRock(state, { minR: step.minR ?? 24, maxR: step.maxR ?? 70, within: 900 });
+    for (let searches = 0; !rock && searches < 3; searches++) {
+      await searchOutward(observer, state, searches);
+      state = await observer.state();
+      rock = pickRock(state, { minR: step.minR ?? 24, maxR: step.maxR ?? 70, within: 900 });
+    }
     if (!rock) {
-      return { achieved: false, reason: 'no rock to ram' };
+      return { achieved: false, reason: 'no rock (r 24-70) to ram within 900 after 3 searches' };
     }
     ctx.session.protectedRockId = rock.id;
     const startHealth = state.ship.health;
@@ -548,7 +824,7 @@ export const actions = {
       if (observer.touch) {
         const enter = observer.page.getByRole('button', { name: ENTER_LABEL });
         if ((await enter.count()) > 0) {
-          await enter.first().tap();
+          await observer.tapElement(enter.first());
         }
       } else {
         await observer.page.keyboard.press('KeyF');

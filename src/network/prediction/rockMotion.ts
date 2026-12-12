@@ -40,8 +40,12 @@ import type { NetClock } from './netClock';
 const PREDICT_ENTER_PX = 300;
 /** ...and stays predicted until its edge is this far away. */
 const PREDICT_EXIT_PX = 420;
-/** The most ticks a snapshot is carried forward to meet the local hull's tick: half a second. */
-const MAX_FORWARD_TICKS = 30;
+/**
+ * The most ticks a snapshot is carried forward to meet the local hull's tick:
+ * a second, enough for a 150 ms trip each way plus a lost TCP segment's
+ * retransmit stall, after which every snapshot behind it arrives at once.
+ */
+const MAX_FORWARD_TICKS = 60;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
 export const ROCK_SNAP_PX = 160;
 /** Per-frame retention of a rock's drawn error: a 150 ms time constant. */
@@ -50,10 +54,10 @@ const ERROR_RETENTION = Math.exp(-1 / 9);
 const ERROR_STEP_CAP_PX = 4;
 /** Below this a correction is not worth counting. */
 const NOTICEABLE_PX = 0.5;
-/** Local hull poses remembered for replaying a tow: one second. */
-const HULL_HISTORY = 64;
-/** Sent poses remembered for replaying their contacts: a second of 60 Hz poses. */
-const POSE_LOG = 64;
+/** Local hull poses remembered for replaying a tow: two seconds, past the longest carry. */
+const HULL_HISTORY = 128;
+/** Sent poses remembered for replaying their contacts: two seconds of 60 Hz poses. */
+const POSE_LOG = 128;
 
 /** The local hull as rock prediction reads it. */
 interface PredictingHull {

@@ -518,7 +518,8 @@ export const actions = {
         // Rammed and broke it without visible damage, or someone else did; pick another.
         return actions.ram(ctx, { ...step, timeoutMs: deadline - Date.now() });
       }
-      await observer.steerToward(current, target);
+      // approach() brakes while turning, so a rock off the nose is not orbited forever.
+      await observer.approach(current, target);
       await sleep(50);
     }
     ctx.session.protectedRockId = null;

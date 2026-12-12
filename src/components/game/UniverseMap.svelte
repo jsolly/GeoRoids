@@ -153,17 +153,18 @@
   >
     <div class="universe-map-stage" bind:this={stage}>
       <DialogTitle id="universe-map-title" class="sr-only">Universe map</DialogTitle>
-      <DialogDescription class="sr-only"
-        >Your nearby discoveries.{#if !touch}{' '}Press Esc to close.{/if}</DialogDescription
-      >
+      <DialogDescription class="sr-only">
+        Your nearby discoveries.{#if !touch}{' '}Press Esc to close.{/if}
+      </DialogDescription>
       <Button
         id={UNIVERSE_MAP_IDS.close}
         bind:ref={closeButton}
         class="universe-map-close"
         aria-keyshortcuts={touch ? undefined : 'Escape'}
         onclick={onclose}
-        >Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}</Button
       >
+        Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}
+      </Button>
       <p id="universe-map-navigation" class="sr-only">
         {touch
           ? 'Drag to pan and pinch to zoom. Use Center on you to return to your ship.'
@@ -207,7 +208,8 @@
           viewBox="0 0 24 24"
           aria-hidden="true"
           focusable="false"
-          ><title>{UNIVERSE_MAP_LOCATE_LABEL}</title><circle
+        >
+          <title>{UNIVERSE_MAP_LOCATE_LABEL}</title><circle
             class="universe-map-locate-dot"
             cx="12"
             cy="12"
@@ -215,8 +217,8 @@
           /><circle class="universe-map-locate-ring" cx="12" cy="12" r="7" /><path
             class="universe-map-locate-cross"
             d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2"
-          /></svg
-        >
+          />
+        </svg>
       </Button>
       <div
         class="universe-map-tools"
@@ -228,13 +230,17 @@
         <Button
           variant="outline"
           aria-label="Zoom in"
-          onclick={() => controller?.zoomBy(UNIVERSE_MAP_ZOOM.step)}>+</Button
+          onclick={() => controller?.zoomBy(UNIVERSE_MAP_ZOOM.step)}
         >
+          +
+        </Button>
         <Button
           variant="outline"
           aria-label="Zoom out"
-          onclick={() => controller?.zoomBy(1 / UNIVERSE_MAP_ZOOM.step)}>−</Button
+          onclick={() => controller?.zoomBy(1 / UNIVERSE_MAP_ZOOM.step)}
         >
+          −
+        </Button>
         <Button
           variant="outline"
           aria-label="Locations"
@@ -244,14 +250,16 @@
           onclick={() => {
             showLocations = !showLocations;
           }}
-          ><svg
+        >
+          <svg
             viewBox="0 0 24 24"
             aria-hidden="true"
             focusable="false"
             class="universe-map-list-icon"
-            ><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg
-          ></Button
-        >
+          >
+            <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+          </svg>
+        </Button>
       </div>
       <div
         class="universe-map-legend"
@@ -262,15 +270,15 @@
         style:transform="translateY(-100%)"
       >
         {#each MAP_LEGEND_KINDS as kind (kind)}
-          <span
-            ><canvas
+          <span>
+            <canvas
               class="map-key"
               width="32"
               height="32"
               aria-hidden="true"
               {@attach (canvas) => paintMapLegend(canvas, kind)}
-            ></canvas>{kind}</span
-          >
+            ></canvas>{kind}
+          </span>
         {/each}
       </div>
     </div>
@@ -282,8 +290,7 @@
       }}
     >
       <ul id={UNIVERSE_MAP_IDS.locations}>
-        {#each chrome?.locations ?? [] as location, index (`${chrome?.locationPage}:${index}:${location}`)}<li
-          >
+        {#each chrome?.locations ?? [] as location, index (`${chrome?.locationPage}:${index}:${location}`)}<li>
             {location}
           </li>{/each}
       </ul>
@@ -292,18 +299,20 @@
           variant="outline"
           disabled={!chrome || chrome.locationPage === 0}
           onclick={() => controller?.setLocationPage((chrome?.locationPage ?? 0) - 1)}
-          >Previous locations</Button
         >
-        <span role="status"
-          >Page {(chrome?.locationPage ?? 0) + 1} of {chrome?.locationPages ?? 1} · {chrome?.locationCount ??
-            0} locations</span
-        >
+          Previous locations
+        </Button>
+        <span role="status">
+          Page {(chrome?.locationPage ?? 0) + 1} of {chrome?.locationPages ?? 1} · {chrome?.locationCount ??
+            0} locations
+        </span>
         <Button
           variant="outline"
           disabled={!chrome || chrome.locationPage + 1 >= chrome.locationPages}
           onclick={() => controller?.setLocationPage((chrome?.locationPage ?? 0) + 1)}
-          >Next locations</Button
         >
+          Next locations
+        </Button>
       </nav>
     </section>
   </DialogContent>

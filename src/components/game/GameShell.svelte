@@ -424,8 +424,10 @@
           if (!touchControls || event.detail === 0) {
             openMapFromRadar();
           }
-        }}><span class="radar-map-label">Open map</span></button
+        }}
       >
+        <span class="radar-map-label">Open map</span>
+      </button>
       <!-- The hint draws above the performance collector, so it steps aside for any overlay. -->
       <p
         class="radar-map-hint"
@@ -530,8 +532,10 @@
           id="play-here"
           size="sm"
           disabled={startup.kind !== 'ready' || view.joining}
-          onclick={() => join(playerName)}>Play here</Button
-        >{/if}
+          onclick={() => join(playerName)}
+        >
+          Play here
+        </Button>{/if}
     </div>{/if}
 </main>
 

@@ -1,41 +1,39 @@
 import { afterEach, expect, test } from 'vitest';
 import { civicLot, pipeHopToParent, TOWN_HEARTH } from '../../../shared/furnaces';
+import { PALETTE } from '../../../src/constants';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../../../src/fx/furnacePipePulse';
 import { worldFurnaces } from '../../../src/network/worldExploration';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawFurnacePipes } from '../../../src/rendering/furnaceRenderer';
-import { setWindowViewport } from '../../support/viewport';
-
-let restoreViewport = () => {};
-let canvas: HTMLCanvasElement | undefined;
-let previousCanvas: HTMLElement | null = null;
+import { hexToRgb } from '../../../src/rendering/scene/shading';
+import { buildFurnaceScene, lineRows, sameColor } from '../../support/sceneRows';
 
 afterEach(() => {
-  canvasManager.destroy();
-  if (previousCanvas) {
-    canvas?.replaceWith(previousCanvas);
-  } else {
-    canvas?.remove();
-  }
   worldFurnaces.replaceLit([]);
   resetFurnacePipePulses();
-  restoreViewport();
 });
+
+const CONDUIT = hexToRgb('#FB923C');
+const HOT = hexToRgb(PALETTE.LASER_LOCAL);
+
+function distanceToSegment(
+  point: { x: number; y: number },
+  line: { ax: number; ay: number; bx: number; by: number }
+): number {
+  const dx = line.bx - line.ax;
+  const dy = line.by - line.ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t =
+    lengthSquared === 0
+      ? 0
+      : Math.max(
+          0,
+          Math.min(1, ((point.x - line.ax) * dx + (point.y - line.ay) * dy) / lengthSquared)
+        );
+  return Math.hypot(point.x - (line.ax + dx * t), point.y - (line.ay + dy * t));
+}
 
 test.each([false, true])(
   'fire pipes leave the furnace interior clear with delivery pulse %s',
   (pulsing) => {
-    canvasManager.destroy();
-    canvas = document.createElement('canvas');
-    canvas.id = 'gameCanvas';
-    previousCanvas = document.querySelector('#gameCanvas');
-    if (previousCanvas) {
-      previousCanvas.replaceWith(canvas);
-    } else {
-      document.body.append(canvas);
-    }
-    restoreViewport = setWindowViewport(1280, 900);
-    canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
     const lot = civicLot('street-1-0');
     if (!lot) {
       throw new Error('Missing furnace');
@@ -44,7 +42,6 @@ test.each([false, true])(
     if (pulsing) {
       expect(noteFurnacePipePulse(lot.id, 0)).toBe(true);
     }
-    const ctx = canvasManager.requireContext();
     const hop = pipeHopToParent(lot.id);
     for (const endpoint of [
       { site: lot, neighbor: hop[1] },
@@ -53,32 +50,30 @@ test.each([false, true])(
       if (!endpoint.neighbor) {
         throw new Error('Missing pipe endpoint');
       }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawFurnacePipes(endpoint.site.position, 0);
-      const center = canvasManager.worldToScreenInto(
-        { x: 0, y: 0 },
-        endpoint.site.position,
-        endpoint.site.position
+      // Mid-delivery, so the lit run and its head are both on screen.
+      const frame = buildFurnaceScene(endpoint.site.position, { nowMs: pulsing ? 400 : 0 });
+      const pipes = lineRows(frame, 'floor').filter(
+        (line) => sameColor(line.color, CONDUIT) || sameColor(line.color, HOT)
       );
-      const radius = endpoint.site.radius * canvasManager.getPlayfieldScale();
-      const pixels = ctx.getImageData(
-        Math.round(center.x - radius * 0.7),
-        Math.round(center.y - radius * 0.7),
-        Math.floor(radius * 1.4),
-        Math.floor(radius * 1.4)
-      ).data;
-      expect(pixels.some((value, index) => index % 4 === 3 && value > 0)).toBe(false);
+      expect(pipes.length).toBeGreaterThan(0);
+      // No pipe, ember or pulse crosses into the hearth.
+      for (const line of pipes) {
+        expect(distanceToSegment(endpoint.site.position, line)).toBeGreaterThanOrEqual(
+          endpoint.site.radius - 1e-6
+        );
+      }
+      // The pipe meets the rim on the side facing its neighbour.
       const angle = Math.atan2(
         endpoint.neighbor.y - endpoint.site.position.y,
         endpoint.neighbor.x - endpoint.site.position.x
       );
-      const outside = ctx.getImageData(
-        Math.round(center.x + Math.cos(angle) * (radius + 8)) - 3,
-        Math.round(center.y + Math.sin(angle) * (radius + 8)) - 3,
-        7,
-        7
-      ).data;
-      expect(outside.some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
+      const rim = {
+        x: endpoint.site.position.x + Math.cos(angle) * (endpoint.site.radius + 1),
+        y: endpoint.site.position.y + Math.sin(angle) * (endpoint.site.radius + 1),
+      };
+      expect(
+        pipes.some((line) => sameColor(line.color, CONDUIT) && distanceToSegment(rim, line) < 1.5)
+      ).toBe(true);
     }
   }
 );

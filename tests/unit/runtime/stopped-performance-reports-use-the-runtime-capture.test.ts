@@ -13,11 +13,7 @@ import { installPhoneRecordingStorage } from '../../support/phoneRecordingStorag
 
 // Set the real feature flag before the metrics singleton and runtime are imported.
 vi.hoisted(() =>
-  window.history.replaceState(
-    null,
-    '',
-    '/debug?performance=collect&scanScenery=cache&scanDetail=simple'
-  )
+  window.history.replaceState(null, '', '/debug?performance=collect&scanDetail=simple')
 );
 
 // Logging transport is external to the runtime and recorder under test.
@@ -127,7 +123,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   canvasManager.easeZoomToward(0.25, 0);
   clientPerformance.setScanScene('enter');
   clientPerformance.record('simpleScanTerrainBuildMs', 2);
-  clientPerformance.setSceneryFrame({ kind: 'built', cause: 'cold' });
   clientPerformance.recordVisibleSpiders(2);
   clientPerformance.recordFrameWork(1, 10, 11);
   clientPerformance.recordRendererFrame('canvas');
@@ -135,7 +130,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   clientPerformance.recordFrameInterval(40, 56);
   canvasManager.easeZoomToward(0.25, 1000);
   clientPerformance.setScanScene('wide');
-  clientPerformance.setSceneryFrame({ kind: 'cached' });
   clientPerformance.recordVisibleSpiders(3);
   clientPerformance.recordFrameWork(1, 4, 5);
   clientPerformance.recordRendererFrame('canvas');
@@ -143,7 +137,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   clientPerformance.recordFrameInterval(30, 86);
   canvasManager.easeZoomToward(1, 1016);
   clientPerformance.setScanScene('return');
-  clientPerformance.setSceneryFrame({ kind: 'built', cause: 'pan' });
   clientPerformance.recordVisibleSpiders(1);
   clientPerformance.recordFrameWork(1, 6, 7);
   clientPerformance.recordRendererFrame('canvas');
@@ -166,8 +159,8 @@ test('stopping the runtime recorder attaches a private, parseable performance su
   expect(wire).not.toContain(pageKeyCanary);
   const parsed = parseDebugReportSubmission(JSON.parse(wire));
   expect(parsed.diagnostics.state['graphics']).toMatchObject({
-    scanScenery: 'cache',
-    sceneryCache: { scope: 'canvas-lifetime', ownedPixels: 0, peakOwnedPixels: 0, sourceRadius: 0 },
+    scanDetail: 'simple',
+    world: { backend: 'canvas2d', contextLosses: 0, contextRestores: 0, gl: null },
   });
   expect(parsed.diagnostics.state['metrics']).toMatchObject({
     performance: {
@@ -177,8 +170,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
       conditions: 'Token canary [redacted] key_*_end',
       provenance: {
         graphics: {
-          scanScenery: 'cache',
-          scanSceneryMaxPixels: 8_000_000,
           deviceCategory: 'unknown',
           scanDetail: 'simple',
           scanDetailReason: 'forced-simple',
@@ -227,7 +218,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
             intervalMs: 50,
             previousFrame: {
               stage: 'return',
-              scenery: { kind: 'built', cause: 'pan' },
               visibleSpiders: 1,
             },
           },
@@ -235,7 +225,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
             intervalMs: 40,
             previousFrame: {
               stage: 'enter',
-              scenery: { kind: 'built', cause: 'cold' },
               visibleSpiders: 2,
             },
           },
@@ -243,7 +232,6 @@ test('stopping the runtime recorder attaches a private, parseable performance su
             intervalMs: 30,
             previousFrame: {
               stage: 'wide',
-              scenery: { kind: 'cached' },
               visibleSpiders: 3,
             },
           },

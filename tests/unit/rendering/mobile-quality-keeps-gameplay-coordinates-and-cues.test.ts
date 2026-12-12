@@ -1,10 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { canvasManager } from '../../../src/rendering/canvasSurface';
-import {
-  configureRenderQuality,
-  qualityAudience,
-  resolveGlow,
-} from '../../../src/rendering/renderQuality';
+import { configureRenderQuality, qualityAudience } from '../../../src/rendering/renderQuality';
 import { strokePhosphorPolyline } from '../../../src/rendering/vectorJuice';
 import { shouldUseTouchControls } from '../../../src/ui/viewportChrome';
 
@@ -23,7 +19,7 @@ afterEach(() => {
 
 test('a DPR-three pilot keeps the same view and aiming coordinates at lower rendering resolution', () => {
   Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
-  window.history.replaceState(null, '', '?performance=collect&renderDpr=1.5&renderGlow=off');
+  window.history.replaceState(null, '', '?performance=collect&renderDpr=1.5');
   canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
   const viewport = canvasManager.getViewportSize();
   const canvas = canvasManager.requireCanvas();
@@ -40,6 +36,22 @@ test('a DPR-three pilot keeps the same view and aiming coordinates at lower rend
   canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
   expect(canvas.width).toBe(Math.round(viewport.width * 3));
   expect(canvasManager.worldToScreen(position, position)).toEqual(screen);
+});
+
+test('a DPR-three phone paints its HUD at two device pixels per CSS pixel by default', () => {
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+  window.history.replaceState(null, '', '/');
+  canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
+  const viewport = canvasManager.getViewportSize();
+  const canvas = canvasManager.requireCanvas();
+  expect(canvas.width).toBe(Math.round(viewport.width * 2));
+  expect(canvas.height).toBe(Math.round(viewport.height * 2));
+  expect(canvasManager.requireContext().getTransform().a).toBe(2);
+  const position = { x: 120, y: 240 };
+  expect(canvasManager.worldToScreen(position, position)).toEqual({
+    x: viewport.width / 2,
+    y: viewport.height / 2,
+  });
 });
 
 test('diagnostic rendering caps never increase a lower-density display backing store', () => {
@@ -78,17 +90,18 @@ test.each([
 );
 
 test('ordinary touch play keeps full quality and rejects invalid experiments only in diagnostic mode', () => {
-  expect(configureRenderQuality('?renderDpr=1.5&renderGlow=off', 'touch')).toEqual({
-    maxDpr: 'native',
-    glow: 'full',
+  expect(configureRenderQuality('?renderDpr=1.5', 'touch')).toEqual({
+    maxDpr: 2,
     source: 'touch-default',
   });
   expect(() => configureRenderQuality('?performance=collect&renderDpr=0', 'touch')).toThrow(
     'renderDpr'
   );
-  expect(() => configureRenderQuality('?performance=1&renderGlow=dim', 'touch')).toThrow(
-    'renderGlow'
-  );
+  // The retired Canvas-blur tier is no longer a switch: its old parameter changes nothing.
+  expect(configureRenderQuality('?performance=1&renderGlow=off', 'touch')).toEqual({
+    maxDpr: 2,
+    source: 'touch-default',
+  });
 });
 
 const fireTablet =
@@ -118,18 +131,21 @@ function joinOnTouchTablet(userAgent: string, deviceMemory: number, cores: numbe
 test.each([
   ['the measured Fire tablet', fireTablet, 2, 8],
   ['a 4 GB four-core touch tablet', androidTablet, 4, 4],
-])('%s flies its touch controls without glow by default', (_device, userAgent, memory, cores) => {
-  window.history.replaceState(null, '', '/');
-  joinOnTouchTablet(userAgent, memory, cores);
-  expect(canvasManager.getDeviceCategory()).toBe('low-end');
-  expect(resolveGlow(8)).toBe(0);
-});
+])(
+  '%s flies its touch controls on the phone world budget by default',
+  (_device, userAgent, memory, cores) => {
+    window.history.replaceState(null, '', '/');
+    joinOnTouchTablet(userAgent, memory, cores);
+    expect(canvasManager.getDeviceCategory()).toBe('low-end');
+    expect(canvasManager.readWorldDiagnostics()?.particleCap).toBe(1800);
+  }
+);
 
-test('a capable touch tablet and a desktop keep full glow', () => {
+test('a capable touch tablet keeps the phone particle cap and a desktop keeps the desktop cap', () => {
   window.history.replaceState(null, '', '/');
   joinOnTouchTablet(androidTablet, 8, 8);
   expect(canvasManager.getDeviceCategory()).not.toBe('low-end');
-  expect(resolveGlow(8)).toBe(8);
+  expect(canvasManager.readWorldDiagnostics()?.particleCap).toBe(1800);
   canvasManager.destroy();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'deviceMemory');
@@ -139,7 +155,7 @@ test('a capable touch tablet and a desktop keep full glow', () => {
   );
   canvasManager.initialize(document.querySelector<HTMLCanvasElement>('#gameCanvas'));
   expect(shouldUseTouchControls()).toBe(false);
-  expect(resolveGlow(8)).toBe(8);
+  expect(canvasManager.readWorldDiagnostics()?.particleCap).toBe(3000);
 });
 
 test('a low-end device keeps its low-end preset whatever controls it shows', () => {
@@ -149,24 +165,21 @@ test('a low-end device keeps its low-end preset whatever controls it shows', () 
   expect(qualityAudience('unknown', false)).toBe('desktop');
 });
 
-test('a low-end touch pilot can still compare full glow in a diagnostic visit', () => {
-  window.history.replaceState(null, '', '?performance=collect&renderGlow=full');
+test('a low-end touch pilot can still lower its backing resolution in a diagnostic visit', () => {
+  window.history.replaceState(null, '', '?performance=collect&renderDpr=1');
   joinOnTouchTablet(fireTablet, 2, 8);
   expect(canvasManager.getDeviceCategory()).toBe('low-end');
-  expect(resolveGlow(8)).toBe(8);
   expect(configureRenderQuality('', qualityAudience('low-end', true))).toEqual({
-    maxDpr: 'native',
-    glow: 'off',
+    maxDpr: 2,
     source: 'low-end-default',
   });
-  expect(configureRenderQuality('?performance=1&renderGlow=full', 'low-end')).toEqual({
-    maxDpr: 'native',
-    glow: 'full',
+  expect(configureRenderQuality('?performance=1&renderDpr=1', 'low-end')).toEqual({
+    maxDpr: 1,
     source: 'diagnostic',
   });
 });
 
-test('turning off glow retains every phosphor hull stroke and vertex', () => {
+test('a HUD hull stroke keeps every vertex in one crisp pass with no Canvas blur', () => {
   const ctx = document.createElement('canvas').getContext('2d');
   if (!ctx) {
     throw new Error('Canvas context unavailable');
@@ -184,20 +197,17 @@ test('turning off glow retains every phosphor hull stroke and vertex', () => {
   });
   const move = vi.spyOn(ctx, 'moveTo');
   const line = vi.spyOn(ctx, 'lineTo');
-  configureRenderQuality('?performance=collect&renderGlow=full', 'touch');
-  strokePhosphorPolyline(ctx, points, '#ffffff', 2, 8, true);
-  const full = { moves: [...move.mock.calls], lines: [...line.mock.calls] };
-  expect(blurAtStroke).toEqual([8, 0]);
-  move.mockClear();
-  line.mockClear();
-  blurAtStroke.length = 0;
-
-  configureRenderQuality('?performance=collect&renderGlow=off', 'touch');
-  strokePhosphorPolyline(ctx, points, '#ffffff', 2, 8, true);
-  expect(blurAtStroke).toEqual([0, 0]);
-  expect({ moves: move.mock.calls, lines: line.mock.calls }).toEqual(full);
-  expect(full.lines).toEqual([
-    [25, 40],
-    [40, 10],
-  ]);
+  for (const quality of ['?performance=collect', '?performance=collect&renderDpr=1']) {
+    configureRenderQuality(quality, 'touch');
+    move.mockClear();
+    line.mockClear();
+    blurAtStroke.length = 0;
+    strokePhosphorPolyline(ctx, points, '#ffffff', 2, true);
+    expect(blurAtStroke).toEqual([0]);
+    expect(move.mock.calls).toEqual([[10, 10]]);
+    expect(line.mock.calls).toEqual([
+      [25, 40],
+      [40, 10],
+    ]);
+  }
 });

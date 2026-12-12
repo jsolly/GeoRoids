@@ -5,7 +5,6 @@ import type { Player } from '../entities/player/Player';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
-import { resolveGlow } from './renderQuality';
 
 const holdScreen = { x: 0, y: 0 };
 
@@ -88,10 +87,7 @@ export function drawCargoHoldArtwork(
   ctx.fillRect(x, y, width, height);
   ctx.lineWidth = full ? 1 : 0.65;
   ctx.strokeStyle = full ? PALETTE.LOOT : hexToRgba(color, 0.7);
-  ctx.shadowColor = PALETTE.LOOT;
-  ctx.shadowBlur = full ? resolveGlow(4 + 2 * Math.sin(now / 250)) : 0;
   ctx.strokeRect(x, y, width, height);
-  ctx.shadowBlur = 0;
   for (let cell = 0; cell < bay.columns * bay.rows; cell++) {
     const column = Math.floor(cell / bay.rows);
     const row = cell % bay.rows;
@@ -108,7 +104,6 @@ export function drawCargoHoldArtwork(
   ctx.restore();
   if (full) {
     ctx.save();
-    ctx.shadowBlur = 0;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.font = 'bold 10px Arial';

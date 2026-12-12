@@ -18,14 +18,11 @@ import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
-import { clearLootArtwork } from '../entities/loot/lootRenderer';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { advanceRemotePlayerShips } from '../entities/player/remoteLasers';
 import { Roid, RoidBelt } from '../entities/roid/Roid';
-import { clearAsteroidShatters, recordAsteroidShatter } from '../entities/roid/roidRenderer';
 import { bindHarpoonFieldSource, publishHarpoonField } from '../entities/ship/harpoonField';
-import { clearLaserBoltArtwork } from '../entities/ship/shipRenderer';
 import { noteFurnacePipePulse, resetFurnacePipePulses } from '../fx/furnacePipePulse';
 import { playLocalHaptic } from '../fx/haptics';
 import { resetDesktopMouse } from '../input/mouse';
@@ -42,10 +39,8 @@ import { ConnectionManager, type PlayerJoinOutcome } from '../network/services/C
 import { CollisionManager } from '../physics/CollisionManager';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
-import { drawGame } from '../rendering/canvas';
+import { drawGame, presentRockBreak, resetWorldScene } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
-import { clearStaticFurnaceArtwork } from '../rendering/furnaceRenderer';
-import { clearStaticCourtArtwork } from '../rendering/ricochetCourtRenderer';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -148,11 +143,7 @@ export class GameController {
   }
 
   detachRuntime(): void {
-    clearStaticFurnaceArtwork();
-    clearStaticCourtArtwork();
-    clearAsteroidShatters();
-    clearLootArtwork();
-    clearLaserBoltArtwork();
+    resetWorldScene();
     clearMapArtwork();
     this.joinGeneration++;
     this.gameStateManager.setIsGameRunning(false);
@@ -180,9 +171,7 @@ export class GameController {
 
   // Game lifecycle methods
   newGame(playerName?: string, kitId?: ShipKitId): void {
-    clearStaticFurnaceArtwork();
-    clearStaticCourtArtwork();
-    clearAsteroidShatters();
+    resetWorldScene();
     resetFurnacePipePulses();
     this.simulationAccumulatorMs = 0;
     this.boundaryContactReported = false;
@@ -297,11 +286,7 @@ export class GameController {
     this.networkManager.rockMotion.forget(asteroidId);
     if (showDestructionVfx) {
       playDestructionSound('asteroid', roid.position);
-      recordAsteroidShatter(
-        roid,
-        performance.now(),
-        event.consumedBy === 'furnace' ? 'furnace' : 'break'
-      );
+      presentRockBreak(roid, event.consumedBy === 'furnace');
     }
     this.currRoidBelt.remove(roid);
   };

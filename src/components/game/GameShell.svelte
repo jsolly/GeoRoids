@@ -31,7 +31,7 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
-      preferences: { sound: false, music: false, haptics: false, hapticsAvailable: false },
+      preferences: { sound: false, music: false, haptics: false, motion: true, hapticsAvailable: false },
       buildInfo: '',
     },
     inPlay: false,
@@ -236,6 +236,7 @@
   });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
+  let worldCanvas: HTMLCanvasElement;
   let titleCanvas: HTMLCanvasElement;
   let wrapper: HTMLElement;
   let gameArea: HTMLDivElement;
@@ -295,6 +296,7 @@
         return createGameRuntime(
           {
             canvas,
+            worldCanvas,
             titleCanvas,
             spawnCanvas,
             placeChrome(geometry: PlayfieldGeometry) {
@@ -389,6 +391,7 @@
     </StartScreen>
   </div>
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
+    <canvas id="worldCanvas" bind:this={worldCanvas} aria-hidden="true"></canvas>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
     ></canvas>
     <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"

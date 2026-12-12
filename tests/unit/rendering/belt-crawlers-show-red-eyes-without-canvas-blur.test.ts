@@ -37,7 +37,7 @@ function eyeBlurs(audience: 'desktop' | 'low-end'): number[] {
     this: CanvasRenderingContext2D,
     ...args: Parameters<CanvasRenderingContext2D['fillRect']>
   ) {
-    if (this.shadowColor === '#c91e39') {
+    if (this.fillStyle === '#e34b5e') {
       blurs.push(this.shadowBlur);
     }
     fillRect(...args);
@@ -46,12 +46,9 @@ function eyeBlurs(audience: 'desktop' | 'low-end'): number[] {
   return blurs;
 }
 
-test('a visible belt crawler glows its red eyes at full quality', () => {
-  const blurs = eyeBlurs('desktop');
-  expect(blurs).toHaveLength(2);
-  expect(Math.min(...blurs)).toBeGreaterThan(0);
-});
-
-test('a low-end pilot sees the same crawler eyes without glow', () => {
-  expect(eyeBlurs('low-end')).toEqual([0, 0]);
-});
+test.each(['desktop', 'low-end'] as const)(
+  'a %s pilot sees a visible belt crawler red-eyed, crisp and with no Canvas blur',
+  (audience) => {
+    expect(eyeBlurs(audience)).toEqual([0, 0]);
+  }
+);

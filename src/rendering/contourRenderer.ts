@@ -35,25 +35,6 @@ export function visibleContourLayers(
   }));
 }
 
-/**
- * Neutral contour currents in world space. Keep alpha low so
- * ships, lasers, and roids stay readable on top.
- */
-export function drawIsoContours(
-  ctx: CanvasRenderingContext2D,
-  shipPosition: Position,
-  viewport: Readonly<PlayfieldSize>,
-  scale: number
-): number {
-  return drawContourLayers(
-    ctx,
-    shipPosition,
-    viewport,
-    scale,
-    visibleContourLayers(shipPosition, viewport, scale)
-  );
-}
-
 /** Shared native painter for ordinary Canvas frames and subpixel GPU-frame contours. */
 export function drawContourLayers(
   ctx: CanvasRenderingContext2D,
@@ -71,7 +52,6 @@ export function drawContourLayers(
   try {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.shadowBlur = 0;
 
     for (const level of levels) {
       const isIndex = level.index % VISUAL.CONTOUR_INDEX_EVERY === 0;

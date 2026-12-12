@@ -204,7 +204,6 @@ export function drawResourceMapMark(
   ctx.lineWidth = 1;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.shadowBlur = 0;
   ctx.beginPath();
   addResourceMapPath(ctx, kind, x, y, size, material);
   ctx.stroke();
@@ -224,7 +223,6 @@ export function drawSurgeMapRing(
   ctx.save();
   ctx.strokeStyle = PALETTE.SURGE;
   ctx.lineWidth = 1;
-  ctx.shadowBlur = 0;
   ctx.beginPath();
   ctx.arc(x, y, markSize + 2.5, 0, Math.PI * 2);
   ctx.stroke();

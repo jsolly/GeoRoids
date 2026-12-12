@@ -1,14 +1,32 @@
-import { getStoredItem } from '../utils/safeStorage';
+import { getStoredItem, setStoredItem } from '../utils/safeStorage';
 import { LOG_LEVEL_NAMES, type LogLevelName } from './index';
 
 export const LOCAL_STORAGE_KEYS = {
   soundOn: 'soundOn',
   musicOn: 'musicOn',
   hapticsOn: 'hapticsOn',
+  motionOn: 'motionOn',
   debugHudHidden: 'debugHudHidden',
 };
 
 /* Preferences from Localstorage */
+
+/** Camera motion (shake, zoom pulses, hit-stop). On unless the pilot turned it off. */
+export function motionIsOn(): boolean {
+  return getStoredItem(LOCAL_STORAGE_KEYS.motionOn) !== 'false';
+}
+
+export function setMotionPreference(enabled: boolean): void {
+  setStoredItem(LOCAL_STORAGE_KEYS.motionOn, String(enabled));
+}
+
+/** The in-game Motion setting and the operating system's reduced-motion request both apply. */
+export function cameraMotionAllowed(): boolean {
+  const reduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  return motionIsOn() && !reduced;
+}
 
 export function soundIsOn(): boolean {
   return getStoredItem(LOCAL_STORAGE_KEYS.soundOn) === 'true';

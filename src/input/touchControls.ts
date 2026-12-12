@@ -2,6 +2,7 @@ import { playFeedback } from '../audio/feedbackSounds';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
+import { canvasManager } from '../rendering/canvasSurface';
 import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
@@ -237,8 +238,10 @@ function steerToward(p: Player, clientX: number, clientY: number): void {
   }
   const rect = host.canvas.getBoundingClientRect();
   // CSS pixels keep the resting zone the same physical size at every device DPR.
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
 }
 /** A second finger on the playfield charges the beam; lifting either finger fires it. */
@@ -284,14 +287,16 @@ function down(ev: PointerEvent): void {
   armShipLongPress(p, ev);
   notify();
 }
-/** The local ship sits at the playfield's centre, as steering already assumes. */
+/** The local ship sits at the playfield's centre plus the camera's framing offset. */
 function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
   if (!host) {
     return false;
   }
   const rect = host.canvas.getBoundingClientRect();
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
   return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }

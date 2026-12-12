@@ -5,6 +5,7 @@ import { TERRAIN } from '../../../shared/terrainConfig';
 import { applyTerrainSeed, ensureTerrain, getTerrainSeed } from '../../../shared/terrainField';
 import { WORLD } from '../../../shared/world';
 import { PALETTE, VISUAL } from '../../../src/constants';
+import { createPlayer } from '../../../src/entities/player/createPlayer';
 import * as contours from '../../../src/physics/terrain/contours';
 import { contourSegmentCount, extractIsoContours } from '../../../src/physics/terrain/contours';
 import {
@@ -13,10 +14,8 @@ import {
   getTerrainContours,
   peekBuiltContourPatch,
 } from '../../../src/physics/terrain/terrainSession';
-import { canvasManager } from '../../../src/rendering/canvasSurface';
-import { drawIsoContours } from '../../../src/rendering/contourRenderer';
 import { contourSpatialIndexIsCached } from '../../../src/rendering/contourSpatialIndex';
-import { TestPath2D } from '../../support/TestPath2D';
+import { buildTestScene } from '../../support/sceneRows';
 
 const BOUNDS = { cx: 0, cy: 0, radius: 3100 };
 
@@ -120,31 +119,23 @@ describe('muted contour chrome', () => {
     expect(VISUAL.CONTOUR_INDEX_ALPHA).toBeGreaterThan(VISUAL.CONTOUR_ALPHA);
   });
 
-  test('contours render neutral strokes without elevation numbers', () => {
-    vi.stubGlobal('Path2D', TestPath2D);
-    const canvas = document.createElement('canvas');
-    canvas.width = 800;
-    canvas.height = 600;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Missing real terrain canvas');
-    }
-    vi.spyOn(canvasManager, 'getContext').mockReturnValue(ctx);
-    vi.spyOn(canvasManager, 'getCanvas').mockReturnValue(canvas);
-    vi.spyOn(canvasManager, 'getViewportSize').mockReturnValue({ width: 800, height: 600 });
-    vi.spyOn(canvasManager, 'getPlayfieldScale').mockReturnValue(1);
+  test('contours reach the scene floor as neutral line layers without elevation numbers', () => {
     ensureTerrain(TERRAIN.DEFAULT_SEED, BOUNDS);
-    const strokes: Array<string | CanvasGradient | CanvasPattern> = [];
-    vi.spyOn(ctx, 'stroke').mockImplementation(() => {
-      strokes.push(ctx.strokeStyle);
+    const pilot = createPlayer({
+      id: 'contour-reader',
+      name: 'Reader',
+      type: 'local',
+      position: { x: 0, y: 0 },
     });
-    const labels = vi.spyOn(ctx, 'fillText');
-    drawIsoContours(ctx, { x: 0, y: 0 }, { width: 800, height: 600 }, 1);
-    expect(strokes.length).toBeGreaterThan(0);
-    for (const color of strokes) {
-      expect(String(color)).toMatch(/^rgba\(104, 104, 104, /u);
+    const { frame } = buildTestScene(pilot, { width: 800, height: 600 });
+    const segments = frame.contours.flatMap((layer) => [...layer.segments]);
+    expect(segments.length).toBeGreaterThan(0);
+    // Layers carry only their level index and geometry: no labels, no elevation numbers.
+    for (const layer of frame.contours) {
+      expect(Object.keys(layer).sort((a, b) => a.localeCompare(b))).toEqual(['index', 'segments']);
     }
-    expect(labels).not.toHaveBeenCalled();
+    // Contour focus is off until a lock or capture asks for it.
+    expect(frame.contourFocus.strength).toBe(0);
   });
 });
 

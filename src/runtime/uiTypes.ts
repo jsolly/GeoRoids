@@ -15,7 +15,7 @@ import type { DebugView } from './debugPresentation';
 import type { GameOverlayId } from './overlayState';
 import type { TownStoreView, TownView } from './townStore';
 
-export type GamePreference = 'sound' | 'music' | 'haptics';
+export type GamePreference = 'sound' | 'music' | 'haptics' | 'motion';
 
 export interface GameMenuView {
   readonly initialName: string;
@@ -25,6 +25,7 @@ export interface GameMenuView {
     readonly sound: boolean;
     readonly music: boolean;
     readonly haptics: boolean;
+    readonly motion: boolean;
     readonly hapticsAvailable: boolean;
   };
   readonly buildInfo: string;

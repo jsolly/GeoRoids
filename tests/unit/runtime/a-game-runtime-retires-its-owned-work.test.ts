@@ -5,8 +5,6 @@ import * as audioRuntime from '../../../src/audio/audioRuntime';
 import * as feedbackSounds from '../../../src/audio/feedbackSounds';
 import { GameController } from '../../../src/core/gameController';
 import { clientPerformance } from '../../../src/diagnostics/performanceMetrics';
-import { drawLootRelative } from '../../../src/entities/loot/lootRenderer';
-import { drawLaserBolts } from '../../../src/entities/ship/shipRenderer';
 import { controlSources } from '../../../src/input/controlSources';
 import { getPressedKeysForPlayer } from '../../../src/input/keybindings';
 import * as playfieldSelection from '../../../src/input/playfieldSelection';
@@ -905,7 +903,7 @@ test('wall-clock poses survive recovery and stop when play ends', async () => {
   expect(updates(retry)).toHaveLength(3);
 });
 
-test('unmounting the real runtime releases presentation, pickup, laser and spawn-chart bitmap owners', async () => {
+test('unmounting the real runtime releases presentation and spawn-chart bitmap owners while pickups and shots own none', async () => {
   const before = readBitmapBudget().liveBytes;
   await joinWithAcceptedWorld();
   const pilot = GameController.getInstance().getCurrPlayer();
@@ -913,14 +911,11 @@ test('unmounting the real runtime releases presentation, pickup, laser and spawn
     throw new Error('Expected joined pilot');
   }
   const position = pilot.ship.position;
-  drawLootRelative(pilot.ship, [
-    { id: 'runtime-drop', position, kind: 'points', radius: 14, mass: 0 },
-  ]);
-  drawLaserBolts([{ position, velocity: { x: 1, y: 0 }, explodeTime: 0 }], '#abc123', position);
   drawSpawnChart(canvasManager.requireContext(), 800, 600, position, 0.01);
   const live = readBitmapBudget();
-  expect(live.owners['Loot artwork canvas context unavailable']).toBeGreaterThan(0);
-  expect(live.owners['Laser bolt canvas context unavailable']).toBeGreaterThan(0);
+  // Pickups and shots are lit scene rows now; neither retains a bitmap.
+  expect(live.owners['Loot artwork canvas context unavailable']).toBeUndefined();
+  expect(live.owners['Laser bolt canvas context unavailable']).toBeUndefined();
   expect(live.owners['map-exploration']).toBeGreaterThan(0);
   current?.dispose();
   expect(readBitmapBudget().liveBytes).toBe(before);

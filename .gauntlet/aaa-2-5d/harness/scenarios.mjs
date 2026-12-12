@@ -135,6 +135,32 @@ export const scenarios = {
     ],
   },
 
+  'mine-damage': {
+    description:
+      'Mine a durable metal deposit hit by hit: the struck face flashes and the rock wobbles, ' +
+      'and frames at falling health show the cracks opening before it breaks.',
+    observerKit: 'scout',
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: true },
+      {
+        action: 'mine',
+        minR: 22,
+        maxR: 60,
+        maxHealth: 400,
+        prefer: ['metal'],
+        shotIntervalMs: 420,
+        hitDelayMs: 40,
+        captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
+        damageCaptures: [
+          { belowShare: 0.75, name: 'damaged' },
+          { belowShare: 0.45, name: 'cracked' },
+          { belowShare: 0.2, name: 'failing' },
+        ],
+      },
+      { action: 'wait', ms: 1200 },
+    ],
+  },
+
   tow: {
     description: 'Hauler latches the tow cable onto a rock and drags it.',
     observerKit: 'hauler',
@@ -195,6 +221,28 @@ export const scenarios = {
       { action: 'waitVulnerable' },
       { action: 'ram', captures: { impact: 'impact', after: 'after' } },
       { action: 'wait', ms: 1200 },
+    ],
+  },
+
+  'hud-crew': {
+    description:
+      'HUD with the crew together, then split: one wingman holds a far slot so the roster range, ' +
+      'its bearing chevron and the off-screen partner marker show; then the crew regroups.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    steps: [
+      { action: 'wingmen', mode: 'follow', fire: false },
+      { action: 'cruise', ms: 3500, radius: 320, captures: [{ atMs: 3000, name: 'together' }] },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
+      {
+        action: 'cruise',
+        ms: 9000,
+        radius: 320,
+        captures: [
+          { atMs: 5000, name: 'split-a' },
+          { atMs: 8500, name: 'split-b' },
+        ],
+      },
     ],
   },
 

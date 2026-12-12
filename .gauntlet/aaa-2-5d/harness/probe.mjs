@@ -105,6 +105,9 @@ export function readGameState(rockRadius = 900) {
       cargoHover: ship.cargoHover === true,
       // Contour Lock: the ridden level while locked, else null.
       contourLock: ship.contourLock ? { height: ship.contourLock.height } : null,
+      // The client's motion epoch; each server impulse starts a new one and snaps the ship
+      // back to the server's pose, so a fast-climbing epoch means the ship cannot move.
+      motionEpoch: network?.motionReconciliation?.motion?.epoch ?? null,
     },
     // Where world-space directions are measured from on screen. The game measures a steering
     // pointer from the ship's screen position, which the presentation camera

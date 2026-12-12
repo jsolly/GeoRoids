@@ -311,6 +311,7 @@ export const actions = {
     const deadline = Date.now() + (step.timeoutMs ?? 45_000);
     let attempts = 0;
     let locked = false;
+    let crowdedTicks = 0;
     // `clearOfRocks`: only try to lock with every rock's rim at least this far away, so asteroid
     // contact (which releases the lock) does not end the ride before the `locked` frame.
     const crowded = (state) =>
@@ -318,6 +319,7 @@ export const actions = {
       state.rocks.some((rock) => rock.distance < rock.r + step.clearOfRocks);
     while (!locked && Date.now() < deadline) {
       if (crowded(await orbit())) {
+        crowdedTicks += 1;
         await sleep(TICK_MS);
         continue;
       }
@@ -330,7 +332,10 @@ export const actions = {
       }
     }
     if (!locked) {
-      return { achieved: false, reason: `no contour caught after ${attempts} lock attempts` };
+      return {
+        achieved: false,
+        reason: `no contour caught after ${attempts} lock attempts (${crowdedTicks} ticks too near a rock)`,
+      };
     }
     await captureIf(ctx, captures.locked);
     const due = scheduleCaptures(ctx, captures.ride ?? []);

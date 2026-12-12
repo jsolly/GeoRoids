@@ -351,8 +351,9 @@ export class AsteroidManager {
   }
 
   /**
-   * Advance every asteroid one simulation frame (same units as client `moveRoids`:
-   * velocity is pixels per 60 FPS tick).
+   * Advance every asteroid one simulation frame with the step the browser
+   * predicts nearby rocks with (`shared/physics/rockStep.ts`): velocity is
+   * pixels per 60 FPS tick.
    */
   public updateMotion(captureMotion = false): void {
     this.index.beginMotion(captureMotion);

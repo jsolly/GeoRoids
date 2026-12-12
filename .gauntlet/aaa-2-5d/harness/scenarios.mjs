@@ -103,6 +103,7 @@ export const scenarios = {
       {
         action: 'contourRide',
         approachMs: 2500,
+        clearOfRocks: 150,
         rideMs: 4200,
         captures: {
           approach: 'approach',

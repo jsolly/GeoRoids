@@ -10,10 +10,13 @@ separates deferred software Canvas work from GPU-backed browser behavior.
 The [phone testing setup follow-up](phone-testing-setup.md) records the Samsung
 and AWS investigation and the remaining real-device setup procedure.
 The research below retains its original source revision and evidence limits.
+Its Canvas 2D recommendation and WebGL escalation gate are superseded: the
+[art canon](../georoids-art/style-guide.md#renderers) moves the world to a
+WebGL2 renderer with a Canvas 2D twin for its look, with its own frame budget.
 
 ## Recommendation and evidence limits
 
-Prioritize a repeatable mobile test path with constrained CPU and network conditions, then calibrate it against physical-phone sessions. Use that path to compare render resolution and glow effects while recording snapshot delivery and server timing. Keep Canvas 2D and the current single-world Railway architecture for this first round. The available evidence does not establish that a renderer rewrite, more Railway resources, or a different hosting provider would fix the reported slowdown.
+Prioritize a repeatable mobile test path with constrained CPU and network conditions, then calibrate it against physical-phone sessions. Use that path to compare render resolution and glow effects while recording snapshot delivery and server timing. Keep the current single-world Railway architecture for this first round (the original Canvas 2D recommendation is superseded, as noted above). The available evidence does not establish that a renderer rewrite, more Railway resources, or a different hosting provider would fix the reported slowdown.
 
 Physical-device traces, sustained phone frame delivery, player-location RTT, and loaded Railway capacity remain unmeasured. No FPS improvement or supported player count is claimed here. The earlier performance work explicitly left those acceptance questions open. Its touch benchmarks used Chromium on an Apple M3, including 390×844 and 844×390 viewports. Small viewport CPU timings do not establish iPhone or Android performance.[^1]
 
@@ -140,7 +143,7 @@ OffscreenCanvas can move canvas work into a worker, and Safari added 2D Offscree
 
 Use a worker prototype only when main-thread contention remains after simpler changes. GeoRoids' renderer reaches through canvas and manager singletons, so worker rendering requires an explicit rendering input representation, ownership of resources, and a bounded message handoff. Measure serialization or transfer cost and state freshness. Moving work can improve responsiveness without reducing total pixel cost or energy demand.
 
-Consider a WebGL renderer when traces show that the required scene remains too expensive in Canvas 2D. The prototype should cover actual contours, glow, labels, ships, particles, and context loss rather than a synthetic sprite count. WebGL still needs batching, memory budgeting, and appropriate backing resolution.[^13] Require an end-to-end phone advantage large enough to justify replacing drawing code and visual tests. A technology migration is not the first experiment.
+This research originally deferred WebGL until traces showed the scene too expensive in Canvas 2D; the art canon has since adopted it for the lit look. The prototype should cover actual contours, glow, labels, ships, particles, and context loss rather than a synthetic sprite count. WebGL still needs batching, memory budgeting, and appropriate backing resolution.[^13] Require an end-to-end phone advantage large enough to justify replacing drawing code and visual tests. A technology migration is not the first experiment.
 
 ## Networking and Railway
 

@@ -4,10 +4,12 @@ The playable roster is Scout and Hauler. Scout uses the delta-wing
 scout with a forward dish; Hauler uses the cargo yoke with twin towers
 and two engine bells. Runtime and SVG geometry live in
 `src/entities/ship/hullOutlines.ts`.
-The current pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
-Stroke is `#5EEAD4` on `#000011`. Scout play-scale is `SHIP.SIZE` (30px);
-Hauler is `2×` that barge footprint on the playfield. Hull outlines stay
-normalized; kit `size` sets draw, collision, and latch radii.
+The silhouette pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
+Each lit hull model is raised and faceted from that outline and lit as the
+[art canon](style-guide.md) describes, in the pilot's crew color. Scout
+play-scale is `SHIP.SIZE` (30px); Hauler is `2×` that barge footprint on the
+playfield. Hull outlines stay normalized; kit `size` sets draw, collision, and
+latch radii, so the drawn hull matches its hit size.
 
 | Kit | Hull | Role |
 | --- | --- | --- |
@@ -33,8 +35,7 @@ for the client asteroid field, and `drawHaulerHarpoonVfx` in
 
 ## Scout scan
 
-Surveyed radar asteroids retain circles for ice, squares for metal, and triangles
-for rubble. The active scan shows a hull ring and clears shared fog farther than
+Surveyed radar asteroids share one rock mark drawn in their mineral color. The active scan shows a hull ring and clears shared fog farther than
 passive exploration. The local radar shows nearby contacts; the full-screen
 universe map shows revealed furnaces and valuable drops across the world.
 
@@ -46,6 +47,6 @@ The source pack contained briefs but no EO vector assets. Codex completed the ha
 
 ## Mineral asteroids
 
-Ice has clean crystal facets and straight spreading shards. Metal has compact plated facets, survives three Scout shots or two Hauler shots, shows progressive cracks and yields a denser shard. Rubble has a broken perimeter and separates into three unequal fragments when large enough. Fragment size and the field cap bound growth. All three retain neutral asteroid ink; all remain readable beneath the material survey overlay.
+Ice has clean crystal facets and straight spreading shards. Metal has compact plated facets, survives three Scout shots or two Hauler shots, shows progressive cracks and yields a denser shard. Rubble has a broken perimeter and separates into three unequal fragments when large enough. Fragment size and the field cap bound growth. Each material is lit in its mineral color from the [art canon](style-guide.md): cyan ice, gold metal, orange rubble and violet crystal. All remain readable beneath the survey overlay.
 
 `personality-roids/` contains the matching SVGs and a play-scale contact sheet. The server owns composition, health, fragments and rewards; clients render the same material after join or reconnect.

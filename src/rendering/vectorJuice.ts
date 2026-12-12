@@ -8,7 +8,7 @@ function clamp01(t: number): number {
   return Math.min(Math.max(t, 0), 1);
 }
 
-/** Fast pop, then a soft coast — Geometry Wars juice without a fireball. */
+/** Fast pop, then a soft coast. */
 export function easeOutCubic(t: number): number {
   const x = clamp01(t);
   return 1 - (1 - x) ** 3;

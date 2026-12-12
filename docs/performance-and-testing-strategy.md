@@ -189,7 +189,7 @@ Instrument update, draw submission, decode, manager application, and audio/effec
 
 On hidden-page recovery, neutralize input, reset presentation timing, and reconcile with a current authoritative state. Define how a long absence affects player identity versus reconnect grace. Avoid running hundreds of stale prediction steps before showing the live world. Test pointer cancellation and released fire/ability controls across visibility changes.
 
-OffscreenCanvas can transfer rendering to a worker.[^11] It is a later experiment because this renderer directly accesses managers, DOM-dependent HUD layout, input, and audio. First establish a render-data boundary; then measure total transfer/clone cost and main-thread responsiveness with a fallback. A worker does not remove GPU fill cost. Likewise, evaluate WebGL only after Canvas2D profiling shows a persistent rendering bottleneck that simpler caching and quality controls cannot meet.
+OffscreenCanvas can transfer rendering to a worker.[^11] It is a later experiment because this renderer directly accesses managers, DOM-dependent HUD layout, input, and audio. First establish a render-data boundary; then measure total transfer/clone cost and main-thread responsiveness with a fallback. A worker does not remove GPU fill cost. The WebGL2 world renderer and its Canvas 2D twin follow the [art canon](../georoids-art/style-guide.md#renderers); measure them by main-thread work per frame as that canon sets out.
 
 ## Server and protocol optimization opportunities
 

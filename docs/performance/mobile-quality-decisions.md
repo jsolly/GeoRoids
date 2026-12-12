@@ -2,6 +2,11 @@
 
 ## Current production policy
 
+This policy governs today's Canvas flight renderer. The WebGL2 world renderer
+replaces it with the tiers in the [art canon](../../georoids-art/style-guide.md#renderers):
+phone DPR `min(dpr, 2)` with a render-scale governor, budgeted bloom instead of
+canvas shadow blur, and MSAA on desktop only below DPR 1.5.
+
 Native device resolution remains enabled during ordinary desktop and touch
 flight, and full glow remains enabled on every device except low-end ones.
 `src/rendering/renderQuality.ts` owns those settings;

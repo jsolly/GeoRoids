@@ -19,7 +19,7 @@ const TRAIL_SCREEN: Array<{ x: number; y: number }> = [];
 const trailEmber = { x: 0, y: 0 };
 const FURNACE_COLOR = WIRE_PALETTE.SATELLITE;
 const FURNACE_LABEL_COLOR = PALETTE.HUD;
-/** Contour samples per flame edge; enough for a curling tongue, few enough to stay hairline. */
+/** Contour samples per flame edge; enough for a curling tongue, few enough to stay cheap. */
 const FLAME_STEPS = 18;
 const EMBER_COUNT = 7;
 /** Largest stretch the tip snap can add, used to keep surges under the name plate. */

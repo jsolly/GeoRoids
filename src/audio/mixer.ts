@@ -11,9 +11,11 @@
  * a game mix pulls the bed down under an explosion or a fanfare. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp. The last stage is a soft clipper
- * whose curve never exceeds -1 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -2 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output.
+ * ceiling, so the biggest smash can never clip the output. The extra decibel
+ * under the usual -1 dBTP is for lossy re-encoding: a recording or stream of
+ * the game (Opus, AAC) overshoots a hard-held ceiling by about a decibel.
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
  * gain, which lifted the quiet cruise bed by several dB and squeezed the
@@ -21,17 +23,17 @@
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -14 LUFS, cruising near -22. */
-const MASTER_GAIN = 0.95;
+/** Overall level into the limiter: a busy co-op scene lands near -15 LUFS, a cruise near -20, like the in-game references. */
+const MASTER_GAIN = 1.2;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 const MUSIC_GAIN = 0.7;
-/** Output ceiling of the final clipper, linear (-1 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-1 / 20);
-/** Below this the clipper is a straight wire (-4 dBFS). */
-const CLIP_KNEE = 10 ** (-4 / 20);
+/** Output ceiling of the final clipper, linear (-2 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-2 / 20);
+/** Below this the clipper is a straight wire (-5 dBFS). */
+const CLIP_KNEE = 10 ** (-5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
-const LIMITER_THRESHOLD_DB = -3;
+const LIMITER_THRESHOLD_DB = -4;
 const LIMITER_RATIO = 20;
 /**
  * Web Audio's compressor raises its output by (1 / full-range gain)^0.6, where

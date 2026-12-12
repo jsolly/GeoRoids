@@ -80,37 +80,37 @@
     },
     {
       "path": "/audio/music/stinger-delivery-1.mp3",
-      "sha256": "446a242d1d2c3e51e8e22d4999db0dce1e87cfd9fab100c000a2154f060c8a7c",
-      "bytes": 71064,
-      "key": "sha256/446a242d1d2c3e51e8e22d4999db0dce1e87cfd9fab100c000a2154f060c8a7c/audio/music/stinger-delivery-1.mp3",
+      "sha256": "3094e0b36557f2015445f52c2bd8648b72799331de7bf4ead85f1853933f1413",
+      "bytes": 71088,
+      "key": "sha256/3094e0b36557f2015445f52c2bd8648b72799331de7bf4ead85f1853933f1413/audio/music/stinger-delivery-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-2.mp3",
-      "sha256": "c29f1ce9d3df1bf73eb0b5e15c82b8fd5399626619fa9808195e284190871b43",
-      "bytes": 68112,
-      "key": "sha256/c29f1ce9d3df1bf73eb0b5e15c82b8fd5399626619fa9808195e284190871b43/audio/music/stinger-delivery-2.mp3",
+      "sha256": "df0e0b045e4095550c96843df36b3937a468b05a92c4d68bff509c3c1bf79c37",
+      "bytes": 68064,
+      "key": "sha256/df0e0b045e4095550c96843df36b3937a468b05a92c4d68bff509c3c1bf79c37/audio/music/stinger-delivery-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-3.mp3",
-      "sha256": "b09698aca1e8f399c23156e31fea8a72b5885b63fc14a0db5d2383b7564ae744",
-      "bytes": 67584,
-      "key": "sha256/b09698aca1e8f399c23156e31fea8a72b5885b63fc14a0db5d2383b7564ae744/audio/music/stinger-delivery-3.mp3",
+      "sha256": "fa372f7c0352698f69cf3b6ef4dc526daec9ee1b27129fbcc210c4b82cc74991",
+      "bytes": 67680,
+      "key": "sha256/fa372f7c0352698f69cf3b6ef4dc526daec9ee1b27129fbcc210c4b82cc74991/audio/music/stinger-delivery-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-4.mp3",
-      "sha256": "1fde1cc3786e638ee12b00038f9ad64d0839570921ecd0a1a396bc494fcd846d",
-      "bytes": 65376,
-      "key": "sha256/1fde1cc3786e638ee12b00038f9ad64d0839570921ecd0a1a396bc494fcd846d/audio/music/stinger-delivery-4.mp3",
+      "sha256": "1c94dca72ecaa2fb3fa029351c3a982ea32d70642b851046df1668ced49c1842",
+      "bytes": 65544,
+      "key": "sha256/1c94dca72ecaa2fb3fa029351c3a982ea32d70642b851046df1668ced49c1842/audio/music/stinger-delivery-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-delivery-5.mp3",
-      "sha256": "9b5c383bbe41d85b08450934b80c99ae339c038a156b50833e8e5f8aa820f727",
-      "bytes": 68640,
-      "key": "sha256/9b5c383bbe41d85b08450934b80c99ae339c038a156b50833e8e5f8aa820f727/audio/music/stinger-delivery-5.mp3",
+      "sha256": "8cf44ccf210e8c5a13e5151d074e895ad8f78b98c7afacf56eb14c9a00bda516",
+      "bytes": 68736,
+      "key": "sha256/8cf44ccf210e8c5a13e5151d074e895ad8f78b98c7afacf56eb14c9a00bda516/audio/music/stinger-delivery-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -157,9 +157,9 @@
     },
     {
       "path": "/audio/music/stinger-milestone-1.mp3",
-      "sha256": "cfbf687f5fe265a4ccb0cdc0292a21b433f3a16bb9025d884c6b6d0984be68f8",
-      "bytes": 104808,
-      "key": "sha256/cfbf687f5fe265a4ccb0cdc0292a21b433f3a16bb9025d884c6b6d0984be68f8/audio/music/stinger-milestone-1.mp3",
+      "sha256": "996ee55a363b88a9dfb60f8187df1f3d285c1acb0c9e850131b71d906d6bd764",
+      "bytes": 105000,
+      "key": "sha256/996ee55a363b88a9dfb60f8187df1f3d285c1acb0c9e850131b71d906d6bd764/audio/music/stinger-milestone-1.mp3",
       "contentType": "audio/mpeg"
     },
     {

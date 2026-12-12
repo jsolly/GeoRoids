@@ -35,11 +35,13 @@ debris rattle and, on big breaks and smashes, a shockwave whoosh, with a high
 shelf so the top end survives the MP3 encoder. Loudness is normalized before
 encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18 LUFS,
 the four score stems together to -15 LUFS integrated (so their balance survives)
-and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter. The previous palette sat near -45 LUFS in busy
-play. In three-pilot harness captures the new mix sits near -19 LUFS
-(momentary median) while cruising, -15 to -17 LUFS integrated while mining,
-smashing or taking damage, and big events peak near -10 LUFS momentary, so
-action rises clearly above the bed.
+and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter.
+The previous palette sat near -45 LUFS in busy play. In three-pilot harness
+captures (desktop and phone) whole scenes land at -15 to -18 LUFS integrated,
+close to the in-game reference clips (-13 to -16), with true peaks at or under
+-1.7 dBTP after the capture's lossy encode. Short-term loudness spans about 7
+LU from a quiet stretch before a tow to the towed smash (-21 to -14 LUFS), and
+the title theme alone has a loudness range of about 11 LU.
 
 `src/audio/soundBank.ts` is the catalog: every asset id, its kind (one-shot,
 loop or stinger) and its variant count, plus the score's tempo, bar length and
@@ -138,18 +140,19 @@ own hull hit ─────── focus ─────────────
 interface ─────────── ui ────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. A fast 20:1 limiter above -3 dBFS
+`src/audio/mixer.ts` builds the graph. A fast 20:1 limiter above -4 dBFS
 touches only peaks, `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
-4x-oversampled soft clipper is linear to -4 dBFS and bends into a -1 dBFS
-ceiling, so inter-sample peaks stay near -1 dBTP. There is no glue compressor:
-it narrowed the distance between cruising and a smash. `muffle` is a shared low-pass
-over the world and the score that idles open; `hull-damage` closes it for a
-moment, while the pilot's own hit (`focus`) and the interface stay crisp. Big
-events duck the whole score (ship death 8 dB, towed smash and big explosion 6
-dB, a rock break 4 dB, a hull hit 5 dB), and stingers duck the stems by their
-own depth from the moment they land; overlapping ducks keep the deepest depth
-and the latest release.
+4x-oversampled soft clipper is linear to -5 dBFS and bends into a -2 dBFS
+ceiling. The decibel under the usual -1 dBTP is for lossy re-encoding: a
+recording or stream of the game overshoots a hard-held ceiling by about that
+much. There is no glue compressor: it narrowed the distance between cruising
+and a smash. `muffle` is a shared low-pass over the world and the score that
+idles open; `hull-damage` closes it for a moment, while the pilot's own hit
+(`focus`) and the interface stay crisp. Big events duck the whole score (ship
+death 8 dB, towed smash and big explosion 6 dB, a rock break 4 dB, a hull hit 5
+dB), and stingers duck the stems by their own depth from the moment they land;
+overlapping ducks keep the deepest depth and the latest release.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
 low-pass and stereo panner:
@@ -190,9 +193,9 @@ double, stabs and risers). Only their levels move.
 
 `src/audio/musicIntensity.ts` reduces play to one intensity from 0 to 1. Cues
 heard at a meaningful level (the pilot's own shots and mining hits about 0.5,
-a wingman's 0.3, breaks 0.66, a latch 0.6, damage 0.95, a towed smash 1) hold their level for 2 to 4 seconds
-and then fall away over 2.5 seconds; the strongest source wins, plus a small
-bonus when two overlap. Held states keep a floor while true: a towed rock (0.5,
+a wingman's 0.3, breaks 0.66, a latch 0.6, damage 0.95, a towed smash 1) hold
+their level for 2 to 4 seconds and then fall away over 2.5 seconds; the
+strongest source wins, plus a small bonus when two overlap. Held states keep a floor while true: a towed rock (0.5,
 rising to 0.85 at full speed), other pilots on screen (0.22 for one, 0.28 for
 two or more), a travel route (0.36) and any `pushMusicThreat()` holder such as a
 hunting spider (1). Pair every push with `clearMusicThreat()`

@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed the master level change: the mix sits about 2 dB hotter, near the in-game reference loudness, and the final soft clipper holds -2 dBFS so a lossy recording stays under -1 dBTP. hud-network Sound and haptics stays accurate; no player-facing rule or demonstration changes.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:b5b642e125ddafe89451488417e44dd0e0e4ac961919fc14d12f1ccbd88feb3e",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/mixer.ts": {
+      "reviewed": "sha256:558e0811c596c35e3a819aa1cc697d8e22d9bbdc54c21a34376a3c8a6d4f9098",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

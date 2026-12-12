@@ -1,5 +1,8 @@
+import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { DAMAGE } from '../../../../shared/constants/gameplay';
+import { rockBreaksOnImpact } from '../../../../shared/physics/impact';
+import { rammingRock } from '../../../support/ram';
 import { resolveToolFlights } from '../../../support/tool-flight';
 import { GameServerWorld, type Pilot, useQuietServerConsole } from '../support/gameServerWorld';
 
@@ -91,7 +94,7 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     addRock();
     world.engine.asteroidLifecycle.insert({
       id: 'field-rock',
-      position: { x: 80, y: 0 },
+      position: { x: 200, y: 0 },
       velocity: { x: 0, y: 0 },
       size: 20,
       jaggedness: 0.4,
@@ -110,6 +113,12 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     });
     resolveToolFlights(world.engine);
     expect(world.entity(alice).harpoonTargetId).toBe('haul-rock');
+    // Alice's turn whips the cargo into the field rock.
+    const cargo = world.engine.asteroidManager.getAsteroid('haul-rock');
+    assert.ok(cargo);
+    cargo.position = { x: 200 - 39.5, y: 0 };
+    cargo.velocity = { x: 1.5, y: 0 };
+    world.engine.asteroidLifecycle.insert(cargo);
 
     const healthBefore = world.entity(alice).health;
     world.engine.contactCombat.advance();
@@ -124,7 +133,7 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     world.clearAsteroids();
     addRock();
     alice = world.join('Alice', { x: 0, y: 0 }, { kitId: 'hauler' });
-    const bob = world.join('Bob', { x: 80, y: 0 }, { kitId: 'scout' });
+    const bob = world.join('Bob', { x: 300, y: 0 }, { kitId: 'scout' });
     world.send(alice, {
       type: 'useAbility',
       id: alice.id,
@@ -134,6 +143,12 @@ describe('A Hauler tows a nearby asteroid to a furnace', () => {
     world.engine.entityManager.updateEntity(alice.id, { spawnProtectionTimer: 0 });
     world.engine.entityManager.updateEntity(bob.id, { spawnProtectionTimer: 0 });
     expect(world.entity(alice).harpoonTargetId).toBe('haul-rock');
+    // The cargo swings into Bob's hull hard enough to hurt it and shatter.
+    const cargo = world.engine.asteroidManager.getAsteroid('haul-rock');
+    assert.ok(cargo);
+    const swung = rammingRock(world.entity(bob), cargo, undefined, { x: -1, y: 0 });
+    expect(rockBreaksOnImpact(swung.rock, swung.rockDelta)).toBe(true);
+    world.engine.asteroidLifecycle.insert(swung.rock);
 
     const aliceHealth = world.entity(alice).health;
     const bobHealth = world.entity(bob).health;

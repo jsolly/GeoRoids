@@ -2,7 +2,8 @@
  * Multi-cue moments: one game event that the mix voices as several layers.
  */
 import { ROID } from '../../shared/constants/gameplay';
-import type { AsteroidMaterial, Position } from '../../shared-types';
+import { IMPACT } from '../../shared/physics/impact';
+import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
 import { playStinger } from './music';
 import { playCue } from './soundEngine';
 
@@ -99,5 +100,37 @@ export function playShipDestroyed(at: Position, local: boolean): void {
   playCue('ship-death', local ? {} : { at });
   if (local) {
     playStinger('death');
+  }
+}
+
+/** Rock-on-rock contacts gentler than this (speed change, px per tick) stay silent. */
+const ROCK_KNOCK_SPEED = 0.3;
+
+/**
+ * Physical contacts the server saw near the pilot since its last broadcast.
+ * The hardest blow to a hull or towed cargo knocks by its force (a crushing
+ * blow at full weight) and the hardest clash between loose rocks clatters
+ * quietly; the rest of the batch is left to the picture.
+ */
+export function playImpacts(impacts: readonly ImpactEvent[]): void {
+  let knock: ImpactEvent | undefined;
+  let clatter: ImpactEvent | undefined;
+  for (const impact of impacts) {
+    if (impact.kinds.some((kind) => kind !== 'rock')) {
+      knock = knock && knock.speed >= impact.speed ? knock : impact;
+    } else if (impact.speed >= ROCK_KNOCK_SPEED) {
+      clatter = clatter && clatter.speed >= impact.speed ? clatter : impact;
+    }
+  }
+  for (const [cue, impact] of [
+    ['impact', knock],
+    ['rock-knock', clatter],
+  ] as const) {
+    if (impact) {
+      playCue(cue, {
+        at: impact.position,
+        intensity: Math.min(1, impact.speed / IMPACT.HULL_CRUSH),
+      });
+    }
   }
 }

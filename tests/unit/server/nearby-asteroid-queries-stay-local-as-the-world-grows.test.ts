@@ -101,9 +101,47 @@ test('distant sectors do not become collision candidates and large rocks retain 
       (_pilot, candidate) => candidate.id !== 'spanning'
     )
   ).toEqual([{ shipId: pilot.id, asteroidId: 'small' }]);
-  expect(collisions.collectTowedAsteroidHits([small], index)).toEqual([
-    { towedId: 'small', otherId: 'spanning' },
-  ]);
+  // The physics pair pass reaches a body's neighbours the same way, once
+  // each even when a large hull spans several cells.
+  const visited: string[] = [];
+  index.visitNear({ minX: 485, maxX: 535, minY: -25, maxY: 25 }, (candidate) =>
+    visited.push(candidate.id)
+  );
+  expect(visited).toEqual(['spanning', 'small']);
+});
+
+test('rock-on-rock contacts wake only the pilot neighbourhood and never read distant rocks', () => {
+  const manager = new AsteroidManager(new RNGService(7));
+  let distantReads = 0;
+  const readBoost = (): undefined => {
+    distantReads++;
+    return undefined;
+  };
+  for (let i = 0; i < 10_000; i++) {
+    const candidate = rock(
+      `far-${i}`,
+      10_000 + (i % 100) * 400,
+      10_000 + Math.floor(i / 100) * 400
+    );
+    manager.addAsteroid(candidate);
+    Object.defineProperty(candidate, 'boost', { get: readBoost });
+  }
+  // Two touching rocks beside a pilot at the origin, closing on each other.
+  const left = { ...rock('left', 100, 0), velocity: { x: 1, y: 0 } };
+  const right = { ...rock('right', 149, 0), velocity: { x: -1, y: 0 } };
+  manager.addAsteroid(left);
+  manager.addAsteroid(right);
+
+  manager.wakeAround({ x: 0, y: 0 }, 1_000);
+  const contacts: string[] = [];
+  manager.collideAwake(new Set(), (a, b) => contacts.push(`${a.id}|${b.id}`));
+
+  expect(contacts).toEqual(['left|right']);
+  expect(left.velocity.x).toBeLessThan(0);
+  expect(right.velocity.x).toBeGreaterThan(0);
+  expect(manager.isAwake('left')).toBe(true);
+  expect(manager.isAwake('far-0')).toBe(false);
+  expect(distantReads).toBe(0);
 });
 
 test('a swept query covers every crossed cell and fragments enter the current frame', () => {

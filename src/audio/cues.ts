@@ -272,16 +272,30 @@ export const CUES = {
     duck: [5, 0.5],
     priority: 6,
   },
-  /** Physical contact between bodies; intensity picks a knock or a full break. */
+  /**
+   * A hull or towed cargo striking a body: a knock whose weight follows
+   * `intensity`. Breaks, smashes and hull damage arrive as their own events
+   * and layer over it.
+   */
   impact: {
     ...base,
-    asset: (options) =>
-      (options.intensity ?? 0.5) > 0.7 ? mineral('break')(options) : mineral('hit')(options),
+    asset: (options) => mineral('hit')(options),
     gainDb: -4,
     voices: 4,
-    pitchJitter: 1,
+    pitchJitter: 1.5,
     minIntervalMs: 40,
     priority: 3,
+  },
+  /** Loose rocks clattering into each other near the pilot; it never moves the score. */
+  'rock-knock': {
+    ...base,
+    asset: (options) => mineral('hit')(options),
+    gainDb: -13,
+    voices: 3,
+    pitchJitter: 2,
+    gainJitterDb: 2.5,
+    minIntervalMs: 60,
+    priority: 1,
   },
 } as const satisfies Record<string, CueSpec>;
 

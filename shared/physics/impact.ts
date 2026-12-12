@@ -1,0 +1,138 @@
+import type { AsteroidMaterial, ImpactBodyKind, ImpactEvent } from '../../shared-types';
+import { DAMAGE } from '../constants/gameplay';
+import type { ContactResult } from './contact';
+
+/**
+ * What a blow does, read from the speed change each body felt (`ContactResult`
+ * `deltaA`/`deltaB`, in px per tick). The same impulse moves a light body
+ * further than a heavy one, so a Hauler shoulders aside the rock that cracks a
+ * Scout's hull, and a small rock shatters where a big one only tumbles.
+ */
+export const IMPACT = {
+  /** A hull shrugs off blows gentler than this. */
+  HULL_HARM: 0.9,
+  /** Past this a blow crushes: double damage. */
+  HULL_CRUSH: 2.4,
+  /** A rammed rock shatters when the blow changes its speed by this much. */
+  ROCK_BREAK: { ice: 0.45, rubble: 0.6, crystal: 0.5, metal: 1.1 } satisfies Record<
+    AsteroidMaterial,
+    number
+  >,
+  /** Towed cargo swings loose on its cable and smashes, with what it hits, at this. */
+  CARGO_SMASH: 0.4,
+  /** Contacts gentler than this send no impact event: resting rocks stay silent. */
+  EVENT_SPEED: 0.15,
+  /** Impact events held between broadcasts; the strongest are kept. */
+  EVENT_BACKLOG: 48,
+} as const;
+
+/** Hull damage for a blow that changed the ship's speed by `speedChange`. */
+export function hullImpactDamage(speedChange: number): number {
+  if (speedChange < IMPACT.HULL_HARM) {
+    return 0;
+  }
+  return speedChange < IMPACT.HULL_CRUSH
+    ? DAMAGE.ASTEROID_COLLISION
+    : DAMAGE.ASTEROID_COLLISION * 2;
+}
+
+/** Whether a rammed rock shatters. Colossal rocks survive any ram (`destroyFromCollision`). */
+export function rockBreaksOnImpact(
+  rock: { material?: AsteroidMaterial },
+  speedChange: number
+): boolean {
+  return speedChange >= IMPACT.ROCK_BREAK[rock.material ?? 'rubble'];
+}
+
+/** The event a resolved contact reports, or undefined when it is too gentle to see. */
+export function impactEvent(
+  contact: ContactResult,
+  first: ImpactBodyKind,
+  second: ImpactBodyKind
+): ImpactEvent | undefined {
+  const speed = Math.max(contact.deltaA, contact.deltaB);
+  if (speed < IMPACT.EVENT_SPEED) {
+    return undefined;
+  }
+  return {
+    position: { x: contact.pointX, y: contact.pointY },
+    normal: { x: contact.normalX, y: contact.normalY },
+    impulse: contact.impulse,
+    speed,
+    kinds: [first, second],
+  };
+}
+
+const IMPACT_BODY_KINDS: readonly string[] = ['rock', 'cargo', 'ship'] satisfies ImpactBodyKind[];
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function finitePoint(value: unknown): value is { x: number; y: number } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'x' in value &&
+    'y' in value &&
+    finiteNumber(value.x) &&
+    finiteNumber(value.y)
+  );
+}
+
+function readImpact(value: unknown): ImpactEvent | undefined {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('position' in value) ||
+    !('normal' in value) ||
+    !('impulse' in value) ||
+    !('speed' in value) ||
+    !('kinds' in value) ||
+    !finitePoint(value.position) ||
+    !finitePoint(value.normal) ||
+    !finiteNumber(value.impulse) ||
+    !finiteNumber(value.speed) ||
+    !Array.isArray(value.kinds) ||
+    value.kinds.length !== 2
+  ) {
+    return undefined;
+  }
+  const [first, second]: unknown[] = value.kinds;
+  if (
+    typeof first !== 'string' ||
+    typeof second !== 'string' ||
+    !IMPACT_BODY_KINDS.includes(first) ||
+    !IMPACT_BODY_KINDS.includes(second)
+  ) {
+    return undefined;
+  }
+  return {
+    position: { x: value.position.x, y: value.position.y },
+    normal: { x: value.normal.x, y: value.normal.y },
+    impulse: value.impulse,
+    speed: value.speed,
+    kinds: [first as ImpactBodyKind, second as ImpactBodyKind],
+  };
+}
+
+/** Validate an `impacts` message body; undefined when any entry is malformed. */
+export function readImpacts(data: unknown): ImpactEvent[] | undefined {
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('impacts' in data) ||
+    !Array.isArray(data.impacts)
+  ) {
+    return undefined;
+  }
+  const impacts: ImpactEvent[] = [];
+  for (const entry of data.impacts as unknown[]) {
+    const impact = readImpact(entry);
+    if (!impact) {
+      return undefined;
+    }
+    impacts.push(impact);
+  }
+  return impacts;
+}

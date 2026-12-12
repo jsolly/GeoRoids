@@ -4,17 +4,20 @@ import { strict as assert } from 'node:assert';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WebSocketCore } from '../../../server/communication/WebSocketCore';
 import { GameEngine } from '../../../server/core/GameEngine';
-import type { CombatBroadcast } from '../../../server/core/types';
+import type { AppliedAsteroidHit, CombatBroadcast } from '../../../server/core/types';
 import { DAMAGE } from '../../../shared/constants/gameplay';
+import { rockBreaksOnImpact } from '../../../shared/physics/impact';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
 import { asteroidRow } from '../../support/asteroid-row';
+import { rammingRock } from '../../support/ram';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { parkSatellitePickups } from '../../support/satellitePickups';
 
-function addRubble(engine: GameEngine): AsteroidData {
-  const rubble: AsteroidData = {
+/** A big rubble rock slamming into `ship` hard enough to shatter. */
+function addRubble(engine: GameEngine, ship: Parameters<typeof rammingRock>[0]): AsteroidData {
+  const { rock, rockDelta } = rammingRock(ship, {
     id: 'rubble-ram-target',
     material: 'rubble',
     position: { x: 0, y: 0 },
@@ -27,9 +30,12 @@ function addRubble(engine: GameEngine): AsteroidData {
     maxHealth: 40,
     vertices: 8,
     offsets: [1, 1, 1, 1, 1, 1, 1, 1],
-  };
-  engine.asteroidLifecycle.insert(rubble);
-  return rubble;
+  });
+  expect(rockBreaksOnImpact(rock, rockDelta)).toBe(true);
+  engine.asteroidLifecycle.insert(rock);
+  const inserted = engine.asteroidManager.getAsteroid(rock.id);
+  assert.ok(inserted);
+  return inserted;
 }
 
 describe('server authority boundaries', () => {
@@ -80,21 +86,29 @@ describe('server authority boundaries', () => {
     expect(pilot.harpoonTargetId ?? null).toBeNull();
   });
 
-  test('a rammed rubble rock breaks without fragments', () => {
+  test('a Hauler ramming a big rubble rock shatters it without fragments', () => {
     engine = new GameEngine(43);
-    const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
+    const pilot = engine.addPlayer(
+      'pilot',
+      'Pilot',
+      new RecordingSocket(),
+      { x: 0, y: 0 },
+      'hauler'
+    );
     delete pilot.spawnProtectionTimer;
     for (const asteroid of engine.asteroidManager.getAllAsteroids()) {
       engine.asteroidLifecycle.remove(asteroid.id);
     }
-    const rubble = addRubble(engine);
+    const rubble = addRubble(engine, pilot);
+    const breaks: AppliedAsteroidHit[] = [];
+    engine.asteroidHitFeedback.setListener((hits) => breaks.push(...hits));
 
-    const results = engine.contactCombat.advance();
-    const result = results.find((entry) => entry.destroyedAsteroidId === rubble.id);
-    assert.ok(result, 'rubble collision result');
+    engine.contactCombat.advance();
 
-    expect(result.newAsteroids).toEqual([]);
-    expect(result.origin).toEqual({ x: 0, y: 0 });
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]).toMatchObject({ asteroidId: rubble.id, outcome: 'destroyed' });
+    expect(breaks[0]?.newAsteroids).toEqual([]);
+    expect(breaks[0]?.origin).toBe(rubble.position);
   });
 });
 
@@ -109,19 +123,19 @@ function twoPilotsRamSeparateRocks(engine: GameEngine) {
     engine.asteroidLifecycle.remove(rock.id);
   }
   parkSatellitePickups(engine.satellitePickupManager);
-  engine.asteroidLifecycle.insert({
-    ...asteroidRow({ ...first.position }, 25, 'first-rock'),
-    health: 40,
-    maxHealth: 40,
-  });
-  engine.asteroidLifecycle.insert({
-    ...asteroidRow({ ...second.position }, 25, 'second-rock'),
-    health: 40,
-    maxHealth: 40,
-  });
-  const firstRock = engine.asteroidManager.getAsteroid('first-rock');
-  assert.ok(firstRock);
-  return { first, second, firstRock, firstHealth: first.health, secondHealth: second.health };
+  for (const [pilot, id] of [
+    [first, 'first-rock'],
+    [second, 'second-rock'],
+  ] as const) {
+    const { rock, rockDelta } = rammingRock(pilot, {
+      ...asteroidRow({ x: 0, y: 0 }, 15, id),
+      health: 40,
+      maxHealth: 40,
+    });
+    expect(rockBreaksOnImpact(rock, rockDelta)).toBe(true);
+    engine.asteroidLifecycle.insert(rock);
+  }
+  return { first, second, firstHealth: first.health, secondHealth: second.health };
 }
 
 describe('contact result delivery', () => {
@@ -162,8 +176,7 @@ describe('contact result delivery', () => {
   });
 
   test('all ram consequences precede delivery and a replacement sink receives the next actual result', () => {
-    const { first, second, firstRock, firstHealth, secondHealth } =
-      twoPilotsRamSeparateRocks(engine);
+    const { first, second, firstHealth, secondHealth } = twoPilotsRamSeparateRocks(engine);
     const deliveries: Array<{ sink: string; result: CombatBroadcast }> = [];
     engine.contactCombat.setSink((result) => {
       expect(first.health).toBe(firstHealth - DAMAGE.ASTEROID_COLLISION);
@@ -186,13 +199,10 @@ describe('contact result delivery', () => {
       remainingHealth: first.health,
       isDestroyed: false,
       targetType: 'player',
-      destroyedAsteroidId: 'first-rock',
-      newAsteroids: [],
     });
     expect(deliveries.map((row) => row.sink)).toEqual(['first', 'replacement']);
     expect(deliveries[0]?.result).toBe(results[0]);
     expect(deliveries[1]?.result).toBe(results[1]);
-    expect(results[0]?.origin).toBe(firstRock.position);
   });
 
   test('clearing the sink stops later delivery after both actual rams have already applied', () => {

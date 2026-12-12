@@ -25,6 +25,7 @@ import { AsteroidLifecycle } from './AsteroidLifecycle';
 import { AsteroidManager } from './AsteroidManager.ts';
 import { AsteroidMining } from './AsteroidMining';
 import { BeltCrawlerManager } from './BeltCrawlerManager';
+import { BeltPhysics } from './BeltPhysics';
 import { BotFleet } from './BotFleet';
 import { CargoOffloadManager } from './CargoOffloadManager';
 import { ChargedWeaponManager } from './ChargedWeaponManager';
@@ -40,6 +41,7 @@ import { FurnaceTravelManager } from './FurnaceTravelManager';
 import { GameLoopHealth, type GameLoopHealthSnapshot } from './GameLoopHealth';
 import { GlowtoyManager } from './GlowtoyManager';
 import { HiveEncounters } from './HiveEncounters';
+import { ImpactFeed } from './ImpactFeed';
 
 import { LaserCombat, type ServerLaser } from './LaserCombat';
 import { LootCollectionManager } from './LootCollectionManager';
@@ -160,6 +162,7 @@ export class GameEngine {
       this.toolStarts = this.toolFlights.captureStartPositions();
     },
     () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
+    () => this.beltPhysics.advance(),
     (frame, now) => this.hives.advance(frame, now),
     (frame) => this.rolyPolys.advance(frame),
     (frame) => this.glowtoys.advance(frame),
@@ -271,6 +274,9 @@ export class GameEngine {
   public readonly furnaceTravel: FurnaceTravelManager;
   private departedPlayers: string[] = [];
   public readonly asteroidHitFeedback = new AsteroidHitFeedback();
+  /** Physical contacts waiting for the next broadcast. */
+  public readonly impacts = new ImpactFeed();
+  private readonly beltPhysics: BeltPhysics;
   public readonly surgeRings: SurgeRings;
 
   private readonly bots: BotFleet;
@@ -535,6 +541,12 @@ export class GameEngine {
       spiders: this.spiderField,
       serverNow: () => this.getServerTime(),
       asteroidHits: this.asteroidHitFeedback,
+      impacts: this.impacts,
+    });
+    this.beltPhysics = new BeltPhysics({
+      actors: this.entityManager,
+      rocks: this.asteroidManager,
+      impacts: this.impacts,
     });
 
     this.pilotSessions = new PilotSessionLifecycle({
@@ -915,6 +927,7 @@ export class GameEngine {
     this.satelliteField.clearPendingFeedback();
     this.furnaceDeliveries.clearPendingFeedback();
     this.surgeRings.clear();
+    this.impacts.clear();
   }
 
   // Clear ambient entities and pending combat without replacing player sessions.

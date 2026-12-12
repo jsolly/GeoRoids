@@ -183,6 +183,7 @@ export class GameStateBroadcaster {
         (pilot) => isWithinWorldInterest(ring.origin, pilot.position)
       );
     }
+    this.flushImpacts();
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
       this.broadcastToAll({ type: 'tapEjected', data, timestamp: Date.now() });
     }
@@ -614,16 +615,6 @@ export class GameStateBroadcaster {
       result.remainingHealth,
       result.isDestroyed
     );
-
-    if (result.destroyedAsteroidId != null && result.destroyedAsteroidId !== '') {
-      this.broadcastAsteroidDestruction(
-        result.destroyedAsteroidId,
-        result.origin !== undefined ? { origin: result.origin } : undefined
-      );
-      if (result.newAsteroids && result.newAsteroids.length > 0) {
-        this.broadcastAsteroidCreation(result.newAsteroids);
-      }
-    }
   }
 
   public broadcastPlayerDamaged(
@@ -673,6 +664,29 @@ export class GameStateBroadcaster {
       data,
       timestamp: Date.now(),
     });
+  }
+
+  /**
+   * Physical contacts since the last broadcast, batched per pilot and limited
+   * to the pilot's interest square, like every other cosmetic cue.
+   */
+  private flushImpacts(): void {
+    const impacts = this.gameEngine.impacts.drain();
+    if (impacts.length === 0) {
+      return;
+    }
+    const timestamp = Date.now();
+    for (const pilot of this.gameEngine.getAllPlayers()) {
+      if (!pilot.ws) {
+        continue;
+      }
+      const nearby = impacts.filter((impact) =>
+        isWithinWorldInterest(impact.position, pilot.position)
+      );
+      if (nearby.length > 0) {
+        this.sendToWebSocket(pilot.ws, { type: 'impacts', data: { impacts: nearby }, timestamp });
+      }
+    }
   }
 
   private flushSatellitePickupCollections(): void {

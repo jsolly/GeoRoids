@@ -14,6 +14,8 @@ interface ShipKit {
   abilityName: string;
   maxHealth: number;
   size: number;
+  /** Contact mass (`shared/physics/body.ts`): the barge frame outweighs a Scout four to one. */
+  mass: number;
   shotCooldown: number;
 }
 
@@ -48,6 +50,7 @@ const KITS: Record<ShipKitId, ShipKit> = {
     abilityName: 'Mineral scan',
     maxHealth: SHIP.MAX_HEALTH,
     size: SHIP.SIZE,
+    mass: 260,
     shotCooldown: 250,
   },
   hauler: {
@@ -57,6 +60,7 @@ const KITS: Record<ShipKitId, ShipKit> = {
     abilityName: 'Harpoon',
     maxHealth: 140,
     size: SHIP.SIZE * HAULER_TO_SCOUT_SIZE,
+    mass: 1_100,
     shotCooldown: 280,
   },
 };

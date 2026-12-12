@@ -1231,6 +1231,67 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
+  test('hull and cargo blows knock by force, hard rock-on-rock contacts clatter, and malformed batches stay silent', async () => {
+    const player = createPlayer({
+      name: 'Bumping pilot',
+      type: 'local',
+      position: { x: 0, y: 0 },
+      kitId: 'scout',
+      ...(manager.combatNetwork !== undefined ? { combatNetwork: manager.combatNetwork } : {}),
+    });
+    vi.spyOn(PlayerManager.getInstance(), 'getLocalPlayer').mockReturnValue(player);
+    const ws = await connect();
+    acknowledge(ws);
+    ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
+    setSound(true);
+    bindGameAudio({
+      getListenerPosition: () => ({ x: 0, y: 0 }),
+      getViewport: () => ({ width: 800, height: 600 }),
+    });
+    const paths = await listen();
+    const warnings = vi.spyOn(logger, 'warn');
+    const impact = (kinds: [string, string], speed: number, x = 30) => ({
+      position: { x, y: 0 },
+      normal: { x: 1, y: 0 },
+      impulse: 200,
+      speed,
+      kinds,
+    });
+    try {
+      // Rocks resting against each other stay quiet.
+      ws.receive('impacts', { impacts: [impact(['rock', 'rock'], 0.2)] });
+      expect(paths).toEqual([]);
+
+      // A malformed entry spoils the batch, and the client says so.
+      ws.receive('impacts', { impacts: [impact(['ship', 'comet'], 2)] });
+      ws.receive('impacts', { impacts: [{ ...impact(['ship', 'rock'], 2), impulse: Number.NaN }] });
+      expect(paths).toEqual([]);
+      expect(warnings).toHaveBeenCalledTimes(2);
+
+      // A contact beyond the viewport is never heard.
+      ws.receive('impacts', { impacts: [impact(['ship', 'rock'], 2, 10000)] });
+      expect(paths).toEqual([]);
+
+      // The hardest blow to a hull or cargo knocks and the hardest clash
+      // between loose rocks clatters; the rest of the batch is left to the
+      // picture.
+      ws.receive('impacts', {
+        impacts: [
+          impact(['ship', 'rock'], 1),
+          impact(['cargo', 'rock'], 3),
+          impact(['rock', 'rock'], 2),
+          impact(['rock', 'rock'], 0.5),
+          impact(['rock', 'rock'], 0.4),
+        ],
+      });
+      expect(paths).toEqual(['impact', 'rock-knock']);
+      expect(FakeAudioContext.instances.at(-1)?.playingFrom('/hit-rubble-')).toHaveLength(2);
+    } finally {
+      resetGameAudio();
+      setSound(false);
+    }
+  });
+
   test('a nearby surge ring is drawn and sounds once; malformed or repeated rings do nothing', async () => {
     const player = createPlayer({
       name: 'Surging pilot',

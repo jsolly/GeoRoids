@@ -1,6 +1,7 @@
 import { tickAsteroidBoost } from '../../../shared/asteroidBoost';
 import { stepAsteroidMotionInto } from '../../../shared/asteroidMotion';
 import { stepContourAsteroid } from '../../../shared/contourAsteroid';
+import { shedExcessMotion } from '../../../shared/physics/body';
 
 import type {
   AsteroidBoost,
@@ -163,6 +164,7 @@ class RoidBelt {
       if (!stepContourAsteroid(roid)) {
         stepAsteroidMotionInto(roid.position, roid.velocity, 1, roid.position, roid.velocity);
       }
+      shedExcessMotion(roid);
     }
   }
 }

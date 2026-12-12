@@ -9,8 +9,11 @@ import { stepContourAsteroid } from '../../shared/contourAsteroid';
 
 import { oreResource } from '../../shared/economy';
 import { FurnaceField } from '../../shared/furnaceField';
+import { ActiveBodySet } from '../../shared/physics/activeBodies';
+import { asteroidBodyInto, PHYSICS, shedExcessMotion } from '../../shared/physics/body';
+import type { ContactResult } from '../../shared/physics/contact';
 import { WORLD } from '../../shared/world';
-import type { AsteroidData } from '../../shared-types';
+import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
 
@@ -44,6 +47,24 @@ export class AsteroidManager {
    * removed row can leave a stale id behind.
    */
   private readonly crawlerHosts = new Set<string>();
+  /**
+   * Rocks that take part in pair tests this frame (`shared/physics/activeBodies.ts`):
+   * rocks near a hull, rocks something touched, and new fragments. Every other
+   * rock drifts in the belt pass and skips pair tests until something wakes
+   * it, so the pair work grows with pilots, not with the belt. Self-pruning:
+   * a body falls asleep `PHYSICS.SLEEP_FRAMES` after its last wake.
+   */
+  private readonly awake = new ActiveBodySet<AsteroidData>();
+  /** Rocks a contact moved this frame, re-filed once the pair pass is done. */
+  private readonly pushed: AsteroidData[] = [];
+  /** Scratch bounds for the pair pass's neighbourhood queries. */
+  private readonly reach = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  /**
+   * The fastest any rock moved in the last belt pass, px per tick: the most
+   * any neighbour can close a gap by, which lets an awake rock with known
+   * clearance skip its neighbour search (`ActiveBodySet`).
+   */
+  private fastest = 0;
   private rng: RNGService;
   /** Per-manager identity prevents delayed reports surviving a server restart. */
   private readonly managerNonce = randomUUID();
@@ -86,6 +107,7 @@ export class AsteroidManager {
     if (hostsBeltCrawlers(asteroid)) {
       this.crawlerHosts.add(asteroid.id);
     }
+    this.noteArrival(asteroid);
   }
 
   public removeAsteroid(asteroidId: string): AsteroidData | undefined {
@@ -95,6 +117,7 @@ export class AsteroidManager {
       this.index.remove(asteroidId);
       this.boosted.delete(asteroidId);
       this.crawlerHosts.delete(asteroidId);
+      this.awake.forget(asteroidId);
     }
     return asteroid;
   }
@@ -116,6 +139,7 @@ export class AsteroidManager {
   public refile(rocks: Iterable<AsteroidData>): void {
     for (const rock of rocks) {
       this.index.move(rock);
+      this.noteArrival(rock);
     }
   }
 
@@ -128,6 +152,7 @@ export class AsteroidManager {
       Object.assign(asteroid, updates);
       // Position, size or outline may have changed the rock's cells.
       this.index.move(asteroid);
+      this.noteArrival(asteroid);
       this.noteBoost(asteroidId);
       if (hostsBeltCrawlers(asteroid)) {
         this.crawlerHosts.add(asteroidId);
@@ -153,6 +178,127 @@ export class AsteroidManager {
     this.index.clear();
     this.boosted.clear();
     this.crawlerHosts.clear();
+    this.awake.clear();
+  }
+
+  /** Keep a rock in the pair tests: something touched it or is pulling it. */
+  public wake(asteroidId: string): void {
+    const rock = this.asteroids.get(asteroidId);
+    if (rock) {
+      this.awake.wake(rock);
+    }
+  }
+
+  public isAwake(asteroidId: string): boolean {
+    return this.awake.has(asteroidId);
+  }
+
+  /**
+   * A rock placed or moved outside the belt pass must not slip past an awake
+   * neighbour that is skipping its search on a known gap. It searches itself
+   * when it is awake or lands near an awake rock; anywhere else (a sector
+   * waking beyond every pilot's reach) it stays asleep until a hull comes near.
+   */
+  private noteArrival(rock: AsteroidData): void {
+    if (this.awake.has(rock.id)) {
+      this.awake.wake(rock);
+      return;
+    }
+    if (this.awake.size === 0) {
+      return;
+    }
+    let nearAwake = false;
+    this.index.visitNear(this.reachOf(rock, PHYSICS.SCAN_MARGIN), (other) => {
+      nearAwake ||= other !== rock && this.awake.has(other.id);
+    });
+    if (nearAwake) {
+      this.awake.wake(rock);
+    }
+  }
+
+  /** The square `margin` beyond `rock`'s circle, in a reused bounds object. */
+  private reachOf(rock: AsteroidData, margin: number): typeof this.reach {
+    const extent = rock.size + margin;
+    this.reach.minX = rock.position.x - extent;
+    this.reach.minY = rock.position.y - extent;
+    this.reach.maxX = rock.position.x + extent;
+    this.reach.maxY = rock.position.y + extent;
+    return this.reach;
+  }
+
+  /**
+   * Wake every rock whose circle comes within `radius` of `position`: a
+   * hull's neighbourhood. A rock already awake keeps the gap it knows.
+   */
+  public wakeAround(position: Position, radius: number): void {
+    this.reach.minX = position.x - radius;
+    this.reach.minY = position.y - radius;
+    this.reach.maxX = position.x + radius;
+    this.reach.maxY = position.y + radius;
+    this.index.visitNear(this.reach, (rock) => {
+      const reach = radius + rock.size;
+      const dx = rock.position.x - position.x;
+      const dy = rock.position.y - position.y;
+      if (dx * dx + dy * dy <= reach * reach) {
+        this.awake.wake(rock, 0);
+      }
+    });
+  }
+
+  /**
+   * Rock-rock contacts for the awake set, after the belt pass moved every
+   * rock. A burning rock flies itself and `excluded` rocks (towed cargo) have
+   * their contacts resolved by their owner, so neither takes part here. A
+   * pinball bumper is anchored. A contact knocks a contour rider off its rail.
+   */
+  public collideAwake(
+    excluded: ReadonlySet<string>,
+    onContact: (a: AsteroidData, b: AsteroidData, contact: ContactResult) => void
+  ): void {
+    this.awake.collide(
+      {
+        body: (id) => this.asteroids.get(id),
+        near: (rock, margin, visit) => this.index.visitNear(this.reachOf(rock, margin), visit),
+        fill: (out, rock) => {
+          if (rock.boost?.phase === 'burning' || excluded.has(rock.id)) {
+            return false;
+          }
+          asteroidBodyInto(out, rock, rock.phenomenon?.kind === 'reflective');
+          return true;
+        },
+      },
+      this.fastest,
+      (a, b, contact) => {
+        for (const rock of [a, b]) {
+          if (rock.phenomenon?.kind !== 'reflective') {
+            if (rock.contourRider) {
+              rock.contourRider = null;
+            }
+            if (contact.correction > 0) {
+              this.pushed.push(rock);
+            }
+          }
+        }
+        onContact(a, b, contact);
+      }
+    );
+    this.settlePushed();
+  }
+
+  /**
+   * Re-file rocks a contact moved outside the belt pass, keeping the swept
+   * pose the pass recorded so tool flights still see where they came from.
+   */
+  public refileContact(rock: AsteroidData): void {
+    this.pushed.push(rock);
+    this.settlePushed();
+  }
+
+  private settlePushed(): void {
+    for (const rock of this.pushed) {
+      this.index.move(rock, this.index.previousPose(rock.id));
+    }
+    this.pushed.length = 0;
   }
 
   /**
@@ -211,6 +357,7 @@ export class AsteroidManager {
    */
   public updateMotion(captureMotion = false): void {
     this.index.beginMotion(captureMotion);
+    let fastestSq = 0;
 
     for (const asteroid of this.asteroids.values()) {
       const previous = captureMotion
@@ -240,9 +387,11 @@ export class AsteroidManager {
           asteroid.velocity
         );
       }
+      fastestSq = Math.max(fastestSq, shedExcessMotion(asteroid));
       asteroid.rotation += asteroid.angularVelocity;
       this.index.move(asteroid, previous);
     }
+    this.fastest = Math.sqrt(fastestSq);
   }
 
   public createAsteroids(
@@ -394,6 +543,8 @@ export class AsteroidManager {
 
     for (const fragment of newAsteroids) {
       this.addAsteroid(fragment);
+      // Fragments fly out of the break into whatever is near.
+      this.awake.wake(fragment);
     }
 
     this.onDestroyed?.(destroyed);

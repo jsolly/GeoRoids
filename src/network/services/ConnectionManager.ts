@@ -1,4 +1,5 @@
 import { isAsteroidMaterial } from '../../../shared/asteroidMaterials';
+import { readImpacts } from '../../../shared/physics/impact';
 import {
   createPageSessionId,
   isGuestKey,
@@ -48,7 +49,7 @@ import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
-import { playHullDamage, playSettlementMilestone } from '../../audio/worldSounds';
+import { playHullDamage, playImpacts, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -1369,6 +1370,9 @@ export class ConnectionManager {
       case 'surgeRing':
         this.handleSurgeRing(data);
         break;
+      case 'impacts':
+        this.handleImpacts(data);
+        break;
       case 'satellitePickupCollected':
         this.handleSatellitePickupCollected(data as SatellitePickupCollected);
         break;
@@ -2205,6 +2209,20 @@ export class ConnectionManager {
         ? { progress: data.wear }
         : {}),
     });
+  }
+
+  /**
+   * Physical contacts near this pilot since the last broadcast, heard through
+   * `playImpacts`: hulls and towed cargo knock by how hard they were struck,
+   * and loose rocks clatter against each other.
+   */
+  private handleImpacts(data: unknown): void {
+    const impacts = readImpacts(data);
+    if (!impacts) {
+      logger.warn('NETWORK', 'Ignored a malformed impacts message', { data });
+      return;
+    }
+    playImpacts(impacts);
   }
 
   /** A nearby surge rock broke; the server already owns the push this ring draws. */

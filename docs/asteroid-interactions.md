@@ -7,8 +7,37 @@ flight. There is no asteroid selection or tool mode.
 A Hauler presses **E** to attach to a nearby asteroid and tows it at the cable's
 original length. Press **E** again to release it. Attached cargo cannot damage its
 Hauler or be destroyed by crew lasers. Other asteroids remain dangerous; crew
-ships can overlap safely. Tow surveyed cargo into a furnace to award the Hauler
-and each contributing Scout. Construction attribution does not change personal payouts.
+hulls bump gently off each other without damage. Tow surveyed cargo into a
+furnace to award the Hauler and each contributing Scout. Construction
+attribution does not change personal payouts.
+
+## Contacts
+
+Every contact between a ship, a rock and towed cargo is a physical one, solved
+by the shared core in `shared/physics/`: circle bodies whose hit radius is the
+drawn size, mass from material density × size² (`MATERIAL_BODIES`) or the ship
+kit (`ShipKit.mass`, a Hauler outweighs a Scout), restitution and friction per
+material, and an impulse with Coulomb friction, so a glancing knock spins both
+bodies (`resolveContact`). Speed and spin above the belt's natural ceilings bleed
+off each tick on both sides (`shedExcessMotion`).
+
+What a blow does is read from the speed change each body felt
+(`shared/physics/impact.ts`): a hull takes `DAMAGE.ASTEROID_COLLISION` past
+`IMPACT.HULL_HARM` and twice that past `IMPACT.HULL_CRUSH`; a rammed rock
+shatters past its material's `IMPACT.ROCK_BREAK`; and towed cargo smashes itself
+and what it hit past `IMPACT.CARGO_SMASH`, scored to the towing Hauler. A
+colossal deposit never shatters from a blow. `ContactCombat` resolves hull,
+cargo and hull-to-hull contacts; `BeltPhysics` resolves rock-on-rock contacts
+right after the belt pass. Every contact hard enough to see becomes an
+[`impacts` event](protocol/snapshot-v4.md#wire-contract).
+
+Rock-on-rock pairs run over a bounded active set, not the belt
+([belt passes per frame](performance/belt-passes-per-frame.md#the-active-body-set)):
+rocks within `PHYSICS.WAKE_RADIUS` of a hull, rocks something touched or moved,
+and new fragments. A rock nothing has woken for `PHYSICS.SLEEP_FRAMES` falls
+asleep and drifts through other sleepers until something wakes it. Each awake
+rock tests only the neighbours it listed within `PHYSICS.SCAN_MARGIN` of its
+circle, and lists again once drift could have used up that margin.
 
 ## Reflective clusters
 
@@ -36,7 +65,7 @@ Breaking one (laser, ram, towed impact) reaches `AsteroidLifecycle.afterDestruct
 Each frame the front grows `SURGE.ringSpeed` up to `SURGE.maxRadius` and pushes
 every human pilot whose hull it crosses outward once, capped at
 `SURGE.maxShipSpeed`, through `PlayerMotionService.applyExternalImpulse` — the
-same new-epoch knockback a ram uses, so the client adopts it without
+same new-epoch knockback a hull contact uses, so the client adopts it without
 prediction. Only `getHumanPlayers` is read, so bots are never considered, and
 the motion service refuses dead, exploding or respawning ships. Pilots in an
 overlay hold (map or tool picker open, and every furnace ride, which holds the

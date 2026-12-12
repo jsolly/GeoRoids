@@ -68,10 +68,16 @@ Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`
 `src/audio/music.ts` exports `playStinger(kind)` for `launch`, `break`,
 `delivery`, `milestone`, `death`, `discovery` and `build-complete`.
 
+Physics contacts arrive in the server's `impacts` broadcast and play through
+`playImpacts`: a hull or towed cargo striking anything plays `impact`, a knock
+whose weight follows the blow (a crushing hit at full level), and loose rocks
+clattering into each other play the quieter `rock-knock`, which never moves the
+score. Only the hardest contact of each kind in a broadcast is heard; breaks,
+smashes and hull damage arrive as their own events and layer over the knock.
+
 Cues already reserved for coming features: `trap-warning` (a telegraphed hazard
-arming), `impact` (body-to-body contact; `intensity` above 0.7 plays a full
-break), and the `discovery` and `build-complete` stingers. They are rendered and budgeted; wire them by calling
-`playCue` or `playStinger` from the owning event.
+arming) and the `discovery` and `build-complete` stingers. They are rendered and
+budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 
 ## Cue inventory
 
@@ -80,6 +86,7 @@ break), and the `discovery` and `build-complete` stingers. They are rendered and
 | Laser fire | `shot` | Scout: tight bright chirp; Hauler: heavier bolt with a low thump; 4 takes each |
 | Mining hit on a deposit | `mining-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
 | Rock break | `rock-break` | Per-mineral crack, crunch, thump, shockwave and debris rattle; big rocks add `big-explosion`; the score answers with a `break` accent on the next eighth note |
+| Body contact | `impact`, `rock-knock` | Hull or cargo knock scaled by the blow; quiet clatter between loose rocks |
 | Towed rock smashed into another | `tow-smash` | Layered impact, sub drop and long tail |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Deepest blast in the set; the local pilot also hears the `death` stinger |

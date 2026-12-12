@@ -25,6 +25,15 @@ function readSet(owner: object, key: string): Set<string> {
   return value as Set<string>;
 }
 
+/** The size of the active body set (`shared/physics/activeBodies.ts`) held at `key`. */
+function readActiveSize(owner: object, key: string): number {
+  const size: unknown = Reflect.get(readObject(owner, key), 'size');
+  if (typeof size !== 'number') {
+    throw new Error(`Belt instrumentation expected an active body set ${key}`);
+  }
+  return size;
+}
+
 /**
  * Count the belt walks a frame actually performs. The 60 Hz loop owes the
  * asteroid belt one pass for physics; anything that walks it again shows up
@@ -33,7 +42,13 @@ function readSet(owner: object, key: string): Set<string> {
  * Observe real owner operations only when requested by a test.
  */
 export function instrumentBeltTraversals(engine: GameEngine) {
-  const counts = { beltPasses: 0, rowsVisited: 0, beltCopies: 0, trackedRows: 0 };
+  const counts = {
+    beltPasses: 0,
+    rowsVisited: 0,
+    beltCopies: 0,
+    trackedRows: 0,
+    activeRows: 0,
+  };
   const restorations: (() => void)[] = [];
   const manager = engine.asteroidManager;
   const rows = readMap(manager, 'asteroids');
@@ -128,6 +143,24 @@ export function instrumentBeltTraversals(engine: GameEngine) {
       yield* reached as Iterable<unknown>;
     });
   }
+
+  /**
+   * The physics pair pass reaches rocks through the awake set, never the
+   * belt. Count the bodies it considers on each call, as for the tracked
+   * sets, so an awake set that stops falling asleep — or wakes the whole
+   * belt — shows up as rows rather than as a timing wobble.
+   */
+  const collide: unknown = Reflect.get(manager, 'collideAwake');
+  if (typeof collide !== 'function') {
+    throw new Error('Belt instrumentation expected collideAwake');
+  }
+  replace(manager, 'collideAwake', function (this: unknown, ...args: unknown[]) {
+    // A contact can wake a sleeper mid-pass, and the pass visits it too.
+    const before = readActiveSize(manager, 'awake');
+    const result: unknown = Reflect.apply(collide, this, args);
+    counts.activeRows += Math.max(before, readActiveSize(manager, 'awake'));
+    return result;
+  });
 
   const copy: unknown = Reflect.get(manager, 'getAllAsteroids');
   if (typeof copy !== 'function') {

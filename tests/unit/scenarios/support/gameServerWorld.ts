@@ -13,6 +13,7 @@ import type {
   ServerGameSnapshot,
   ShipKitId,
 } from '../../../../shared-types';
+import { rammingRock } from '../../../support/ram';
 import { RecordingSocket } from '../../../support/recordingSocket';
 
 function scenarioAsteroid(overrides: Partial<AsteroidData> = {}): AsteroidData {
@@ -345,14 +346,13 @@ export class GameServerWorld {
     });
   }
 
+  /** A small rock slams into the pilot's hull hard enough for one asteroid impact of damage. */
   hitAsteroid(pilot: Pilot): void {
-    const ship = this.entity(pilot);
-    this.engine.asteroidLifecycle.insert(
-      scenarioAsteroid({
-        id: `scenario-roid-${pilot.id}`,
-        position: { x: ship.position.x, y: ship.position.y },
-      })
+    const { rock } = rammingRock(
+      this.entity(pilot),
+      scenarioAsteroid({ id: `scenario-roid-${pilot.id}` })
     );
+    this.engine.asteroidLifecycle.insert(rock);
     this.engine.contactCombat.advance();
   }
 

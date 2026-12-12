@@ -7,11 +7,13 @@ import type { AppliedAsteroidHit } from '../../../server/core/types';
 import { logger } from '../../../setup/serverLogger';
 import { checkBoundaryCollision } from '../../../shared/boundary';
 import { DAMAGE, SHIP } from '../../../shared/constants/gameplay';
+import { rockBreaksOnImpact } from '../../../shared/physics/impact';
 import { createGuestKey } from '../../../shared/pilotResume';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { SNAPSHOT_VERSION } from '../../../shared/snapshotProtocol';
 import { WORLD } from '../../../shared/world';
 import type { AsteroidData } from '../../../shared-types';
+import { rammingRock } from '../../support/ram';
 import { RecordingSocket } from '../../support/recordingSocket';
 import { attachTowForScenario } from '../../support/tool-flight';
 
@@ -30,6 +32,22 @@ function testAsteroid(overrides: Partial<AsteroidData> = {}): AsteroidData {
     offsets: [1, 1, 1, 1, 1, 1, 1, 1],
     ...overrides,
   };
+}
+
+/**
+ * Swing towed `cargo` into `other` from the -x side: touching, and closing at
+ * `speed`, the way a Hauler's turn whips its cargo into a neighbour.
+ */
+function swingInto(engine: GameEngine, cargo: AsteroidData, other: AsteroidData, speed = 1.5) {
+  cargo.position = { x: other.position.x - (cargo.size + other.size - 0.5), y: other.position.y };
+  cargo.velocity = { x: speed, y: 0 };
+  engine.asteroidLifecycle.insert(cargo);
+}
+
+function towedRock(engine: GameEngine, id: string): AsteroidData {
+  const rock = engine.asteroidManager.getAsteroid(id);
+  assert.ok(rock, id);
+  return rock;
 }
 
 function clearProtection(engine: GameEngine, id: string): void {
@@ -81,7 +99,9 @@ describe('server-authoritative combat', () => {
     });
     pilot.spawnProtectionTimer = 0;
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'paused-rock', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(
+      rammingRock(pilot, testAsteroid({ id: 'paused-rock', size: 15 })).rock
+    );
     const healthBefore = pilot.health;
 
     engine.advanceOneFrame();
@@ -94,11 +114,11 @@ describe('server-authoritative combat', () => {
     expect(engine.asteroidManager.getAsteroid('paused-rock')).toBeUndefined();
   });
 
-  test('overlapping player and asteroid apply one ram and destroy the roid', () => {
-    engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
+  test('a small rock slamming into a pilot costs one impact and shatters', () => {
+    const pilot = engine.addPlayer('p1', 'Pilot', new RecordingSocket(), { x: 0, y: 0 });
     clearProtection(engine, 'p1');
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid());
+    engine.asteroidLifecycle.insert(rammingRock(pilot, testAsteroid({ size: 15 })).rock);
 
     const results = engine.contactCombat.advance();
     const player = engine.getPlayer('p1');
@@ -137,7 +157,10 @@ describe('server-authoritative combat', () => {
     const hauler = engine.getPlayer('hauler');
     assert.ok(hauler, 'hauler');
     expect(hauler.harpoonTargetId).toBe('attached');
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'unrelated', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(
+      rammingRock(hauler, testAsteroid({ id: 'unrelated', size: 15 }), undefined, { x: -1, y: 0 })
+        .rock
+    );
     const healthBefore = hauler.health;
     engine.contactCombat.advance();
 
@@ -151,12 +174,15 @@ describe('server-authoritative combat', () => {
     clearProtection(engine, 'hauler');
     clearAsteroidField(engine);
     engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 28, y: 0 } }));
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'unrelated', position: { x: -28, y: 0 } }));
 
     attachTowForScenario(engine, 'hauler', 'attached');
     const hauler = engine.getPlayer('hauler');
     assert.ok(hauler, 'hauler');
     expect(hauler.harpoonTargetId).toBe('attached');
+    engine.asteroidLifecycle.insert(
+      rammingRock(hauler, testAsteroid({ id: 'unrelated', size: 15 }), undefined, { x: -1, y: 0 })
+        .rock
+    );
     const healthBefore = hauler.health;
     engine.contactCombat.advance();
 
@@ -166,17 +192,18 @@ describe('server-authoritative combat', () => {
     expect(engine.asteroidManager.getAsteroid('unrelated')).toBeUndefined();
   });
 
-  test('towed cargo that overlaps another asteroid breaks both rocks and drops the cable', () => {
+  test('towed cargo swung into another asteroid breaks both rocks and drops the cable', () => {
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
     clearProtection(engine, 'hauler');
     clearAsteroidField(engine);
     engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 80, y: 0 } }));
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'field-rock', position: { x: 80, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'field-rock', position: { x: 220, y: 0 } }));
 
     attachTowForScenario(engine, 'hauler', 'attached');
     const hauler = engine.getPlayer('hauler');
     assert.ok(hauler, 'hauler');
     expect(hauler.harpoonTargetId).toBe('attached');
+    swingInto(engine, towedRock(engine, 'attached'), towedRock(engine, 'field-rock'));
     const healthBefore = hauler.health;
 
     engine.contactCombat.advance();
@@ -185,9 +212,10 @@ describe('server-authoritative combat', () => {
     expect(hauler.harpoonTargetId).toBeNull();
     expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
     expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
+    expect(engine.impacts.drain().map((impact) => impact.kinds)).toEqual([['cargo', 'rock']]);
   });
 
-  test('a stale burning tow still shields its Hauler while its ordinary neighbour breaks', () => {
+  test('a burning tow flies through its neighbour without a contact', () => {
     const hauler = engine.addPlayer(
       'hauler',
       'Hauler',
@@ -198,16 +226,16 @@ describe('server-authoritative combat', () => {
     clearProtection(engine, hauler.id);
     clearAsteroidField(engine);
     engine.asteroidLifecycle.insert(
-      testAsteroid({ id: 'burning-cargo', position: { x: 0, y: 0 } })
+      testAsteroid({ id: 'burning-cargo', position: { x: 80, y: 0 } })
     );
     engine.asteroidLifecycle.insert(
-      testAsteroid({ id: 'ordinary-neighbour', position: { x: 0, y: 0 } })
+      testAsteroid({ id: 'ordinary-neighbour', position: { x: 220, y: 0 } })
     );
     attachTowForScenario(engine, hauler.id, 'burning-cargo');
-    const cargo = engine.asteroidManager.getAsteroid('burning-cargo');
-    assert.ok(cargo);
+    const cargo = towedRock(engine, 'burning-cargo');
+    const neighbour = towedRock(engine, 'ordinary-neighbour');
     cargo.boost = { phase: 'burning', ownerId: hauler.id, angle: 0 };
-    engine.asteroidLifecycle.insert(cargo);
+    swingInto(engine, cargo, neighbour, 3);
     const healthBefore = hauler.health;
     const breaks: AppliedAsteroidHit[] = [];
     engine.asteroidHitFeedback.setListener((hits) => breaks.push(...hits));
@@ -219,66 +247,75 @@ describe('server-authoritative combat', () => {
     expect(hauler.harpoonTargetId).toBe(cargo.id);
     expect(engine.asteroidManager.getAsteroid(cargo.id)).toBe(cargo);
     expect(cargo.boost.phase).toBe('burning');
-    expect(engine.asteroidManager.getAsteroid('ordinary-neighbour')).toBeUndefined();
-    expect(breaks.map((hit) => [hit.asteroidId, hit.playerId])).toEqual([
-      ['ordinary-neighbour', hauler.id],
-    ]);
+    expect(cargo.velocity).toEqual({ x: 3, y: 0 });
+    expect(engine.asteroidManager.getAsteroid(neighbour.id)).toBe(neighbour);
+    expect(neighbour.velocity).toEqual({ x: 0, y: 0 });
+    expect(breaks).toEqual([]);
+    expect(engine.impacts.drain()).toEqual([]);
   });
 
-  test('towed cargo that overlaps another asteroid shields its Hauler from that rock', () => {
+  test('a gentle cargo nudge bounces both rocks apart without breaking either', () => {
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
     clearProtection(engine, 'hauler');
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 0, y: 0 } }));
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'field-rock', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 80, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'field-rock', position: { x: 220, y: 0 } }));
 
     attachTowForScenario(engine, 'hauler', 'attached');
     const hauler = engine.getPlayer('hauler');
     assert.ok(hauler, 'hauler');
-    const healthBefore = hauler.health;
+    const cargo = towedRock(engine, 'attached');
+    const fieldRock = towedRock(engine, 'field-rock');
+    swingInto(engine, cargo, fieldRock, 0.3);
 
     engine.contactCombat.advance();
 
-    expect(hauler.health).toBe(healthBefore);
-    expect(hauler.harpoonTargetId).toBeNull();
-    expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
-    expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
+    // Equal rubble masses: the blow hands the field rock most of the cargo's
+    // speed, so the cargo slows and the struck rock drifts off along +x.
+    expect(cargo.velocity.x).toBeLessThan(0.3);
+    expect(fieldRock.velocity.x).toBeGreaterThan(0.1);
+    expect(cargo.velocity.x + fieldRock.velocity.x).toBeCloseTo(0.3, 10);
+    expect(hauler.harpoonTargetId).toBe('attached');
+    expect(engine.asteroidManager.getAsteroid('attached')).toBe(cargo);
+    expect(engine.asteroidManager.getAsteroid('field-rock')).toBe(fieldRock);
   });
 
-  test('towed cargo that hits another rock and another ship still damages that ship', () => {
+  test('a cargo smash beside a parked pilot leaves that pilot unharmed', () => {
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
-    engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 39, y: 0 }, 'scout');
+    const parked = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 400, y: 0 });
     clearProtection(engine, 'hauler');
     clearProtection(engine, 'pilot');
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 0, y: 0 } }));
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'field-rock', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 80, y: 0 } }));
+    // The field rock rests against the parked Scout's hull.
+    engine.asteroidLifecycle.insert(
+      testAsteroid({
+        id: 'field-rock',
+        position: { x: 400 - hullRadiusForKit('scout') - 25 + 0.2, y: 0 },
+      })
+    );
 
     attachTowForScenario(engine, 'hauler', 'attached');
-    const hauler = engine.getPlayer('hauler');
-    const pilot = engine.getPlayer('pilot');
-    assert.ok(hauler, 'hauler');
-    assert.ok(pilot, 'pilot');
-    const haulerHealth = hauler.health;
-    const pilotHealth = pilot.health;
+    swingInto(engine, towedRock(engine, 'attached'), towedRock(engine, 'field-rock'));
+    const pilotHealth = parked.health;
 
     engine.contactCombat.advance();
 
-    expect(hauler.health).toBe(haulerHealth);
-    expect(hauler.harpoonTargetId).toBeNull();
-    expect(pilot.health).toBe(pilotHealth - DAMAGE.ASTEROID_COLLISION);
+    expect(parked.health).toBe(pilotHealth);
     expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
     expect(engine.asteroidManager.getAsteroid('field-rock')).toBeUndefined();
   });
 
-  test('two Haulers whose cargo overlaps break both rocks and drop both cables', () => {
+  test('two Haulers whose cargo swings together break both rocks and drop both cables', () => {
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
-    engine.addPlayer('hauler-2', 'Hauler Two', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
+    engine.addPlayer('hauler-2', 'Hauler Two', new RecordingSocket(), { x: 0, y: 600 }, 'hauler');
     clearProtection(engine, 'hauler');
     clearProtection(engine, 'hauler-2');
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 0, y: 0 } }));
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'other-cargo', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 80, y: 0 } }));
+    engine.asteroidLifecycle.insert(
+      testAsteroid({ id: 'other-cargo', position: { x: 80, y: 600 } })
+    );
 
     attachTowForScenario(engine, 'hauler', 'attached');
     attachTowForScenario(engine, 'hauler-2', 'other-cargo');
@@ -288,6 +325,10 @@ describe('server-authoritative combat', () => {
     assert.ok(partner, 'hauler-2');
     expect(hauler.harpoonTargetId).toBe('attached');
     expect(partner.harpoonTargetId).toBe('other-cargo');
+    const otherCargo = towedRock(engine, 'other-cargo');
+    otherCargo.position = { x: 200, y: 300 };
+    engine.asteroidLifecycle.insert(otherCargo);
+    swingInto(engine, towedRock(engine, 'attached'), otherCargo);
     const haulerHealth = hauler.health;
     const partnerHealth = partner.health;
 
@@ -305,6 +346,7 @@ describe('server-authoritative combat', () => {
       ['attached', hauler.id],
       ['other-cargo', hauler.id],
     ]);
+    expect(engine.impacts.drain().map((impact) => impact.kinds)).toEqual([['cargo', 'cargo']]);
   });
 
   test('untowed overlapping asteroids do not break each other', () => {
@@ -320,19 +362,20 @@ describe('server-authoritative combat', () => {
     expect(engine.asteroidManager.getAsteroid('loose-b')).toBeDefined();
   });
 
-  test('an attached asteroid still damages and breaks for another overlapping pilot', () => {
+  test("another Hauler's cargo swung into a pilot damages that hull, breaks and drops the cable", () => {
     engine.addPlayer('hauler', 'Hauler', new RecordingSocket(), { x: 0, y: 0 }, 'hauler');
-    engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 39, y: 0 }, 'scout');
+    const pilot = engine.addPlayer('pilot', 'Pilot', new RecordingSocket(), { x: 400, y: 0 });
     clearProtection(engine, 'hauler');
     clearProtection(engine, 'pilot');
     clearAsteroidField(engine);
-    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 0, y: 0 } }));
+    engine.asteroidLifecycle.insert(testAsteroid({ id: 'attached', position: { x: 80, y: 0 } }));
 
     attachTowForScenario(engine, 'hauler', 'attached');
     const hauler = engine.getPlayer('hauler');
-    const pilot = engine.getPlayer('pilot');
     assert.ok(hauler, 'hauler');
-    assert.ok(pilot, 'pilot');
+    const swung = rammingRock(pilot, towedRock(engine, 'attached'), undefined, { x: -1, y: 0 });
+    expect(rockBreaksOnImpact(swung.rock, swung.rockDelta)).toBe(true);
+    engine.asteroidLifecycle.insert(swung.rock);
     const haulerHealth = hauler.health;
     const pilotHealth = pilot.health;
 
@@ -344,18 +387,26 @@ describe('server-authoritative combat', () => {
     expect(engine.asteroidManager.getAsteroid('attached')).toBeUndefined();
   });
 
-  test('two players share the same asteroid ram path', () => {
-    engine.addPlayer('p2', 'Partner', new RecordingSocket(), { x: 10, y: 0 });
-    engine.entityManager.updateEntity('p2', {
-      spawnProtectionTimer: 0,
-    });
+  test('two players each rammed by a rock take one impact apiece', () => {
+    const partner = engine.addPlayer('p2', 'Partner', new RecordingSocket(), { x: 10, y: 0 });
+    const other = engine.addPlayer('p3', 'Other', new RecordingSocket(), { x: 900, y: 0 });
+    clearProtection(engine, 'p2');
+    clearProtection(engine, 'p3');
+    clearAsteroidField(engine);
     engine.asteroidLifecycle.insert(
-      testAsteroid({ id: 'server-asteroid-partner', position: { x: 10, y: 0 } })
+      rammingRock(partner, testAsteroid({ id: 'partner-rock', size: 15 })).rock
+    );
+    engine.asteroidLifecycle.insert(
+      rammingRock(other, testAsteroid({ id: 'other-rock', size: 15 })).rock
     );
 
-    engine.contactCombat.advance();
-    expect(engine.getPlayer('p2')?.health).toBe(SHIP.MAX_HEALTH - DAMAGE.ASTEROID_COLLISION);
-    expect(engine.asteroidManager.getAsteroid('server-asteroid-partner')).toBeUndefined();
+    const results = engine.contactCombat.advance();
+
+    expect(results.map((result) => result.targetId)).toEqual(['p2', 'p3']);
+    expect(partner.health).toBe(SHIP.MAX_HEALTH - DAMAGE.ASTEROID_COLLISION);
+    expect(other.health).toBe(SHIP.MAX_HEALTH - DAMAGE.ASTEROID_COLLISION);
+    expect(engine.asteroidManager.getAsteroid('partner-rock')).toBeUndefined();
+    expect(engine.asteroidManager.getAsteroid('other-rock')).toBeUndefined();
   });
 
   test('spawn protection blocks server ram for players', () => {

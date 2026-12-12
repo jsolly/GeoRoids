@@ -37,6 +37,8 @@ import { MAX_CATCH_UP_TICKS } from '../../shared/gameClock';
 import { GLOWTOY } from '../../shared/glowtoy';
 import { LOOT_BLAST } from '../../shared/lootBlast';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
+import { MATERIAL_BODIES, PHYSICS } from '../../shared/physics/body';
+import { IMPACT } from '../../shared/physics/impact';
 import { PILOT_HOLDER_MEMORY_MS } from '../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { ROLY_POLY } from '../../shared/rolyPoly';
@@ -54,6 +56,11 @@ import { RECONNECT_DELAYS_MS } from '../network/services/connectionReconnect';
 
 function seconds(frames: number): string {
   return `${frames / GAME.FPS} seconds`;
+}
+
+/** A per-tick speed in world units per second, as the manual quotes speeds. */
+function perSecond(perTick: number): string {
+  return (perTick * GAME.FPS).toFixed(0);
 }
 
 function frameValue(frames: number): string {
@@ -137,7 +144,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Tow and mining values',
       paragraphs: [
         `Hauler lasers deal ${SHIP_ABILITY.ASTEROID_DAMAGE_MULTIPLIER} times normal mining damage to metal asteroids and colossal deposits. The ability has no ship-targeting mode.`,
-        `Resource Tap and Boost Coupling attach within a ${SHIP_ABILITY.HARPOON_RANGE}-unit hull gap. Tow Cable shoots forward from the nose for ${SHIP_ABILITY.HARPOON_RANGE} units and attaches on contact; a miss reels back. Resource Tap ejects ${SHIP_ABILITY.TAP_EXTRACT_BURSTS} canisters over ${seconds(SHIP_ABILITY.TAP_EXTRACT_FRAMES)} and leaves the rock intact. Tow Cable keeps the rock's velocity and corrects only when stretched; launching starts the ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.hauler)} cooldown even on a miss; E again recalls an outgoing line or releases attached cargo. Ordinary towed cargo that overlaps another asteroid or another ship uses the ordinary collision break and detaches the cable. A colossal deposit needs ${ROID.COLOSSAL_CREW} Tow Cables before it will haul, and ${ROID.COLOSSAL_CREW} Boost Couplings for full burn speed (fewer crawl at ${ASTEROID_BOOST.undercrewedFactor * 100}% speed); ramming it or dragging it into another rock does not shatter it.`,
+        `Resource Tap and Boost Coupling attach within a ${SHIP_ABILITY.HARPOON_RANGE}-unit hull gap. Tow Cable shoots forward from the nose for ${SHIP_ABILITY.HARPOON_RANGE} units and attaches on contact; a miss reels back. Resource Tap ejects ${SHIP_ABILITY.TAP_EXTRACT_BURSTS} canisters over ${seconds(SHIP_ABILITY.TAP_EXTRACT_FRAMES)} and leaves the rock intact. Tow Cable keeps the rock's velocity and corrects only when stretched; launching starts the ${seconds(SHIP_ABILITY.COOLDOWN_FRAMES.hauler)} cooldown even on a miss; E again recalls an outgoing line or releases attached cargo. Towed cargo that strikes another rock with a blow changing either rock's speed by at least ${perSecond(IMPACT.CARGO_SMASH)} world units per second shatters both and detaches the cable; a softer blow bounces them apart. Cargo striking another ship is an ordinary asteroid impact. A colossal deposit needs ${ROID.COLOSSAL_CREW} Tow Cables before it will haul, and ${ROID.COLOSSAL_CREW} Boost Couplings for full burn speed (fewer crawl at ${ASTEROID_BOOST.undercrewedFactor * 100}% speed); ramming it or dragging it into another rock does not shatter it.`,
         `Furnace intakes are ${TOWN_HEARTH.radius} units, and a towed rock delivers only while its Hauler is within ${TOWN_HEARTH.radius + SHIP_ABILITY.HARPOON_RANGE * SHIP_ABILITY.HARPOON_SLACK} units of the furnace centre. At size 25, delivery rewards are ice ${furnaceReward({ id: 'reference', ore: 'ice', material: 'ice', size: 25 })}, metal ${furnaceReward({ id: 'reference', ore: 'metal', material: 'metal', size: 25 })}, rubble ${furnaceReward({ id: 'reference', ore: 'rubble', material: 'rubble', size: 25 })}, and crystal ${furnaceReward({ id: 'reference', ore: 'crystal', material: 'crystal', size: 25 })} points for each launcher and every recorded scanner (Scout scan, Survey Probe, or deployed satellite); a barren rock pays only a token amount. A lit furnace shows a right-angle fire trail from its grate through each inward lot on its parent chain to ${TOWN_HEARTH.name}. A delivery sends a brighter head along that trail at ${FURNACE_PIPE_SPEED.toLocaleString('en-US')} world units per second.`,
       ],
     },
@@ -235,7 +242,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Combat values',
       paragraphs: [
         `Hold Space or the left mouse button on desktop, or two fingers on mobile, then release to fire a beam. Minimum charge is ${seconds(CHARGED_WEAPON.minimumFrames)}, full charge ${seconds(CHARGED_WEAPON.fullFrames)}, maximum energy ${CHARGED_WEAPON.maximumEnergy}, and cooldown ${seconds(CHARGED_WEAPON.cooldownFrames)}. The server owns elapsed charge; death, menus, cancellation and ${seconds(CHARGED_WEAPON.expiryFrames)} without release discard it.`,
-        `A ship can have ${SHIP.MAX_LASERS} local lasers. Laser projectiles use hit radius ${LASER.HIT_RADIUS} and expire after ${LASER.MAX_TRAVEL_DISTANCE} world units of travel; a normal laser hit deals ${DAMAGE.LASER_HIT}. Unbounced ship lasers, ship-to-ship ramming, tow cables, and shot-triggered loot blasts leave crew hulls unharmed. After a bounce, a laser deals ${DAMAGE.LASER_HIT} times its energy to any live ship it hits, including its owner, and is consumed. An environmental asteroid impact deals ${DAMAGE.ASTEROID_COLLISION}; a towed ordinary rock uses that same impact against another ship and then breaks. A colossal deposit deals that impact without shattering. Boundary contact applies the current hull health as damage; cargo absorbs it first.`,
+        `A ship can have ${SHIP.MAX_LASERS} local lasers. Laser projectiles use hit radius ${LASER.HIT_RADIUS} and expire after ${LASER.MAX_TRAVEL_DISTANCE} world units of travel; a normal laser hit deals ${DAMAGE.LASER_HIT}. Unbounced ship lasers, ship-to-ship ramming, tow cables, and shot-triggered loot blasts leave crew hulls unharmed. After a bounce, a laser deals ${DAMAGE.LASER_HIT} times its energy to any live ship it hits, including its owner, and is consumed. Ships and rocks collide with momentum: mass is material density times size squared (ice ${MATERIAL_BODIES.ice.density}, rubble ${MATERIAL_BODIES.rubble.density}, crystal ${MATERIAL_BODIES.crystal.density}, metal ${MATERIAL_BODIES.metal.density}), a Scout weighs ${getShipKit('scout').mass} and a Hauler ${getShipKit('hauler').mass}. An asteroid blow that changes a hull's speed by ${perSecond(IMPACT.HULL_HARM)} world units per second deals ${DAMAGE.ASTEROID_COLLISION}, and one past ${perSecond(IMPACT.HULL_CRUSH)} deals ${DAMAGE.ASTEROID_COLLISION * 2}; softer bumps only push. The struck rock shatters when the blow changes its speed by ice ${perSecond(IMPACT.ROCK_BREAK.ice)}, rubble ${perSecond(IMPACT.ROCK_BREAK.rubble)}, crystal ${perSecond(IMPACT.ROCK_BREAK.crystal)}, or metal ${perSecond(IMPACT.ROCK_BREAK.metal)} world units per second; a colossal deposit never shatters from a blow. Rocks within ${PHYSICS.WAKE_RADIUS.toLocaleString('en-US')} units of a ship bounce off each other; distant rocks drift through. Boundary contact applies the current hull health as damage; cargo absorbs it first.`,
         `Spawn protection lasts ${frameValue(SHIP.INVINCIBILITY_DURATION_FRAMES)}.`,
       ],
     },

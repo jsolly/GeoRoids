@@ -71,3 +71,8 @@ Lead-only. Never hand this file, its folder or its names to a blind critic.
 | 2026-12-12 | Today's game on the Railway preview (`711c20e`) | MacBook, Apple M3, Chrome 159 | 1920x936, DPR 1, no throttle | 60 fps vsync-locked; frame interval p95 17.0 ms, p99 17.4 ms; frame CPU p50 1.2 ms, p95 2.6 ms; no frame over 18 ms |
 
 The Chrome session cannot apply DevTools emulation itself; John sets 390x844 with 4x CPU throttle when the new renderer is qualified.
+
+John, 2026-12-12 01:47 UTC: omit real-phone testing for now and use browsers only. Perf qualification is then:
+
+1. Real GPU: John's Chrome on the Apple M3 at desktop size, against the Railway preview.
+2. Phone size: this container's headless Chrome at 390x844 with 4x CPU throttle, labelled emulated. The transferable number is main-thread work per frame; SwiftShader fps is reported but not gated.

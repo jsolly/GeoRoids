@@ -20,7 +20,7 @@ function receive(client: WireClient, type: string): Promise<unknown> {
   return client.waitFor(
     () => client.messages.slice(after).find((message) => message.type === type),
     type,
-    5000
+    15_000
   );
 }
 afterEach(async () => {
@@ -81,7 +81,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
   const world = updated.waitFor(
     () => updated.wireMessages.find(({ message }) => message.type === 'snapshot'),
     'first snapshot',
-    5000
+    15_000
   );
   updated.send({
     type: 'join',

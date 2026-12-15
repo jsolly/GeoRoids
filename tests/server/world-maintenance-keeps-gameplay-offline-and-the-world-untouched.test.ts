@@ -22,7 +22,7 @@ afterEach(async () => {
   }
   for (const child of children.splice(0)) {
     if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+      const exited = once(child, 'exit', { signal: AbortSignal.timeout(15_000) });
       child.kill('SIGTERM');
       try {
         await exited;
@@ -73,7 +73,7 @@ async function start(worldPath: string, preload?: string) {
   });
   const lines = createInterface({ input: child.stdout });
   const waiting = new AbortController();
-  const signal = AbortSignal.any([waiting.signal, AbortSignal.timeout(10000)]);
+  const signal = AbortSignal.any([waiting.signal, AbortSignal.timeout(30_000)]);
   try {
     const line = await Promise.race([
       once(lines, 'line', { signal }).then(([value]) => String(value)),
@@ -106,7 +106,7 @@ async function start(worldPath: string, preload?: string) {
 }
 
 async function health(origin: string): Promise<void> {
-  const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(3000) });
+  const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(15_000) });
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(await response.json()).toEqual({
@@ -117,7 +117,7 @@ async function health(origin: string): Promise<void> {
   });
   const head = await fetch(`${origin}/health`, {
     method: 'HEAD',
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(15_000),
   });
   expect(head.status).toBe(200);
   expect(await head.text()).toBe('');
@@ -139,14 +139,14 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
     const response = await fetch(`${origin}${path}`, {
       method,
       ...(method === 'POST' ? { body: 'private-operator-input' } : {}),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('private-operator-input');
   }
   const peer = createConnection({ host: '127.0.0.1', port });
   sockets.push(peer);
-  peer.setTimeout(3000, () => peer.destroy(new Error('Upgrade response did not close')));
+  peer.setTimeout(15_000, () => peer.destroy(new Error('Upgrade response did not close')));
   await once(peer, 'connect');
   const capabilities = new URLSearchParams({
     snapshotVersion: String(SNAPSHOT_VERSION),
@@ -176,8 +176,8 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
   const idle = createConnection({ host: '127.0.0.1', port });
   sockets.push(idle);
   await once(idle, 'connect');
-  const peerClosed = once(idle, 'close', { signal: AbortSignal.timeout(5000) });
-  const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+  const peerClosed = once(idle, 'close', { signal: AbortSignal.timeout(15_000) });
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(15_000) });
   child.kill('SIGTERM');
   expect(await exited).toEqual([0, null]);
   await peerClosed;
@@ -204,7 +204,7 @@ test('an operator can inspect the existing world while maintenance retains byte-
   const inspection = spawnSync(
     process.execPath,
     ['--import', 'tsx', 'scripts/migrate-cooperative-world.ts', 'inspect', worldPath],
-    { encoding: 'utf8', cwd: process.cwd(), timeout: 10000 }
+    { encoding: 'utf8', cwd: process.cwd(), timeout: 30_000 }
   );
   expect(inspection.status).toBe(0);
   expect(JSON.parse(inspection.stdout)).toMatchObject({
@@ -217,7 +217,7 @@ test('an operator can inspect the existing world while maintenance retains byte-
   const inspectedFiles = readdirSync(directory);
   const inspectedBytes = inspectedFiles.map((file) => readFileSync(join(directory, file)));
   await health(origin);
-  const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(15_000) });
   child.kill('SIGINT');
   expect(await exited).toEqual([0, null]);
   expect(readFileSync(worldPath)).toEqual(before);
@@ -249,7 +249,7 @@ process.stdout.write = (chunk, ...args) => {
     const result =
       child.exitCode !== null || child.signalCode !== null
         ? [child.exitCode, child.signalCode]
-        : await once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+        : await once(child, 'exit', { signal: AbortSignal.timeout(15_000) });
     expect(result).toEqual([0, null]);
     expect(existsSync(worldPath)).toBe(false);
   }

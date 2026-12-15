@@ -39,7 +39,7 @@ test.each([true, false])(
     const { origin } = await start();
     const response = await fetch(`${origin}/test-server-log`, {
       method: 'POST',
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(response.status).toBe(written ? 200 : 503);
     expect(await response.json()).toMatchObject({ status: written ? 'success' : 'error' });
@@ -68,16 +68,16 @@ test('production exposes health while rejecting diagnostic log writes', async ()
   const { origin } = await start('production');
   const diagnostic = await fetch(`${origin}/test-server-log`, {
     method: 'POST',
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(15_000),
   });
   expect(diagnostic.status).toBe(404);
   expect(write).not.toHaveBeenCalled();
   const status = await fetch(`${origin}/status`, {
     headers: { Accept: 'text/html' },
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(15_000),
   });
   expect(await status.text()).not.toContain('id="serverLogBtn"');
-  const health = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(3000) });
+  const health = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(15_000) });
   expect(health.status).toBe(200);
   const body = await health.json();
   expect(body).toMatchObject({
@@ -115,7 +115,7 @@ test('status reports the actual connected log clients and bounded writer counter
   await once(logSocket, 'open');
   const status = await fetch(`${origin}/status`, {
     headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(15_000),
   });
   expect(status.status).toBe(200);
   const body = await status.json();

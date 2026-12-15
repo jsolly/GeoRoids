@@ -41,6 +41,16 @@ export async function pilotId(seen: Seen): Promise<string> {
   return seen.pilotId;
 }
 
+/** Whether a later frame shows a ship more than a unit from where an earlier frame showed it. */
+export function movedSince(before: Pose | undefined, after: Pose | undefined): boolean {
+  return (
+    before !== undefined &&
+    after !== undefined &&
+    after.sequence > before.sequence &&
+    Math.hypot(after.x - before.x, after.y - before.y) > 1
+  );
+}
+
 interface Pose {
   readonly sequence: number;
   readonly x: number;

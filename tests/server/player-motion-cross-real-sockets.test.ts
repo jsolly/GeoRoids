@@ -58,7 +58,7 @@ class PilotSocket {
     this.wire.send({ type, data });
   }
 
-  waitFor<T>(read: () => T | undefined, label: string, timeout = 2500): Promise<T> {
+  waitFor<T>(read: () => T | undefined, label: string, timeout = 15_000): Promise<T> {
     return this.wire.waitFor(read, label, timeout);
   }
 

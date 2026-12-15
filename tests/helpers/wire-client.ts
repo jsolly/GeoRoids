@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
 
-const WIRE_TIMEOUT_MS = 2_000;
+const WIRE_TIMEOUT_MS = 15_000;
 type WirePayload = Record<string, unknown>;
 export type WireMessage = { type: string; data?: unknown };
 

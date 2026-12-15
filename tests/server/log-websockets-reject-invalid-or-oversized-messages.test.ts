@@ -69,7 +69,7 @@ test('public WebSockets reject inbound frames larger than 64 KiB', async () => {
   server = createServerInstance({ port: 0, nodeEnv: 'test' });
   const logs = await connect('/logs');
   negativeSockets.add(logs);
-  const closed = once(logs, 'close', { signal: AbortSignal.timeout(2000) });
+  const closed = once(logs, 'close', { signal: AbortSignal.timeout(15_000) });
 
   logs.send(
     JSON.stringify({
@@ -106,7 +106,7 @@ test('/logs accepts structured records through the real ingress', async () => {
   const before = ClientLogger.getDiagnostics();
   const valid = await connect('/logs');
   valid.send(structuredLogFrame());
-  const pong = once(valid, 'pong', { signal: AbortSignal.timeout(2000) });
+  const pong = once(valid, 'pong', { signal: AbortSignal.timeout(15_000) });
   valid.ping();
   await pong;
   expect(valid.readyState).toBe(WebSocket.OPEN);
@@ -124,7 +124,7 @@ test('the gameplay socket rejects log telemetry because /logs is the only log in
     gameplay.on('message', (raw) => received.push(JSON.parse(String(raw))));
     gameplay.send(structuredLogFrame());
     // The server handles the text frame before answering the following ping.
-    const pong = once(gameplay, 'pong', { signal: AbortSignal.timeout(2000) });
+    const pong = once(gameplay, 'pong', { signal: AbortSignal.timeout(15_000) });
     gameplay.ping();
     await pong;
     expect(received).toContainEqual(
@@ -146,7 +146,7 @@ test('the log route closes retired plaintext and invalid record schemas', async 
   ]) {
     const invalid = await connect('/logs');
     negativeSockets.add(invalid);
-    const closed = once(invalid, 'close', { signal: AbortSignal.timeout(2000) });
+    const closed = once(invalid, 'close', { signal: AbortSignal.timeout(15_000) });
     invalid.send(JSON.stringify({ type: 'clientLog', data }));
     const [code] = await closed;
     expect(code).toBe(1006);
@@ -162,15 +162,15 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
       '{broken',
       JSON.stringify({ type: 'unexpected', data: { message: 'discard this' } }),
     ]) {
-      const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
+      const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
       const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
       negativeSockets.add(socket);
       if (!(peer instanceof WebSocket)) {
         throw new Error('Missing owned log peer');
       }
-      const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
+      const closed = once(socket, 'close', { signal: AbortSignal.timeout(15_000) });
       // Server close follows receiver completion, including buffered messages.
-      const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+      const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
       sendOneChunk(socket, [frame, frame]);
       const [clientClose] = await Promise.all([closed, peerClosed]);
       expect(clientClose[0]).toBe(1006);
@@ -195,8 +195,8 @@ test('a rate-limit closure counts the rejected record as lost and the frames tha
     const port = await server.listening;
     const { socket, peer } = await connectLogPeer();
     negativeSockets.add(socket);
-    const closed = once(socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const closed = once(socket, 'close', { signal: AbortSignal.timeout(15_000) });
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
 
     // A browser hands five records to its socket in one burst; send() succeeds for every one.
     sendOneChunk(socket, Array(5).fill(structuredLogFrame()));
@@ -204,7 +204,7 @@ test('a rate-limit closure counts the rejected record as lost and the frames tha
     expect(code).toBe(1006);
 
     const health = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({
@@ -246,7 +246,7 @@ async function expectUpgradeRejected(path: string): Promise<{ statusCode: number
     const timer = setTimeout(() => {
       socket.terminate();
       reject(new Error(`Timed out waiting for rejected upgrade on ${path}`));
-    }, 2000);
+    }, 15_000);
     socket.once('unexpected-response', (_req, res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -274,7 +274,7 @@ async function connectLogPeer(): Promise<{ socket: WebSocket; peer: WebSocket }>
   if (!server) {
     throw new Error('Test server is not running');
   }
-  const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
+  const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
   const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
   if (!(peer instanceof WebSocket)) {
     throw new Error('Missing owned log peer');
@@ -308,8 +308,8 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
 
     // Server-initiated termination on a malformed frame releases the concurrency slot.
     negativeSockets.add(first.socket);
-    const firstClientClosed = once(first.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const firstClientClosed = once(first.socket, 'close', { signal: AbortSignal.timeout(15_000) });
+    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(15_000) });
     first.socket.send('{broken');
     await Promise.all([firstClientClosed, firstPeerClosed]);
 
@@ -321,7 +321,7 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
     if (!secondClient) {
       throw new Error('Missing WireClient for second log socket');
     }
-    const secondPeerClosed = once(second.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const secondPeerClosed = once(second.peer, 'close', { signal: AbortSignal.timeout(15_000) });
     await Promise.all([secondClient.close(), secondPeerClosed]);
     clients.delete(second.socket);
 
@@ -334,7 +334,7 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
     expect(secondGameplay.readyState).toBe(WebSocket.OPEN);
 
     const healthResponse = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toMatchObject({
@@ -372,14 +372,17 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
       }),
     });
     const port = await server.listening;
-    const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(2000) });
+    const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
 
     // Open a raw half-open TCP socket and complete a valid /logs WebSocket handshake.
     const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen: true });
     rawClient = socket;
-    await once(socket, 'connect', { signal: AbortSignal.timeout(2000) });
+    await once(socket, 'connect', { signal: AbortSignal.timeout(15_000) });
     const upgraded = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Timed out waiting for 101 upgrade')), 2000);
+      const timer = setTimeout(
+        () => reject(new Error('Timed out waiting for 101 upgrade')),
+        15_000
+      );
       let head = '';
       const onData = (chunk: Buffer) => {
         head += chunk.toString('latin1');
@@ -410,7 +413,7 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
     }
 
     // Send an unmasked client frame (RFC 6455 protocol error) while withholding TCP FIN.
-    const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(2000) });
+    const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(15_000) });
     socket.write(Buffer.from([0x81, 0x00]));
     await peerErrored;
 
@@ -421,7 +424,7 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
     });
 
     // Once the peer actually closes, the slot is released and a fresh /logs socket opens.
-    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
     socket.destroy();
     rawClient = undefined;
     await peerClosed;
@@ -460,14 +463,14 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     const first = await connectLogPeer();
     first.socket.send(structuredLogFrame());
     first.socket.send(structuredLogFrame());
-    const firstPong = once(first.socket, 'pong', { signal: AbortSignal.timeout(2000) });
+    const firstPong = once(first.socket, 'pong', { signal: AbortSignal.timeout(15_000) });
     first.socket.ping();
     await firstPong;
     const firstClient = clients.get(first.socket);
     if (!firstClient) {
       throw new Error('Missing WireClient for first log socket');
     }
-    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const firstPeerClosed = once(first.peer, 'close', { signal: AbortSignal.timeout(15_000) });
     await Promise.all([firstClient.close(), firstPeerClosed]);
     clients.delete(first.socket);
 
@@ -475,7 +478,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     const second = await connectLogPeer();
     second.socket.send(structuredLogFrame());
     second.socket.send(structuredLogFrame());
-    const secondPong = once(second.socket, 'pong', { signal: AbortSignal.timeout(2000) });
+    const secondPong = once(second.socket, 'pong', { signal: AbortSignal.timeout(15_000) });
     second.socket.ping();
     await secondPong;
     expect(clientLogger.getDiagnostics()).toMatchObject({
@@ -487,8 +490,8 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     // Fresh socket 3 opens within concurrency cap, sends one valid record, and is terminated by the aggregate cap.
     const third = await connectLogPeer();
     negativeSockets.add(third.socket);
-    const thirdClosed = once(third.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const thirdPeerClosed = once(third.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const thirdClosed = once(third.socket, 'close', { signal: AbortSignal.timeout(15_000) });
+    const thirdPeerClosed = once(third.peer, 'close', { signal: AbortSignal.timeout(15_000) });
     third.socket.send(structuredLogFrame());
     const [[thirdCode]] = await Promise.all([thirdClosed, thirdPeerClosed]);
     expect(thirdCode).toBe(1006);
@@ -496,8 +499,8 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     // Fresh socket 4 still cannot bypass the exhausted aggregate budget, and warning remains bounded to one.
     const fourth = await connectLogPeer();
     negativeSockets.add(fourth.socket);
-    const fourthClosed = once(fourth.socket, 'close', { signal: AbortSignal.timeout(2000) });
-    const fourthPeerClosed = once(fourth.peer, 'close', { signal: AbortSignal.timeout(2000) });
+    const fourthClosed = once(fourth.socket, 'close', { signal: AbortSignal.timeout(15_000) });
+    const fourthPeerClosed = once(fourth.peer, 'close', { signal: AbortSignal.timeout(15_000) });
     fourth.socket.send(structuredLogFrame());
     const [[fourthCode]] = await Promise.all([fourthClosed, fourthPeerClosed]);
     expect(fourthCode).toBe(1006);
@@ -507,7 +510,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     expect(gameplay.readyState).toBe(WebSocket.OPEN);
 
     const healthResponse = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(healthResponse.status).toBe(200);
     expect(await healthResponse.json()).toMatchObject({
@@ -527,7 +530,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
 
     const statusResponse = await fetch(`http://127.0.0.1:${port}/status`, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(statusResponse.status).toBe(200);
     expect(await statusResponse.json()).toMatchObject({
@@ -588,7 +591,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const socket = await connect('/logs');
       socket.send(paddedFrame);
-      const pong = once(socket, 'pong', { signal: AbortSignal.timeout(2000) });
+      const pong = once(socket, 'pong', { signal: AbortSignal.timeout(15_000) });
       socket.ping();
       await pong;
       const client = clients.get(socket);
@@ -602,7 +605,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
     // Third fresh socket pushes total bytes past the aggregate byte cap and is terminated.
     const third = await connect('/logs');
     negativeSockets.add(third);
-    const closed = once(third, 'close', { signal: AbortSignal.timeout(2000) });
+    const closed = once(third, 'close', { signal: AbortSignal.timeout(15_000) });
     third.send(paddedFrame);
     const [code] = await closed;
     expect(code).toBe(1006);

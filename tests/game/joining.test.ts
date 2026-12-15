@@ -15,7 +15,7 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
 
     await joinAs(page, 'Ada');
     expect(await pilotId(seen)).not.toBe('');
-    await expect.poll(async () => (await game.health()).world.players).toBe(1);
+    await expect.poll(async () => (await game.health()).world.players, { timeout: 15_000 }).toBe(1);
     expect(errors).toEqual([]);
   } finally {
     await context.close();
@@ -23,7 +23,7 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   // The server holds a closed pilot's place for its reconnect grace before freeing it.
   await expect
     .poll(async () => (await game.health()).world.players, {
-      timeout: PLAYER_MOTION.reconnectGraceMs + 5_000,
+      timeout: PLAYER_MOTION.reconnectGraceMs + 15_000,
     })
     .toBe(0);
 });

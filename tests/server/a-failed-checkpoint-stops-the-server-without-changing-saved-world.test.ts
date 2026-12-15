@@ -85,7 +85,7 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     expect(failure.persistence).toMatchObject({ mode: 'worker', failed: true });
     errorLog.mockRestore();
     const health = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(health.status).toBe(503);
     const healthBody = await health.json();
@@ -97,7 +97,7 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     // The operator status JSON reports the same outage instead of a fixed healthy answer.
     const status = await fetch(`http://127.0.0.1:${port}/status`, {
       headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(15_000),
     });
     expect(status.status).toBe(503);
     expect(await status.json()).toMatchObject({

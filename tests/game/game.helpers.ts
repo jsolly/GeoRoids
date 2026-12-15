@@ -1,11 +1,12 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, Page } from 'playwright';
 import { enterUniverse, startScreen } from '../../scripts/ci-browser-sanity-controls';
 import { SnapshotDecoder } from '../../shared/snapshotProtocol';
 import { collectErrors, type Device, newVisitor } from '../helpers/browser';
 import type { GameServer } from '../helpers/game-server';
 
-// Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot,
-// reading the pilot's identity from the diagnostics panel, and watching the poses the server sends.
+// Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot, and
+// reading from the frames the server sends the page who the pilot is and where every ship is.
 
 export async function openGame(browser: Browser, game: GameServer, device: Device) {
   const context = await newVisitor(browser, device);
@@ -27,15 +28,16 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await enterUniverse(page);
 }
 
-/** The player id the diagnostics panel shows once the server has accepted the pilot. */
-export async function pilotId(page: Page): Promise<string> {
-  const toggle = page.locator('#debug-hud-toggle');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
+/** The player id the server gave the page's pilot when it accepted the join. */
+export async function pilotId(seen: Seen): Promise<string> {
+  const deadline = Date.now() + 15_000;
+  while (seen.pilotId === undefined) {
+    if (Date.now() > deadline) {
+      throw new Error('The server never accepted the pilot');
+    }
+    await delay(50);
   }
-  const id = page.locator('#debug-hud-player-id');
-  await id.filter({ hasNotText: 'Not joined' }).waitFor();
-  return (await id.textContent())?.trim() ?? '';
+  return seen.pilotId;
 }
 
 interface Pose {
@@ -52,12 +54,16 @@ function record(value: unknown): value is Record<string, unknown> {
  * Reads, from the game frames `page` receives, the latest pose of every ship the server shows it.
  * Nothing is sent or changed: the page's own socket carries the frames, and this decodes a copy.
  */
-function watchPoses(page: Page): {
+interface Seen {
   readonly poses: ReadonlyMap<string, Pose>;
   readonly failures: readonly string[];
-} {
+  readonly pilotId: string | undefined;
+}
+
+function watchPoses(page: Page): Seen {
   const poses = new Map<string, Pose>();
   const failures: string[] = [];
+  const seen = { poses, failures, pilotId: undefined as string | undefined };
   page.on('websocket', (socket) => {
     if (new URL(socket.url()).pathname !== '/ws') {
       return;
@@ -71,6 +77,12 @@ function watchPoses(page: Page): {
       const read = decoder.readMessage(payload, { acceptSnapshots: joined });
       if (read.kind === 'message') {
         if (record(read.message) && read.message['type'] === 'joined') {
+          const data = read.message['data'];
+          if (record(data) && typeof data['id'] === 'string') {
+            seen.pilotId = data['id'];
+          } else {
+            failures.push('The joined message carried no pilot id');
+          }
           decoder.reset();
           joined = true;
         }
@@ -89,5 +101,5 @@ function watchPoses(page: Page): {
       }
     });
   });
-  return { poses, failures };
+  return seen;
 }

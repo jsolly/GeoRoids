@@ -43,7 +43,7 @@ test('A reader can search the field manual, open an article, and get back to the
     await page.getByRole('heading', { level: 1, name: hauler.title }).waitFor();
     await page.getByText(hauler.summary, { exact: true }).first().waitFor();
 
-    await page.getByRole('link', { name: 'Field manual', exact: true }).click();
+    await page.getByRole('banner').getByRole('link', { name: 'Field manual', exact: true }).click();
     await page.getByRole('heading', { level: 1, name: hauler.title }).waitFor({ state: 'hidden' });
     expect(errors).toEqual([]);
   } finally {

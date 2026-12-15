@@ -14,8 +14,8 @@ test('Two pilots in the universe see each other, and one sees the other steer', 
     const { seen } = observer;
     await joinAs(observer.page, 'Observer');
     await joinAs(subject.page, 'Subject');
-    const subjectId = await pilotId(subject.page);
-    expect(subjectId).not.toBe(await pilotId(observer.page));
+    const subjectId = await pilotId(subject.seen);
+    expect(subjectId).not.toBe(await pilotId(observer.seen));
     await expect.poll(async () => (await game.health()).world.players).toBe(2);
 
     await expect.poll(() => seen.poses.has(subjectId)).toBe(true);

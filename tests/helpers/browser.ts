@@ -20,13 +20,20 @@ export function launchLoopbackBrowser(): Promise<Browser> {
 
 export type Device = 'desktop' | 'phone';
 
-/** A fresh visitor on `device`: a phone is a touch screen at phone size. */
-export function newVisitor(browser: Browser, device: Device): Promise<BrowserContext> {
-  return browser.newContext(
+/**
+ * A fresh visitor on `device`: a phone is a touch screen at phone size. Vercel, not the game
+ * server, serves the Speed Insights script in production, so the visitor gets an empty one here.
+ */
+export async function newVisitor(browser: Browser, device: Device): Promise<BrowserContext> {
+  const context = await browser.newContext(
     device === 'phone'
       ? { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
       : { viewport: DESKTOP, deviceScaleFactor: 1 }
   );
+  await context.route('**/_vercel/speed-insights/script.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })
+  );
+  return context;
 }
 
 /** Collects the page's console errors and uncaught page errors as they happen. */

@@ -104,11 +104,8 @@ export const VISUAL = {
   LOOT_SHARD_DENSE_INNER: 0.68,
   /** Positive screen-space radius keeps tiny world drops visible at deep zoom. */
   LOOT_MIN_SCREEN_PX: 5,
-  MINIMAP_SIZE: 96,
-  MINIMAP_DOT: 5,
-  MINIMAP_LOCAL_SIZE: 6,
-  MINIMAP_VOID_ALPHA: 0.5,
-  MINIMAP_RING_ALPHA: 0.85,
+  MINIMAP_DOT: 6,
+  MINIMAP_LOCAL_SIZE: 8,
   HUD_INSET: 16,
   NAME_LABEL_FONT: '11px Arial',
   NAME_LABEL_ALPHA: 0.4,

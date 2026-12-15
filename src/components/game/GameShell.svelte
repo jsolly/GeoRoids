@@ -20,6 +20,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
   import StartScreen from './StartScreen.svelte';
@@ -41,6 +42,7 @@
       buildInfo: '',
     },
     inPlay: false,
+    hud: null,
     joining: false,
     joinError: null,
     failureNotice: null,
@@ -403,6 +405,7 @@
     <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
     ></canvas>
     {#if startup.kind === 'ready'}
+      {#if view.inPlay && view.hud}<HudReadout view={view.hud} />{/if}
       {#if view.inPlay && view.overlay === null && view.crew?.active}
         <CrewControls view={view.crew} act={startup.runtime.commands.crewAction} />
       {/if}
@@ -628,7 +631,7 @@
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 40px);
+    top: calc(var(--radar-y) - 60px);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;

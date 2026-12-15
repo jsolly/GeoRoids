@@ -121,7 +121,7 @@ export const media: Record<string, WikiMediaEntry> = {
     sources: [
       'shared/asteroidReflection.ts',
       'shared/asteroidPhenomena.ts',
-      'src/entities/roid/materialArt.ts',
+      'src/rendering/scene/meshes.ts',
     ],
   },
   surge: {

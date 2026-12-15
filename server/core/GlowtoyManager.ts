@@ -45,7 +45,7 @@ export class GlowtoyManager {
 }
 
 /** Charge and first-reveal state are stored on the supplied persistent rock rows. */
-export function advanceGlowtoys(
+function advanceGlowtoys(
   rocks: readonly AsteroidData[],
   lights: readonly ShipLight[],
   reveal: (position: Position) => void

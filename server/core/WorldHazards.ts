@@ -99,7 +99,4 @@ export class WorldHazards {
   snapshot() {
     return this.meteors.map((m) => ({ id: m.id, position: { ...m.position } }));
   }
-  swarmCount(): number {
-    return this.swarm.size;
-  }
 }

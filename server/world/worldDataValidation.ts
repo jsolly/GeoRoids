@@ -17,7 +17,7 @@ import type {
   SavedPointLoot,
   SettlementState,
 } from '../../shared-types';
-
+import { SAVED_ENTITY_KINDS, type SavedEntityIds } from '../core/WorldIds';
 import type { PersistentPilot, SavedEconomy, SavedWorld } from './WorldStore';
 
 const PILOT_TOKEN_HASH_PATTERN = /^[a-f0-9]{64}$/u;
@@ -311,7 +311,35 @@ export function readSavedEconomy(saved: unknown): SavedEconomy {
   if (saved === null || typeof saved !== 'object') {
     throw new Error('Invalid saved economy');
   }
-  return { settlement: readSettlement(saved), pointLoot: readPointLoot(saved) };
+  const entityIds = readEntityIds(saved);
+  return {
+    settlement: readSettlement(saved),
+    pointLoot: readPointLoot(saved),
+    ...(entityIds ? { entityIds } : {}),
+  };
+}
+
+/** The saved entity counters; a row from before they were saved has none. */
+function readEntityIds(value: object): SavedEntityIds | undefined {
+  if (!('entityIds' in value)) {
+    return undefined;
+  }
+  const saved = value.entityIds;
+  if (saved === null || typeof saved !== 'object') {
+    throw new Error('Invalid saved entity counters');
+  }
+  const entityIds: SavedEntityIds = {};
+  for (const kind of SAVED_ENTITY_KINDS) {
+    const last: unknown = Reflect.get(saved, kind);
+    if (last === undefined) {
+      continue;
+    }
+    if (typeof last !== 'number' || !Number.isSafeInteger(last) || last < 0) {
+      throw new Error('Invalid saved entity counters');
+    }
+    entityIds[kind] = last;
+  }
+  return entityIds;
 }
 
 /**

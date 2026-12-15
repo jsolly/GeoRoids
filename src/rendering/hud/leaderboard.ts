@@ -21,7 +21,7 @@ const LEADERBOARD_MIN_NAME = 'Pilo…';
  * Keep the full name when it fits, otherwise use the longest measured prefix
  * that leaves room for an ellipsis. Array.from keeps surrogate pairs intact.
  */
-export function fitLeaderboardName(ctx: TextMeasurer, name: string, maxWidth: number): string {
+function fitLeaderboardName(ctx: TextMeasurer, name: string, maxWidth: number): string {
   if (!Number.isFinite(maxWidth) || maxWidth <= 0) {
     return '';
   }

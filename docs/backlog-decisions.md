@@ -30,7 +30,7 @@ unrun, as recorded in the [phone measurement plan](performance/phone-fps-measure
 
 ## Existing gameplay and operations
 
-Health regeneration runs on the authoritative server using `SHIP.HEALTH_REGEN_*`: 2% of maximum health per second after five seconds without damage. Another hit restarts the delay, healing caps at maximum health, and client updates cannot clear the server timer. `tests/unit/server/health-regeneration.test.ts` guards these rules; the wire scenario below refers to its reviewed revision.
+Health regeneration runs on the authoritative server using `SHIP.HEALTH_REGEN_*`: 2% of maximum health per second after five seconds without damage. Another hit restarts the delay, healing caps at maximum health, and client updates cannot clear the server timer. No automated test guards these rules now; the dated verification below records the unit test and wire scenario that did, both since retired.
 
 Surveying already reveals the shared exploration chart and records survey owner
 IDs on nearby eligible rocks. A moving survey probe pulses from its host; a
@@ -87,7 +87,7 @@ proof in unit tests, and removes duplicate or vacuous assertions. The two
 cleanup cases that deliberately fail multiple client closes and a server close
 remain under `tests/unit/testing/`; their live helper must settle and report all
 failures. Current `PlayerInput`, `NetworkManager`, asteroid constructors, death causes and gameplay
-behavior remain. W4 simplifies smoke errors and cleanup, removes the unused
+behavior remain. W4 simplifies sanity-check errors and cleanup, removes the unused
 shot-acknowledgement admission flag while keeping accepted-shot receipts,
 consolidates validation instructions, and strengthens actual Wiki simulation
 proof without importing future demonstration artwork.

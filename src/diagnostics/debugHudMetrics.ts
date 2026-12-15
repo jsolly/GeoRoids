@@ -64,13 +64,6 @@ export function resetDebugHudSession(): void {
   lastSnapshotAt = Number.NaN;
 }
 
-export function resetDebugHudMetricsForTests(): void {
-  firstFrame = 0;
-  frameCount = 0;
-  frameElapsedMs = 0;
-  resetDebugHudSession();
-}
-
 export function readDebugHudMetrics(now: number): {
   fps: number | undefined;
   rttMs: number | undefined;

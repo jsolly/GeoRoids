@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ASTEROID_INTERACTIONS,
   advanceReflectionEnergy,
@@ -28,7 +27,6 @@ import type {
   Position,
   Velocity,
 } from '../../shared-types';
-import { crawlerEvidence, FixtureCombatRecorder } from '../testing/FixtureCombatRecorder';
 import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { GameEntity } from './EntityManager';
 import type { AppliedAsteroidHit, LaserCombatInputs } from './types';
@@ -59,17 +57,17 @@ type LaserAuxiliaryTarget = {
 );
 
 /** 250 ms covers a delayed position packet at 30 Hz plus a brief browser/network hitch. */
-export const PLAYER_SHOOT_POSE_ALLOWANCE_MS = 250;
+const PLAYER_SHOOT_POSE_ALLOWANCE_MS = 250;
 /** Bounded positional rounding/muzzle disagreement in addition to the movement allowance. */
 const PLAYER_SHOOT_MUZZLE_SLOP = 8;
 /** Stationary/counter-thrust shots must not remain in the authoritative list forever. */
-export const PLAYER_LASER_MAX_LIFETIME_MS = Math.ceil(5000 / GAME.MOTION_SCALE);
+const PLAYER_LASER_MAX_LIFETIME_MS = Math.ceil(5000 / GAME.MOTION_SCALE);
 
 /** Authoritative shot admission, flight, contacts and delivery state. */
 export class LaserCombat {
   private lasers: ServerLaser[] = [];
+  /** Names each shot `laser-N` in the order this world fired them. */
   private laserSeq = 0;
-  private readonly laserNonce = randomUUID();
   private pendingLootBlasts: Array<{
     lootId: string;
     position: Position;
@@ -79,71 +77,8 @@ export class LaserCombat {
   private pendingShotSounds: Array<{ laser: ServerLaser; position: Position }> = [];
   private readonly shootBudgets = new WeakMap<GameEntity, { tokens: number; at: number }>();
   private readonly laserExpiry = new WeakMap<ServerLaser, number>();
-  private fixtureCombat: FixtureCombatRecorder | undefined;
 
   constructor(private readonly inputs: LaserCombatInputs) {}
-
-  public observeFixtureShots(nodeEnv: string, owners: readonly string[]): void {
-    if (!['test', 'development'].includes(nodeEnv)) {
-      throw new Error('Combat fixture evidence is unavailable in production');
-    }
-    this.fixtureCombat = new FixtureCombatRecorder();
-    this.fixtureCombat.start(owners);
-  }
-
-  public getFixtureCombatEvidence() {
-    return this.fixtureCombat?.read() ?? { events: [], dropped: 0 };
-  }
-
-  private observeFixtureAdmission(
-    ownerId: string,
-    requestId: string | undefined,
-    start: Position,
-    velocity: Velocity,
-    projectileId: string | null,
-    rejectionReason: string | null
-  ): void {
-    if (this.fixtureCombat?.watches(ownerId) !== true) {
-      return;
-    }
-    const shooter = this.inputs.actors.getEntity(ownerId);
-    this.fixtureCombat.record(ownerId, this.inputs.frame(), {
-      kind: 'admission',
-      requestId: requestId ?? null,
-      projectileId,
-      rejectionReason,
-      start,
-      velocity,
-      shooter: shooter
-        ? {
-            position: shooter.position,
-            velocity: shooter.velocity,
-            health: shooter.health,
-            exploding: shooter.exploding,
-            motionEpoch: shooter.playerMotion?.epoch,
-            furnaceTransit: shooter.furnaceTransit,
-          }
-        : null,
-    });
-  }
-
-  private observeFixtureTerminal(
-    laser: ServerLaser,
-    reason: string,
-    targetId: string | null = null,
-    targetBefore: unknown = null,
-    targetAfter: unknown = null
-  ): void {
-    this.fixtureCombat?.record(laser.ownerId, this.inputs.frame(), {
-      kind: 'terminal',
-      projectileId: laser.id,
-      reason,
-      targetId,
-      position: laser.position,
-      targetBefore,
-      targetAfter,
-    });
-  }
 
   public projectiles(): PlayerProjectileState[] {
     return this.lasers
@@ -182,8 +117,7 @@ export class LaserCombat {
     ownerId: string,
     start: Position,
     velocity: Velocity,
-    now = this.inputs.now(),
-    requestId?: string
+    now = this.inputs.now()
   ): ServerLaser | null {
     const shooter = this.inputs.actors.getEntity(ownerId);
     if (
@@ -203,14 +137,6 @@ export class LaserCombat {
       !Number.isFinite(shooter.velocity.x) ||
       !Number.isFinite(shooter.velocity.y)
     ) {
-      this.observeFixtureAdmission(
-        ownerId,
-        requestId,
-        start,
-        velocity,
-        null,
-        'invalid-pilot-or-request'
-      );
       return null;
     }
     const kit = getShipKit(shooter.kitId);
@@ -235,14 +161,6 @@ export class LaserCombat {
       Math.hypot(velocity.x, velocity.y) > maxLaserSpeed + 1e-6 ||
       Math.hypot(shooter.velocity.x, shooter.velocity.y) > maxShipSpeed + 1e-6
     ) {
-      this.observeFixtureAdmission(
-        ownerId,
-        requestId,
-        start,
-        velocity,
-        null,
-        'origin-or-speed-outside-budget'
-      );
       return null;
     }
     // Sustained fire follows the kit cooldown.
@@ -252,36 +170,19 @@ export class LaserCombat {
       ? Math.min(SHIP.MAX_LASERS, previous.tokens + Math.max(0, now - previous.at) * rate)
       : SHIP.MAX_LASERS;
     if (available < 1) {
-      this.observeFixtureAdmission(
-        ownerId,
-        requestId,
-        start,
-        velocity,
-        null,
-        'shoot-budget-exhausted'
-      );
       return null;
     }
     const laser = this.spawn(ownerId, start, velocity);
     if (!laser) {
-      this.observeFixtureAdmission(
-        ownerId,
-        requestId,
-        start,
-        velocity,
-        null,
-        'invalid-world-launch'
-      );
       return null;
     }
     this.shootBudgets.set(shooter, { tokens: available - 1, at: now });
     this.laserExpiry.set(laser, now + PLAYER_LASER_MAX_LIFETIME_MS);
-    this.observeFixtureAdmission(ownerId, requestId, start, velocity, laser.id, null);
     return laser;
   }
 
   /** Spawn a simulated shot for a player `shoot` or a server-authored test. */
-  public spawn(ownerId: string, start: Position, velocity: Velocity): ServerLaser | null {
+  private spawn(ownerId: string, start: Position, velocity: Velocity): ServerLaser | null {
     const position = this.validatePosition(start);
     const vx = typeof velocity?.x === 'number' && Number.isFinite(velocity.x) ? velocity.x : NaN;
     const vy = typeof velocity?.y === 'number' && Number.isFinite(velocity.y) ? velocity.y : NaN;
@@ -296,7 +197,7 @@ export class LaserCombat {
 
     this.laserSeq += 1;
     const laser: ServerLaser = {
-      id: `server-laser-${this.laserNonce}-${ownerId}-${this.laserSeq}`,
+      id: `laser-${this.laserSeq}`,
       ownerId,
       miningDamage: this.inputs.mining.damageFor(ownerId),
       position: { x: position.x, y: position.y },
@@ -333,14 +234,12 @@ export class LaserCombat {
         continue;
       }
       if (laser.hasExploded || now >= (this.laserExpiry.get(laser) ?? Infinity)) {
-        this.observeFixtureTerminal(laser, laser.hasExploded ? 'already-exploded' : 'lifetime');
         this.lasers.splice(i, 1);
         continue;
       }
 
       laser.age++;
       if (laser.age > ASTEROID_INTERACTIONS.maxLaserFrames) {
-        this.observeFixtureTerminal(laser, 'age-limit');
         this.lasers.splice(i, 1);
         continue;
       }
@@ -352,7 +251,6 @@ export class LaserCombat {
       laser.distTraveled += Math.hypot(laser.velocity.x, laser.velocity.y);
 
       if (laser.distTraveled >= LASER.MAX_TRAVEL_DISTANCE) {
-        this.observeFixtureTerminal(laser, 'distance-limit');
         this.lasers.splice(i, 1);
         continue;
       }
@@ -475,22 +373,6 @@ export class LaserCombat {
         crawlerHit && (!terrainHit || crawlerHit.distance < terrainHit.distance)
           ? crawlerHit
           : terrainHit;
-      this.fixtureCombat?.record(laser.ownerId, this.inputs.frame(), {
-        kind: 'segment',
-        projectileId: laser.id,
-        start,
-        end,
-        candidates: {
-          asteroid: impact,
-          surface,
-          auxiliary,
-          terrainSpider: terrainHit,
-          crawler: crawlerHit,
-          crawlerBody: crawlerEvidence(
-            crawlerHit ? this.inputs.crawlers.getBody(crawlerHit.spiderId) : undefined
-          ),
-        },
-      });
       if (
         auxiliary &&
         (!spiderHit || auxiliary.distance <= spiderHit.distance) &&
@@ -500,10 +382,6 @@ export class LaserCombat {
         (!surface || auxiliary.distance < surface.distance)
       ) {
         laser.hasExploded = true;
-        const targetBefore =
-          this.fixtureCombat?.watches(laser.ownerId) === true && auxiliary.kind === 'ship'
-            ? { health: this.inputs.actors.getEntity(auxiliary.id)?.health ?? null }
-            : null;
         if (auxiliary.kind === 'encounter') {
           if (owner) {
             this.inputs.hives.hit(
@@ -538,15 +416,6 @@ export class LaserCombat {
             this.inputs.combat.emit(result);
           }
         }
-        this.observeFixtureTerminal(
-          laser,
-          auxiliary.kind,
-          auxiliary.id,
-          targetBefore,
-          this.fixtureCombat?.watches(laser.ownerId) === true && auxiliary.kind === 'ship'
-            ? { health: this.inputs.actors.getEntity(auxiliary.id)?.health ?? null }
-            : null
-        );
         return null;
       }
       if (
@@ -556,27 +425,13 @@ export class LaserCombat {
         (!surface || spiderHit.distance < surface.distance)
       ) {
         const predators = spiderHit === crawlerHit ? this.inputs.crawlers : this.inputs.terrain;
-        const before =
-          this.fixtureCombat?.watches(laser.ownerId) === true
-            ? crawlerEvidence(predators.getBody(spiderHit.spiderId))
-            : null;
         predators.resolveLaserHit(start, end, DAMAGE.LASER_HIT * laser.energy);
         laser.hasExploded = true;
-        this.observeFixtureTerminal(
-          laser,
-          spiderHit === crawlerHit ? 'belt-crawler' : 'terrain-spider',
-          spiderHit.spiderId,
-          before,
-          this.fixtureCombat?.watches(laser.ownerId) === true
-            ? crawlerEvidence(predators.getBody(spiderHit.spiderId))
-            : null
-        );
         return null;
       }
       if (surface && (!impact || surface.distance <= impact.distance)) {
         if (laser.bounces >= ASTEROID_INTERACTIONS.maxBounces) {
           laser.hasExploded = true;
-          this.observeFixtureTerminal(laser, 'bounce-limit');
           return null;
         }
         laser.velocity = reflectVector(laser.velocity, surface.normal);
@@ -607,7 +462,6 @@ export class LaserCombat {
       if (rock.glowtoy) {
         rock.glowtoy.charge = Math.min(1, rock.glowtoy.charge + laser.energy * GLOWTOY.laserCharge);
         laser.hasExploded = true;
-        this.observeFixtureTerminal(laser, 'glowtoy', rock.id);
         return null;
       }
       if (rock.phenomenon?.kind === 'reflective') {
@@ -622,7 +476,6 @@ export class LaserCombat {
         if (!charge.reflects) {
           const result = this.inputs.mining.hit(rock.id, laser.ownerId, 'collision');
           laser.hasExploded = true;
-          this.observeFixtureTerminal(laser, 'reflective-asteroid', rock.id);
           return {
             applied: result.outcome === 'destroyed',
             outcome: result.outcome,
@@ -640,7 +493,6 @@ export class LaserCombat {
         const speed = Math.hypot(laser.velocity.x, laser.velocity.y);
         if (speed <= 1e-9) {
           laser.hasExploded = true;
-          this.observeFixtureTerminal(laser, 'zero-reflected-speed', rock.id);
           return null;
         }
         const remaining = Math.max(0, distance - impact.distance);
@@ -650,7 +502,6 @@ export class LaserCombat {
         continue;
       }
       laser.hasExploded = true;
-      const healthBefore = rock.health;
       // Energized ricochets double one physical shot's metal chip; each logical shot
       // is still consumed once and terminal drops/score happen only once.
       let hit = this.inputs.mining.apply(rock.id, laser.ownerId, 'laser', laser.miningDamage);
@@ -662,26 +513,16 @@ export class LaserCombat {
       ) {
         hit = this.inputs.mining.apply(rock.id, laser.ownerId, 'laser', laser.miningDamage);
       }
-      if (this.fixtureCombat?.watches(laser.ownerId) === true) {
-        this.observeFixtureTerminal(
-          laser,
-          'asteroid',
-          rock.id,
-          { health: healthBefore },
-          { health: this.inputs.rocks.getAsteroid(rock.id)?.health ?? null, outcome: hit.outcome }
-        );
-      }
       return hit.applied ? hit : null;
     }
     laser.hasExploded = true;
-    this.observeFixtureTerminal(laser, 'segment-budget');
     return null;
   }
 
   /**
    * Shooting a drop consumes it and pushes nearby small asteroids. Crew hulls are safe.
    */
-  public explodeLoot(
+  private explodeLoot(
     playerId: string,
     lootId: string
   ): {
@@ -750,8 +591,5 @@ export class LaserCombat {
   }
   public clearShotSounds(): void {
     this.pendingShotSounds = [];
-  }
-  public clearFixtureEvidence(): void {
-    this.fixtureCombat = undefined;
   }
 }

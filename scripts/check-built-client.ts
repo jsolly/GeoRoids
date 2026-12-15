@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { clientAssetGraph, clientDocumentAssets } from './client-asset-graph.ts';
 
-export function checkBuiltClient(root = process.cwd()) {
+function checkBuiltClient(root = process.cwd()) {
   const read = (path: string) => readFileSync(join(root, 'dist', path), 'utf8');
   const manifest: unknown = JSON.parse(read('client-assets.json'));
   assert(manifest !== null && typeof manifest === 'object' && 'modules' in manifest);

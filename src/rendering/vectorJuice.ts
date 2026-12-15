@@ -20,28 +20,6 @@ function burstTick(
   };
 }
 
-export function polygonPoints(
-  cx: number,
-  cy: number,
-  r: number,
-  angle: number,
-  vertices: number,
-  offsets: readonly number[],
-  scale = 1
-): Vec2[] {
-  const n = Math.max(vertices, 1);
-  const pts: Vec2[] = [];
-  for (let i = 0; i < n; i++) {
-    const offset = offsets[i] ?? 1;
-    const a = angle + (i * Math.PI * 2) / n;
-    pts.push({
-      x: cx + r * scale * offset * Math.cos(a),
-      y: cy + r * scale * offset * Math.sin(a),
-    });
-  }
-  return pts;
-}
-
 export function thrusterFlameGeometry(
   x: number,
   y: number,

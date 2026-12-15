@@ -5,7 +5,7 @@ of the benchmark harness. It produces raw artifacts for review. It does not make
 an optimization claim, a frame-rate guarantee, or a supported-capacity claim.
 
 Browser benchmarks and frame measurements are manual tools outside `npm run gate`
-and CI code-test validation. Playwright remains for those tools. Manual test-runner benchmark modes and frame measurements use the common-Git
+and CI's scenario tests. Manual `scripts/benchmark-runner.sh` benchmark modes and frame measurements use the common-Git
 heavyweight queue; code checks can overlap across different worktrees. The same
 checkout excludes overlapping validation. Install Chromium for browser tools with
 `npx --no-install playwright install chromium`. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser.
@@ -46,7 +46,7 @@ The harness checkout must be clean and committed. The runner resolves and record
 the harness `HEAD` before it starts. It archives each requested product revision,
 removes that revision's `benchmarks` directory, and overlays the same harness
 archive onto every runtime, including the shared
-`tests/unit/network/snapshotFixture.ts` generator. This keeps product code variable
+`benchmarks/snapshotFixture.ts` generator. This keeps product code variable
 while benchmark code and the codec input generator stay fixed.
 
 The runner checks the installed dependency graph against `package-lock.json`. When
@@ -249,15 +249,15 @@ Use `GEOROIDS_TEST_VITE_PORT` and `GEOROIDS_TEST_SERVER_PORT` to select free por
 The runner refuses occupied ports. The default deadline is 1200 seconds; a
 30-minute soak needs a larger `GEOROIDS_TEST_MAX_DURATION_SECONDS` value that also
 allows admission, warmup, build and cleanup. Timed sessions must run separately
-from tests, coverage, builds and other measurements.
+from tests, builds and other measurements.
 
 Renderer comparisons must reuse the same built assets across every A/A and A/B
 session. Build the first clean-network client session normally, then put
 `--reuse-build` immediately after `--benchmark-client` for subsequent sessions:
 
 ```sh
-./scripts/test-runner.sh --benchmark-client --renderer canvas --network clean --viewport touch-portrait --dpr 3 --cpu-slowdown 4 --scenario combat --warmup 30 --seconds 300 --output .performance/renderer-first.json
-./scripts/test-runner.sh --benchmark-client --reuse-build --renderer webgl2 --network clean --viewport touch-portrait --dpr 3 --cpu-slowdown 4 --scenario combat --warmup 30 --seconds 300 --output .performance/renderer-next.json
+bash scripts/benchmark-runner.sh --benchmark-client --renderer canvas --network clean --viewport touch-portrait --dpr 3 --cpu-slowdown 4 --scenario combat --warmup 30 --seconds 300 --output .performance/renderer-first.json
+bash scripts/benchmark-runner.sh --benchmark-client --reuse-build --renderer webgl2 --network clean --viewport touch-portrait --dpr 3 --cpu-slowdown 4 --scenario combat --warmup 30 --seconds 300 --output .performance/renderer-next.json
 ```
 
 These two commands illustrate build ownership; the comparison still requires
@@ -412,7 +412,7 @@ CPU, network, and combined lanes. Use `touch-landscape` for 844×390; portrait
 is 390×844. DPR 1 and CPU slowdown 6 are additional diagnostic comparisons.
 
 ```sh
-./scripts/test-runner.sh --benchmark-client --viewport touch-portrait --dpr 3 \
+bash scripts/benchmark-runner.sh --benchmark-client --viewport touch-portrait --dpr 3 \
   --cpu-slowdown 4 --network degraded --seed 42 --scenario combat \
   --warmup 30 --seconds 300 --render-dpr native --render-glow full \
   --output .performance/mobile-combined.json
@@ -591,7 +591,7 @@ pixels; reports retain both CSS and backing dimensions and require the admitted
 page and game canvas to be visible:
 
 ```sh
-./scripts/test-runner.sh --benchmark-client --viewport desktop --headed --chromium-gpu \
+bash scripts/benchmark-runner.sh --benchmark-client --viewport desktop --headed --chromium-gpu \
   --dpr 2 --scenario combat --seed 42 --warmup 30 --seconds 180 \
   --output .performance/desktop-combat.json
 ```

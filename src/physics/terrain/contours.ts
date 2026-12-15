@@ -170,11 +170,3 @@ export function marchHeightGrid(
 
   return levels;
 }
-
-export function contourSegmentCount(levels: readonly ContourLevel[]): number {
-  let count = 0;
-  for (const level of levels) {
-    count += level.segments.length;
-  }
-  return count;
-}

@@ -14,7 +14,7 @@ import type { WebSocket } from 'ws';
  * single game loop. The 64 KiB per-message cap in `createServer` bounds one
  * message; this bounds their rate and aggregate size per connection.
  */
-export const GAMEPLAY_MESSAGE_BUDGET = {
+const GAMEPLAY_MESSAGE_BUDGET = {
   messagesPerSecond: 120,
   messageBurst: 720,
   bytesPerSecond: 96 * 1024,

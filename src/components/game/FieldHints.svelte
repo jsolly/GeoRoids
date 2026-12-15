@@ -31,14 +31,17 @@
           event.stopPropagation();
           onactivate(hint.id);
         }}
-        onkeydown={gate}>{hint.actionLabel}</Button
+        onkeydown={gate}
       >
+        {hint.actionLabel}
+      </Button>
     {:else}
       <span
         aria-hidden="true"
         class="block rounded-md border border-border bg-card/95 px-4 py-3 text-sm text-foreground"
-        >{hint.text}</span
       >
+        {hint.text}
+      </span>
     {/if}
   </div>
 {/each}

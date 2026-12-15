@@ -36,7 +36,7 @@ export interface Asset {
   contentType: MediaType;
   key: string;
 }
-export interface AssetManifest {
+interface AssetManifest {
   version: 1;
   assets: Asset[];
 }
@@ -91,7 +91,7 @@ export function parseManifest(value: unknown): AssetManifest {
   }
   return { version: 1, assets };
 }
-export function objectKey(path: string, sha256: string): string {
+function objectKey(path: string, sha256: string): string {
   return `sha256/${sha256}${path}`;
 }
 function contentType(path: string): MediaType {

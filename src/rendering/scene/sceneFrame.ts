@@ -24,7 +24,7 @@ export const MESH_ROW = 20;
  * 16 normalized outline offsets.
  */
 export const ROCK_ROW = 32;
-export const ROCK_MAX_VERTICES = 16;
+const ROCK_MAX_VERTICES = 16;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
 
@@ -205,11 +205,7 @@ interface RockLook {
  * and size. Outlines with more than 16 vertices are resampled. Returns the
  * vertex count used.
  */
-export function normalizeRockOffsets(
-  offsets: readonly number[],
-  out: Float32Array,
-  at = 0
-): number {
+function normalizeRockOffsets(offsets: readonly number[], out: Float32Array, at = 0): number {
   const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
   const count = Math.min(Math.max(source.length, 3), ROCK_MAX_VERTICES);
   let max = 0;

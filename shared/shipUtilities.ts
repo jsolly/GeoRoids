@@ -25,7 +25,7 @@ export function isScoutUtilityId(value: unknown): value is ScoutUtilityId {
   return typeof value === 'string' && Object.hasOwn(scoutUtilities, value);
 }
 
-export function parseHaulerUtilityId(value: unknown): HaulerUtilityId {
+function parseHaulerUtilityId(value: unknown): HaulerUtilityId {
   return isHaulerUtilityId(value) ? value : DEFAULT_HAULER_UTILITY;
 }
 

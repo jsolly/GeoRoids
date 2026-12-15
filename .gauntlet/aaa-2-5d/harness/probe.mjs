@@ -17,6 +17,7 @@ export const UI = {
   touchAbility: '#touch-ability',
   touchContourLock: '#touch-contour-lock',
   brake: '.touch-brake',
+  overlayClose: '[role="dialog"] [aria-label^="Close "]',
 };
 
 /** World anchors that do not move (shared/furnaces.ts). */
@@ -105,10 +106,18 @@ export function readGameState(rockRadius = 900) {
       cargoHover: ship.cargoHover === true,
       // Contour Lock: the ridden level while locked, else null.
       contourLock: ship.contourLock ? { height: ship.contourLock.height } : null,
+      // An open overlay (tool picker, map, town store) holds the hull still.
+      held: ship.movementLocked === true,
+      // The client's motion epoch; each server impulse starts a new one and snaps the ship
+      // back to the server's pose, so a fast-climbing epoch means the ship cannot move.
+      motionEpoch: network?.motionReconciliation?.motion?.epoch ?? null,
     },
-    // Where world-space directions are measured from on screen. The camera is ship-centred,
-    // north-up and 1:1 today (src/rendering/playfieldCamera.ts); if a camera lead or zoom
-    // lands, pointer steering still works because it reads the pointer against this centre.
+    // Where world-space directions are measured from on screen. The game measures a steering
+    // pointer from the ship's screen position, which the presentation camera
+    // (src/rendering/camera.ts) moves off the canvas centre by its velocity lead less its
+    // follow lag: by its tuning about 10 CSS px on phone and 70 on desktop at cruise, and
+    // at most 15% of the viewport. The page exposes no camera, and the harness steers
+    // closed-loop on the ship's real heading, so it measures from the canvas centre.
     screen: rect
       ? {
           cx: rect.left + rect.width / 2,
@@ -132,7 +141,7 @@ export function installShipSampler() {
   };
 }
 
-/** World->screen for the ship-centred, north-up, 1:1 camera. */
+/** World->screen about the canvas centre at flight scale, ignoring camera offset and zoom. */
 export function worldToScreen(state, world) {
   return {
     x: state.screen.cx + (world.x - state.ship.x),

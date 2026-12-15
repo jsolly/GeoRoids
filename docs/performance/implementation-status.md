@@ -32,7 +32,7 @@ pinned-revision benchmark framework and direct controls. The work stays in
 | Phase | Implemented or investigated | Remaining acceptance work |
 | --- | --- | --- |
 | 1. Baseline | Shared measurement schema; pinned diagnostic harness on main; real client and server timing; release and environment metadata. | Physical device inventory, representative cohorts, repeated A/A noise and instrumentation-on/off calibration. |
-| 2. Behavioral CI | Required `CI / ci` aggregates parallel static checks and serialized gameplay/touch/reconnect smoke. Full unit/integration/performance checks are mandatory locally; V8 coverage is manual; weekly/manual full integration remains a backstop. | See [CI and local review](../ci-and-local-review.md) for the current gate and timing evidence. No coverage percentage threshold is claimed. |
+| 2. Behavioral CI | Required `CI / ci` aggregates parallel static checks and serialized gameplay/touch/reconnect sanity checks. Full unit/integration/performance checks are mandatory locally; V8 coverage is manual; weekly/manual full integration remains a backstop. | See [CI and local review](../ci-and-local-review.md) for the current gate and timing evidence. No coverage percentage threshold is claimed. |
 | 3. Realtime | Owned production-build client and real `ws` load entry points; raw intervals, state delivery, joins and failures; clean/normal/degraded FIFO impairment profiles. | Real mobile network/browser suspension and deployed generator runs; sustained acceptance at staircase boundaries. |
 | 4. Client | Coalesced resize notifications; unchanged backing dimensions preserve canvas pixels; hidden pages release input and reset presentation debt on return; opt-in update/render/decode/apply observations. | Phone CPU/allocation/raster profiles before contour/HUD caching, pools or quality changes. No evidence currently justifies worker rendering or WebGL. |
 | 5. Server | Monotonic scheduling; one-second maximum simulation debt with discarded time reported; outbound pressure audit and bounded diagnostics; differential grid experiment. | Deployed tick-deadline/GC/queue distributions, tick-local allocation profiles and capacity soak. Grid candidate rejected in [the experiment](collision-experiment.md). |
@@ -186,7 +186,7 @@ Captures: `performance-desktop.png`, `performance-mobile-portrait.png`,
 The pixel-preservation and hidden-page/input unit scenarios pass. Controlled
 defects confirmed that the regression tests reject unnecessary bitmap clearing
 and repeated clock-debt replay; the defects were removed immediately afterward.
-A native isolated Node GC smoke produced three observed events, and lifecycle
+A native isolated Node GC sanity check produced three observed events, and lifecycle
 checks cover observer shutdown and window resets. The TCP
 impairment check delivered a complete 256 KiB byte stream in order and closed both
 ends. These browser emulations and unit checks do not replace actual phone tests.

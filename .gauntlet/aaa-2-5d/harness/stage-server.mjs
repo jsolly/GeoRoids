@@ -86,24 +86,30 @@ function outlines() {
 }
 const OUTLINES = outlines();
 
-/** A resting rock of the scene: a natural outline of its material at the size and place asked. */
+/**
+ * A rock of the scene: a natural outline of its material at the size and place asked, at rest
+ * unless the entry gives it a `velocity` or `spin`.
+ */
 function stagedRock(entry) {
   const choices = OUTLINES.get(entry.material);
   if (!choices?.length) {
     throw new Error(`No natural ${entry.material} outline in seed ${seed}`);
   }
   const look = choices[(entry.look ?? 0) % choices.length];
-  const health = entry.health ?? look.health;
+  const maxHealth = entry.health ?? look.health;
+  // Optional `damage` (0 to 1): the share of its health the rock has already lost.
+  const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
   return {
     id: `stage-${entry.name}`,
     position: { x: entry.at.x, y: entry.at.y },
-    velocity: { x: 0, y: 0 },
+    // Optional drift (world units a frame) and spin (radians a frame); absent, it rests.
+    velocity: { x: entry.velocity?.x ?? 0, y: entry.velocity?.y ?? 0 },
     size: entry.size,
     material: look.material,
     health,
-    maxHealth: health,
+    maxHealth,
     rotation: look.rotation,
-    angularVelocity: 0,
+    angularVelocity: entry.spin ?? 0,
     jaggedness: look.jaggedness,
     vertices: look.vertices,
     offsets: [...look.offsets],

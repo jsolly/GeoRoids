@@ -155,6 +155,95 @@ function mineScene(layout, ore) {
   };
 }
 
+/**
+ * A busy field of every mineral round a crew at rest, laid out for the desktop screen (along
+ * +-660, across +-400) and pulled in for the phone's narrow one. Sizes run from pebbles to a
+ * near-colossal block so size reads as mass; rocks spin at the field's own rates, a few start
+ * damaged so every mineral shows its seams, and two pairs drift together so a rock-on-rock
+ * knock lands in view. A rock that would overlap the crew, the ore lane or an earlier rock is
+ * left out, so the scene is the same on every run of a profile and nothing starts in contact.
+ * `[along, across, material, size, spin, extra]`; spin in radians a frame, drift in units a
+ * frame along the layout.
+ */
+const FIELD = [
+  [-560, -300, 'rubble', 58, 0.004, { look: 1 }],
+  [-600, 40, 'ice', 26, -0.012, {}],
+  [-560, 180, 'metal', 44, 0.003, { damage: 0.55, look: 2 }],
+  [-380, -110, 'crystal', 22, 0.015, {}],
+  [-300, -380, 'ice', 70, -0.002, { damage: 0.35, look: 1 }],
+  [-220, 140, 'ice', 16, 0.025, {}],
+  [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
+  [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
+  [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
+  [330, -250, 'ice', 40, -0.006, { damage: 0.7, look: 2 }],
+  [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
+  [420, 150, 'rubble', 36, 0.008, { damage: 0.5 }],
+  [530, -60, 'metal', 62, 0.002, {}],
+  [610, 300, 'crystal', 48, -0.004, { damage: 0.45, look: 1 }],
+  [630, -330, 'rubble', 24, 0.015, { look: 3 }],
+  [390, 390, 'ice', 20, -0.018, { look: 4 }],
+  [470, -400, 'crystal', 18, 0.02, { look: 2 }],
+  [150, -380, 'rubble', 46, -0.004, { name: 'right-target', health: 100_000, look: 4 }],
+  [-640, -110, 'crystal', 34, 0.005, { look: 3 }],
+  [660, 110, 'ice', 32, 0.007, { look: 5 }],
+];
+
+function fieldScene(layout) {
+  const phone = layout.profile.touch === true;
+  const along = phone ? 0.62 : 1;
+  const across = phone ? 0.42 : 1;
+  const grow = phone ? 0.85 : 1;
+  const spread = layout.profile.followDistance;
+  const ore = { name: 'ore', material: 'ice', size: Math.round(34 * grow), health: 400, look: 2 };
+  const oreAhead = ore.size + layout.profile.standoff + 20;
+  const crew = [layout.at(0), layout.at(-40, spread), layout.at(-40, -spread)];
+  const placed = [{ ...ore, at: layout.at(oreAhead) }];
+  const unit = layout.at(1, 0);
+  const side = layout.at(0, 1);
+  const origin = layout.at(0);
+  const dir = (a, b) => ({
+    x: (unit.x - origin.x) * a + (side.x - origin.x) * b,
+    y: (unit.y - origin.y) * a + (side.y - origin.y) * b,
+  });
+  // Where a world point sits along the action and across it, from the miner.
+  const local = (at) => {
+    const dx = at.x - origin.x;
+    const dy = at.y - origin.y;
+    const ux = unit.x - origin.x;
+    const uy = unit.y - origin.y;
+    return { along: dx * ux + dy * uy, across: Math.abs(dx * uy - dy * ux) };
+  };
+  const clear = (at, size) => {
+    const lane = local(at);
+    return (
+      crew.every((pilot) => Math.hypot(at.x - pilot.x, at.y - pilot.y) > size + 70) &&
+      placed.every(
+        (rock) => Math.hypot(at.x - rock.at.x, at.y - rock.at.y) > size + rock.size + 16
+      ) &&
+      // Keep the lane from the miner to its ore open, so every bolt lands on the ore.
+      !(lane.across < size + 40 && lane.along > 0 && lane.along < oreAhead + ore.size)
+    );
+  };
+  FIELD.forEach(([a, b, material, size, spin, extra], index) => {
+    const scaled = Math.round(size * grow);
+    const at = layout.at(a * along, b * across);
+    if (!clear(at, scaled)) {
+      return;
+    }
+    const { drift, name, ...rest } = extra;
+    placed.push({
+      name: name ?? `field-${index}`,
+      material,
+      size: scaled,
+      spin,
+      ...(drift ? { velocity: dir(drift[0] * along, drift[1] * across) } : {}),
+      ...rest,
+      at,
+    });
+  });
+  return { observer: crew[0], wingmen: [crew[1], crew[2]], rocks: placed };
+}
+
 export const scenarios = {
   'title-screen': {
     description: 'Title, ship picker (both hulls), Enter Universe and the spawn fly-in.',
@@ -299,6 +388,34 @@ export const scenarios = {
         shotIntervalMs: 420,
         hitDelayMs: 40,
         captures: { approach: 'approach', hit: 'hit', break: 'break', after: 'debris' },
+        damageCaptures: [
+          { belowShare: 0.75, name: 'damaged' },
+          { belowShare: 0.45, name: 'cracked' },
+          { belowShare: 0.2, name: 'failing' },
+        ],
+      },
+      { action: 'wait', ms: 1200 },
+    ],
+  },
+
+  'rock-field': {
+    description:
+      'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
+      'damaged rocks of each mineral, wingmen chipping their own rocks, then the observer mines ' +
+      'an ice rock through its damage states to the break.',
+    observerKit: 'scout',
+    stage: fieldScene,
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-target', 'right-target'] },
+      { action: 'capture', name: 'field', delayMs: 900 },
+      { action: 'capture', name: 'field-knock', delayMs: 1500 },
+      { action: 'capture', name: 'field-late', delayMs: 1500 },
+      {
+        action: 'mine',
+        rock: 'ore',
+        shotIntervalMs: 420,
+        hitWhenLanded: true,
+        captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [
           { belowShare: 0.75, name: 'damaged' },
           { belowShare: 0.45, name: 'cracked' },

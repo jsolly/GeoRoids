@@ -78,7 +78,6 @@ import { steeringTurn } from '../src/input/pointerSteering';
 import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
-import { drawContourSpeedLines } from '../src/rendering/contourSpeedLines';
 import type { DrawingContext } from '../src/rendering/drawingContext';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
 import {
@@ -88,7 +87,8 @@ import {
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
 import { pushLine, pushMesh, pushRock, SceneFrame } from '../src/rendering/scene/sceneFrame';
-import { hexToRgb, MINERAL_LOOK } from '../src/rendering/scene/shading';
+import { CREW_LOOK, hexToRgb, MINERAL_LOOK } from '../src/rendering/scene/shading';
+import { StreamlineTrails } from '../src/rendering/scene/streamlines';
 import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
@@ -132,7 +132,6 @@ const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
 const ENCODER_VERSION = 'Pillow 12.3.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
-const STAR_SEED = 0x9e3779b9;
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
 // a few pixels differently. CI's wiki-media lane runs here and uploads a regenerated baseline.
 const BASELINE_PLATFORM = 'linux-x64';
@@ -369,8 +368,6 @@ function assertSubjectBounds(kind: string, screen: Position, radius: number): vo
   );
 }
 
-const starLook = { color: hexToRgb('#8BA3C7'), halfWidth: 0.5, glow: 0, alpha: 1, occlusion: 0 };
-
 function drawFrameChrome(
   ctx: RenderContext,
   title: string,
@@ -379,29 +376,6 @@ function drawFrameChrome(
   accent: string = TITLE.ACCENT
 ): void {
   ctx.save();
-  // The twin paints the void; the stars are floor dots beneath every body.
-  let state = STAR_SEED;
-  for (let index = 0; index < 90; index += 1) {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), state | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    const x = (((value ^ (value >>> 14)) >>> 0) / 4294967296) * WIDTH;
-    state = (state + 0x6d2b79f5) >>> 0;
-    value = Math.imul(state ^ (state >>> 15), state | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    const y = (((value ^ (value >>> 14)) >>> 0) / 4294967296) * HEIGHT;
-    starLook.alpha = 0.18 + (index % 5) * 0.08;
-    pushLine(
-      world,
-      'floor',
-      Math.round(x) + 0.5,
-      Math.round(y) + 0.5,
-      Math.round(x) + 0.5,
-      Math.round(y) + 0.5,
-      starLook
-    );
-  }
-
   ctx.fillStyle = PALETTE.HUD;
   ctx.font = '700 22px Arial';
   ctx.fillText(title, 22, 30);
@@ -1126,6 +1100,7 @@ function makeTerrainDemo(): Demo {
   let sawRailGuidance = false;
   let maxRailSpeed = 0;
   let maxContourSpeed = 0;
+  const terrainWakes = new StreamlineTrails();
   return {
     id: 'terrain',
     posterFrame: 24,
@@ -1253,23 +1228,30 @@ function makeTerrainDemo(): Demo {
         getShipKit('scout').size / 2,
         true
       );
+      // The world scrolls under the fixed ship at the contour scale; its wakes scroll with it.
+      const wakeX = state.position.x * contourScale;
+      const wakeY = state.position.y * contourScale;
       const screen = screenPoint({ x: 0, y: 0 });
-      drawContourSpeedLines(
-        ctx,
-        screen.x,
-        screen.y,
+      terrainWakes.record(
+        'scout',
+        frame / FPS,
+        state.contourLock
+          ? 1
+          : Math.max(
+              0,
+              Math.min(
+                1,
+                (Math.hypot(state.velocity.x, state.velocity.y) / cruise - 1) /
+                  TERRAIN.CONTOUR_SPEED_BONUS
+              )
+            ),
+        wakeX,
+        wakeY,
         state.angle,
         getShipKit('scout').size / 2,
-        Math.max(
-          0,
-          Math.min(
-            1,
-            (Math.hypot(state.velocity.x, state.velocity.y) / cruise - 1) /
-              TERRAIN.CONTOUR_SPEED_BONUS
-          )
-        ),
-        (frame * 1000) / FPS
+        CREW_LOOK.local.identity
       );
+      terrainWakes.emit(world, screen.x - wakeX, screen.y - wakeY);
       drawTag(
         ctx,
         `speed ${(Math.hypot(state.velocity.x, state.velocity.y) / cruise).toFixed(2)}×`,

@@ -4,11 +4,11 @@
  * twin calls, so both backends share one model.
  */
 
+import { CONTOUR_LOCK_GLSL, CONTOUR_LOCK_LOOK, STAR_DUST_GLSL } from '../scene/floorLook';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { CONTOUR_INK } from '../scene/sceneFrame';
-import { FACET_HASH_GLSL, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
+import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -31,19 +31,29 @@ vec4 clipAt(vec2 world, float height) {
 
 const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
 
-/** Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables. */
+/**
+ * Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables.
+ * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
+ * world units per CSS pixel for the contour floor, whose ink is sized on screen.
+ * Contour rows carry their level in `i_tail.w` (a hairline's is half-integer, so the lock
+ * never matches it); the lock lights the level `u_focus.w`.
+ */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in vec4 i_style; // half width, glow, r, g
 layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level
-uniform float u_pixel;   // world units per device pixel
-uniform float u_height;  // draw height for depth testing
+uniform float u_pixel;      // world units per device pixel
+uniform float u_height;     // draw height for depth testing
+uniform float u_widthScale; // world units per row width unit
+uniform vec4 u_focus;       // x, y, strength (0 = off), contour level
+uniform vec2 u_pulse;       // engage pulse radius, strength
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out vec4 v_style;
 flat out vec4 v_tail;
+flat out float v_focused;
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -51,14 +61,20 @@ void main() {
   float len = length(d);
   vec2 t = len > 1e-5 ? d / len : vec2(1.0, 0.0);
   vec2 n = vec2(-t.y, t.x);
-  float reach = i_style.x + i_style.y * 2.5 + u_pixel * 1.5;
+  float halfWidth = i_style.x * u_widthScale;
+  float glow = i_style.y * u_widthScale;
+  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(i_tail.w - u_focus.w) < 0.25 ? 1.0 : 0.0;
+  float lockMax = focused * (u_focus.z + u_pulse.y);
+  float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
+    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
   float along = mix(-reach, len + reach, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
   v_world = world;
   v_length = len;
-  v_style = i_style;
+  v_style = vec4(halfWidth, glow, i_style.zw);
   v_tail = i_tail;
+  v_focused = focused;
   gl_Position = clipAt(world, u_height);
 }`;
 
@@ -68,27 +84,37 @@ in vec2 v_world;
 flat in float v_length;
 flat in vec4 v_style;
 flat in vec4 v_tail;
+flat in float v_focused;
 uniform float u_pixel;
+uniform float u_widthScale;
+uniform float u_glowAlpha;
 uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
+uniform vec2 u_pulse;      // engage pulse radius, strength
 uniform vec3 u_focusColor;
 out vec4 outColor;
+${CONTOUR_LOCK_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
-  float halfWidth = max(v_style.x, u_pixel * 0.5);
-  float core = 1.0 - smoothstep(halfWidth - u_pixel * 0.5, halfWidth + u_pixel * 0.5, d);
-  // Sub-pixel cores keep their brightness as coverage rather than vanishing.
-  core *= min(1.0, v_style.x / (u_pixel * 0.5));
-  float glowRadius = max(v_style.y, 1e-4);
-  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? ${CONTOUR_INK.glowAlpha.toFixed(3)} : 0.0);
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
-  if (u_focus.z > 0.0 && abs(v_tail.w - u_focus.w) < 0.5) {
-    vec2 f = v_world - u_focus.xy;
-    float lock = exp(-dot(f, f) / ${(CONTOUR_INK.lockRadius * CONTOUR_INK.lockRadius).toFixed(1)}) * u_focus.z;
-    color = mix(color, u_focusColor, lock * ${CONTOUR_INK.lockColorMix.toFixed(3)});
-    alpha *= 1.0 + lock * ${CONTOUR_INK.lockGain.toFixed(3)};
+  float halfWidth = v_style.x;
+  float glowRadius = max(v_style.y, 1e-4);
+  float glowGain = 1.0;
+  if (v_focused > 0.5) {
+    // The lock look is sized in CSS pixels, like the contour ink it lights.
+    float lock = contourLock(v_world, u_focus, u_pulse);
+    float cssHalf = halfWidth / u_widthScale;
+    float cssGlow = glowRadius / u_widthScale;
+    glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
+    halfWidth = cssHalf * u_widthScale;
+    glowRadius = cssGlow * u_widthScale;
   }
+  float drawnHalf = max(halfWidth, u_pixel * 0.5);
+  float core = 1.0 - smoothstep(drawnHalf - u_pixel * 0.5, drawnHalf + u_pixel * 0.5, d);
+  // Sub-pixel cores keep their brightness as coverage rather than vanishing.
+  core *= min(1.0, halfWidth / (u_pixel * 0.5));
+  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
   float light = (core + glow) * alpha;
   outColor = vec4(color * light, min(1.0, core * alpha) * v_tail.z);
 }`;
@@ -358,20 +384,38 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
-/** One composite: bloom, tonemap shoulder, vignette, damage pulse, dither. */
+/**
+ * One composite: the contour floor (elevation tint, haze and star dust) under the scene, bloom, tonemap shoulder,
+ * vignette, damage pulse, dither. The scene target starts transparent and every
+ * pass blends premultiplied, so its alpha is how much of the floor is covered.
+ */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
+uniform sampler2D u_floor;
 uniform float u_bloomGain;
 uniform float u_aspect;
 uniform float u_damage;
 uniform vec4 u_sceneRect;
+uniform vec4 u_world;    // view center x, y, visible world width, height
+uniform vec4 u_floorMap; // floor origin x, y, cells per world unit, 1 / samples per side (0: no floor)
+uniform vec3 u_void;
+uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
+${STAR_DUST_GLSL}
 void main() {
-  vec3 c = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy)).rgb + texture(u_bloom, v_uv).rgb * u_bloomGain;
+  vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
+  vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
+  vec3 floorColor = u_void;
+  if (u_floorMap.w > 0.0) {
+    vec2 cell = (world - u_floorMap.xy) * u_floorMap.z;
+    floorColor = texture(u_floor, (cell + 0.5) * u_floorMap.w).rgb;
+  }
+  floorColor += starDust(world, u_dustScale.x, u_dustScale.y);
+  vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
   vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);
   float edge = length(q) * 1.05;

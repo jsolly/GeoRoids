@@ -6,19 +6,23 @@
  * and no random source beyond the frame it is given.
  */
 
+import {
+  CONTOUR_INK,
+  CONTOUR_LOCK_LOOK,
+  type ContourInkStyle,
+  contourInk,
+  type DustStar,
+  dustStarAt,
+  type FloorTint,
+  lockedInk,
+  STAR_DUST,
+} from './floorLook';
 import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import { PARTICLE_FLOATS, PARTICLE_KIND, particlePositionAt, particleSizeAt } from './particles';
 import { ROCK_FACETS_PER_VERTEX, rockCorner } from './rockGeometry';
-import {
-  CONTOUR_INDEX_EVERY,
-  CONTOUR_INK,
-  LINE_ROW,
-  MESH_ROW,
-  ROCK_ROW,
-  type SceneFrame,
-} from './sceneFrame';
+import { LINE_GLOW_ALPHA, LINE_ROW, MESH_ROW, ROCK_ROW, type SceneFrame } from './sceneFrame';
 import {
   facetJitter,
   type ResolvedSurface,
@@ -83,6 +87,28 @@ const shaded: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
+const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
+/** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
+const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
+const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
+
+/** The CSS color of one floor sample, cached per baked patch. */
+function floorStyle(tint: FloorTint, k: number): string {
+  let styles = floorStyles.get(tint);
+  if (!styles) {
+    styles = [];
+    floorStyles.set(tint, styles);
+  }
+  let style = styles[k];
+  if (style === undefined) {
+    const c = tint.colors;
+    style = `rgb(${c[k * 4]},${c[k * 4 + 1]},${c[k * 4 + 2]})`;
+    styles[k] = style;
+  }
+  return style;
+}
 
 export class CanvasSceneRenderer {
   /**
@@ -110,6 +136,8 @@ export class CanvasSceneRenderer {
       const pixel = 1 / scale;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      this.paintFloor(ctx, frame);
+      this.paintStarDust(ctx, frame, scale);
       this.paintContours(ctx, frame, pixel);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
@@ -126,58 +154,191 @@ export class CanvasSceneRenderer {
     }
   }
 
+  /**
+   * The baked floor: one rectangle per height sample centred on it, merged into
+   * runs of equal color. The GL composite filters the same samples bilinearly.
+   */
+  private paintFloor(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const tint = frame.floor;
+    if (!tint) {
+      return;
+    }
+    const view = frame.view;
+    const halfWidth = view.width / (2 * view.zoom);
+    const halfHeight = view.height / (2 * view.zoom);
+    const { cell, dim, originX, originY } = tint;
+    const clampIndex = (value: number) => Math.min(dim - 1, Math.max(0, value));
+    const i0 = clampIndex(Math.floor((view.centerX - halfWidth - originX) / cell + 0.5));
+    const i1 = clampIndex(Math.ceil((view.centerX + halfWidth - originX) / cell + 0.5));
+    const j0 = clampIndex(Math.floor((view.centerY - halfHeight - originY) / cell + 0.5));
+    const j1 = clampIndex(Math.ceil((view.centerY + halfHeight - originY) / cell + 0.5));
+    for (let j = j0; j <= j1; j++) {
+      const y = originY + (j - 0.5) * cell;
+      let runStart = i0;
+      let runStyle = floorStyle(tint, j * dim + i0);
+      for (let i = i0 + 1; i <= i1 + 1; i++) {
+        const style = i <= i1 ? floorStyle(tint, j * dim + i) : '';
+        if (style !== runStyle) {
+          ctx.fillStyle = runStyle;
+          // A hair of overlap hides antialiased seams between rows and runs.
+          ctx.fillRect(
+            originX + (runStart - 0.5) * cell,
+            y,
+            (i - runStart) * cell + 0.5,
+            cell + 0.5
+          );
+          runStart = i;
+          runStyle = style;
+        }
+      }
+    }
+  }
+
+  /** The star dust the GL composite lays per pixel, painted per visible lattice cell. */
+  private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
+    const view = frame.view;
+    const cell = STAR_DUST.cell;
+    const halfWidth = view.width / (2 * view.zoom);
+    const halfHeight = view.height / (2 * view.zoom);
+    const cssWorld = 1 / view.zoom;
+    const devicePixel = 1 / scale;
+    const x0 = Math.floor((view.centerX - halfWidth) / cell);
+    const x1 = Math.floor((view.centerX + halfWidth) / cell);
+    const y0 = Math.floor((view.centerY - halfHeight) / cell);
+    const y1 = Math.floor((view.centerY + halfHeight) / cell);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        if (!dustStarAt(cx, cy, dust)) {
+          continue;
+        }
+        const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
+        const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
+        // Sub-pixel stars keep their light as coverage, like the GL core.
+        const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
+        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
+        ctx.fillRect(dust.x - size / 2, dust.y - size / 2, size, size);
+      }
+    }
+  }
+
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
-    const ink = CONTOUR_INK;
-    const [r, g, b] = ink.color;
-    ctx.lineWidth = Math.max(ink.halfWidth * 2, pixel);
+    // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
+    const widthScale = 1 / frame.view.zoom;
+    ctx.globalCompositeOperation = 'lighter';
     for (const layer of frame.contours) {
       if (layer.segments.length === 0) {
         continue;
       }
-      const alpha = layer.index % CONTOUR_INDEX_EVERY === 0 ? ink.indexAlpha : ink.alpha;
-      ctx.strokeStyle = colorStyle(r, g, b, alpha);
-      ctx.beginPath();
-      for (const segment of layer.segments) {
-        ctx.moveTo(segment.ax, segment.ay);
-        ctx.lineTo(segment.bx, segment.by);
+      contourInk(layer.index, ink);
+      const [r, g, b] = ink.color;
+      if (ink.glow > 0) {
+        this.strokeLayer(
+          ctx,
+          layer.segments,
+          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
+          colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
+        );
       }
-      ctx.stroke();
+      this.strokeLayer(
+        ctx,
+        layer.segments,
+        Math.max(ink.halfWidth * 2 * widthScale, pixel),
+        colorStyle(r, g, b, ink.alpha)
+      );
     }
+    this.paintContourLock(ctx, frame, widthScale, pixel);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private strokeLayer(
+    ctx: SceneCanvasContext,
+    segments: SceneFrame['contours'][number]['segments'],
+    width: number,
+    style: string
+  ): void {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    for (const segment of segments) {
+      ctx.moveTo(segment.ax, segment.ay);
+      ctx.lineTo(segment.bx, segment.by);
+    }
+    ctx.stroke();
+  }
+
+  /**
+   * Contour lock: the same `lockedInk` as the GL line shader, sampled in three
+   * nested gaussian bands around the ship and its hot spot, plus the engage
+   * pulse's ring.
+   */
+  private paintContourLock(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    widthScale: number,
+    pixel: number
+  ): void {
     const focus = frame.contourFocus;
-    if (focus.strength <= 0) {
+    if (focus.strength <= 0 && focus.pulseStrength <= 0) {
       return;
     }
-    // Contour lock: the same gaussian brightening of the target level as the GL
-    // line shader, in three bands.
-    const radius2 = ink.lockRadius * ink.lockRadius;
-    ctx.globalCompositeOperation = 'lighter';
-    for (const band of [0.25, 0.55, 0.85]) {
-      const reach2 = -Math.log(band) * radius2;
-      const lock = band * focus.strength;
-      const mix = lock * ink.lockColorMix;
-      ctx.strokeStyle = colorStyle(
-        r + (focus.color[0] - r) * mix,
-        g + (focus.color[1] - g) * mix,
-        b + (focus.color[2] - b) * mix,
-        ink.alpha * ink.lockGain * lock * 0.6
-      );
-      ctx.beginPath();
-      for (const layer of frame.contours) {
-        if (layer.index !== focus.level) {
-          continue;
-        }
-        for (const segment of layer.segments) {
+    const look = CONTOUR_LOCK_LOOK;
+    const radius2 = look.radius * look.radius;
+    const target = frame.contours.find((layer) => layer.index === focus.level);
+    if (!target) {
+      return;
+    }
+    contourInk(target.index, ink);
+    const lockStroke = (lock: number, share: number, near: (distance2: number) => boolean) => {
+      lockedInk(ink, lock, focus.color, lit);
+      const [r, g, b] = lit.color;
+      const glowGain = 1 + (look.glowGain - 1) * Math.min(1, lock);
+      const strokeNear = (width: number, style: string) => {
+        ctx.lineWidth = Math.max(width, pixel);
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        for (const segment of target.segments) {
           const mx = (segment.ax + segment.bx) / 2 - focus.x;
           const my = (segment.ay + segment.by) / 2 - focus.y;
-          if (mx * mx + my * my <= reach2) {
+          if (near(mx * mx + my * my)) {
             ctx.moveTo(segment.ax, segment.ay);
             ctx.lineTo(segment.bx, segment.by);
           }
         }
+        ctx.stroke();
+      };
+      strokeNear(
+        (lit.halfWidth + lit.glow) * 2 * widthScale,
+        colorStyle(r, g, b, lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.6 * share)
+      );
+      strokeNear(lit.halfWidth * 2 * widthScale, colorStyle(r, g, b, lit.alpha * share));
+    };
+    if (focus.strength > 0) {
+      for (const band of LOCK_BANDS) {
+        const reach2 = -Math.log(band) * radius2;
+        lockStroke(
+          band * focus.strength,
+          1 / LOCK_BANDS.length,
+          (distance2) => distance2 <= reach2
+        );
       }
-      ctx.stroke();
+      // The hot spot under the ship runs the lit rail toward white.
+      const hotReach2 = -Math.log(0.5) * look.hotRadius * look.hotRadius;
+      lockStroke(
+        focus.strength * (1 + look.hotGain * 0.75),
+        0.5,
+        (distance2) => distance2 <= hotReach2
+      );
     }
-    ctx.globalCompositeOperation = 'source-over';
+    if (focus.pulseStrength > 0) {
+      const inner = Math.max(0, focus.pulseRadius - look.pulseBand);
+      const outer = focus.pulseRadius + look.pulseBand;
+      const rail = focus.strength * Math.exp(-(focus.pulseRadius * focus.pulseRadius) / radius2);
+      lockStroke(
+        rail + focus.pulseStrength,
+        1,
+        (distance2) => distance2 >= inner * inner && distance2 <= outer * outer
+      );
+    }
   }
 
   private paintLines(
@@ -202,7 +363,7 @@ export class CanvasSceneRenderer {
       if (glow > 0) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineWidth = Math.max((halfWidth + glow) * 2, pixel);
-        ctx.strokeStyle = colorStyle(r, g, b, alpha * CONTOUR_INK.glowAlpha);
+        ctx.strokeStyle = colorStyle(r, g, b, alpha * LINE_GLOW_ALPHA);
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx + (ax === bx && ay === by ? pixel * 0.01 : 0), by);

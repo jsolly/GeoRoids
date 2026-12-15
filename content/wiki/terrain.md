@@ -16,9 +16,9 @@ media:
 
 ## Contour travel
 
-Follow the neutral gray contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Curved streamlines trail behind your ship as the terrain bonus builds, then fade as you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
+Follow the glowing blue contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; every third line is brighter and a faint hairline runs between each pair to help you read the slope, though only the full lines can be caught. Diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Glowing streamlines peel off your wings and fan out behind you as the terrain bonus builds, in sky blue behind teammates, and fade within about half a second once you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
 
-Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
+Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. The caught line lights up in your crew color the moment the lock lands, with a pulse running out along it, and fades when you let go. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
 
 ## Cooperative hops
 

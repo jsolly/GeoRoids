@@ -12,7 +12,6 @@ import { clearAsteroidLatches, drawRoidsRelative } from '../entities/roid/roidRe
 import { drawSurveyProbes } from '../entities/roid/surveyProbeRenderer';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { drawSatellitePickups } from '../entities/satellitePickup/satellitePickupRenderer';
-import { contourSpeedStrength } from '../entities/ship/cruiseMotion';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
 import { getWorldCampaign } from '../network/worldCampaign';
@@ -33,7 +32,6 @@ import {
   liveLaserPositions,
 } from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
-import { drawContourSpeedLines } from './contourSpeedLines';
 import { drawContourTrack } from './contourTrackRenderer';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
@@ -227,19 +225,6 @@ function drawWorldLayers(
     const isLocal = player.id === localId;
     const ship = isLocal ? currShip : player.ship;
     drawHaulerHarpoonRelative(ship, currShip.position);
-  }
-
-  if (shouldDrawShipHull(currShip) && currShip.thrusting) {
-    const screen = canvasManager.worldToScreen(currShip.position, currShip.position);
-    drawContourSpeedLines(
-      ctx,
-      screen.x,
-      screen.y,
-      currShip.angle,
-      currShip.r,
-      contourSpeedStrength(currShip),
-      performance.now()
-    );
   }
 
   for (const player of allPlayers) {

@@ -1,0 +1,103 @@
+{
+  "note": "Contour floor, Contour Lock and streamlines restyle (p1-floor). Read every changed source against Terrain and Controls: contours are now glowing steel-blue lines with brighter index lines over an elevation tint, nebula haze and world-fixed star dust (starfield.ts, its VISUAL star constants and the old sparse stars are deleted; the GL composite and the 2D twin draw the dust from one lattice hash); the lock lights the ridden line in the crew color on the frame it lands, runs a pulse out along it and fades over a quarter second on release, with a soft preview of a line in reach; streamlines are three fanning wakes per wing that fade within half a second, teal for you and sky blue for teammates (contourSpeedLines.ts is deleted and articleSources now cites scene/streamlines.ts and scene/floorLook.ts). Terrain and Controls text was updated to match (no more gray lines; lock pulse and fade; wake colours). canvas.ts only lost the old 2D speed-line call and constants/index.ts only lost the deleted star constants, so the other listed articles' text stands. Contour travel rules, lock controls and release causes are unchanged. The listed demonstrations render through the 2D twin and will look different (star dust instead of the old fixed stars, new contour ink, fanning wakes in the terrain demo); their GIF regeneration is deferred to the final media wave by the lead's plan, so the committed baseline is knowingly stale until then.",
+  "sources": {
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:f1e607cf17ccfb38d0ce9dd83228a59408bc66b61bdd153b779ba030d91c4b52",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/constants/index.ts": {
+      "reviewed": "sha256:0cad5b301d8b3a3128527a083c9c5655172de6f667f36dd8bb80bac6f41a3275",
+      "replaces": ["20261212T012655818Z-db86136157.json"]
+    },
+    "src/physics/terrain/contours.ts": {
+      "reviewed": "sha256:2f23ab5e41d9061e0047136f0e6666dd431bad5069116fbd01e4e726f3c688e6",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/physics/terrain/terrainSession.ts": {
+      "reviewed": "sha256:0795723733bf9f3213f00742c67c997ab29120b80b5e6344e5956bfc1b3868ec",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:857292fbaf78b5d2926f2b73df83680d1ac7ded7bd871267714e3bc8a2afee8e",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/contourSpeedLines.ts": {
+      "reviewed": null,
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/gl/glSceneRenderer.ts": {
+      "reviewed": "sha256:27e798e268a3611dc708026f79b23a85100f55a7e644b3ddbeb89907aba6cf71",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:81f701c0ed1580e1e8640e69dd65f3923f4346de79a050e5e6dc6beaee83af15",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:f6e375a1fc8ada54ce113ff016414301f376178e8b7094fd47d71acb8584835b",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/floorLook.ts": {
+      "reviewed": "sha256:d1e6a0f3bfce21475888ebecc3a61db6e25b9e91e10fc60e81189fd664c111df",
+      "replaces": []
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:2caf5ea9be73ae0cabe65f9b8223a1432275575a5b64fc26e28283d54654d006",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/sceneFrame.ts": {
+      "reviewed": "sha256:8e338de3c351bcfda707c300b0eca2e957e8ab5021fc86af677fc9e948e5be13",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/shading.ts": {
+      "reviewed": "sha256:28c728c67b5b7577d24a2051de9c5bc57b44e4fccb919ad9d416f643909055e8",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/streamlines.ts": {
+      "reviewed": "sha256:1988874b4cce1d69fd03b666cf56b10fcf326e7bec7f154c6be478de2d792652",
+      "replaces": []
+    },
+    "src/rendering/starfield.ts": {
+      "reviewed": null,
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:3d53a68f8e4899e702eeb8b9d6ad421ed77d08d72ccbc6f1ad6041bb9677587c",
+      "replaces": ["20261212T090525727Z-a8efddeaf2.json"]
+    },
+    "src/wiki/media.ts": {
+      "reviewed": "sha256:a4f0c49d9f5087bbcd5dc32eb6d318e07024046069b6007a530e80e3c1cd3393",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "tests/unit/systems/isoContourTerrain.test.ts": {
+      "reviewed": "sha256:91c076c0470645080356afe8788ea31e910da3b0de329b9a335a81b5759e045f",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["movement", "pickups", "survival", "terrain"],
+  "owners": {
+    "scripts/wiki-media.ts": "terrain",
+    "src/rendering/contourSpeedLines.ts": "terrain",
+    "src/rendering/gl/glSceneRenderer.ts": "terrain",
+    "src/rendering/gl/glShaders.ts": "terrain",
+    "src/rendering/scene/canvasSceneRenderer.ts": "terrain",
+    "src/rendering/scene/sceneBuilder.ts": "terrain",
+    "src/rendering/scene/sceneFrame.ts": "terrain",
+    "src/rendering/scene/shading.ts": "terrain",
+    "src/rendering/starfield.ts": "terrain",
+    "src/wiki/articleSources.json": "terrain",
+    "src/wiki/media.ts": "terrain"
+  }
+}

@@ -22,20 +22,23 @@ import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRenderer';
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
+import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import { findHarpoonFieldBody } from '../../entities/ship/harpoonField';
 import { getKitHullOutline, projectHullPoint } from '../../entities/ship/hullOutlines';
 import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
+import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
-import { visibleStarTiles } from '../starfield';
+import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { pushLine, pushMesh, pushRock, type SceneFrame } from './sceneFrame';
 import { CREW_LOOK, hexToRgb, MINERAL_LOOK, type Rgb } from './shading';
 import { emitTerrainSpiders } from './spiderScene';
+import { StreamlineTrails } from './streamlines';
 
 interface SceneInputs {
   localPlayer: Player;
@@ -45,7 +48,7 @@ interface SceneInputs {
   pickups: readonly SatellitePickup[];
   /**
    * Contour lock or capture candidate: the target level's line brightens along
-   * the ship's track, strongest once locked.
+   * the ship's track, at full strength on the frame the lock lands.
    */
   contourFocus: { height: number; locked: boolean } | null;
   /** Real-time milliseconds since the previous build (emission rates). */
@@ -64,7 +67,6 @@ interface SceneEvents {
   localExploded: boolean;
 }
 
-const STAR_COLOR = hexToRgb(PALETTE.STARS);
 const BOUNDARY_COLOR = hexToRgb('#FB923C');
 const CABLE_LOOK = {
   color: hexToRgb(PALETTE.LOOT),
@@ -196,6 +198,14 @@ export class SceneBuilder {
   }[] = [];
   private emitCarry = 0;
   private flameCarry = 0;
+  private readonly streamlines = new StreamlineTrails();
+  /** The lock the floor last showed: a new lock pulses, a released one fades. */
+  private readonly lockMemory = {
+    locked: false,
+    level: 0,
+    engagedAt: Number.NEGATIVE_INFINITY,
+    releasedAt: Number.NEGATIVE_INFINITY,
+  };
   private readonly randomSource = (): number => this.random();
   private seed = 1;
   private readonly events: SceneEvents = {
@@ -225,6 +235,10 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
     this.emitCarry = 0;
     this.flameCarry = 0;
+    this.streamlines.clear();
+    this.lockMemory.locked = false;
+    this.lockMemory.engagedAt = Number.NEGATIVE_INFINITY;
+    this.lockMemory.releasedAt = Number.NEGATIVE_INFINITY;
   }
 
   build(frame: SceneFrame, inputs: SceneInputs): SceneEvents {
@@ -235,6 +249,7 @@ export class SceneBuilder {
     events.localExploded = false;
     const local = inputs.localPlayer.ship;
     this.floor(frame, local.position, inputs.contourFocus);
+    this.wakes(frame, inputs);
     this.rocks(frame, inputs.roids);
     this.court(frame);
     this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
@@ -255,32 +270,92 @@ export class SceneBuilder {
     const viewport = { width: view.width / view.zoom, height: view.height / view.zoom };
     const viewCenter = { x: view.centerX, y: view.centerY };
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
-    if (focus !== null) {
-      frame.contourFocus.x = center.x;
-      frame.contourFocus.y = center.y;
-      frame.contourFocus.level = Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
-      frame.contourFocus.strength = focus.locked ? 1 : 0.55;
-      const crew = CREW_LOOK.local.identity;
-      frame.contourFocus.color[0] = crew[0];
-      frame.contourFocus.color[1] = crew[1];
-      frame.contourFocus.color[2] = crew[2];
-    }
-    const starLook = {
-      color: STAR_COLOR,
-      halfWidth: VISUAL.STAR_SIZE * 0.5,
-      glow: 1.6,
-      alpha: 1,
-      occlusion: 0,
-    };
-    for (const tile of visibleStarTiles(viewCenter, viewport, 1)) {
-      for (const star of tile) {
-        if (frame.isVisible(star.x, star.y, 2)) {
-          starLook.alpha = star.alpha;
-          pushLine(frame, 'floor', star.x, star.y, star.x, star.y, starLook);
-        }
-      }
-    }
+    const terrain = currentTerrainFloor();
+    frame.floor = terrain ? floorTintFor(terrain.heights) : null;
+    this.lockFocus(frame, center, focus);
     this.boundary(frame);
+  }
+
+  /**
+   * Light the ridden level around the ship. A lock is at full strength on the
+   * frame it lands and sends a pulse out along the rail (a hop to another level
+   * pulses again); a capture in reach breathes softly; a released lock fades.
+   */
+  private lockFocus(frame: SceneFrame, center: Position, focus: SceneInputs['contourFocus']): void {
+    const look = CONTOUR_LOCK_LOOK;
+    const memory = this.lockMemory;
+    const time = frame.time;
+    const out = frame.contourFocus;
+    const level = focus === null ? null : Math.round(focus.height / TERRAIN.CONTOUR_INTERVAL);
+    if (focus?.locked && level !== null) {
+      if (!memory.locked || memory.level !== level) {
+        memory.engagedAt = time;
+      }
+      memory.locked = true;
+      memory.level = level;
+    } else if (memory.locked) {
+      memory.locked = false;
+      memory.releasedAt = time;
+    }
+    const released = (time - memory.releasedAt) / look.releaseSeconds;
+    const fading = !memory.locked && released >= 0 && released < 1 ? (1 - released) ** 2 : 0;
+    let strength = 0;
+    if (memory.locked) {
+      strength = 1;
+      out.level = memory.level;
+    } else if (level !== null) {
+      const breath = Math.sin(time * Math.PI * 2 * look.candidateHz);
+      strength = look.candidate + look.candidateSwing * breath;
+      if (level === memory.level) {
+        strength = Math.max(strength, fading);
+      }
+      out.level = level;
+    } else if (fading > 0) {
+      strength = fading;
+      out.level = memory.level;
+    }
+    const pulse = (time - memory.engagedAt) / look.pulseSeconds;
+    if (pulse >= 0 && pulse < 1 && out.level === memory.level) {
+      out.pulseRadius = look.pulseReach * (1 - (1 - pulse) ** 3);
+      out.pulseStrength = look.pulseGain * (1 - pulse) ** 2;
+    }
+    if (strength <= 0 && out.pulseStrength <= 0) {
+      return;
+    }
+    out.strength = strength;
+    out.x = center.x;
+    out.y = center.y;
+    const crew = CREW_LOOK.local.identity;
+    out.color[0] = crew[0];
+    out.color[1] = crew[1];
+    out.color[2] = crew[2];
+  }
+
+  /** Every pilot riding the contour current trails streamline wakes in its crew color. */
+  private wakes(frame: SceneFrame, inputs: SceneInputs): void {
+    const localId = inputs.localPlayer.id;
+    const time = frame.time;
+    for (const player of inputs.players) {
+      const ship = player.ship;
+      const isLocal = player.id === localId;
+      const riding =
+        ship.exploding || !shouldDrawShipHull(ship)
+          ? 0
+          : isLocal && ship.contourLock !== null
+            ? 1
+            : contourSpeedStrength(ship);
+      this.streamlines.record(
+        player.id,
+        time,
+        riding,
+        ship.position.x,
+        ship.position.y,
+        ship.angle,
+        ship.r,
+        (isLocal ? CREW_LOOK.local : CREW_LOOK.teammate).identity
+      );
+    }
+    this.streamlines.emit(frame);
   }
 
   private boundary(frame: SceneFrame): void {

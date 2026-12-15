@@ -1,0 +1,125 @@
+{
+  "note": "Regenerated all eleven demonstrations on linux-x64 with Pillow 12.3.0 after the committed set went stale in the lead merge. Inspected: the terrain GIF frame by frame against the lead's (the Scout's streamline wakes now fan out from the hull along the flown path rather than trailing long streaks; contours, lock highlight, speed tags and captions are unchanged), and every other poster side by side with the committed one: same scene, captions and timing, only the merged lit renderer's pixel differences.",
+  "sources": {
+    "public/wiki/media/cargo.gif": {
+      "reviewed": "sha256:2f0869facd5b37bb4b21fd614537f7a01c070db7d010a3fa7094c914b3e88bd4",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/cargo.png": {
+      "reviewed": "sha256:4d959db8a9b69cd185f0ee290f2c1bafe3a1eb8cb18f6402819c31409ecf74f4",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/hauler.gif": {
+      "reviewed": "sha256:b926c3adef8ac4ecc32b775eac41855d133cb1b4eabb3d99a142d7d9d200278a",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/hauler.png": {
+      "reviewed": "sha256:415248797c3497159d32b5dd412364a392209e58081af506f8e5f51cd79917a4",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/loot.gif": {
+      "reviewed": "sha256:2cd6eede7b5eb2f82c4f582f91d93a08febc8634166bf18553062fab3458c18b",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/loot.png": {
+      "reviewed": "sha256:713403ddf5e31a2651a8e1b4d1f4a7c8c657754cf1dae52635abf38a02c5e426",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/manifest.json": {
+      "reviewed": "sha256:eced8c3d5b857e60cb9195dc75ad8c24c02121d366cf560b20b273811accaf29",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/movement.gif": {
+      "reviewed": "sha256:46bcea7e60e54a3f1539a8fce5d3807620c60005d3a9e854d2778934dae382ff",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/movement.png": {
+      "reviewed": "sha256:7abd43210d69e9445f808105512b4930e18a15dc8aa476dec376a47c9a3a90ac",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/pickups.gif": {
+      "reviewed": "sha256:f3dad8ed0fd3b4fa7ea3f8a24fa2a8f47545359373276802af4b9d576c6702a8",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/pickups.png": {
+      "reviewed": "sha256:ec6ff36d18a1b794b7f4708fc40a81f3ddcf543ce2bd8b61bf2f21e1fb246d6d",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/reflection.gif": {
+      "reviewed": "sha256:fb544bc20d761b3c0aad74b90802d243b0d338fa6ae9ab475daad096ceee7e34",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/reflection.png": {
+      "reviewed": "sha256:d2479f75acf3e536064359f22cbe5b31bed47266c538b71caf954d236ffb2936",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/satellites.gif": {
+      "reviewed": "sha256:d2abcfddf3c1bd5c3a0ac9b93e9155ca2a67d7d43624e88732d6c61976e10790",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/satellites.png": {
+      "reviewed": "sha256:e3948521841395b4abab7f7718fe67f4cbb0c4f86a1c0d62f1cc252644403fd3",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/scout.gif": {
+      "reviewed": "sha256:df6a9f730c65564e92a713a7dd58c736675d4543625d16dcff1474bda23d8de2",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/scout.png": {
+      "reviewed": "sha256:e0b0008feaa9af65c0aaf98770be78ff66993aa27bc6ca38fcc63579c71be3f9",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/surge.gif": {
+      "reviewed": "sha256:abf148af66b341230880583405f043be76c6936eaeee3cc1e4d7f6bba9046273",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/surge.png": {
+      "reviewed": "sha256:b7bd7126dc12f1c3b751721048e6539c2c16367e5467d6c700d7cc2dd3c499c8",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/survival.gif": {
+      "reviewed": "sha256:53e9e022bdc2ce1cd804f4abd2249d2dd0a9c1a70923610e7bec1484f2f2c23f",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/survival.png": {
+      "reviewed": "sha256:bce9a8768293ae56643002298cea7ff893fde2107c0120922de883ff73373b0d",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/terrain.gif": {
+      "reviewed": "sha256:27caf2b7fe6d8c8f81dc6310a982a916091c015c75283699e9a90e537cdb3d0c",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/terrain.png": {
+      "reviewed": "sha256:523a9266ae2523a216fe69538df31bf9ac273f623307c774309ebd1590d4f23d",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "public/wiki/media/manifest.json": "field-manual"
+  }
+}

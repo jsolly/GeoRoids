@@ -40,6 +40,7 @@ type HiddenSource =
   | 'randomUUID'
   | 'crypto random'
   | 'uptime'
+  | 'process or host value'
   | 'clock-reading format'
   | 'Function constructor'
   | 'timer'
@@ -522,6 +523,15 @@ function sourceNamed(name: string): Exclude<HiddenSource, 'clock-reading format'
   if (/^(?:NodeJS\.Process|"(?:node:)?os")\.uptime$/u.test(bare)) {
     return 'uptime';
   }
+  // Values that differ between processes or machines replay no differently from a clock.
+  if (
+    /^NodeJS\.Process\.(?:pid|ppid|memoryUsage|cpuUsage|resourceUsage)$/u.test(bare) ||
+    /^"(?:node:)?os"\.(?:hostname|networkInterfaces|userInfo|loadavg|freemem|totalmem|cpus|availableParallelism)$/u.test(
+      bare
+    )
+  ) {
+    return 'process or host value';
+  }
   // Code built from a string is code this check cannot read.
   if (bare === 'FunctionConstructor.__new' || bare === 'FunctionConstructor.__call') {
     return 'Function constructor';
@@ -682,13 +692,16 @@ interface ImportUse {
   readonly name: string;
 }
 
-/** The file a module specifier resolves to, or undefined when it does not resolve. */
+/**
+ * The file a module specifier resolves to, `external` for a package or a platform module the
+ * checker declares (`node:fs`), or undefined when it names nothing the checker can find.
+ */
 function resolvedFile(
   program: ts.Program,
   host: ts.ModuleResolutionHost,
   sourceFile: ts.SourceFile,
   specifier: ts.StringLiteralLike
-): string | undefined {
+): string | 'external' | undefined {
   const { resolvedModule } = ts.resolveModuleName(
     specifier.text,
     sourceFile.fileName,
@@ -698,8 +711,13 @@ function resolvedFile(
     undefined,
     program.getModeForUsageLocation(sourceFile, specifier)
   );
-  return resolvedModule === undefined || resolvedModule.isExternalLibraryImport === true
-    ? undefined
+  if (resolvedModule === undefined) {
+    return program.getTypeChecker().getSymbolAtLocation(specifier) === undefined
+      ? undefined
+      : 'external';
+  }
+  return resolvedModule.isExternalLibraryImport === true
+    ? 'external'
     : resolvedModule.resolvedFileName;
 }
 
@@ -765,12 +783,18 @@ function inspect(
     let module = '<computed>';
     if (specifier !== undefined && ts.isStringLiteralLike(specifier)) {
       const target = resolvedFile(program, host, sourceFile, specifier);
-      if (target === undefined) {
+      if (target === 'external') {
         return;
       }
-      module = relative(root, target).split(sep).join('/');
-      if (rules.has(module) || module.startsWith('..') || target.includes('/node_modules/')) {
-        return;
+      // A module the checker cannot find is one it cannot read either, so it is reported rather
+      // than left to the type check that runs beside this one.
+      if (target === undefined) {
+        module = `<unresolved ${specifier.text}>`;
+      } else {
+        module = relative(root, target).split(sep).join('/');
+        if (rules.has(module) || module.startsWith('..') || target.includes('/node_modules/')) {
+          return;
+        }
       }
     }
     for (const name of names) {
@@ -823,9 +847,10 @@ function inspect(
 
 /**
  * Rule files the check must catch, read from memory and never written to disk. They launder the
- * wall clock through a helper outside the rule files and hide `Date` and `Math` behind a cast and
- * an `unknown` value; if the check stops reporting any of them it fails, so deleting the import or
- * escape rule turns it red.
+ * wall clock through a helper outside the rule files, import from a module that does not exist,
+ * hide `Date` and `Math` behind a cast and an `unknown` value, and read the process id; if the
+ * check stops reporting any of them it fails, so deleting the import, unresolved-import, escape or
+ * process-value rule turns it red.
  */
 const FIXTURE_ROOT = join(ROOT, '.check-determinism-fixture');
 const FIXTURES = new Map<string, string>([
@@ -833,10 +858,12 @@ const FIXTURES = new Map<string, string>([
     'rules/clock.ts',
     [
       "import { releaseNow } from '../outside/release';",
-      'export const laundered = (): number => releaseNow();',
+      "import { missing } from '../outside/missing';",
+      'export const laundered = (): number => releaseNow() + missing;',
       'export const cast = (): number => (Date as unknown as { now(): number }).now();',
       'const held: unknown = Math;',
       'export const hidden = (): number => (held as { random(): number }).random();',
+      'export const host = (): number => process.pid;',
       '',
     ].join('\n'),
   ],
@@ -844,8 +871,10 @@ const FIXTURES = new Map<string, string>([
 ]);
 const FIXTURE_EXPECTED = [
   'rules/clock.ts imports releaseNow from outside/release.ts',
-  'rules/clock.ts:3 escaped global',
+  'rules/clock.ts imports missing from <unresolved ../outside/missing>',
   'rules/clock.ts:4 escaped global',
+  'rules/clock.ts:5 escaped global',
+  'rules/clock.ts:7 process or host value',
 ];
 
 function fixtureFindings(options: ts.CompilerOptions, oldProgram: ts.Program): string[] {

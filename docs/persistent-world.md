@@ -74,6 +74,10 @@ at zero: its names are UUID-shaped and cannot meet a counted one. Generated depo
 seed-derived `deposit-…` and belt rows their `belt-…` ids. Short-lived entities (lasers, probes,
 satellite pickups, loot shards, spiders) are named by their manager's counter and start again
 with the process, since none is saved and a reconnecting client resets its snapshot session.
+A name is unique within the committed world and one process, not across a crash: when a process
+stops before its last batch commits (a failed checkpoint stops the server), the next one continues
+from the last committed counters and can give again a name only that lost batch carried. Nothing
+saved holds such a name, and every client rejoins on a fresh keyframe.
 
 ## Pilot identity
 

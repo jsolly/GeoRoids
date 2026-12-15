@@ -512,7 +512,8 @@ the process because a reconnecting client resets its snapshot session. Guest key
 sessions are the only random ids, and the browser makes them. `npm run check:determinism`
 (`scripts/check-determinism.ts`) fails when `server/core`, `server/world`, `server/services`,
 `server/communication`, `shared/` or `server/createServer.ts` (which owns the manual loop) reach `Math.random`, `Date.now`, `new Date`, `Date()`,
-`performance.now` or `performance.timeOrigin`, `process.hrtime`, `randomUUID` or another
+`performance.now` or `performance.timeOrigin`, `process.hrtime`, a value that differs between
+processes or machines (`process.pid`, `os.hostname` and their kin), `randomUUID` or another
 `crypto` random source, or a timer (`setTimeout`, `setInterval`, `setImmediate`), except the
 counted uses on its allow-list: the realtime loop and clock themselves, the disk writer and
 shutdown bounds, private resume keys, and reads that only feed metrics and logs. Each allowance
@@ -524,10 +525,11 @@ name, a bracket read or a `.js` file is caught like the plain spelling. It reads
 so a value they import from any other module must be on its import allow-list (the logger,
 metrics, `SERVER_RELEASE_ID`, the environment's configuration, debug reports and the HTTP routes
 `createServer.ts` mounts); a helper elsewhere that read the clock would otherwise launder it into
-a rule. Casting `Math`, `Date`, `performance`, `crypto` or `globalThis`, or handing one to an
+a rule, and an import it cannot resolve is reported too. Casting `Math`, `Date`, `performance`, `crypto` or `globalThis`, or handing one to an
 `any` or `unknown` value, fails too, since the checker then cannot see which member is read. The
-check runs itself on an in-memory fixture that launders `Date.now` through an outside helper and
-hides `Date` and `Math` behind casts, and fails if any of those goes unreported.
+check runs itself on an in-memory fixture that launders `Date.now` through an outside helper,
+imports a module that does not exist, hides `Date` and `Math` behind casts and reads the process
+id, and fails if any of those goes unreported.
 
 `shared/` holds the gameplay rules both sides must agree on (ship flight, combat, asteroid materials/reflection, furnaces, economy, exploration, world interest radii in `shared/world.ts`). Client prediction and the server simulation import the same module, so change a rule there once rather than mirroring it in `src/` and `server/`.
 

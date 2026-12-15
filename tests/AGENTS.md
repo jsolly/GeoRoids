@@ -150,9 +150,10 @@ passes or fails the same way on every run and every machine:
   `server/core`, `server/world`, `server/services`, `server/communication`, `shared/` or
   `server/createServer.ts` reach
   `Math.random`, `Date.now`, `new Date`, `performance.now`, `process.hrtime`, `process.uptime` or
-  `os.uptime`, a date formatter's `format` or `formatToParts` given no date, `randomUUID` or
-  another `crypto` random source, a timer (`AbortSignal.timeout` included) or the `Function`
-  constructor, beyond its counted allow-list (the realtime loop and clock, the disk writer and
+  `os.uptime`, a value that differs between processes or machines (`process.pid`,
+  `process.memoryUsage`, `os.hostname` and their kin), a date formatter's `format` or
+  `formatToParts` given no date, `randomUUID` or another `crypto` random source, a timer
+  (`AbortSignal.timeout` included) or the `Function` constructor, beyond its counted allow-list (the realtime loop and clock, the disk writer and
   shutdown bounds, private resume keys, and metrics and logs that never feed game state), each
   allowance tied to the declaration its uses sit in. The list is longer than the approved design's
   "short allow-list" because the check covers more than `server/core`, `server/world` and `shared/`
@@ -161,10 +162,11 @@ passes or fails the same way on every run and every machine:
   reads count. Because it reads only those files, a rule file may import a value from any other
   module only through a short import allow-list (the logger, metrics, `SERVER_RELEASE_ID`, the
   environment's configuration, debug reports and the HTTP routes `createServer.ts` mounts), so a
-  helper elsewhere cannot launder the clock into a rule; and casting `Math`, `Date`,
+  helper elsewhere cannot launder the clock into a rule, and an import it cannot resolve is
+  reported rather than left to the type check; and casting `Math`, `Date`,
   `performance`, `crypto` or `globalThis`, or handing one to an `any` or `unknown` value, fails,
   because the checker can no longer see which member is read. The check also runs itself on an
-  in-memory fixture that does both, and fails if either goes unreported. `check:changed`, the gate
+  in-memory fixture that does all of these, and fails if any goes unreported. `check:changed`, the gate
   and CI's static lane run it.
 - The same seed and inputs play the same world. `the-same-seed-and-inputs-play-the-same-world`
   plays every saved replay in `tests/server/replays/` twice from a fresh world in the test's

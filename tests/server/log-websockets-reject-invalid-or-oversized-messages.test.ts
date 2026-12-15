@@ -456,7 +456,9 @@ test('An operator can rely on a half-open /logs socket that breaks protocol hold
     socket.write(Buffer.from([0x81, 0x00]));
     await peerErrored;
 
-    // The concurrency slot must remain held while the half-open peer stays alive.
+    // The concurrency slot must remain held while the half-open peer stays alive. The ws library
+    // destroys that peer on its own 30 s close timer, which is the only bound here, so add no wait
+    // between the error above and this upgrade.
     expect(await expectUpgradeRejected('/logs')).toEqual({
       statusCode: 429,
       body: 'Log connection concurrency limit exceeded',

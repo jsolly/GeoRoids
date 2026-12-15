@@ -37,7 +37,11 @@ async function freshWorld(options, scenario) {
   const response = await fetch(`${origin}/harness/scene`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ worker: scenario.worker === true, spiders: scenario.spiders === true }),
+    body: JSON.stringify({
+      worker: scenario.worker === true,
+      spiders: scenario.spiders === true,
+      ...(scenario.hazard ? { hazard: scenario.hazard } : {}),
+    }),
   });
   if (!response.ok) {
     throw new Error(`The stage server refused the scene: ${await response.text()}`);
@@ -75,6 +79,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
       seed: world.seed,
       worker: scenario.worker === true,
       spiders: scenario.spiders === true,
+      ...(scenario.hazard ? { hazard: scenario.hazard } : {}),
     };
     await session.open();
     ctx.observer = session.observer;

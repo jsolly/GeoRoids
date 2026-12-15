@@ -7,11 +7,12 @@ above. Ships, rocks, stations and pickups are lit, faceted, slightly dimensional
 objects with subtle shading and rim light, about the depth of Starblast.io and
 Sky Force Reloaded. They float over a crisp, glowing topographic contour floor.
 The bar is premium indie craft: clean forms, readable color identity, layered
-effects with weight. It is never a tilted 3D scene.
+effects with weight. Play is never a tilted 3D scene; only the menu stage
+(below) shows true 3D.
 
 ## Camera and space
 
-- The projection is orthographic, straight down and north up. The camera may
+- In play, the projection is orthographic, straight down and north up. The camera may
   follow, lead, zoom and shake within the plane. It never tilts, rolls or uses
   perspective, and nothing uses depth-of-field blur.
 - Objects have shallow relief: a model's height is at most 30% of its radius.
@@ -165,6 +166,30 @@ corner-anchored and quieter than the ships; there is no giant centered score.
 Radar marks keep their meaning: a scanned mineral is one rock mark in its
 mineral color, and a furnace is a three-tongue campfire in fire colors.
 
+## Menu stage
+
+The title screen's hero shot and the hangar and inventory previews (the ship,
+its modules and equipment items) are the menu stage. They may show true 3D, the
+way Starfield's ship and inventory screens do (John, 2026-12-15). Nothing in
+play uses it.
+
+- **Camera.** A perspective camera with a 30 to 45 degree field of view, looking
+  down at the model from 20 to 70 degrees of elevation. In the hangar the
+  player turns the model freely around its vertical axis and tilts it within
+  that elevation range; the title drifts slowly on its own. The title's
+  transition into the fly-in may sweep the camera from the stage view down to
+  the play camera, and it ends exactly on the play camera before the pilot has
+  control.
+- **Models.** The same faceted ships, modules and items as play, from the same
+  mesh source, so the hero model is visibly the ship you fly. A stage model may
+  have full height and extra facets; in play the same ship keeps the 30% relief
+  cap. The exploded view moves modules along their mount axes in 3D.
+- **Stage.** The model sits on a measured grid with fore and port axis labels,
+  in GeoRoids' colors, over the contour floor or the dark backdrop.
+- **Light.** The same light rig and shading functions as play: upper-left key,
+  fill, rim light, emissive trims in the identity colors. Still no
+  depth-of-field blur, photoreal textures or physically based material sets.
+
 ## Renderers
 
 - **One shading model.** The lighting terms above are pure TypeScript functions
@@ -183,6 +208,10 @@ mineral color, and a furnace is a three-tongue campfire in fire colors.
   deterministically (no `Math.random` and no time outside the scene clock),
   starts the game when WebGL2 is missing, and takes over on
   `webglcontextlost` without starting a second animation loop.
+- **Menu stage in both backends.** WebGL2 draws the stage with a perspective
+  matrix and a depth buffer. The Canvas 2D twin projects the same facets with
+  the same matrix and paints them back to front with the same shading
+  functions, so the stage matches with or without WebGL2.
 - **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
   Svelte DOM above the GL canvas. Never call `readPixels`, and never
   `drawImage` the GL canvas into a 2D canvas.
@@ -197,7 +226,8 @@ mineral color, and a furnace is a three-tongue campfire in fire colors.
 
 ## Out of bounds
 
-- A tilted camera, perspective distortion, camera roll or depth-of-field blur
+- In play, a tilted camera, perspective distortion or camera roll; anywhere,
+  depth-of-field blur
 - Bloom that washes out the contour floor or covers the local ship
 - The same color for the local pilot and teammates, or crew colors on rocks
 - Photoreal textures, or a painted nebula that competes with the floor

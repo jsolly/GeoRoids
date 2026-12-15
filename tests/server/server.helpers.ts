@@ -19,7 +19,7 @@ import { SteppedServerClock } from '../../server/core/ServerClock';
 import { createServerInstance } from '../../server/createServer';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
-import { GAME, LASER } from '../../shared/constants/gameplay';
+import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
@@ -29,7 +29,19 @@ import type {
   Position,
   ServerEntityData,
   ServerGameSnapshot,
+  Velocity,
 } from '../../shared-types';
+import { Player } from '../../src/entities/player/Player';
+import { Roid } from '../../src/entities/roid/Roid';
+import type { Ship } from '../../src/entities/ship/Ship';
+import {
+  localHullRams,
+  resolveLocalShipContacts,
+} from '../../src/network/prediction/localShipContacts';
+import { MotionDiagnostics } from '../../src/network/prediction/motionDiagnostics';
+import { NetClock } from '../../src/network/prediction/netClock';
+import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
+import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
@@ -1472,4 +1484,386 @@ export async function pilotAndObserver(observerX = -600) {
   const observer = await pilotSocket(world);
   await observer.join('observer', observerX);
   return { world, pilot, observer, joined, engine: world.engine };
+}
+
+/** The inputs a predicting client's pilot gives on one frame: how its ship's velocity changes. */
+type Steer = (velocity: Velocity) => void;
+
+/** One frame of full thrust, and the cruise a predicting client flies at. */
+const THRUST = SHIP.THRUST / GAME.FPS;
+const CRUISE = 0.8 * SHIP.MAX_VELOCITY;
+
+/** Hands off: the ship holds still. */
+export const hold: Steer = (velocity) => {
+  velocity.x = 0;
+  velocity.y = 0;
+};
+
+/** Full thrust along x, toward `sign`, up to `CRUISE`, damping any sideways drift. */
+export function thrustX(sign: 1 | -1): Steer {
+  return (velocity) => {
+    velocity.x =
+      sign > 0 ? Math.min(CRUISE, velocity.x + THRUST) : Math.max(-CRUISE, velocity.x - THRUST);
+    velocity.y *= 0.9;
+  };
+}
+
+/** Brake along x to a stop. */
+export const brake: Steer = (velocity) => {
+  velocity.x = velocity.x > 0 ? Math.max(0, velocity.x - THRUST) : Math.min(0, velocity.x + THRUST);
+  velocity.y *= 0.9;
+};
+
+/** The distance between two points. */
+export function gap(a: Position, b: Position): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/**
+ * A pilot's browser flying its own ship with the game's own prediction modules
+ * (`src/network/prediction/`), on its pilot's real socket. It hears every frame that socket
+ * received `latency` frames late, predicts the rocks near its hull with `RockMotion`, bounces its
+ * hull off them with the shared contact (`resolveLocalShipContacts`), adds the kicks the server
+ * gives it, and reports one pose a frame, which reaches the server `latency` frames later. Every
+ * delay is a count of frames, so a run plays the same way on every machine.
+ */
+export class PredictingClient {
+  readonly clock = new NetClock();
+  readonly diagnostics = new MotionDiagnostics();
+  readonly rocks = new RockMotion(this.diagnostics);
+  readonly ship: Ship;
+  /** Every motion epoch a frame showed this pilot; a correction or takeover opens a new one. */
+  readonly epochs = new Set<number>();
+  /**
+   * The furthest the hull's own contacts moved a predicted rock's position in one frame. The
+   * server never pushes a rock for a hull its browser flies, so a browser that does draws the
+   * rock somewhere else.
+   */
+  contactPushPx = 0;
+  private readonly roids = new Map<string, Roid>();
+  private readonly rockFrame: RockFrame;
+  private readonly inbox: { due: number; tick: number; state: ServerGameSnapshot }[] = [];
+  private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
+  private heard = 0;
+  private played = 0;
+  private sequence: number;
+  private epoch: number;
+  private kickCount = 0;
+  private readonly kickApplied = { x: 0, y: 0 };
+
+  constructor(
+    readonly pilot: Pilot,
+    seen: AppliedFrame,
+    private readonly latency: number
+  ) {
+    const own = actor(seen, pilot.id);
+    const kitId = own.kitId;
+    if (!(own.playerMotion && kitId)) {
+      throw new Error(`${pilot.name} has no motion session or kit`);
+    }
+    this.ship = new Player({ id: pilot.id, name: pilot.name, type: 'local', kitId }).ship;
+    this.ship.kitId = kitId;
+    this.ship.position = { ...own.position };
+    this.ship.velocity = { x: 0, y: 0 };
+    this.ship.health = own.health;
+    this.ship.blinkCount = 0;
+    this.ship.spawnProtectionTimer = 0;
+    this.epoch = own.playerMotion.epoch;
+    this.sequence = own.playerMotion.ack;
+    this.epochs.add(this.epoch);
+    this.heard = pilot.frames.length;
+    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: new Set() };
+  }
+
+  /** The rock `id` as this browser draws it, once it has heard of it. */
+  roid(id: string): Roid | undefined {
+    return this.roids.get(id);
+  }
+
+  /** Whether this browser predicts `roid` this frame rather than drawing it from frames. */
+  predicts(roid: Roid): boolean {
+    return this.rocks.predicted().some((predicted) => predicted.roid === roid);
+  }
+
+  /**
+   * The server tick this browser draws `roid` at: predicted rocks lead, the rest trail, and a
+   * rock crossing between the two runs from one timeline onto the other.
+   */
+  drawnTick(roid: Roid): number {
+    const tick = this.rocks.drawnTick(roid.id);
+    if (tick === undefined) {
+      throw new Error(`${this.pilot.name} has not drawn ${roid.id} yet`);
+    }
+    return tick;
+  }
+
+  /**
+   * One frame of the browser before the world plays it: the frames now due arrive, the pilot
+   * steers and the ship flies, and the poses now due reach the server, which has read them all
+   * when this settles.
+   */
+  async play(steer: Steer): Promise<void> {
+    this.played += 1;
+    while ((this.inbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
+      const arrived = this.inbox.shift();
+      if (arrived) {
+        this.receive(arrived.tick, arrived.state);
+      }
+    }
+    this.fly(steer);
+    while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
+      const sent = this.outbox.shift();
+      if (sent) {
+        this.pilot.send('update', sent.data);
+      }
+    }
+    await this.pilot.wire.barrier();
+  }
+
+  /** After the world played a frame: whatever the socket received starts its trip. */
+  hear(): void {
+    for (const frame of this.pilot.frames.slice(this.heard)) {
+      this.inbox.push({
+        due: this.played + this.latency,
+        tick: frame.tick,
+        state: structuredClone(frame.state),
+      });
+    }
+    this.heard = this.pilot.frames.length;
+  }
+
+  private receive(tick: number, state: ServerGameSnapshot): void {
+    const own = state.entities.find((entity) => entity.id === this.pilot.id);
+    const motion = own?.playerMotion;
+    if (!(own && motion)) {
+      throw new Error(`${this.pilot.name}'s frame omitted its own motion`);
+    }
+    this.epochs.add(motion.epoch);
+    if (motion.epoch !== this.epoch) {
+      // A new epoch hands the hull back to the server's pose, as the game does.
+      this.epoch = motion.epoch;
+      this.sequence = motion.ack;
+      this.ship.position = { ...own.position };
+      this.ship.velocity = { ...own.velocity };
+      this.kickCount = 0;
+      this.kickApplied.x = 0;
+      this.kickApplied.y = 0;
+    }
+    const kick = motion.kick;
+    if (kick && kick.count > this.kickCount) {
+      this.ship.velocity.x += kick.x - this.kickApplied.x;
+      this.ship.velocity.y += kick.y - this.kickApplied.y;
+      this.kickCount = kick.count;
+      this.kickApplied.x = kick.x;
+      this.kickApplied.y = kick.y;
+    }
+    this.clock.noteSnapshot(tick, motion.ack);
+    for (const row of state.asteroids) {
+      let roid = this.roids.get(row.id);
+      if (roid) {
+        applyAsteroidRow(roid, row);
+      } else {
+        roid = new Roid(row);
+        this.roids.set(row.id, roid);
+      }
+      this.rocks.receive(roid, row, tick);
+    }
+  }
+
+  /** The game loop's order for one frame, then the pose it reports. */
+  private fly(steer: Steer): void {
+    this.clock.advanceFrame();
+    const ship = this.ship;
+    steer(ship.velocity);
+    ship.thrusting = ship.velocity.x !== 0 || ship.velocity.y !== 0;
+    ship.position = { x: ship.position.x + ship.velocity.x, y: ship.position.y + ship.velocity.y };
+    this.rocks.step(this.rockFrame);
+    const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));
+    resolveLocalShipContacts(ship, 0, this.rocks, this.diagnostics);
+    this.rocks.predicted().forEach((predicted, index) => {
+      const was = before[index];
+      if (was) {
+        this.contactPushPx = Math.max(this.contactPushPx, gap(predicted.body.position, was));
+      }
+    });
+    this.rocks.present();
+    this.sequence += 1;
+    const tick = Math.max(0, Math.round(this.clock.predictionTick()));
+    this.clock.notePoseSent(this.sequence);
+    const pose = {
+      position: { ...ship.position },
+      velocity: { ...ship.velocity },
+    };
+    this.rocks.notePoseSent(this.sequence, tick, pose, localHullRams(ship, 0));
+    this.outbox.push({
+      due: this.played + this.latency,
+      data: {
+        id: this.pilot.id,
+        motionEpoch: this.epoch,
+        motionSequence: this.sequence,
+        motionTick: tick,
+        ...pose,
+        angle: 0,
+        thrusting: ship.thrusting,
+      },
+    });
+  }
+}
+
+/**
+ * Plays `frames` frames of `world` with these clients flying, each steered by `steer`: every
+ * client plays its frame in order, then the world plays it and every client hears what its socket
+ * received. `afterFrame` sees each frame once it has played.
+ */
+export async function flyTogether(
+  world: TestWorld,
+  clients: readonly PredictingClient[],
+  frames: number,
+  steer: (client: PredictingClient, frame: number) => Steer,
+  afterFrame: (frame: number) => void = () => {}
+): Promise<void> {
+  for (let frame = 0; frame < frames; frame++) {
+    for (const client of clients) {
+      await client.play(steer(client, frame));
+    }
+    await world.step(1);
+    for (const client of clients) {
+      client.hear();
+    }
+    afterFrame(frame);
+  }
+}
+
+/** The widest gap between two clients' drawn rock `id`, each carried to the latest tick drawn. */
+export function rockSpread(clients: readonly PredictingClient[], id: string): number {
+  const seen = clients.map((client) => {
+    const roid = client.roid(id);
+    if (!roid) {
+      throw new Error(`${client.pilot.name} was never sent ${id}`);
+    }
+    return { roid, tick: client.drawnTick(roid) };
+  });
+  const common = Math.max(...seen.map((view) => view.tick));
+  const at = ({ roid, tick }: (typeof seen)[number]) => ({
+    x: roid.position.x + roid.velocity.x * (common - tick),
+    y: roid.position.y + roid.velocity.y * (common - tick),
+  });
+  let widest = 0;
+  for (const a of seen) {
+    for (const b of seen) {
+      widest = Math.max(widest, gap(at(a), at(b)));
+    }
+  }
+  return widest;
+}
+
+/** The newest frame `pilot`'s socket received. */
+export function latestFrame(pilot: Pilot): AppliedFrame {
+  const frame = pilot.frames.at(-1);
+  if (!frame) {
+    throw new Error(`${pilot.name} was sent no frame`);
+  }
+  return frame;
+}
+
+/**
+ * Where a predicting client draws rocks against where the server put them: every frame its own
+ * socket received gives the server's rocks at that frame's tick, and every frame it plays gives
+ * the rocks it predicts at the tick it draws them at.
+ */
+export class PredictedAgainstServer {
+  private readonly server = new Map<string, Map<number, Position>>();
+  private readonly drawn = new Map<string, Map<number, Position>>();
+  private heard: number;
+
+  constructor(
+    private readonly pilot: Pilot,
+    private readonly client: PredictingClient,
+    private readonly ids: readonly string[]
+  ) {
+    for (const id of ids) {
+      this.server.set(id, new Map());
+      this.drawn.set(id, new Map());
+    }
+    this.heard = pilot.frames.length;
+  }
+
+  /** Records the frames received and the rocks drawn since the last call. */
+  record(): void {
+    for (const frame of this.pilot.frames.slice(this.heard)) {
+      for (const row of frame.state.asteroids) {
+        this.server.get(row.id)?.set(frame.tick, { ...row.position });
+      }
+    }
+    this.heard = this.pilot.frames.length;
+    for (const id of this.ids) {
+      const roid = this.client.roid(id);
+      if (!(roid && this.client.predicts(roid))) {
+        continue;
+      }
+      // A rock still running onto the prediction tick is drawn between two server ticks.
+      const tick = this.client.drawnTick(roid);
+      if (Number.isInteger(tick)) {
+        this.drawn.get(id)?.set(tick, { ...roid.position });
+      }
+    }
+  }
+
+  /** The furthest the client drew rock `id` from the server's, over the ticks both recorded. */
+  worst(id: string): { worst: number; compared: number } {
+    let worst = 0;
+    let compared = 0;
+    for (const [tick, pose] of this.drawn.get(id) ?? []) {
+      const truth = this.server.get(id)?.get(tick);
+      if (truth) {
+        worst = Math.max(worst, gap(pose, truth));
+        compared += 1;
+      }
+    }
+    return { worst, compared };
+  }
+}
+
+/**
+ * A pilot's honest flight along x through a connection that loses some of its poses: one pose a
+ * frame, `step` px past the last, reporting `velocity`. Each pose at an index in `lost` reaches
+ * the server `holdFrames` frames late, and, as over TCP, every pose sent after it waits for it,
+ * then they arrive together. Returns every motion epoch the pilot's frames showed while it flew.
+ */
+export async function flyThroughLostPoses(
+  world: TestWorld,
+  pilot: Pilot,
+  flight: {
+    readonly frames: number;
+    readonly step: number;
+    readonly velocity: number;
+    readonly lost: ReadonlySet<number>;
+    readonly holdFrames: number;
+  }
+): Promise<Set<number | undefined>> {
+  const motion = actor(await pilot.frame(), pilot.id).playerMotion;
+  const start = actor(latestFrame(pilot), pilot.id).position;
+  const arrivals: number[] = [];
+  for (let index = 0; index < flight.frames; index++) {
+    const due = index + (flight.lost.has(index) ? flight.holdFrames : 0);
+    arrivals.push(Math.max(due, arrivals.at(-1) ?? 0));
+  }
+  const epochs = new Set([motion?.epoch]);
+  let sent = 0;
+  for (let frame = 0; sent < flight.frames; frame++) {
+    for (; sent < flight.frames && (arrivals[sent] ?? 0) <= frame; sent++) {
+      pilot.send('update', {
+        id: pilot.id,
+        motionEpoch: motion?.epoch,
+        motionSequence: (motion?.ack ?? 0) + sent + 1,
+        position: { x: start.x + (sent + 1) * flight.step, y: start.y },
+        velocity: { x: flight.velocity, y: 0 },
+        angle: 0,
+        thrusting: true,
+      });
+    }
+    await world.step(1);
+    epochs.add(actor(latestFrame(pilot), pilot.id).playerMotion?.epoch);
+  }
+  return epochs;
 }

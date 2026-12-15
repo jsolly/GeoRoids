@@ -67,6 +67,7 @@ export function captureClientDiagnostics(): DebugDiagnosticSnapshot {
     },
     audio: { ...readAudioDiagnostics(), ...readMusicDiagnostics() },
     metrics: readDebugHudMetrics(performance.now()),
+    motion: game.motionReport(),
     connected: network.isConnected,
     running: game.getIsGameRunning(),
     ship: ship

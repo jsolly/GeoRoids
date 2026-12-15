@@ -1,0 +1,56 @@
+{
+  "note": "A client-flown hull now eases out of a rock overlap at most 2 px a frame instead of being pushed clear at once, and the server reads a late pose's knockback at the tick it was flown; the motion report records the worst repaint's simulated step. Rams, bounces and towing play as before, so no Wiki text or demonstration changes; media regeneration stays deferred to the final wave.",
+  "sources": {
+    "docs/protocol/snapshot-v4.md": {
+      "reviewed": "sha256:219aecd6826aaad7c6d66d8efeffa6c956be7d17e407dbc862f2d58d9a435f1f",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:6987f9a7432bf1ef69030a136be8fc290570a9c5933c8aef6e01e5e837ed4ce3",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:7e3f12c22076e0647ff73bdbbd6bf106ec145911a3849882ba41535f7aacf676",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "shared/physics/body.ts": {
+      "reviewed": "sha256:0605e3eaed667f454c92e9273a81d7bd524bb43287ab01ad82a744b3e2a618cf",
+      "replaces": ["20261212T051751750Z-88dec8d68f.json"]
+    },
+    "shared/physics/shipContact.ts": {
+      "reviewed": "sha256:1e56ab6d3c928226d6dd119946b11fe9e7f7be6877a9246897c7986d4b8edeb1",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:e754738d57501b024a4717d19f284aee6c73ef98827d49a74a33f2dab8127b93",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/network/prediction/localShipContacts.ts": {
+      "reviewed": "sha256:4067489545fc48c9704e990e15f638f205b7e264143840bbf0dee8ffd9d3cf4f",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/network/prediction/motionDiagnostics.ts": {
+      "reviewed": "sha256:0c7b92ecc7cc5a865311050e833bb2045a45a84c6c9ac813bf1d7299ad745bb7",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "tests/unit/network/rocks-near-the-ship-are-predicted-and-eased-onto-authority.test.ts": {
+      "reviewed": "sha256:4decb73e9615e35373d7889d2de1119fdf8910cf68871fca020e3d6a372ff619",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hud-network",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "shared/physics/body.ts": "asteroids"
+  }
+}

@@ -70,16 +70,25 @@ export const PHYSICS = {
 /**
  * Position correction for one kind of pair. Rocks share overlap over a few
  * ticks, capped, so a deep spawn-time overlap eases apart instead of
- * exploding; a hull is pushed clear at once, because a pilot's ship must
- * never sit inside a rock.
+ * exploding; a hull the server flies is pushed clear at once. A hull its
+ * browser flies eases out instead and moves alone (`FLOWN_HULL_SEPARATION`
+ * in `shipContact.ts`): a corrected rock never throws the ship, and the
+ * rock keeps the place the server, which never pushes it for that hull,
+ * will also give it.
  */
 export interface Separation {
   fraction: number;
   maxPush: number;
+  /** `both` splits the push by inverse mass; `first` moves only the first body. */
+  moves: 'both' | 'first';
 }
 
-export const ROCK_SEPARATION: Separation = { fraction: 0.6, maxPush: 4 };
-export const HULL_SEPARATION: Separation = { fraction: 1, maxPush: Number.POSITIVE_INFINITY };
+export const ROCK_SEPARATION: Separation = { fraction: 0.6, maxPush: 4, moves: 'both' };
+export const HULL_SEPARATION: Separation = {
+  fraction: 1,
+  maxPush: Number.POSITIVE_INFINITY,
+  moves: 'both',
+};
 
 /**
  * One circle body as the contact solver sees it. Position and velocity are

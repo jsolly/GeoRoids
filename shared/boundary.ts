@@ -13,11 +13,6 @@ export function checkBoundaryCollision(shipPos: Position, shipRadius: number): b
   return Math.floor(Math.hypot(shipPos.x, shipPos.y)) + shipRadius > WORLD.radius;
 }
 
-/** Asteroids inhabit the same circular world as ships. */
-export function isPoseInAsteroidField(x: number, y: number, slop = 1): boolean {
-  return Math.hypot(x, y) <= WORLD.radius + slop;
-}
-
 /** First exit from the circular world along a laser's swept segment.
  * Authoritative shots originate inside the world; a local outward muzzle prediction
  * beyond the wall reflects immediately until its shot receipt arrives. */

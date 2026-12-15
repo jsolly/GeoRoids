@@ -303,3 +303,50 @@ export async function crewVolley(browser: Browser, game: GameServer) {
     await Promise.all([first.context.close(), second.context.close()]);
   }
 }
+
+/**
+ * How the page drew its own ship since the last reset (the game's own motion report,
+ * `src/network/prediction/motionDiagnostics.ts`): how far the drawn hull strayed from the step its
+ * velocity explains, and how many server corrections it eased in or showed as a jump. Pass
+ * `reset` to start a new measurement after reading.
+ */
+export async function drawnFlight(
+  page: Page,
+  reset = false
+): Promise<{
+  renders: number;
+  maxDrawnDeviationPx: number;
+  hardCorrections: number;
+  blendedCorrections: number;
+}> {
+  const report = await page.evaluate(
+    (fresh) =>
+      (window as Window & { gameController?: GameControllerPeek }).gameController?.motionReport(
+        fresh
+      ),
+    reset
+  );
+  assert.ok(report, 'The game page has no motion report');
+  return report;
+}
+
+interface GameControllerPeek {
+  motionReport(reset: boolean): {
+    renders: number;
+    maxDrawnDeviationPx: number;
+    hardCorrections: number;
+    blendedCorrections: number;
+  };
+}
+
+/**
+ * Each change between consecutive reported headings, in radians, wrapped to the smallest turn:
+ * a ship that answers its key at once turns the same amount every frame from the first one.
+ */
+export function headingSteps(headings: readonly number[]): number[] {
+  const steps: number[] = [];
+  for (let index = 1; index < headings.length; index++) {
+    steps.push(headingChange(headings[index - 1] ?? 0, headings[index] ?? 0));
+  }
+  return steps;
+}

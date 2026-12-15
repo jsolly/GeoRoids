@@ -550,6 +550,7 @@ export class MessageHandler {
       {
         epoch: command.motionEpoch,
         sequence: command.motionSequence,
+        ...(command.motionTick !== undefined ? { tick: command.motionTick } : {}),
         position: update.position,
         velocity: update.velocity,
         angle: update.angle,

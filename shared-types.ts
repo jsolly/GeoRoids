@@ -120,6 +120,12 @@ export interface PlayerUpdate {
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
   motionSequence?: number;
+  /**
+   * The server tick this pose belongs to by the browser's clock: the tick at
+   * which the server is expected to read it. A pose read later is checked
+   * against rocks rewound to this tick.
+   */
+  motionTick?: number;
 }
 
 export interface PlayerJoin {
@@ -225,6 +231,20 @@ export interface PlayerMotionState {
   mode: 'free' | 'handoff';
   ack: number;
   anchor?: Position;
+  /**
+   * Every velocity kick the server gave this hull in the current epoch, summed:
+   * a hull bump or a surge ring. The pilot's browser adds the part it has not
+   * applied yet, so a kick lost to nothing and never repeated. Absent until the
+   * epoch's first kick.
+   */
+  kick?: MotionKick;
+}
+
+/** Running total of the server's velocity kicks to one hull within one motion epoch. */
+export interface MotionKick {
+  count: number;
+  x: number;
+  y: number;
 }
 
 export interface PlayerProjectileState {

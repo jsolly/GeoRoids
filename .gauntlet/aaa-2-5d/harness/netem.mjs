@@ -46,9 +46,32 @@ const stats = {
   maxQueueMs: { up: 0, down: 0 },
 };
 
-/** Forward `from` to `to` through an ordered, delayed queue. */
+/**
+ * Forward `from` to `to` through an ordered, delayed queue. One timer drains the
+ * queue head first: separate timers per chunk can fire out of order, because Node
+ * schedules each from its loop's cached clock while `due` is read from a live one,
+ * and a swapped pair of chunks corrupts the WebSocket framing they carry.
+ */
 function impair(from, to, direction) {
   let lastDue = 0;
+  const queue = [];
+  let timer = null;
+  let ended = false;
+  const pump = () => {
+    timer = null;
+    const now = performance.now();
+    while (queue.length > 0 && queue[0].due <= now) {
+      const { chunk } = queue.shift();
+      if (!to.destroyed) {
+        to.write(chunk);
+      }
+    }
+    if (queue.length > 0) {
+      timer = setTimeout(pump, Math.max(0, queue[0].due - now));
+    } else if (ended && !to.destroyed) {
+      to.end();
+    }
+  };
   from.on('data', (chunk) => {
     const now = performance.now();
     let due = now + delayMs + (random() * 2 - 1) * jitterMs;
@@ -62,17 +85,16 @@ function impair(from, to, direction) {
     stats.chunks[direction]++;
     stats.bytes[direction] += chunk.length;
     stats.maxQueueMs[direction] = Math.max(stats.maxQueueMs[direction], due - now);
-    setTimeout(
-      () => {
-        if (!to.destroyed) {
-          to.write(chunk);
-        }
-      },
-      Math.max(0, due - now)
-    );
+    queue.push({ due, chunk });
+    if (timer === null) {
+      timer = setTimeout(pump, Math.max(0, queue[0].due - now));
+    }
   });
   from.on('end', () => {
-    setTimeout(() => to.end(), Math.max(0, lastDue - performance.now()) + 1);
+    ended = true;
+    if (timer === null) {
+      pump();
+    }
   });
 }
 

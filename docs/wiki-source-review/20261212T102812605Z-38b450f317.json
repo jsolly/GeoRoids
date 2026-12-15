@@ -1,0 +1,12 @@
+{
+  "note": "Comment now names the shared rock step instead of the deleted client moveRoids; no behaviour change, and the surge demonstration is unaffected.",
+  "sources": {
+    "server/core/AsteroidManager.ts": {
+      "reviewed": "sha256:4732b269c9bc7157e2b6c4d8ee7508fd6de9e9f5e36c841474b0390751db50f0",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    }
+  },
+  "topics": ["asteroids", "hauler"],
+  "media": ["surge"],
+  "owners": {}
+}

@@ -6,7 +6,7 @@
  * building groove. In flight the same arrangement is cut into four stems that
  * share one grid and one harmony, and game intensity brings them in one by one:
  *
- *   pad    always: the harmony, a sub and a soft arpeggio (cruise)
+ *   pad    always: the harmony, a soft arpeggio and air, no sub (cruise)
  *   pulse  an eighth-note bass ostinato and a plucked sixteenth arpeggio
  *   drums  kick, snare and clap, hats, shakers, fills and crashes
  *   lead   the hook on a bright lead with chord stabs and risers (big moments)
@@ -295,7 +295,8 @@ function stemPad(g: Grid): Stereo {
   const bus = stereo(g.loop + 6);
   playPart(bus, padPart(g), padVoice, 0.15, -0.3, 1, 9);
   playPart(bus, padPart(g), padVoice, 0.15, 0.3, 2, -9);
-  playPart(bus, subPart(g), subVoice, 0.28, 0, 3);
+  // No sustained sub: the cruise bed leaves the low end to impacts, and the
+  // pulse stem's moving bass brings weight in only when play heats up.
   const arp = stereo(g.loop + 6);
   playPart(arp, arpPart(g, 4, [0, 2, 4, 1, 3, 2, 4, 3], 12), bellVoice, 0.1, 0, 4);
   pingPong(arp, g.step * 3, 0.45, 0.4, 4200);

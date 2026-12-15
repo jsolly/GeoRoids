@@ -4,18 +4,20 @@
  *   world beds (loops) ─ beds ─┐
  *   world effects ──────── sfx ┴──┐
  *   score stems ─ layers ─┐       ├─ muffle ─┐
- *   stingers ─────────── music ───┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   stingers ─── music ─ lows ────┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
  *   the pilot's own hull hits ─ focus ───────┤
  *   interface clicks ───────── ui ───────────┘
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
- * continuous world loops (engines, tow strain, furnace roar) down 8-12 dB
- * within a few milliseconds of the hit and lets them back over about half a
- * second, so a break, smash, delivery or hull hit is the loudest thing in its
- * moment instead of a ripple on a wall of music and engine hum. Stingers duck only `layers`,
+ * continuous world loops (engines, tow strain, furnace roar) down 6-9 dB
+ * within about 10 ms of the hit and lets them back over about 250 ms, and
+ * cuts the score's lows (`lows`, a shelf under 280 Hz) about twice as deep,
+ * so an impact's sub drop and body own the low end for their moment instead
+ * of fighting the score's bass for it. Stingers duck only `layers`,
  * the way a fanfare sits over its own band. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
- * the hit itself, on `focus`, stays crisp. The last stage is a soft clipper
+ * the hit itself, on `focus`, stays crisp; it closes at most once a second
+ * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
  * whose curve never exceeds -2 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
  * ceiling, so the biggest smash can never clip the output. The extra decibel
@@ -28,8 +30,8 @@
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -17 LUFS, a cruise near -24. */
-const MASTER_GAIN = 1.2;
+/** Overall level into the limiter: a busy co-op scene lands near -14 LUFS, a cruise near -21. */
+const MASTER_GAIN = 1.65;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -38,10 +40,18 @@ const UI_GAIN = 0.8;
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
 const MUSIC_GAIN = 0.4;
-/** How fast a duck closes (time constant, s): the bed is down by the hit's first frame. */
+/** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
-/** How fast it opens again after its hold: about 95% back within 0.4 s. */
-const DUCK_RELEASE = 0.13;
+/** How fast it opens again after its hold: about 95% back within 250 ms. */
+const DUCK_RELEASE = 0.085;
+/** The score's low shelf: below this the side-chain cuts deeper than the rest. */
+const LOWS_SHELF_HZ = 280;
+/** How much deeper the lows duck than the whole score, and the most they ever dip, dB. */
+const LOWS_DEPTH = 2;
+const LOWS_MAX_DB = 18;
+/** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
+const MUFFLE_MAX_SECONDS = 0.4;
+const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Output ceiling of the final clipper, linear (-2 dBFS). */
 const TRUE_PEAK_CEILING = 10 ** (-2 / 20);
 /** Below this the clipper is a straight wire (-5 dBFS). */
@@ -68,7 +78,7 @@ export interface Mixer {
   duckBeds(depthDb: number, holdSeconds: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
-  /** Close a low-pass over the world and score for `seconds`, then open it again. */
+  /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
   setEffectsOpen(open: boolean): void;
@@ -93,6 +103,25 @@ function duck(
   param.setValueAtTime(param.value, context.currentTime);
   param.setTargetAtTime(floor, start, DUCK_ATTACK);
   param.setTargetAtTime(1, state.until, DUCK_RELEASE);
+}
+
+/** Cut the score's lows under a hit, on the same timing as the broadband duck. */
+function duckLows(
+  param: AudioParam,
+  context: AudioContext,
+  depthDb: number,
+  holdSeconds: number,
+  state: { until: number; depth: number }
+): void {
+  const now = context.currentTime;
+  const depth = Math.min(LOWS_MAX_DB, depthDb * LOWS_DEPTH);
+  const deepest = now < state.until ? Math.max(state.depth, depth) : depth;
+  state.depth = deepest;
+  state.until = Math.max(state.until, now + holdSeconds);
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(param.value, now);
+  param.setTargetAtTime(-deepest, now, DUCK_ATTACK);
+  param.setTargetAtTime(0, state.until, DUCK_RELEASE);
 }
 
 /** Linear below the knee, then a smooth curve that only approaches the ceiling. */
@@ -145,6 +174,10 @@ export function createMixer(context: AudioContext): Mixer {
   const music = context.createGain();
   music.gain.value = MUSIC_GAIN;
   const musicDuck = context.createGain();
+  const lows = context.createBiquadFilter();
+  lows.type = 'lowshelf';
+  lows.frequency.value = LOWS_SHELF_HZ;
+  lows.gain.value = 0;
   const layers = context.createGain();
   const beds = context.createGain();
   const bedsDuck = context.createGain();
@@ -154,12 +187,15 @@ export function createMixer(context: AudioContext): Mixer {
   focus.connect(master);
   ui.connect(master);
   layers.connect(music);
-  music.connect(musicDuck);
+  music.connect(lows);
+  lows.connect(musicDuck);
   musicDuck.connect(muffleFilter);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
   const layerState = { until: 0, depth: 0 };
+  const lowsState = { until: 0, depth: 0 };
+  let lastMuffle = Number.NEGATIVE_INFINITY;
   const nodes: AudioNode[] = [
     master,
     limiter,
@@ -171,6 +207,7 @@ export function createMixer(context: AudioContext): Mixer {
     ui,
     music,
     musicDuck,
+    lows,
     layers,
     beds,
     bedsDuck,
@@ -186,16 +223,22 @@ export function createMixer(context: AudioContext): Mixer {
     duckBeds: (depthDb, holdSeconds) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
       duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState);
+      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState);
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
     muffle: (cutoffHz, seconds) => {
       const now = context.currentTime;
+      if (now - lastMuffle < MUFFLE_COOLDOWN_SECONDS) {
+        return;
+      }
+      lastMuffle = now;
+      const closed = Math.min(MUFFLE_MAX_SECONDS, seconds);
       const param = muffleFilter.frequency;
       param.cancelScheduledValues(now);
       param.setValueAtTime(param.value, now);
       param.setTargetAtTime(cutoffHz, now, 0.012);
-      param.setTargetAtTime(MUFFLE_OPEN_HZ, now + seconds, seconds * 0.6);
+      param.setTargetAtTime(MUFFLE_OPEN_HZ, now + closed, 0.12);
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;

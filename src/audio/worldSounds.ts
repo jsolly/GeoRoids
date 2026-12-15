@@ -7,9 +7,6 @@ import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types
 import { playStinger } from './music';
 import { playCue } from './soundEngine';
 
-/** Rocks at least this big also throw the full explosion layer. */
-const BIG_ROCK_SIZE = 80;
-
 export interface RockDestruction {
   at: Position;
   material?: AsteroidMaterial;
@@ -58,12 +55,12 @@ export function playRockDestroyed(event: RockDestruction): void {
     return;
   }
   const intensity = Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE);
-  playCue('rock-break', { at, ...(material ? { material } : {}), intensity });
-  if (event.tow === 'struck') {
-    playCue('tow-smash', { at, intensity });
-  } else if (event.size >= BIG_ROCK_SIZE) {
-    playCue('big-explosion', { at, intensity });
-  }
+  // A smash carries every layer of a break, heavier, so it replaces it.
+  playCue(event.tow === 'struck' ? 'tow-smash' : 'rock-break', {
+    at,
+    ...(material ? { material } : {}),
+    intensity,
+  });
   if (event.tow === 'cargo') {
     playCue('tow-snap', { at });
   }
@@ -71,15 +68,29 @@ export function playRockDestroyed(event: RockDestruction): void {
   playStinger('break', { at });
 }
 
-/** Below this share of health the hull alarm sounds with every hit. */
-const HULL_ALARM_SHARE = 0.4;
+/** Shares of health at which the hull alarm sounds once, as the hull falls past them. */
+const HULL_ALARM_LINES = [0.4, 0.2] as const;
+/**
+ * The lowest warning line the hull has fallen past since it was last above
+ * the first; a hit on a repaired or respawned hull re-arms every line.
+ */
+let alarmedBelow = 1;
 
-/** The local hull took a hit; `remaining` is the share of health left. */
+/**
+ * The local hull took a hit; `remaining` is the share of health left. Called
+ * on the frame the hit is drawn, so the crunch lands with the red flash.
+ */
 export function playHullDamage(remaining: number): void {
   const left = Math.min(1, Math.max(0, remaining));
+  if (left >= (HULL_ALARM_LINES[0] ?? 1)) {
+    alarmedBelow = 1;
+  }
   playCue('hull-damage', { intensity: 1 - left * 0.5 });
-  if (left > 0 && left < HULL_ALARM_SHARE) {
-    playCue('hull-alarm', { progress: 1 - left / HULL_ALARM_SHARE });
+  const crossed = HULL_ALARM_LINES.filter((line) => left > 0 && left < line && line < alarmedBelow);
+  const lowest = crossed.at(-1);
+  if (lowest !== undefined) {
+    alarmedBelow = lowest;
+    playCue('hull-alarm', { progress: lowest === HULL_ALARM_LINES[1] ? 1 : 0 });
   }
 }
 

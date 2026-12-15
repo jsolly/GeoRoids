@@ -200,7 +200,7 @@ test('a resume that completes after the pilot muted is suspended again and plays
 
 test('hiding the page stops every voice and returning resumes without replaying cues', async () => {
   const context = await soundOn();
-  engine.playCue('big-explosion');
+  engine.playCue('tow-smash', { material: 'metal' });
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   await settleAudio();
@@ -210,9 +210,7 @@ test('hiding the page stops every voice and returning resumes without replaying 
   document.dispatchEvent(new Event('visibilitychange'));
   await settleAudio();
   expect(context.state).toBe('running');
-  expect(
-    context.sources.filter((source) => source.buffer?.url.includes('/explosion-big-'))
-  ).toHaveLength(1);
+  expect(context.sources.filter((source) => source.buffer?.url.includes('/boom-'))).toHaveLength(1);
 });
 
 test('lifting a finger unlocks audio while an earlier resume never settles', async () => {

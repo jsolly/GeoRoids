@@ -40,7 +40,7 @@ async function flyWithSound(): Promise<void> {
 }
 
 function explosionsHeard(): number {
-  return onlyContext().sources.filter((source) => source.buffer?.url.includes('/ship-explode-'))
+  return onlyContext().sources.filter((source) => source.buffer?.url.includes('/hull-plate-'))
     .length;
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { playHullDamage } from '../../../src/audio/worldSounds';
 import { createPlayer } from '../../../src/entities/player/createPlayer';
 import { PlayerManager } from '../../../src/entities/player/PlayerManager';
 import { RoidBelt } from '../../../src/entities/roid/Roid';
@@ -9,9 +10,16 @@ import type { SceneFrame } from '../../../src/rendering/scene/sceneFrame';
 import { TestPath2D } from '../../support/TestPath2D';
 import { setWindowViewport } from '../../support/viewport';
 
+// Observe the hull crunch without opening audio: it must leave with the flash.
+vi.mock('../../../src/audio/worldSounds', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/audio/worldSounds')>()),
+  playHullDamage: vi.fn(),
+}));
+
 let restoreViewport = () => {};
 
 afterEach(() => {
+  vi.mocked(playHullDamage).mockClear();
   resetWorldScene();
   canvasManager.destroy();
   vi.restoreAllMocks();
@@ -50,16 +58,21 @@ function flight() {
   return { pilot, draw, ctx: canvasManager.requireContext() };
 }
 
-test('a pilot who takes a hit sees the screen edge flash red, then fade within half a second', () => {
+test('a pilot who takes a hit sees the screen edge flash red and hears the hull crunch on that frame, then the flash fades within half a second', () => {
   const { pilot, draw } = flight();
   expect(draw(1000)).toBe(0);
+  expect(playHullDamage).not.toHaveBeenCalled();
   pilot.ship.health -= 20;
   const flash = draw(1016);
   expect(flash).toBeGreaterThan(0.5);
+  expect(playHullDamage).toHaveBeenCalledTimes(1);
+  expect(playHullDamage).toHaveBeenCalledWith(pilot.ship.health / pilot.ship.maxHealth);
   const fading = draw(1200);
   expect(fading).toBeGreaterThan(0);
   expect(fading).toBeLessThan(flash);
   expect(draw(1500)).toBe(0);
+  // One hit, one crunch: later frames of the same flash stay quiet.
+  expect(playHullDamage).toHaveBeenCalledTimes(1);
 });
 
 test('the heading caret rides on the ship where the camera frames it, not at the screen centre', () => {

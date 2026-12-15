@@ -1,14 +1,15 @@
 /**
- * Plays cues through the mix: picks a variant (never the same one twice in a
- * row), jitters pitch and level, places world sounds by the local ship with
- * pan, distance gain and distance muffle, enforces per-cue and global voice
- * budgets by fading out the oldest voice, guards against flams and ducks the
- * score under big moments.
+ * Plays cues through the mix: starts each of a cue's layers on the same
+ * frame, each with its own take (never the same one twice in a row) and its
+ * own pitch, bends them by the event's size, jitters the level, places world
+ * sounds by the local ship with pan, distance gain and distance muffle,
+ * enforces per-cue and global voice budgets by fading out the oldest voice,
+ * guards against flams and ducks the score under big moments.
  */
 import { soundIsOn } from '../constants/user-preferences';
 import { logger } from '../utils/Logger';
 import { getRunningMixer, registerSfxSession } from './audioRuntime';
-import { CUES, type CueId, type CueOptions, type CueSpec } from './cues';
+import { CUES, type CueId, type CueLayer, type CueOptions, type CueSpec } from './cues';
 import type { Mixer } from './mixer';
 import { noteCueActivity } from './musicIntensity';
 import { type DecodedAsset, readyAsset, requestAsset, resetSampleBank } from './sampleBank';
@@ -19,19 +20,28 @@ import { planBoundPlayback } from './spatialAudio';
 const MAX_VOICES = 32;
 const STEAL_FADE_SECONDS = 0.03;
 
+/** One cue as heard: every layer's source behind one level, muffle and pan. */
 interface Voice {
   cue: CueId;
   priority: number;
   startedAt: number;
-  source: AudioBufferSourceNode;
+  sources: AudioBufferSourceNode[];
+  playing: number;
   gain: GainNode;
   nodes: AudioNode[];
 }
 
 const dbToGain = (db: number): number => 10 ** (db / 20);
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+const lerp = (range: readonly [number, number] | undefined, at: number): number =>
+  range ? range[0] + (range[1] - range[0]) * at : 0;
 
-function resolveAsset(spec: CueSpec, options: CueOptions): SfxAssetId {
-  return typeof spec.asset === 'function' ? spec.asset(options) : spec.asset;
+function layersOf(spec: CueSpec): readonly CueLayer[] {
+  return spec.layers ?? [{ asset: spec.asset, gainDb: 0 }];
+}
+
+function resolveAsset(layer: CueLayer, options: CueOptions): SfxAssetId {
+  return typeof layer.asset === 'function' ? layer.asset(options) : layer.asset;
 }
 
 function busFor(mixer: Mixer, spec: CueSpec): AudioNode {
@@ -108,10 +118,26 @@ export class LoopVoice {
   }
 }
 
+function stopSources(voice: Voice, when?: number): void {
+  for (const source of voice.sources) {
+    try {
+      source.stop(when);
+    } catch (error: unknown) {
+      logger.error(
+        'SOUND',
+        'Sound voice failed to stop',
+        error instanceof Error ? error : new Error('Non-Error thrown by stop()', { cause: error })
+      );
+    }
+  }
+}
+
 export class SoundEngine {
   private readonly voices: Voice[] = [];
   private readonly loops = new Set<LoopVoice>();
-  private readonly lastPlay = new Map<CueId, { at: number; variant: number }>();
+  private readonly lastPlay = new Map<CueId, number>();
+  /** The take each asset played last, so no layer repeats its previous take. */
+  private readonly lastVariant = new Map<SfxAssetId, number>();
 
   /** Session start: begin decoding every effect so the first shot is ready. */
   preload(mixer: Mixer): void {
@@ -133,41 +159,36 @@ export class SoundEngine {
       return false;
     }
     const context = mixer.context;
-    const assetId = resolveAsset(spec, options);
-    const asset = readyAsset(context, assetId);
-    if (!asset) {
-      void requestAsset(context, assetId);
+    const size = clamp01(options.intensity ?? 1);
+    const layers = layersOf(spec)
+      .filter((layer) => layer.minIntensity === undefined || size >= layer.minIntensity)
+      .map((layer) => {
+        const id = resolveAsset(layer, options);
+        return { layer, id, asset: readyAsset(context, id) };
+      });
+    const missing = layers.filter((entry) => !entry.asset);
+    if (missing.length > 0) {
+      for (const entry of missing) {
+        void requestAsset(context, entry.id);
+      }
       return false;
     }
     const now = context.currentTime;
     const last = this.lastPlay.get(cue);
-    if (last && (now - last.at) * 1000 < spec.minIntervalMs) {
+    if (last !== undefined && (now - last) * 1000 < spec.minIntervalMs) {
       return false;
     }
     if (!this.makeRoom(cue, spec)) {
       return false;
     }
-    const variant = this.pickVariant(asset.buffers.length, last?.variant);
-    const buffer = asset.buffers[variant];
-    if (!buffer) {
-      return false;
-    }
-    this.lastPlay.set(cue, { at: now, variant });
+    this.lastPlay.set(cue, now);
 
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    const rise = (spec.rise ?? 0) * Math.min(1, Math.max(0, options.progress ?? 0));
-    const semitones = options.semitones ?? (Math.random() * 2 - 1) * spec.pitchJitter + rise;
-    source.playbackRate.value = 2 ** (semitones / 12);
-    const intensity =
-      options.intensity === undefined
-        ? 1
-        : 0.55 + 0.45 * Math.min(1, Math.max(0, options.intensity));
+    const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
     const gain = context.createGain();
     gain.gain.value = dbToGain(spec.gainDb + jitter) * plan.volumeScale * intensity;
-    const nodes: AudioNode[] = [source, gain];
-    let tail: AudioNode = source;
+    const nodes: AudioNode[] = [gain];
+    let tail: AudioNode = gain;
     if (plan.distance > 0.3) {
       const muffle = context.createBiquadFilter();
       muffle.type = 'lowpass';
@@ -176,8 +197,6 @@ export class SoundEngine {
       tail = muffle;
       nodes.push(muffle);
     }
-    tail.connect(gain);
-    tail = gain;
     if (plan.pan !== 0) {
       const panner = context.createStereoPanner();
       panner.pan.value = plan.pan;
@@ -187,10 +206,54 @@ export class SoundEngine {
     }
     tail.connect(busFor(mixer, spec));
 
-    const voice: Voice = { cue, priority: spec.priority, startedAt: now, source, gain, nodes };
+    const voice: Voice = {
+      cue,
+      priority: spec.priority,
+      startedAt: now,
+      sources: [],
+      playing: 0,
+      gain,
+      nodes,
+    };
+    const rise = (spec.rise ?? 0) * clamp01(options.progress ?? 0);
+    for (const { layer, id, asset } of layers) {
+      if (!asset) {
+        continue;
+      }
+      const variant = this.pickVariant(id, asset.buffers.length);
+      const buffer = asset.buffers[variant];
+      if (!buffer) {
+        continue;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      // Each layer draws its own pitch, so a crack, a body and a tail never repeat as one shape.
+      const semitones =
+        options.semitones ??
+        (Math.random() * 2 - 1) * spec.pitchJitter + rise + lerp(layer.sizePitch, size);
+      source.playbackRate.value = 2 ** (semitones / 12);
+      const level = layer.gainDb + lerp(layer.sizeGainDb, size);
+      if (level === 0) {
+        source.connect(gain);
+      } else {
+        const layerGain = context.createGain();
+        layerGain.gain.value = dbToGain(level);
+        source.connect(layerGain);
+        layerGain.connect(gain);
+        nodes.push(layerGain);
+      }
+      nodes.push(source);
+      voice.sources.push(source);
+      voice.playing++;
+      source.onended = () => {
+        voice.playing--;
+        if (voice.playing <= 0) {
+          this.release(voice);
+        }
+      };
+      source.start(now + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
+    }
     this.voices.push(voice);
-    source.onended = () => this.release(voice);
-    source.start(now, asset.starts[variant] ?? 0);
     if (spec.duck && plan.volumeScale > 0.4) {
       mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1]);
     }
@@ -221,33 +284,29 @@ export class SoundEngine {
   /** Stop every voice at once (mute, hidden tab, interrupted context). */
   stopAll(): void {
     for (const voice of [...this.voices]) {
-      try {
-        voice.source.stop();
-      } catch (error: unknown) {
-        logger.error(
-          'SOUND',
-          'Sound voice failed to stop',
-          error instanceof Error ? error : new Error('Non-Error thrown by stop()', { cause: error })
-        );
-      }
+      stopSources(voice);
       this.release(voice);
     }
     for (const loop of [...this.loops]) {
       loop.stop(0.01);
     }
     this.lastPlay.clear();
+    this.lastVariant.clear();
   }
 
   activeVoices(): number {
     return this.voices.length;
   }
 
-  private pickVariant(count: number, previous: number | undefined): number {
-    if (count <= 1) {
-      return 0;
+  private pickVariant(id: SfxAssetId, count: number): number {
+    const previous = this.lastVariant.get(id);
+    let pick = 0;
+    if (count > 1) {
+      pick = Math.floor(Math.random() * (count - 1));
+      pick = previous !== undefined && pick >= previous ? pick + 1 : pick;
     }
-    const pick = Math.floor(Math.random() * (count - 1));
-    return previous !== undefined && pick >= previous ? pick + 1 : pick;
+    this.lastVariant.set(id, pick);
+    return pick;
   }
 
   /** Per-cue budget first, then the global cap; false when nothing may yield. */
@@ -273,20 +332,11 @@ export class SoundEngine {
   }
 
   private steal(voice: Voice): void {
-    const context = voice.source.context;
-    const now = context.currentTime;
+    const now = voice.gain.context.currentTime;
     voice.gain.gain.cancelScheduledValues(now);
     voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
     voice.gain.gain.linearRampToValueAtTime(0, now + STEAL_FADE_SECONDS);
-    try {
-      voice.source.stop(now + STEAL_FADE_SECONDS);
-    } catch (error: unknown) {
-      logger.error(
-        'SOUND',
-        'Sound voice failed to stop',
-        error instanceof Error ? error : new Error('Non-Error thrown by stop()', { cause: error })
-      );
-    }
+    stopSources(voice, now + STEAL_FADE_SECONDS);
     // It still owns its nodes until it ends, but no longer counts against budgets.
     this.forget(voice);
   }

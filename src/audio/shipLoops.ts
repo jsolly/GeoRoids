@@ -7,7 +7,7 @@
  * ship approaches, swelling as it nears the intake. It also tells the adaptive score
  * how fast the towed rock moves and how many pilots fly close by. Called every
  * frame with plain state; it only schedules parameter glides when something
- * audible changes.
+ * audible changes. A towed rock gaining speed also raises a tension riser.
  */
 import { SHIP } from '../../shared/constants/gameplay';
 import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
@@ -74,7 +74,11 @@ export function updateShipLoops(
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
   updateTowStrain(towing ? cableTension(ship, cargo, cable) : null);
-  setTowMotion(towing ? Math.hypot(cargo.velocity.x, cargo.velocity.y) / SHIP.MAX_VELOCITY : null);
+  const cargoSpeed = towing
+    ? Math.hypot(cargo.velocity.x, cargo.velocity.y) / SHIP.MAX_VELOCITY
+    : null;
+  updateTowRiser(cargoSpeed);
+  setTowMotion(cargoSpeed);
   updateWingmen(wingmen);
   updateFurnaceRoar(alive ? ship.position : null);
 }
@@ -255,6 +259,7 @@ function stopEngineSound(): void {
 export function stopShipLoops(): void {
   stopEngineSound();
   updateTowStrain(null);
+  updateTowRiser(null);
   setTowMotion(null);
   updateWingmen([]);
   updateFurnaceRoar(null);
@@ -283,5 +288,42 @@ function updateTowStrain(tension: number | null): void {
   if (differs(level, strainLevel)) {
     strain.set(level, 0.85 + 0.35 * t, 600 + 2600 * t, 0.12);
     strainLevel = level;
+  }
+}
+
+/** Share of top speed at which a towed rock's riser starts to sound, and where it peaks. */
+const RISER_FROM = 0.2;
+const RISER_FULL = 0.9;
+let riser: LoopVoice | null = null;
+let riserLevel = -1;
+
+/**
+ * A towed rock picking up speed builds tension: an endlessly rising glissando
+ * that swells and climbs faster as the rock speeds toward whatever it will
+ * hit. `speed` is the cargo's share of a hull's top speed, or null.
+ */
+function updateTowRiser(speed: number | null): void {
+  const drive =
+    speed === null ? 0 : Math.min(1, Math.max(0, (speed - RISER_FROM) / (RISER_FULL - RISER_FROM)));
+  if (drive <= 0) {
+    riser?.stop(0.35);
+    riser = null;
+    riserLevel = -1;
+    return;
+  }
+  if (riser && !riser.alive) {
+    riser = null;
+  }
+  if (!riser) {
+    riser = soundEngine.startLoop('tow-riser');
+    riserLevel = -1;
+    if (!riser) {
+      return;
+    }
+  }
+  const level = 0.22 * drive * drive;
+  if (differs(level, riserLevel)) {
+    riser.set(level, 0.8 + 0.5 * drive, 1800 + 7000 * drive, 0.2);
+    riserLevel = level;
   }
 }

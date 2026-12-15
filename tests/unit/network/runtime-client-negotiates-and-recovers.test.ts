@@ -947,7 +947,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
     }
   });
 
-  test('a surviving local hull hit has feedback; a zero-damage notification stays quiet', async () => {
+  test('a surviving local hull hit lands on the hull and buzzes, leaving its sound to the flash frame; a zero-damage notification stays quiet', async () => {
     const player = createPlayer({
       name: 'Hull pilot',
       type: 'local',
@@ -960,6 +960,14 @@ describe('actual ConnectionManager WebSocket message path', () => {
     ws.receive('snapshot', new SnapshotEncoder(captureSnapshot(emptySnapshotFixture())).encode(1));
     setSound(true);
     const played = await listen();
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    resetHapticsForTests();
+    setHaptics(true);
+    vibrate.mockClear();
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     const damage = {
       targetPlayerId: player.id,
       attackerId: 'asteroid',
@@ -967,17 +975,30 @@ describe('actual ConnectionManager WebSocket message path', () => {
       remainingHealth: 90,
       isDestroyed: false,
     };
-    ws.receive('playerDamaged', damage);
-    expect(played).toContain('hull-damage');
-    played.length = 0;
-    ws.receive('playerDamaged', damage);
-    expect(played).toEqual([]);
-    player.ship.contourLock = { height: 0, direction: 1 };
-    played.length = 0;
-    ws.receive('playerDamaged', { ...damage, damage: 0 });
-    expect(player.ship.contourLock).toEqual({ height: 0, direction: 1 });
-    expect(played).toEqual([]);
-    setSound(false);
+    try {
+      ws.receive('playerDamaged', damage);
+      // The hull loses the health the next frame reads to draw the red flash
+      // and play the crunch; the message itself only buzzes, so the sound is
+      // never heard a frame early or twice.
+      expect(player.ship.health).toBe(90);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(played).not.toContain('hull-damage');
+      now += 1000;
+      ws.receive('playerDamaged', damage);
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      player.ship.contourLock = { height: 0, direction: 1 };
+      played.length = 0;
+      now += 1000;
+      ws.receive('playerDamaged', { ...damage, damage: 0 });
+      expect(player.ship.contourLock).toEqual({ height: 0, direction: 1 });
+      expect(vibrate).toHaveBeenCalledTimes(1);
+      expect(played).toEqual([]);
+    } finally {
+      setHaptics(false);
+      resetHapticsForTests();
+      resetGameAudio();
+      setSound(false);
+    }
   });
 
   test.each([false, true])(
@@ -1319,7 +1340,7 @@ describe('actual ConnectionManager WebSocket message path', () => {
         ],
       });
       expect(paths).toEqual(['impact', 'rock-knock']);
-      expect(FakeAudioContext.instances.at(-1)?.playingFrom('/hit-rubble-')).toHaveLength(2);
+      expect(FakeAudioContext.instances.at(-1)?.playingFrom('/body-rubble-')).toHaveLength(2);
     } finally {
       resetGameAudio();
       setSound(false);

@@ -3,6 +3,7 @@ import { MUSIC_ASSETS } from '../../../src/audio/soundBank';
 import {
   chainOf,
   FakeAudioContext,
+  FakeFilter,
   FakeGain,
   type FakeSource,
   fakeAudioFiles,
@@ -350,7 +351,7 @@ test('a ship death ducks the whole score under the blast', async () => {
   expect(ducks.map((gain) => gain.gain.lowest)).toEqual(before);
 
   worldSounds.playShipDestroyed({ x: 0, y: 0 }, true);
-  expect(context.playingFrom('/ship-explode-')).toHaveLength(1);
+  expect(context.playingFrom('/boom-')).toHaveLength(1);
   expect(Math.min(...ducks.slice(2).map((gain) => gain.gain.lowest))).toBeLessThan(0.45);
 });
 
@@ -363,11 +364,33 @@ function scoreDuckDb(context: FakeAudioContext, at: number, before: number): num
   return 20 * Math.log10(level / before);
 }
 
+/** How far the score's lows (its shelf under the bass) sit at context time `at`, dB. */
+function lowsDb(context: FakeAudioContext, at: number): number {
+  const shelf = chainOf(stemSource(context, 'score-pad')).find(
+    (node): node is FakeFilter => node instanceof FakeFilter && node.type === 'lowshelf'
+  );
+  if (!shelf) {
+    throw new Error('The score has no low shelf');
+  }
+  return shelf.gain.valueAt(at);
+}
+
+/** The world's shared muffle, as a cutoff at context time `at`. */
+function muffleHz(context: FakeAudioContext, at: number): number {
+  const muffle = chainOf(stemSource(context, 'score-pad')).find(
+    (node): node is FakeFilter => node instanceof FakeFilter && node.type === 'lowpass'
+  );
+  if (!muffle) {
+    throw new Error('The score does not pass the world muffle');
+  }
+  return muffle.frequency.valueAt(at);
+}
+
 function scoreLevel(context: FakeAudioContext, at: number): number {
   return 10 ** (scoreDuckDb(context, at, 1) / 20);
 }
 
-test('a towed-rock smash side-chains the score at least 10 dB down by its first frame, while mining chips leave it alone', async () => {
+test('a towed-rock smash lands every layer on its frame while the score ducks and its lows clear for the boom; mining chips leave it alone', async () => {
   const context = await titleScreenWithMusic();
   await enterUniverse();
   const before = scoreLevel(context, context.currentTime);
@@ -382,13 +405,28 @@ test('a towed-rock smash side-chains the score at least 10 dB down by its first 
     size: 40,
     tow: 'struck',
   });
-  expect(context.playingFrom('/smash-')).toHaveLength(1);
-  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-10);
-  // The bed comes back for the debris: within about a second and a half everything is up again.
-  expect(scoreDuckDb(context, hit + 1.5, before)).toBeGreaterThan(-0.5);
+  // Crack, rubble body, sub, a metal crumple, debris and the blast: one hit, many layers.
+  for (const layer of [
+    'impact-crack',
+    'body-rubble',
+    'impact-sub',
+    'shatter-metal',
+    'debris-rubble',
+    'boom',
+  ]) {
+    const [source] = context.playingFrom(`/${layer}-`);
+    expect(source?.started?.when ?? Number.NaN).toBeGreaterThanOrEqual(hit);
+    // Everything starts with the flash; the tail trails the transient by a few ms at most.
+    expect(source?.started?.when ?? Number.NaN).toBeLessThanOrEqual(hit + 0.02);
+  }
+  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-7);
+  expect(lowsDb(context, hit + 0.02)).toBeLessThan(-14);
+  // The bed comes back for the debris: within a second everything is up again.
+  expect(scoreDuckDb(context, hit + 1, before)).toBeGreaterThan(-0.5);
+  expect(lowsDb(context, hit + 1)).toBeGreaterThan(-0.5);
 });
 
-test('a hull hit drops the score 9 dB under it and lets it back over half a second', async () => {
+test('a hull hit dips the score for a quarter second and muffles the world for a breath, never longer, however many hits follow', async () => {
   const context = await titleScreenWithMusic();
   await enterUniverse();
   const before = scoreLevel(context, context.currentTime);
@@ -396,9 +434,18 @@ test('a hull hit drops the score 9 dB under it and lets it back over half a seco
 
   worldSounds.playHullDamage(0.8);
 
-  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-9);
-  expect(scoreDuckDb(context, hit + 0.3, before)).toBeLessThan(-9);
-  expect(scoreDuckDb(context, hit + 0.8, before)).toBeGreaterThan(-0.5);
+  expect(scoreDuckDb(context, hit + 0.02, before)).toBeLessThan(-6);
+  expect(scoreDuckDb(context, hit + 0.2, before)).toBeLessThan(-6);
+  expect(scoreDuckDb(context, hit + 0.6, before)).toBeGreaterThan(-0.5);
+  expect(muffleHz(context, hit + 0.1)).toBeLessThan(4000);
+  expect(muffleHz(context, hit + 0.9)).toBeGreaterThan(15000);
+
+  // A ram that keeps scraping the hull hits again and again: the muffle never stacks.
+  for (let scrape = 1; scrape <= 5; scrape++) {
+    context.currentTime = hit + scrape * 0.15;
+    worldSounds.playHullDamage(0.8 - scrape * 0.02);
+  }
+  expect(muffleHz(context, hit + 0.95)).toBeGreaterThan(15000);
 });
 
 test('Music off stops the score while effects keep playing; Sound Effects off leaves the score running', async () => {

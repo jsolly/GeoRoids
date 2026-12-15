@@ -181,6 +181,7 @@ export class FakeFilter extends FakeNode {
   type = 'lowpass';
   readonly frequency = new FakeParam(350);
   readonly Q = new FakeParam(1);
+  readonly gain = new FakeParam(0);
 }
 
 export class FakePanner extends FakeNode {

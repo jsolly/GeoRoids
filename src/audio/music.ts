@@ -66,7 +66,7 @@ const STEM_TRIM: Record<StemId, number> = {
  * under the full arrangement (linear gain), so the distance from drifting to
  * a smash is carried by the music's level as well as its layers.
  */
-const CRUISE_DRIVE = 0.7;
+const CRUISE_DRIVE = 0.55;
 /** The title theme and the score's accents play over the bus's bed level, which sits under the effects. */
 const TITLE_LEVEL = 1.7;
 const STINGER_LEVEL = 1.6;

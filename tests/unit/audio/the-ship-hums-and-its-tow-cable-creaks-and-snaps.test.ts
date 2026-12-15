@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { SHIP } from '../../../shared/constants/gameplay';
 import type { TowCable } from '../../../shared-types';
 import {
   chainOf,
@@ -190,9 +191,9 @@ test('a towed rock breaking snaps its cable, and one swung into another rock lan
     size: far.r,
     ...world.towRoleOf(far, ['cargo'], find),
   });
-  expect(onlyContext().playingFrom('/smash-')).toEqual([]);
+  expect(onlyContext().playingFrom('/shatter-')).toEqual([]);
   expect(onlyContext().playingFrom('/tow-snap-')).toEqual([]);
-  expect(onlyContext().playingFrom('/break-rubble-')).toHaveLength(1);
+  expect(onlyContext().playingFrom('/body-rubble-')).toHaveLength(1);
 
   onlyContext().currentTime += 1;
   world.playRockDestroyed({
@@ -201,8 +202,9 @@ test('a towed rock breaking snaps its cable, and one swung into another rock lan
     size: bystander.r,
     ...world.towRoleOf(bystander, ['cargo'], find),
   });
-  expect(onlyContext().playingFrom('/smash-')).toHaveLength(1);
-  expect(onlyContext().playingFrom('/break-metal-')).toHaveLength(1);
+  // The smash is the break made heavier: one metal body, one crumple, never a second break on top.
+  expect(onlyContext().playingFrom('/shatter-metal-')).toHaveLength(1);
+  expect(onlyContext().playingFrom('/body-metal-')).toHaveLength(1);
 
   onlyContext().currentTime += 1;
   world.playRockDestroyed({
@@ -212,7 +214,29 @@ test('a towed rock breaking snaps its cable, and one swung into another rock lan
     ...world.towRoleOf(cargo, ['cargo'], find),
   });
   expect(onlyContext().playingFrom('/tow-snap-')).toHaveLength(1);
-  expect(onlyContext().playingFrom('/break-ice-')).toHaveLength(1);
+  expect(onlyContext().playingFrom('/body-ice-')).toHaveLength(1);
+  expect(onlyContext().playingFrom('/shatter-glass-')).toEqual([]);
+});
+
+test('a towed rock picking up speed raises a tension riser that swells and climbs faster, and falls away as it slows', async () => {
+  const ship = hull({ towCable: { targetId: 'rock-1', restLength: 100 } });
+  // A rock at rest on the line: no riser yet.
+  await frame(ship, rockAt(-100));
+  expect(loopLevel('/tow-riser-')).toBeNull();
+
+  const top = SHIP.MAX_VELOCITY;
+  await frame(ship, rockAt(-100, { x: top * 0.45, y: 0 }));
+  const building = loopLevel('/tow-riser-') ?? 0;
+  const [riser] = onlyContext().playingFrom('/tow-riser-');
+  const buildingRate = riser?.playbackRate.settled ?? 0;
+  expect(building).toBeGreaterThan(0);
+
+  loops.updateShipLoops(ship, rockAt(-100, { x: top * 0.9, y: 0 }));
+  expect(loopLevel('/tow-riser-')).toBeGreaterThan(building * 2);
+  expect(riser?.playbackRate.settled).toBeGreaterThan(buildingRate);
+
+  loops.updateShipLoops(ship, rockAt(-100, { x: top * 0.1, y: 0 }));
+  expect(loopLevel('/tow-riser-')).toBeNull();
 });
 
 /** How loud a sounding loop reaches the speakers at context time `at`, through every gain on its way. */
@@ -239,11 +263,11 @@ test('a smash pulls the engine and the straining cable down under the hit, then 
   world.playRockDestroyed({ at: { x: -150, y: 40 }, material: 'metal', size: 40, tow: 'struck' });
 
   const dB = (now: number, before: number) => 20 * Math.log10(now / before);
-  // On the hit's first frame both beds are already 10 dB down...
-  expect(dB(loopReachAt('/engine-hauler-', hit + 0.02), engineBefore)).toBeLessThan(-10);
-  expect(dB(loopReachAt('/tow-strain-', hit + 0.02), strainBefore)).toBeLessThan(-10);
-  // ...and within a second and a half the pilot hears the ship again.
-  expect(dB(loopReachAt('/engine-hauler-', hit + 1.5), engineBefore)).toBeGreaterThan(-0.5);
+  // On the hit's first frame both beds are already 7 dB down...
+  expect(dB(loopReachAt('/engine-hauler-', hit + 0.02), engineBefore)).toBeLessThan(-7);
+  expect(dB(loopReachAt('/tow-strain-', hit + 0.02), strainBefore)).toBeLessThan(-7);
+  // ...and within a second the pilot hears the ship again.
+  expect(dB(loopReachAt('/engine-hauler-', hit + 1), engineBefore)).toBeGreaterThan(-0.5);
   // A mining chip leaves the beds alone.
   context.currentTime += 3;
   const later = context.currentTime;

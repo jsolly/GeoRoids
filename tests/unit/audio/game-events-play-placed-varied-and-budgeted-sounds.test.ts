@@ -20,6 +20,7 @@ type AudioModules = {
   runtime: typeof import('../../../src/audio/audioRuntime');
   engine: typeof import('../../../src/audio/soundEngine');
   spatial: typeof import('../../../src/audio/spatialAudio');
+  world: typeof import('../../../src/audio/worldSounds');
 };
 let audio: AudioModules;
 const listener = { x: 1000, y: 1000 };
@@ -62,6 +63,7 @@ beforeEach(async () => {
     runtime: await import('../../../src/audio/audioRuntime'),
     engine: await import('../../../src/audio/soundEngine'),
     spatial: await import('../../../src/audio/spatialAudio'),
+    world: await import('../../../src/audio/worldSounds'),
   };
   audio.spatial.bindGameAudio({
     getListenerPosition: () => listener,
@@ -78,6 +80,8 @@ afterEach(() => {
 
 test('Sound Effects off creates no audio at all, whatever the game does', async () => {
   localStorage.setItem('soundOn', 'false');
+  // Music is its own checkbox; with it off too, nothing may open.
+  localStorage.setItem('musicOn', 'false');
   audio.runtime.activateAudio();
   expect(audio.engine.playCue('shot', { kit: 'scout' })).toBe(false);
   expect(audio.engine.playCue('ship-death')).toBe(false);
@@ -94,7 +98,7 @@ test('a pilot entering flight with Sound on hears every effect from its first sh
   expect(context.playingFrom('/audio/sfx/laser-scout-')).toHaveLength(1);
 });
 
-test('each mineral rings with its own hit and break, and the Hauler fires its own heavy bolt', async () => {
+test('each mineral rings with its own hit, and its break carries its own body and debris over a shared crack and sub', async () => {
   await flyWithSound();
   const context = onlyContext();
   const near = { x: 1020, y: 1000 };
@@ -109,8 +113,11 @@ test('each mineral rings with its own hit and break, and the Hauler fires its ow
   const urls = context.playing().map((source) => source.buffer?.url ?? '');
   for (const material of ['ice', 'metal', 'rubble', 'crystal']) {
     expect(urls.some((url) => url.includes(`/hit-${material}-`))).toBe(true);
-    expect(urls.some((url) => url.includes(`/break-${material}-`))).toBe(true);
+    expect(urls.some((url) => url.includes(`/body-${material}-`))).toBe(true);
+    expect(urls.some((url) => url.includes(`/debris-${material}-`))).toBe(true);
   }
+  expect(context.playingFrom('/impact-crack-')).toHaveLength(4);
+  expect(context.playingFrom('/impact-sub-')).toHaveLength(4);
   expect(urls.some((url) => url.includes('/laser-hauler-'))).toBe(true);
 });
 
@@ -148,7 +155,7 @@ test('a rock breaking to the right of the ship sounds from the right; a distant 
   later();
   audio.engine.playCue('rock-break', { at: { x: 1010, y: 1000 }, material: 'rubble' });
 
-  const [right, farLeft, close] = context.playingFrom('/break-rubble-');
+  const [right, farLeft, close] = context.playingFrom('/body-rubble-');
   if (!right || !farLeft || !close) {
     throw new Error('Expected three rock breaks');
   }
@@ -167,9 +174,9 @@ test('the loudest thing a pilot hears is its own hull breaking, then a smash, a 
   // No level jitter, so each voice plays exactly at its place in the mix.
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   const ladder = [
-    ['hull-damage', '/hull-hit-'],
-    ['tow-smash', '/smash-'],
-    ['rock-break', '/break-rubble-'],
+    ['hull-damage', '/hull-plate-'],
+    ['tow-smash', '/body-rubble-'],
+    ['rock-break', '/body-rubble-'],
     ['furnace-reward', '/furnace-reward-'],
     ['tow-latch', '/tow-latch-'],
     ['mining-hit', '/hit-rubble-'],
@@ -179,7 +186,7 @@ test('the loudest thing a pilot hears is its own hull breaking, then a smash, a 
   const levels = ladder.map(([cue, file]) => {
     audio.engine.playCue(cue, { material: 'rubble', kit: 'scout' });
     later();
-    const [voice] = context.playingFrom(file);
+    const voice = context.playingFrom(file).at(-1);
     if (!voice) {
       throw new Error(`Expected ${cue} to play`);
     }
@@ -200,13 +207,13 @@ test('a smash across the screen still lands nearly full, while a chip that far i
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
   const across = { x: listener.x + 600, y: listener.y };
 
-  audio.engine.playCue('tow-smash', {});
+  audio.engine.playCue('tow-smash', { material: 'ice' });
   audio.engine.playCue('mining-hit', { material: 'ice' });
   later();
-  audio.engine.playCue('tow-smash', { at: across });
+  audio.engine.playCue('tow-smash', { at: across, material: 'ice' });
   audio.engine.playCue('mining-hit', { at: across, material: 'ice' });
 
-  const [smashHere, smashThere] = context.playingFrom('/smash-').map(voiceGain);
+  const [smashHere, smashThere] = context.playingFrom('/body-ice-').map(voiceGain);
   const [chipHere, chipThere] = context.playingFrom('/hit-ice-').map(voiceGain);
   expect(smashThere).toBeGreaterThan((smashHere ?? 0) * 0.7);
   expect(chipThere).toBeLessThan((chipHere ?? 0) * 0.3);
@@ -216,7 +223,7 @@ test('an explosion outside the view makes no sound, and a reconnect baseline rep
   await flyWithSound();
   const context = onlyContext();
 
-  expect(audio.engine.playCue('big-explosion', { at: { x: 5000, y: 1000 } })).toBe(false);
+  expect(audio.engine.playCue('tow-smash', { at: { x: 5000, y: 1000 } })).toBe(false);
   audio.spatial.withoutWorldAudio(() => {
     expect(audio.engine.playCue('rock-break', { at: listener, material: 'ice' })).toBe(false);
   });
@@ -271,15 +278,16 @@ test('when the whole mix is full, a ship death still speaks and a stray shot yie
 
   expect(audio.engine.playCue('ship-death')).toBe(true);
   expect(audio.engine.soundEngine.activeVoices()).toBe(32);
-  expect(context.playingFrom('/ship-explode-')).toHaveLength(1);
+  expect(context.playingFrom('/hull-plate-')).toHaveLength(1);
+  expect(context.playingFrom('/shatter-metal-')).toHaveLength(1);
 });
 
 test('turning Sound Effects off mid-flight silences every voice at once', async () => {
   await flyWithSound();
   const context = onlyContext();
-  audio.engine.playCue('big-explosion', { at: listener });
+  audio.engine.playCue('tow-smash', { at: listener, material: 'metal' });
   audio.engine.playCue('shot', { kit: 'scout' });
-  expect(context.playing()).toHaveLength(2);
+  expect(context.playing()).toHaveLength(7);
 
   audio.runtime.setSound(false);
 
@@ -298,4 +306,136 @@ test('a cue whose file is still downloading is skipped, never replayed late', as
   await settleAudio();
   expect(played).toBe(false);
   expect(context.playingFrom('/tow-snap-')).toHaveLength(0);
+});
+
+/** Semitones a source plays at, from its playback rate. */
+function semitones(source: FakeSource | undefined): number {
+  return Math.log2(source?.playbackRate.value ?? Number.NaN) * 12;
+}
+
+test('a bigger rock breaks lower and rattles longer, and only a big one also throws the blast', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  // No random pitch, so only the rock's size moves the layers.
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const near = { x: 1040, y: 1000 };
+
+  audio.world.playRockDestroyed({ at: near, material: 'metal', size: 18 });
+  later(1);
+  audio.world.playRockDestroyed({ at: near, material: 'metal', size: 90 });
+
+  const [smallBody, bigBody] = context.playingFrom('/body-metal-');
+  const [smallTail, bigTail] = context.playingFrom('/debris-metal-');
+  // At least three semitones lower: the big rock's body is a heavier object, and its slower tail lasts longer.
+  expect(semitones(bigBody)).toBeLessThan(semitones(smallBody) - 3);
+  expect(semitones(bigTail)).toBeLessThan(semitones(smallTail) - 3);
+  expect(context.playingFrom('/boom-')).toHaveLength(1);
+  expect(context.playingFrom('/boom-')[0]?.started?.when).toBe(bigBody?.started?.when);
+});
+
+test('a break, a towed-rock smash and a hull hit are built from different layers, so the ear tells them apart', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  const near = { x: 1030, y: 1000 };
+  const layersOf = (start: number) =>
+    context.sources
+      .slice(start)
+      .map((source) => (source.buffer?.url ?? '').replace(/^.*\/(.*)-\d+\.mp3$/u, '$1'))
+      .sort();
+
+  let mark = context.sources.length;
+  audio.world.playRockDestroyed({ at: near, material: 'ice', size: 30 });
+  const rockBreak = layersOf(mark);
+  later(1);
+  mark = context.sources.length;
+  audio.world.playRockDestroyed({ at: near, material: 'ice', size: 30, tow: 'struck' });
+  const smash = layersOf(mark);
+  later(1);
+  mark = context.sources.length;
+  audio.world.playHullDamage(0.8);
+  const hull = layersOf(mark);
+
+  expect(rockBreak).toEqual(['body-ice', 'debris-ice', 'impact-crack', 'impact-sub']);
+  // The smash is the break made heavier: ice bursts like glass and the blast rides under it.
+  expect(smash).toEqual([
+    'body-ice',
+    'boom',
+    'debris-ice',
+    'impact-crack',
+    'impact-sub',
+    'shatter-glass',
+  ]);
+  // The hull is a dented plate, never a rock body, and no chime.
+  expect(hull).toEqual(['debris-metal', 'hull-plate', 'impact-crack', 'impact-sub']);
+});
+
+test('a run of breaks never repeats a take, and each layer of one break draws its own pitch', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  const near = { x: 1030, y: 1000 };
+
+  for (let rock = 0; rock < 8; rock++) {
+    audio.world.playRockDestroyed({ at: near, material: 'rubble', size: 30 });
+    later(0.3);
+  }
+
+  const cracks = context.sources.filter((source) => source.buffer?.url.includes('/impact-crack-'));
+  const bodies = context.sources.filter((source) => source.buffer?.url.includes('/body-rubble-'));
+  expect(cracks).toHaveLength(8);
+  for (let index = 1; index < cracks.length; index++) {
+    expect(cracks[index]?.buffer?.url).not.toBe(cracks[index - 1]?.buffer?.url);
+    expect(bodies[index]?.buffer?.url).not.toBe(bodies[index - 1]?.buffer?.url);
+  }
+  // Every break lands at a different pitch, and its crack and body were not tuned together.
+  const crackPitches = new Set(cracks.map((source) => semitones(source).toFixed(3)));
+  expect(crackPitches.size).toBe(8);
+  const gaps = cracks.map((crack, index) => semitones(crack) - semitones(bodies[index]));
+  expect(new Set(gaps.map((gap) => gap.toFixed(3))).size).toBeGreaterThan(4);
+});
+
+test('the hull alarm pulses once as the hull falls past each warning line, never on every hit, and re-arms after repair', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  const alarms = () =>
+    context.sources.filter((source) => source.buffer?.url.includes('/hull-alarm-'));
+
+  for (const health of [0.8, 0.6, 0.45]) {
+    audio.world.playHullDamage(health);
+    later(2);
+  }
+  expect(alarms()).toHaveLength(0);
+
+  for (const health of [0.35, 0.3, 0.25]) {
+    audio.world.playHullDamage(health);
+    later(2);
+  }
+  expect(alarms()).toHaveLength(1);
+
+  audio.world.playHullDamage(0.15);
+  later(2);
+  audio.world.playHullDamage(0.1);
+  expect(alarms()).toHaveLength(2);
+  // The last line sounds a step higher than the first.
+  expect(semitones(alarms()[1])).toBeGreaterThan(semitones(alarms()[0]) + 1);
+
+  // A respawned hull takes a hit at full health, then falls past the first line again.
+  later(2);
+  audio.world.playHullDamage(0.9);
+  later(2);
+  audio.world.playHullDamage(0.3);
+  expect(alarms()).toHaveLength(3);
+});
+
+test('a credited delivery rings its reward chord and then a glitter of coins just after it', async () => {
+  await flyWithSound();
+  const context = onlyContext();
+  const credited = context.currentTime;
+
+  audio.world.playDeliveryReward();
+
+  const [chord] = context.playingFrom('/furnace-reward-');
+  const [glitter] = context.playingFrom('/reward-glitter-');
+  expect(chord?.started?.when).toBe(credited);
+  expect(glitter?.started?.when ?? 0).toBeGreaterThan(credited);
+  expect(glitter?.started?.when ?? 1).toBeLessThan(credited + 0.06);
 });

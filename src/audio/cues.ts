@@ -6,6 +6,7 @@
  * and level variation, flam guard and how hard the music ducks. A new event
  * (a physics impact, a cable reaching tension) is one row here.
  */
+import { ROID } from '../../shared/constants/gameplay';
 import type { AsteroidMaterial, Position, ShipKitId } from '../../shared-types';
 import type { SfxAssetId } from './soundBank';
 
@@ -22,8 +23,31 @@ export interface CueOptions {
   progress?: number;
 }
 
-export interface CueSpec {
-  asset: SfxAssetId | ((options: CueOptions) => SfxAssetId);
+type AssetChoice = SfxAssetId | ((options: CueOptions) => SfxAssetId);
+
+/**
+ * One layer of a composite cue. Layers start together (or `delayMs` after
+ * the first), each picks its own take and its own random pitch, and the cue's
+ * `intensity` (a rock's size) bends each one: a bigger rock drops its body's
+ * pitch and stretches its debris, and only a big one adds the blast.
+ */
+export interface CueLayer {
+  asset: AssetChoice;
+  /** Level against the cue's own `gainDb`. */
+  gainDb: number;
+  delayMs?: number;
+  /** Semitones at intensity 0 and at 1; slowing a tail also lengthens it. */
+  sizePitch?: readonly [number, number];
+  /** Extra dB at intensity 0 and at 1. */
+  sizeGainDb?: readonly [number, number];
+  /** The layer joins only at or above this intensity. */
+  minIntensity?: number;
+}
+
+export type CueSpec = (
+  | { asset: AssetChoice; layers?: never }
+  | { layers: readonly CueLayer[]; asset?: never }
+) & {
   gainDb: number;
   /** `focus` skips the world muffle: the pilot's own hull hit stays crisp while the world dulls. */
   bus: 'sfx' | 'ui' | 'focus';
@@ -47,7 +71,7 @@ export interface CueSpec {
    * a smash across the screen still lands nearly full, a chip there is faint.
    */
   reach?: number;
-}
+};
 
 /**
  * The mix's loudness ladder, loudest first. Every event on it takes its
@@ -60,10 +84,10 @@ export interface CueSpec {
  * the delivery rung.
  */
 const LOUDNESS_LADDER = {
-  damage: { gainDb: 6, duck: [10, 0.3], reach: 1, priority: 9 },
-  smash: { gainDb: 4, duck: [12, 0.45], reach: 2.2, priority: 8 },
-  break: { gainDb: 2, duck: [8, 0.25], reach: 1.8, priority: 6 },
-  delivery: { gainDb: 0, duck: [8, 0.5], reach: 2, priority: 5 },
+  damage: { gainDb: 6, duck: [7, 0.25], reach: 1, priority: 9 },
+  smash: { gainDb: 4, duck: [8, 0.4], reach: 2.2, priority: 8 },
+  break: { gainDb: 2, duck: [6, 0.2], reach: 1.8, priority: 6 },
+  delivery: { gainDb: 0, duck: [6, 0.45], reach: 2, priority: 5 },
   attach: { gainDb: -6, reach: 1.2, priority: 4 },
   chip: { gainDb: -8, reach: 1, priority: 3 },
   shot: { gainDb: -10, reach: 1, priority: 2 },
@@ -72,9 +96,57 @@ type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
 
 const mineral =
-  (prefix: 'hit' | 'break') =>
+  (prefix: 'hit' | 'body' | 'debris') =>
   (options: CueOptions): SfxAssetId =>
     `${prefix}-${options.material ?? 'rubble'}`;
+
+/** Ice and crystal burst like glass; metal and rubble crumple. */
+const shatterOf = (options: CueOptions): SfxAssetId =>
+  options.material === 'ice' || options.material === 'crystal' ? 'shatter-glass' : 'shatter-metal';
+
+/** Rocks at least this big (world units) also throw the blast when they break. */
+const BIG_ROCK_SIZE = 80;
+/** Break cues carry a rock's size as `intensity`: its share of a colossal rock. */
+const BIG_BREAK_INTENSITY = BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE;
+
+/**
+ * The layers every physical impact is built from: a crack transient, the
+ * struck body's pitched voice, a sub drop and a debris tail.
+ */
+const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
+  { asset: 'impact-crack', gainDb: 0 },
+  { asset: mineral('body'), gainDb: 0, sizePitch: [3, -5] },
+  { asset: 'impact-sub', gainDb: -1, sizePitch: [2, -3], sizeGainDb: [-8, 2] },
+  { asset: mineral('debris'), gainDb: -3, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-4, 1] },
+  { asset: 'boom', gainDb: -5, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-6, 0] },
+];
+
+/** A towed rock swung into another: every break layer heavier, plus a shatter and the blast. */
+const SMASH_LAYERS: readonly CueLayer[] = [
+  { asset: 'impact-crack', gainDb: 1 },
+  { asset: mineral('body'), gainDb: 0, sizePitch: [-3, -7] },
+  { asset: 'impact-sub', gainDb: 1, sizePitch: [-2, -5] },
+  { asset: shatterOf, gainDb: -1, delayMs: 8 },
+  { asset: mineral('debris'), gainDb: -2, delayMs: 15, sizePitch: [-1, -5] },
+  { asset: 'boom', gainDb: -3 },
+];
+
+/** The pilot's own hull: a crack, the plate denting, the sub and a little metal scattering. */
+const HULL_LAYERS: readonly CueLayer[] = [
+  { asset: 'impact-crack', gainDb: -2 },
+  { asset: 'hull-plate', gainDb: 0, sizePitch: [1, -2] },
+  { asset: 'impact-sub', gainDb: -2, sizeGainDb: [-4, 0] },
+  { asset: 'debris-metal', gainDb: -9, delayMs: 10 },
+];
+
+const SHIP_DEATH_LAYERS: readonly CueLayer[] = [
+  { asset: 'impact-crack', gainDb: 1 },
+  { asset: 'hull-plate', gainDb: 0, sizePitch: [-5, -5] },
+  { asset: 'impact-sub', gainDb: 2, sizePitch: [-3, -3] },
+  { asset: 'shatter-metal', gainDb: -2, delayMs: 10 },
+  { asset: 'boom', gainDb: 0 },
+  { asset: 'debris-metal', gainDb: -4, delayMs: 25 },
+];
 
 const kitLaser = (options: CueOptions): SfxAssetId =>
   options.kit === 'hauler' ? 'laser-hauler' : 'laser-scout';
@@ -134,51 +206,52 @@ export const CUES = {
     minIntervalMs: 40,
     priority: 2,
   },
+  /** `intensity` is the rock's size: a bigger rock rings lower, rattles longer and, past a size, blasts. */
   'rock-break': {
     ...base,
     ...rung('break'),
-    asset: mineral('break'),
+    layers: ROCK_BREAK_LAYERS,
     voices: 4,
-    pitchJitter: 1,
+    pitchJitter: 1.6,
+    gainJitterDb: 1.5,
   },
-  /** A big rock's blast: the smash's weight without a tow line behind it. */
-  'big-explosion': {
+  'tow-smash': {
     ...base,
     ...rung('smash'),
-    asset: 'explosion-big',
-    voices: 3,
+    layers: SMASH_LAYERS,
+    voices: 2,
+    pitchJitter: 1.2,
   },
-  'tow-smash': { ...base, ...rung('smash'), asset: 'smash', voices: 2 },
   'ship-death': {
     ...base,
     ...rung('damage'),
-    asset: 'ship-explode',
+    layers: SHIP_DEATH_LAYERS,
     voices: 3,
-    duck: [12, 1],
+    duck: [9, 0.8],
     reach: 2.2,
   },
   'hull-damage': {
     ...base,
     ...rung('damage'),
     bus: 'focus',
-    asset: 'hull-hit',
+    layers: HULL_LAYERS,
     voices: 2,
-    pitchJitter: 0.8,
-    muffle: [700, 0.25],
+    pitchJitter: 1.2,
+    muffle: [2400, 0.3],
     minIntervalMs: 60,
   },
-  /** Health running low: an alarm that climbs as the hull weakens (`progress` = damage taken). */
+  /** The hull crossing a warning line: a few soft pulses, a step higher at the last line. */
   'hull-alarm': {
     ...base,
     bus: 'focus',
     asset: 'hull-alarm',
-    gainDb: -7,
+    gainDb: -14,
     voices: 1,
     pitchJitter: 0,
     gainJitterDb: 0,
-    rise: 4,
-    minIntervalMs: 900,
-    priority: 8,
+    rise: 2,
+    minIntervalMs: 1500,
+    priority: 7,
   },
   respawn: { ...base, asset: 'respawn', gainDb: -4, voices: 2, pitchJitter: 0, priority: 6 },
   'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -8, voices: 3 },
@@ -193,11 +266,14 @@ export const CUES = {
     asset: 'furnace-swallow',
     voices: 2,
   },
-  /** The bright payoff chime when the delivery is credited, about 0.7 s after the swallow. */
+  /** The bright payoff when the delivery is credited, about 0.7 s after the swallow: a chord and a glitter of coins. */
   'furnace-reward': {
     ...base,
     ...rung('delivery'),
-    asset: 'furnace-reward',
+    layers: [
+      { asset: 'furnace-reward', gainDb: 0 },
+      { asset: 'reward-glitter', gainDb: -2, delayMs: 30 },
+    ],
     voices: 2,
     pitchJitter: 0,
   },
@@ -330,7 +406,10 @@ export const CUES = {
    */
   impact: {
     ...base,
-    asset: (options) => mineral('hit')(options),
+    layers: [
+      { asset: mineral('body'), gainDb: 0, sizePitch: [2, -3] },
+      { asset: 'impact-crack', gainDb: -8, minIntensity: 0.5 },
+    ],
     gainDb: -6,
     voices: 4,
     pitchJitter: 1.5,
@@ -340,7 +419,7 @@ export const CUES = {
   /** Loose rocks clattering into each other near the pilot; it never moves the score. */
   'rock-knock': {
     ...base,
-    asset: (options) => mineral('hit')(options),
+    asset: mineral('body'),
     gainDb: -13,
     voices: 3,
     pitchJitter: 2,

@@ -3,6 +3,7 @@ import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, Position } from '../../shared-types';
+import { playHullDamage } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
@@ -146,6 +147,10 @@ function presentWorldScene(
   });
   const camera = canvasManager.camera;
   if (events.localDamage > 0) {
+    // The crunch is voiced from the frame that draws the flash, so the two land together.
+    if (ship.health > 0 && !ship.exploding) {
+      playHullDamage(ship.health / Math.max(1, ship.maxHealth));
+    }
     camera.shake(Math.min(14, 4 + events.localDamage * 0.4), 260);
     damagePulse.strength = Math.max(
       damagePulseAt(now),

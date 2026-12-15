@@ -222,13 +222,13 @@ test('the real CLI verifies the repository manifest without AWS credentials or a
     cwd: root,
     encoding: 'utf8',
   });
-  assert.match(result, /Verified 132 source media files/u);
+  assert.match(result, /Verified 168 source media files/u);
   const plan = execFileSync(
     process.execPath,
     ['--import', 'tsx', cli, 'plan', 'reviewed-georoids-assets'],
     { cwd: root, encoding: 'utf8' }
   );
-  assert.equal(plan.trim().split('\n').length, 132);
+  assert.equal(plan.trim().split('\n').length, 168);
   assert.ok(
     plan
       .trim()

@@ -1,0 +1,72 @@
+{
+  "note": "Round-4 audio: impacts assembled from crack, mineral body, sub and debris layers (smash adds shatter and blast; hull hit is a dented plate), sized by rock; hull crunch moved to the frame that draws the red flash; hull alarm pulses once per 40%/20% line; muffle capped at 0.4 s once a second; score lows side-chained under impacts and the cruise pad loses its sustained sub; reward glitter; towed-rock tension riser; master +4 dB. Updated hud-network Sound and haptics, asteroids mining sound and hauler towing text; terrain, teamwork and scout pages describe no sound or hull-flash timing that changed (the flash itself is unchanged), so they need no edit; no demonstration shows audio, so no media changed.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:dfa383484172ade9b37397c7e3533e5c9b85abb132711d5c9a7a401bcfdceabd",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "scripts/sounds/generate.ts": {
+      "reviewed": "sha256:70953267dbd6e60d946711c2253f5d7db940235066d9a251b742ab2b4f7e4066",
+      "replaces": ["20261212T145809850Z-9613bef786.json"]
+    },
+    "src/audio/cues.ts": {
+      "reviewed": "sha256:a46aa693110438c311cd14a07a3e597aa0482c19683c4860d7f52966dcbcc745",
+      "replaces": ["20261212T144658534Z-42cec724d7.json"]
+    },
+    "src/audio/mixer.ts": {
+      "reviewed": "sha256:5387774389e148be25ec6ac749f62b96627cda4b2575d2a4dd745363103a3411",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "src/audio/music.ts": {
+      "reviewed": "sha256:c709b68649d7f36d277ddc431db6585a8c4edf2f5726077a719e19a025371575",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "src/audio/musicIntensity.ts": {
+      "reviewed": "sha256:5a2ac294c97660fa4b4a9e5ebd448e0c62a82ea46061cd28ac18bae85cf822dc",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/shipLoops.ts": {
+      "reviewed": "sha256:51c87e186a49ecb18d889f278ffdfb98053873a7b2081fd4f5a79f409f3e9a0e",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/soundBank.ts": {
+      "reviewed": "sha256:9daef96c861efcb83db7b9bf4bb479e255aa9edfe340c7b59010b6211d345752",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "src/audio/soundEngine.ts": {
+      "reviewed": "sha256:369c7abd6209368701f7e8764f74a0b090fe17f5f554414f7208224ad65d9b8c",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "src/audio/worldSounds.ts": {
+      "reviewed": "sha256:fdef9f731e2462ca2c7e39d856f80877241d5a19aa463a95b907c434ffc78d08",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:bbfecee3ba854048a85183d92cdf05c8f2a57dfa55b24ad9c23e97e12fecaa65",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:e8f947a613d4954d224e49e5c2b9bd5496dff80375cea1242feafe582e4f8ade",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "tests/unit/audio/adaptive-score-follows-what-the-crew-is-doing.test.ts": {
+      "reviewed": "sha256:52350a26cc6453b1dc333a0bda58f186884308807d3d5f56237d323337cd2ad9",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "tests/unit/audio/game-events-play-placed-varied-and-budgeted-sounds.test.ts": {
+      "reviewed": "sha256:4b78a68326b0c7820af86bb83605d10b01d175febe5bcc50a71fa7ca5b2b9904",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "tests/unit/audio/one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts": {
+      "reviewed": "sha256:95ca4cbfd358662067d2b3c30bed0ae231b77c4cde6143a8fb0aa72b65a41a49",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "tests/unit/audio/the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts": {
+      "reviewed": "sha256:860ba641c7cecb56f7b3489cb791cfc0845b5890b79eb94d0d6d784133efa861",
+      "replaces": ["20261212T145809850Z-9613bef786.json"]
+    }
+  },
+  "topics": ["asteroids", "hauler", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

@@ -47,3 +47,11 @@ export function collectErrors(page: Page): string[] {
   page.on('pageerror', (error) => errors.push(String(error)));
   return errors;
 }
+
+/**
+ * Waits until every server-rendered island on the page has hydrated. Until then its controls are
+ * plain HTML: typing into one changes the box but runs none of the page's handlers.
+ */
+export async function waitForIslands(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.querySelector('astro-island[ssr]') === null);
+}

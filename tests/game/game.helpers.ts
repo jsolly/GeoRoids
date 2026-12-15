@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, Page } from 'playwright';
 import { enterUniverse, startScreen } from '../../scripts/ci-browser-sanity-controls';
 import { SnapshotDecoder } from '../../shared/snapshotProtocol';
-import { collectErrors, type Device, newVisitor } from '../helpers/browser';
+import { collectErrors, type Device, newVisitor, waitForIslands } from '../helpers/browser';
 import type { GameServer } from '../helpers/game-server';
 
 // Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot, and
@@ -19,6 +19,7 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
   }
+  await waitForIslands(page);
   return { context, page, errors, seen };
 }
 

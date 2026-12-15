@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { segmentCircleContact } from '../../shared/asteroidPhenomena';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import { probePosition, SURVEY_PROBE } from '../../shared/surveyProbe';
@@ -56,6 +55,8 @@ type ProbeScan = (pulse: SurveyProbePulse) => void;
 /** Owns transient Scout beacons while host DTOs carry their wire state. */
 export class SurveyProbeManager {
   private readonly hosts = new Map<string, { host: ProbeHost; lastPulseAt: number }>();
+  /** Names each probe `probe-N` in the order this world launched them; a save drops probes. */
+  private probeSeq = 0;
 
   public registerAsteroid(host: AsteroidData): void {
     const probe = host.probe;
@@ -217,7 +218,7 @@ export class SurveyProbeManager {
     );
     const radialAngle = Math.atan2(localY, localX) - (priorRotation + rotationDelta * fraction);
     const probe: AsteroidProbe = {
-      id: `survey-probe-${randomUUID()}`,
+      id: `probe-${++this.probeSeq}`,
       ownerId: scout.id,
       health: SURVEY_PROBE.MAX_HEALTH,
       maxHealth: SURVEY_PROBE.MAX_HEALTH,

@@ -12,7 +12,7 @@ export type SatelliteTypeId =
   | 'envisat'
   | 'worldview-3';
 
-export const EO_SATELLITE_HULL_COLOR = '#C4B5FD';
+const EO_SATELLITE_HULL_COLOR = '#C4B5FD';
 
 export interface SatelliteProfile {
   readonly typeId: SatelliteTypeId;

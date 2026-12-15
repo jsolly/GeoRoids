@@ -1,7 +1,7 @@
 import { parseShipKitId } from '../../../shared/shipKits';
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 
-export const SHIP_HULL_TOPOLOGY = {
+const SHIP_HULL_TOPOLOGY = {
   scout: 'delta-wing',
   hauler: 'cargo-yoke',
 } as const;
@@ -32,7 +32,6 @@ interface HullOutline {
 
 const HULL_SVG_VIEWBOX = 64;
 const HULL_SVG_PADDING = 5;
-export const HULL_SVG_PACK_DIR = 'georoids-art/ships-v2';
 
 function path(closed: boolean, coords: readonly number[]): HullPolyline {
   const points: HullLocalPoint[] = [];
@@ -225,10 +224,6 @@ export function getKitHullOutline(kitId: unknown): HullOutline {
   return V2_HULL_OUTLINES[parseShipKitId(kitId)];
 }
 
-export function listKitHullOutlines(): HullOutline[] {
-  return (Object.keys(V2_HULL_OUTLINES) as ShipKitId[]).map((id) => V2_HULL_OUTLINES[id]);
-}
-
 export function projectHullPoint(
   centerX: number,
   centerY: number,
@@ -364,8 +359,4 @@ export function kitHullPickerSvg(kitId: unknown): string {
     height: 36,
     className: 'ship-kit-silhouette',
   }).trim();
-}
-
-export function kitHullSvgFileName(kitId: ShipKitId): string {
-  return `${kitId}.svg`;
 }

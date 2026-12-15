@@ -24,7 +24,7 @@ import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
  * directions and converge over `durationMs`; Motion off or the OS reduced-motion
  * request shows the finished hull at once. Running lights ignite as it closes.
  */
-export const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
+const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
 
 /** Visual roll toward a turn. */
 export const SHIP_BANK = {

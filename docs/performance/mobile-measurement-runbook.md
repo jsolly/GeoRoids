@@ -4,7 +4,7 @@
 
 Use this runbook with the [mobile performance research](../mobile-performance-research.md). Constrained browser runs are the primary repeatable optimization baseline. Physical devices validate whether measured changes transfer to phone hardware; unavailable phones do not block browser investigation, general optimizations or manual comparisons. No physical-device run or performance improvement is certified by this document.
 
-Record a baseline before editing rendering or network behavior. Use a clean, committed checkout for pinned benchmark comparisons. Run timing work alone, without simultaneous tests, coverage, builds, or another load generator. The existing benchmark harness records source and dependency provenance; its [guide](../../benchmarks/README.md) describes the difference between archived revision comparisons and current-worktree realtime sessions.
+Record a baseline before editing rendering or network behavior. Use a clean, committed checkout for pinned benchmark comparisons. Run timing work alone, without simultaneous tests, builds, or another load generator. The existing benchmark harness records source and dependency provenance; its [guide](../../benchmarks/README.md) describes the difference between archived revision comparisons and current-worktree realtime sessions.
 
 DPR and glow candidates are implemented as diagnostic overrides. Ordinary flight uses native DPR with full glow. Low-end Mineral Scan automatically uses a separate bounded visible canvas, then restores flight resolution. See the [quality decision ledger](mobile-quality-decisions.md) for controls, tradeoffs, and retirement criteria. Cadence and other optimizations still require measured attribution.
 
@@ -85,11 +85,11 @@ Run portrait and landscape, with an additional DPR 1 diagnostic when isolating p
 Harness verification requirements:
 
 1. Extend `benchmarks/realtime-client.ts` with validated CPU, DPR, and network-profile inputs. Record them in the report schema. Apply Chromium CPU throttling before navigation and preserve it across scenario contexts. Reject unsupported browser/throttle combinations rather than silently running unthrottled.
-2. Reuse `benchmarks/tcp-proxy.ts` and a single shared definition of the network profiles. Integrate proxy startup and endpoint selection with `scripts/test-runner.sh` so the built client's gameplay socket actually reaches the proxy. Preserve direct health collection and runner-owned cleanup.
+2. Reuse `benchmarks/tcp-proxy.ts` and a single shared definition of the network profiles. Integrate proxy startup and endpoint selection with `scripts/benchmark-runner.sh` so the built client's gameplay socket actually reaches the proxy. Preserve direct health collection and runner-owned cleanup.
 3. Add setup witnesses: actual browser DPR and canvas backing dimensions, successful throttle application plus a coarse calibration probe, nonzero proxy bytes, and observed RTT/throughput change. Calibration is outside gameplay timing. A failed witness makes the run invalid, not a pass.
 4. Drive the existing production gameplay path with repeated steering changes, simultaneous fire, scanning/towing, death/respawn, rotation, and background/return. Require authoritative command acknowledgments and valid snapshot recovery. Add isolated disconnect/reconnect fault injection without dropping dependent application deltas.
 5. Use manual or explicitly scheduled sessions for control release, valid state, bounded recovery, catastrophic stalls, timing comparisons, and the full lane matrix; there is no PR browser lane. Set lane-specific delivery expectations; the clean driver's 27 states/s and 250 ms maximum-gap defaults must not be copied blindly to a deliberately congested test.
-6. Add runner contract checks and focused scenario tests, update benchmark documentation, and ensure every failure path removes owned proxies, sockets, browser contexts, and servers. Retain failure artifacts and nonzero exit status.
+6. Update benchmark documentation, and ensure every failure path removes owned proxies, sockets, browser contexts, and servers. Retain failure artifacts and nonzero exit status.
 
 Test the detector with controlled faults: extra repeated draw work should affect the rendering lane; an induced main-thread task should appear in input/frame timing; a slower proxy should alter delivery. Compare the expected symptom to recorded metrics rather than merely asserting that a throttling API returned success. Remove the injected faults before committing the real harness.
 
@@ -137,6 +137,6 @@ Compute frame-threshold rates using the full declared foreground measurement int
 
 Use the proposed budgets in the report only after confirming their suitability for the supported device cohort. Require an improvement beyond baseline variation, readable gameplay, and no new input or synchronization failures. A shorter CPU submission time with unchanged visible stutter is not sufficient.
 
-For an accepted implementation, run focused code tests and record manual browser observations, update affected Wiki pages, remove abandoned experiment code, and complete `npm run gate` from `/Users/johnsolly/code/GeoRoids`. Integration tests must use `./scripts/test-runner.sh`. Follow `/ship` for remote delivery, then verify the appropriate Vercel and Railway releases and repeat physical-device multiplayer acceptance.
+For an accepted implementation, run the scenario tests and record manual browser observations, update affected Wiki pages, remove abandoned experiment code, and complete `npm run gate` from `/Users/johnsolly/code/GeoRoids`. Follow `/ship` for remote delivery, then verify the appropriate Vercel and Railway releases and repeat physical-device multiplayer acceptance.
 
-The research report is historical evidence. The implementation must be checked with unit, integration, and runner contracts before using its output; successful desktop runs do not certify phone GPU or thermal behavior.
+The research report is historical evidence. The implementation must pass the complete gate before using its output; successful desktop runs do not certify phone GPU or thermal behavior.

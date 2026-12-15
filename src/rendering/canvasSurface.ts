@@ -598,15 +598,6 @@ class CanvasManager {
     }
   }
 
-  /** Static flight artwork must not rebuild a bitmap at every Scan easing step. */
-  isFlightView(): boolean {
-    return this.zoom === 1;
-  }
-
-  readInputScale(): number {
-    return PLAYFIELD_CLOSE_SCALE * this.presentationZoom;
-  }
-
   /** Whether the last viewport sizing chose phone controls; read per frame without media queries. */
   usesTouchControls(): boolean {
     return this.touchControls;

@@ -1,5 +1,5 @@
 /** Finite non-negative epoch milliseconds, matching persisted `lastSeenAt`. */
-export function readEpoch(value: unknown): number | undefined {
+function readEpoch(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     return undefined;
   }

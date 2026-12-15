@@ -38,7 +38,7 @@ import { addResourceMapPath, asteroidMapInk } from './hud/resourceMapMark';
 import type { PlayfieldSize } from './playfieldCamera';
 import { SimpleScanTerrain } from './simpleScanTerrain';
 
-export interface SimpleScanView {
+interface SimpleScanView {
   viewport: Readonly<PlayfieldSize>;
   viewer: Readonly<Position>;
   /** Includes the current eased zoom exactly once. */

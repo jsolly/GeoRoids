@@ -4,7 +4,7 @@ import process from 'node:process';
 import { logger } from '../setup/serverLogger';
 import { SERVER_RELEASE_ID } from './release';
 
-export const PERFORMANCE_EXPORT_INTERVAL_MS = 15_000;
+const PERFORMANCE_EXPORT_INTERVAL_MS = 15_000;
 const PERFORMANCE_EVENT_LOOP_RESOLUTION_MS = 20;
 
 type PerformanceHistogramName =
@@ -157,7 +157,7 @@ export interface ServerPerformanceSummary {
   memory: { current: MemorySample };
   outbound: { counters: OutboundCounters };
 }
-export interface EventLoopDelaySampler {
+interface EventLoopDelaySampler {
   readonly count: number;
   readonly min: number;
   readonly max: number;
@@ -168,11 +168,11 @@ export interface EventLoopDelaySampler {
   enable(): boolean;
   disable(): boolean;
 }
-export interface GcPerformanceObserver {
+interface GcPerformanceObserver {
   observe(): void;
   disconnect(): void;
 }
-export type GcPerformanceObserverFactory = (
+type GcPerformanceObserverFactory = (
   onDuration: (durationMs: number) => void
 ) => GcPerformanceObserver;
 type EventLoopUtilization = ReturnType<typeof performance.eventLoopUtilization>;
@@ -334,7 +334,7 @@ const OUTCOME_COUNTER: Record<
   'not-open': 'notOpen',
 };
 
-export class ServerPerformanceMetrics {
+class ServerPerformanceMetrics {
   private readonly processId = randomUUID();
   private windowSequence = 0;
   private readonly closedWindows: ServerPerformanceSummary[] = [];
@@ -501,7 +501,7 @@ export class ServerPerformanceMetrics {
       kind.acceptedBytes += payload;
     }
   }
-  recordMemorySample(sample?: MemorySample): void {
+  private recordMemorySample(sample?: MemorySample): void {
     if (!this.enabledFlag) {
       return;
     }
@@ -533,7 +533,7 @@ export class ServerPerformanceMetrics {
       ? { ...this.summary(memory(this.memoryUsage)), closedWindows: [...this.closedWindows] }
       : this.emptySummary();
   }
-  drain(): ServerPerformanceSummary {
+  private drain(): ServerPerformanceSummary {
     if (!this.enabledFlag) {
       return this.emptySummary();
     }

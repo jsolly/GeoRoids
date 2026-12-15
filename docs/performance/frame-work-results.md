@@ -59,7 +59,7 @@ The report `work-budget-report-only.json` retains the 388-read difference and al
 120 exceeded frames. Earlier blocking/advisory artifacts remain historical only.
 Focused tests also cover overruns, headroom and invalid measurements.
 
-A separate CPU-profile smoke confirmed this host's headless Chromium uses
+A separate CPU-profile sanity check confirmed this host's headless Chromium uses
 ANGLE SwiftShader with software Canvas rasterization and compositing. Repeated
 timing sessions must keep that backend fixed and identify it as a software
 rendering cohort. These results do not describe a native phone GPU. The profiling

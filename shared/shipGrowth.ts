@@ -55,7 +55,7 @@ function massProgress(mass: number): number {
   return Math.max(0, Math.min(1, t));
 }
 
-export function maxHealthFromMass(mass: number): number {
+function maxHealthFromMass(mass: number): number {
   return Math.round(SHIP.MAX_HEALTH * (1 + (GROWTH.MAX_HEALTH_SCALE - 1) * massProgress(mass)));
 }
 

@@ -119,7 +119,7 @@ export class CooperativeContourBridges {
     });
   }
 
-  catch(actor: GameEntity, frame: number): ContourBridge | undefined {
+  private catch(actor: GameEntity, frame: number): ContourBridge | undefined {
     if (
       !actor.contourLock ||
       actor.health <= 0 ||

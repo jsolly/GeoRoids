@@ -6,7 +6,7 @@ import type { AsteroidData } from '../shared-types';
 const REGIONAL_ASTEROID_SAMPLE_LIMIT = 32;
 
 /** Full active-field digest and a deterministic bounded sample, outside measurement. */
-export function regionalAsteroidEvidence(asteroids: readonly AsteroidData[]) {
+function regionalAsteroidEvidence(asteroids: readonly AsteroidData[]) {
   const ordered = [...asteroids].sort((left, right) =>
     left.id < right.id ? -1 : left.id > right.id ? 1 : 0
   );

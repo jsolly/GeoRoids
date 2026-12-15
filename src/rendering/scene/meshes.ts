@@ -22,7 +22,7 @@ import {
 } from './meshGeometry';
 import { buildShipModel } from './shipModels';
 
-export const MESH_IDS = [
+const MESH_IDS = [
   'scout',
   'hauler',
   'hauler-boost_coupling',

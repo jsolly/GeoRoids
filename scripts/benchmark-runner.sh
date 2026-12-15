@@ -13,7 +13,7 @@ if [[ "${1:-}" == --validation-child ]]; then
 fi
 
 if ! REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"; then
-    echo "❌ test-runner.sh must be launched from a Git worktree" >&2
+    echo "❌ benchmark-runner.sh must be launched from a Git worktree" >&2
     exit 1
 fi
 
@@ -313,7 +313,7 @@ cleanup() {
     # Final receipts follow owned process shutdown, diagnostic retention, session
     # removal and lock release. A failed write can never certify this runner.
     if [ -n "$BENCHMARK_ARTIFACT_DIR" ] || [ -n "$RUNNER_RECEIPT" ]; then
-        if ! node "$REPO_ROOT/scripts/review-receipt.mjs" runner \
+        if ! node "$REPO_ROOT/scripts/runner-receipt.mjs" \
             "$BENCHMARK_ARTIFACT_DIR" "$RUNNER_RECEIPT" "$RUN_MODE" "$REPO_ROOT" \
             "$$" "$RUNNER_STARTED_AT" "$exit_code" "$cleanup_succeeded" \
             "$TEST_TIMED_OUT" "$LOCK_HELD" "$BENCHMARK_SESSION" "$INTERRUPT_SIGNAL"; then
@@ -424,7 +424,7 @@ start_dev_servers() {
     if [ "${#occupied_ports[@]}" -gt 0 ]; then
         echo "❌ Test port(s) ${occupied_ports[*]} are already in use; refusing to attach to unowned services." >&2
         echo "   Stop the owning process after confirming it is safe, or choose unused ports with:" >&2
-        echo "   GEOROIDS_TEST_VITE_PORT=<port> GEOROIDS_TEST_SERVER_PORT=<port> ./scripts/test-runner.sh --benchmark-client ... (or --benchmark-load)" >&2
+        echo "   GEOROIDS_TEST_VITE_PORT=<port> GEOROIDS_TEST_SERVER_PORT=<port> bash scripts/benchmark-runner.sh --benchmark-client ... (or --benchmark-load)" >&2
         return 1
     fi
 

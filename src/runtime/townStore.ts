@@ -208,7 +208,7 @@ export function requestFurnaceTravel(id: string): void {
   publish();
 }
 
-export function applyTownStoreResult(data: unknown): void {
+function applyTownStoreResult(data: unknown): void {
   status = (
     data !== null &&
     typeof data === 'object' &&

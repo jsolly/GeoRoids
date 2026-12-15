@@ -37,7 +37,7 @@ import { CREW_LOOK, type CrewRole, hexToRgb, MINERAL_LOOK, type Rgb } from './sh
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
 
-export interface SceneInputs {
+interface SceneInputs {
   localPlayer: Player;
   players: readonly Player[];
   roids: readonly Roid[];

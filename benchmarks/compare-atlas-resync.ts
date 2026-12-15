@@ -58,7 +58,7 @@ function read(path: string) {
 
 /** Compare only the exact same fixture/harness/runtime. A smaller first frame
  * does not imply lower total cold-join traffic; both quantities remain explicit. */
-export function compareAtlasResync(beforePath: string, afterPath: string) {
+function compareAtlasResync(beforePath: string, afterPath: string) {
   const before = read(beforePath);
   const after = read(afterPath);
   assert.equal(before.fixture, after.fixture, 'Fixture changed');

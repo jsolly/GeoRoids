@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { logger } from '../../setup/serverLogger';
 import { SATELLITE_PICKUP, WIRE_PALETTE } from '../../shared/constants/gameplay';
 import { satelliteProfileAt } from '../../shared/eoSatellites';
@@ -29,6 +28,8 @@ interface SatellitePickupInternal extends SatellitePickupData {
 export class SatellitePickupManager {
   private pickups = new Map<string, SatellitePickupInternal>();
   private rng: RNGService;
+  /** Names each pickup `pickup-N` in the order this world made them. */
+  private pickupSeq = 0;
 
   constructor(rngService: RNGService) {
     this.rng = rngService;
@@ -262,7 +263,7 @@ export class SatellitePickupManager {
   private spawnLoose(
     index: number,
     count: number,
-    id = `server-pickup-${randomUUID()}`
+    id = `pickup-${++this.pickupSeq}`
   ): SatellitePickupInternal {
     const profile = satelliteProfileAt(index);
     const position = spawnRingPosition(index, count, () => this.rng.random());

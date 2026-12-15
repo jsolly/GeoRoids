@@ -56,7 +56,7 @@ import { drawSurgeRings } from './surgeRingRenderer';
 const SCAN_VIEW_MARGIN = 1.15;
 
 /** Zoom out while the local Scout's scan pulse runs so the full scan area is visible. */
-export function scanCameraZoom(
+function scanCameraZoom(
   ship: Parameters<typeof isActiveScanner>[0],
   width: number,
   height: number

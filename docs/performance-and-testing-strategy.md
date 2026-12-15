@@ -36,7 +36,7 @@ the table below describes the archived baseline.
 | Protocol | [snapshot-v4.md](protocol/snapshot-v4.md) documents negotiated deltas, keyframes, atomic validation, unsupported-client rejection, resync, and required capabilities. | Extend the existing codec and compatibility tests. Do not propose delta snapshots as new work. |
 | Collision | [CollisionAuthority.ts](../server/core/CollisionAuthority.ts) maps entities into collision rows; [combat.ts](../shared/combat.ts) checks ship/asteroid combinations and ship pairs with nested loops. | Candidate growth and temporary allocations are plausible scaling costs, not measured bottlenecks yet. |
 | Mobile interaction | [touchControls.ts](../src/input/touchControls.ts) supports steering, firing, and ability input with stateful pointer handling and cached button state. | Test sustained multitouch and lifecycle transitions, beyond button visibility. |
-| Test enforcement | [ci.yml](../.github/workflows/ci.yml) runs static checks, runner contracts, unit tests, and build. It does not run gameplay browser or server integration suites. | Add bounded behavioral integration coverage to CI without weakening the existing gate. Superseded: current CI runs static, runner-contract, Actions-contract, complete server integration and Wiki media lanes; units run in the local gate. |
+| Test enforcement | [ci.yml](../.github/workflows/ci.yml) runs static checks, runner contracts, unit tests, and build. It does not run gameplay browser or server integration suites. | Add bounded behavioral integration coverage to CI without weakening the existing gate. Superseded: current CI runs static, Actions-contract, scenario-test (both player-scenario suites), Wiki media and Railpack build lanes; there is no unit suite. |
 | Diagnostics | [diagnostics.md](diagnostics.md) describes correlated bounded logs, release IDs, queue loss, and explicitly copied state. | Reuse these mechanisms; add aggregate timing metrics rather than per-frame logs. |
 
 ### What existing numbers establish
@@ -162,7 +162,7 @@ Use a controlled TCP proxy or OS network shaping for WebSocket tests and verify 
 ## Testing strategy for safe refactoring
 
 Test design, deterministic algorithm comparisons, mutation checks, coverage,
-runner settings and basic manual smoke instructions live in
+runner settings and basic manual sanity-check instructions live in
 [tests/AGENTS.md](../tests/AGENTS.md). Performance experiment guidance remains here.
 
 The complete publication gate and required CI lanes are described in [CI and local review](ci-and-local-review.md).
@@ -195,7 +195,7 @@ OffscreenCanvas can transfer rendering to a worker.[^11] It is a later experimen
 
 ### Clock recovery and tick cost
 
-At the archived `54d8c18` baseline, `startGameLoop` passed `Date.now()` into `stepClock`, despite a comment describing a monotonic clock. `consumeTickAccumulator` capped frames per call at 60 but retained all unconsumed debt, allowing repeated large catch-up bursts after a stall. The current [shared clock](../shared/gameClock.ts) bounds catch-up to one second and discards excess debt; [display-rate scenarios](../tests/unit/scenarios/clock/pilots-simulate-equally-across-display-rates.test.ts) also cover the client's fixed simulation steps and timing resets. The historical behavior was a code-level risk, not evidence of a measured production incident.
+At the archived `54d8c18` baseline, `startGameLoop` passed `Date.now()` into `stepClock`, despite a comment describing a monotonic clock. `consumeTickAccumulator` capped frames per call at 60 but retained all unconsumed debt, allowing repeated large catch-up bursts after a stall. The current [shared clock](../shared/gameClock.ts) bounds catch-up to one second and discards excess debt; the client also takes fixed simulation steps and resets its timing; no automated test covers either now. The historical behavior was a code-level risk, not evidence of a measured production incident.
 
 Use a monotonic elapsed-time source for scheduling while keeping wall time where domain semantics require it. Specify a bounded debt policy for long suspension: either keep limited debt and expose temporary slowdown, or discard excess simulation debt with an explicit recovery rule. Preserve respawn, invulnerability, projectile lifetime, and resume-token expiration semantics. Validate 100 ms, one-second, and multi-second stalls before choosing the cap; do not simply lower it and shorten timers accidentally.
 
@@ -245,7 +245,7 @@ All phases belong to this plan. Conditional experiments close with a written ado
 | Phase / owner | Concrete change and likely paths | Dependency and completion evidence |
 | --- | --- | --- |
 | 1. Baseline / performance owner | Measurement result schema and fixture manifest in `benchmarks/`; real frame/tick metrics; actual device inventory; documented initial capacity workload. | First. Save reproducible JSON, raw samples, failures, and target-device runs. Calibrate budgets and noise; retain synchronous mode. |
-| 2. Behavioral CI / test owner | Extend `tests/unit`, `tests/integration`, runner utilities, and `ci.yml` with serialized critical scenarios and separate coverage. | Use phase 1 scenarios. Required CI waits for static, runner-contract and complete code-integration lanes; injected known defects fail; no silent skips. |
+| 2. Behavioral CI / test owner | Extend `tests/unit`, `tests/integration`, runner utilities, and `ci.yml` with serialized critical scenarios and separate coverage. | Use phase 1 scenarios. Required CI waits for static, runner-contract and complete code-integration lanes; injected known defects fail; no silent skips. Superseded on December 15, 2026: those suites and lanes were replaced by the two player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md). |
 | 3. Real-time benchmark / client + server owners | Extend the current owned transport sample to a production `dist` path, real WebSocket load driver, network impairment and browser lifecycle cases. | Phases 1–2. Measures update on touch devices, decode/apply, tick deadlines, actual connections, and generator utilization. |
 | 4. Client improvements / rendering owner | Profile-led contour chunks, HUD invalidation, resize deduplication, bounded hot-path allocation, and optional quality tiers. | Phases 1–3. Same fixtures and visual checks pass; target phones meet budgets or show a reviewed quality-tier decision. Retain only measured wins. |
 | 5. Server improvements / simulation owner | Monotonic scheduling/debt policy, collision-index experiment, tick-local views, complete outbound-pressure audit. | Phases 1–3; independent of most phase 4 edits. Clock and collision differential tests pass; capacity/soak evidence shows savings without state divergence. |

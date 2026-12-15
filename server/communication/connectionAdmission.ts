@@ -3,7 +3,7 @@ import { MAX_PLAYERS } from '../core/pilotSeats';
 export const CONNECTION_ADMISSION_WINDOW_MS = 60_000;
 const CONCURRENT_LOG_SOCKETS_PER_PILOT = 1;
 /** One concurrent `/logs` socket per full-fleet pilot. */
-export const MAX_CONCURRENT_LOG_SOCKETS = MAX_PLAYERS * CONCURRENT_LOG_SOCKETS_PER_PILOT;
+const MAX_CONCURRENT_LOG_SOCKETS = MAX_PLAYERS * CONCURRENT_LOG_SOCKETS_PER_PILOT;
 
 /**
  * One drop episode's gameplay demand from one pilot: the upgrade it makes when
@@ -18,7 +18,7 @@ export const MAX_CONCURRENT_LOG_SOCKETS = MAX_PLAYERS * CONCURRENT_LOG_SOCKETS_P
  * pinned against the real `RECONNECT_DELAYS_MS` by a test that imports both.
  */
 const RECONNECT_LADDER_STEPS = 5;
-export const UPGRADES_PER_DROP_EPISODE = 1 + RECONNECT_LADDER_STEPS;
+const UPGRADES_PER_DROP_EPISODE = 1 + RECONNECT_LADDER_STEPS;
 
 /**
  * One pilot's diagnostics demand when a deploy reopens the fleet's sockets: the
@@ -69,8 +69,8 @@ const LOG_SOCKETS_PER_PILOT_ON_DEPLOY = 3;
  * Neither lane provides per-client fairness behind a single edge proxy; the
  * global caps bound total process exposure instead.
  */
-export const GAMEPLAY_CONNECTIONS_PER_WINDOW = MAX_PLAYERS * UPGRADES_PER_DROP_EPISODE;
-export const LOG_CONNECTIONS_PER_WINDOW = MAX_PLAYERS * LOG_SOCKETS_PER_PILOT_ON_DEPLOY;
+const GAMEPLAY_CONNECTIONS_PER_WINDOW = MAX_PLAYERS * UPGRADES_PER_DROP_EPISODE;
+const LOG_CONNECTIONS_PER_WINDOW = MAX_PLAYERS * LOG_SOCKETS_PER_PILOT_ON_DEPLOY;
 
 export function connectionLimitsDisabled(env: {
   nodeEnv: string;

@@ -46,8 +46,8 @@ dist/*
 # Local persistent world (SQLite database and journals)
 /.data/
 
-# Production smoke diagnostics
-production-smoke-artifacts/
+# Production sanity diagnostics
+production-sanity-artifacts/
 
 # Claude desktop nests session worktrees here; committed so tools that read only
 # .gitignore (Biome, markdownlint globs) skip them. Fleet canon: new-solly-repo row 13.

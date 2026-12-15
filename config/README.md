@@ -5,7 +5,7 @@ keep existing nested configuration with its component. Test configuration may li
 under `tests/`. Give each setting one repository-owned home.
 
 - `app/astro.ts` and `app/svelte.ts` own framework/build settings. Package,
-  development, integration and benchmark commands select the owners explicitly.
+  development, test and benchmark commands select the owners explicitly.
   Node 24 imports the typed Svelte config through the pinned plugin loader; Knip
   loads its typed config through its existing loader. Both are included in the root
   strict TypeScript project.
@@ -26,21 +26,16 @@ under `tests/`. Give each setting one repository-owned home.
   TypeScript inputs; Railway definitions keep their native owner.
   Nested build, frontend, benchmark and unused-code owners retain their own input
   lists and inherit this policy. Package commands select them explicitly.
-  `typescript/tooling-contracts.json` owns the migrated gate contract and its
-  checked JavaScript interop boundary. Root excludes only those two files;
-  `check:ts` explicitly checks the strict project. It admits the real legacy
-  JavaScript import graph for static bindings without claiming its bodies are
-  typechecked. Build, frontend and benchmark scopes stay unchanged. The separate
-  prune program still follows those real named imports.
+  `check:ts` checks the strict root project. Build, frontend and benchmark scopes
+  stay unchanged.
   Root `tsconfig.frontend.json` remains a minimal adapter: its directory preserves
   the pinned Svelte checker's workspace and explicit Svelte-owner scope. Moving
   it into `config/typescript/` would omit preprocessing for `src/`; moving it into
   `src/` narrows the existing repository-wide scope. `--workspace .` does not
   override that selected-config directory. No duplicate compiler settings remain.
-- `testing/vitest.ts` owns the existing projects, roots, conditions, per-session
-  caches, coverage and worker isolation. Package and integration runners select it.
-  `config/testing/tooling.ts` owns isolated Node tooling projects;
-  `config/testing/pytest.ini` owns discovery for the setup and committing-tree pytest suite and strict options.
+- `testing/vitest.ts` owns the two scenario suites (`TEST_SUITE=e2e|server`), their
+  file globs, worker limits and forked-worker isolation. `npm test` and
+  `npm run test:server` select it.
 - `quality/biome.settings.jsonc` owns the full root-scoped Biome policy. CLI checks,
   the severity inventory and atomic Wiki review formatting select that same file.
 - `quality/prettier.json` owns Astro/Svelte plugins and basename formatting
@@ -67,27 +62,20 @@ disposable frontend entry. Canonical Astro/Vitest modules remain analyzed;
 arbitrary named exports are never exempted by listing entire modules in `files`.
 Generic inherited tool entries keep their existing contract.
 
-Validation sessions own both Vite's cache and Vitest's enabled module cache.
-`test.fsModuleCachePath` follows the issued session so a cold test run cannot
-change the installed dependency inventory. The existing gate cache contract runs
-all three real Vitest projects in a cold fixture and preserves native defaults
-when no session was issued.
-
 Historical root paths remain in the server release classifier when old commit
 diffs require them. Current benchmark and Wiki inventories use the actual owners;
 older review batches and benchmark measurements remain historical evidence.
 Configuration moves cannot bypass source review, the server/client import boundary,
-the complete local gate or any of the six required CI lanes. The Wiki media lane
+the complete local gate or any of the five required CI lanes. The Wiki media lane
 must pass on linux-x64; a macOS run cannot replace it.
 
 Compare effective roots, inputs, formatting, plugins, test scopes and actual build
 artifacts before merging. Use both the TypeScript 6 API and selected TypeScript 7
-CLI, plus actual Vite/Rolldown per-file resolution and output. The existing
-`scripts/typescript-toolchain.test.mjs` checks native policy, scoped inputs and
-nearer overrides in an isolated fixture. It covers cold discovery; acceptance
-also changes and restores the physical compiler-policy and Astro owners while
+CLI, plus actual Vite/Rolldown per-file resolution and output. No automated test
+checks native policy, scoped inputs or nearer overrides now; acceptance changes
+and restores the physical compiler-policy and Astro owners while
 serving the same module with native caches. Initial startup alone proves no reload. Verify the intended Vercel release, classify server inputs
 from the actual base/merge SHAs, verify any required Railway Git release, then follow
-the exact-release production smoke. This authorizes no Preview, unrelated staged
+the exact-release production sanity check. This authorizes no Preview, unrelated staged
 Railway patch or infrastructure apply. No private checkout, home link, shared runtime,
 generator or automatic synchronization is required.

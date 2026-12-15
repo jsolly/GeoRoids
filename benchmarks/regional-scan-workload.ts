@@ -104,7 +104,7 @@ export function regionalSnapshotWork(
   };
 }
 
-export function matchesAppliedRegionalWork(
+function matchesAppliedRegionalWork(
   decoded: NonNullable<ReturnType<typeof regionalSnapshotWork>> | undefined,
   applied: (SnapshotMetadata & { gameTime: number; serverTime: number | undefined }) | undefined
 ): boolean {
@@ -119,7 +119,7 @@ export function matchesAppliedRegionalWork(
   );
 }
 
-export function regionalWorkKey(
+function regionalWorkKey(
   ownerId: string,
   snapshot: SnapshotMetadata & { gameTime: number; serverTime: number | undefined }
 ): string {

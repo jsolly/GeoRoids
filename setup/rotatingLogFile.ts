@@ -3,9 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 /** Each diagnostic log keeps at most this many bytes plus one `.1` predecessor. */
-export const LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
-/** Active segment plus one `.1` rotated predecessor. */
-export const LOG_FILE_RETENTION_SEGMENTS = 2;
+const LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function logsDirectory(): string {
   return process.env['GEOROIDS_TEST_LOG_DIR'] ?? path.join(process.cwd(), 'logs');

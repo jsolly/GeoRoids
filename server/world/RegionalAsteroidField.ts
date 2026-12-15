@@ -179,11 +179,7 @@ export class RegionalAsteroidField {
     return grown;
   }
 
-  update(
-    manager: AsteroidManager,
-    observers: readonly Position[],
-    now = Date.now()
-  ): AsteroidData[] {
+  update(manager: AsteroidManager, observers: readonly Position[], now: number): AsteroidData[] {
     this.clockStart ??= now;
     const clockStart = this.clockStart;
     const wanted = new Set<string>();
@@ -273,7 +269,7 @@ export class RegionalAsteroidField {
   }
 
   /** Bounded to the fixed landmark, independent of explored-world size. */
-  reconcileBelt(manager: AsteroidManager, now = Date.now()): AsteroidData[] {
+  reconcileBelt(manager: AsteroidManager, now: number): AsteroidData[] {
     const created: AsteroidData[] = [];
     let changed = false;
     const next = this.belt.map((entry): BeltSlotState => {
@@ -318,7 +314,7 @@ export class RegionalAsteroidField {
     return this.belt;
   }
 
-  recoveryWarnings(now = Date.now()): BeltRecoveryWarning[] {
+  recoveryWarnings(now: number): BeltRecoveryWarning[] {
     return this.belt.flatMap((entry) => {
       if (entry.recoverAt === null || entry.recoverAt - now > ASTEROID_BELT.warningMs) {
         return [];
@@ -473,23 +469,8 @@ export class RegionalAsteroidField {
     return this.active.size;
   }
 
-  visitedSectorIds(): string[] {
-    const ids = new Set(this.visited);
-    for (const id of this.active) {
-      ids.add(id);
-    }
-    for (const id of this.dormant.keys()) {
-      ids.add(id);
-    }
-    return [...ids];
-  }
-
   /** Look up one known nest resource in its home sector without traversing world history. */
   dormantAsteroid(id: string, home: Position): AsteroidData | undefined {
     return this.dormant.get(sectorAt(home).id)?.find((rock) => rock.id === id);
-  }
-
-  dormantSectors(): ReadonlyMap<string, AsteroidData[]> {
-    return this.dormant;
   }
 }

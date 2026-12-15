@@ -6,7 +6,7 @@ import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
 
 /** Opaque wreck silhouettes clip only the cone, leaving the rest of the scene untouched. */
-export function drawHeadlight(
+function drawHeadlight(
   ctx: DrawingContext & Pick<CanvasRenderingContext2D, 'clip' | 'createLinearGradient'>,
   at: Position,
   angle: number,

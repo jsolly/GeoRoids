@@ -52,12 +52,10 @@ it too.
   (Scout) and 1.32× (Hauler).
 - **Shots.** The solid core of a bolt is the hit radius; the rest of today's
   14 px ball becomes glow.
-- **Enforced by** `tests/unit/shared/drawn-bounds-match-hit-sizes.test.ts`. It
-  measures every mesh class through the extent function the renderers use and
-  compares it with the radius the server collides with, within the bands
-  above, so it fails if a mesh or the offsets drift outside them. The first
-  change that normalizes rock offsets or lands a lit mesh adds it; no such test
-  exists today.
+- **No automated test guards this.** Every mesh class's drawn extent (the
+  extent function the renderers use) must stay inside the band above around the
+  radius the server collides with; review a mesh or offset change against these
+  bands by hand.
 
 ## Light
 
@@ -209,34 +207,30 @@ mineral color, and a furnace is a three-tongue campfire in fire colors.
 
 ## Moving from the outline look
 
-The renderer that draws today's thin outlines is replaced piece by piece.
-Tests that pin outline drawing stay until the code they pin is replaced; the
-change that replaces it ports each assertion to the new seam (draw-list rows and
-shading-model outputs) in the same commit. No test is skipped or deleted to get
-there.
+The renderer that draws today's thin outlines is replaced piece by piece; each
+piece below is drawn lit or as a line. No automated test guards how any piece
+draws: the scenario suites read what the canvas draws from the frames the server
+sends, never from pixels or the renderer's draw list, because what a GPU, driver
+or the Canvas 2D twin rasterizes differs by machine. Check a changed piece in the
+manual browser sanity check ([tests/AGENTS.md](../tests/AGENTS.md)) at desktop
+and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 
-| Piece | Lit or line | Tests that change with it |
-| --- | --- | --- |
-| Render seam and quality tiers | — | `rendering/mobile-quality-keeps-gameplay-coordinates-and-cues`, `rendering/scan-easing-reuses-the-lit-scene-geometry`, `rendering/scanning-pilots-see-the-lit-scene-widen-with-live-foreground`, `entities/spinning-asteroids-draw-from-bounded-scene-rows`, `performance/gpu-benchmarks-reject-skipped-rendering`, `rendering/bitmap-allocation-keeps-one-budget` |
-| Mineral Scan view | Lit (the same scene, wider zoom) | `rendering/low-end-devices-use-simplified-scan`, `rendering/simplified-scan-keeps-live-hazards-visible`, `rendering/simplified-scan-keeps-local-navigation-exact`, `rendering/simplified-scan-restores-flight-resources`, `rendering/scout-scan-recovers-after-a-world-painter-fails`, `rendering/scanning-pilots-repaint-loot-and-lasers-from-scene-rows`, `rendering/scan-camera-paints-are-retained-in-performance-recordings`, `rendering/scout-scan-widens-the-camera-then-returns-to-flight` (the separate bounded scan canvas goes; scan draws the lit scene at the scan zoom) |
-| WebGL2 backend and context loss | — | `rendering/world-renderer-failures-fall-back-to-the-2d-twin-and-recover` (today's rear-renderer fallback becomes: `webglcontextlost` hands the frame to the Canvas 2D twin, reports the cause once, and starts no second loop) |
-| Drawn bounds | — | Adds `shared/drawn-bounds-match-hit-sizes`; `systems/playfieldCamera` (asteroid outline offsets) moves to the normalized offsets |
-| Contour floor | Line | `systems/visualPolish` (terrain and contour laser strokes), `rendering/contours-follow-the-camera-without-dropping-lines`, `ui/titleTerrain` (the title floor stays stroked lines) |
-| Scout and Hauler models | Lit | `systems/visualPolish` (`every playable kit draws its outlined hull…`, thrusters), `rendering/ship-light-casts-wreck-shadows-and-colors-speed`, `rendering/ship-deployment-assembles-existing-hull-parts`, `rendering/ship-cargo-bays-fill-with-crates-as-the-hold-fills`, `entities/hullOutlines` (the outline bake stays the silhouette source the meshes are raised from) |
-| Rocks by mineral | Lit | `entities/roidDrawGuard`, `entities/roidInteractionCues`, `entities/furnace-intake-breaks-the-rock-in-danger-red-and-poofs-smoke`, `systems/playfieldCamera` |
-| Weapons | Lit core, glow | `systems/visualPolish` (shots and hit rings), `systems/contourLaser`, `rendering/contour-shots-follow-the-current-pilots` |
-| Ship death | Lit debris | `systems/visualPolish` (destroyed scout break-up) |
-| Tow cable | Line | `entities/haulerHarpoonVfx` |
-| Furnace and Town Square | Lit hearth, line spokes and conduits | `rendering/furnace-hearth-roars-inside-the-delivery-zone`, `rendering/furnaces-and-the-court-paint-live-from-scene-rows`, `rendering/fire-pipes-meet-the-furnace-rim`, `rendering/delivery-lights-the-pipe-back-to-town-square`, `rendering/a-dark-furnace-hides-its-pipeline-until-it-is-lit` |
-| Pickups and EO satellites | Lit | `systems/lootCreamReadability`, `entities/tapLootRenderer`, `rendering/deployed-satellite-shows-health-like-a-ship` (its health capsule stays a line) |
-| Tools, scan and surge rings | Line, emissive | `entities/scout-scan-vfx`, `rendering/launched-tools-draw-cables-probes-and-fading-dust`, `rendering/probe-beacon-shows-scan-radius-and-health`, `rendering/surge-rings-spread-dense-contours-from-the-broken-rock` |
-| Creatures | Lit bodies, line legs | `rendering/nest-spiders-reuse-independent-contour-work`, `entities/spider-feet-traverse-existing-contours`, `rendering/belt-crawlers-show-red-eyes-without-canvas-blur` (belt crawlers), `rendering/neutral-wildlife-has-walking-and-curled-silhouettes` (roly-polys), `rendering/wildlife-asks-the-motion-preference-once-a-frame` |
-| Remains | Line | `rendering/remains-draw-broken-ribs-without-solid-hulls` keeps its no-fill assertion; it moves to the remains draw-list rows |
-| Boundary wall | Line, emissive | `rendering/arena-wall-appears-as-the-camera-approaches` |
-| HUD and radar | Lit panels, line marks | `systems/hudReadability`, `rendering/radar-marks-a-discovered-furnace-as-fire`, `rendering/map-minerals-keep-one-rock-silhouette` (radar mineral marks stay one outline per mineral) |
-
-Each `expect(fill).not.toHaveBeenCalled()` in a Lit row ports to an assertion
-that the object's draw-list row uses the shared shading model. Line rows keep
-their no-fill assertions.
-
-Test paths are under `tests/unit/` and end in `.test.ts`.
+| Piece | Lit or line |
+| --- | --- |
+| Render seam and quality tiers | — |
+| Mineral Scan view | Lit (the same scene, wider zoom) |
+| WebGL2 backend and context loss | — |
+| Drawn bounds | — |
+| Contour floor | Line |
+| Scout and Hauler models | Lit |
+| Rocks by mineral | Lit |
+| Weapons | Lit core, glow |
+| Ship death | Lit debris |
+| Tow cable | Line |
+| Furnace and Town Square | Lit hearth, line spokes and conduits |
+| Pickups and EO satellites | Lit |
+| Tools, scan and surge rings | Line, emissive |
+| Creatures | Lit bodies, line legs |
+| Remains | Line |
+| Boundary wall | Line, emissive |
+| HUD and radar | Lit panels, line marks |

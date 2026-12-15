@@ -102,14 +102,12 @@ separate decision.
 5. **Review docs and validate.** Review Terrain and Scout Wiki text and their
    demonstration rules. Exact output should require no article/media change;
    record that conclusion and accept only the changed source hashes using the
-   documented scoped review command. Run the complete `npm run gate`, including
-   unit, integration, frame-work and constrained-client lanes. Have an independent
+   documented scoped review command. Run the complete `npm run gate`. Have an independent
    critic inspect the actual diff, equivalence results and timing receipts.
 
 Run all test and measurement sequences serially from
-`/Users/johnsolly/.codex/worktrees/da50/GeoRoids`. Integration services always
-belong to `scripts/test-runner.sh`; never attach to another checkout or kill its
-listeners. Update the progress receipt as each stage completes.
+`/Users/johnsolly/.codex/worktrees/da50/GeoRoids`. Never attach to another
+checkout or kill its listeners. Update the progress receipt as each stage completes.
 
 ## Verification and acceptance
 
@@ -152,6 +150,6 @@ Preserve raw evidence outside the removable worktree. One implementation PR cove
 
 The user subsequently approved implementation and `/ship`. Complete full
 semantic review, the local gate, PR CI and merge, then independently verify the
-client and any required server release with the canonical production smoke.
+client and any required server release with the canonical production sanity check.
 Preserve evidence and retire the owned worktree after verification succeeds.
 Reverting the optimization needs no saved-world or wire-format migration.

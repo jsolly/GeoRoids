@@ -4,7 +4,7 @@ import { openPage } from './browser.mjs';
 import { installShipSampler, readGameState, UI, worldToScreen } from './probe.mjs';
 import { sleep } from './util.mjs';
 
-/** Client log line for a refused join (e.g. the name is still held by a departing pilot). */
+/** Client log line for a refused join. */
 const JOIN_FAILED = 'Failed to complete server join';
 const TICK_MS = 70;
 /** Hold a just-landed steering finger at least this long so lifting it is never a tap. */
@@ -92,35 +92,23 @@ export class Pilot {
     }
   }
 
-  /** Real flow: name, ship card, preferences, Enter Universe, skip the fly-in. */
+  /**
+   * Real flow: name, ship card, preferences, Enter Universe. Every scenario starts on a fresh
+   * server, so no pilot of the same name holds the name; a refused join is a failure.
+   */
   async join({ sound = false, music = sound } = {}) {
-    // A pilot of the same name from the previous session can hold its name for the
-    // server's ~2 s reconnect grace; that join is refused, so reload and retry.
-    for (let attempt = 1; ; attempt++) {
-      await this.page.locator(UI.pilotName).fill(this.name);
-      await this.selectShip(this.kit);
-      await this.setPreference(UI.soundToggle, sound);
-      await this.setPreference(UI.musicToggle, music);
-      const failuresBefore = this.joinFailures;
-      await this.press(UI.enter);
-      const canvas = this.page.locator(UI.canvas);
-      const deadline = Date.now() + 60_000;
-      let visible = false;
-      while (Date.now() < deadline && this.joinFailures === failuresBefore && !visible) {
-        visible = await canvas.isVisible().catch(() => false);
-        if (!visible) {
-          await sleep(200);
-        }
+    await this.page.locator(UI.pilotName).fill(this.name);
+    await this.selectShip(this.kit);
+    await this.setPreference(UI.soundToggle, sound);
+    await this.setPreference(UI.musicToggle, music);
+    await this.press(UI.enter);
+    const canvas = this.page.locator(UI.canvas);
+    const deadline = Date.now() + 60_000;
+    while (!(await canvas.isVisible().catch(() => false))) {
+      if (this.joinFailures > 0 || Date.now() > deadline) {
+        throw new Error(`${this.name}: join did not complete (${this.joinFailures} refused)`);
       }
-      if (visible) {
-        break;
-      }
-      if (attempt >= 5 || this.joinFailures === failuresBefore) {
-        throw new Error(`${this.name}: join did not complete (attempt ${attempt})`);
-      }
-      this.log?.(`${this.name}: join refused, retrying`);
-      await sleep(2500);
-      await this.title();
+      await sleep(200);
     }
     await this.waitFor((state) => state?.running === true, 30_000, 'game running');
     this.joinedEpoch = Date.now();
@@ -143,10 +131,10 @@ export class Pilot {
     return state;
   }
 
-  async waitFor(predicate, timeoutMs, label) {
+  async waitFor(predicate, timeoutMs, label, rockRadius = 0) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const state = await this.page.evaluate(readGameState, 0).catch(() => null);
+      const state = await this.page.evaluate(readGameState, rockRadius).catch(() => null);
       if (predicate(state)) {
         return state;
       }
@@ -215,9 +203,15 @@ export class Pilot {
 
   /**
    * Lift every finger Chromium holds for this page (an empty touchEnd releases them all)
-   * and forget them; the brake is re-pressed by the next `brake(true)`.
+   * and forget them; the brake is re-pressed by the next `brake(true)`. On desktop, where
+   * there are no fingers, it releases the held inputs instead.
    */
   async liftAllFingers() {
+    if (!this.touch) {
+      await this.releaseAll();
+      await this.page.mouse.up().catch(() => undefined);
+      return;
+    }
     this.touches.clear();
     this.braking = false;
     await this.cdp
@@ -281,6 +275,8 @@ export class Pilot {
         { candidates: points, selector: UI.canvas }
       )
       .catch(() => -1);
+    // Kept for failure reports: a finger that found no canvas is one the game ignores.
+    this.lastLandingOnCanvas = index >= 0;
     return points[Math.max(0, index)];
   }
 
@@ -293,12 +289,17 @@ export class Pilot {
   /** Steer toward a world point (pointer on desktop, held finger on phone). */
   async steerToward(state, world) {
     if (this.touch) {
+      if (this.touches.has('steer') && this.steerOnCanvas === false) {
+        // It landed on page chrome, which the game ignores: lift it and land again.
+        await this.releaseSteer();
+      }
       if (this.touches.has('steer')) {
         // The canvas captured this finger when it landed, so moving it over chrome is fine.
         await this.touchMove('steer', this.aimPoint(state, world));
       } else {
         await this.touchDown('steer', await this.landingPoint(state, world, 0.3));
         this.steerDownAt = Date.now();
+        this.steerOnCanvas = this.lastLandingOnCanvas;
       }
     } else {
       const point = this.aimPoint(state, world);
@@ -421,6 +422,9 @@ export class Pilot {
     { arrive = 120, timeoutMs = 15_000, brakeOnArrive = true, brakeLeadFrames = 0 } = {}
   ) {
     const deadline = Date.now() + timeoutMs;
+    const startedAt = Date.now();
+    let firstEpoch = null;
+    let seen = null;
     while (Date.now() < deadline) {
       const state = await this.state();
       if (!state) {
@@ -429,8 +433,11 @@ export class Pilot {
       }
       const point = typeof target === 'function' ? target(state) : target;
       if (!point) {
-        return { arrived: false, state, reason: 'target lost' };
+        // `seen` is the last read that still held the target, for the failure report.
+        return { arrived: false, state, seen, reason: 'target lost' };
       }
+      seen = state;
+      firstEpoch ??= state.ship.motionEpoch;
       const distance = Math.hypot(point.x - state.ship.x, point.y - state.ship.y);
       // `brakeLeadFrames` arrives early by that many frames of travel at the current speed:
       // the brake takes about a second to stop a cruising hull, and the game is only read
@@ -441,6 +448,9 @@ export class Pilot {
           await this.brake(true);
         }
         return { arrived: true, state, distance };
+      }
+      if (await this.closeStrayOverlay(state)) {
+        continue;
       }
       if (state.ship.cargoHover) {
         // Cargo parked the hull on a furnace intake rim it was passing; the game lets go only
@@ -466,6 +476,50 @@ export class Pilot {
       distance: point ? Math.round(Math.hypot(point.x - last.ship.x, point.y - last.ship.y)) : null,
       speed: last ? Number(Math.hypot(last.ship.vx, last.ship.vy).toFixed(2)) : null,
       cargoHover: last?.ship.cargoHover ?? null,
+      // Server motion restarts during the attempt (see probe.mjs motionEpoch).
+      motionEpochs:
+        Number.isFinite(firstEpoch) && Number.isFinite(last?.ship.motionEpoch)
+          ? last.ship.motionEpoch - firstEpoch
+          : null,
+      seconds: Math.round((Date.now() - startedAt) / 1000),
+    };
+  }
+
+  /**
+   * Close an overlay that holds the hull when flight wants none, as a player would with its
+   * Close button. On phone the tow tool is a tap on the ship, and the game opens the tool
+   * picker when a finger stays on the ship 500 ms by a real timer; a busy renderer can
+   * deliver the harness's lift later than that. Returns whether one was closed.
+   */
+  async closeStrayOverlay(state) {
+    if (!state?.ship.held) {
+      return false;
+    }
+    const close = this.page.locator(UI.overlayClose).first();
+    if (!(await close.isVisible().catch(() => false))) {
+      return false;
+    }
+    await this.releaseSteer();
+    if (this.touch) {
+      await this.tapElement(close);
+    } else {
+      await close.click().catch(() => undefined);
+    }
+    this.strayOverlays = (this.strayOverlays ?? 0) + 1;
+    return true;
+  }
+
+  /** What the harness believes it is holding, for step failure reports. */
+  inputReport() {
+    const closed = this.strayOverlays ? { strayOverlaysClosed: this.strayOverlays } : {};
+    if (!this.touch) {
+      return { braking: this.braking, ...closed };
+    }
+    return {
+      ...closed,
+      braking: this.braking,
+      fingers: [...this.touches.keys()],
+      steerOnCanvas: this.touches.has('steer') ? (this.steerOnCanvas ?? null) : null,
     };
   }
 
@@ -511,6 +565,7 @@ export class Pilot {
       if (Math.abs(this.headingError(state, world)) <= tolerance) {
         return true;
       }
+      await this.closeStrayOverlay(state);
       await this.steerToward(state, world);
       await sleep(TICK_MS);
     }

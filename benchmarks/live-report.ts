@@ -111,7 +111,6 @@ function liveInputHashes(root = ROOT) {
       'tsconfig.json',
       'package.json',
       'package-lock.json',
-      'tests/unit/network/snapshotFixture.ts',
     ],
     {
       cwd: root,
@@ -144,7 +143,6 @@ function liveInputHashes(root = ROOT) {
   const isHarness = (path: string) =>
     path.startsWith('benchmarks/') ||
     path.startsWith('scripts/') ||
-    path.startsWith('tests/') ||
     path.startsWith('tsconfig') ||
     path.startsWith('config/app/') ||
     path.startsWith('config/typescript/') ||

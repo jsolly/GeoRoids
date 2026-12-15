@@ -8,14 +8,14 @@ Run the complete gate before publication and after review fixes; [CI and local r
 
 After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Read that deployment's build log line `using build driver railpack-v…`: when it names a release other than `.railway/railway.ts`'s `railpackVersion`, Railway has moved, so open a pull request that moves the pin ([Railpack version](../.railway/README.md#railpack-version)). If the deployment's log shows `✗ railway-start:`, production is down (the world volume means Railway stopped the previous deployment first): ask John to recover it at once with the fallback start command, then land the fix forward ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
 
-Follow the repository-owned Production smoke workflow and inspect its exact-release receipt; optional personal release helpers are not prerequisites. The Production smoke receipt uses `releaseSha` and `requestId` to identify the checked-out scenario and verification request. The runner checks the build-generated `client-assets.json` module graph, gameplay entry reachability, declared asset availability, HTTP health and a genuine current-protocol WebSocket pilot, which joins as a current client does (a client-made guest key, `pageSession`, `takeover`) and whose `joined` must echo that key with a `pilot-` id; the snapshots, movement and accepted shot all come from that pilot. A server from before guest keys answers the join `sessionExpired`, which fails the smoke with "Server predates guest keys: the server release is not live", because a smoke that reached an older server has not proved the server release is live. The workflow runs automatically only on a successful Railway production `deployment_status` (Vercel and preview statuses also start it, and its `if:` skips them), so the automatic run follows the server deployment. A manual `workflow_dispatch` can run at any time, including before Railway finishes deploying the release, and then fails this way; re-run it once the Railway deployment has succeeded. The smoke pilot is named with the `Smoke` prefix. It banks, carries and buys nothing, so a run normally leaves no saved row (a shot that happens to hit a rock names the pilot in that rock's mining history, which saves it); the smoke's healthy-persistence evidence is `/health` (worker mode, `failed: false`, zero loop stalls, volume diagnostics), which never depended on that row. Older-client admission is covered by unit and integration tests, not the smoke. Preserve healthy persistent-worker state, zero game-loop stalls, protocol admission, authoritative snapshots, movement and a correlated accepted-shot acknowledgement. It does not compare client/server release metadata or certify browser rendering, keyboard/touch controls, graphics or audio.
+Follow the repository-owned Production sanity workflow and inspect its exact-release receipt; optional personal release helpers are not prerequisites. The Production sanity receipt uses `releaseSha` and `requestId` to identify the checked-out scenario and verification request. The runner checks the build-generated `client-assets.json` module graph, gameplay entry reachability, declared asset availability, HTTP health and a genuine current-protocol WebSocket pilot, which joins as a current client does (a client-made guest key, `pageSession`, `takeover`) and whose `joined` must echo that key with a `pilot-` id; the snapshots, movement and accepted shot all come from that pilot. A server from before guest keys answers the join `sessionExpired`, which fails the sanity check with "Server predates guest keys: the server release is not live", because a sanity check that reached an older server has not proved the server release is live. The workflow runs automatically only on a successful Railway production `deployment_status` (Vercel and preview statuses also start it, and its `if:` skips them), so the automatic run follows the server deployment. A manual `workflow_dispatch` can run at any time, including before Railway finishes deploying the release, and then fails this way; re-run it once the Railway deployment has succeeded. The sanity pilot is named with the `Sanity` prefix. It banks, carries and buys nothing, so a run normally leaves no saved row (a shot that happens to hit a rock names the pilot in that rock's mining history, which saves it); the sanity check's healthy-persistence evidence is `/health` (worker mode, `failed: false`, zero loop stalls, volume diagnostics), which never depended on that row. Older-client admission is covered by unit and integration tests, not the sanity check. Preserve healthy persistent-worker state, zero game-loop stalls, protocol admission, authoritative snapshots, movement and a correlated accepted-shot acknowledgement. It does not compare client/server release metadata or certify browser rendering, keyboard/touch controls, graphics or audio.
 
-Manual production smoke requires a full `PRODUCTION_SMOKE_RELEASE_SHA` and unique `PRODUCTION_SMOKE_REQUEST_ID` to select the scenario checkout and correlate its receipt. Use the workflow dispatch inputs `release_sha` and `request_id`. The production runner starts no local server. After a new Railway deployment, follow a fresh smoke. Skipped, cancelled, missing, failed or timed-out smoke remains unverified. Artifacts retain HTTP/assets and protocol observations, descriptive release metadata, accepted-shot evidence, persistence health and owned-pilot cleanup.
+Manual production sanity requires a full `PRODUCTION_SANITY_RELEASE_SHA` and unique `PRODUCTION_SANITY_REQUEST_ID` to select the scenario checkout and correlate its receipt. Use the workflow dispatch inputs `release_sha` and `request_id`. The production runner starts no local server. After a new Railway deployment, follow a fresh sanity check. Skipped, cancelled, missing, failed or timed-out sanity check remains unverified. Artifacts retain HTTP/assets and protocol observations, descriptive release metadata, accepted-shot evidence, persistence health and owned-pilot cleanup.
 
 Each server-health observation retains only the volume status, sample time and
 available free, database, WAL and warning byte counts. Missing, pending and
 unavailable samples remain explicit, without invented zero counts or raw health
-details. A successful gameplay smoke alone does not establish available disk
+details. A successful gameplay sanity check alone does not establish available disk
 capacity; inspect the recorded volume samples for that acceptance.
 
 The first accepted snapshot adds one campaign observation with explicit
@@ -52,7 +52,7 @@ No update path clears unrelated storage or caches.
 
 Migration: clients already running the prior automatic-refresh implementation
 retain it until they load this release. The new implementation never reloads
-from polling. Production deployment status and the canonical smoke remain
+from polling. Production deployment status and the canonical sanity check remain
 separate release proof; the notice is a product feature.
 
 Astro emits content-addressed JS/CSS and atomically published static documents at
@@ -66,8 +66,8 @@ full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and
 TypeScript 7 CLI. After editing those sources or their typed graph dependency, run
 `node scripts/generate-asset-boundaries.ts --write`; `check:ts` checks their freshness.
 The existing CLI paths and retained asset URLs stay stable. The same generator owns
-`production-smoke-entry.mjs`, `production-smoke-network.mjs` and
-`production-smoke-scenario.mjs` from their typed sources. The deployed smoke command,
+`production-sanity-entry.mjs`, `production-sanity-network.mjs` and
+`production-sanity-scenario.mjs` from their typed sources. The deployed sanity command,
 scenario paths and dynamic loading of shared protocol code stay unchanged.
 
 The provider serves these files across deployments
@@ -176,7 +176,7 @@ production: a first apply takes ownership of the service and its volume, as
 verified restart defaults are `ON_FAILURE` with 10 retries and are omitted from
 the definition because the platform importer omits these default values.
 
-Smoke: `curl -i https://georoids-production-2403.up.railway.app/health`. The player count is `world.players`, alongside `world.loop` and `world.persistence`; `/status` reads that same count. The server exposes `RAILWAY_GIT_COMMIT_SHA` in health JSON `releaseId` for diagnostics; host deployment status and gameplay smoke establish production verification.
+Sanity check: `curl -i https://georoids-production-2403.up.railway.app/health`. The player count is `world.players`, alongside `world.loop` and `world.persistence`; `/status` reads that same count. The server exposes `RAILWAY_GIT_COMMIT_SHA` in health JSON `releaseId` for diagnostics; host deployment status and gameplay sanity establish production verification.
 
 The former `geoasteroids-production-2403.up.railway.app` hostname returns a Railway edge 404. Use the current `georoids-production-2403.up.railway.app` host for client configuration and verification.
 
@@ -201,7 +201,7 @@ One-time setup is human-owned production configuration:
 3. Keep Railway's PR Environments and Bot PR Environments toggles off.
 4. Create the `preview`-scoped project token and the GitHub Environment secrets above.
 
-Never point this workflow at production, apply `.railway/railway.ts` to `preview`, or use a workspace or account token for it. Preview `deployment_status` events start `production-smoke.yml`, which skips them because its `if:` requires the production environment URL.
+Never point this workflow at production, apply `.railway/railway.ts` to `preview`, or use a workspace or account token for it. Preview `deployment_status` events start `production-sanity.yml`, which skips them because its `if:` requires the production environment URL.
 
 ## Debug report operations
 
@@ -390,20 +390,20 @@ For release acceptance, submit one explicitly identified test report through
 connector, and verify the reconstructed UTF-8 size and SHA-256 against the
 task manifest. Confirm **VERIFIED READY**, then record and close that test
 report. This live test is separate from local loopback API tests and the normal
-production smoke. Follow [diagnostic review](diagnostics.md#review-reports-as-an-agent)
+production sanity check. Follow [diagnostic review](diagnostics.md#review-reports-as-an-agent)
 for real reports. Agents do not configure production credentials or deploy
 infrastructure.
 
 ## Commands
 
 For the user-authorized hosted alternative to a blocked local browser, keep the
-reviewed UI PR in draft and run `Browser smoke` from main with its full head SHA.
-Read the matching receipt (printed in the `Run the local browser smoke` step's
+reviewed UI PR in draft and run `Browser sanity` from main with its full head SHA.
+Read the matching receipt (printed in the `Run the local browser sanity` step's
 log and kept in the artifact) and inspect its screenshots/videos before marking
-the PR ready. [Hosted browser smoke](../tests/AGENTS.md#hosted-browser-smoke)
+the PR ready. [Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)
 defines the scope and limits. The workflow starts only an ephemeral local world; it does
 not deploy a preview or operate on production data.
-Leave `focus` at `basic` for the default smoke, or select the bounded
+Leave `focus` at `basic` for the default sanity check, or select the bounded
 `remote-motion` or `phone-diagnostics` exercise for its affected UI change.
 Inspect its focused JSON evidence and raw download as well as screenshots/video.
 
@@ -441,7 +441,7 @@ npm run benchmark          # see benchmarks/README.md
 ```
 
 Testing instructions, code-test commands, runner ownership and basic manual
-browser smoke policy live in [tests/AGENTS.md](../tests/AGENTS.md).
+browser sanity policy live in [tests/AGENTS.md](../tests/AGENTS.md).
 
 ## Architecture
 
@@ -530,7 +530,7 @@ npm run check:changed
 Without the hook, start every later command, `git commit` and `git push` included, with that `export PATH` line (or use `mise exec --`), then call `npm` directly ([development](development.md)).
 Earlier setups wrote `~/.local/share/georoids-toolchain/env.sh` and a pinned-tools record under the Git directory; nothing reads either now, and both can be deleted.
 
-For a brief manual smoke ([tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-smoke)):
+For a brief manual sanity check ([tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-sanity-check)):
 
 1. Start `npm run dev` in the background, from a shell that ran the `export PATH` line.
 2. Wait for `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5173/` to return `200` and `curl http://127.0.0.1:3001/health` to answer.
@@ -568,6 +568,6 @@ refuses signaling or metadata replacement; it never switches to another backend.
 
 **Background dev:** `nohup npm run dev > /tmp/geo-dev.log 2>&1 &` works; tail `/tmp/geo-dev.log` for startup errors.
 
-### Hello-world smoke
+### Hello-world sanity check
 
-For basic manual browser smoke instructions, read [tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-smoke).
+For basic manual browser sanity-check instructions, read [tests/AGENTS.md](../tests/AGENTS.md#basic-manual-browser-sanity-check).

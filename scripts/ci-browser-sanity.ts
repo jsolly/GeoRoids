@@ -9,24 +9,24 @@ import {
   enterUniverse,
   openUniverseMap,
   startScreen,
-} from './ci-browser-smoke-controls';
-import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-smoke-focus';
+} from './ci-browser-sanity-controls';
+import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-sanity-focus';
 import {
   type CandidateProtocol,
   frameForStepLog,
   loadCandidateProtocol,
-} from './ci-browser-smoke-protocol';
+} from './ci-browser-sanity-protocol';
 
 // The verification entry point accepts no target URL and uses the owned local origin.
 const origin = 'http://127.0.0.1:5173';
-const artifactSetting = process.env['BROWSER_SMOKE_ARTIFACTS'];
+const artifactSetting = process.env['BROWSER_SANITY_ARTIFACTS'];
 const candidateSha = process.env['REQUESTED_SHA'];
-const focus = process.env['BROWSER_SMOKE_FOCUS'] ?? 'basic';
+const focus = process.env['BROWSER_SANITY_FOCUS'] ?? 'basic';
 assert(
   focus === 'basic' || focus === 'remote-motion' || focus === 'phone-diagnostics',
-  'Unknown browser smoke focus'
+  'Unknown browser sanity focus'
 );
-assert(process.env['GITHUB_ACTIONS'] === 'true', 'Run through the manual Browser smoke workflow');
+assert(process.env['GITHUB_ACTIONS'] === 'true', 'Run through the manual Browser sanity workflow');
 assert(
   artifactSetting && isAbsolute(artifactSetting),
   'An absolute artifact directory is required'
@@ -74,7 +74,7 @@ try {
   if (focus === 'remote-motion') {
     candidateProtocol = await loadCandidateProtocol({
       workspaceRoot: process.env['GITHUB_WORKSPACE'],
-      candidateRoot: process.env['BROWSER_SMOKE_CANDIDATE_ROOT'],
+      candidateRoot: process.env['BROWSER_SANITY_CANDIDATE_ROOT'],
       requestedSha: candidateSha,
     });
   }
@@ -184,7 +184,7 @@ try {
     {
       candidateSha,
       focus,
-      workflowSha: process.env['BROWSER_SMOKE_WORKFLOW_SHA'],
+      workflowSha: process.env['BROWSER_SANITY_WORKFLOW_SHA'],
       candidateDecoder: candidateProtocol?.identity ?? null,
       runId: process.env['GITHUB_RUN_ID'],
       browser: browser?.version() ?? null,

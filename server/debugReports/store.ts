@@ -43,7 +43,7 @@ export interface QueueDiagnostics {
    * the worker has not reported yet. Reporting zero for an unmeasured queue
    * tells an operator reading `/health` that the queue is drained when its depth
    * is in fact unknown. Nothing automated asserts these two fields: the
-   * production smoke receipt fetches `/health` but reads only `world.*`, so a
+   * production sanity receipt fetches `/health` but reads only `world.*`, so a
    * wrong depth here is read by a person during an incident, not caught by a
    * check.
    */

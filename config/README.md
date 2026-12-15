@@ -88,6 +88,6 @@ nearer overrides in an isolated fixture. It covers cold discovery; acceptance
 also changes and restores the physical compiler-policy and Astro owners while
 serving the same module with native caches. Initial startup alone proves no reload. Verify the intended Vercel release, classify server inputs
 from the actual base/merge SHAs, verify any required Railway Git release, then follow
-the exact-release production smoke. This authorizes no Preview, unrelated staged
+the exact-release production sanity check. This authorizes no Preview, unrelated staged
 Railway patch or infrastructure apply. No private checkout, home link, shared runtime,
 generator or automatic synchronization is required.

@@ -12,12 +12,12 @@ import type { SnapshotBaseline } from '../shared/snapshotProtocol.ts';
 import type { Position, ServerEntityData } from '../shared-types.ts';
 import { LiveSnapshotFixture as SnapshotEncoder } from '../tests/support/liveSnapshotFixture';
 import { snapshotFixture } from '../tests/unit/network/snapshotFixture.ts';
-import { runNetworkSmoke, SmokeFailure } from './production-smoke-network.mjs';
-import type { SmokeSocket, SmokeSocketEvents } from './production-smoke-network.mts';
-import { productionUrl, smoke, waitForClientAssets } from './production-smoke-scenario.mjs';
+import { runNetworkSanity, SanityFailure } from './production-sanity-network.mjs';
+import type { SanitySocket, SanitySocketEvents } from './production-sanity-network.mts';
+import { productionUrl, sanity, waitForClientAssets } from './production-sanity-scenario.mjs';
 
-type NetworkOptions = Parameters<typeof runNetworkSmoke>[0];
-type ScenarioContext = Parameters<NetworkOptions['scenario']['smoke']>[0];
+type NetworkOptions = Parameters<typeof runNetworkSanity>[0];
+type ScenarioContext = Parameters<NetworkOptions['scenario']['sanity']>[0];
 type Timer = ReturnType<NonNullable<NetworkOptions['clock']>['setTimeout']>;
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -58,8 +58,8 @@ function parseRecord(raw: string): Record<string, unknown> {
   return record(value);
 }
 class ControlledSocket
-  extends EventEmitter<SmokeSocketEvents & { 'close-requested': [] }>
-  implements SmokeSocket
+  extends EventEmitter<SanitySocketEvents & { 'close-requested': [] }>
+  implements SanitySocket
 {
   readyState: number = WebSocket.CONNECTING;
   send: (text: string) => void;
@@ -79,8 +79,8 @@ const healthy = {
   world: { persistence: { mode: 'worker', failed: false }, loop: { stalls: 0 } },
 };
 const env = {
-  PRODUCTION_SMOKE_REQUEST_ID: 'coded-smoke',
-  PRODUCTION_SMOKE_RELEASE_SHA: release,
+  PRODUCTION_SANITY_REQUEST_ID: 'coded-sanity',
+  PRODUCTION_SANITY_RELEASE_SHA: release,
 };
 
 function controlledClock() {
@@ -220,11 +220,11 @@ function codedSocket(
       assert.equal(
         decodeClientCommand(message).ok,
         true,
-        'Smoke requests must satisfy the current server command decoder'
+        'Sanity requests must satisfy the current server command decoder'
       );
       sent.push(message);
       if (message['type'] === 'join') {
-        // The smoke's one join is a current client's: a client-made guest key,
+        // The sanity's one join is a current client's: a client-made guest key,
         // a page session id (also the join id) and `takeover`.
         socket = owned;
         const data = record(message['data']);
@@ -365,7 +365,7 @@ function codedSocket(
   };
 }
 async function fixture(run: (artifacts: string, reports: Error[]) => Promise<void>): Promise<void> {
-  const artifacts = await mkdtemp(join(tmpdir(), 'georoids-coded-smoke-'));
+  const artifacts = await mkdtemp(join(tmpdir(), 'georoids-coded-sanity-'));
   try {
     await run(artifacts, []);
   } finally {
@@ -425,8 +425,8 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
       walBytes: 4096,
       warningBytes: 384 * 1024 * 1024,
     };
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const receipt = await runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: clientHttp({
         world: {
@@ -447,7 +447,7 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     });
     assert.equal(receipt.success, true);
     assert.deepEqual(receipt.errors, []);
-    assert.equal(receipt.requestId, env.PRODUCTION_SMOKE_REQUEST_ID);
+    assert.equal(receipt.requestId, env.PRODUCTION_SANITY_REQUEST_ID);
     assert.equal(receipt.releaseSha, release);
     const health = receipt.observations.filter(
       (observation) => record(observation)['source'] === 'server-health'
@@ -490,13 +490,13 @@ test('the deployed HTTP assets and genuine current-protocol gameplay produce a c
     assert.equal(evidence['socketClosed'], true);
     assert.equal(evidence['closeCode'], 1000);
     // One genuine join, a current client's with its own guest key, named as a
-    // smoke pilot's. It earns no progress, so the run normally saves no row.
+    // sanity pilot's. It earns no progress, so the run normally saves no row.
     assert.equal(evidence['guestKeyAdmission'], 'current');
     assert.equal(transport.guestKeyJoins().length, 1);
     assert.equal(transport.sent().filter((message) => message['type'] === 'join').length, 1);
     assert.match(
       text(record(transport.guestKeyJoins()[0]?.['data'])['name']),
-      /^Smoke[0-9a-f]{12}$/u
+      /^Sanity[0-9a-f]{12}$/u
     );
     const retained = JSON.stringify(receipt) + JSON.stringify(evidence);
     assert.doesNotMatch(
@@ -519,8 +519,8 @@ for (const [activation, initialState] of [
   test(`initial campaign evidence reports ${activation} activation without inventing progress`, async () => {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket('accepted', initialState);
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(),
         createSocket: transport.createSocket,
@@ -571,8 +571,8 @@ for (const [label, initialState] of [
   test(`invalid public campaign ${label} is rejected before movement or shooting`, async () => {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket('accepted', initialState);
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(),
         createSocket: transport.createSocket,
@@ -606,12 +606,12 @@ for (const [guestKeyServer, error] of [
   ['rejected', 'Authoritative server rejected gameplay admission or command'],
   ['no-answer', 'Missing authoritative join and snapshots'],
 ] as const) {
-  test(`a current client's guest-key join that is ${guestKeyServer} fails the smoke and closes its socket`, async () => {
+  test(`a current client's guest-key join that is ${guestKeyServer} fails the sanity and closes its socket`, async () => {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket('accepted', {}, guestKeyServer),
         clock = controlledClock();
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(),
         clock,
@@ -655,8 +655,8 @@ for (const outcome of [
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket(outcome),
         clock = controlledClock();
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(),
         clock,
@@ -707,8 +707,8 @@ for (const volume of [
   test(`volume evidence preserves diagnostic state ${volume?.status ?? 'missing'}`, async () => {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket();
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp({
           world: {
@@ -754,8 +754,8 @@ for (const volume of [
   test(`malformed volume diagnostics fail before gameplay ${JSON.stringify(volume)}`, async () => {
     await fixture(async (artifacts, reports) => {
       let launched = false;
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp({
           world: {
@@ -789,8 +789,8 @@ for (const world of [
   test(`production health rejects coded invalid state ${JSON.stringify(world)}`, async () => {
     await fixture(async (artifacts, reports) => {
       let launched = false;
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp({ world }),
         clock: controlledClock(),
@@ -874,7 +874,7 @@ test('client assets poll within the original deadline when the graph is not yet 
   const http = clientHttp();
   const verifyHttp = (url: string) => {
     if (url.endsWith('/client-assets.json') && ++attempts < 3) {
-      throw new SmokeFailure('Client assets not available');
+      throw new SanityFailure('Client assets not available');
     }
     return http(url);
   };
@@ -891,17 +891,17 @@ test('HTTP and behavior deadline races abort owned work and retain failed canoni
       started = resolveStarted;
     });
     let aborted = false;
-    const run = runNetworkSmoke({
+    const run = runNetworkSanity({
       scenario: {
         productionUrl,
-        smoke: ({ signal }) => {
+        sanity: ({ signal }) => {
           started();
           return new Promise<never>((_, reject) =>
             signal.addEventListener(
               'abort',
               () => {
                 aborted = true;
-                reject(new SmokeFailure('Controlled scenario aborted'));
+                reject(new SanityFailure('Controlled scenario aborted'));
               },
               { once: true }
             )
@@ -931,8 +931,8 @@ test('HTTP and behavior deadline races abort owned work and retain failed canoni
       started = resolveStarted;
     });
     let aborted = false;
-    const run = runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const run = runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       readinessMs: 0,
       fetcher: (_url, { signal }) => {
@@ -977,9 +977,9 @@ test('verified HTTP rejects missing assets and noncanonical redirects before ope
       const fetcher = clientHttp(options);
       const scenario = {
         productionUrl,
-        smoke: (input: ScenarioContext) => smoke({ ...input, clientReadinessMs: 0 }),
+        sanity: (input: ScenarioContext) => sanity({ ...input, clientReadinessMs: 0 }),
       };
-      const receipt = await runNetworkSmoke({
+      const receipt = await runNetworkSanity({
         scenario,
         env,
         fetcher,
@@ -1010,8 +1010,8 @@ test('healthy persistence must survive the accepted shot', async () => {
         clientHttp({ world: url.endsWith('/health') && ++healthChecks > 1 ? changed : healthy })(
           url
         );
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher,
         clock: controlledClock(),
@@ -1032,8 +1032,8 @@ test('an aborted gameplay behavior closes its current socket and awaits cleanup 
   await fixture(async (artifacts, reports) => {
     const clock = controlledClock(),
       transport = codedSocket();
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const receipt = await runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: clientHttp(),
       clock,
@@ -1065,8 +1065,8 @@ test('forced socket termination is retained as failed cleanup even after a succe
       socket.once('close-requested', started);
       return socket;
     };
-    const run = runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const run = runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: clientHttp(),
       clock,
@@ -1094,8 +1094,8 @@ for (const metadata of [
   test(`healthy gameplay passes independently of descriptive release metadata ${JSON.stringify(metadata)}`, async () => {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket('stale-server');
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(metadata),
         clock: controlledClock(),
@@ -1116,8 +1116,8 @@ for (const metadata of [
 test('a transport error during owned close cannot turn into a successful receipt', async () => {
   await fixture(async (artifacts, reports) => {
     const transport = codedSocket('error-on-close');
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const receipt = await runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: clientHttp(),
       clock: controlledClock(),
@@ -1139,8 +1139,8 @@ for (const closeCode of [1006, 1011]) {
     await fixture(async (artifacts, reports) => {
       const transport = codedSocket(`close-only-${closeCode}`),
         clock = controlledClock();
-      const receipt = await runNetworkSmoke({
-        scenario: { productionUrl, smoke },
+      const receipt = await runNetworkSanity({
+        scenario: { productionUrl, sanity },
         env,
         fetcher: clientHttp(),
         clock,
@@ -1168,10 +1168,10 @@ for (const closeCode of [1006, 1011]) {
 test('an unexpected application error is reported once and leaves the public receipt generic', async () => {
   await fixture(async (artifacts, reports) => {
     const failure = new TypeError('Controlled application failure');
-    const receipt = await runNetworkSmoke({
+    const receipt = await runNetworkSanity({
       scenario: {
         productionUrl,
-        smoke: () => Promise.reject(failure),
+        sanity: () => Promise.reject(failure),
       },
       env,
       fetcher: clientHttp(),
@@ -1188,10 +1188,10 @@ test('an unexpected application error is reported once and leaves the public rec
 
 test('a non-Error throw is reported without exposing its arbitrary fields', async () => {
   await fixture(async (artifacts, reports) => {
-    const receipt = await runNetworkSmoke({
+    const receipt = await runNetworkSanity({
       scenario: {
         productionUrl,
-        smoke: () => Promise.reject({ token: 'nonErrorSecret' }),
+        sanity: () => Promise.reject({ token: 'nonErrorSecret' }),
       },
       env,
       fetcher: clientHttp(),
@@ -1203,7 +1203,7 @@ test('a non-Error throw is reported without exposing its arbitrary fields', asyn
     assert.deepEqual(receipt.errors, ['Production verification failed']);
     assert.equal(reports.length, 1);
     assert.equal(errorAt(reports, 0) instanceof Error, true);
-    assert.equal(errorAt(reports, 0).message, 'Unexpected non-Error smoke failure');
+    assert.equal(errorAt(reports, 0).message, 'Unexpected non-Error sanity failure');
     assert.doesNotMatch(
       inspect(reports, { depth: 10 }) + JSON.stringify(receipt),
       /nonErrorSecret/u
@@ -1214,8 +1214,8 @@ test('a non-Error throw is reported without exposing its arbitrary fields', asyn
 test('readiness retains a safe immediate transport cause through the deadline boundary', async () => {
   await fixture(async (artifacts, reports) => {
     const failure = new Error('Controlled ECONNRESET from production transport');
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const receipt = await runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: () => Promise.reject(failure),
       readinessMs: 0,
@@ -1236,8 +1236,8 @@ test('malformed HTTP JSON never exposes its body through reports or retained art
   await fixture(async (artifacts, reports) => {
     const http = clientHttp();
     const clock = controlledClock();
-    const receipt = await runNetworkSmoke({
-      scenario: { productionUrl, smoke },
+    const receipt = await runNetworkSanity({
+      scenario: { productionUrl, sanity },
       env,
       fetcher: (url) =>
         url.endsWith('/health') ? Promise.resolve(response(url, 'httpSecret')) : http(url),
@@ -1270,10 +1270,10 @@ for (const expectedAbort of [false, true]) {
       const active = new Promise<void>((resolveStarted) => {
         started = resolveStarted;
       });
-      const run = runNetworkSmoke({
+      const run = runNetworkSanity({
         scenario: {
           productionUrl,
-          smoke: ({ signal }) => {
+          sanity: ({ signal }) => {
             started();
             return new Promise<never>((_, reject) =>
               signal.addEventListener('abort', () => reject(failure), { once: true })

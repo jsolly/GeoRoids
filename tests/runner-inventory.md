@@ -29,8 +29,8 @@ file cleanup uses `afterAll`. Node strict assertions remain unchanged.
 The `runner` project owns benchmark build receipts, benchmark runner, built
 client checks, unused TypeScript checks, unused public class members, code
 integration runner, port selection, TypeScript toolchain and validation
-admission. The `smoke` project owns server
-release inputs and production smoke scenario tests against owned fixtures. It
+admission. The `sanity` project owns server
+release inputs and production sanity scenario tests against owned fixtures. It
 never contacts production.
 
 The `actions` project owns the gate contracts plus the former standalone

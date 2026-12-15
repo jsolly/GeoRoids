@@ -531,7 +531,7 @@ test('CI preserves seven mandatory validation lanes and failure propagation', ()
       );
     }
   }
-  for (const file of ['.github/workflows/ci.yml', '.github/workflows/production-smoke.yml']) {
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/production-sanity.yml']) {
     const candidate = workflow(parse(read(file)));
     for (const job of Object.values(candidate.jobs)) {
       for (const step of job.steps) {
@@ -555,15 +555,15 @@ test('CI preserves seven mandatory validation lanes and failure propagation', ()
   );
   assert.equal(
     manifest.scripts['check:actions'],
-    'vitest run --config config/testing/tooling.ts --project actions --project smoke && bash scripts/check-actions.sh'
+    'vitest run --config config/testing/tooling.ts --project actions --project sanity && bash scripts/check-actions.sh'
   );
   assert.equal(
-    manifest.scripts['smoke:production'],
-    'node --import tsx scripts/production-smoke-entry.mjs'
+    manifest.scripts['sanity:production'],
+    'node --import tsx scripts/production-sanity-entry.mjs'
   );
   assert.equal(
-    manifest.scripts['smoke:scenario-contract'],
-    'vitest run --config config/testing/tooling.ts --project smoke'
+    manifest.scripts['sanity:scenario-contract'],
+    'vitest run --config config/testing/tooling.ts --project sanity'
   );
   assert.equal(
     manifest.scripts['check:repo-setup'],
@@ -585,45 +585,45 @@ test('CI preserves seven mandatory validation lanes and failure propagation', ()
   for (const command of Object.keys(manifest.scripts)) {
     assert.doesNotMatch(command, /^test:integration:(?:browser|sharded)/u);
   }
-  const production = workflow(parse(read('.github/workflows/production-smoke.yml')));
+  const production = workflow(parse(read('.github/workflows/production-sanity.yml')));
   assert.doesNotMatch(
-    read('.github/workflows/production-smoke.yml'),
+    read('.github/workflows/production-sanity.yml'),
     /playwright install|chromium|webkit/u
   );
-  const releaseGuard = requiredJob(production, 'smoke').steps.find(
+  const releaseGuard = requiredJob(production, 'sanity').steps.find(
     (step) => step.name === 'Verify the release belongs to main'
   )?.run;
   assert.equal(
     releaseGuard,
-    '[[ "$PRODUCTION_SMOKE_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1\ngit merge-base --is-ancestor "$PRODUCTION_SMOKE_RELEASE_SHA" origin/main\n'
+    '[[ "$PRODUCTION_SANITY_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1\ngit merge-base --is-ancestor "$PRODUCTION_SANITY_RELEASE_SHA" origin/main\n'
   );
-  assert.equal(requiredStep(requiredJob(production, 'smoke').steps, 0).with['fetch-depth'], 0);
+  assert.equal(requiredStep(requiredJob(production, 'sanity').steps, 0).with['fetch-depth'], 0);
   assert.match(
-    requiredString(requiredJob(production, 'smoke').if),
+    requiredString(requiredJob(production, 'sanity').if),
     /github\.event\.deployment\.ref == 'main'/u
   );
   assert.match(
-    requiredString(requiredJob(production, 'smoke').if),
+    requiredString(requiredJob(production, 'sanity').if),
     /github\.event\.deployment\.ref == 'refs\/heads\/main'/u
   );
   assert.match(
-    requiredString(requiredJob(production, 'smoke').if),
+    requiredString(requiredJob(production, 'sanity').if),
     /github\.event\.deployment\.ref == github\.event\.deployment\.sha/u
   );
   assert.ok(
-    requiredString(requiredJob(production, 'smoke').if).includes(
+    requiredString(requiredJob(production, 'sanity').if).includes(
       "github.event.deployment_status.environment_url == 'https://railway.com/project/08a7b6ee-af66-4c58-a21e-700d5468ee14?environmentId=94d3de2f-4bb0-4051-8975-a30190c2fffa'"
     )
   );
-  const productionCommands = requiredJob(production, 'smoke')
+  const productionCommands = requiredJob(production, 'sanity')
     .steps.map((step) => step.run)
     .filter(Boolean);
   assert.deepEqual(productionCommands, [
     releaseGuard,
     'echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"',
     'npm ci',
-    'npm run smoke:scenario-contract',
-    'npm run smoke:production',
+    'npm run sanity:scenario-contract',
+    'npm run sanity:production',
   ]);
 
   // The opt-in Railway preview deploys only to the `preview` environment with an environment-scoped
@@ -1611,7 +1611,7 @@ test('every mise-action step installs locked tools uncached, then clears its tok
     }
   }
   // Five validation lanes need tools (railpack-build needs none), plus the unit lane, the Semgrep
-  // and OSV scans, coverage and both smokes.
+  // and OSV scans, coverage and both sanity checks.
   assert.equal(count, 11);
 });
 

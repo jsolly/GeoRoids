@@ -107,16 +107,16 @@ battery after those scans: repository setup and committing-tree fixtures, lint p
 
 ## Production verification
 
-Production smoke uses HTTP and a genuine current-protocol WebSocket pilot. It
+Production sanity uses HTTP and a genuine current-protocol WebSocket pilot. It
 checks gameplay module reachability and declared bundle availability, current
 protocol admission and snapshots, acknowledged
 movement, an accepted shot and healthy world persistence. It does not launch a
 browser or certify rendering, keyboard/touch controls, graphics or audio.
-The local smoke scenario contracts use controlled clocks and transports with the
+The local sanity scenario contracts use controlled clocks and transports with the
 production protocol encoder/decoder. Host deployment status establishes the
 release; descriptive metadata and bundle text do not gate verification. Follow
 the scenario checkout/request receipt;
-a skipped, failed, missing or timed-out smoke remains unverified. Unexpected application and transport errors reach the job log once with safe causes; parser diagnostics omit response and socket content. Public receipt and gameplay-artifact error strings remain bounded.
+a skipped, failed, missing or timed-out sanity check remains unverified. Unexpected application and transport errors reach the job log once with safe causes; parser diagnostics omit response and socket content. Public receipt and gameplay-artifact error strings remain bounded.
 
 Wiki media generation uses node-canvas and Python with the pinned requirements in `scripts/wiki-media-requirements.txt`; it needs no browser.
 

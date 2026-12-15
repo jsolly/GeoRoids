@@ -11,8 +11,8 @@ import {
   openUniverseMap,
   playfield,
   startScreen,
-} from './ci-browser-smoke-controls';
-import { CandidatePoseObserver, type CandidateProtocol } from './ci-browser-smoke-protocol';
+} from './ci-browser-sanity-controls';
+import { CandidatePoseObserver, type CandidateProtocol } from './ci-browser-sanity-protocol';
 
 type Exercise = {
   browser: Browser;

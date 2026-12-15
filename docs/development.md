@@ -214,7 +214,7 @@ Repository auto-merge stays enabled. Rulesets are unchanged.
 
 Preserve existing code-only Deploy, production-main-only Vercel and opt-in Preview
 rules. Never trigger a preview merely to validate this migration. Verify the
-intended deployment and exact-release smoke when the repository requires them.
+intended deployment and exact-release sanity check when the repository requires them.
 
 ## Infrastructure and access
 

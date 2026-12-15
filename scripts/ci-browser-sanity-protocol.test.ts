@@ -28,13 +28,13 @@ import {
   candidateDecoderFactory,
   frameForStepLog,
   loadCandidateProtocol,
-} from './ci-browser-smoke-protocol';
-import { SnapshotDecoder as LiveDecoder } from './fixtures/browser-smoke-decoder';
-import { SnapshotDecoder as InvalidDecoder } from './fixtures/browser-smoke-invalid-decoder';
+} from './ci-browser-sanity-protocol';
+import { SnapshotDecoder as LiveDecoder } from './fixtures/browser-sanity-decoder';
+import { SnapshotDecoder as InvalidDecoder } from './fixtures/browser-sanity-invalid-decoder';
 
-const fixturePath = fileURLToPath(new URL('./fixtures/browser-smoke-decoder.ts', import.meta.url));
+const fixturePath = fileURLToPath(new URL('./fixtures/browser-sanity-decoder.ts', import.meta.url));
 const invalidFixturePath = fileURLToPath(
-  new URL('./fixtures/browser-smoke-invalid-decoder.ts', import.meta.url)
+  new URL('./fixtures/browser-sanity-invalid-decoder.ts', import.meta.url)
 );
 const privateMarker = 'PRIVATE-CONTROL-MUST-NOT-REACH-ARTIFACTS';
 function record(value: unknown): Record<string, unknown> {
@@ -494,7 +494,7 @@ test('candidate console text in the printed receipt cannot run a workflow comman
 
 test('the workflow passes its fixed candidate root while keeping the verification entry trusted', () => {
   const workflow = record(
-    parse(readFileSync(new URL('../.github/workflows/browser-smoke.yml', import.meta.url), 'utf8'))
+    parse(readFileSync(new URL('../.github/workflows/browser-sanity.yml', import.meta.url), 'utf8'))
   );
   const triggers = record(workflow['on']);
   assert.deepEqual(triggers['schedule'], [{ cron: '23 10 * * *' }]);
@@ -509,7 +509,7 @@ test('the workflow passes its fixed candidate root while keeping the verificatio
   );
   const environment = record(browser['env']);
   assert.equal(environment['REQUESTED_SHA'], `\${{ inputs.commit_sha || github.sha }}`);
-  assert.equal(environment['BROWSER_SMOKE_FOCUS'], `\${{ inputs.focus || 'basic' }}`);
+  assert.equal(environment['BROWSER_SANITY_FOCUS'], `\${{ inputs.focus || 'basic' }}`);
   assert(Array.isArray(browser['steps']));
   const steps = browser['steps'].map(record);
   const checkout = steps.find(
@@ -522,15 +522,15 @@ test('the workflow passes its fixed candidate root while keeping the verificatio
   const candidate = steps.find((step) => step['name'] === 'Check out the exact candidate');
   assert(candidate);
   assert.equal(record(candidate['with'])['ref'], environment['REQUESTED_SHA']);
-  const run = steps.find((step) => step['name'] === 'Run the local browser smoke');
+  const run = steps.find((step) => step['name'] === 'Run the local browser sanity');
   assert(run && typeof run['run'] === 'string');
   assert.match(
     run['run'],
-    /candidate_root="\$GITHUB_WORKSPACE\/candidate"\s+export BROWSER_SMOKE_CANDIDATE_ROOT="\$candidate_root"/u
+    /candidate_root="\$GITHUB_WORKSPACE\/candidate"\s+export BROWSER_SANITY_CANDIDATE_ROOT="\$candidate_root"/u
   );
   assert.match(
     run['run'],
-    /cd "\$GITHUB_WORKSPACE\/verification"\s+node --import tsx scripts\/ci-browser-smoke\.ts$/mu,
-    'the smoke prints its receipt to the step log, so its stdout must not be redirected'
+    /cd "\$GITHUB_WORKSPACE\/verification"\s+node --import tsx scripts\/ci-browser-sanity\.ts$/mu,
+    'the sanity check prints its receipt to the step log, so its stdout must not be redirected'
   );
 });

@@ -115,5 +115,5 @@ The full shipping gate must cover unit tests, integration, native rendered
 contour/scan flows, frame work and constrained clients. Ship review also requires
 unchanged checkout fingerprints and disposition of the benchmark deadline
 finding. The ship receipt records the actual gate, PR CI, independent client
-and required server release, production-smoke result and resource cleanup.
+and required server release, production-sanity result and resource cleanup.
 No terrain, world persistence or protocol migration is required.

@@ -56,11 +56,11 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'smoke',
+          name: 'sanity',
           include: [
-            'scripts/ci-browser-smoke-protocol.test.ts',
+            'scripts/ci-browser-sanity-protocol.test.ts',
             'scripts/server-release-inputs.test.mjs',
-            'scripts/production-smoke-scenario.test.ts',
+            'scripts/production-sanity-scenario.test.ts',
           ],
         },
       },

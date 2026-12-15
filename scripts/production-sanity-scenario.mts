@@ -1,28 +1,43 @@
-// Generated from production-smoke-scenario.mts by generate-asset-boundaries.ts; do not edit.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tsImport } from 'tsx/esm/api';
 import WebSocket from 'ws';
-import { clientAssetGraph, clientDocumentAssets } from './client-asset-graph.js';
+import { clientAssetGraph, clientDocumentAssets } from './client-asset-graph.ts';
+import type { runNetworkSanity } from './production-sanity-network.mts';
 import {
   requireEvidence,
-  SmokeFailure,
-  smokeCause,
-  smokeClock,
-} from './production-smoke-network.mjs';
+  SanityFailure,
+  sanityCause,
+  sanityClock,
+} from './production-sanity-network.mts';
+
 export const productionUrl = 'https://www.georoids.com/';
 const healthUrl = 'https://georoids-production-2403.up.railway.app/health';
 // tsImport retains the existing runtime loader without emitting the shared game graph.
 // Its return value enters as unknown; validate only the capabilities consumed here.
-function isRecord(value) {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-function nonnegativeInteger(value) {
+
+type VolumeEvidence =
+  | { status: 'missing' | 'pending' }
+  | { status: 'unavailable'; sampledAt: number }
+  | {
+      status: 'ok' | 'low';
+      sampledAt: number;
+      freeBytes: number;
+      databaseBytes: number;
+      walBytes: number;
+      warningBytes: number;
+    };
+
+function nonnegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
+
 /** Retain public disk counters only; never copy the complete health payload. */
-function volumeEvidence(value) {
+function volumeEvidence(value: unknown): VolumeEvidence {
   if (value === undefined) {
     return { status: 'missing' };
   }
@@ -50,8 +65,27 @@ function volumeEvidence(value) {
   );
   return { status, sampledAt, freeBytes, databaseBytes, walBytes, warningBytes };
 }
+
+type CampaignEvidence = {
+  activation: 'missing' | 'disabled' | 'active';
+  summary:
+    | { status: 'missing' }
+    | {
+        status: 'available';
+        nearbyHiveCount: number;
+        clearedCount: number;
+        commissionedCount: number;
+        hazard: {
+          phase: 'quiet' | 'warning' | 'active';
+          kind: 'swarm' | 'meteors';
+          startsAt: number;
+          endsAt: number;
+        };
+      };
+};
+
 /** The snapshot decoder owns domain validation; project only bounded public scalars. */
-function campaignEvidence(snapshot) {
+function campaignEvidence(snapshot: Record<string, unknown>): CampaignEvidence {
   const active = snapshot['cooperativeActive'];
   requireEvidence(
     active === undefined || typeof active === 'boolean',
@@ -96,7 +130,7 @@ function campaignEvidence(snapshot) {
     },
   };
 }
-const protocol = await tsImport('../shared/snapshotProtocol.ts', import.meta.url);
+const protocol: unknown = await tsImport('../shared/snapshotProtocol.ts', import.meta.url);
 requireEvidence(isRecord(protocol), 'Local snapshot protocol module is malformed');
 const capability = protocol['ASTEROID_INTERACTIONS_CAPABILITY'];
 const snapshotVersion = protocol['SNAPSHOT_VERSION'];
@@ -111,12 +145,15 @@ const ASTEROID_INTERACTIONS_CAPABILITY = capability;
 const SNAPSHOT_VERSION = snapshotVersion;
 const DecoderClass = Decoder;
 const socketUrl = `wss://georoids-production-2403.up.railway.app/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=${ASTEROID_INTERACTIONS_CAPABILITY}&explorationVersion=1`;
-const gameplay = await tsImport('../shared/constants/gameplay.ts', import.meta.url);
+const gameplay: unknown = await tsImport('../shared/constants/gameplay.ts', import.meta.url);
 requireEvidence(isRecord(gameplay), 'Local gameplay constants are malformed');
 const game = gameplay['GAME'];
 const laser = gameplay['LASER'];
 requireEvidence(isRecord(game) && isRecord(laser), 'Local gameplay constants are unavailable');
-function hasNumericProperty(value, key) {
+function hasNumericProperty<Key extends string>(
+  value: Record<string, unknown>,
+  key: Key
+): value is Record<string, unknown> & Record<Key, number> {
   return typeof value[key] === 'number';
 }
 requireEvidence(
@@ -126,7 +163,82 @@ requireEvidence(
 // Preserve the original live constant objects rather than copying their numeric values.
 const GAME = game;
 const LASER = laser;
-function motionPilot(value) {
+
+type NetworkOptions = Parameters<typeof runNetworkSanity>[0];
+type NetworkContext = Parameters<NetworkOptions['scenario']['sanity']>[0];
+type Clock = NonNullable<NetworkOptions['clock']>;
+type Timer = ReturnType<Clock['setTimeout']>;
+type VerifyHttp = NetworkContext['verifyHttp'];
+interface ClientReadiness {
+  verifyHttp: VerifyHttp;
+  clock?: Clock;
+  signal?: AbortSignal | undefined;
+  readinessMs?: number;
+  pollMs?: number;
+}
+interface SanityOptions {
+  expectedSha: string | undefined;
+  verifyHttp: VerifyHttp;
+  artifacts?: string | null;
+  observations?: NetworkContext['observations'];
+  createSocket?: NetworkContext['createSocket'];
+  clock?: Clock;
+  signal?: AbortSignal | undefined;
+  clientReadinessMs?: number;
+  clientPollMs?: number;
+}
+interface Vector2 {
+  x: number;
+  y: number;
+}
+type SanityCommand =
+  | { type: 'snapshotAck'; data: { sequence: number } }
+  | {
+      type: 'join';
+      id: string;
+      data: {
+        name: string;
+        position: Vector2;
+        kitId: 'scout';
+        snapshotVersion: number;
+        asteroidInteractions: number;
+        explorationVersion: 1;
+        cooperativeVersion: 1;
+        clientReleaseId: string | undefined;
+        resumeToken: string;
+        pageSession: string;
+        takeover: true;
+      };
+    }
+  | { type: 'leave' }
+  | {
+      type: 'update';
+      id: string;
+      data: {
+        position: Vector2;
+        velocity: Vector2;
+        angle: number;
+        thrusting: false;
+        contourLock: null;
+        overlayHold: false;
+        motionEpoch: number;
+        motionSequence: number;
+      };
+    }
+  | {
+      type: 'shoot';
+      id: string;
+      data: { laserStart: Vector2; laserDirection: Vector2; requestId: string };
+    };
+interface MotionPilot {
+  id: string;
+  health: number;
+  exploding: unknown;
+  position: { x: number; y: number };
+  angle: number;
+  playerMotion: { epoch: number; ack: number };
+}
+function motionPilot(value: unknown): value is MotionPilot {
   if (!isRecord(value)) {
     return false;
   }
@@ -144,19 +256,44 @@ function motionPilot(value) {
     typeof motion['ack'] === 'number'
   );
 }
-function createDecoder() {
-  const decoder = Reflect.construct(DecoderClass, ['live']);
+interface Evidence {
+  serverReleaseId: unknown;
+  acceptedSnapshots: number;
+  admission: {
+    playerId: string;
+    snapshotVersion: number;
+    asteroidInteractions: number;
+    explorationVersion: 1;
+  } | null;
+  movement: { epoch: number; sequence: number; acknowledged: number; displacement: number } | null;
+  shot: { requestId: string; projectileId: string | null; acknowledged: boolean } | null;
+  socketClosed: boolean;
+  closeCode: number | null;
+  /**
+   * How the server answered the sanity's one join, a current client's join
+   * with a client-made guest key: `current` echoed the key with a server-made
+   * `pilot-` id. Any other answer fails the sanity and leaves this null.
+   */
+  guestKeyAdmission: 'current' | null;
+  error?: string;
+  cleanupError?: string;
+}
+function createDecoder(): {
+  readMessage(text: string, admission: { acceptSnapshots: boolean }): unknown;
+} {
+  const decoder: unknown = Reflect.construct(DecoderClass, ['live']);
   requireEvidence(isRecord(decoder), 'Local snapshot decoder is malformed');
   const read = decoder['readMessage'];
   requireEvidence(typeof read === 'function', 'Local snapshot decoder cannot read messages');
   return {
-    readMessage(text, admission) {
-      const decoded = Reflect.apply(read, decoder, [text, admission]);
+    readMessage(text, admission): unknown {
+      const decoded: unknown = Reflect.apply(read, decoder, [text, admission]);
       return decoded;
     },
   };
 }
-function documentAssets(html) {
+
+function documentAssets(html: string): { modules: string[]; assets: string[] } {
   requireEvidence(
     /<html\b/iu.test(html) && /<canvas\b[^>]*\bid=["']gameCanvas["']/iu.test(html),
     'Published client document is malformed'
@@ -167,13 +304,14 @@ function documentAssets(html) {
     assets: assets.map((path) => new URL(`/${path}`, productionUrl).href),
   };
 }
+
 export async function waitForClientAssets({
   verifyHttp,
-  clock = smokeClock,
+  clock = sanityClock,
   signal,
   readinessMs = 120000,
   pollMs = 5000,
-}) {
+}: ClientReadiness): Promise<{ assetCount: number }> {
   const deadline = clock.now() + readinessMs;
   for (;;) {
     try {
@@ -215,8 +353,8 @@ export async function waitForClientAssets({
     } catch (error) {
       signal?.throwIfAborted();
       if (clock.now() >= deadline) {
-        throw new SmokeFailure(
-          error instanceof SmokeFailure
+        throw new SanityFailure(
+          error instanceof SanityFailure
             ? `Client asset readiness deadline: ${error.message}`
             : 'Client asset readiness deadline',
           { cause: error }
@@ -226,26 +364,32 @@ export async function waitForClientAssets({
     }
   }
 }
-async function waitForEvidence(predicate, description, { clock, signal }) {
+
+async function waitForEvidence(
+  predicate: () => unknown,
+  description: string,
+  { clock, signal }: { clock: Clock; signal?: AbortSignal | undefined }
+): Promise<void> {
   const deadline = clock.now() + 10000;
-  const ready = () => Boolean(predicate());
+  const ready = (): boolean => Boolean(predicate());
   while (!ready()) {
     signal?.throwIfAborted();
     requireEvidence(clock.now() < deadline, `Missing authoritative ${description}`);
     await clock.sleep(Math.min(50, deadline - clock.now()), signal);
   }
 }
-export async function smoke({
+
+export async function sanity({
   expectedSha,
   verifyHttp,
   artifacts,
   observations = [],
   createSocket = (url, options) => new WebSocket(url, options),
-  clock = smokeClock,
+  clock = sanityClock,
   signal,
   clientReadinessMs = 120000,
   clientPollMs = 5000,
-}) {
+}: SanityOptions): Promise<void> {
   const client = await waitForClientAssets({
     verifyHttp,
     clock,
@@ -254,7 +398,7 @@ export async function smoke({
     pollMs: clientPollMs,
   });
   observations.push({ source: 'client-assets', ...client });
-  const evidence = {
+  const evidence: Evidence = {
     serverReleaseId: null,
     acceptedSnapshots: 0,
     admission: null,
@@ -264,17 +408,17 @@ export async function smoke({
     closeCode: null,
     guestKeyAdmission: null,
   };
-  let outcomeFailure;
-  let socket;
+  let outcomeFailure: unknown;
+  let socket: ReturnType<NonNullable<NetworkContext['createSocket']>> | undefined;
   let closing = false;
   let admitted = false;
-  let state;
-  let wireFailure;
-  let closeResolve;
-  const closed = new Promise((resolveClosed) => {
+  let state: { entities: unknown[] } | undefined;
+  let wireFailure: SanityFailure | undefined;
+  let closeResolve: () => void;
+  const closed = new Promise<void>((resolveClosed) => {
     closeResolve = resolveClosed;
   });
-  // The smoke's one pilot joins as a current client does: a client-made guest
+  // The sanity's one pilot joins as a current client does: a client-made guest
   // key, a page session id (also the join id) and `takeover`. A current server
   // makes a pilot for the unknown key and names it in `joined`. A pilot is
   // saved only once it has progress, which this one is not meant to earn (a
@@ -285,12 +429,12 @@ export async function smoke({
   const guestKey = randomBytes(32).toString('hex'),
     pageSession = randomBytes(16).toString('hex'),
     shotRequestId = randomUUID();
-  let pilotId;
+  let pilotId: string | undefined;
   const decoder = createDecoder();
-  let movementSequence;
-  let movementEpoch;
+  let movementSequence: number;
+  let movementEpoch: number;
   const checkHealth = async () => {
-    const health = await (await verifyHttp(healthUrl)).json();
+    const health: unknown = await (await verifyHttp(healthUrl)).json();
     if (health === null || health === undefined) {
       throw new TypeError('Malformed production health data');
     }
@@ -319,7 +463,7 @@ export async function smoke({
     }
     signal?.throwIfAborted();
   };
-  const send = (message) => {
+  const send = (message: SanityCommand): void => {
     checkWire();
     requireEvidence(
       socket !== undefined && socket.readyState === WebSocket.OPEN,
@@ -327,9 +471,10 @@ export async function smoke({
     );
     socket.send(JSON.stringify(message));
   };
-  const player = () =>
+  const player = (): Record<string, unknown> | undefined =>
     state?.entities.find(
-      (entity) => pilotId !== undefined && isRecord(entity) && entity['id'] === pilotId
+      (entity): entity is Record<string, unknown> =>
+        pilotId !== undefined && isRecord(entity) && entity['id'] === pilotId
     );
   const abort = () => {
     if (socket && socket.readyState !== WebSocket.CLOSED) {
@@ -345,15 +490,15 @@ export async function smoke({
       maxPayload: 1024 * 1024,
     });
     socket.on('error', (error) => {
-      wireFailure ??= new SmokeFailure('Gameplay socket transport failed', {
-        cause: smokeCause(error),
+      wireFailure ??= new SanityFailure('Gameplay socket transport failed', {
+        cause: sanityCause(error),
       });
     });
     socket.on('close', (code) => {
       evidence.socketClosed = true;
       evidence.closeCode = Number.isInteger(code) && code >= 1000 && code <= 4999 ? code : null;
       if (!closing) {
-        wireFailure ??= new SmokeFailure('Gameplay socket closed before verification');
+        wireFailure ??= new SanityFailure('Gameplay socket closed before verification');
       }
       closeResolve();
     });
@@ -363,7 +508,7 @@ export async function smoke({
           type: 'join',
           id: pageSession,
           data: {
-            name: `Smoke${pageSession.slice(-12)}`,
+            name: `Sanity${pageSession.slice(-12)}`,
             position: { x: 0, y: 0 },
             kitId: 'scout',
             snapshotVersion: SNAPSHOT_VERSION,
@@ -377,8 +522,8 @@ export async function smoke({
           },
         });
       } catch (error) {
-        wireFailure ??= new SmokeFailure('Gameplay join could not be sent', {
-          cause: smokeCause(error),
+        wireFailure ??= new SanityFailure('Gameplay join could not be sent', {
+          cause: sanityCause(error),
         });
       }
     });
@@ -397,7 +542,7 @@ export async function smoke({
         );
         requireEvidence(isRecord(decoded), 'Malformed gameplay protocol message');
         if (decoded['kind'] === 'snapshot-rejected') {
-          throw new SmokeFailure('Gameplay snapshot failed current protocol validation', {
+          throw new SanityFailure('Gameplay snapshot failed current protocol validation', {
             cause: decoded['error'],
           });
         }
@@ -461,7 +606,7 @@ export async function smoke({
           if (evidence.shot != null && data['requestId'] === shotRequestId) {
             requireEvidence(
               data['projectileId'] !== null,
-              'Authoritative server rejected the smoke shot'
+              'Authoritative server rejected the sanity shot'
             );
             evidence.shot.projectileId = data['projectileId'];
             evidence.shot.acknowledged = true;
@@ -469,20 +614,20 @@ export async function smoke({
         } else if (message['type'] === 'sessionExpired') {
           // A server from before guest keys answers the unknown key this way.
           // A client deployment cannot prove the server release is live.
-          throw new SmokeFailure('Server predates guest keys: the server release is not live');
+          throw new SanityFailure('Server predates guest keys: the server release is not live');
         } else if (message['type'] === 'error' || message['type'] === 'resumeRefused') {
-          throw new SmokeFailure('Authoritative server rejected gameplay admission or command');
+          throw new SanityFailure('Authoritative server rejected gameplay admission or command');
         }
       } catch (error) {
         wireFailure ??=
-          error instanceof SmokeFailure
+          error instanceof SanityFailure
             ? error
-            : new SmokeFailure('Malformed gameplay protocol message', {
+            : new SanityFailure('Malformed gameplay protocol message', {
                 // JSON.parse diagnostics can embed a private socket payload.
                 cause:
                   error instanceof SyntaxError
                     ? new Error('Gameplay JSON parsing failed')
-                    : smokeCause(error),
+                    : sanityCause(error),
               });
       }
     });
@@ -599,22 +744,22 @@ export async function smoke({
     });
   } catch (error) {
     evidence.error =
-      error instanceof SmokeFailure ? error.message : 'Production gameplay verification failed';
+      error instanceof SanityFailure ? error.message : 'Production gameplay verification failed';
     outcomeFailure = error;
   } finally {
-    let cleanupFailure;
+    let cleanupFailure: SanityFailure | undefined;
     try {
       signal?.removeEventListener('abort', abort);
       if (socket && socket.readyState !== WebSocket.CLOSED) {
         closing = true;
-        let graceTimer;
-        let closeTimer;
-        const timeout = new Promise((_, reject) => {
+        let graceTimer: Timer | undefined;
+        let closeTimer: Timer | undefined;
+        const timeout = new Promise<never>((_, reject) => {
           closeTimer = clock.setTimeout(() => {
-            reject(new SmokeFailure('Owned gameplay socket close was not observed'));
+            reject(new SanityFailure('Owned gameplay socket close was not observed'));
           }, 10000);
           graceTimer = clock.setTimeout(() => {
-            cleanupFailure = new SmokeFailure('Owned gameplay socket required forced termination');
+            cleanupFailure = new SanityFailure('Owned gameplay socket required forced termination');
             socket?.terminate();
           }, 9000);
         });
@@ -622,13 +767,13 @@ export async function smoke({
           try {
             if (socket.readyState === WebSocket.OPEN) {
               socket.send(JSON.stringify({ type: 'leave' }));
-              socket.close(1000, 'Smoke complete');
+              socket.close(1000, 'Sanity complete');
             } else {
               socket?.terminate();
             }
           } catch (error) {
-            cleanupFailure = new SmokeFailure('Owned gameplay socket cleanup failed', {
-              cause: smokeCause(error),
+            cleanupFailure = new SanityFailure('Owned gameplay socket cleanup failed', {
+              cause: sanityCause(error),
             });
             socket?.terminate();
           }
@@ -646,9 +791,11 @@ export async function smoke({
       }
     } catch (error) {
       cleanupFailure =
-        error instanceof SmokeFailure
+        error instanceof SanityFailure
           ? error
-          : new SmokeFailure('Owned gameplay socket cleanup failed', { cause: smokeCause(error) });
+          : new SanityFailure('Owned gameplay socket cleanup failed', {
+              cause: sanityCause(error),
+            });
       evidence.cleanupError = cleanupFailure.message;
     }
     if (cleanupFailure) {

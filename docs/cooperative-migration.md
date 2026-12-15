@@ -104,7 +104,7 @@ closed. Do not suspend or kill a live writer as a shortcut.
 explicitly says `status: "maintenance"`, `gameplayAvailable: false` and
 `worldOpened: false`, with the release ID. Every other HTTP request and every
 WebSocket upgrade returns 503. The response never echoes request data. Canonical
-gameplay smoke is expected to fail during this window; readiness is not gameplay
+gameplay sanity check is expected to fail during this window; readiness is not gameplay
 or persistence health. Coordinate that expected outage without silently disabling
 alerts or changing workflows.
 

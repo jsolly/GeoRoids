@@ -34,7 +34,7 @@ WebSocket remains a separate version-1 diagnostic protocol.
 
 Verify the actual client and server release IDs after both hosts publish, then
 prove two-player snapshots, movement, accepted firing and private-token reconnect
-through the canonical production smoke. One host's successful deployment cannot
+through the canonical production sanity check. One host's successful deployment cannot
 prove that the other published. See [release operations](../agent-operations.md#deploy).
 
 Player rows carry `contourLock: {height, direction}` while following a contour.
@@ -557,7 +557,7 @@ the gap.
 
 Snapshot version stays 3. An activated campaign additionally requires
 `cooperativeVersion: 1` in the join body; older clients are refused before an
-actor is created. The shipped client, benchmark pilots and production smoke
+actor is created. The shipped client, benchmark pilots and production sanity
 advertise this capability. It is not a client-controlled activation switch:
 the authoritative world must already have its reviewed additive schema activated.
 

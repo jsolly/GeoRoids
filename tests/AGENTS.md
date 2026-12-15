@@ -5,11 +5,11 @@ small, trustworthy suite. Coverage percentage and test count are not goals.
 Automated regression suites execute code without launching a browser. Do not add
 Playwright, Cypress, WebDriver or other broad browser correctness suites. John's
 November 12, 2026 authorization permits the bounded, manually dispatched hosted
-Chromium smoke below when local browser verification is blocked. John authorized
+Chromium sanity check below when local browser verification is blocked. John authorized
 one daily basic run on November 15, 2026.
 Svelte/jsdom component tests and canvas-call tests execute code in the runner;
 they do not launch a browser. Brief native checks follow [Basic manual browser
-smoke](#basic-manual-browser-smoke).
+sanity check](#basic-manual-browser-sanity-check).
 
 ## Suites
 
@@ -22,7 +22,7 @@ smoke](#basic-manual-browser-smoke).
   cleanup remain supported by pytest; there is no unittest runner entry point.
 
 Native browser rendering, real keyboard/touch behavior and audio are outside
-automated code coverage. Basic manual smoke checks do not certify those exhaustively.
+automated code coverage. Basic manual sanity checks do not certify those exhaustively.
 
 ## Arrange, act, observe
 
@@ -126,7 +126,7 @@ npm run test:integration            # complete server integration
 npm run test:integration:server     # server integration
 npm run test:coverage               # unit coverage, no percentage merge threshold
 npm run check:test-runner           # Vitest runner and tooling contracts
-npm run check:actions               # Vitest CI/gate/smoke contracts and action lint
+npm run check:actions               # Vitest CI/gate/sanity contracts and action lint
 npm run check:repo-setup            # pinned pytest, all setup and committing-tree cases
 ```
 
@@ -179,29 +179,29 @@ directive.
 Retain printed artifact directories and actual exit results outside tracked
 source. Do not commit generated logs or reports.
 
-## Basic manual browser smoke
+## Basic manual browser sanity check
 
 Open the affected page, try the changed control or a short join/steer/fire flow,
 and check obvious rendering and console errors. Use desktop and mobile widths
 when layout changes. Keep checks brief and report what was actually observed.
 Do not build a browser harness, long scenario matrix or multiplayer regression
 workflow. Deterministic code tests own regression coverage. A `/preview` URL
-smoke is the same brief check; cloud-session mechanics live in
+sanity check is the same brief check; cloud-session mechanics live in
 [cloud sessions](../docs/agent-operations.md#cloud-sessions).
 
-## Hosted browser smoke
+## Hosted browser sanity
 
-The `Browser smoke` workflow runs the basic smoke once daily at 10:23 UTC against
+The `Browser sanity` workflow runs the basic sanity check once daily at 10:23 UTC against
 the scheduled `main` commit. It uses an ephemeral local world on a hosted runner,
 so the daily run checks the repository build rather than the live production site.
 GitHub scheduling is best effort. Manual dispatch remains available with an exact
-candidate commit as a scoped alternative to the basic local smoke.
+candidate commit as a scoped alternative to the basic local sanity check.
 For a UI change, dispatch from `main`, with the candidate PR kept in draft.
 The verification script comes from the workflow commit, separately from the
 candidate checkout. It checks desktop and mobile Chromium viewports, joins through
 the start screen, sends playfield input, opens and closes the map, visits `/wiki/`
 and `/debug`, and fails on page or console errors. Because that script is older
-than the candidate it checks, `scripts/ci-browser-smoke-controls.ts` finds what it
+than the candidate it checks, `scripts/ci-browser-sanity-controls.ts` finds what it
 drives by the components' element ids (plus the role each control must keep),
 never by visible copy, so a candidate may rename a control and still pass before
 it lands. To rename one of those ids, first land a script change that accepts the
@@ -209,7 +209,7 @@ old and the new id, then the component change, then drop the old id. The mobile
 profile opens the map as a phone pilot does, holding a touch on the radar until
 the map appears, since a tap leaves it closed. It retains screenshots, short
 videos, the server log and a receipt, including on failures. It also prints the
-receipt JSON in the `Run the local browser smoke` step's log, so an agent can
+receipt JSON in the `Run the local browser sanity` step's log, so an agent can
 read the verdict without downloading the artifact. The receipt also records up
 to 50 console warnings and a dropped-warning count. Inspect every warning; a
 truncated warning inventory cannot establish a clean console.
@@ -220,9 +220,9 @@ arm native squash auto-merge on that head
 does not certify appearance.
 Missing, failed or mismatched-commit evidence remains unverified. This workflow
 does not replace the mandatory local code gate, independent review, production
-smoke or physical-device acceptance. Mobile emulation does not establish iPhone
+sanity check or physical-device acceptance. Mobile emulation does not establish iPhone
 memory behavior, physical touch, audio or remote-motion quality. Use deterministic
-code tests for regression assertions; keep this a small manual smoke, not a new
+code tests for regression assertions; keep this a small manual sanity check, not a new
 browser scenario matrix.
 
 The optional `focus` input selects one brief exercise, with `basic` retaining the
@@ -239,7 +239,7 @@ exercises remain manual evidence, with physical iPhone acceptance still required
 
 The remote observer loads the exact candidate's production snapshot decoder as
 code under test. Trusted workflow code verifies the checkout and decoder file,
-then validates only the identified finite poses it needs; the smoke assertions
+then validates only the identified finite poses it needs; the sanity assertions
 stay in the verification checkout. The receipt records both commit identities
 and the candidate decoder file hash. Protocol rejection or a malformed result
 fails the focus without retaining joined credentials or raw worlds.

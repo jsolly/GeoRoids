@@ -95,3 +95,7 @@ Every check in this loop runs in this container. Nothing waits on John or on his
 - **Perf is a light guardrail only:** no new per-frame work that obviously regresses the emulated busy co-op run (headless Chrome here, 390x844 at 4x CPU throttle, labelled emulated). The number watched is main-thread work per frame; SwiftShader fps is noted, never gated.
 - **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
 - No real-phone testing for now (John, 2026-12-12).
+
+## Production world wipe
+
+John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. Production data changes stay human-owned (AGENTS.md), so when the merge is ready the lead gives John the exact Railway dashboard steps and the order: wipe, then merge, then verify the Railway release.

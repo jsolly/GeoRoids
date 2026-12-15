@@ -255,9 +255,10 @@ export const scenarios = {
     steps: [
       { action: 'wait', ms: 1800 },
       { action: 'capture', name: 'title' },
-      { action: 'selectShip', kit: 'hauler' },
+      // The title turntable swings the chosen hull forward in about 0.7 s.
+      { action: 'selectShip', kit: 'hauler', settleMs: 900 },
       { action: 'capture', name: 'picker-hauler' },
-      { action: 'selectShip', kit: 'scout' },
+      { action: 'selectShip', kit: 'scout', settleMs: 900 },
       { action: 'capture', name: 'picker-scout' },
       { action: 'mark', name: 'clip-start-join' },
       {
@@ -266,6 +267,8 @@ export const scenarios = {
         flyInCaptures: [
           { name: 'spawn-fly-in', delayMs: 250 },
           { name: 'spawn-fly-in-late', delayMs: 700 },
+          // After the title launch fades into the dive's opening chart.
+          { name: 'spawn-fly-in-chart', delayMs: 900 },
         ],
       },
       { action: 'wait', ms: 1500 },

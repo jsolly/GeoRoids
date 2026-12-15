@@ -9,7 +9,8 @@ import { testWorld } from './server.helpers';
 // A game page forwards its own log records to the server over /logs, the only log ingress, so an
 // operator reads a pilot's client log beside the server's. What /logs refuses (oversized,
 // malformed, retired or over-quota frames, and too many sockets) is stated in
-// docs/diagnostics.md; no automated test guards it, since these scenarios inject no faults.
+// docs/diagnostics.md and guarded by the operator scenarios main's suite kept in
+// log-websockets-reject-invalid-or-oversized-messages.test.ts.
 
 test('A pilot can have their page forward a structured log record through /logs', async () => {
   const world = await testWorld({ seed: 59 });

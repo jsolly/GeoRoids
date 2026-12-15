@@ -78,7 +78,7 @@ const MAP_CLOSE_FRAMES = 10;
 export async function openMap(page: Page, frames: Frames, touch: boolean): Promise<Locator> {
   const { radar, map } = universeMapControls(page);
   if (!touch) {
-    await frames.act(page, () => radar.click());
+    await frames.act(() => radar.click());
     await map.waitFor({ state: 'visible' });
     return map;
   }
@@ -88,12 +88,12 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
   try {
-    await frames.act(page, () =>
+    await frames.act(() =>
       session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
     );
     await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
   } finally {
-    await frames.act(page, () =>
+    await frames.act(() =>
       session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
     );
     await session.detach();
@@ -104,7 +104,7 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
 /** Closes the universe map with its close button; its closing animation plays out in frames. */
 export async function closeMap(page: Page, frames: Frames, touch: boolean): Promise<void> {
   const { close, map } = universeMapControls(page);
-  await frames.act(page, () => (touch ? close.tap() : close.click()));
+  await frames.act(() => (touch ? close.tap() : close.click()));
   await frames.until(async () => !(await map.isVisible()), 'the map closes', MAP_CLOSE_FRAMES);
 }
 
@@ -282,7 +282,7 @@ export async function crewVolley(browser: Browser, game: GameServer) {
     await frames.play(2);
     const before = game.shots();
     for (const { page } of [first, second]) {
-      await frames.act(page, async () => {
+      await frames.act(async () => {
         await playfield(page).focus();
         await page.keyboard.press('Space');
       });

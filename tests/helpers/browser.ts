@@ -65,6 +65,9 @@ interface PageWire {
 /**
  * Runs in the page before any of its own scripts. `Math.random` becomes a small seeded generator
  * (mulberry32), so every draw the client makes (its spawn point among them) repeats on every run.
+ * Music starts off, as sound already does: music beds load and decode through Howler on the
+ * machine's clock and network, so a bed's load callback, or a load error the scenario would fail
+ * on, would land at a point that varies. No scenario plays audio; the harness clips cover it.
  * CSS animations and transitions are switched off: the compositor runs them on the machine's own
  * clock, which `page.clock` does not hold, so a dialog that waits for one would close after a
  * number of frames that depends on the machine's speed. Without them it closes on the page's next
@@ -74,6 +77,13 @@ interface PageWire {
  * received everything the server sent.
  */
 function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
+  try {
+    if (localStorage.getItem('musicOn') === null) {
+      localStorage.setItem('musicOn', 'false');
+    }
+  } catch {
+    // A page with no storage of its own (about:blank) plays no music either.
+  }
   let state = seed >>> 0;
   Math.random = () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -223,11 +233,14 @@ interface SteppedWorld {
  * forward together, one 60 Hz frame at a time, in lockstep. Each frame the pages play their frame
  * one at a time, in the order the scenario listed them, and the server reads every message a page
  * sent before the next page plays, so what two pages send on one frame reaches the server in the
- * same order on every run. Then the world steps one frame, and every page receives every message
- * the server sent before the next frame plays. Input a scenario gives a page between frames (a
- * key, a click, a touch) goes through `act`, which waits until the server has read what that input
- * made the page send before anything else happens. So which world frame takes a page's key or
- * pose, in what order, and which page frame shows a world frame, is the same on every run.
+ * same order on every run. Then the world steps one frame. Before any page plays, and after every
+ * page frame, world frame and input, nothing is left in flight either way (`settle`): every page
+ * has received every message the server sent it, including what it sent outside a step (the
+ * snapshot a later pilot's join broadcasts to every page, the replies to an input), and the server
+ * has read everything a page sent on receipt (a snapshot acknowledgement). Input a scenario gives a
+ * page between frames (a key, a click, a touch) goes through `act`. So which world frame takes a
+ * page's key or pose, in what order, and which page frame shows a world frame, is the same on
+ * every run.
  */
 export class Frames {
   private played = 0;
@@ -238,35 +251,61 @@ export class Frames {
   ) {}
 
   /**
-   * Gives `page` input between frames: runs `input`, then waits until the server has read every
-   * message the page sent, so a second page's input, or the next frame, always comes after it.
+   * Gives a page input between frames: runs `input`, then settles, so the server has read what the
+   * input made the page send, and every page has received the server's replies, before a second
+   * page's input or the next frame.
    */
-  async act(page: Page, input: () => Promise<unknown>): Promise<void> {
+  async act(input: () => Promise<unknown>): Promise<void> {
     await input();
     if (this.world !== undefined) {
-      const { tag, sent } = await pageWire(page);
-      await this.world.read(tag, sent);
+      await this.settle(this.world);
     }
   }
 
   /** Plays exactly `count` frames on every page and in the world. */
   async play(count: number): Promise<void> {
+    const world = this.world;
+    if (world !== undefined) {
+      // What the server sent between calls (a later pilot's join broadcast) lands first.
+      await this.settle(world);
+    }
     for (let frame = 0; frame < count; frame++) {
       // Whole milliseconds that never drift from the world's 60 Hz ticks.
       const before = Math.round((this.played * 1000) / GAME.FPS);
       this.played++;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
-      const world = this.world;
       for (const page of this.pages) {
         await page.clock.runFor(ms);
         if (world !== undefined) {
-          const { tag, sent } = await pageWire(page);
-          await world.read(tag, sent);
+          await this.settle(world);
         }
       }
       if (world !== undefined) {
         world.step(1);
-        await Promise.all(this.pages.map((page) => this.received(page, world)));
+        await this.settle(world);
+      }
+    }
+  }
+
+  /**
+   * Waits until nothing is in flight either way: every page has received every message the server
+   * sent it, and the server has read every message every page sent. A page can answer what it
+   * receives and the server what it reads, so this repeats until reading what the pages sent makes
+   * the server send nothing more.
+   */
+  private async settle(world: SteppedWorld): Promise<void> {
+    for (;;) {
+      await Promise.all(this.pages.map((page) => this.received(page, world)));
+      const wires: PageWire[] = [];
+      for (const page of this.pages) {
+        wires.push(await pageWire(page));
+      }
+      const owed = wires.map(({ tag }) => world.sent(tag));
+      for (const { tag, sent } of wires) {
+        await world.read(tag, sent);
+      }
+      if (wires.every(({ tag }, index) => world.sent(tag) === owed[index])) {
+        return;
       }
     }
   }

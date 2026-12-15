@@ -52,12 +52,12 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     // Holding the right arrow for half a second turns the subject clockwise (its angle falls),
     // by well over a right angle; once the key is up the observer sees where it stopped.
     const pressedFrom = (await reportedHeadings(subject.page)).length - 1;
-    await frames.act(subject.page, async () => {
+    await frames.act(async () => {
       await playfield(subject.page).focus();
       await subject.page.keyboard.down('ArrowRight');
     });
     await frames.play(HALF_SECOND);
-    await frames.act(subject.page, () => subject.page.keyboard.up('ArrowRight'));
+    await frames.act(() => subject.page.keyboard.up('ArrowRight'));
     const released = (await reportedHeadings(subject.page)).length;
     await frames.until(
       () => observerSeesSubject(released + 2),
@@ -67,6 +67,19 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     const turned = turnedThrough((await reportedHeadings(subject.page)).slice(pressedFrom));
     expect(turned).toBeLessThan(-Math.PI / 2);
     expect(turned).toBeGreaterThan(-2 * Math.PI);
+
+    // With the key up the subject holds that heading for another half second, and the observer
+    // still sees it there: a key that stuck down would keep the heading falling.
+    const heldFrom = (await reportedHeadings(subject.page)).length - 1;
+    await frames.play(HALF_SECOND);
+    const held = (await reportedHeadings(subject.page)).slice(heldFrom);
+    expect(held.length).toBeGreaterThan(1);
+    expect(turnedThrough(held)).toBe(0);
+    await frames.until(
+      () => observerSeesSubject(heldFrom + held.length),
+      'the observer sees the heading the subject holds',
+      SEEN_WITHIN_FRAMES
+    );
 
     expect([
       ...(await observer.seen.decodeFailures()),

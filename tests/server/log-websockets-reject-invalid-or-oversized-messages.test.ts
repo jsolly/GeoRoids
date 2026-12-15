@@ -29,6 +29,7 @@ const QUOTA_CLOCK = () => Date.UTC(2026, 0, 1);
 let server: ReturnType<typeof createServerInstance> | undefined;
 const clients = new Map<WebSocket, WireClient>();
 const negativeSockets = new Set<WebSocket>();
+const rawSockets = new Set<Socket>();
 
 async function connect(path: string): Promise<WebSocket> {
   if (!server) {
@@ -47,16 +48,79 @@ async function connect(path: string): Promise<WebSocket> {
   return socket;
 }
 
-function sendOneChunk(socket: WebSocket, frames: readonly string[]): void {
-  const transport = (socket as unknown as { _socket: { cork(): void; uncork(): void } })._socket;
-  transport.cork();
-  try {
-    for (const frame of frames) {
-      socket.send(frame);
-    }
-  } finally {
-    transport.uncork();
+/**
+ * A /logs socket opened by hand over raw TCP, so a scenario can hand the server several frames in
+ * one write. Returns the TCP socket and the server's peer for it.
+ */
+async function rawLogSocket({
+  allowHalfOpen = false,
+}: {
+  allowHalfOpen?: boolean;
+} = {}): Promise<{ socket: Socket; peer: WebSocket }> {
+  if (!server) {
+    throw new Error('Test server is not running');
   }
+  const port = await server.listening;
+  const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
+  const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen });
+  rawSockets.add(socket);
+  await once(socket, 'connect', { signal: AbortSignal.timeout(15_000) });
+  const upgraded = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out waiting for 101 upgrade')), 15_000);
+    let head = '';
+    const onData = (chunk: Buffer) => {
+      head += chunk.toString('latin1');
+      if (head.includes('\r\n\r\n')) {
+        socket.off('data', onData);
+        clearTimeout(timer);
+        if (head.startsWith('HTTP/1.1 101 ')) {
+          resolve();
+        } else {
+          reject(new Error(`Unexpected handshake response: ${head.split('\r\n', 1)[0]}`));
+        }
+      }
+    };
+    socket.on('data', onData);
+  });
+  const handshakeKey = Buffer.alloc(16, 0x41).toString('base64');
+  socket.write(
+    'GET /logs HTTP/1.1\r\n' +
+      `Host: 127.0.0.1:${port}\r\n` +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Key: ${handshakeKey}\r\n` +
+      'Sec-WebSocket-Version: 13\r\n\r\n'
+  );
+  const [, [peer]] = await Promise.all([upgraded, connected]);
+  if (!(peer instanceof WebSocket)) {
+    throw new Error('Missing owned log peer');
+  }
+  return { socket, peer };
+}
+
+/** One masked client text frame (RFC 6455), as a browser sends it. */
+function maskedTextFrame(text: string): Buffer {
+  const payload = Buffer.from(text, 'utf8');
+  if (payload.length > 0xffff) {
+    throw new Error('maskedTextFrame builds frames up to 64 KiB');
+  }
+  const length =
+    payload.length < 126
+      ? Buffer.from([0x80 | payload.length])
+      : Buffer.from([0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+  const mask = Buffer.from([0x11, 0x22, 0x33, 0x44]);
+  const masked = Buffer.from(payload.map((byte, index) => byte ^ (mask[index % 4] ?? 0)));
+  return Buffer.concat([Buffer.from([0x81]), length, mask, masked]);
+}
+
+/**
+ * Hands `frames` to the server in a single write of one pre-built buffer, so they cross loopback
+ * together and the server's receiver parses them from one read: a frame after the one that ends
+ * the socket is still parsed, and counted as discarded, rather than dropped unread with the socket.
+ * A WebSocket client's own `send` writes each frame separately, which promises nothing of the kind.
+ */
+function sendInOneWrite(socket: Socket, frames: readonly string[]): void {
+  socket.write(Buffer.concat(frames.map(maskedTextFrame)));
 }
 
 afterEach(async () => {
@@ -73,6 +137,10 @@ afterEach(async () => {
       server: undefined,
     });
   } finally {
+    for (const socket of rawSockets) {
+      socket.destroy();
+    }
+    rawSockets.clear();
     clients.clear();
     negativeSockets.clear();
     server = undefined;
@@ -163,19 +231,15 @@ test('An operator can rely on a bad log frame ending its socket before the next 
       '{broken',
       JSON.stringify({ type: 'unexpected', data: { message: 'discard this' } }),
     ]) {
-      const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
-      const [socket, [peer]] = await Promise.all([connect('/logs'), connected]);
-      negativeSockets.add(socket);
-      if (!(peer instanceof WebSocket)) {
-        throw new Error('Missing owned log peer');
-      }
+      const { socket, peer } = await rawLogSocket();
       const closed = once(socket, 'close', { signal: AbortSignal.timeout(15_000) });
       // Server close follows receiver completion, including buffered messages.
       const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
-      sendOneChunk(socket, [frame, frame]);
-      const [clientClose] = await Promise.all([closed, peerClosed]);
-      expect(clientClose[0]).toBe(1006);
-      expect(socket.readyState).toBe(WebSocket.CLOSED);
+      sendInOneWrite(socket, [frame, frame]);
+      const [[code]] = await Promise.all([peerClosed, closed]);
+      // The server ends the socket without a close handshake.
+      expect(code).toBe(1006);
+      expect(socket.destroyed).toBe(true);
     }
     const after = ClientLogger.getDiagnostics();
     expect(after.invalid).toBe(before.invalid + 2);
@@ -201,14 +265,14 @@ test('An operator can count a rate-limited log record as lost and the frames aft
       })
     ).server;
     const port = await server.listening;
-    const { socket, peer } = await connectLogPeer();
-    negativeSockets.add(socket);
+    const { socket, peer } = await rawLogSocket();
     const closed = once(socket, 'close', { signal: AbortSignal.timeout(15_000) });
     const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
 
     // A browser hands five records to its socket in one burst; send() succeeds for every one.
-    sendOneChunk(socket, Array(5).fill(structuredLogFrame()));
-    const [[code]] = await Promise.all([closed, peerClosed]);
+    sendInOneWrite(socket, Array(5).fill(structuredLogFrame()));
+    const [[code]] = await Promise.all([peerClosed, closed]);
+    // The server ends the socket without a close handshake.
     expect(code).toBe(1006);
 
     const health = await fetch(`http://127.0.0.1:${port}/health`, {
@@ -372,7 +436,6 @@ test('An operator can rely on /logs limiting concurrent and repeated sockets whi
 test('An operator can rely on a half-open /logs socket that breaks protocol holding its slot until it closes', async () => {
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-  let rawClient: Socket | undefined;
   try {
     server = (
       await testWorld({
@@ -385,46 +448,8 @@ test('An operator can rely on a half-open /logs socket that breaks protocol hold
         },
       })
     ).server;
-    const port = await server.listening;
-    const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
-
     // Open a raw half-open TCP socket and complete a valid /logs WebSocket handshake.
-    const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen: true });
-    rawClient = socket;
-    await once(socket, 'connect', { signal: AbortSignal.timeout(15_000) });
-    const upgraded = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error('Timed out waiting for 101 upgrade')),
-        15_000
-      );
-      let head = '';
-      const onData = (chunk: Buffer) => {
-        head += chunk.toString('latin1');
-        if (head.includes('\r\n\r\n')) {
-          socket.off('data', onData);
-          clearTimeout(timer);
-          if (head.startsWith('HTTP/1.1 101 ')) {
-            resolve();
-          } else {
-            reject(new Error(`Unexpected handshake response: ${head.split('\r\n', 1)[0]}`));
-          }
-        }
-      };
-      socket.on('data', onData);
-    });
-    const handshakeKey = Buffer.alloc(16, 0x41).toString('base64');
-    socket.write(
-      'GET /logs HTTP/1.1\r\n' +
-        `Host: 127.0.0.1:${port}\r\n` +
-        'Upgrade: websocket\r\n' +
-        'Connection: Upgrade\r\n' +
-        `Sec-WebSocket-Key: ${handshakeKey}\r\n` +
-        'Sec-WebSocket-Version: 13\r\n\r\n'
-    );
-    const [, [peer]] = await Promise.all([upgraded, connected]);
-    if (!(peer instanceof WebSocket)) {
-      throw new Error('Missing owned log peer');
-    }
+    const { socket, peer } = await rawLogSocket({ allowHalfOpen: true });
 
     // Send an unmasked client frame (RFC 6455 protocol error) while withholding TCP FIN.
     const peerErrored = once(peer, 'error', { signal: AbortSignal.timeout(15_000) });
@@ -440,14 +465,12 @@ test('An operator can rely on a half-open /logs socket that breaks protocol hold
     // Once the peer actually closes, the slot is released and a fresh /logs socket opens.
     const peerClosed = once(peer, 'close', { signal: AbortSignal.timeout(15_000) });
     socket.destroy();
-    rawClient = undefined;
     await peerClosed;
 
     const replacement = await connect('/logs');
     expect(replacement.readyState).toBe(WebSocket.OPEN);
     expect(errorSpy).toHaveBeenCalled();
   } finally {
-    rawClient?.destroy();
     warn.mockRestore();
     errorSpy.mockRestore();
   }

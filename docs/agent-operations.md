@@ -520,7 +520,14 @@ names the declaration its uses sit in (`GameEngine.advanceOneFrame`, `createServ
 so a metric's read moved into a rule, or a new read beside an allowed one, fails even when the
 file's count is unchanged. It asks the
 TypeScript checker what each call and property read resolves to, so an alias, a destructured
-name, a bracket read or a `.js` file is caught like the plain spelling.
+name, a bracket read or a `.js` file is caught like the plain spelling. It reads only those files,
+so a value they import from any other module must be on its import allow-list (the logger,
+metrics, `SERVER_RELEASE_ID`, the environment's configuration, debug reports and the HTTP routes
+`createServer.ts` mounts); a helper elsewhere that read the clock would otherwise launder it into
+a rule. Casting `Math`, `Date`, `performance`, `crypto` or `globalThis`, or handing one to an
+`any` or `unknown` value, fails too, since the checker then cannot see which member is read. The
+check runs itself on an in-memory fixture that launders `Date.now` through an outside helper and
+hides `Date` and `Math` behind casts, and fails if any of those goes unreported.
 
 `shared/` holds the gameplay rules both sides must agree on (ship flight, combat, asteroid materials/reflection, furnaces, economy, exploration, world interest radii in `shared/world.ts`). Client prediction and the server simulation import the same module, so change a rule there once rather than mirroring it in `src/` and `server/`.
 

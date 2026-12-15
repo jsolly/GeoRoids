@@ -13,7 +13,9 @@ import ts from 'typescript';
 // without `new` (`Date()`) is the same source as its plain spelling. A read that only feeds a
 // metric, a log or debug output, and a timer only the realtime loop, the disk writer or a shutdown
 // runs, is allowed by name below, counted, with its reason, so a new read in an allowed file still
-// fails.
+// fails. Since it reads only the rule files, a value they import from any other module must be on
+// the import allow-list, and a cast of a global that holds hidden sources fails; the check runs
+// itself on an in-memory fixture of both and fails if either goes unreported.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RULE_DIRECTORIES = [
@@ -40,7 +42,8 @@ type HiddenSource =
   | 'uptime'
   | 'clock-reading format'
   | 'Function constructor'
-  | 'timer';
+  | 'timer'
+  | 'escaped global';
 
 interface Allowance {
   readonly file: string;
@@ -398,6 +401,69 @@ const ALLOWED: readonly Allowance[] = [
   },
 ];
 
+/**
+ * A rule file reaches a module outside the rule directories only through these values. Any other
+ * value import (a named, default or namespace import, a side-effect import, a re-export or a
+ * dynamic `import()`) fails, because this check reads only the rule files: a helper exported from
+ * `server/release.ts` that returned `Date.now()` would otherwise launder the wall clock into a rule.
+ * Each value here is an output (logs, metrics, debug reports, HTTP routes) or a constant fixed for
+ * the process (`SERVER_RELEASE_ID`, the environment's configuration), never a source a rule reads.
+ */
+const ALLOWED_IMPORTS: readonly ImportAllowance[] = [
+  {
+    module: 'setup/serverLogger.ts',
+    names: ['logger', 'emitExternalLogRecord', 'getServerLogDiagnostics', 'writeServerDiagnostic'],
+    reason: 'logs and their diagnostics',
+  },
+  { module: 'setup/rotatingLogFile.ts', names: ['RotatingLogFile'], reason: 'the log file' },
+  { module: 'server/release.ts', names: ['SERVER_RELEASE_ID'], reason: 'a constant per process' },
+  {
+    module: 'server/performanceMetrics.ts',
+    names: [
+      'serverPerformanceMetrics',
+      'acquireServerPerformanceMetrics',
+      'releaseServerPerformanceMetrics',
+      'serverPerformanceMetricsEnabled',
+    ],
+    reason: 'metrics',
+  },
+  {
+    module: 'server/configuration.ts',
+    names: ['readServerConfiguration'],
+    reason: 'the environment, read once at startup',
+  },
+  {
+    module: 'server/debugReports/client.ts',
+    names: ['DebugReportWorker'],
+    reason: 'debug output',
+  },
+  {
+    module: 'server/debugReports/configuration.ts',
+    names: ['readDebugReportConfiguration'],
+    reason: 'debug output',
+  },
+  {
+    module: 'server/debugReports/http.ts',
+    names: ['createDebugReportHttp'],
+    reason: 'debug output',
+  },
+  { module: 'server/health.ts', names: ['buildHealthResponse'], reason: 'the /health route' },
+  { module: 'server/staticClient.ts', names: ['createStaticClient'], reason: 'serving the client' },
+  { module: 'server/statusPage.ts', names: ['renderStatusPage'], reason: 'the /status route' },
+  {
+    module: 'server/testHttpHandlers.ts',
+    names: ['acceptTestPost', 'areTestHttpEndpointsEnabled', 'handleTestResetWorld'],
+    reason: 'test-server HTTP routes',
+  },
+];
+
+interface ImportAllowance {
+  /** The imported module, from the repository root. */
+  readonly module: string;
+  readonly names: readonly string[];
+  readonly reason: string;
+}
+
 /** Every authored module under `directory`, TypeScript or JavaScript. */
 function ruleFiles(directory: string): string[] {
   return readdirSync(join(ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
@@ -558,6 +624,45 @@ function enclosingPath(node: ts.Node): string {
   return names.length === 0 ? '<module>' : names.reverse().join('.');
 }
 
+/**
+ * The global objects that hold hidden sources. A rule that casts one (`Date as unknown as …`) or
+ * hands one to an `any` or `unknown` position (`const M: any = Math`) hides from the checker
+ * which member it then reads, so the escape itself counts.
+ */
+const SOURCE_HOLDERS =
+  /^(?:global\.)?(?:Math|Date|performance|crypto|globalThis)$|^"(?:node:)?(?:crypto|perf_hooks)"(?:\.performance)?$/u;
+
+/** Whether `node` names a global that holds hidden sources, declared by the platform. */
+function holdsSources(checker: ts.TypeChecker, node: ts.Identifier | ts.PropertyAccessExpression) {
+  const symbol = referencedSymbol(checker, node);
+  return (
+    symbol !== undefined &&
+    SOURCE_HOLDERS.test(checker.getFullyQualifiedName(symbol)) &&
+    (symbol.declarations ?? []).every(
+      (declaration) => declaration.getSourceFile().isDeclarationFile
+    )
+  );
+}
+
+/** Whether the value `node` reads leaves the checker's sight: cast, or typed `any` or `unknown`. */
+function escapes(checker: ts.TypeChecker, node: ts.Expression): boolean {
+  let outer: ts.Expression = node;
+  while (ts.isParenthesizedExpression(outer.parent)) {
+    outer = outer.parent;
+  }
+  const parent = outer.parent;
+  if (
+    (ts.isAsExpression(parent) || ts.isTypeAssertionExpression(parent)) &&
+    parent.expression === outer
+  ) {
+    return true;
+  }
+  const contextual = checker.getContextualType(outer);
+  return (
+    contextual !== undefined && (contextual.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0
+  );
+}
+
 interface Use {
   readonly file: string;
   readonly within: string;
@@ -566,43 +671,128 @@ interface Use {
   readonly source: HiddenSource;
 }
 
-const files = [
-  ...RULE_DIRECTORIES.flatMap(ruleFiles)
-    .map((path) => path.split(sep).join('/'))
-    .sort(),
-  ...RULE_FILES,
-];
-const program = ts.createProgram(
-  files.map((file) => join(ROOT, file)),
-  compilerOptions()
-);
-const typeChecker = program.getTypeChecker();
+/** A value a rule file imports from a module outside the rule files. */
+interface ImportUse {
+  readonly file: string;
+  readonly line: number;
+  readonly column: number;
+  /** The module, from the root, or `<computed>` for a dynamic `import()` of a computed path. */
+  readonly module: string;
+  /** The imported name: `default`, `*` for a namespace, re-export or dynamic import, or `<side effect>`. */
+  readonly name: string;
+}
 
-function usesIn(file: string): Use[] {
-  const sourceFile = program.getSourceFile(join(ROOT, file));
+/** The file a module specifier resolves to, or undefined when it does not resolve. */
+function resolvedFile(
+  program: ts.Program,
+  host: ts.ModuleResolutionHost,
+  sourceFile: ts.SourceFile,
+  specifier: ts.StringLiteralLike
+): string | undefined {
+  const { resolvedModule } = ts.resolveModuleName(
+    specifier.text,
+    sourceFile.fileName,
+    program.getCompilerOptions(),
+    host,
+    undefined,
+    undefined,
+    program.getModeForUsageLocation(sourceFile, specifier)
+  );
+  return resolvedModule === undefined || resolvedModule.isExternalLibraryImport === true
+    ? undefined
+    : resolvedModule.resolvedFileName;
+}
+
+/** The names an import or re-export takes as values; a type-only one takes none. */
+function importedNames(node: ts.ImportDeclaration | ts.ExportDeclaration): string[] {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (clause === undefined) {
+      return ['<side effect>'];
+    }
+    if (clause.isTypeOnly) {
+      return [];
+    }
+    const bindings = clause.namedBindings;
+    return [
+      ...(clause.name === undefined ? [] : ['default']),
+      ...(bindings === undefined
+        ? []
+        : ts.isNamespaceImport(bindings)
+          ? ['*']
+          : bindings.elements
+              .filter((element) => !element.isTypeOnly)
+              .map((element) => (element.propertyName ?? element.name).text)),
+    ];
+  }
+  if (node.isTypeOnly) {
+    return [];
+  }
+  const clause = node.exportClause;
+  return clause === undefined || ts.isNamespaceExport(clause)
+    ? ['*']
+    : clause.elements
+        .filter((element) => !element.isTypeOnly)
+        .map((element) => (element.propertyName ?? element.name).text);
+}
+
+/** What one rule file reaches: hidden sources and escaped holders, and values from outside. */
+function inspect(
+  program: ts.Program,
+  host: ts.ModuleResolutionHost,
+  root: string,
+  rules: ReadonlySet<string>,
+  file: string
+): { uses: Use[]; imports: ImportUse[] } {
+  const checker = program.getTypeChecker();
+  const sourceFile = program.getSourceFile(join(root, file));
   if (sourceFile === undefined) {
     throw new Error(`The checker could not read ${file}`);
   }
   const uses: Use[] = [];
-  const found = (node: ts.Node, source: HiddenSource): void => {
+  const imports: ImportUse[] = [];
+  const position = (node: ts.Node) => {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
-    uses.push({
-      file,
-      within: enclosingPath(node),
-      line: line + 1,
-      column: character + 1,
-      source,
-    });
+    return { line: line + 1, column: character + 1 };
+  };
+  const found = (node: ts.Node, source: HiddenSource): void => {
+    uses.push({ file, within: enclosingPath(node), ...position(node), source });
+  };
+  const imported = (node: ts.Node, specifier: ts.Expression | undefined, names: string[]): void => {
+    if (names.length === 0) {
+      return;
+    }
+    let module = '<computed>';
+    if (specifier !== undefined && ts.isStringLiteralLike(specifier)) {
+      const target = resolvedFile(program, host, sourceFile, specifier);
+      if (target === undefined) {
+        return;
+      }
+      module = relative(root, target).split(sep).join('/');
+      if (rules.has(module) || module.startsWith('..') || target.includes('/node_modules/')) {
+        return;
+      }
+    }
+    for (const name of names) {
+      imports.push({ file, ...position(node), module, name });
+    }
   };
   const visit = (node: ts.Node): void => {
     // A type never runs: `ReturnType<typeof setTimeout>` reads no clock.
     if (ts.isTypeNode(node)) {
       return;
     }
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      imported(node, node.moduleSpecifier, importedNames(node));
+      return;
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      imported(node, node.arguments[0], ['*']);
+    }
     // A call counts once, as what it runs; only its arguments are read further, so the callee
     // that named it (`Date.now` in `Date.now()`) is not counted a second time.
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      const source = calledSource(typeChecker, node);
+      const source = calledSource(checker, node);
       if (source !== undefined) {
         found(node, source);
         for (const argument of node.arguments ?? []) {
@@ -612,18 +802,104 @@ function usesIn(file: string): Use[] {
       }
     }
     // A reference counts once too: `process.hrtime` inside `process.hrtime.bigint` is not a second.
-    const source = referencedSource(typeChecker, node);
+    const source = referencedSource(checker, node);
     if (source !== undefined) {
       found(node, source);
+      return;
+    }
+    if (
+      (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) &&
+      holdsSources(checker, node) &&
+      escapes(checker, node)
+    ) {
+      found(node, 'escaped global');
       return;
     }
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  return uses;
+  return { uses, imports };
 }
 
-const uses = files.flatMap(usesIn);
+/**
+ * Rule files the check must catch, read from memory and never written to disk. They launder the
+ * wall clock through a helper outside the rule files and hide `Date` and `Math` behind a cast and
+ * an `unknown` value; if the check stops reporting any of them it fails, so deleting the import or
+ * escape rule turns it red.
+ */
+const FIXTURE_ROOT = join(ROOT, '.check-determinism-fixture');
+const FIXTURES = new Map<string, string>([
+  [
+    'rules/clock.ts',
+    [
+      "import { releaseNow } from '../outside/release';",
+      'export const laundered = (): number => releaseNow();',
+      'export const cast = (): number => (Date as unknown as { now(): number }).now();',
+      'const held: unknown = Math;',
+      'export const hidden = (): number => (held as { random(): number }).random();',
+      '',
+    ].join('\n'),
+  ],
+  ['outside/release.ts', 'export const releaseNow = (): number => Date.now();\n'],
+]);
+const FIXTURE_EXPECTED = [
+  'rules/clock.ts imports releaseNow from outside/release.ts',
+  'rules/clock.ts:3 escaped global',
+  'rules/clock.ts:4 escaped global',
+];
+
+function fixtureFindings(options: ts.CompilerOptions, oldProgram: ts.Program): string[] {
+  const virtual = new Map(
+    [...FIXTURES].map(([file, text]) => [join(FIXTURE_ROOT, file), text] as const)
+  );
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists, readFile } = host;
+  host.getSourceFile = (name, language, ...rest) => {
+    const text = virtual.get(name);
+    return text === undefined
+      ? getSourceFile.call(host, name, language, ...rest)
+      : ts.createSourceFile(name, text, language);
+  };
+  host.fileExists = (name) => virtual.has(name) || fileExists.call(host, name);
+  host.readFile = (name) => virtual.get(name) ?? readFile.call(host, name);
+  // Module resolution skips a directory that does not exist, and the fixture's exist only here.
+  host.directoryExists = (name) =>
+    [...virtual.keys()].some((file) => file.startsWith(`${name}${sep}`)) ||
+    ts.sys.directoryExists(name);
+  const fixtureProgram = ts.createProgram({
+    rootNames: [join(FIXTURE_ROOT, 'rules/clock.ts')],
+    options,
+    host,
+    oldProgram,
+  });
+  const { uses, imports } = inspect(
+    fixtureProgram,
+    host,
+    FIXTURE_ROOT,
+    new Set(['rules/clock.ts']),
+    'rules/clock.ts'
+  );
+  return [
+    ...imports.map(({ file, name, module }) => `${file} imports ${name} from ${module}`),
+    ...uses.map(({ file, line, source }) => `${file}:${line} ${source}`),
+  ];
+}
+
+const files = [
+  ...RULE_DIRECTORIES.flatMap(ruleFiles)
+    .map((path) => path.split(sep).join('/'))
+    .sort(),
+  ...RULE_FILES,
+];
+const ruleOptions = compilerOptions();
+const ruleProgram = ts.createProgram(
+  files.map((file) => join(ROOT, file)),
+  ruleOptions
+);
+const ruleSet = new Set(files);
+const inspected = files.map((file) => inspect(ruleProgram, ts.sys, ROOT, ruleSet, file));
+const uses = inspected.flatMap((result) => result.uses);
+const imports = inspected.flatMap((result) => result.imports);
 const problems: string[] = [];
 const keyOf = (entry: { file: string; within: string; source: HiddenSource }): string =>
   `${entry.file}\u0000${entry.within}\u0000${entry.source}`;
@@ -652,6 +928,30 @@ for (const allowance of ALLOWED) {
     );
   }
 }
+for (const use of imports) {
+  if (
+    !ALLOWED_IMPORTS.some(({ module, names }) => module === use.module && names.includes(use.name))
+  ) {
+    problems.push(
+      `${use.file}:${use.line}:${use.column} imports ${use.name} from ${use.module}, outside the rule files and not on the import allow-list`
+    );
+  }
+}
+for (const { module, names } of ALLOWED_IMPORTS) {
+  for (const name of names) {
+    if (!imports.some((use) => use.module === module && use.name === name)) {
+      problems.push(
+        `the import allow-list grants ${name} from ${module}, which no rule file imports; remove it`
+      );
+    }
+  }
+}
+const caught = fixtureFindings(ruleOptions, ruleProgram);
+for (const expected of FIXTURE_EXPECTED) {
+  if (!caught.includes(expected)) {
+    problems.push(`the check's own fixture is no longer caught: ${expected}`);
+  }
+}
 
 if (problems.length > 0) {
   process.stderr.write(
@@ -663,12 +963,13 @@ if (problems.length > 0) {
       'gameEngine.getServerTime(), and let the loop step what moves. A read that only feeds a',
       'metric, a log or debug output, or a timer only the realtime loop, the disk writer or a',
       `shutdown runs, belongs in the allow-list in ${relative(ROOT, fileURLToPath(import.meta.url))},`,
-      'with its reason.',
+      'with its reason; so does a value a rule imports from outside these directories. Never cast',
+      'Math, Date, performance or crypto, or hand one to an any or unknown value.',
       '',
     ].join('\n')
   );
   process.exit(1);
 }
 process.stdout.write(
-  `✓ check:determinism: ${[...RULE_DIRECTORIES, ...RULE_FILES].join(', ')} reach no hidden random source, wall clock or timer (${ALLOWED.length} counted allowances for metrics, logs, private keys, shutdown and the realtime loop).\n`
+  `✓ check:determinism: ${[...RULE_DIRECTORIES, ...RULE_FILES].join(', ')} reach no hidden random source, wall clock or timer, and import only allowed values from outside (${ALLOWED.length} counted allowances for metrics, logs, private keys, shutdown and the realtime loop; ${ALLOWED_IMPORTS.length} allowed modules).\n`
 );

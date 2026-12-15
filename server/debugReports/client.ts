@@ -269,9 +269,10 @@ export class DebugReportWorker {
 
   /**
    * Settles once a thread has reported a measured queue depth, which `/health` then shows;
-   * until then `/health` reads the queue as unmeasured.
+   * until then `/health` reads the queue as unmeasured. Only scenarios wait on it, so they wait
+   * for that report instead of polling `/health`.
    */
-  whenMeasured(): Promise<void> {
+  measuredForTesting(): Promise<void> {
     return this.measured.promise;
   }
 

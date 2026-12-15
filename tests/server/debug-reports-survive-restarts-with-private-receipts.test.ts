@@ -270,7 +270,7 @@ test('An operator can rely on a preview refusing reports from foreign or malform
   if (worker === undefined) {
     throw new Error('This server has no debug report worker');
   }
-  await worker.whenMeasured();
+  await worker.measuredForTesting();
   const health = await fetch(`${origin}/health`);
   expect(health.status).toBe(200);
   expect(await health.json()).toMatchObject({ debugReports: { pending: 0, blocked: 0 } });

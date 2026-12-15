@@ -110,14 +110,23 @@ passes or fails the same way on every run and every machine:
   lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after
   another in the order the scenario listed them, the server reading every message a page sent
   before the next page plays (so what two pages send on one frame reaches the server in the same
-  order on every run), then the world steps one frame and every page receives every message the
-  server sent, counted on both ends of each page's game socket. That order covers only what a page
-  sends inside its own frame. A key, click or touch a scenario gives a page between frames goes
-  through `frames.act(page, input)`, which waits until the server has read what that input made
-  the page send before the next page acts or the next frame plays; a Space tap, for one, sends its
-  shot the moment the key comes up. Every visitor's context runs in UTC with the `en-US` locale,
-  and a held page runs no CSS animation or transition, because the compositor runs those on the
-  machine's clock rather than the page's. Join and a desktop click need no page time. `joinAs`
+  order on every run), then the world steps one frame. Messages are counted on both ends of each
+  page's game socket, and before any page plays, after every page frame and world frame, and after
+  every input, `Frames` settles: it waits until every page has received every message the server
+  sent it and the server has read every message every page sent, repeating until a pass sends
+  nothing more. That drains what the server sends outside a step the same way (the snapshot a
+  later pilot's join broadcasts to the pages already in, the replies to an input, and the
+  acknowledgement a page sends on receipt), so no page plays a frame with a message still in
+  flight. A key, click or touch a scenario gives a page between frames goes through
+  `frames.act(input)`, which runs the input and then settles before the next page acts or the next
+  frame plays; a Space tap, for one, sends its shot the moment the key comes up. Every visitor's
+  context runs in UTC with the `en-US` locale, a held page runs no CSS animation or transition,
+  because the compositor runs those on the machine's clock rather than the page's, and its music
+  starts off (sound already does), because music beds load and decode on the machine's clock and
+  network; no scenario plays audio. A playfield tap, flick or wheel gesture is judged on the
+  event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
+  scenario uses one; the phone map scenario holds the radar button, which runs on the page's
+  timers. Join and a desktop click need no page time. `joinAs`
   skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing. A
   dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with
   `frames.until(ready, label, maxFrames)`, which plays frames until the page shows the result and
@@ -133,8 +142,11 @@ passes or fails the same way on every run and every machine:
   the world's seeded `RNGService`; every entity the world makes is named by a counter, never a UUID:
   rocks, saved point loot, bots and pilots by the world's `WorldIds` (`rock-17`, `points-4`,
   `bot-2`, `pilot-3`, saved with the economy row so a restart never reuses a name), and short-lived
-  ones by their manager (`laser-N`, `probe-N`, `pickup-N`, `loot-N`, `spider-N`). So a pilot who
-  joins first on a fresh world is `pilot-1`, on every run. `npm run check:determinism` fails if
+  ones by their manager (`laser-N`, `probe-N`, `pickup-N`, `loot-N`, `spider-N`). The server
+  names a pilot from `WorldIds` when a current page (one with a guest key and page session)
+  joins, so the first page to join a fresh world is `pilot-1`, on every run; an older client's
+  keyless join keeps the id it sent, which is how the server scenarios' wire clients join, under
+  ids they fix by name (`Ada`, `pilot`). `npm run check:determinism` fails if
   `server/core`, `server/world`, `server/services`, `server/communication`, `shared/` or
   `server/createServer.ts` reach
   `Math.random`, `Date.now`, `new Date`, `performance.now`, `process.hrtime`, `process.uptime` or
@@ -146,7 +158,14 @@ passes or fails the same way on every run and every machine:
   "short allow-list" because the check covers more than `server/core`, `server/world` and `shared/`
   as that design named them: every entry is a metric, log, timer or bound in those wider
   directories, counted and given its reason. It resolves each call through the TypeScript checker, so aliases and bracket
-  reads count; `check:changed`, the gate and CI's static lane run it.
+  reads count. Because it reads only those files, a rule file may import a value from any other
+  module only through a short import allow-list (the logger, metrics, `SERVER_RELEASE_ID`, the
+  environment's configuration, debug reports and the HTTP routes `createServer.ts` mounts), so a
+  helper elsewhere cannot launder the clock into a rule; and casting `Math`, `Date`,
+  `performance`, `crypto` or `globalThis`, or handing one to an `any` or `unknown` value, fails,
+  because the checker can no longer see which member is read. The check also runs itself on an
+  in-memory fixture that does both, and fails if either goes unreported. `check:changed`, the gate
+  and CI's static lane run it.
 - The same seed and inputs play the same world. `the-same-seed-and-inputs-play-the-same-world`
   plays every saved replay in `tests/server/replays/` twice from a fresh world in the test's
   process and once in a separate Node process (`playReplayInAnotherProcess`), and compares the

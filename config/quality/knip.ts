@@ -44,8 +44,8 @@ const config = {
   ],
   // These dependencies are executed by shell scripts, CI, or deployment
   // tooling; Knip cannot infer those non-TypeScript consumers.
-  // afconvert is the macOS system encoder used by sounds:generate; uvx comes with mise.lock's uv.
-  ignoreBinaries: ['afconvert', 'uvx'],
+  // uvx comes with mise.lock's uv.
+  ignoreBinaries: ['uvx'],
   ignoreDependencies: ['concurrently', 'markdownlint-cli2', 'jsonc-parser', 'shadcn-svelte'],
   astro: { config: ['config/app/astro.ts'] },
   svelte: { entry: ['config/app/svelte.ts', 'vite.config.{js,mjs,ts,cjs,mts,cts}'] },

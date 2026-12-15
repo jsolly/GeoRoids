@@ -1,0 +1,16 @@
+{
+  "note": "Re-reviewed after lint fixes: generate.ts narrows lowEndFloor's return type and the loop test renames its sound-engine handle; rendered audio and tested behavior are unchanged, so hud-network, hauler and asteroids sound text stays accurate.",
+  "sources": {
+    "scripts/sounds/generate.ts": {
+      "reviewed": "sha256:72a1a643a6f01bd999f6c5aa21850cce945b1f6848d0ef5264bf9d977e114319",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    },
+    "tests/unit/audio/the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts": {
+      "reviewed": "sha256:7068ca479536c00ef1a7353671fe349c61aea3f92a2c46d93e601abb4a827f77",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json"]
+    }
+  },
+  "topics": ["asteroids", "hauler", "hud-network"],
+  "media": [],
+  "owners": {}
+}

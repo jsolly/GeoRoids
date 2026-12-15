@@ -1,10 +1,11 @@
 import { sanitizeDebugDiagnostics } from '../../shared/debugReports';
 import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
-import { activateAudio, disposeAudioRuntime } from '../audio/audioRuntime';
-import { playFeedback } from '../audio/feedbackSounds';
-import { disposeMusicBeds, mountMusicBeds, setMusic } from '../audio/musicBeds';
-import { setSound } from '../audio/Sound';
+import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
+import { mountMenuSounds } from '../audio/menuSounds';
+import { disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
+import { stopShipLoops } from '../audio/shipLoops';
+import { playCue } from '../audio/soundEngine';
 import {
   cameraMotionAllowed,
   motionIsOn,
@@ -152,8 +153,11 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       })
     );
     cleanup.push(installGlobalErrorLogging());
-    cleanup.push(disposeAudioRuntime, disposeMusicBeds);
-    mountMusicBeds();
+    cleanup.push(disposeAudioRuntime, disposeMusic);
+    mountMusic();
+    cleanup.push(mountMenuSounds());
+    window.addEventListener('playViewOff', stopShipLoops);
+    cleanup.push(() => window.removeEventListener('playViewOff', stopShipLoops));
     clientPerformance.observeServerRelease(() =>
       ConnectionManager.getInstance().getServerReleaseId()
     );
@@ -272,7 +276,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     );
     cleanup.push(
       subscribeGameOverlay((next, previous) => {
-        playFeedback('interface');
+        playCue('ui-tick');
         if (previous === 'universe-map' && next !== 'universe-map') {
           for (const map of mapControllers) {
             map.dispose();
@@ -513,6 +517,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
+        playCue('ui-confirm');
+        playStinger('launch');
         joining = true;
         joinError = null;
         failureNotice = null;
@@ -554,7 +560,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         const changed = getSelectedShipKitId() !== kit;
         setSelectedShipKitId(kit);
         if (changed) {
-          playFeedback('interface');
+          playCue('ui-select');
         }
         presentation.transition();
       },

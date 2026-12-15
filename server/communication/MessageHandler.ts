@@ -826,7 +826,14 @@ export class MessageHandler {
       // on the rim it struck, so the crew sees the struck face flash.
       const struck = hit.contact ?? hit.origin;
       if (hit.outcome === 'damaged' && struck !== undefined) {
-        this.broadcaster.broadcastAsteroidHit({ asteroidId: hit.asteroidId, position: struck });
+        const rock = this.gameEngine.asteroidManager.getAsteroid(hit.asteroidId);
+        this.broadcaster.broadcastAsteroidHit({
+          asteroidId: hit.asteroidId,
+          position: struck,
+          ...(rock?.material ? { material: rock.material } : {}),
+          ...(hit.wear === undefined ? {} : { wear: hit.wear }),
+          shooterId: hit.playerId,
+        });
       }
 
       if (hit.outcome !== 'destroyed') {

@@ -130,9 +130,9 @@ passes or fails the same way on every run and every machine:
   `frames.act(input)`, which runs the input and then settles before the next page acts or the next
   frame plays; a Space tap, for one, sends its shot the moment the key comes up. Every visitor's
   context runs in UTC with the `en-US` locale, a held page runs no CSS animation or transition,
-  because the compositor runs those on the machine's clock rather than the page's, and its music
-  starts off (sound already does), because music beds load and decode on the machine's clock and
-  network; no scenario plays audio. A playfield tap, flick or wheel gesture is judged on the
+  because the compositor runs those on the machine's clock rather than the page's, and its sound
+  and music start off, because audio files load and decode on the machine's clock and network; no
+  scenario plays audio. A playfield tap, flick or wheel gesture is judged on the
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`

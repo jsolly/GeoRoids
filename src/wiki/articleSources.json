@@ -155,7 +155,8 @@
     "server/world/AsteroidSpatialIndex.ts",
     "shared/navigationSalvage.ts",
     "server/core/SpiderField.ts",
-    "server/core/LaserCombat.ts"
+    "server/core/LaserCombat.ts",
+    "src/audio/shipLoops.ts"
   ],
   "asteroids": [
     "server/core/ToolFlightManager.ts",
@@ -202,7 +203,9 @@
     "server/core/SurgeRings.ts",
     "src/rendering/surgeRingRenderer.ts",
     "src/rendering/hud/minimap.ts",
-    "src/rendering/simpleScanRenderer.ts"
+    "src/rendering/simpleScanRenderer.ts",
+    "src/audio/worldSounds.ts",
+    "src/audio/cues.ts"
   ],
   "satellites": [
     "shared/eoSatellites.ts",
@@ -291,13 +294,9 @@
     "shared/travelRoutes.ts",
     "src/audio/routeMusic.ts",
     "src/rendering/routeWaypoints.ts",
-    "src/audio/musicBeds.ts",
-    "src/audio/musicCatalog.ts",
     "shared/glowtoy.ts",
     "src/rendering/shipLighting.ts",
-    "public/music/route-bed.ogg",
-    "public/music/route-bed.mp3",
-    "public/music/README.md",
+
     "shared/contourBridge.ts",
     "shared/contourAsteroid.ts",
     "shared/navigationSalvage.ts",
@@ -308,7 +307,9 @@
     "server/core/SpiderField.ts",
     "server/core/LaserCombat.ts",
     "server/core/ShipAbilityManager.ts",
-    "src/rendering/scene/shipScene.ts"
+    "src/rendering/scene/shipScene.ts",
+    "src/audio/music.ts",
+    "src/audio/musicIntensity.ts"
   ],
   "combat-survival": [
     "src/constants/index.ts",
@@ -434,18 +435,11 @@
     "shared/world.ts",
     "shared-types.ts",
     "docs/protocol/snapshot-v4.md",
-    "src/audio/Sound.ts",
+
     "src/audio/audioRuntime.ts",
-    "src/audio/musicBeds.ts",
-    "src/audio/musicCatalog.ts",
     "src/audio/musicThreat.ts",
     "src/audio/resourceMusic.ts",
-    "src/audio/feedbackSounds.ts",
     "src/audio/satelliteOrbitSound.ts",
-    "scripts/generate-sounds.ts",
-    "src/audio/interactionSounds.ts",
-    "src/audio/destructionSounds.ts",
-    "src/audio/gameSounds.ts",
     "src/audio/spatialAudio.ts",
     "src/constants/user-preferences.ts",
     "src/fx/haptics.ts",
@@ -501,7 +495,17 @@
     "server/core/CivicTransactions.ts",
     "src/rendering/simpleScanRenderer.ts",
     "server/core/ShipAbilityManager.ts",
-    "src/components/game/ActionControls.svelte"
+    "src/components/game/ActionControls.svelte",
+    "src/audio/music.ts",
+    "src/audio/musicIntensity.ts",
+    "src/audio/mixer.ts",
+    "src/audio/soundEngine.ts",
+    "src/audio/cues.ts",
+    "src/audio/soundBank.ts",
+    "src/audio/sampleBank.ts",
+    "src/audio/shipLoops.ts",
+    "src/audio/worldSounds.ts",
+    "scripts/sounds/generate.ts"
   ],
   "scout": [
     "server/core/ToolFlightManager.ts",

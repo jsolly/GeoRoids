@@ -1,5 +1,7 @@
 // Run named scenarios in fresh co-op sessions and save clean frames plus an H.264/AAC clip
-// (game audio included) of the observer for each.
+// (game audio included) of the observer for each. Every scenario restarts the stack's game
+// server on a fresh world from the stack's seed and stages its scene there (scenarios.mjs,
+// stage-server.mjs), so each run starts from the same world, with only what it needs.
 //
 //   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
 //     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
@@ -10,9 +12,11 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
+import { PROFILES } from './browser.mjs';
 import { analyzeAudio, muxClip } from './media.mjs';
-import { ALL_SCENARIOS, scenarios } from './scenarios.mjs';
+import { ALL_SCENARIOS, layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
+import { restartServer } from './stack.mjs';
 import {
   DEFAULT_OUT_ROOT,
   ensureDir,
@@ -26,13 +30,28 @@ import {
   stamp,
 } from './util.mjs';
 
+/** A fresh world from the stack's seed, with the scenario's standing rules set before anyone joins. */
+async function freshWorld(options, scenario) {
+  const stack = await restartServer(options.clientPort);
+  const origin = `http://127.0.0.1:${stack.serverPort}`;
+  const response = await fetch(`${origin}/harness/scene`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ worker: scenario.worker === true, spiders: scenario.spiders === true }),
+  });
+  if (!response.ok) {
+    throw new Error(`The stage server refused the scene: ${await response.text()}`);
+  }
+  return { origin, seed: stack.seed, world: stack.worlds };
+}
+
 async function runScenario({ name, scenario, profile, options, outDir }) {
   const session = new Session({
     baseUrl: options.baseUrl,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
-    pilots: options.pilots,
+    pilots: scenario.pilots ?? options.pilots,
     outDir,
     prefix: `${name}--`,
     sound: options.sound,
@@ -51,10 +70,22 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   const report = { scenario: name, profile, description: scenario.description, steps: [] };
   const started = Date.now();
   try {
+    const world = await freshWorld(options, scenario);
+    report.world = {
+      seed: world.seed,
+      worker: scenario.worker === true,
+      spiders: scenario.spiders === true,
+    };
     await session.open();
     ctx.observer = session.observer;
     if ((scenario.join ?? 'auto') === 'auto') {
-      await session.joinAll();
+      await session.joinAll({ startWingmen: !scenario.stage });
+      if (scenario.stage) {
+        const scene = scenario.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN));
+        ctx.stage = await session.stage(scene, world.origin);
+        report.world.stage = ctx.stage;
+        session.startWingmen();
+      }
     }
     session.mark('clip-start');
     for (const step of scenario.steps) {
@@ -140,7 +171,8 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
-    baseUrl: options.url ?? `http://127.0.0.1:${clientPort}/`,
+    clientPort,
+    baseUrl: `http://127.0.0.1:${clientPort}/`,
     pilots: intArg(options.pilots, 3),
     sound: options['no-sound'] !== true,
     music: options.music === undefined ? undefined : options.music === 'on',

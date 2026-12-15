@@ -3,9 +3,11 @@
 Tools that let a lead or critic judge any GeoRoids checkout (main or a worktree)
 the way a player sees it: real co-op sessions joined through the title screen,
 clean frames at named moments, clips with game audio, blind comparison sets,
-frame-time numbers and an impaired-network mode. Everything here is plain
-Node `.mjs` plus one Bash launcher; no game code or repository config was
-changed to make it work.
+frame-time numbers and an impaired-network mode. Every capture runs on a
+staged world: a fixed seed and a scene holding only what that capture needs,
+so each scenario passes by construction rather than by finding a usable rock.
+Everything here is plain Node `.mjs` plus one Bash launcher; no game code or
+repository config was changed to make it work.
 
 Run everything from this directory or through `harness.sh`. Output defaults to
 `../harness-out/`, which `.gauntlet/aaa-2-5d/.gitignore` keeps out of Git.
@@ -55,12 +57,29 @@ node stack.mjs stop --client-port 4310
 | `--server-port N` | client + 1 | WebSocket game server |
 | `--mode built\|dev` | `built` | `built`: `astro build` into a temp dir, served by `serve.mjs`; `dev`: `astro dev` with HMR |
 | `--playground 1\|0` | 1 | `GEOROIDS_LOCAL_PLAYGROUND`: lit furnaces, pickups and starting points near Town Square |
+| `--seed N` | `0x7ec01d` | World seed every world of this stack starts from |
 | `--netem` | off | Put `netem.mjs` between client and server (see section 6) |
 | `--server-log-level L` | `warn` | Server `SERVER_LOG_LEVEL` |
 
-- The server runs `node --import tsx server.ts` inside the checkout with
-  `GEOROIDS_WORLD_PATH` pointing at a fresh `world.sqlite` in a new temp
-  directory, so every start begins with a new disposable world.
+- The server is `stage-server.mjs`, run with `node --import tsx` inside the
+  checkout: the checkout's own `createServerInstance` on the realtime loop,
+  started from `--seed`, with `GEOROIDS_WORLD_PATH` pointing at a fresh
+  `world.sqlite` in a new temp directory, so every start begins with a new
+  disposable world. It adds two loopback-only `POST` routes (the client proxy
+  does not forward them):
+  - `/harness/scene {worker, spiders}`, before anyone joins, holds the AI
+    Worker fleet and the spider field (nest guards, roamers) unless the
+    scenario asks for them, by replacing each one's per-frame `advance` with a
+    no-op; it fails if either owner is missing;
+  - `/harness/stage {pilots, rocks}`, once the crew has joined, puts each
+    pilot down at rest by name (`placeActorForTesting`, a new motion epoch the
+    page snaps to), removes every awake rock, inserts the scene's rocks (still,
+    with natural outlines from the seed's own deposits), clears loot and parks
+    satellite pickups far away, all between two frames. A removed rock regrows
+    only beyond 2,800 of every pilot, so nothing unplaced enters the action.
+- `restartServer` in `stack.mjs` stops only the recorded server group and
+  starts it again on a new world from the same seed; `capture.mjs` calls it
+  before every scenario.
 - The client proxies `/ws`, `/logs`, `/debug-reports` and `/health` to the
   server on the same origin, exactly as the Vite dev proxy does. Built mode is
   the default because it matches production bundling and frame cost; dev mode
@@ -81,29 +100,42 @@ node stack.mjs stop --client-port 4310
   DPR 1, or `phone` 390x844 at DPR 3 with `isMobile`, `hasTouch` and a phone
   user agent, steering and firing through real CDP touch events;
 - **wingmen** (default 2, so 3 pilots in all) in their own contexts at a small
-  desktop-layout viewport. They mix Scout and Hauler, fly abreast of the
-  observer and can mine alongside it.
+  desktop-layout viewport, only in scenarios that show them. They mix Scout and
+  Hauler and either fly abreast of the observer (`follow`) or hold their staged
+  spot and fire at their own staged rock (`hold`).
 
 Every pilot joins through the real title screen, ship picker and **Enter
 Universe** button. The observer turns **Sound** on (it is off by default for
 players) and leaves **Music** at its default; wingmen join muted. Real clicks
-or taps unlock audio. A join refused because a pilot of the same name from the
-previous session is still in its reconnect grace is retried.
+or taps unlock audio. Each scenario gets a fresh server, so no pilot from the
+previous session is in its reconnect grace; a refused or slow join fails the
+run rather than being retried. With a staged scene, every pilot holds the brake
+after joining (thrust is otherwise automatic), the stage is applied, and the
+run waits until each pilot sits within 4 of its spot and the observer sees
+exactly the staged rocks before the steps start.
 
 `scenarios.mjs` is data: each scenario names the observer's kit, the wingmen's
-kits, and a list of steps from `actions.mjs`. Current scenarios and the frames
-each saves:
+kits, how many pilots it needs, its staged scene and a list of steps from
+`actions.mjs`. A scene is laid out along the screen's long side (east on
+desktop, north on phone) from open ground at (1800, -500), or from Town Square
+when the hearth is part of it; steps name staged rocks (`rock: 'cargo'`).
+No scenario lets the AI Worker or spiders in. Current scenarios:
 
-| Scenario | Kit | Frames |
-| --- | --- | --- |
-| `title-screen` | Hauler | `title`, `picker-hauler`, `picker-scout`, `spawn-fly-in`, `spawn-fly-in-late`, `spawned` |
-| `fly-cruise` | Scout | `cruise-a`, `cruise-b` |
-| `mine` | Scout | `approach`, `hit`, `break`, `debris` |
-| `tow` | Hauler | `aim`, `attach`, `drag-a`, `drag-b` |
-| `deliver` | Hauler | `attach`, `approach-furnace`, `delivered`, `reward` |
-| `smash` | Hauler | `attach`, `swing`, `impact`, `debris` |
-| `take-damage` | Scout | `impact`, `after` |
-| `town-square` | Scout | `arrive`, `lap-a`, `lap-b`, `menu` |
+| Scenario | Kit | Pilots | Scene | Frames |
+| --- | --- | --- | --- | --- |
+| `title-screen` | Scout | 3 | not staged (title screen and spawn) | `title`, `picker-hauler`, `picker-scout`, `spawn-fly-in`, `spawn-fly-in-late`, `spawned` |
+| `fly-cruise` | Scout | 3 | ring of rocks at 640 round the cruise | `cruise-a`, `cruise-b` |
+| `fly-turns` | Scout | 3 | ring of 10 at 400 | `turn-a`, `turn-b`, `turn-c` |
+| `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
+| `contour-lock` | Scout | 3 | crew only | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
+| `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
+| `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
+| `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
+| `deliver` | Hauler | 1 | rubble r34 behind, hearth 620 ahead | `attach`, `approach-furnace`, `delivered`, `reward` |
+| `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
+| `take-damage` | Scout | 1 | rubble r40 420 ahead | `impact`, `after` |
+| `hud-crew` | Scout | 3 | ring at 640 | `together`, `split-a`, `split-b` |
+| `town-square` | Scout | 3 | crew 900 short of the hearth | `arrive`, `lap-a`, `lap-b`, `menu` |
 
 To change a mechanic's choreography, edit its action in `actions.mjs`; to add
 a moment, add a step or a scenario. `probe.mjs` is the **only** file that
@@ -124,7 +156,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--client-port N` or `--url URL` | 4310 | Stack to play |
+| `--client-port N` | 4310 | Stack to play; its game server is restarted before each scenario |
 | `--out DIR` | `../harness-out/capture-<stamp>` | Output root |
 | `--profiles` | `desktop,phone` | Observer profiles |
 | `--scenarios` | `all` | Comma-separated names |
@@ -139,7 +171,8 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
 `<out>/<profile>/clips/<scenario>.mp4` (H.264 + AAC, 25 fps, faststart, no
-metadata), and `<out>/summary.json` with each run's steps, how many harness
+metadata), and `<out>/summary.json` with each run's world (seed, worker,
+spiders, staged), its steps, how many harness
 pilots and ships were on screen at each frame, page errors, the clip's audio
 analysis and the browser used. Phone clips are recorded at 780x1688 (half the
 DPR 3 backing size).
@@ -193,7 +226,9 @@ node perf.mjs --client-port 4310 --case both --out ../harness-out/perf.json
 node perf.mjs --client-port 4310 --case phone --seconds 30 --runs 3 --quiet-load 1.5
 ```
 
-Each case runs a fresh 3-pilot session: the wingmen fly with the observer and
+Each case runs a fresh 3-pilot session on the stack's server as it stands (perf
+is not staged: rocks, the AI Worker and spiders are those of the seeded world):
+the wingmen fly with the observer and
 fire at rocks, and the observer cruises and fires, so the scene has ships,
 bolts, debris and snapshots from three pilots. After `--warmup` (6 s) the
 throttle is applied and the observer's native `requestAnimationFrame`
@@ -293,23 +328,16 @@ runs on a real timer, though, so a lift delivered late can still open the
 picker and hold the hull; flight then closes any such overlay with its Close
 button and step reports count it (`strayOverlaysClosed`).
 
-Step reports say why a mechanic was not achieved: `tow` lists each throw
-(`latched`, `missed`, `tool did not fire`, `rock gone before the throw` with
-where it was last seen), `deliver` lists each lost tow, and `mine` names the
-rocks it gave up on (broken before the first bolt, or a dozen bolts without
-damage). Hauls stop `towStandoff` from a rock (150 desktop, 130 phone),
-braking early in proportion to speed, and throw from a standstill. `smash`
-asks for a rock of r 34 or more and settles for r 24 (`fallbackMinR`) when
-none is found. A hauler whose cargo parks it on a furnace intake rim turns
-aside once to be released, as a player would. With nothing suitable in reach,
-`mine`, `tow`, `smash` and `ram` search: they head for a matching rock the
-client already holds out to its asteroid interest circle, and fly outward
-blind only when there is none (the ground around settlements is bare). Rocks
-knock each other about now, so `tow` only picks rocks drifting under 0.5
-px/tick. The cargo shatters only on a hard blow (`IMPACT.CARGO_SMASH`), so each
-`smash` pass is a straight run: back off to a run-up point, fly past the
-target's flank at cruise and hold the line, so the cargo trailing on its cable
-meets the target's edge at speed.
+Step reports say why a mechanic was not achieved. The staged rocks sit where
+the action needs them, so no step searches for a rock, picks among candidates
+or retries a throw: `tow` turns onto the cargo from rest and throws once
+(re-tapping the tool only when the first tap left no sign of firing after
+2 s, since a tap while the line is out recalls it) and reports `latched`,
+`missed` or `tool did not fire` with the aim error and gap. `mine` fires at
+its staged rock and reports the rock if it gave up; `deliver` and `smash` line
+up and make one straight run (the cargo shatters only on a hard blow,
+`IMPACT.CARGO_SMASH`, so `smash` passes the target's flank at cruise); `ram`
+flies into its staged wall.
 
 ## Known limitations
 
@@ -317,17 +345,22 @@ meets the target's edge at speed.
   resolves the contact on every tick and each impulse starts a new motion
   epoch, which snaps the client back to the server's pose before any of its
   poses can land (`ContactCombat` → `PlayerMotionService.applyExternalImpulse`).
-  The ship then ignores steering for many seconds, so a haul times out. `tow`
-  reports the epoch count it saw (`motionEpochs`) and names the pin in its
-  reason; it is a game fault, not a harness one, and is not worked around.
+  The ship then ignores steering for many seconds, so a haul times out. `tow`,
+  `deliver`, `smash` and `ram` report the restarts they saw on failure
+  (`motionRestarts`) and name the pin in the reason when there were many; it is
+  a game fault, not a harness one, and is not worked around. Staged scenes keep
+  hulls clear of rocks, so no scenario relies on avoiding it by luck.
 
 - Choreography is scripted against today's mechanics. Pilots act through real
   input, but the harness decides when to fire, tow and brake by reading
   `window.gameController`; a scenario whose mechanic changes needs its action
   updated, and every summary run reports `ok` false with a reason when a step
   could not be achieved.
-- Moments are timing-based, so two runs never produce identical frames. Rocks,
-  other pilots' positions and AI Workers differ run to run.
+- Moments are timing-based, so two runs never produce frame-identical
+  pictures, but the world is the same: same seed, same staged pilots and rocks,
+  no AI Worker or spiders. Holding those two is the only server internal the
+  harness reaches beyond the engine's test hooks; perf and `title-screen` are
+  not staged.
 - Audio is taken from the page's Web Audio graph. Sound played outside Web
   Audio (an `<audio>` element not routed through a context) would be missed;
   today the game uses Web Audio for everything.

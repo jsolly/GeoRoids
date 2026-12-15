@@ -4,7 +4,7 @@ import { openPage } from './browser.mjs';
 import { installShipSampler, readGameState, UI, worldToScreen } from './probe.mjs';
 import { sleep } from './util.mjs';
 
-/** Client log line for a refused join (e.g. the name is still held by a departing pilot). */
+/** Client log line for a refused join. */
 const JOIN_FAILED = 'Failed to complete server join';
 const TICK_MS = 70;
 /** Hold a just-landed steering finger at least this long so lifting it is never a tap. */
@@ -92,35 +92,23 @@ export class Pilot {
     }
   }
 
-  /** Real flow: name, ship card, preferences, Enter Universe, skip the fly-in. */
+  /**
+   * Real flow: name, ship card, preferences, Enter Universe. Every scenario starts on a fresh
+   * server, so no pilot of the same name holds the name; a refused join is a failure.
+   */
   async join({ sound = false, music = sound } = {}) {
-    // A pilot of the same name from the previous session can hold its name for the
-    // server's ~2 s reconnect grace; that join is refused, so reload and retry.
-    for (let attempt = 1; ; attempt++) {
-      await this.page.locator(UI.pilotName).fill(this.name);
-      await this.selectShip(this.kit);
-      await this.setPreference(UI.soundToggle, sound);
-      await this.setPreference(UI.musicToggle, music);
-      const failuresBefore = this.joinFailures;
-      await this.press(UI.enter);
-      const canvas = this.page.locator(UI.canvas);
-      const deadline = Date.now() + 60_000;
-      let visible = false;
-      while (Date.now() < deadline && this.joinFailures === failuresBefore && !visible) {
-        visible = await canvas.isVisible().catch(() => false);
-        if (!visible) {
-          await sleep(200);
-        }
+    await this.page.locator(UI.pilotName).fill(this.name);
+    await this.selectShip(this.kit);
+    await this.setPreference(UI.soundToggle, sound);
+    await this.setPreference(UI.musicToggle, music);
+    await this.press(UI.enter);
+    const canvas = this.page.locator(UI.canvas);
+    const deadline = Date.now() + 60_000;
+    while (!(await canvas.isVisible().catch(() => false))) {
+      if (this.joinFailures > 0 || Date.now() > deadline) {
+        throw new Error(`${this.name}: join did not complete (${this.joinFailures} refused)`);
       }
-      if (visible) {
-        break;
-      }
-      if (attempt >= 5 || this.joinFailures === failuresBefore) {
-        throw new Error(`${this.name}: join did not complete (attempt ${attempt})`);
-      }
-      this.log?.(`${this.name}: join refused, retrying`);
-      await sleep(2500);
-      await this.title();
+      await sleep(200);
     }
     await this.waitFor((state) => state?.running === true, 30_000, 'game running');
     this.joinedEpoch = Date.now();
@@ -143,10 +131,10 @@ export class Pilot {
     return state;
   }
 
-  async waitFor(predicate, timeoutMs, label) {
+  async waitFor(predicate, timeoutMs, label, rockRadius = 0) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const state = await this.page.evaluate(readGameState, 0).catch(() => null);
+      const state = await this.page.evaluate(readGameState, rockRadius).catch(() => null);
       if (predicate(state)) {
         return state;
       }

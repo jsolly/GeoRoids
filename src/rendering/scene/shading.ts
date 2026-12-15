@@ -195,6 +195,15 @@ const MATERIAL_LOOK = {
   glassGlow: 0.25,
   emissiveGain: 1.6,
   emissiveLift: 0.45,
+  metalTint: [0.7, 0.75, 0.83] as Rgb,
+  metalMix: 0.62,
+  metalGloss: 1.15,
+  /** Paint deepens the identity color by this power, so pastel crew colors read saturated. */
+  paintPower: 1.7,
+  paintGloss: 1.35,
+  trimGain: 1.9,
+  /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
+  trimGlowScale: 2.5,
 } as const;
 
 export interface ResolvedSurface {
@@ -229,13 +238,31 @@ export function resolveSurface(
     } else if (material === 3) {
       out.base[c] = 0;
       out.emissive[c] = (id * MATERIAL_LOOK.emissiveGain + MATERIAL_LOOK.emissiveLift) * glow;
+    } else if (material === 4) {
+      out.base[c] = (id + (MATERIAL_LOOK.metalTint[c] - id) * MATERIAL_LOOK.metalMix) * tone;
+      out.emissive[c] = 0;
+    } else if (material === 5) {
+      out.base[c] = 0;
+      out.emissive[c] =
+        id * MATERIAL_LOOK.trimGain * Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
+    } else if (material === 6) {
+      out.base[c] = id ** MATERIAL_LOOK.paintPower * albedo * tone;
+      out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
     }
   }
   out.gloss =
-    material === 1 ? MATERIAL_LOOK.panelGloss : material === 2 ? MATERIAL_LOOK.glassGloss : gloss;
+    material === 1
+      ? MATERIAL_LOOK.panelGloss
+      : material === 2
+        ? MATERIAL_LOOK.glassGloss
+        : material === 4
+          ? MATERIAL_LOOK.metalGloss
+          : material === 6
+            ? MATERIAL_LOOK.paintGloss
+            : gloss;
   return out;
 }
 
@@ -255,6 +282,15 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 3.0) {
     base = vec3(0.0);
     emissive = (identity * ${glslFloat(MATERIAL_LOOK.emissiveGain)} + ${glslFloat(MATERIAL_LOOK.emissiveLift)}) * glow;
+  } else if (material == 4.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.metalTint)}, ${glslFloat(MATERIAL_LOOK.metalMix)}) * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.metalGloss)};
+  } else if (material == 5.0) {
+    base = vec3(0.0);
+    emissive = identity * ${glslFloat(MATERIAL_LOOK.trimGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+  } else if (material == 6.0) {
+    base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.paintPower)})) * albedo * tone;
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
   } else {
     base = identity * albedo * tone;
   }
@@ -269,8 +305,11 @@ export const MINERAL_LOOK = {
   plain: { identity: hexToRgb('#94A3B8'), gloss: 0.3, albedo: 0.6 },
 } as const;
 
-/** Crew hulls: teal for the local pilot, sky blue for teammates. */
+/** Crew hulls: teal for the local pilot, sky blue for teammates, green for AI Workers. */
 export const CREW_LOOK = {
   local: { identity: hexToRgb('#5EEAD4'), gloss: 0.95, albedo: 0.82 },
   teammate: { identity: hexToRgb('#7DD3FC'), gloss: 0.95, albedo: 0.78 },
+  worker: { identity: hexToRgb('#65D6A4'), gloss: 0.8, albedo: 0.74 },
 } as const;
+
+export type CrewRole = keyof typeof CREW_LOOK;

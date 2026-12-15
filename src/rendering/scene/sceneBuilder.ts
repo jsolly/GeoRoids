@@ -8,10 +8,10 @@
  */
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
-import { GAME, LASER, SHIP, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { GAME, LASER, WIRE_PALETTE } from '../../../shared/constants/gameplay';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
-import { haulerUtilityOf, isResourceTapUtility } from '../../../shared/shipUtilities';
+import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import type { AsteroidMaterial, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
@@ -24,7 +24,6 @@ import { asteroidLatchKick, canDrawAsteroid } from '../../entities/roid/roidRend
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
 import { contourSpeedStrength } from '../../entities/ship/cruiseMotion';
 import { findHarpoonFieldBody } from '../../entities/ship/harpoonField';
-import { getKitHullOutline, projectHullPoint } from '../../entities/ship/hullOutlines';
 import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
@@ -33,10 +32,11 @@ import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
 import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
-import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from './meshes';
+import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { pushLine, pushMesh, pushRock, type SceneFrame } from './sceneFrame';
-import { CREW_LOOK, hexToRgb, MINERAL_LOOK, type Rgb } from './shading';
+import { CREW_LOOK, type CrewRole, hexToRgb, MINERAL_LOOK, type Rgb } from './shading';
+import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
 import { StreamlineTrails } from './streamlines';
 
@@ -90,8 +90,6 @@ const FIRE = hexToRgb('#FDBA74');
 const DANGER = hexToRgb(PALETTE.DANGER);
 const SPARK = hexToRgb('#FDE68A');
 const SMOKE = hexToRgb('#3B3F4F');
-/** Thruster plumes per nozzle per second. */
-const THRUST_RATE = 110;
 /** Furnace flame particles per tongue per second. */
 const FLAME_RATE = 34;
 const LASER_TRAIL = 16;
@@ -175,13 +173,6 @@ function mineralLook(material: AsteroidMaterial | undefined) {
   return material ? MINERAL_LOOK[material] : MINERAL_LOOK.plain;
 }
 
-/**
- * A deploying hull's facets start `spread` hull radii out along their centroid
- * directions and converge over `durationMs`; Motion off or the OS reduced-motion
- * request shows the finished hull at once.
- */
-const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
-
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();
@@ -196,7 +187,6 @@ export class SceneBuilder {
     material: AsteroidMaterial | undefined;
     furnace: boolean;
   }[] = [];
-  private emitCarry = 0;
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
   /** The lock the floor last showed: a new lock pulses, a released one fades. */
@@ -206,6 +196,7 @@ export class SceneBuilder {
     engagedAt: Number.NEGATIVE_INFINITY,
     releasedAt: Number.NEGATIVE_INFINITY,
   };
+  private readonly shipScene = new ShipScene();
   private readonly randomSource = (): number => this.random();
   private seed = 1;
   private readonly events: SceneEvents = {
@@ -233,12 +224,12 @@ export class SceneBuilder {
     this.exploding.clear();
     this.seenExploding.clear();
     this.pendingBreaks.length = 0;
-    this.emitCarry = 0;
     this.flameCarry = 0;
     this.streamlines.clear();
     this.lockMemory.locked = false;
     this.lockMemory.engagedAt = Number.NEGATIVE_INFINITY;
     this.lockMemory.releasedAt = Number.NEGATIVE_INFINITY;
+    this.shipScene.reset();
   }
 
   build(frame: SceneFrame, inputs: SceneInputs): SceneEvents {
@@ -503,17 +494,23 @@ export class SceneBuilder {
   }
 
   private ships(frame: SceneFrame, inputs: SceneInputs): void {
-    const atlas = meshAtlas().entries;
     const localId = inputs.localPlayer.id;
     this.seenExploding.clear();
-    this.emitCarry += (inputs.dtMs / 1000) * THRUST_RATE;
-    const emit = Math.floor(this.emitCarry);
-    this.emitCarry -= emit;
+    this.shipScene.beginFrame();
     // Only a deploying hull reads the motion preferences.
     let still: boolean | undefined;
+    const isStill = (): boolean => {
+      still ??= !cameraMotionAllowed();
+      return still;
+    };
     for (const player of inputs.players) {
       const ship = player.ship;
       const isLocal = player.id === localId;
+      const crew: CrewRole = isLocal
+        ? 'local'
+        : player.botRole === 'worker'
+          ? 'worker'
+          : 'teammate';
       const previous = this.lastHealth.get(player.id);
       this.lastHealth.set(player.id, ship.health);
       if (isLocal && previous !== undefined && ship.health < previous) {
@@ -525,7 +522,7 @@ export class SceneBuilder {
           this.exploding.add(player.id);
           this.events.explosions += 1;
           this.events.localExploded ||= isLocal;
-          this.explode(frame, ship, isLocal);
+          this.explode(frame, ship, crew);
         }
         continue;
       }
@@ -535,76 +532,21 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
-      const look = isLocal ? CREW_LOOK.local : CREW_LOOK.teammate;
-      const utility = ship.kitId === 'hauler' ? haulerUtilityOf(ship) : null;
-      const flash =
-        ship.impactFlashFrames > 0 ? ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES : 0;
-      const assembly = (inputs.nowMs - ship.hullAssemblyStartedAt) / HULL_ASSEMBLY.durationMs;
-      let spread = 0;
-      if (assembly < 1) {
-        still ??= !cameraMotionAllowed();
-        spread = still === true ? 0 : HULL_ASSEMBLY.spread * (1 - Math.max(0, assembly)) ** 3;
-      }
-      pushMesh(
+      this.shipScene.emitHull(
         frame,
-        atlas[shipMeshId(ship.kitId, utility)],
-        ship.position.x,
-        ship.position.y,
-        ship.r,
-        -ship.angle,
-        {
-          identity: look.identity,
-          gloss: look.gloss,
-          albedo: look.albedo,
-          flash,
-          glow: ship.thrusting ? 1 : 0.35,
-          bank: Math.max(-0.45, Math.min(0.45, -ship.angularVelocity * 4)),
-          lift: 0.5,
-          depthBias: isLocal ? 30 : 0,
-          spread,
-        }
+        { id: player.id, ship, crew },
+        inputs.dtMs,
+        inputs.nowMs,
+        isStill
       );
-      if (ship.thrusting && emit > 0) {
-        this.thrust(frame, ship, look.identity, emit);
-      }
     }
+    this.shipScene.endFrame();
     for (const player of inputs.players) {
       this.cable(frame, player.ship, inputs.nowMs);
     }
     for (const id of this.exploding) {
       if (!this.seenExploding.has(id)) {
         this.exploding.delete(id);
-      }
-    }
-  }
-
-  private thrust(frame: SceneFrame, ship: Ship, identity: Readonly<Rgb>, emit: number): void {
-    const outline = getKitHullOutline(ship.kitId);
-    const forwardX = Math.cos(ship.angle);
-    const forwardY = -Math.sin(ship.angle);
-    const vx = ship.velocity.x * GAME.FPS;
-    const vy = ship.velocity.y * GAME.FPS;
-    for (const nozzle of outline.nozzles) {
-      const rear = projectHullPoint(ship.position.x, ship.position.y, ship.r, ship.angle, nozzle);
-      for (let n = 0; n < emit; n++) {
-        const spread = (this.random() - 0.5) * 0.5;
-        const speed = 150 + this.random() * 90;
-        const dirX = -forwardX * Math.cos(spread) + forwardY * Math.sin(spread);
-        const dirY = -forwardY * Math.cos(spread) - forwardX * Math.sin(spread);
-        this.particle(
-          frame,
-          PARTICLE_KIND.fire,
-          rear.x,
-          rear.y,
-          vx + dirX * speed,
-          vy + dirY * speed,
-          0.22 + this.random() * 0.1,
-          ship.r * 0.32,
-          ship.r * 0.05,
-          identity,
-          0.9,
-          7
-        );
       }
     }
   }
@@ -770,9 +712,9 @@ export class SceneBuilder {
     this.pendingBreaks.length = 0;
   }
 
-  private explode(frame: SceneFrame, ship: Ship, isLocal: boolean): void {
+  private explode(frame: SceneFrame, ship: Ship, crew: CrewRole): void {
     const { x, y } = ship.position;
-    const identity = isLocal ? CREW_LOOK.local.identity : CREW_LOOK.teammate.identity;
+    const identity = CREW_LOOK[crew].identity;
     for (let i = 0; i < 46; i++) {
       const angle = this.random() * Math.PI * 2;
       const speed = 60 + this.random() * 220;
@@ -903,7 +845,7 @@ export class SceneBuilder {
       a: alpha,
       kind,
       drag,
-      seed: this.seed & 0xffff,
+      seed: (this.seed & 0xffff) / 65536,
     });
   }
 

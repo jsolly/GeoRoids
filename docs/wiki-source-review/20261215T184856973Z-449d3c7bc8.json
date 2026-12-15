@@ -1,0 +1,139 @@
+{
+  "note": "Scout and Hauler hero models after the lead merge: the Scout's spine flanks are pale steel, and its trailing-edge running lights, wingtip lamps and engine bell are larger so it reads at play scale; engine heat at contour speed now tints at most 55% toward violet so every trail keeps its crew colour; the white-hot jet stays on the bell; each bell keeps a faint crew-coloured pilot light at idle. This review also replaces the concurrent lead and p2-ships reviews of canvas.ts, meshes.ts, sceneBuilder.ts, shipLighting.ts and articleSources.json, read again after the merge. controls (roll and crew-coloured trails), terrain (engines warm toward violet at contour speed, reworded), teamwork, scout, hauler, combat-survival, loot-growth, satellites, asteroids and field-manual text read and accurate. Demonstrations regenerated on linux-x64 with Pillow 12.3.0; scout, hauler, movement and terrain posters inspected: lit Scout and Hauler in crew colours; reflection is unchanged and the other demonstrations changed only through the hull models they draw.",
+  "sources": {
+    "public/wiki/media/cargo.gif": {
+      "reviewed": "sha256:b3b9c5847253b7c9c602be91654b2b4705d547e2fb9a9ab54e3f51488e058110",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/cargo.png": {
+      "reviewed": "sha256:e62fa41a3a1a6e69e711acdf5f6f27088a5d1640500c217ece519d31d34a2663",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/hauler.gif": {
+      "reviewed": "sha256:0ac7021e665f78fb5e0b27280b527d5726358418d50f448d76c8462477300aaf",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/hauler.png": {
+      "reviewed": "sha256:b7d4ab6bebe3c1612779df9ba1a9bb08d01336cc2587ecab45efbb2a97fb1bf5",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/loot.gif": {
+      "reviewed": "sha256:b0a2c4921e902638f3edd458b6d2252d0b0951cdd24293ac8290670c1e404274",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/loot.png": {
+      "reviewed": "sha256:3b3ff0883cfbdadd089991b0a20df07209c770b3ba8f4b861b9be1e6fe7abd14",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/manifest.json": {
+      "reviewed": "sha256:c9ce22fe577747942e0985806d1ef61ab3e739adcdb6cece781217ecd3d234f6",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/movement.gif": {
+      "reviewed": "sha256:a7c44d3cb033684a7211cf48cff4a95d681e33f1d2f9307738a66fa7fced806d",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/movement.png": {
+      "reviewed": "sha256:d48e564038119d451669d1802f337b19493d5aea03c9d8e6f0b28e6c92b8a072",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/pickups.gif": {
+      "reviewed": "sha256:e7983eb9dc548bda15b7dd5107b72f59ae242b0c0b5a3219e19803d37ca0363e",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/pickups.png": {
+      "reviewed": "sha256:2f2ebdf74b07f7aff4edf66558940df166a63c0cd3a47cbf783160e9588dba8e",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/scout.gif": {
+      "reviewed": "sha256:e5c035f10955fa6c07715891542e7caa08a7d061a1bf66a2d9a1e6990f259688",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/scout.png": {
+      "reviewed": "sha256:a92817319ab6a32755ec1b7e03dee122430a37a3be9be3b1cff5093d18101516",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/surge.gif": {
+      "reviewed": "sha256:c94f7e52a132630563301906d05fe74a3be6d264e1157c1b850d969ed8b8a33d",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/surge.png": {
+      "reviewed": "sha256:f06024f59df5439a6d74ccb399ad7316c019947b01f81862b3fe33c8ccb60f97",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/survival.gif": {
+      "reviewed": "sha256:da0ea14392dd1736aeddf735e66b932dba6db48a8340264329daf9f64d66d069",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/survival.png": {
+      "reviewed": "sha256:dc94c57cb87a52df6a573f684f44b79acfad33a057195ab71dd376897e4a73bc",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/terrain.gif": {
+      "reviewed": "sha256:eba70e35c7b2ce108cbd55948fa3e4b8b73511c8598a761d635e02bcb47d1e2b",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "public/wiki/media/terrain.png": {
+      "reviewed": "sha256:89a006b386946b7d3aeb93e3d43cf2740948842506c0c9f47198c1e8c5267e7b",
+      "replaces": ["20261215T154545412Z-ea37c688c8.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:ddaa7f732ea5d2472c08c786e443534045e2c175d387cc591a4bab1b7b16da9c",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json", "20261215T105036763Z-4c33047963.json"]
+    },
+    "src/rendering/scene/meshes.ts": {
+      "reviewed": "sha256:3706112b9ff95e5f8b513ec07174b18a1cac06ca50bce9179705904dc5a91210",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json", "20261215T105036763Z-4c33047963.json"]
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:216a07111f4fcd6f32fa25d1b83a677d0119022306f8daad213900d2bc426067",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json", "20261215T105036763Z-4c33047963.json"]
+    },
+    "src/rendering/scene/shipModels.ts": {
+      "reviewed": "sha256:f28fa2a435d9c30254102d8a07bb1b839dc582cfc1f85f538f72cf9d226e6853",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json"]
+    },
+    "src/rendering/scene/shipScene.ts": {
+      "reviewed": "sha256:3d2401975744da8bccc0b1fb829cd115841a1d729553f2a938d98daeea328d03",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json"]
+    },
+    "src/rendering/shipLighting.ts": {
+      "reviewed": "sha256:de5bcab03dec91c14d75a75243d0a351e4864319aec69bbe38214955d56643b1",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json", "20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:aa56351976d20e3d5daff8f8e0f76beab982041bec49f8534b1b0aa2bdf51dee",
+      "replaces": ["20261212T151043634Z-fdd587ed4d.json", "20261215T105036763Z-4c33047963.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "public/wiki/media/manifest.json": "field-manual",
+    "src/rendering/scene/shipModels.ts": "scout",
+    "src/rendering/scene/sceneBuilder.ts": "scout",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

@@ -19,7 +19,8 @@ effects with weight. Play is never a tilted 3D scene; only the menu stage
   Height feeds shading, shadows and draw order only; it never changes where an
   object is.
 - A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
-  hull lighting follows the bank. Nothing else rotates out of the plane.
+  hull lighting follows the bank. Nothing else rotates out of the plane. The
+  bank is drawn only: it never changes where the hull is or how it steers.
 
 ## One shape per body
 
@@ -48,9 +49,10 @@ it too.
   uses. Today offsets reach about 1.32 and lasers and tools trace the offset
   polygon; the change that normalizes the offsets also moves those paths to the
   circle.
-- **Ships.** Lit hulls are scaled from `src/entities/ship/hullOutlines.ts` so
-  the farthest hull point sits at the hit radius. Today's outlines reach 1.20×
-  (Scout) and 1.32× (Hauler).
+- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
+  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
+  at the hit radius. A bank only rolls a hull about its forward axis, which
+  narrows its sideways reach, so a level hull is the widest a ship is drawn.
 - **Shots.** The solid core of a bolt is the hit radius; the rest of today's
   14 px ball becomes glow.
 - **No automated test guards this.** Every mesh class's drawn extent (the
@@ -165,6 +167,13 @@ effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
 faceted debris, plus camera shake where it helps. Effects never cover the local
 ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses and hit-stop are off.
+
+Engines leave an exhaust trail in the crew color (teal for you, sky blue for
+teammates) that grows with thrust, fades over 200 to 500 ms and is laid along
+the nozzle's own path, so it curls around a turn. Banking, engine glow and
+trails read the ship's heading and motion but never change them. No automated
+test guards the bank or the trails: check them in the manual browser sanity
+check at desktop and phone widths on both renderers.
 
 ## HUD and screens
 

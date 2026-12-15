@@ -108,7 +108,8 @@
     "server/core/CivicTransactions.ts",
     "server/core/ShipAbilityManager.ts",
     "server/core/SatellitePickupField.ts",
-    "src/components/game/ActionControls.svelte"
+    "src/components/game/ActionControls.svelte",
+    "src/rendering/scene/shipScene.ts"
   ],
   "hauler": [
     "server/core/ToolFlightManager.ts",
@@ -303,7 +304,8 @@
     "server/core/SpiderPopulationBudget.ts",
     "server/core/SpiderField.ts",
     "server/core/LaserCombat.ts",
-    "server/core/ShipAbilityManager.ts"
+    "server/core/ShipAbilityManager.ts",
+    "src/rendering/scene/shipScene.ts"
   ],
   "combat-survival": [
     "src/constants/index.ts",
@@ -567,6 +569,7 @@
     "server/core/SatellitePickupField.ts"
   ],
   "teamwork": [
+    "src/rendering/scene/shipScene.ts",
     "server/core/ToolFlightManager.ts",
     "server/core/SurveyProbeManager.ts",
     "server/core/ShipAbilityManager.ts",

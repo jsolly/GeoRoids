@@ -23,6 +23,12 @@ export const MESH_MATERIAL = {
   glass: 2,
   /** Unlit identity-colored emissive: engine bells, lamps. */
   emissive: 3,
+  /** Pale machined steel tinted toward the identity color: frames, nacelles, mounts. */
+  metal: 4,
+  /** Saturated identity-colored running lights that stay lit while the engines idle. */
+  trim: 5,
+  /** Deep, glossy crew paint: the identity color saturated under a clear coat. */
+  paint: 6,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -166,6 +172,61 @@ export function createMeshBuilder(seed: number): MeshBuilder {
   return { vertices: [], seed, facets: 0 };
 }
 
+/**
+ * Append one flat-shaded face: a planar (or nearly planar) polygon fanned into
+ * triangles that share one normal and one tone, so a quad never shows a seam.
+ * The normal faces the viewer (+z); coincident corners are dropped.
+ */
+function addFace(builder: MeshBuilder, corners: readonly Vertex3[], material: MeshMaterial): void {
+  const ring: Vertex3[] = [];
+  for (const corner of corners) {
+    const last = ring[ring.length - 1];
+    if (!last || Math.hypot(corner[0] - last[0], corner[1] - last[1], corner[2] - last[2]) > 1e-9) {
+      ring.push(corner);
+    }
+  }
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (
+    first &&
+    last &&
+    ring.length > 1 &&
+    Math.hypot(first[0] - last[0], first[1] - last[1], first[2] - last[2]) <= 1e-9
+  ) {
+    ring.pop();
+  }
+  if (ring.length < 3) {
+    return;
+  }
+  // Newell's method: a robust normal for any simple polygon.
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i] as Vertex3;
+    const b = ring[(i + 1) % ring.length] as Vertex3;
+    nx += (a[1] - b[1]) * (a[2] + b[2]);
+    ny += (a[2] - b[2]) * (a[0] + b[0]);
+    nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const length = Math.hypot(nx, ny, nz);
+  if (length < 1e-12) {
+    return;
+  }
+  const sign = nz < 0 ? -1 : 1;
+  nx = (nx / length) * sign;
+  ny = (ny / length) * sign;
+  nz = (nz / length) * sign;
+  const tone = material + Math.min(0.999, facetJitter(builder.seed, builder.facets));
+  builder.facets += 1;
+  const anchor = ring[0] as Vertex3;
+  for (let i = 1; i + 1 < ring.length; i++) {
+    for (const vertex of [anchor, ring[i] as Vertex3, ring[i + 1] as Vertex3]) {
+      builder.vertices.push(vertex[0], vertex[1], vertex[2], vertex[3], nx, ny, nz, tone);
+    }
+  }
+}
+
 /** Append one flat-shaded triangle; its normal faces the viewer (+z). */
 function addFacet(
   builder: MeshBuilder,
@@ -174,32 +235,7 @@ function addFacet(
   c: Vertex3,
   material: MeshMaterial
 ): void {
-  const ux = b[0] - a[0];
-  const uy = b[1] - a[1];
-  const uz = b[2] - a[2];
-  const vx = c[0] - a[0];
-  const vy = c[1] - a[1];
-  const vz = c[2] - a[2];
-  let nx = uy * vz - uz * vy;
-  let ny = uz * vx - ux * vz;
-  let nz = ux * vy - uy * vx;
-  const length = Math.hypot(nx, ny, nz);
-  if (length < 1e-12) {
-    return;
-  }
-  if (nz < 0) {
-    nx = -nx;
-    ny = -ny;
-    nz = -nz;
-  }
-  nx /= length;
-  ny /= length;
-  nz /= length;
-  const tone = material + Math.min(0.999, facetJitter(builder.seed, builder.facets));
-  builder.facets += 1;
-  for (const vertex of [a, b, c]) {
-    builder.vertices.push(vertex[0], vertex[1], vertex[2], vertex[3], nx, ny, nz, tone);
-  }
+  addFace(builder, [a, b, c], material);
 }
 
 export interface PillowOptions {
@@ -329,5 +365,135 @@ export function normalizeMeshExtent(vertices: number[]): void {
     vertices[i] = (vertices[i] as number) / extent;
     vertices[i + 1] = (vertices[i + 1] as number) / extent;
     vertices[i + 2] = (vertices[i + 2] as number) / extent;
+  }
+}
+
+/** One cross-section of a loft, in the floor plane. */
+export interface LoftStation {
+  x: number;
+  y: number;
+  /** Half the section's width along the loft's across direction. */
+  halfWidth: number;
+  /** Height of the section's crown above its base. */
+  height: number;
+  /** Floor height of the section; 0 unless the part sits on another. */
+  base?: number;
+}
+
+interface LoftOptions {
+  /**
+   * The section, from one side to the other, as [across fraction -1..1, height
+   * fraction 0..1]. Each pair of neighbouring points is one band of flat faces.
+   */
+  profile: readonly Point2[];
+  /** One material for every band, or one per band (profile length - 1). */
+  material: MeshMaterial | readonly MeshMaterial[];
+  /**
+   * Unit direction the profile spans in the floor plane. Defaults to the left
+   * normal of the path, so a profile runs from the path's right to its left.
+   */
+  across?: Point2;
+  /** Edge weight of the floor points (1 for silhouettes, lower for parts on top). */
+  outlineEdge?: number;
+  /** Build the part's mirror image across the long axis (y → −y), section and all. */
+  mirror?: boolean;
+}
+
+/** Chamfered box: steep sides, bevels and a broad flat top that catches one highlight. */
+export const LOFT_PROFILE = {
+  box: [
+    [-1, 0],
+    [-0.86, 0.62],
+    [-0.5, 1],
+    [0.5, 1],
+    [0.86, 0.62],
+    [1, 0],
+  ],
+  /**
+   * Armoured box: steep sides and bevels under a shallow centre crease, so a
+   * broad top reads as two planes, one catching the key light and one turned away.
+   */
+  armor: [
+    [-1, 0],
+    [-0.88, 0.58],
+    [-0.56, 0.9],
+    [0, 1],
+    [0.56, 0.9],
+    [0.88, 0.58],
+    [1, 0],
+  ],
+  /** Gabled: a centre crease splits the part into a lit half and a shaded half. */
+  ridge: [
+    [-1, 0],
+    [-0.62, 0.72],
+    [0, 1],
+    [0.62, 0.72],
+    [1, 0],
+  ],
+  /** Round tube: nacelles, pods and drums. */
+  tube: [
+    [-1, 0],
+    [-0.87, 0.5],
+    [-0.5, 0.87],
+    [0, 1],
+    [0.5, 0.87],
+    [0.87, 0.5],
+    [1, 0],
+  ],
+} as const satisfies Record<string, readonly Point2[]>;
+
+function stationAcross(stations: readonly LoftStation[], index: number): Point2 {
+  const before = stations[Math.max(0, index - 1)] as LoftStation;
+  const after = stations[Math.min(stations.length - 1, index + 1)] as LoftStation;
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-9) {
+    throw new Error('A loft path needs distinct stations');
+  }
+  return [-dy / length, dx / length];
+}
+
+/**
+ * Sweep a section profile through stations: the machined, flat-faceted parts
+ * hulls are assembled from. A station of zero width closes the loft to a point.
+ */
+export function addLoft(
+  builder: MeshBuilder,
+  stations: readonly LoftStation[],
+  options: LoftOptions
+): void {
+  if (stations.length < 2) {
+    throw new Error('A loft needs at least two stations');
+  }
+  const profile = options.profile;
+  const bands = profile.length - 1;
+  const materials =
+    typeof options.material === 'number' ? null : (options.material as readonly MeshMaterial[]);
+  if (materials && materials.length !== bands) {
+    throw new Error(`A loft with ${bands} bands needs ${bands} materials`);
+  }
+  const outlineEdge = options.outlineEdge ?? 1;
+  const flip = options.mirror === true ? -1 : 1;
+  const rings: Vertex3[][] = stations.map((station, index) => {
+    const [ax, ay] = options.across ?? stationAcross(stations, index);
+    const base = station.base ?? 0;
+    return profile.map(([u, v]) => [
+      station.x + ax * station.halfWidth * u,
+      (station.y + ay * station.halfWidth * u) * flip,
+      base + station.height * v,
+      outlineEdge * (1 - v),
+    ]);
+  });
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const near = rings[i] as Vertex3[];
+    const far = rings[i + 1] as Vertex3[];
+    for (let k = 0; k < bands; k++) {
+      addFace(
+        builder,
+        [near[k] as Vertex3, near[k + 1] as Vertex3, far[k + 1] as Vertex3, far[k] as Vertex3],
+        materials ? (materials[k] as MeshMaterial) : (options.material as MeshMaterial)
+      );
+    }
   }
 }

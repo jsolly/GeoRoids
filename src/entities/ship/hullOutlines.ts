@@ -178,7 +178,7 @@ const HAULER_EQUIPMENT: Record<HaulerUtilityId, readonly HullPolyline[]> = {
   ],
 };
 
-export function getHaulerEquipment(utility: HaulerUtilityId): readonly HullPolyline[] {
+function getHaulerEquipment(utility: HaulerUtilityId): readonly HullPolyline[] {
   return HAULER_EQUIPMENT[utility];
 }
 

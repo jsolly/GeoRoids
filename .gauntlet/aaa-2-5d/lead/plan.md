@@ -87,6 +87,16 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
 5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
 
+## Progress previews (John, 2026-12-15)
+
+John watches progress through the previews, so the lead refreshes both after every critic round, winners and losers alike, and at least once per wave:
+
+1. Build a throwaway integration in `/home/user/wt-preview`: `gauntlet/aaa-2-5d` plus every piece branch's latest commit. Resolve conflicts by keeping both pieces' intent; take either side of Wiki media. It never merges anywhere.
+2. Check types, `check:shaders` and `build`, and smoke-test it in a browser.
+3. Push it to `preview/aaa-2-5d`. Confirm the Vercel branch alias `georoids-git-preview-aaa-2-5d-jsollys-projects.vercel.app` points at that SHA's deployment. That preview is client-only and joins the production server: don't enter the game there.
+4. Comment `/preview` on the draft PR from `preview/aaa-2-5d`. Wait for the reply, check `/preview-release.txt` serves the pushed SHA, and verify the Railway preview in a browser. It runs the integrated server on a throwaway world, so it is the one that shows physics and server pieces.
+5. Tell John both links, the SHA, and which pieces are in it, judged or not.
+
 ## Self-sufficiency and perf
 
 Every check in this loop runs in this container. Nothing waits on John or on his Chrome.

@@ -6,7 +6,8 @@ clean frames at named moments, clips with game audio, blind comparison sets,
 frame-time numbers and an impaired-network mode. Every capture runs on a
 staged world: a fixed seed and a scene holding only what that capture needs,
 so each scenario passes by construction rather than by finding a usable rock.
-Everything here is plain Node `.mjs` plus one Bash launcher; no game code or
+Everything here is plain Node `.mjs`, one Bash launcher and one optional
+Python helper (`onsets.py`); no game code or
 repository config was changed to make it work.
 
 This is a manual judging tool, not a test: nothing in `npm test`, the gate or CI
@@ -29,6 +30,9 @@ Run everything from this directory or through `harness.sh`. Output defaults to
   repository's worktree setup for a worktree). `stack.mjs` refuses a checkout
   without `node_modules/.bin/astro`.
 - Node 26 on `PATH`, `ffmpeg` and `ffprobe`.
+- Optional, for `onsets.mjs` only: the sound-analysis venv, from the
+  repository root `bash scripts/setup-asset-tools.sh --sound`
+  (`docs/asset-pipeline.md`).
 - Playwright and Chromium are preinstalled; never run `playwright install`.
   The repository's own Playwright may expect a browser revision the image does
   not have, so `browser.mjs` picks the first Playwright whose Chromium **and**
@@ -184,11 +188,12 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
 `<out>/<profile>/clips/<scenario>.mp4` (H.264 + AAC, 25 fps, faststart, no
-metadata), and `<out>/summary.json` with each run's world (seed, worker,
+metadata), `<out>/<profile>/clips/<scenario>.cues.json` (the cue log, below),
+and `<out>/summary.json` with each run's world (seed, worker,
 spiders, staged), its steps (measurements and notes, no pass or fail), a
 harness `error` if the run itself broke, how many harness
 pilots and ships were on screen at each frame, page errors, the clip's audio
-analysis and the browser used. Phone clips are recorded at 780x1688 (half the
+analysis, its sync readings and the browser used. Phone clips are recorded at 780x1688 (half the
 DPR 3 backing size).
 
 How the sound is captured: an init script wraps `AudioNode.connect` so every
@@ -202,6 +207,53 @@ Playwright's screencast latency. A clip is called `audible` when its audio has
 more than 5 % of 50 ms windows above -50 dBFS; the game is quiet by design
 (sound effects at 0.05 gain), so expect integrated loudness around -40 to
 -55 LUFS.
+
+### Cue log: when each sound starts
+
+Detecting sounds in the mix does not work once the score plays: the 50 ms RMS
+onset detector found 1 of 34 known impacts under the score in the tool audit
+(29 of 34 with the score muted). So an init script (`installCueLog` in
+`browser.mjs`) asks the page instead. It wraps `start` on
+`AudioBufferSourceNode` and `AudioScheduledSourceNode` (oscillators) and
+records each start's `audioContextTime` (the context time it is scheduled
+for), `performanceNow` (when the game called it), `epoch` (the page's wall
+clock at the scheduled start) and, for buffers, `bufferDuration`, offset,
+playback rate and `sound`, the file name the buffer was fetched from (XHR or
+fetch, mapped through `decodeAudioData`). No game code changes. The log is read
+when the session closes and saved as `<scenario>.cues.json` beside the clip,
+each cue with `t`, seconds from the clip's first frame on the same wall clock
+`muxClip` cuts the video and audio on, plus the context's sample rate and
+latencies.
+
+`t` is when the game started a sound, not when it is heard in the clip: the
+clip's audio trails it by the capture pipeline's own bias (next section) plus
+the context latency. Read a cue against the frame at `t` to judge whether a
+sound was asked for at the right moment, and against the clip's audio only net
+of that bias.
+
+`summary.json` carries `clip.sync.cueLog` (sound starts from the cue log, an
+impact's layers within 50 ms merged into one start; silent unlock blips under
+20 ms and music beds, which loop or run past 5 s, dropped) beside `clip.sync.rmsOnsets` (the old detector, for comparison
+only). Each gives the share of sound starts within 120 ms of a visual flash and,
+for each flash with a sound nearby, the signed gap (sound minus flash). These
+are readings for a person, not verdicts; a flash is a brightness jump, and not
+every impact flashes.
+
+`onsets.mjs` cross-checks a clip with librosa, run through the repository's
+sound-analysis venv (`scripts/asset-tools/run.sh sound`):
+
+```bash
+node onsets.mjs ../harness-out/run-1/desktop/clips/mine.mp4 [more.mp4 ...]
+```
+
+It writes `<scenario>.onsets.json`: librosa's spectral-flux onsets (hop 256,
+backtracked; 30 of 34 impacts under the score in the audit) and, with a cue
+log beside the clip, how many cue-log starts librosa heard within 60 ms. The
+clip's audio trails the cues by the capture's own lag, so it measures that lag
+(the median gap from each cue to the nearest onset 0.1 s before to 0.3 s
+after) and counts at it as well as at zero lag; it also counts onsets with no
+cue (the score, mostly). On a `mine-damage` capture under the score: 26 of 34
+cue starts heard at the measured 87 ms lag, 9 at zero lag.
 
 ### Sound/picture offset of the capture itself
 
@@ -242,6 +294,11 @@ node blind.mjs clips --ours ../harness-out/baseline/desktop/clips/mine.mp4 \
   range, true peak, silent share (`silencedetect` at -50 dB for 250 ms), onset
   rate (50 ms energy rises), visual flashes (sharp brightness rises) and how
   many onsets land within 120 ms of a flash, a rough audio-visual sync signal.
+- The critic-facing sync column uses RMS onsets for every label, ours
+  included, because only our clips carry a cue log and using it would reveal
+  which label is ours. When `--ours` is a capture clip with a cue log, its
+  cue-log sync (shifted for any `@start-end` trim) goes into the key as
+  `cueSync`.
 - The answer key goes to `<out>/../blind-keys/<id>.json` by default, or
   `--key-dir DIR`. Hand critics the output folder only, never the keys folder.
   The command's stdout names the id and labels, not the mapping.
@@ -323,7 +380,9 @@ not comparable; run perf alone.
 No repository configuration was edited. Biome, Markdownlint, Knip, ts-prune,
 yamllint, gitleaks and Semgrep pass with the harness in place. Cleanup is:
 
-- delete `.gauntlet/aaa-2-5d/harness/` and `.gauntlet/aaa-2-5d/harness-out/`;
+- delete `.gauntlet/aaa-2-5d/harness/` and `.gauntlet/aaa-2-5d/harness-out/`
+  (the sound venv lives outside the checkout and belongs to
+  `scripts/setup-asset-tools.sh`, which stays);
 - delete `.gauntlet/aaa-2-5d/.gitignore` (it only ignores `harness-out/`);
 - remove leftover state in `/tmp/georoids-harness` (stopped stacks keep only
   their logs there).
@@ -392,7 +451,10 @@ flies into its staged wall.
   Audio (an `<audio>` element not routed through a context) would be missed;
   today the game uses Web Audio for everything.
 - Audio and video alignment is approximate (see section 3); `syncScore` is a
-  heuristic, not a measurement of latency.
+  heuristic, not a measurement of latency. The cue log records when the page
+  started each sound, which is exact on the page's clock but says nothing
+  about the clip's audio placement. Sounds started outside Web Audio source
+  nodes (an `<audio>` element) are not in it.
 - Perf is headless software rendering on a shared 4-core machine; see the
   caveat in section 5. It does not establish phone GPU behaviour.
 - The phone observer emulates touch with CDP on a desktop Chromium; it proves

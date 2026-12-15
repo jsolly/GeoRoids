@@ -322,11 +322,12 @@ export class Session {
     return frame;
   }
 
-  /** Stop loops, pull the observer's audio, close contexts; returns raw media paths. */
+  /** Stop loops, pull the observer's audio and cue log, close contexts; return raw media. */
   async close() {
     this.stopWingmen = true;
     await Promise.allSettled(this.wingmanLoops ?? []);
     let audio = { results: [], errors: ['not collected'] };
+    let cues = null;
     let video = null;
     try {
       if (this.observer?.page) {
@@ -337,6 +338,23 @@ export class Session {
         results: [],
         errors: [error instanceof Error ? error.message : 'audio pull failed'],
       };
+    }
+    try {
+      if (this.observer?.page) {
+        cues = await this.observer.page.evaluate(() => {
+          const cueState = window.__harnessCues;
+          return cueState
+            ? {
+                cues: cueState.cues,
+                errors: cueState.errors,
+                dropped: cueState.dropped,
+                latency: cueState.latency,
+              }
+            : null;
+        });
+      }
+    } catch (error) {
+      cues = { cues: [], errors: [error instanceof Error ? error.message : 'cue pull failed'] };
     }
     const errors = {};
     for (const pilot of [this.observer, ...(this.wingmen ?? [])].filter(Boolean)) {
@@ -353,7 +371,7 @@ export class Session {
       (this.wingmen ?? []).filter((pilot) => pilot.page).map((pilot) => pilot.close())
     );
     await this.browser?.close().catch(() => undefined);
-    return { video, videoStartEpoch: this.observer?.videoStartEpoch, audio, errors };
+    return { video, videoStartEpoch: this.observer?.videoStartEpoch, audio, cues, errors };
   }
 
   writeJson(file, data) {

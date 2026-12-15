@@ -19,6 +19,8 @@ import {
   filmstrip,
   fontFile,
   probeStreams,
+  readCueLog,
+  soundStarts,
   spectrogram,
   syncScore,
   visualFlashes,
@@ -80,6 +82,7 @@ function writeKey(keyDir, id, kind, assigned) {
               role: entry.role,
               source: entry.path,
               ...(entry.start ? { start: entry.start, end: entry.end } : {}),
+              ...(entry.cueSync ? { cueSync: entry.cueSync } : {}),
             },
           ])
         ),
@@ -233,6 +236,13 @@ function blindClips(argv) {
     }
     const visual = visualFlashes(clip.file);
     const sync = audio.hasAudio ? syncScore(audio.onsets, visual.flashes) : null;
+    // A capture clip carries the page's cue log; a reference never does. Sync read from it would
+    // tell a critic which label is ours, so it goes to the lead-only key, not the summary.
+    const cueLog = readCueLog(entry.path);
+    if (cueLog !== null) {
+      const starts = soundStarts(audio, cueLog, entry.start ?? 0);
+      entry.cueSync = syncScore(starts.times, visual.flashes, 0.12, starts.source);
+    }
     delete audio.envelope50ms;
     rows.push({ label: entry.label, audio, visual, sync });
   }
@@ -269,7 +279,7 @@ function blindClips(argv) {
     '',
     ...table,
     '',
-    'LUFS is integrated loudness (EBU R128); LRA is loudness range (dynamics); silent share counts audio below -50 dB for at least 250 ms; onsets are 50 ms energy jumps; visual flashes are sharp rises in mean brightness. Onset timestamps per label are in the JSON beside this file.',
+    'LUFS is integrated loudness (EBU R128); LRA is loudness range (dynamics); silent share counts audio below -50 dB for at least 250 ms; onsets are 50 ms energy jumps, which miss most impacts once the score plays, so the last column is a rough signal only; visual flashes are sharp rises in mean brightness. Onset timestamps per label are in the JSON beside this file.',
     '',
   ].join('\n');
   writeFileSync(join(out, `${id}-summary.md`), summary);

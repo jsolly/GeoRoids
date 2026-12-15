@@ -29,6 +29,7 @@ export const STAGES = [
   ['Astro and Svelte', 'check:frontend'],
   ['frontend formatting', 'check:format'],
   ['benchmark tsc', 'check:benchmarks'],
+  ['WebGL2 shaders', 'check:shaders'],
   ['build', 'build'],
   ['scenario tests', 'test'],
 ];

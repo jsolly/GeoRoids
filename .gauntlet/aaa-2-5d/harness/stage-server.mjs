@@ -16,8 +16,10 @@
 // the action. Loot is cleared and satellite pickups are parked far away, as the server
 // scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
 // the harness (on loopback) reaches these routes.
+
 import { join } from 'node:path';
 import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from './util.mjs';
 
@@ -33,6 +35,9 @@ const { readServerConfiguration } = await fromCheckout('server/configuration.ts'
 const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
+const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
+  'server/world/cooperativeSchema.ts'
+);
 
 const configuration = readServerConfiguration();
 const server = createServerInstance({
@@ -164,6 +169,15 @@ function startHazard(hazard) {
   let start = Math.ceil(now / HALF_HOUR_MS) * HALF_HOUR_MS;
   if ((Math.floor(start / HALF_HOUR_MS) % 2 === 0) !== (hazard.kind === 'swarm')) {
     start += HALF_HOUR_MS;
+  }
+  // The campaign saves into its own tables: migrate and activate the disposable world file the
+  // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
+  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH);
+  try {
+    migrateCooperativeWorld(db, legacyWorldDigest(db));
+    db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');
+  } finally {
+    db.close();
   }
   clock.wallOriginMs += start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000) - now;
   engine.cooperative.enabled = true;

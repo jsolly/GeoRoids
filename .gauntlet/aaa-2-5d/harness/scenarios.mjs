@@ -184,7 +184,7 @@ const FIELD = [
   [630, -330, 'rubble', 24, 0.015, { look: 3 }],
   [390, 390, 'ice', 20, -0.018, { look: 4 }],
   [470, -400, 'crystal', 18, 0.02, { look: 2 }],
-  [150, -380, 'rubble', 46, -0.004, { name: 'right-target', health: 100_000, look: 4 }],
+  [150, -380, 'metal', 46, -0.004, { name: 'right-target', health: 100_000, look: 4 }],
   [-640, -110, 'crystal', 34, 0.005, { look: 3 }],
   [660, 110, 'ice', 32, 0.007, { look: 5 }],
 ];

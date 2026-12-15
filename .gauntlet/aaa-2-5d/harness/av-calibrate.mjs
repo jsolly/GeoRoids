@@ -139,7 +139,7 @@ try {
     .filter((gap) => gap !== null)
     .sort((a, b) => a - b);
   const median = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
-  const _result = {
+  const result = {
     clip,
     busyCores: busy,
     flashes,
@@ -148,6 +148,7 @@ try {
     audioLagS: median === null ? null : Number(median.toFixed(3)),
     note: 'audioLagS > 0: the pipeline places sound this much after its picture; video frames are 40 ms apart',
   };
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 } finally {
   for (const spinner of spinners) {
     spinner.kill('SIGKILL');

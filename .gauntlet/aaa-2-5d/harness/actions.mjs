@@ -94,6 +94,8 @@ const TOW_REACH = 220;
 const MINE_AIM_TOLERANCE = 0.12;
 /** Bolts without any damage to the rock before the miner suspects its input. */
 const MINE_UNLANDED_BOLTS = 12;
+/** Fastest drift (px/tick) of a rock worth flying to for a tow. */
+const TOW_MAX_DRIFT = 0.5;
 /** Start braking this many frames of travel early when stopping beside a rock to tow it. */
 const TOW_BRAKE_LEAD_FRAMES = 35;
 
@@ -584,7 +586,9 @@ export const actions = {
     ) {
       const state = await observer.state();
       const smallest = minR;
+      // Rocks knock each other about now; a drifting one is a chase, so take resting ones.
       const suits = (candidate) =>
+        Math.hypot(candidate.vx, candidate.vy) <= TOW_MAX_DRIFT &&
         candidate.r >= smallest &&
         candidate.r <= (step.maxR ?? 48) &&
         !tried.includes(candidate.id) &&
@@ -860,14 +864,26 @@ export const actions = {
     let searches = 0;
     let target = null;
     await observer.brake(false);
+    // The cargo shatters only on a hard blow (IMPACT.CARGO_SMASH, a 0.4 px/tick speed
+    // change), so each pass is a straight run at cruise: back off to a run-up point, then fly
+    // past the target's flank close enough that the cargo, trailing straight behind on its
+    // cable, meets the target's edge. Tight turns beside the target only nudge it.
+    const ended = (state) => {
+      const towed = rockById(state, rockId);
+      return !towed || state.ship.towId !== rockId
+        ? towed
+          ? 'tow released'
+          : 'towed rock destroyed'
+        : null;
+    };
     while (Date.now() < deadline) {
       const state = await observer.state(1200);
-      const towed = rockById(state, rockId);
-      if (!towed || state.ship.towId !== rockId) {
+      const via = ended(state);
+      if (via) {
         await captureIf(ctx, captures.impact);
         await sleep(step.afterMs ?? 500);
         await captureIf(ctx, captures.after);
-        return { achieved: true, passes, via: towed ? 'tow released' : 'towed rock destroyed' };
+        return { achieved: true, passes, via };
       }
       if (!(target && rockById(state, target.id))) {
         target =
@@ -881,7 +897,7 @@ export const actions = {
           ) ?? null;
         if (!target) {
           if (searches >= 3) {
-            return { achieved: false, reason: 'no second rock within 900 to swing into' };
+            return { achieved: false, reason: 'no second rock within 900 to swing into', passes };
           }
           // Haul the cargo further out and look again.
           await searchOutward(observer, state, searches++, {
@@ -893,30 +909,39 @@ export const actions = {
         }
       }
       const live = rockById(state, target.id);
-      // Pass beside the target close enough that the trailing cargo clips it.
-      const side = passes % 2 === 0 ? 1 : -1;
       const bearing = Math.atan2(live.y - state.ship.y, live.x - state.ship.x);
-      const offset = live.r + state.ship.r + 12 - Math.min(passes * 6, 30);
-      const aim = {
+      if (distance(state.ship, live) < 320) {
+        // Too close for a straight run: back off along the line we came in on.
+        await observer.flyTo(
+          { x: live.x - Math.cos(bearing) * 460, y: live.y - Math.sin(bearing) * 460 },
+          { arrive: 120, timeoutMs: 6000, brakeOnArrive: false }
+        );
+        continue;
+      }
+      // Alternate flanks; creep closer each time so the cargo meets more of the target.
+      const side = passes % 2 === 0 ? 1 : -1;
+      const offset = live.r + state.ship.r + 14 - Math.min(passes * 5, 24);
+      const flank = {
         x: live.x + Math.cos(bearing + (side * Math.PI) / 2) * offset,
         y: live.y + Math.sin(bearing + (side * Math.PI) / 2) * offset,
       };
-      const gap = distance(state.ship, live);
-      if (gap < live.r + 60 && passes < 50) {
-        passes++;
-        if (passes === 1) {
-          await captureIf(ctx, captures.pass);
-        }
-        // Carry on past along the passing line, then come round again. Steering through the
-        // target's centre instead parks the hull against the rock with the cargo still behind.
-        const line = Math.atan2(aim.y - state.ship.y, aim.x - state.ship.x);
-        const beyond = { x: aim.x + Math.cos(line) * 380, y: aim.y + Math.sin(line) * 380 };
-        await observer.steerToward(state, beyond);
-        await sleep(900);
-        continue;
+      const line = Math.atan2(flank.y - state.ship.y, flank.x - state.ship.x);
+      const beyond = { x: flank.x + Math.cos(line) * 420, y: flank.y + Math.sin(line) * 420 };
+      passes++;
+      if (passes === 1) {
+        await captureIf(ctx, captures.pass);
       }
-      await observer.steerToward(state, aim);
-      await sleep(TICK_MS);
+      // Fly the run to the flank, then hold the line past it for the cargo to follow through.
+      await observer.flyTo(flank, { arrive: 40, timeoutMs: 6000, brakeOnArrive: false });
+      const through = Date.now() + 1600;
+      while (Date.now() < through) {
+        const now = await observer.state(1200);
+        if (ended(now)) {
+          break;
+        }
+        await observer.steerToward(now, beyond);
+        await sleep(TICK_MS);
+      }
     }
     return { achieved: false, reason: 'timeout', passes };
   },

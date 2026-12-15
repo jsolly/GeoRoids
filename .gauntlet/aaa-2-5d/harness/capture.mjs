@@ -13,7 +13,15 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
 import { PROFILES } from './browser.mjs';
-import { analyzeAudio, muxClip } from './media.mjs';
+import {
+  analyzeAudio,
+  cueLogPath,
+  cuesForClip,
+  muxClip,
+  soundStarts,
+  syncScore,
+  visualFlashes,
+} from './media.mjs';
 import { ALL_SCENARIOS, layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
 import { restartServer } from './stack.mjs';
@@ -166,6 +174,30 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
       delete audio.envelope50ms;
       report.clip.audio = audio;
       report.clip.audible = audio.hasAudio && (audio.activeShare ?? 0) > 0.05;
+      // The page's own log of when each sound started, on the clip's timeline, beside the clip.
+      const cueLog = closed.cues
+        ? cuesForClip(closed.cues, { startEpoch, durationS: report.clip.duration })
+        : null;
+      if (cueLog) {
+        const cueFile = cueLogPath(clip);
+        writeFileSync(cueFile, `${JSON.stringify(cueLog, null, 2)}\n`);
+        report.clip.cueLog = {
+          file: cueFile.slice(outDir.length + 1),
+          cues: cueLog.cues.length,
+          dropped: cueLog.dropped,
+          errors: cueLog.errors,
+        };
+      }
+      // Sync read both ways: from the cue log when there is one, and from RMS onsets, which
+      // miss most impacts under the score and are kept only for comparison.
+      const { flashes } = visualFlashes(clip);
+      const rms = soundStarts(audio, null);
+      report.clip.sync = {
+        rmsOnsets: syncScore(rms.times, flashes, 0.12, rms.source),
+        ...(cueLog
+          ? { cueLog: syncScore(soundStarts(audio, cueLog).times, flashes, 0.12, 'cue-log') }
+          : {}),
+      };
     } catch (error) {
       report.clipError = String(error);
     }

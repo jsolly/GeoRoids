@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
-import { HANG_GUARD_MS } from './browser';
+import { HANG_GUARD_MS } from './hang-guard';
 import { worldHash } from './world-state';
 
 // The game as a preview deploys it: the authoritative server on loopback, serving the built

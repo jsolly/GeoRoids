@@ -1,13 +1,17 @@
-import { fork } from 'node:child_process';
+import { type ChildProcess, fork, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
+import { Agent, get } from 'node:http';
+import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { WebSocket } from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
@@ -16,6 +20,7 @@ import { createServerInstance } from '../../server/createServer';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER } from '../../shared/constants/gameplay';
+import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
@@ -25,6 +30,7 @@ import type {
   ServerEntityData,
   ServerGameSnapshot,
 } from '../../shared-types';
+import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
 
@@ -37,8 +43,6 @@ import { worldHash, worldState } from '../helpers/world-state';
 // reconnect grace, a stale pilot's departure, a pose's credit) spans the same frames on every run,
 // however slow the machine is.
 
-/** A hang bound for one wait on the server; never a speed claim. */
-const WAIT_CEILING_MS = 15_000;
 /** More frames than any laser lives; reaching it means a shot never ended. */
 const SHOT_FRAME_CEILING = 200;
 
@@ -132,7 +136,8 @@ interface AppliedFrame {
   readonly state: ServerGameSnapshot;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
+/** Whether `value` is a JSON object (not null, not an array), as every message's body must be. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -180,10 +185,10 @@ class Pilot {
         throw new Error('An applied frame named no tick');
       }
       const parsed: unknown = JSON.parse(text);
-      const data = record(parsed) ? parsed['data'] : undefined;
+      const data = isRecord(parsed) ? parsed['data'] : undefined;
       this.frames.push({
-        version: record(data) ? data['version'] : undefined,
-        kind: record(data) ? data['kind'] : undefined,
+        version: isRecord(data) ? data['version'] : undefined,
+        kind: isRecord(data) ? data['kind'] : undefined,
         tick,
         sequence: result.metadata.sequence,
         state: result.state,
@@ -193,13 +198,13 @@ class Pilot {
       }
       return;
     }
-    if (!record(result.message)) {
+    if (!isRecord(result.message)) {
       return;
     }
     const { type, data } = result.message;
     if (type === 'joined') {
       this.decoder.reset();
-    } else if (type === 'impacts' && record(data) && Array.isArray(data['impacts'])) {
+    } else if (type === 'impacts' && isRecord(data) && Array.isArray(data['impacts'])) {
       this.impacts.push(...(data['impacts'] as ImpactEvent[]));
     }
   }
@@ -230,16 +235,12 @@ class Pilot {
         ...(pageSession === undefined ? {} : { pageSession, takeover: true }),
       },
     });
-    const joined = await this.wire.waitFor(
-      () => {
-        const data = this.wire.messages
-          .slice(after)
-          .find((message) => message.type === 'joined')?.data;
-        return record(data) ? data : undefined;
-      },
-      `${name} joins`,
-      WAIT_CEILING_MS
-    );
+    const joined = await this.wire.waitFor(() => {
+      const data = this.wire.messages
+        .slice(after)
+        .find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, `${name} joins`);
     this.id = String(joined['id']);
     this.resumeToken = String(joined['resumeToken']);
   }
@@ -257,8 +258,7 @@ class Pilot {
     await this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === 'keyframe'),
-      `${this.id} receives a keyframe`,
-      WAIT_CEILING_MS
+      `${this.id} receives a keyframe`
     );
   }
 
@@ -269,8 +269,7 @@ class Pilot {
     await this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === kind),
-      `${this.id} receives a ${kind}`,
-      WAIT_CEILING_MS
+      `${this.id} receives a ${kind}`
     );
   }
 
@@ -288,8 +287,7 @@ class Pilot {
   felt(count: number): Promise<ImpactEvent[]> {
     return this.wire.waitFor(
       () => (this.impacts.length >= count ? this.impacts : undefined),
-      `${this.id} feels ${count} impact(s)`,
-      WAIT_CEILING_MS
+      `${this.id} feels ${count} impact(s)`
     );
   }
 
@@ -344,8 +342,7 @@ async function connectPilot(
   );
   await pilot.wire.waitFor(
     () => (pilot.wire.ws.readyState === WebSocket.OPEN ? true : undefined),
-    'socket open',
-    WAIT_CEILING_MS
+    'socket open'
   );
   return pilot;
 }
@@ -355,7 +352,7 @@ async function serverDid<T>(read: () => T | undefined, label: string): Promise<T
   let hung = false;
   const ceiling = setTimeout(() => {
     hung = true;
-  }, WAIT_CEILING_MS);
+  }, HANG_GUARD_MS);
   try {
     for (;;) {
       const value = read();
@@ -960,4 +957,519 @@ export function unmetExpectations(replay: Replay, last: ReplayFrame | undefined)
   check('ships', last?.state.world.entities ?? [], replay.expect?.ships);
   check('rocks', last?.state.world.asteroids ?? [], replay.expect?.rocks);
   return unmet;
+}
+
+// The operator scenarios main's suite kept (jsolly/GeoRoids#1097): scratch directories, plain
+// sockets, the /logs ingress, debug reports and world maintenance. Everything a helper opens is
+// closed when the test finishes, before the world it belongs to.
+
+/**
+ * A fresh directory for the files a scenario's servers write, removed once the test has finished
+ * and every world it started has closed: Vitest runs `onTestFinished` callbacks in reverse order
+ * of registration, so call this before starting a world that writes into it.
+ */
+export function scratchDirectory(prefix: string): string {
+  const directory = mkdtempSync(join(tmpdir(), `georoids-${prefix}-`));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+/**
+ * A WebSocket client on `url`, closed when the test finishes. Unless the scenario expects the
+ * server to refuse or end it, the client must also have seen no socket error or bad message.
+ */
+export function wireSocket(url: string, { refused = false } = {}): WireClient {
+  const client = new WireClient(new WebSocket(url));
+  onTestFinished(async () => {
+    await client.close();
+    if (!refused) {
+      client.assertHealthy();
+    }
+  });
+  return client;
+}
+
+/** The first message of `type` that `client` receives from now on. */
+export function nextMessage(client: WireClient, type: string): Promise<unknown> {
+  const after = client.mark();
+  return client.waitFor(
+    () => client.messages.slice(after).find((message) => message.type === type),
+    type
+  );
+}
+
+/** An open WebSocket on `url` with no client of its own, ended when the test finishes. */
+export async function openWebSocket(url: string): Promise<WebSocket> {
+  const socket = new WebSocket(url);
+  onTestFinished(() => socket.terminate());
+  await once(socket, 'open', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+  return socket;
+}
+
+/** A plain TCP connection to `port` on loopback, destroyed when the test finishes. */
+export async function loopbackConnection(
+  port: number,
+  { allowHalfOpen = false } = {}
+): Promise<Socket> {
+  const socket = createConnection({ host: '127.0.0.1', port, allowHalfOpen });
+  onTestFinished(() => {
+    socket.destroy();
+  });
+  await once(socket, 'connect', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+  return socket;
+}
+
+/** A /logs client and the server's own socket for it, once both ends are open. */
+export async function logPeer(
+  world: TestWorld,
+  options: { refused?: boolean } = {}
+): Promise<{ client: WireClient; peer: WebSocket }> {
+  const connected = once(world.server.wss, 'connection', {
+    signal: AbortSignal.timeout(HANG_GUARD_MS),
+  });
+  const client = wireSocket(world.socketUrl('/logs'), options);
+  const [, [peer]] = await Promise.all([client.open(), connected]);
+  if (!(peer instanceof WebSocket)) {
+    throw new Error('The server opened no socket for the log client');
+  }
+  return { client, peer };
+}
+
+/**
+ * A /logs socket opened by hand over raw TCP, so a scenario can hand the server several frames in
+ * one write. Returns the TCP socket and the server's own socket for it.
+ */
+export async function rawLogSocket(
+  world: TestWorld,
+  { allowHalfOpen = false } = {}
+): Promise<{ socket: Socket; peer: WebSocket }> {
+  const port = world.server.getPort();
+  const connected = once(world.server.wss, 'connection', {
+    signal: AbortSignal.timeout(HANG_GUARD_MS),
+  });
+  const socket = await loopbackConnection(port, { allowHalfOpen });
+  const upgraded = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timed out: the 101 upgrade')), HANG_GUARD_MS);
+    let head = '';
+    const onData = (chunk: Buffer) => {
+      head += chunk.toString('latin1');
+      if (head.includes('\r\n\r\n')) {
+        socket.off('data', onData);
+        clearTimeout(timer);
+        if (head.startsWith('HTTP/1.1 101 ')) {
+          resolve();
+        } else {
+          reject(new Error(`Unexpected handshake response: ${head.split('\r\n', 1)[0]}`));
+        }
+      }
+    };
+    socket.on('data', onData);
+  });
+  socket.write(
+    'GET /logs HTTP/1.1\r\n' +
+      `Host: 127.0.0.1:${port}\r\n` +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Key: ${Buffer.alloc(16, 0x41).toString('base64')}\r\n` +
+      'Sec-WebSocket-Version: 13\r\n\r\n'
+  );
+  const [, [peer]] = await Promise.all([upgraded, connected]);
+  if (!(peer instanceof WebSocket)) {
+    throw new Error('The server opened no socket for the raw log client');
+  }
+  return { socket, peer };
+}
+
+/** One masked client text frame (RFC 6455), as a browser sends it. */
+function maskedTextFrame(text: string): Buffer {
+  const payload = Buffer.from(text, 'utf8');
+  if (payload.length > 0xffff) {
+    throw new Error('maskedTextFrame builds frames up to 64 KiB');
+  }
+  const length =
+    payload.length < 126
+      ? Buffer.from([0x80 | payload.length])
+      : Buffer.from([0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+  const mask = Buffer.from([0x11, 0x22, 0x33, 0x44]);
+  const masked = Buffer.from(payload.map((byte, index) => byte ^ (mask[index % 4] ?? 0)));
+  return Buffer.concat([Buffer.from([0x81]), length, mask, masked]);
+}
+
+/**
+ * Hands `frames` to the server in one write of one pre-built buffer, well under a loopback
+ * segment, so the server reads them in one chunk: a frame after the one that ends the socket is
+ * still parsed, and counted as discarded, rather than dropped unread with the socket. A WebSocket
+ * client's own `send` writes each frame separately, which promises nothing of the kind.
+ */
+export function sendInOneWrite(socket: Socket, frames: readonly string[]): void {
+  socket.write(Buffer.concat(frames.map(maskedTextFrame)));
+}
+
+/** One well-formed structured record, as a page's log forwarder sends it on /logs. */
+export function structuredLogFrame(): string {
+  return JSON.stringify({
+    type: 'clientLog',
+    data: {
+      level: 'info',
+      sessionId: 'wire-session',
+      line: stringifyLogRecord(
+        createLogRecord({
+          timestamp: '2026-01-01T00:00:00.000Z',
+          source: 'client',
+          level: 'info',
+          releaseId: 'test',
+          message: 'bounded forwarding remains active',
+        })
+      ),
+    },
+  });
+}
+
+/** The status and body with which the server refuses a WebSocket upgrade on `path`. */
+export function refusedUpgrade(
+  world: TestWorld,
+  path: string
+): Promise<{ statusCode: number; body: string }> {
+  const socket = new WebSocket(`ws://127.0.0.1:${world.server.getPort()}${path}`);
+  onTestFinished(() => socket.terminate());
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out: the refused upgrade on ${path}`));
+    }, HANG_GUARD_MS);
+    socket.once('unexpected-response', (_request, response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.once('end', () => {
+        clearTimeout(timer);
+        resolve({
+          statusCode: response.statusCode ?? 0,
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+      });
+    });
+    socket.once('open', () => {
+      clearTimeout(timer);
+      reject(new Error(`Expected the upgrade on ${path} to be refused, but the socket opened`));
+    });
+    socket.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
+/**
+ * A test world whose server saves debug reports to `path` and sends none on (it has no token),
+ * running as `nodeEnv` (`test` unless named) and serving the client in `serveClientFrom` when
+ * given, as a Railway preview does.
+ */
+export function reportServer(
+  path: string,
+  options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string } = {}
+): Promise<TestWorld> {
+  return testWorld({
+    seed: 43,
+    server: {
+      nodeEnv: options.nodeEnv ?? 'test',
+      ...(options.serveClientFrom === undefined
+        ? {}
+        : { serveClientFrom: options.serveClientFrom }),
+      debugReports: {
+        path,
+        token: '',
+        projectId: 'project-one',
+        sectionId: 'section-one',
+        limits: { minimumFreeBytes: 0 },
+      },
+    },
+  });
+}
+
+/** A built client of one page in `directory`, for a server to serve as a preview does. */
+export function previewClient(directory: string): string {
+  const root = join(directory, 'client');
+  mkdirSync(root);
+  writeFileSync(join(root, 'index.html'), '<title>Owned preview client</title>');
+  return root;
+}
+
+/** A metal rock in a reflective cluster of its own, as a saved world holds one. */
+export function reflectiveMetalRock(id: string, position: Position): AsteroidData {
+  return {
+    id,
+    position,
+    velocity: { x: 0, y: 0 },
+    size: 25,
+    jaggedness: 0.2,
+    rotation: 0,
+    angularVelocity: 0,
+    health: 75,
+    maxHealth: 75,
+    vertices: 4,
+    offsets: [1, 1, 1, 1],
+    material: 'metal',
+    surveyedBy: ['scout'],
+    phenomenon: { kind: 'reflective', clusterId: id, energy: 0, maxEnergy: 6 },
+  };
+}
+
+/** The release id every maintenance process in these scenarios reports. */
+const MAINTENANCE_RELEASE = 'a'.repeat(40);
+
+/**
+ * Starts the maintenance server (`server/maintenance.ts`) as Railway would for `worldPath`, and
+ * returns once it reports ready; `preload` runs first in its process. It is stopped, and killed
+ * if it will not stop, when the test finishes.
+ */
+export async function startMaintenance(
+  worldPath: string,
+  preload?: string
+): Promise<{ child: ChildProcess; port: number; origin: string }> {
+  const child = spawn(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      ...(preload === undefined ? [] : ['--import', preload]),
+      'server/maintenance.ts',
+    ],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        PORT: '0',
+        NODE_ENV: 'production',
+        GEOROIDS_WORLD_PATH: worldPath,
+        RAILWAY_GIT_COMMIT_SHA: MAINTENANCE_RELEASE,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  onTestFinished(async () => {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return;
+    }
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+    child.kill('SIGTERM');
+    try {
+      await exited;
+    } catch (error) {
+      const killed = once(child, 'exit');
+      child.kill('SIGKILL');
+      await killed;
+      throw error;
+    }
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  const lines = createInterface({ input: child.stdout });
+  const waiting = new AbortController();
+  const signal = AbortSignal.any([waiting.signal, AbortSignal.timeout(HANG_GUARD_MS)]);
+  try {
+    const line = await Promise.race([
+      once(lines, 'line', { signal }).then(([value]) => String(value)),
+      once(child, 'close', { signal }).then(([code]) => {
+        throw new Error(`Maintenance exited before readiness (${String(code)}): ${stderr}`);
+      }),
+    ]);
+    const ready: unknown = JSON.parse(line);
+    if (!isRecord(ready) || typeof ready['port'] !== 'number') {
+      throw new Error(`Invalid maintenance readiness: ${line}`);
+    }
+    expect(ready).toEqual({
+      event: 'world_maintenance_ready',
+      port: ready['port'],
+      status: 'maintenance',
+      gameplayAvailable: false,
+      worldOpened: false,
+      releaseId: MAINTENANCE_RELEASE,
+    });
+    return { child, port: ready['port'], origin: `http://127.0.0.1:${ready['port']}` };
+  } finally {
+    waiting.abort();
+    lines.close();
+  }
+}
+
+/** Checks that maintenance at `origin` answers Railway's health check, GET and HEAD alike. */
+export async function expectMaintenanceHealth(origin: string): Promise<void> {
+  const response = await fetch(`${origin}/health`, { signal: AbortSignal.timeout(HANG_GUARD_MS) });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({
+    status: 'maintenance',
+    gameplayAvailable: false,
+    worldOpened: false,
+    releaseId: MAINTENANCE_RELEASE,
+  });
+  const head = await fetch(`${origin}/health`, {
+    method: 'HEAD',
+    signal: AbortSignal.timeout(HANG_GUARD_MS),
+  });
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+}
+
+/**
+ * A keep-alive connection the server at `port` has accepted and answered once (a health check)
+ * and now holds idle: the server owns it, so a shutdown must close it. Resolves `closed` once the
+ * server has closed it.
+ */
+export function idleKeepAlive(port: number): Promise<{ closed: Promise<unknown> }> {
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  onTestFinished(() => agent.destroy());
+  return new Promise((resolve, reject) => {
+    const request = get(
+      { host: '127.0.0.1', port, path: '/health', agent, timeout: HANG_GUARD_MS },
+      (response) => {
+        const closed = once(response.socket, 'close', {
+          signal: AbortSignal.timeout(HANG_GUARD_MS),
+        });
+        response.resume();
+        response.once('end', () => {
+          if (response.statusCode === 200) {
+            resolve({ closed });
+          } else {
+            reject(new Error(`The health check answered ${response.statusCode}`));
+          }
+        });
+      }
+    );
+    request.once('timeout', () => request.destroy(new Error('Timed out: the health check')));
+    request.once('error', reject);
+  });
+}
+
+/**
+ * A pilot's game socket driven message by message, for the scenarios that send what a client
+ * sends (a join, a pose, a leave) themselves: it decodes every frame it is sent and acknowledges
+ * it, as the client does.
+ */
+class PilotSocket {
+  readonly messages: WireClient['messages'];
+  readonly snapshots: ServerGameSnapshot[] = [];
+  private readonly wire: WireClient;
+  private readonly decoder = new SnapshotDecoder('live');
+
+  constructor(
+    readonly ws: WebSocket,
+    private readonly world: TestWorld
+  ) {
+    this.wire = new WireClient(ws);
+    this.messages = this.wire.messages;
+    ws.on('message', (raw) => {
+      try {
+        const result = this.decoder.readMessage(String(raw), { acceptSnapshots: true });
+        if (result.kind === 'snapshot-rejected') {
+          throw result.error;
+        }
+        if (result.kind === 'snapshot') {
+          this.snapshots.push(result.state);
+          if (this.ws.readyState === WebSocket.OPEN) {
+            this.send('snapshotAck', { sequence: result.metadata.sequence });
+          }
+          return;
+        }
+        if (!isRecord(result.message) || typeof result.message['type'] !== 'string') {
+          throw new Error('Server packet is missing its type');
+        }
+        if (result.message['type'] === 'joined') {
+          this.decoder.reset();
+        }
+      } catch (error) {
+        this.wire.failures.push(
+          error instanceof Error
+            ? error
+            : new Error(typeof error === 'string' ? error : JSON.stringify(error), { cause: error })
+        );
+      }
+    });
+  }
+
+  send(type: string, data: Record<string, unknown> = {}): void {
+    this.wire.send({ type, data });
+  }
+
+  waitFor<T>(read: () => T | undefined, label: string): Promise<T> {
+    return this.wire.waitFor(read, label);
+  }
+
+  async barrier(): Promise<void> {
+    await this.wire.barrier();
+  }
+
+  /**
+   * The world as it is once the server has handled this pilot's commands: two round trips prove
+   * the server read them and every acknowledgement the pilot owed, then the pilot asks for a
+   * resync and the stopped world broadcasts without stepping a frame.
+   */
+  async state(): Promise<ServerGameSnapshot> {
+    await this.barrier();
+    await this.barrier();
+    const after = this.snapshots.length;
+    this.send('snapshotResync');
+    await this.barrier();
+    this.world.server.wsCore.getBroadcaster().broadcastGameState();
+    return this.waitFor(() => this.snapshots[after], 'post-command decoded snapshot');
+  }
+
+  /** Joins as a hauler named `id` at (`x`, 0), offering `resumeToken` when given. */
+  join(id: string, x: number, resumeToken?: string): Promise<Record<string, unknown>> {
+    const after = this.messages.length;
+    this.send('join', {
+      id,
+      name: id,
+      position: { x, y: 0 },
+      kitId: 'hauler',
+      snapshotVersion: SNAPSHOT_VERSION,
+      asteroidInteractions: 1,
+      explorationVersion: 1,
+      ...(resumeToken != null && resumeToken !== '' ? { resumeToken } : {}),
+    });
+    return this.waitFor(() => {
+      const data = this.messages.slice(after).find((message) => message.type === 'joined')?.data;
+      return isRecord(data) ? data : undefined;
+    }, `join ${id}`);
+  }
+
+  async open(): Promise<void> {
+    await this.wire.open();
+  }
+
+  async close(): Promise<void> {
+    await this.wire.close();
+    this.wire.assertHealthy();
+  }
+}
+
+/** A pilot's game socket on `world`, open and not yet joined; closed when the test finishes. */
+export async function pilotSocket(world: TestWorld): Promise<PilotSocket> {
+  const socket = new PilotSocket(new WebSocket(world.socketUrl('/ws')), world);
+  onTestFinished(() => socket.close());
+  await socket.open();
+  return socket;
+}
+
+/** The row a decoded world shows for the ship `id`. */
+export function shipIn(state: ServerGameSnapshot, id: string): ServerEntityData {
+  const row = state.entities.find((item) => item.id === id);
+  if (!row) {
+    throw new Error(`Missing ${id} in decoded entities`);
+  }
+  return row;
+}
+
+/**
+ * A world with a pilot at (100, 0) and an observer at (`observerX`, 0), joined over their own
+ * sockets, nothing else moving.
+ */
+export async function pilotAndObserver(observerX = -600) {
+  const world = await testWorld({ seed: 31 });
+  const pilot = await pilotSocket(world);
+  const joined = await pilot.join('pilot', 100);
+  const observer = await pilotSocket(world);
+  await observer.join('observer', observerX);
+  return { world, pilot, observer, joined, engine: world.engine };
 }

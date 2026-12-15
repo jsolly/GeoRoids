@@ -1,49 +1,13 @@
 /* @vitest-environment node */
 
-import { afterEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
-import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
-import { WireClient } from '../helpers/wire-client';
-import { testWorld } from './server.helpers';
-
-const clients: WireClient[] = [];
-const rejected = new Set<WireClient>();
-function connect(port: number, path: string): WireClient {
-  const client = new WireClient(new WebSocket(`ws://127.0.0.1:${port}${path}`));
-  clients.push(client);
-  return client;
-}
-function receive(client: WireClient, type: string): Promise<unknown> {
-  const after = client.mark();
-  return client.waitFor(
-    () => client.messages.slice(after).find((message) => message.type === type),
-    type,
-    15_000
-  );
-}
-afterEach(async () => {
-  try {
-    await closePlayerMotionScenario({
-      clients: clients.map((client) => ({
-        async close() {
-          await client.close();
-          if (!rejected.has(client)) {
-            client.assertHealthy();
-          }
-        },
-      })),
-      server: undefined,
-    });
-  } finally {
-    clients.length = 0;
-    rejected.clear();
-  }
-});
+import { nextMessage, testWorld, wireSocket } from './server.helpers';
 
 test('A pilot can refresh an out-of-date page, told so before a game socket opens, and play once refreshed', async () => {
   const world = await testWorld({ seed: 47 });
-  const port = world.server.getPort();
+  const origin = world.origin.replace('http:', 'ws:');
   for (const path of [
     '/ws',
     '/ws?asteroidInteractions=1&explorationVersion=1',
@@ -57,12 +21,11 @@ test('A pilot can refresh an out-of-date page, told so before a game socket open
     `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1`,
     `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=2`,
   ]) {
-    const stale = connect(port, path);
+    const stale = wireSocket(`${origin}${path}`, { refused: true });
     let opened = false;
     stale.ws.on('open', () => {
       opened = true;
     });
-    rejected.add(stale);
     await expect(stale.open()).rejects.toThrow('426');
     expect(stale.failures).toHaveLength(1);
     expect(stale.failures[0]?.message).toContain('426');
@@ -70,16 +33,12 @@ test('A pilot can refresh an out-of-date page, told so before a game socket open
     expect(world.engine.getPlayerCount()).toBe(0);
   }
 
-  const updated = connect(
-    port,
-    `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
-  );
+  const updated = wireSocket(world.socketUrl('/ws'));
   await updated.open();
-  const joined = receive(updated, 'joined');
+  const joined = nextMessage(updated, 'joined');
   const firstFrame = updated.waitFor(
     () => updated.wireMessages.find(({ message }) => message.type === 'snapshot'),
-    'first snapshot',
-    15_000
+    'first snapshot'
   );
   updated.send({
     type: 'join',
@@ -110,22 +69,18 @@ test('A pilot can refresh an out-of-date page, told so before a game socket open
   }
   expect(applied.metadata.tick).toBe(applied.state.gameTime);
   expect(applied.state.entities.map((entity) => entity.id)).toContain('current-pilot');
-  const logs = connect(port, '/logs');
+  const logs = wireSocket(world.socketUrl('/logs'));
   await logs.open();
   expect(logs.ws.readyState).toBe(WebSocket.OPEN);
 });
 
 test('A pilot can learn to refresh when their join offers a missing, retired or future snapshot version', async () => {
   const world = await testWorld({ seed: 47 });
-  const port = world.server.getPort();
   for (const offer of [undefined, 1, 2, 3, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {
-    const socket = connect(
-      port,
-      `/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
-    );
+    const socket = wireSocket(world.socketUrl('/ws'));
     await socket.open();
     expect(socket.ws.readyState).toBe(WebSocket.OPEN);
-    const error = receive(socket, 'error');
+    const error = nextMessage(socket, 'error');
     socket.send({
       type: 'join',
       data: {

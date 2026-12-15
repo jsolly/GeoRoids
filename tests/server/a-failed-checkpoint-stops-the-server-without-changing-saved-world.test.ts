@@ -1,41 +1,14 @@
 /* @vitest-environment node */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { WebSocket } from 'ws';
 import { WorldStore } from '../../server/world/WorldStore';
 import { logger } from '../../setup/serverLogger';
 import { createGuestKey, createPageSessionId } from '../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../shared-types';
-import { WireClient } from '../helpers/wire-client';
-import { testWorld } from './server.helpers';
-
-function asteroid(id: string, position: { x: number; y: number }): AsteroidData {
-  return {
-    id,
-    position,
-    velocity: { x: 0, y: 0 },
-    size: 25,
-    jaggedness: 0.2,
-    rotation: 0,
-    angularVelocity: 0,
-    health: 75,
-    maxHealth: 75,
-    vertices: 4,
-    offsets: [1, 1, 1, 1],
-    material: 'metal',
-    surveyedBy: ['scout'],
-    phenomenon: {
-      kind: 'reflective',
-      clusterId: id,
-      energy: 0,
-      maxEnergy: 6,
-    },
-  };
-}
+import { HANG_GUARD_MS } from '../helpers/hang-guard';
+import { reflectiveMetalRock, scratchDirectory, testWorld, wireSocket } from './server.helpers';
 
 // Kept from main's suite (jsolly/GeoRoids#1097), which John curated: the one scenario that makes a
 // world write fail, because nothing else shows an operator that a failed commit stops gameplay and
@@ -43,9 +16,7 @@ function asteroid(id: string, position: { x: number; y: number }): AsteroidData 
 // stepped, and every wait is on the writer or the server, never on elapsed time.
 
 test('An operator can trust a failed save to leave the saved world untouched and stop gameplay', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-rollback-'));
-  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-  const path = join(directory, 'world.sqlite');
+  const path = join(scratchDirectory('rollback'), 'world.sqlite');
   const world = await testWorld({
     seed: 19,
     path,
@@ -58,7 +29,7 @@ test('An operator can trust a failed save to leave the saved world untouched and
   const engine = world.engine;
   const miner = world.pilot('Miner');
   const target: AsteroidData = {
-    ...asteroid('rollback-target', { x: 500, y: 500 }),
+    ...reflectiveMetalRock('rollback-target', { x: 500, y: 500 }),
     material: 'rubble' as const,
     size: 50,
   };
@@ -108,7 +79,7 @@ test('An operator can trust a failed save to leave the saved world untouched and
   // The operator status JSON reports the same outage instead of a fixed healthy answer.
   const status = await fetch(`${world.origin}/status`, {
     headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(HANG_GUARD_MS),
   });
   expect(status.status).toBe(503);
   expect(await status.json()).toMatchObject({
@@ -116,8 +87,7 @@ test('An operator can trust a failed save to leave the saved world untouched and
     websockets: { game: { status: 'unavailable' }, logs: { status: 'available' } },
   });
   // A pilot opening the game now is turned away instead of joining a world that cannot save.
-  const blocked = new WireClient(new WebSocket(world.socketUrl()));
-  onTestFinished(() => blocked.close());
+  const blocked = wireSocket(world.socketUrl(), { refused: true });
   await blocked.open();
   blocked.send({
     type: 'join',

@@ -10,7 +10,6 @@ import {
   collectErrors,
   type Device,
   Frames,
-  HANG_GUARD_MS,
   heldPage,
   newVisitor,
   receivedOnGameSockets,
@@ -18,6 +17,7 @@ import {
   waitForIslands,
 } from '../helpers/browser';
 import type { GameServer } from '../helpers/game-server';
+import { HANG_GUARD_MS } from '../helpers/hang-guard';
 
 // Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot,
 // opening the universe map, and reading from the frames the server sends the page (and the poses
@@ -275,10 +275,12 @@ export async function crewVolley(browser: Browser, game: GameServer) {
   const first = await openGame(browser, game, 'desktop', 7);
   const second = await openGame(browser, game, 'desktop', 8);
   try {
-    await joinAs(first.page, 'First');
-    await joinAs(second.page, 'Second');
-    const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
+    // Each join settles before the next page joins, so the first page's acknowledgement of its
+    // join frame and the second page's join reach the server in the same order on every run.
     const frames = new Frames([first.page, second.page], game);
+    await frames.act(() => joinAs(first.page, 'First'));
+    await frames.act(() => joinAs(second.page, 'Second'));
+    const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
     await frames.play(2);
     const before = game.shots();
     for (const { page } of [first, second]) {

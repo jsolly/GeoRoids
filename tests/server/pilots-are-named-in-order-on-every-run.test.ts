@@ -1,8 +1,6 @@
 /* @vitest-environment node */
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import {
   createGuestKey,
@@ -10,7 +8,7 @@ import {
   PILOT_HOLDER_MEMORY_MS,
 } from '../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { testWorld } from './server.helpers';
+import { scratchDirectory, testWorld } from './server.helpers';
 
 // The world names what it makes from counters, never UUIDs: the first pilot of a fresh world is
 // `pilot-1` on every run. The counters are saved with the world, so after a restart the next
@@ -25,9 +23,7 @@ const FORGET_UNSAVED_PILOT_FRAMES =
   Math.ceil((PLAYER_MOTION.reconnectGraceMs + PILOT_HOLDER_MEMORY_MS) / GAME_TICK_MS) + 1;
 
 test('A pilot can join a fresh world as pilot-1 and keep that name, while a newcomer after a restart takes a name no pilot has had', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-names-'));
-  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-  const path = join(directory, 'world.sqlite');
+  const path = join(scratchDirectory('names'), 'world.sqlite');
   const firstKey = createGuestKey();
 
   // A visitor who earns nothing and leaves is never saved, but its name is not given again.

@@ -25,8 +25,12 @@ Chromium). The server holds one world per process, so each file runs in its own 
   they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
   holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
   Chromium, the `PHONE` and `DESKTOP` visitors, the held page clock and console error collection),
-  `game-server.ts` (the built client served by the real server), and for `server/` the
-  `wire-client.ts` socket client and `scenario-cleanup.ts`.
+  `game-server.ts` (the built client served by the real server), `hang-guard.ts` (the one hang
+  bound every wait shares), and for `server/` the `wire-client.ts` socket client. Whatever a
+  server helper opens (a socket, a child process, a scratch directory) it closes with
+  `onTestFinished`, which Vitest runs in reverse order: a socket closes before the world it joined,
+  and a `scratchDirectory` made before its world starts is removed only after that world, and any
+  world restarted on it, has closed its files.
 - Server scenarios build their world with `testWorld({ seed, scene })` from
   `tests/server/server.helpers.ts`. It starts the real server on the manual loop with a loopback
   port, joins each pilot in the scene over a real WebSocket, then places pilots, rocks, the AI
@@ -70,8 +74,12 @@ passes or fails the same way on every run and every machine:
 
 - Wait on an explicit condition the server or page reports (a joined message, a frame carrying the
   fact, an acknowledgement, `/health`, an element appearing) or on a number of stepped frames, never
-  on a fixed sleep or wall time. A wall-clock ceiling on that wait only bounds a hang; never assert
-  on elapsed wall time, frame rate or CPU speed.
+  on a fixed sleep or wall time. Every such wait's wall-clock ceiling is `HANG_GUARD_MS`
+  (`tests/helpers/hang-guard.ts`), above Vitest's 60 s test and hook timeouts, so Vitest reports a
+  hang first and no wait doubles as a speed limit; never assert on elapsed wall time, frame rate
+  or CPU speed. A timer the server does not own but a scenario depends on is held: the half-open
+  `/logs` scenario fakes `setTimeout` while it asks for the refused upgrade, so the `ws` library's
+  30 s close timer cannot end the peer first.
 - Assert facts that hold on every run: an id, an owner, a protocol version, a field's presence, a
   relationship between two pilots' views of one frame, the world a seed and its inputs produce.
   Do not assert on scheduler order between two sockets, network jitter or an unfixed random seed.
@@ -112,9 +120,10 @@ passes or fails the same way on every run and every machine:
   before the next page plays (so what two pages send on one frame reaches the server in the same
   order on every run), then the world steps one frame. Messages are counted on both ends of each
   page's game socket, and before any page plays, after every page frame and world frame, and after
-  every input, `Frames` settles: it waits until every page has received every message the server
-  sent it and the server has read every message every page sent, repeating until a pass sends
-  nothing more. That drains what the server sends outside a step the same way (the snapshot a
+  every input, `Frames` settles: it counts what the server has sent each page, waits until each
+  page has received that much, then waits until the server has read every message every page
+  sent, repeating until a pass in which the server sent nothing more and no page sent anything
+  new. That drains what the server sends outside a step the same way (the snapshot a
   later pilot's join broadcasts to the pages already in, the replies to an input, and the
   acknowledgement a page sends on receipt), so no page plays a frame with a message still in
   flight. A key, click or touch a scenario gives a page between frames goes through
@@ -127,7 +136,9 @@ passes or fails the same way on every run and every machine:
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`
-  skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing. A
+  skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing, and
+  runs inside `frames.act`, so each page's join and its acknowledgement of the joined world have
+  reached the server before the next page joins. A
   dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with
   `frames.until(ready, label, maxFrames)`, which plays frames until the page shows the result and
   fails after `maxFrames`, a bound taken from what it waits on (the radar's 500 ms hold is 30

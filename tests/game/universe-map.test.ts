@@ -12,7 +12,7 @@ test.for([
     const { context, page, errors } = await openGame(browser, game, device, 3);
     const frames = new Frames([page], game);
     try {
-      await joinAs(page, `Mapper ${device}`);
+      await frames.act(() => joinAs(page, `Mapper ${device}`));
       const map = await openMap(page, frames, device === 'phone');
       expect(await map.isVisible()).toBe(true);
       await closeMap(page, frames, device === 'phone');

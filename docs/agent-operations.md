@@ -478,6 +478,10 @@ Asteroids live on the server; clients render snapshots. Clients still simulate t
 The server reads time for its rules from one clock, `GameEngine.getServerTime()` (a
 `ServerClock` in `server/core/ServerClock.ts`): join throttles, reconnect grace, laser
 lifetimes, belt recovery, motion credit, loop-stall health and message timestamps all read it.
+On the realtime loop that clock is the wall time at startup plus monotonic elapsed time, so a
+message's `timestamp`, a `pong` and a log stamp agree with the snapshots but do not follow a
+wall-clock step the host takes while the process runs. Short-lived ids that are never saved
+(`laser-N`, `probe-N`, `pickup-N`, `collection-N`) count from 1 again in each process.
 `createServerInstance` runs on one of two loops. `loop: 'realtime'`, the production default,
 drives the 60 Hz game loop and the 30 Hz broadcast with timers against the real clock.
 `loop: 'manual'` starts neither timer (nor the connection-admission housekeeping timer) and

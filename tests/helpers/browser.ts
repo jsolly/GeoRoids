@@ -1,5 +1,6 @@
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
 import { GAME } from '../../shared/constants/gameplay';
+import { HANG_GUARD_MS } from './hang-guard';
 
 // The Playwright wiring every browser scenario shares.
 
@@ -8,13 +9,6 @@ const DESKTOP = { width: 1280, height: 900 } as const;
 
 /** The instant every page's clock is installed at and held: 2026-01-01T00:00:00Z. */
 const PAGE_CLOCK_START = new Date(Date.UTC(2026, 0, 1));
-
-/**
- * A hang bound for one wait on a page or the server, set above Vitest's 60 s test and hook
- * timeouts so Vitest reports a hang first; it only stops a wait spinning on after that. A wait
- * on what frames bring is bounded by frames instead (`Frames.until`).
- */
-export const HANG_GUARD_MS = 120_000;
 
 /**
  * Chromium for a game served on this machine: every host name but 127.0.0.1 and localhost fails
@@ -290,36 +284,48 @@ export class Frames {
   /**
    * Waits until nothing is in flight either way: every page has received every message the server
    * sent it, and the server has read every message every page sent. A page can answer what it
-   * receives and the server what it reads, so this repeats until reading what the pages sent makes
-   * the server send nothing more.
+   * receives and the server what it reads, so each pass counts what the server has sent each page
+   * before waiting for it to arrive, then has the server read everything the pages sent, and
+   * repeats until a pass in which the server sent nothing more and no page sent anything new.
    */
   private async settle(world: SteppedWorld): Promise<void> {
     for (;;) {
-      await Promise.all(this.pages.map((page) => this.received(page, world)));
-      const wires: PageWire[] = [];
-      for (const page of this.pages) {
-        wires.push(await pageWire(page));
-      }
-      const owed = wires.map(({ tag }) => world.sent(tag));
-      for (const { tag, sent } of wires) {
+      const before = (await this.wires()).map((wire) => ({ ...wire, owed: world.sent(wire.tag) }));
+      await Promise.all(before.map(({ page, tag, owed }) => this.received(page, tag, owed)));
+      const after = await this.wires();
+      for (const { tag, sent } of after) {
         await world.read(tag, sent);
       }
-      if (wires.every(({ tag }, index) => world.sent(tag) === owed[index])) {
+      if (
+        after.every(
+          ({ tag, sent }, index) =>
+            world.sent(tag) === before[index]?.owed && sent === before[index]?.sent
+        )
+      ) {
         return;
       }
     }
   }
 
-  /** Waits until `page` has received every message the server has sent it. */
-  private async received(page: Page, world: SteppedWorld): Promise<void> {
+  /** What every page's game sockets have carried, read one page after another. */
+  private async wires(): Promise<Array<PageWire & { readonly page: Page }>> {
+    const wires: Array<PageWire & { readonly page: Page }> = [];
+    for (const page of this.pages) {
+      wires.push({ ...(await pageWire(page)), page });
+    }
+    return wires;
+  }
+
+  /** Waits until `page`, whose sockets are tagged `tag`, has received `owed` messages. */
+  private async received(page: Page, tag: string, owed: number): Promise<void> {
     let hung = false;
     const ceiling = setTimeout(() => {
       hung = true;
     }, HANG_GUARD_MS);
     try {
       for (;;) {
-        const { tag, received } = await pageWire(page);
-        if (received >= world.sent(tag)) {
+        const { received } = await pageWire(page);
+        if (received >= owed) {
           return;
         }
         if (hung) {

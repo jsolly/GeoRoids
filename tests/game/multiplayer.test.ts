@@ -31,8 +31,8 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
   const observerSeesSubject = async (after = 0) =>
     showsLatestHeading(observer.seen, subjectId, await reportedHeadings(subject.page), after);
   try {
-    await joinAs(observer.page, 'Observer');
-    await joinAs(subject.page, 'Subject');
+    await frames.act(() => joinAs(observer.page, 'Observer'));
+    await frames.act(() => joinAs(subject.page, 'Subject'));
     subjectId = await subject.seen.pilotId();
     expect([await observer.seen.pilotId(), subjectId]).toEqual(['pilot-1', 'pilot-2']);
     expect((await game.health()).world.players).toBe(2);

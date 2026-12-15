@@ -2,11 +2,7 @@
 import { expect, it as test } from 'vitest';
 import { satellitePickupRow } from '../../scripts/harness/satellitePickups';
 import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
-import { actor, testWorld } from './server.helpers';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { actor, isRecord, testWorld } from './server.helpers';
 
 /** Inside the pickup's collection range, without touching its hull. */
 const NEARBY = SATELLITE_PICKUP.AUTO_COLLECT_RANGE - 30;

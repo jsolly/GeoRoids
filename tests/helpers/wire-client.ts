@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
+import { HANG_GUARD_MS } from './hang-guard';
 
-const WIRE_TIMEOUT_MS = 15_000;
 type WirePayload = Record<string, unknown>;
 type WireMessage = { type: string; data?: unknown };
 
@@ -67,7 +67,7 @@ export class WireClient {
     });
   }
 
-  waitFor<T>(read: () => T | undefined, label: string, timeout = WIRE_TIMEOUT_MS): Promise<T> {
+  waitFor<T>(read: () => T | undefined, label: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(timer);
@@ -91,7 +91,7 @@ export class WireClient {
           fail(error);
         }
       };
-      const timer = setTimeout(() => fail(new Error(`Timed out: ${label}`)), timeout);
+      const timer = setTimeout(() => fail(new Error(`Timed out: ${label}`)), HANG_GUARD_MS);
       this.pending.add(check);
       check();
     });
@@ -146,7 +146,7 @@ export class WireClient {
       const timer = setTimeout(() => {
         cleanup();
         reject(new Error('Timed out: socket close'));
-      }, WIRE_TIMEOUT_MS);
+      }, HANG_GUARD_MS);
       this.ws.once('close', closed);
       try {
         this.ws.close();

@@ -13,7 +13,7 @@ const MAP_DEFAULT_LABEL_LIMIT = 1;
  * Furnace and foundation names wait until one step inside the 5k nearby view
  * (`UNIVERSE_MAP_ZOOM.initial` × `UNIVERSE_MAP_ZOOM.step`). Marks stay visible.
  */
-export const FURNACE_NAME_ZOOM = 32;
+const FURNACE_NAME_ZOOM = 32;
 
 /** Furnace names stay off wide charts; salvage and satellites keep the older gate. */
 export function mapAssetNameVisible(

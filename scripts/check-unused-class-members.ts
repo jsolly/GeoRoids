@@ -42,7 +42,6 @@ interface MemberFinding extends MemberLocation {
   paired: boolean;
   internal: number;
   reads: number;
-  componentOnly: boolean;
 }
 
 interface MemberAnalysis {
@@ -669,18 +668,7 @@ function reaches(kind: MemberKind, access: AccessKind): boolean {
   return true;
 }
 
-function remedy({
-  kind,
-  internal,
-  reads,
-  componentOnly,
-  paired,
-  parameter,
-  unresolved,
-}: MemberFinding): string {
-  if (componentOnly) {
-    return 'only a component reaches it; cover the behavior from a test';
-  }
+function remedy({ kind, internal, reads, paired, parameter, unresolved }: MemberFinding): string {
   // An accessor is reached by one kind of access, so say which one is missing
   // rather than claiming nothing names it: its partner shares the name.
   if (internal === 0 && kind === 'getter') {
@@ -808,6 +796,10 @@ function unusedClassMembers(
             });
             continue;
           }
+          // A component call is a real use: browser scenarios reach it through the page.
+          if ((fromComponents.get(moduleKey(file.fileName)) ?? new Set<string>()).has(name)) {
+            continue;
+          }
           findings.push({
             member: `${node.name?.text ?? '(anonymous)'}.${name}`,
             path,
@@ -830,9 +822,6 @@ function unusedClassMembers(
             // that only accumulates and nothing observes is dead storage, and
             // narrowing it to `private` would only move the finding to Biome.
             reads: accesses.filter(({ access }) => access === 'read').length,
-            componentOnly: (fromComponents.get(moduleKey(file.fileName)) ?? new Set<string>()).has(
-              name
-            ),
           });
         }
       }
@@ -843,7 +832,7 @@ function unusedClassMembers(
   return { findings, cleared, unjudged };
 }
 
-export function checkUnusedClassMembers(
+function checkUnusedClassMembers(
   root = process.cwd(),
   configName?: string
 ): { status: 0 | 1; stdout: string } {

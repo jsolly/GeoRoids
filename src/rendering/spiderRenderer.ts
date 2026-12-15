@@ -77,7 +77,7 @@ const SPIDER_MARKINGS = ['none', 'stripe', 'chevrons', 'spots'] as const;
 type SpiderMarking = (typeof SPIDER_MARKINGS)[number];
 
 /** Render-only silhouette; size comes from the shared hit-radius scale. */
-export function spiderLook(id: string) {
+function spiderLook(id: string) {
   const hash = spiderHash(id);
   return {
     scale: spiderScale(id),

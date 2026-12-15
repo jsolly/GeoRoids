@@ -304,12 +304,6 @@ export class SnapshotBroadcastCapture {
   }
 }
 
-export function captureSnapshot(state: SnapshotState): ServerGameSnapshot {
-  const copy = copyJson(state);
-  validateSnapshot(copy);
-  validateSnapshotDto(copy);
-  return copy;
-}
 function equal(left: Json | undefined, right: Json | undefined): boolean {
   if (left === right) {
     return true;

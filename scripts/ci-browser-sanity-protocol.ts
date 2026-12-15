@@ -42,7 +42,7 @@ export function frameForStepLog(text: string): string {
 }
 
 /** Candidate code is the codec under test, never the source of sanity assertions. */
-export function candidateDecoderFactory(namespace: unknown): () => Decoder {
+function candidateDecoderFactory(namespace: unknown): () => Decoder {
   assert(
     record(namespace) && typeof namespace['SnapshotDecoder'] === 'function',
     'Candidate SnapshotDecoder export is invalid'

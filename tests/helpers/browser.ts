@@ -1,0 +1,42 @@
+import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+
+// The Playwright wiring every browser scenario shares.
+
+const PHONE = { width: 390, height: 844 } as const;
+const DESKTOP = { width: 1280, height: 900 } as const;
+
+/**
+ * Chromium for a game served on this machine: every host name but 127.0.0.1 and localhost fails
+ * to resolve, so no page reaches the network, and QUIC stays off so nothing bypasses that resolver.
+ */
+export function launchLoopbackBrowser(): Promise<Browser> {
+  return chromium.launch({
+    args: [
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+      '--disable-quic',
+    ],
+  });
+}
+
+export type Device = 'desktop' | 'phone';
+
+/** A fresh visitor on `device`: a phone is a touch screen at phone size. */
+export function newVisitor(browser: Browser, device: Device): Promise<BrowserContext> {
+  return browser.newContext(
+    device === 'phone'
+      ? { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+      : { viewport: DESKTOP, deviceScaleFactor: 1 }
+  );
+}
+
+/** Collects the page's console errors and uncaught page errors as they happen. */
+export function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  return errors;
+}

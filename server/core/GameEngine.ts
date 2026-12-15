@@ -99,14 +99,14 @@ export class GameEngine {
   public readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
-  public readonly entityManager: EntityManager;
+  private readonly entityManager: EntityManager;
   public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
   public readonly lootManager: LootManager;
   public readonly satellitePickupManager: SatellitePickupManager;
   public readonly satelliteField: SatellitePickupField;
   public readonly spiderManager: TerrainSpiderManager;
-  public readonly spiderField: SpiderField;
+  private readonly spiderField: SpiderField;
   private readonly beltCrawlers = new BeltCrawlerManager((id) =>
     this.asteroidManager.getAsteroid(id)
   );
@@ -173,17 +173,6 @@ export class GameEngine {
     () => this.cargoOffload.advance(),
     (frame) => this.asteroidField.advanceRegions(frame),
     (frame) => this.checkpointOnCadence(frame),
-  ];
-  /** The test-only combat frame: rescue always; no hazards or belt motion. */
-  private readonly combatAlwaysSteps: readonly FrameStep[] = [
-    (_frame, now) => this.crewRescue.advance(now),
-  ];
-  private readonly combatSteps: readonly FrameStep[] = [
-    () => this.entityManager.updateExplosions(),
-    () => this.logRespawns(this.entityManager.updateRespawns()),
-    () => this.abilities.advance(),
-    (frame) => this.spiderField.advance(frame),
-    () => this.entityManager.updateHealthRegeneration(),
   ];
   /** Pre-motion tool target poses, captured and consumed within one active frame. */
   private toolStarts: ReadonlyMap<string, ToolTargetPose> | undefined;
@@ -671,7 +660,7 @@ export class GameEngine {
    * A blocked event loop used to increment gameTime once per late interval
    * fire, which froze explode/respawn and made /health.world.gameTime look stuck.
    */
-  public stepClock(nowMs?: number): number {
+  private stepClock(nowMs?: number): number {
     this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!this.clockPrimed) {
@@ -748,13 +737,6 @@ export class GameEngine {
   private advanceOneFrameInternal(serverNow: number): void {
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
-  }
-
-  /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
-  public advanceCombatFrame(): void {
-    this.admitFrame();
-    this.gameTime++;
-    this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
   }
 
   /**
@@ -953,7 +935,6 @@ export class GameEngine {
     this.hives.reset();
     this.hazards.reset();
     this.supplyRestoration.reset();
-    this.laserCombat.clearFixtureEvidence();
     this.regionalField.reset();
     this.pilotLedger.reset();
     this.checkpointer.reset();

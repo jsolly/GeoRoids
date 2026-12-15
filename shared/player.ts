@@ -53,7 +53,7 @@ export function chooseCrewSpawn(options: {
 
 /** Join requests and joined replies share the same UTF-8 identity limit. */
 export const PLAYER_ID_MAX_BYTES = 128;
-export const PLAYER_NAME_MAX_LENGTH = 20;
+const PLAYER_NAME_MAX_LENGTH = 20;
 
 /** Title-screen nicknames keep letters, numbers, and spaces. */
 export function sanitizePlayerName(raw: string): string {

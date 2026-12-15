@@ -16,12 +16,7 @@ import type { Ship } from '../ship/Ship';
 import { LootField } from './LootField';
 
 /** Outline canister / tap head. Cream body, amber nub. Not a diamond chip. */
-export function traceTapCanister(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number
-): void {
+function traceTapCanister(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   const bodyW = r * 0.42;
   const bodyTop = y - r * 0.35;
   const bodyBottom = y + r * 0.7;

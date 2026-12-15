@@ -305,7 +305,7 @@ function documentAssets(html: string): { modules: string[]; assets: string[] } {
   };
 }
 
-export async function waitForClientAssets({
+async function waitForClientAssets({
   verifyHttp,
   clock = sanityClock,
   signal,

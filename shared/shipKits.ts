@@ -18,7 +18,7 @@ interface ShipKit {
 }
 
 /** Linear playfield size vs Scout (`SHIP.SIZE`). Product bar: ~2× barge. */
-export const HAULER_TO_SCOUT_SIZE = 2;
+const HAULER_TO_SCOUT_SIZE = 2;
 
 export const SHIP_ABILITY = {
   HARPOON_RANGE: 280,

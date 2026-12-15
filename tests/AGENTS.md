@@ -1,193 +1,70 @@
 # Writing GeoRoids tests
 
-Tests explain a player or system event and prove its expected behavior. Prefer a
-small, trustworthy suite. Coverage percentage and test count are not goals.
-Automated regression suites execute code without launching a browser. Do not add
-Playwright, Cypress, WebDriver or other broad browser correctness suites. John's
-November 12, 2026 authorization permits the bounded, manually dispatched hosted
-Chromium sanity check below when local browser verification is blocked. John authorized
-one daily basic run on November 15, 2026.
-Svelte/jsdom component tests and canvas-call tests execute code in the runner;
-they do not launch a browser. Brief native checks follow [Basic manual browser
-sanity check](#basic-manual-browser-sanity-check).
+There are two suites, both player scenarios. The `e2e` suite serves the built client from the real
+game server and drives Chromium through what a pilot or a wiki reader does. The `server` suite
+(`tests/server/`) connects real WebSocket clients to a real game server and checks the rules a
+browser cannot see quickly: hits, loot and satellite pickups, rejoining, restarts, maintenance and
+shutdown. There are no unit, component, tooling or built-output tests. A check that needs neither
+belongs elsewhere: a rule about the build belongs in the build (`npm run build` runs the Wiki check,
+the TypeScript build and `scripts/check-built-client.ts`), and a rule about data in the schema or
+loader the build runs. John's December 15, 2026 request to match his other repositories' lighter
+suite (jsolly-website PR #316) replaces the November 12 rule that banned browser suites; he kept
+the server connection tests the same day.
 
-## Suites
+Vitest runs through `config/testing/vitest.ts`, selected by `TEST_SUITE` (an unknown name fails).
+`npm test` runs both suites; `TEST_SUITE=e2e` needs `npm run build` and `npm run browser:install`
+first, and `npm run test:server` needs neither. Each runs at most four files at once, never more
+than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
+Chromium). The server holds one world per process, so each file runs in its own forked worker.
 
-- `unit/`: deterministic rules, executed DOM/canvas behavior, protocol and failure boundaries.
-- `integration/server/`: server modules and owned loopback protocol interactions.
-- `scripts/*.test.mjs`: Node tooling contracts, orchestrated by Vitest with
-  `config/testing/tooling.ts`. These use Node without jsdom or game setup.
-- `scripts/test-repo-setup.py`: setup and committing-tree fixtures, discovered by pinned
-  pytest using `config/testing/pytest.ini`. Existing TestCase assertions and
-  cleanup remain supported by pytest; there is no unittest runner entry point.
-
-Native browser rendering, real keyboard/touch behavior and audio are outside
-automated code coverage. Basic manual sanity checks do not certify those exhaustively.
-
-## Arrange, act, observe
-
-1. Arrange explicit participants, IDs, positions, health, protection state and
-   clocks. Use a fresh world or object graph for each test.
-2. Act through the boundary being tested: input handler, socket message,
-   collision resolver, lifecycle tick or public API.
-3. Assert a result that fails when the behavior breaks: exact damage, identified
-   victim/projectile/drop, credited score, death cause or lifecycle transition.
-
-Name the event and outcome, rather than the implementation function. Setting
-health to zero and asserting zero does not test death. Snapshot mutable
-preconditions by value. Await asynchronous operations, assertions and cleanup.
-
-## Deterministic setup
-
-- Use fixed seeds and controlled clocks when elapsed time affects the result.
-  Advance explicit ticks rather than starting an unnecessary real-time loop.
-- A manual simulation frame does not necessarily advance the server clock.
-  Inspect shared fixtures and production deadlines, including reconnect grace,
-  projectile expiry, pose age and saved-flight restoration.
-- Reset worlds, singletons, mocks, clocks and configuration between cases.
-- Include only the actors and world needed for the interaction. Identify targets
-  explicitly and disable unrelated motion, contours or hazards when appropriate.
-- Keep helpers small and reuse production geometry rather than implementing a
-  second physics engine.
-- jsdom draws `<canvas>` with `@napi-rs/canvas` (Skia). It stores transforms,
-  line widths and blur in single precision and strokes only its own `Path2D`;
-  jsdom exposes no `Path2D` global, so tests use `tests/support/TestPath2D.ts`.
-- Delete any case without a solid deterministic result. Do not hide failures
-  with retries, skips, broad tolerances, weaker assertions or longer timeouts.
-
-Use bounded condition waits for owned I/O. A cleanup/watchdog deadline bounds a
-failed operation; it is not a speed assertion. Fixed sleeps do not prove that an
-action succeeded. Control the clock when passage of time is the rule being tested.
-Observe transient events before triggering them.
-
-## Put proof at the right level
-
-| Level | Use it for |
-| --- | --- |
-| Unit | Game rules, geometry, protocol validation, state transitions, executed DOM/canvas calls and failure boundaries. |
-| Server integration | Owned real transport negotiation, authoritative state and server lifecycle. |
-
-Mocks control external boundaries or failures; they must not return the exact
-outcome being claimed. Source-token matches cannot prove game behavior or drawing.
-Observe executed canvas calls or DOM state for those claims. Static contract tests
-may inspect configuration or dependency policy when that is the actual contract.
-Keep independent known positions, counts or ratios when expected geometry uses a
-production helper, so the helper cannot change both sides of the assertion.
-
-Keep negative cases for invalid ownership, malformed commands, production-disabled
-controls, limits, failed writes and deadlines. Trigger the actual rejection or
-failure. Give concurrent operations distinguishable results. Diagnostics cases
-must trigger the transition or transport/write failure before inspecting the
-correlated record; hand-authored log envelopes do not prove runtime logging.
-
-Shared transport fixtures and test-only work-count instrumentation live in
-`tests/support/`. `RecordingSocket` models an in-process boundary; `WireClient`
-owns a real loopback connection with bounded event-driven waits and cleanup.
-Benchmark harness self-tests in `unit/performance/` own their loopback and IPC
-fixtures; they stay in unit because they test manual tooling. Random private token values are compared only within their owned run.
-
-## Higher-risk refactors
-
-Use deterministic generated cases for high-risk algorithms. Compare snapshot
-decode results with canonical public state across add/update/remove/order/clear,
-keyframe, invalid-baseline and capability transitions. Compare collision
-acceleration with brute-force results for seeded worlds, edge overlaps, large
-objects and swept projectiles. Compare clocks over equal elapsed durations at
-30/60/120/144 Hz, including pauses and backward wall-clock changes.
-
-Server integration exercises real join/shoot/damage/death/respawn, unsupported
-clients, resync, rate limits, delayed send callbacks, disconnect cleanup and
-restart behavior. A transport benchmark fails on invalid state, missing
-acknowledgements or stalled gameplay even when throughput is high.
-
-For each algorithm refactor, include a deliberate mutation or controlled defect
-that the regression test rejects, such as ignoring a snapshot clear or missing a
-cell-edge collision. Remove the defect before committing.
-
-Coverage uses the installed `@vitest/coverage-v8` provider or the manual Coverage
-report workflow, separately from benchmarks. Protect high-risk branches and
-known scenarios; line coverage alone does not prove reconnect or collision
-semantics. There is no repository-wide percentage merge threshold.
-
-## Consolidate
-
-Find the canonical scenario before adding a test. Extend it when the assertion
-belongs to the same story. Delete unconditional passes, placeholders,
-assignment-only assertions and weaker duplicates. Record lost coverage honestly.
-
-## Run and report
-
-Run commands from the absolute GeoRoids checkout directory:
+- Folders by area: `game/` (joining, flying, the universe map, two pilots together), `wiki/`
+  (the field manual) and `server/` (rules over real sockets). Each test file covers one functional area, and each test name says what a
+  person can do: "A pilot can …", "A reader can …".
+- A test file holds only its scenarios, their wiring and the constants they read; every function
+  they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
+  holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
+  Chromium, the `PHONE` and `DESKTOP` visitors and console error collection), `game-server.ts`
+  (the built client served by the real server), and for `server/` the `wire-client.ts` socket
+  client and `scenario-cleanup.ts`.
+- Server scenarios may use the engine's named test hooks (`placeActorForTesting` and its kin) to
+  set a scene a player would take minutes to reach; they never stand in for the server itself.
+- Scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
+  `tests/helpers/fixtures.ts` gives each test file one `game` and one `browser`, started at first
+  use and closed after the file's last test. `game` is `createServerInstance` on a loopback port
+  with a fresh in-memory world, serving `dist/` on its own origin as a Railway preview does, so the
+  client joins over the real same-origin `/ws`.
+- The game page finds its controls by the element ids and roles in
+  `scripts/ci-browser-sanity-controls.ts`, which the hosted sanity check shares. What the canvas
+  draws is read from the frames the server sends the page (`watchPoses` in
+  `tests/game/game.helpers.ts`), never from the page's own state.
+- Write each scenario from what a player would really do; a test must fail if the behavior it
+  names is removed.
+- Test the happy path: a player doing a normal thing on a desktop or a phone. Write no
+  fault-injection tests: no failed writes, malformed messages, refused sockets, broken builds or
+  stand-ins for the server.
+- Each test case, its share of the file's setup included, stays under 30 seconds on CI; less
+  coverage beats a slower test. A longer one names its reason in a comment, and its PR names the
+  test and its runtime.
+- Expectations come from the Wiki front matter in `content/wiki/` and from what the server reports
+  (`/health`, the frames it sends), never from the code under test.
+- Every browser scenario fails on a console or page error.
 
 ```sh
-npm test                           # complete unit suite
-npm run test:all                    # units and complete integration
-npm run test:integration            # complete server integration
-npm run test:integration:server     # server integration
-npm run test:coverage               # unit coverage, no percentage merge threshold
-npm run check:test-runner           # Vitest runner and tooling contracts
-npm run check:actions               # Vitest CI/gate/sanity contracts and action lint
-npm run check:repo-setup            # pinned pytest, all setup and committing-tree cases
+npm run build && npm run browser:install   # once per change: the built client and Chromium
+npm test                                   # every scenario, both suites
+npm run test:server                        # the socket scenarios alone, no build needed
+npm test -- tests/game/joining.test.ts     # one area
 ```
 
-Focused units use `npm run test -- tests/unit/<scenario>.test.ts`, preserving
-the repository's configuration and validation admission.
-Always use `./scripts/test-runner.sh` for server integration; never raw
-Vitest on `tests/integration/`. The runner owns one isolated Vitest worker and
-per-run artifacts, stops only its process tree and defaults to a 1200-second
-execution deadline (`GEOROIDS_TEST_MAX_DURATION_SECONDS`); timeout exits 124 and
-stops owned processes. Socket scenarios create and close their own port-zero
-loopback servers; the code runner starts no Vite/server pair. Run the complete literal server inventory
-with `npm run test:integration`; there is no shard or browser lane.
-
-Integration selectors must name literal files or directories within the
-server inventory, using repository-relative or absolute paths. Missing
-files, substring selectors and `:line` suffixes fail. Put selectors directly after
-the runner command; a nonempty `--` tail is rejected.
-
-```sh
-./scripts/test-runner.sh tests/integration/server/player-motion-cross-real-sockets.test.ts --reporter=verbose
-```
-
-`config/testing/vitest.ts` runs unit and component files in parallel, one
-isolated fork per file (`pool: 'forks'`, `isolate: true`), with the cases inside
-a file in order (`sequence.concurrent: false`, `maxConcurrency: 1`). A unit or
-component test therefore must not share writable state with another file: give
-it its own temporary directory and a port-zero listener, never a fixed path in
-the checkout or a fixed port. The integration runner
-(`scripts/code-integration-runner.mjs`) still passes `--maxWorkers=1` and
-`--fileParallelism=false`, so server integration stays one file at a time.
-
-The tooling projects retain single-fork isolation and sequential tests. Shell
-fixtures for dev-server ownership, lint policy and preview matching execute under
-Vitest and propagate failed assertions, signals and cleanup failures. Their shell
-bodies remain fixtures because they exercise shell process behavior. The
-integration wrapper remains an admission, discovery, result-parity and cleanup
-supervisor around Vitest, rather than a competing test runner. See the
-[runner inventory](runner-inventory.md).
-
-Code checks may overlap across different worktrees. Validation in the same
-checkout admits one gate, review or standalone harness at a time because builds
-and artifacts share ownership. Failed cleanup retains the admission barrier. Do not attach to an existing developer service.
-Cleanup failures fail the run. Report the commands actually run, skipped checks
-and removed coverage. Any skipped or quarantined case needs a reason and repair
-step; it never counts as a pass. CI is the complete pre-merge gate; `npm run check:changed` is the local pre-push check and `npm run gate` reproduces CI's battery locally.
-All enabled lint findings are errors; do not add suppressions to get green.
-The one accepted Svelte suppression is `a11y_no_noninteractive_tabindex` on a
-named, focusable `role="region"` scroll container, with its reason inside the
-directive.
-Retain printed artifact directories and actual exit results outside tracked
-source. Do not commit generated logs or reports.
+CI's `scenario-tests` lane builds and runs both suites; `npm run check:changed` runs only the static
+checks before a push, and `npm run gate` runs the complete battery locally.
 
 ## Basic manual browser sanity check
 
-Open the affected page, try the changed control or a short join/steer/fire flow,
-and check obvious rendering and console errors. Use desktop and mobile widths
-when layout changes. Keep checks brief and report what was actually observed.
-Do not build a browser harness, long scenario matrix or multiplayer regression
-workflow. Deterministic code tests own regression coverage. A `/preview` URL
-sanity check is the same brief check; cloud-session mechanics live in
-[cloud sessions](../docs/agent-operations.md#cloud-sessions).
+For a visual change, open the affected page, try the changed control or a short join/steer/fire
+flow, and check obvious rendering and console errors at desktop and phone widths. Keep it brief and
+report what was actually observed. A `/preview` URL sanity check is the same brief check;
+cloud-session mechanics live in [cloud sessions](../docs/agent-operations.md#cloud-sessions).
 
 ## Hosted browser sanity
 
@@ -221,9 +98,8 @@ does not certify appearance.
 Missing, failed or mismatched-commit evidence remains unverified. This workflow
 does not replace the mandatory local code gate, independent review, production
 sanity check or physical-device acceptance. Mobile emulation does not establish iPhone
-memory behavior, physical touch, audio or remote-motion quality. Use deterministic
-code tests for regression assertions; keep this a small manual sanity check, not a new
-browser scenario matrix.
+memory behavior, physical touch, audio or remote-motion quality. Regression assertions
+belong in the scenario suite; keep this a small manual sanity check.
 
 The optional `focus` input selects one brief exercise, with `basic` retaining the
 default checks above. `remote-motion` joins two independent pilots, retains the
@@ -246,12 +122,9 @@ fails the focus without retaining joined credentials or raw worlds.
 
 ## Manual performance and media tools
 
-Keep manual measurement fixtures under `benchmarks/` and test-only instrumentation
-under `tests/support/`; production must not import either.
-Deterministic benchmark contract tests prove workload validation or cleanup, not
-elapsed-time thresholds or native browser comparisons. Browser benchmarks and
-frame measurements are manual tools outside the gate. Playwright is retained for
-them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. CI's `wiki-media` lane verifies its
+Keep manual measurement fixtures and their instrumentation under `benchmarks/` and
+`scripts/harness/`; production must not import either. Browser benchmarks and frame
+measurements are manual tools outside the gate. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. CI's `wiki-media` lane verifies its
 committed baseline ([Wiki maintenance](../docs/wiki-maintenance.md#generate-or-verify-gifs)). Manual runner/frame measurements enter the
 common-Git heavyweight queue and retain their complete outcome and cleanup evidence.
 

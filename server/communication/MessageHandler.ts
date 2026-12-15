@@ -603,13 +603,7 @@ export class MessageHandler {
       return;
     }
 
-    const laser = this.gameEngine.laserCombat.spawnPlayer(
-      shooter.id,
-      laserStart,
-      laserDirection,
-      undefined,
-      requestId
-    );
+    const laser = this.gameEngine.laserCombat.spawnPlayer(shooter.id, laserStart, laserDirection);
     if (requestId !== undefined) {
       const acknowledgement: PlayerShotAcknowledgement = {
         requestId,

@@ -2,7 +2,7 @@ import { FURNACE_PIPE_SPEED, pipeToTownSquare } from '../../shared/furnaces';
 import type { Position } from '../../shared-types';
 
 /** How long the lit pipe stays bright after the light reaches Town Square. */
-export const FURNACE_PIPE_FADE_MS = 400;
+const FURNACE_PIPE_FADE_MS = 400;
 
 const MAX_PULSES = 8;
 

@@ -16,7 +16,7 @@ const MAX_DIMENSION = 4096;
 const PAN_MARGIN = 128;
 const SOURCE_PAD = 32;
 
-export interface ScanSceneryCamera {
+interface ScanSceneryCamera {
   readonly screen: Readonly<PlayfieldSize>;
   readonly viewport: Readonly<PlayfieldSize>;
   readonly zoom: number;

@@ -14,7 +14,7 @@ export function easeOutCubic(t: number): number {
   return 1 - (1 - x) ** 3;
 }
 
-export function burstTick(
+function burstTick(
   x: number,
   y: number,
   angle: number,

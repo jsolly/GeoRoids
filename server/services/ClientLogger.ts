@@ -43,9 +43,9 @@ import { SERVER_RELEASE_ID } from '../release';
  * what one report adds. See docs/diagnostics.md "Boundaries and loss".
  */
 const FIELDS = new Set(['level', 'line', 'sessionId', 'userAgent', 'pageUrl']);
-export const CLIENT_LOG_QUOTA_WINDOW_MS = 60_000;
-export const CLIENT_LOG_MESSAGES_PER_SOCKET_PER_WINDOW = 120;
-export const CLIENT_LOG_BYTES_PER_SOCKET_PER_WINDOW = 256 * 1024;
+const CLIENT_LOG_QUOTA_WINDOW_MS = 60_000;
+const CLIENT_LOG_MESSAGES_PER_SOCKET_PER_WINDOW = 120;
+const CLIENT_LOG_BYTES_PER_SOCKET_PER_WINDOW = 256 * 1024;
 /**
  * Process-wide sliding-window ceiling across all `/logs` sockets and reconnects.
  *
@@ -56,8 +56,8 @@ export const CLIENT_LOG_BYTES_PER_SOCKET_PER_WINDOW = 256 * 1024;
  * guaranteeing at least 10 minutes of retained evidence on disk even under
  * continuous saturation across reconnects and concurrent sockets.
  */
-export const CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW = 600;
-export const CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW = 1024 * 1024;
+const CLIENT_LOG_AGGREGATE_MESSAGES_PER_WINDOW = 600;
+const CLIENT_LOG_AGGREGATE_BYTES_PER_WINDOW = 1024 * 1024;
 const QUEUE_MAX_BYTES = 256 * 1024;
 const FLUSH_TIMEOUT_MS = 1000;
 

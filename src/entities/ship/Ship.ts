@@ -264,7 +264,7 @@ class Ship {
     }
   }
 
-  fireLaser(): void {
+  private fireLaser(): void {
     if (this.furnaceTransit) {
       return;
     }
@@ -444,7 +444,7 @@ class Ship {
     }
   }
 
-  generateLaser(): Laser {
+  private generateLaser(): Laser {
     return createLaser(this);
   }
 

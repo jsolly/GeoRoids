@@ -95,7 +95,7 @@ function projectPosition(geometry: MiniMapGeometry, position: { x: number; y: nu
   );
 }
 
-export function projectLocalToMiniMapInto(
+function projectLocalToMiniMapInto(
   out: { x: number; y: number },
   center: Position,
   radius: number,
@@ -152,7 +152,7 @@ function solidRadarInk(tint: string, alpha: number): string {
 }
 
 /** Draw the shared exploration mask behind known world marks. */
-export function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
+function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
   ctx.save();
   // Pale explored ground has to be its own ink: dark fog over a dark void disappears.
   const exploredInk = solidRadarInk(WIRE_PALETTE.REMOTE, EXPLORED_RADAR_ALPHA);

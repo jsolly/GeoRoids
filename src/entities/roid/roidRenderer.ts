@@ -105,7 +105,7 @@ export function clearAsteroidShatters(): void {
   idleSilhouettePixels = 0;
 }
 
-export function getRoidStrokeWidth(
+function getRoidStrokeWidth(
   radius: number
 ):
   | typeof VISUAL.ROID_STROKE_COLOSSAL
@@ -130,7 +130,7 @@ function shouldDrawRoidInnerFacet(radius: number): boolean {
 }
 
 /** Skip a pose that would throw during path construction and crash the frame. */
-export function canDrawAsteroid(roid: {
+function canDrawAsteroid(roid: {
   position: { x: number; y: number };
   r: number;
   angle: number;
@@ -335,7 +335,7 @@ function drawCachedRoidSilhouette(
 }
 
 /** Number of reflective facets to show at the current energy level. */
-export function reflectiveFacetCueCount(energy: number, maxEnergy: number): number {
+function reflectiveFacetCueCount(energy: number, maxEnergy: number): number {
   if (!Number.isFinite(energy) || !Number.isFinite(maxEnergy) || maxEnergy <= 0) {
     return 1;
   }

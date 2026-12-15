@@ -167,7 +167,7 @@ function documentAssets(html) {
     assets: assets.map((path) => new URL(`/${path}`, productionUrl).href),
   };
 }
-export async function waitForClientAssets({
+async function waitForClientAssets({
   verifyHttp,
   clock = sanityClock,
   signal,

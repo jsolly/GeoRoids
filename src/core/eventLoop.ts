@@ -2,7 +2,7 @@ import { debugIsOn } from '../constants/user-preferences';
 import { noteDebugFrame } from '../diagnostics/debugHudMetrics';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 
-export interface EventLoopLifecycle {
+interface EventLoopLifecycle {
   getIsGameRunning(): boolean;
   getCurrPlayer(): { ship: { exploding: boolean } } | null | undefined;
   resetPresentationClock(): void;
@@ -14,7 +14,7 @@ export interface EventLoopLifecycle {
   };
 }
 
-export interface EventLoopHost {
+interface EventLoopHost {
   window: Pick<Window, 'addEventListener' | 'removeEventListener'>;
   document: Pick<Document, 'addEventListener' | 'removeEventListener' | 'hidden'>;
   requestAnimationFrame(callback: FrameRequestCallback): number;

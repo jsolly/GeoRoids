@@ -331,7 +331,7 @@
       }
     },
     {
-      "includes": ["tests/**"],
+      "includes": ["tests/server/**"],
       "linter": {
         "rules": {
           "performance": {

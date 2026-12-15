@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
-
+import { satellitePickupRow } from '../scripts/harness/satellitePickups';
 import { GameEngine } from '../server/core/GameEngine';
 import { ServerClock } from '../server/core/ServerClock';
 import { GAME_TICK_MS } from '../shared/gameClock';
 import type { Position, SatellitePickupData, ServerGameState } from '../shared-types';
-import { satellitePickupRow } from '../tests/support/satellitePickups';
 import { ownBenchmarkIdentity } from './benchmark-identity';
 import { createOwnedLoopback, type OwnedLoopback } from './owned-loopback';
 import type { Measurement } from './results';

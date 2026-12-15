@@ -81,7 +81,7 @@ export function strokeKitHullOutline(
 }
 
 /** Existing hull edges arrive separately, then meet at their normal ship-space coordinates. */
-export function drawHullAssembly(
+function drawHullAssembly(
   ctx: DrawingContext,
   ship: Ship,
   x: number,
@@ -162,7 +162,7 @@ export function strokePhosphorSegment(
   ctx.restore();
 }
 
-export function drawGenericThruster(
+function drawGenericThruster(
   x: number,
   y: number,
   angle: number,
@@ -269,7 +269,7 @@ export function drawThrusterAtPosition(
 }
 
 // Helper function to draw player name under ship
-export function drawPlayerName(
+function drawPlayerName(
   name: string,
   x: number,
   y: number,
@@ -565,7 +565,7 @@ function drawCachedLaserBolt(
   ctx.restore();
 }
 
-export function drawLaserBolts(
+function drawLaserBolts(
   lasers: Array<{
     position: Position;
     velocity: Velocity;
@@ -852,7 +852,7 @@ function drawToolCycleNotice(
 }
 
 /** Tether geometry is already in screen space; keep it hairline at every zoom. */
-export function harpoonTetherStyle(): { dash: number[]; lineWidth: number; tipRadius: number } {
+function harpoonTetherStyle(): { dash: number[]; lineWidth: number; tipRadius: number } {
   return {
     // Solid cream — dashes ate the GD lock pixels on zoomed 1:1 samples.
     dash: [],
@@ -876,7 +876,7 @@ export function drawHaulerHarpoonRelative(
 }
 
 /** Tether + amber tip. Hauler only — other kits never draw this. */
-export function drawHaulerHarpoonVfx(
+function drawHaulerHarpoonVfx(
   ctx: DrawingContext,
   ship: Ship,
   screenX: number,
@@ -939,7 +939,7 @@ const SCOUT_SCAN_EDGE_OVERSHOOT = 1.1;
 const SCOUT_SCAN_FADE_START = 0.75;
 const SCOUT_SCAN_MAX_ALPHA = 0.28;
 
-export interface ScoutScanVisualHost {
+interface ScoutScanVisualHost {
   kitId: Ship['kitId'];
   abilityActiveFrames: number;
   health: number;
@@ -952,7 +952,7 @@ interface ScoutScanPulse {
 }
 
 /** The single expanding radar pulse, measured in viewport pixels. */
-export function scoutScanPulseGeometry(
+function scoutScanPulseGeometry(
   pulseIndex: number,
   screenX: number,
   screenY: number,

@@ -22,13 +22,7 @@ interface VerifiedHttpResponse {
   json(): Promise<unknown>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
-export type SanitySocketEvents = {
-  open: [];
-  message: [payload: WebSocket.RawData];
-  close: [code: number, reason?: Buffer];
-  error: [error: Error];
-};
-export interface SanitySocket {
+interface SanitySocket {
   readyState: number;
   send(text: string): void;
   close(code?: number, reason?: string): void;

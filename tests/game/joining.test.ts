@@ -1,0 +1,42 @@
+import { expect } from 'vitest';
+import { startScreen } from '../../scripts/ci-browser-sanity-controls';
+import { it as test } from '../helpers/fixtures';
+import { joinAs, openGame, pilotId } from './game.helpers';
+
+test('A pilot on a desktop can enter the universe under their name, and leaving frees their place', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'desktop');
+  try {
+    await startScreen(page).title.waitFor();
+    expect((await game.health()).world.players).toBe(0);
+
+    await joinAs(page, 'Ada');
+    expect(await pilotId(page)).not.toBe('');
+    await expect.poll(async () => (await game.health()).world.players).toBe(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+  await expect.poll(async () => (await game.health()).world.players).toBe(0);
+});
+
+test('A pilot on a phone can enter the universe and gets the touch controls', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors } = await openGame(browser, game, 'phone');
+  try {
+    const touchControls = page.locator('#touch-controls');
+    expect(await touchControls.isVisible()).toBe(false);
+
+    await joinAs(page, 'Grace');
+    await touchControls.waitFor();
+    expect(await touchControls.getAttribute('class')).toContain('is-touch');
+    expect(await pilotId(page)).not.toBe('');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

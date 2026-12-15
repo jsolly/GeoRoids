@@ -5,6 +5,7 @@ import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { RecordingSocket } from '../scripts/harness/recordingSocket';
 import { MessageHandler } from '../server/communication/MessageHandler';
 import { GameEngine } from '../server/core/GameEngine';
 import { ServerClock } from '../server/core/ServerClock';
@@ -14,7 +15,6 @@ import { WorldStore } from '../server/world/WorldStore';
 import { SnapshotDecoder } from '../shared/snapshotProtocol';
 import { WORLD } from '../shared/world';
 import type { ServerGameSnapshot } from '../shared-types';
-import { RecordingSocket } from '../tests/support/recordingSocket';
 import { ownBenchmarkIdentity } from './benchmark-identity';
 import { canonicalJson } from './results';
 import { recipientSnapshotOracle } from './snapshot-oracle';
@@ -31,7 +31,7 @@ const HARNESS_SOURCES = [
   'benchmarks/snapshot-oracle.ts',
   'benchmarks/websocket-frame-bytes.ts',
   'benchmarks/results.ts',
-  'tests/support/recordingSocket.ts',
+  'scripts/harness/recordingSocket.ts',
 ];
 const REQUIRED_SOURCES = [
   ...HARNESS_SOURCES,
@@ -66,7 +66,7 @@ function sourceInventory(): string[] {
       assert(files.length <= 4096, 'Source inventory exceeds inspection budget');
     }
   };
-  for (const directory of ['shared', 'server', 'src', 'setup', 'benchmarks', 'tests/support']) {
+  for (const directory of ['shared', 'server', 'src', 'setup', 'benchmarks', 'scripts/harness']) {
     visit(directory);
   }
   return files;
@@ -126,7 +126,7 @@ function verifySource(manifestPath: string, artifactPath: string) {
   };
 }
 
-export function readAtlasFixture(path: string) {
+function readAtlasFixture(path: string) {
   const text = readFileSync(path, 'utf8');
   const value: unknown = JSON.parse(text);
   assert(

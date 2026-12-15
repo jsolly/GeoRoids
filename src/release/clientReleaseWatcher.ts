@@ -1,14 +1,14 @@
 import { logger } from '../utils/Logger';
 
 /** A short foreground cadence helps pilots discover protocol updates promptly. */
-export const CLIENT_RELEASE_POLL_MS = 30_000;
+const CLIENT_RELEASE_POLL_MS = 30_000;
 export const UPDATE_ATTEMPT_KEY = 'georoids:client-update-attempt';
 const REQUEST_TIMEOUT_MS = 8000;
 const FOCUS_THROTTLE_MS = 2000;
 const BUILD_RELEASE_PATTERN = /^[a-f0-9]{40}$/iu;
 
 type ReleaseFetch = (input: string, init: RequestInit) => Promise<Response>;
-export interface ClientReleaseEnvironment {
+interface ClientReleaseEnvironment {
   fetch: ReleaseFetch;
   origin: string;
   document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;

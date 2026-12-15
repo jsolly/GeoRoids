@@ -41,7 +41,7 @@ test('A pilot can chip a colossal metal deposit twice while a crewmate watches, 
         shooterId: miner.id,
       });
     }
-    const [first, second] = hits.map((hit) => hit.wear as number);
+    const [first, second] = hits.map((hit) => hit['wear'] as number);
     expect(first).toBeGreaterThan(0);
     expect(second).toBeGreaterThan(first as number);
     expect(second).toBeLessThan(1);

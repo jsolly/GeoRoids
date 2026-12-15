@@ -23,7 +23,11 @@ import {
   registerMusicSession,
 } from './audioRuntime';
 import type { Mixer } from './mixer';
-import { readMusicIntensity, resetMusicIntensity } from './musicIntensity';
+import {
+  readMusicIntensity,
+  registerIntensityJumpListener,
+  resetMusicIntensity,
+} from './musicIntensity';
 import { registerMusicThreatListener, resetMusicThreats } from './musicThreat';
 import { registerRouteMusicListener, resetRouteMusic } from './routeMusic';
 import { type DecodedAsset, readyAsset, requestAsset } from './sampleBank';
@@ -150,7 +154,7 @@ const STINGERS = {
     minGapSeconds: 3,
   },
 } as const satisfies Record<string, StingerSpec>;
-export type StingerId = keyof typeof STINGERS;
+type StingerId = keyof typeof STINGERS;
 
 /** Everything flight needs, fetched while the title plays so Enter Universe never waits. */
 const FLIGHT_MUSIC: readonly MusicAssetId[] = [
@@ -162,6 +166,8 @@ const TITLE_FADE_SECONDS = 1.2;
 const STEM_RISE_CONSTANT = 0.05;
 const STEM_FALL_CONSTANT = 0.7;
 const INTENSITY_TICK_MS = 250;
+/** A rise in intensity at least this big between two looks is a surge. */
+const SURGE = 0.25;
 /** Never schedule onto a grid line closer than this: the audio thread needs the notice. */
 const SCHEDULE_LEAD_SECONDS = 0.03;
 /** Only breaks this close to the pilot earn a musical answer. */
@@ -355,10 +361,13 @@ function applyIntensity(): void {
   if (!mixer || !stems) {
     return;
   }
+  const previous = intensity;
   intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
   const next = stemLevels(intensity);
-  const beat = nextGridTime(mixer, 'beat');
+  // A sudden surge (a break, a smash, a hit) brings the band in on the next
+  // eighth note; a gentle rise still waits for the beat.
+  const entry = nextGridTime(mixer, intensity - previous >= SURGE ? 'eighth' : 'beat');
   for (const id of STEMS) {
     const loop = stems.get(id);
     const target = next[id];
@@ -372,7 +381,7 @@ function applyIntensity(): void {
     // A stem comes in on the beat, like a player entering; it leaves by fading.
     param.setTargetAtTime(
       target,
-      rising ? beat : now,
+      rising ? entry : now,
       rising ? STEM_RISE_CONSTANT : STEM_FALL_CONSTANT
     );
     stemTargets[id] = target;
@@ -574,6 +583,9 @@ registerMusicThreatListener(() => {
   applyIntensity();
 });
 registerRouteMusicListener(() => {
+  applyIntensity();
+});
+registerIntensityJumpListener(() => {
   applyIntensity();
 });
 

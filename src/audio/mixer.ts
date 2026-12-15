@@ -1,10 +1,10 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─┐
- *   world effects ──────── sfx ┴──┐
- *   score stems ─ layers ─┐       ├─ muffle ─┐
- *   stingers ─── music ─ lows ────┘          ├─ master ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   world beds (loops) ─ beds ─ carve ─┐
+ *   world effects ──────────────── sfx ┴──┐
+ *   score stems ─ layers ─┐               ├─ muffle ─┐
+ *   stingers ─── music ─ lows ─ carve ────┘          ├─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
  *   the pilot's own hull hits ─ focus ───────┤
  *   interface clicks ───────── ui ───────────┘
  *
@@ -13,7 +13,12 @@
  * within about 10 ms of the hit and lets them back over about 250 ms, and
  * cuts the score's lows (`lows`, a shelf under 280 Hz) about twice as deep,
  * so an impact's sub drop and body own the low end for their moment instead
- * of fighting the score's bass for it. Stingers duck only `layers`,
+ * of fighting the score's bass for it. The beds and the score also pass a
+ * fixed `carve`, a broad dip around 320 Hz, so their low-mid hum never sits
+ * where an impact's body speaks, and the whole mix gets its `weight`, a shelf
+ * under 90 Hz that puts back the sub-bass the references carry (their clips
+ * hold 5-8 dB more energy under 120 Hz than ours did, and 4-5 dB less between
+ * 120 and 500). Stingers duck only `layers`,
  * the way a fanfare sits over its own band. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
@@ -30,8 +35,8 @@
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -14 LUFS, a cruise near -21. */
-const MASTER_GAIN = 1.65;
+/** Overall level into the limiter: a busy co-op scene lands near -13 LUFS, a cruise near -17. */
+const MASTER_GAIN = 2.35;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -49,6 +54,13 @@ const LOWS_SHELF_HZ = 280;
 /** How much deeper the lows duck than the whole score, and the most they ever dip, dB. */
 const LOWS_DEPTH = 2;
 const LOWS_MAX_DB = 18;
+/** The fixed low-mid dip on the beds and the score: centre, width (Q) and depth. */
+const CARVE_HZ = 320;
+const CARVE_Q = 0.8;
+const CARVE_DB = -4;
+/** The sub-bass shelf on the whole mix. */
+const WEIGHT_HZ = 90;
+const WEIGHT_DB = 4;
 /** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
@@ -140,6 +152,15 @@ function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+function carve(context: AudioContext): BiquadFilterNode {
+  const filter = context.createBiquadFilter();
+  filter.type = 'peaking';
+  filter.frequency.value = CARVE_HZ;
+  filter.Q.value = CARVE_Q;
+  filter.gain.value = CARVE_DB;
+  return filter;
+}
+
 export function createMixer(context: AudioContext): Mixer {
   const master = context.createGain();
   master.gain.value = MASTER_GAIN;
@@ -154,7 +175,12 @@ export function createMixer(context: AudioContext): Mixer {
   const clip = context.createWaveShaper();
   clip.curve = truePeakCurve();
   clip.oversample = '4x';
-  master.connect(limiter);
+  const weight = context.createBiquadFilter();
+  weight.type = 'lowshelf';
+  weight.frequency.value = WEIGHT_HZ;
+  weight.gain.value = WEIGHT_DB;
+  master.connect(weight);
+  weight.connect(limiter);
   limiter.connect(trim);
   trim.connect(clip);
   clip.connect(context.destination);
@@ -181,15 +207,19 @@ export function createMixer(context: AudioContext): Mixer {
   const layers = context.createGain();
   const beds = context.createGain();
   const bedsDuck = context.createGain();
+  const bedsCarve = carve(context);
+  const musicCarve = carve(context);
   beds.connect(bedsDuck);
-  bedsDuck.connect(sfx);
+  bedsDuck.connect(bedsCarve);
+  bedsCarve.connect(sfx);
   sfx.connect(muffleFilter);
   focus.connect(master);
   ui.connect(master);
   layers.connect(music);
   music.connect(lows);
   lows.connect(musicDuck);
-  musicDuck.connect(muffleFilter);
+  musicDuck.connect(musicCarve);
+  musicCarve.connect(muffleFilter);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
@@ -198,6 +228,7 @@ export function createMixer(context: AudioContext): Mixer {
   let lastMuffle = Number.NEGATIVE_INFINITY;
   const nodes: AudioNode[] = [
     master,
+    weight,
     limiter,
     trim,
     clip,
@@ -211,6 +242,8 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     beds,
     bedsDuck,
+    bedsCarve,
+    musicCarve,
   ];
   return {
     context,

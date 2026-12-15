@@ -132,7 +132,7 @@ function stopSources(voice: Voice, when?: number): void {
   }
 }
 
-export class SoundEngine {
+class SoundEngine {
   private readonly voices: Voice[] = [];
   private readonly loops = new Set<LoopVoice>();
   private readonly lastPlay = new Map<CueId, number>();
@@ -292,10 +292,6 @@ export class SoundEngine {
     }
     this.lastPlay.clear();
     this.lastVariant.clear();
-  }
-
-  activeVoices(): number {
-    return this.voices.length;
   }
 
   private pickVariant(id: SfxAssetId, count: number): number {

@@ -37,7 +37,7 @@ interface Cargo {
 }
 
 /** Another pilot's ship as drawn this frame. */
-export interface WingmanShip {
+interface WingmanShip {
   id: string;
   ship: {
     kitId: ShipKitId;

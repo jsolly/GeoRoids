@@ -158,7 +158,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Ship destruction | `ship-death` | Hull plate, metal shatter and the blast over the sub; the local pilot also hears the `death` stinger |
 | Local hull damage | `hull-damage` | Dented hull plate, crack, sub and a few metal clinks, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; dulls the world and the score through a 2.4 kHz low-pass for 0.3 s (at most once a second) and ducks the score 7 dB |
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
-| Respawn | `respawn` | Rising shimmer as the hull assembles |
+| Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
 | Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It has no key, so it never clashes with the score |
@@ -197,17 +197,17 @@ trigger is the loudest gun in the mix.
 ## Mix
 
 ```text
-world loops ───────── beds ───┐
-world effects ─────── sfx ────┤
-score stems ─ layers ─┐       ├─ muffle ─┐
-stingers ──────────── music ─ lows ──┘   │
-own hull hit ─────── focus ──────────────┼─ master ─ limiter ─ trim ─ soft clip ─ speakers
-interface ─────────── ui ────────────────┘
+world loops ───────── beds ─ carve ─┐
+world effects ─────── sfx ──────────┤
+score stems ─ layers ─┐             ├─ muffle ─┐
+stingers ──────────── music ─ lows ─ carve ─┘   │
+own hull hit ─────── focus ─────────────────────┼─ master ─ weight ─ limiter ─ trim ─ soft clip ─ speakers
+interface ─────────── ui ───────────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. The master sits 4.3 dB up, so a busy
-co-op scene plays near -14 LUFS (phone speakers need it) and a cruise near
--21. The score is a bed: the `music` bus sits 8 dB down, so a smash's loudest
+`src/audio/mixer.ts` builds the graph. The master sits 7.4 dB up, so a busy
+co-op scene records near -13 LUFS (phone speakers need it, and the reference
+games' clips sit between -8 and -17) and a cruise near -17. The score is a bed: the `music` bus sits 8 dB down, so a smash's loudest
 moment stands well over the full arrangement, while the title theme (which plays alone) and
 the stingers set their own level on that bus. A fast 20:1 limiter above -4 dBFS
 touches only peaks, `trim` takes back exactly the makeup gain Web Audio's
@@ -230,6 +230,13 @@ without the whole score pumping. Only the musical stinger waits
 for the grid; the impact itself always sounds on the frame of the event.
 Stingers duck the stems by their own depth from the moment they land;
 overlapping ducks keep the deepest depth and the latest release.
+
+Two fixed tone stages set the mix's balance against the reference games'
+clips, which carry 5-8 dB more of their energy under 120 Hz and 4-5 dB less
+between 120 and 500 Hz than this mix did. `carve`, a broad 4 dB dip at 320 Hz
+(Q 0.8) on the world's loops and the score, keeps their low-mid hum out of the
+band where an impact's body speaks; `weight`, a 4 dB shelf under 90 Hz on the
+master, gives the whole mix its sub-bass floor ahead of the limiter.
 
 `src/audio/soundEngine.ts` plays each voice through its own gain, optional
 low-pass and stereo panner:
@@ -287,7 +294,7 @@ rising to 0.85 at full speed), other pilots on screen (0.22 for one, 0.28 for
 two or more), a travel route (0.36) and any `pushMusicThreat()` holder such as a
 hunting spider (1). Pair every push with `clearMusicThreat()`
 (`src/audio/musicThreat.ts`); counts nest and leaving the playfield clears them.
-New events add a row to `CUE_ENERGY` or call `noteMoment`.
+New events play a cue and give it a row in `CUE_ENERGY` (level, seconds held).
 
 Every 250 ms `src/audio/music.ts` maps intensity to stem levels: the pad always
 plays, the pulse fades in between 0.14 and 0.3, the drums between 0.42 and 0.55
@@ -296,7 +303,16 @@ balance so it carries a cruise alone. The whole score also leans in: a calm
 cruise plays it at 0.55 of full level (about 5 dB down), rising to full by
 intensity 0.8, so drifting to a smash spans the music's level as well as its layers. A
 stem coming in glides up from the next beat, so it enters in time; one leaving
-fades over a couple of seconds.
+fades over a couple of seconds. A surge does not wait for the quarter-second
+look: a cue that lifts intensity by 0.15 or more re-reads the score at once,
+and a rise of 0.25 or more brings the new stems in on the next eighth note, so
+the band answers a break or a hit within about a quarter second.
+
+The `delivery` stinger is a fanfare rather than a ping: a brass section
+chord (detuned saws whose filter blooms open over 80 ms, with a square an
+octave down) across three octaves on the beat, with a boom, a crash and the
+root in the bass, two syncopated answering stabs an octave up, a sixteenth-note
+run up the chord and a high bell and shimmer on beat four.
 
 Stingers are quantized to the score clock and voiced in the chord sounding when
 they land: a break waits for the next eighth note (at most one every 0.9

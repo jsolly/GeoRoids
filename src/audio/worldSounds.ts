@@ -7,7 +7,7 @@ import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types
 import { playStinger } from './music';
 import { playCue } from './soundEngine';
 
-export interface RockDestruction {
+interface RockDestruction {
   at: Position;
   material?: AsteroidMaterial;
   size: number;

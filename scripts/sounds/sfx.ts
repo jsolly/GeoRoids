@@ -1081,9 +1081,13 @@ function respawn(): Stereo {
       shape(stab, strike(0.006, 0.6));
       mixStereo(bus, widen(stab, 1, 12602 + midi), 0.78, 0.09);
     }
-    const bell = fm(1.6, midiHz(84), 3.5, (t) => 2 * Math.exp(-t / 0.1) + 0.2);
-    shape(bell, strike(0.002, 0.6));
-    place(bus, bell, 0.78, 0.25, 0);
+    // The hull locking together: a short burst of inharmonic glints that
+    // thin out fast, never a held pure tone ringing on after the flash.
+    [2.1, 2.9, 3.7, 4.6, 5.8].forEach((ratio, k) => {
+      const glint = fm(0.4, midiHz(60) * ratio, 1.4, (t) => 1.6 * Math.exp(-t / 0.03) + 0.4);
+      shape(glint, strike(0.001, 0.07 + 0.02 * k));
+      place(bus, glint, 0.78 + k * 0.018, 0.08, (k % 2 === 0 ? -1 : 1) * 0.5);
+    });
     place(bus, subDrop(1.4, 110, 32, 0.06, 0.5), 0.78, 1.1, 0);
     place(bus, crack(rng, 0.05, 0.006, 5000), 0.78, 0.4, 0);
   });

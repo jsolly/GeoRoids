@@ -4,7 +4,7 @@ import { getDistance } from '../utils/mathUtils';
 
 type ViewportSize = { width: number; height: number };
 
-export interface PlaybackPlan {
+interface PlaybackPlan {
   shouldPlay: boolean;
   volumeScale: number;
   offset?: Position;

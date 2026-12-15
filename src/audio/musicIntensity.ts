@@ -10,8 +10,9 @@
  *   - states that last (`setTowMotion`, `setNearbyPilots`, a travel route, a
  *     hunting spider) that keep a floor while they are true.
  *
- * Future events (discoveries, traps, world events, a build finishing) add a
- * row to `CUE_ENERGY` or call `noteMoment` with their own level and hold.
+ * Future events (discoveries, traps, world events, a build finishing) play a
+ * cue and give it a row in `CUE_ENERGY`: the level it lifts the score to and
+ * how long it holds there.
  */
 import type { CueId } from './cues';
 import { isMusicThreatActive } from './musicThreat';
@@ -54,6 +55,18 @@ interface Moment {
 const moments = new Map<string, Moment>();
 let towMotion: number | null = null;
 let nearbyPilots = 0;
+/** A moment this much above the current intensity re-reads the score at once. */
+const JUMP = 0.15;
+let onJump: (() => void) | undefined;
+
+/**
+ * The score asks to hear about a sudden rise (a break, a hit) as it happens
+ * rather than at its next quarter-second look, so the band answers the event
+ * on the next eighth note instead of up to a beat and a tick later.
+ */
+export function registerIntensityJumpListener(listener: () => void): void {
+  onJump = listener;
+}
 
 function momentLevel(moment: Moment, now: number): number {
   if (now <= moment.heldUntil) {
@@ -63,7 +76,7 @@ function momentLevel(moment: Moment, now: number): number {
 }
 
 /** A short-lived burst of intensity: `level` held for `holdSeconds`, then falling away. */
-export function noteMoment(
+function noteMoment(
   key: string,
   level: number,
   holdSeconds: number,
@@ -71,10 +84,14 @@ export function noteMoment(
 ): void {
   const previous = moments.get(key);
   const current = previous ? momentLevel(previous, now) : 0;
+  const jumped = level >= readMusicIntensity(now) + JUMP;
   moments.set(key, {
     level: Math.max(level, current),
     heldUntil: Math.max(now + holdSeconds * 1000, previous?.heldUntil ?? 0),
   });
+  if (jumped) {
+    onJump?.();
+  }
 }
 
 export function noteCueActivity(cue: CueId, volumeScale: number, now = performance.now()): void {

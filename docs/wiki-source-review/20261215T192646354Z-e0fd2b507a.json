@@ -1,0 +1,32 @@
+{
+  "note": "Made five audio types private to their modules and removed SoundEngine.activeVoices, which nothing calls since the unit suite left. No player-facing behavior changed; the hud-network, terrain, hauler and asteroids pages stay accurate.",
+  "sources": {
+    "src/audio/audioRuntime.ts": {
+      "reviewed": "sha256:417f293148562c96372c7252e01b46f52dfea8c2eea579920774dfc49704a2d3",
+      "replaces": ["20261215T192419813Z-f859c7449f.json"]
+    },
+    "src/audio/music.ts": {
+      "reviewed": "sha256:40a94ea7abf55ba599404f80aeced667776d8ee8632ce7e9cf8fb2a60b0d9fa7",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json"]
+    },
+    "src/audio/shipLoops.ts": {
+      "reviewed": "sha256:ec8c3e39f44a25ea24bff56a95b38c3bb10cc5aa3df1193dedcd923f1b8f1be0",
+      "replaces": ["20261212T192657395Z-89100281ec.json"]
+    },
+    "src/audio/soundEngine.ts": {
+      "reviewed": "sha256:891a08470d944f02302d29e77e72bc2bc6f3cb042e50fc8f9fb1dba440823e99",
+      "replaces": ["20261215T192419813Z-f859c7449f.json"]
+    },
+    "src/audio/spatialAudio.ts": {
+      "reviewed": "sha256:949388b3eeeaf5e9983582ef94689a43bf37d770d8ff1b31f261f5d084d8e368",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json"]
+    },
+    "src/audio/worldSounds.ts": {
+      "reviewed": "sha256:f0dc78ad778128facb0fc4ea2f0e0f51fa0541c4a48e48f00f25307b0f71647d",
+      "replaces": ["20261212T192657395Z-89100281ec.json"]
+    }
+  },
+  "topics": ["asteroids", "hauler", "hud-network", "terrain"],
+  "media": [],
+  "owners": {}
+}

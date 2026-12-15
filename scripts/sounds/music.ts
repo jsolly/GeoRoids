@@ -42,6 +42,7 @@ import {
   Rng,
   reverb,
   type Stereo,
+  saturate,
   setWidth,
   shape,
   stereo,
@@ -607,42 +608,98 @@ function stingerBreak(chordName: ScoreChord): Stereo {
 }
 
 /**
- * A delivery is the payoff: a bright chord hit with a boom and crash, then a
- * sixteenth-note run up the chord and a last high bell on beat four.
+ * A brass section voice for the payoff: a detuned saw stack whose filter
+ * blooms open over the first 80 ms (the "bwah" of a horn section), with a
+ * square an octave down for chest and a breathy attack.
+ */
+function brassVoice(note: Note, rng: Rng): Mono {
+  const seconds = note.length + 0.6;
+  const hz = midiHz(note.midi);
+  const body = supersaw(seconds, hz, 7, 14, rng);
+  const chest = oscillator(seconds, hz / 2, 'square', rng.next());
+  const breath = noise(0.09, rng);
+  filter(breath, 'bandpass', Math.min(10000, hz * 3), 1);
+  shape(breath, strike(0.002, 0.03));
+  const out = sum(seconds, [
+    [body, 0.6],
+    [chest, 0.18],
+    [breath, 0.2],
+  ]);
+  filter(
+    out,
+    'lowpass',
+    (t) => 900 + 5200 * Math.min(1, t / 0.08) * (0.7 + 0.3 * Math.exp(-t / 0.25)),
+    1.4
+  );
+  saturate(out, 1.6);
+  return shape(out, (t) => {
+    if (t < 0.012) {
+      return t / 0.012;
+    }
+    if (t < note.length) {
+      return 1 - 0.3 * Math.min(1, t / 0.8);
+    }
+    return Math.max(0, 0.7 * (1 - (t - note.length) / 0.6));
+  });
+}
+
+/**
+ * A delivery is the payoff, so it plays like a fanfare rather than a ping: a
+ * full brass chord across three octaves on the beat with a boom, a crash and
+ * the root in the bass, two syncopated answering stabs an octave up, a
+ * sixteenth-note run up the chord and a high bell and shimmer on beat four.
  */
 function stingerDelivery(chordName: ScoreChord): Stereo {
   const chord = CHORDS[chordName];
   const seed = 400 + SCORE_CHORD_SET.indexOf(chordName) * 10;
   const g = SCORE_GRID;
-  const bus = stereo(4);
+  const bus = stereo(4.4);
   const rng = new Rng(seed);
   const top = chord.bright.at(-1) ?? 84;
-  chordStab(bus, 0, chord.bright, 0.1, seed + 1);
-  const held = chord.bright.map((midi) => ({ time: 0, length: g.beat * 4, midi, velocity: 0.8 }));
-  playPart(bus, held, padVoice, 0.1, 0, seed + 2);
-  const root = [{ time: 0, length: g.beat * 3, midi: chord.bass + 12, velocity: 1 }];
-  playPart(bus, root, subVoice, 0.45, 0, seed + 3);
+  const section = [chord.bass + 12, chord.bass + 19, ...chord.bright.slice(1, 5)];
+  const held = section.map((midi) => ({ time: 0, length: g.beat * 1.6, midi, velocity: 1 }));
+  playPart(bus, held.slice(0, 3), brassVoice, 0.14, -0.35, seed + 1);
+  playPart(bus, held.slice(3), brassVoice, 0.14, 0.35, seed + 2);
+  playPart(bus, held, padVoice, 0.08, 0, seed + 3);
+  const root = [{ time: 0, length: g.beat * 2.5, midi: chord.bass + 12, velocity: 1 }];
+  playPart(bus, root, subVoice, 0.3, 0, seed + 4);
+  playPart(bus, root, bassVoice, 0.2, 0, seed + 5);
   place(bus, boom(rng, 2.2), 0, 0.6, 0);
-  place(bus, crash(rng, 2.6), 0, 0.22, 0);
-  place(bus, kick(rng, 1.2), 0, 0.5, 0);
+  place(bus, kick(rng, 1.2), 0, 0.55, 0);
+  place(bus, tom(rng, midiHz(chord.bass + 24)), 0, 0.4, -0.25);
+  place(bus, crash(rng, 2.8), 0, 0.26, 0.15);
+  for (const at of [g.step * 3, g.beat]) {
+    chordStab(
+      bus,
+      at,
+      chord.bright.slice(2).map((m) => m + 12),
+      0.07,
+      seed + 6
+    );
+    place(bus, tom(rng, midiHz(chord.bass + 31)), at, 0.3, 0.25);
+  }
   const run = [...chord.bright.slice(1), top + 5].map((midi, k) => ({
-    time: g.beat + k * g.step,
+    time: g.beat * 2 + k * g.step,
     length: g.step * 0.9,
     midi: midi < 72 ? midi + 12 : midi,
     velocity: 0.9,
   }));
-  playPart(bus, run, glassPluck, 0.16, 0.1, seed + 4);
-  bellRun(bus, g.beat * 3, [top + 12], 0, 0.2, seed + 5);
-  pingPong(bus, g.step * 3, 0.3, 0.22, 5000);
+  playPart(bus, run, glassPluck, 0.15, 0.1, seed + 7);
+  bellRun(bus, g.beat * 3, [top + 12, top + 7], 0.03, 0.2, seed + 8);
+  const shimmer = noise(1.6, rng);
+  filter(shimmer, 'highpass', 7000, 0.7);
+  shape(shimmer, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 0.5));
+  mixStereo(bus, widen(shimmer, 1, seed + 9), g.beat * 3, 0.05);
+  pingPong(bus, g.step * 3, 0.28, 0.2, 5000);
   reverb(bus, {
-    decay: 2.4,
+    decay: 2.6,
     preDelay: 0.02,
-    mix: 0.28,
+    mix: 0.3,
     damping: 5200,
     lowCut: 200,
-    seed: seed + 6,
+    seed: seed + 10,
   });
-  return fadeTail(setWidth(bus, 1.2), 0.5);
+  return fadeTail(setWidth(bus, 1.3), 0.5);
 }
 
 /** Town Square grew: a tom roll, IV-V stabs and the hook over a big C major arrival. */

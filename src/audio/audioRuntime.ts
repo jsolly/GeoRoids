@@ -12,7 +12,7 @@ import { logger } from '../utils/Logger';
 import { setStoredItem } from '../utils/safeStorage';
 import { createMixer, type Mixer } from './mixer';
 
-export interface AudioSession {
+interface AudioSession {
   start: (mixer: Mixer) => void;
   stop: () => void;
   reset: () => void;
@@ -412,7 +412,7 @@ export function setSound(pref: boolean): void {
 }
 
 /** Stop cues without tearing down a live music session. */
-export function muteSfxKeepSession(): void {
+function muteSfxKeepSession(): void {
   stopSfxSources();
   setSfxBusOpen(false);
   if (!sessionEnabled()) {

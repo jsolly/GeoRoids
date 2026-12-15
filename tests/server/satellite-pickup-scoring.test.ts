@@ -27,7 +27,7 @@ test('A pilot can fly near a loose satellite pickup and collect it for points wi
   const before = collector.wire.mark();
 
   // One frame passes with the pilot in range; the pilot sends nothing.
-  world.step(1);
+  await world.step(1);
   const seen = await collector.frame();
 
   expect(actor(seen, collector.id).cargo).toBe(SATELLITE_PICKUP.SCORE_BONUS);

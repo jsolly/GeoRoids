@@ -12,13 +12,13 @@ test('A pilot can join and get a v4 keyframe stamped with the tick it shows, and
   expect(first.state.gameTime).toBe(first.tick);
   expect(actor(first, ada.id).id).toBe('Ada');
 
-  world.step(3);
+  await world.step(3);
   const delta = await ada.next('delta');
   expect(delta.version).toBe(4);
   expect(delta.tick).toBe(first.tick + 3);
   expect(delta.state.gameTime).toBe(delta.tick);
 
-  world.step(2);
+  await world.step(2);
   const keyframe = await ada.frame();
   expect(keyframe.tick).toBe(first.tick + 5);
   expect(keyframe.state.gameTime).toBe(keyframe.tick);
@@ -30,7 +30,7 @@ test('A pilot can see a crewmate who joins later, and both see each other in fra
   const world = await testWorld({ seed: 11, scene: { pilots: [{ name: 'Ada', kit: 'scout' }] } });
   const ada = world.pilot('Ada');
   await ada.frame();
-  world.step(4);
+  await world.step(4);
 
   const grace = await world.join('Grace', 'scout');
   const [adaView, graceView] = [await ada.frame(), await grace.frame()];

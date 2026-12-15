@@ -256,15 +256,17 @@ export class WorldCheckpointer {
    * A writer that does not drain within the shutdown budget forfeits the
    * final flush: the worker is still closed on its own deadline, and the
    * skipped flush is reported so the exit is not mistaken for a clean one.
+   * A manual-loop world passes an unbounded wait: it judges game state, not
+   * how fast the machine drained.
    */
-  async shutdown(): Promise<void> {
+  async shutdown(idleWaitMs = SHUTDOWN_IDLE_WAIT_MS): Promise<void> {
     const { persistence } = this.inputs;
     if (!persistence) {
       return;
     }
     let drained = false;
     try {
-      drained = await this.whenIdle(SHUTDOWN_IDLE_WAIT_MS);
+      drained = await this.whenIdle(idleWaitMs);
       if (drained && !this.failure) {
         this.requestFullFlush();
         this.flush({ final: true });
@@ -277,7 +279,7 @@ export class WorldCheckpointer {
     this.throwIfFailed();
     if (!drained) {
       throw new Error(
-        `World writer did not drain within ${SHUTDOWN_IDLE_WAIT_MS} ms; the final flush was skipped`
+        `World writer did not drain within ${idleWaitMs} ms; the final flush was skipped`
       );
     }
   }

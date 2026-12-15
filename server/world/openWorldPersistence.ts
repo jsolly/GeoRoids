@@ -8,8 +8,11 @@ import type { WorldPersistence } from './worldPersistence';
  * on the disk. An in-memory database cannot cross threads, so the integration
  * runners' `:memory:` world commits inline instead.
  */
-export function openWorldPersistence(path: string): WorldPersistence {
+export function openWorldPersistence(
+  path: string,
+  options: { readonly shutdownTimeoutMs?: number } = {}
+): WorldPersistence {
   return path === ':memory:'
     ? new InlineWorldPersistence(new WorldStore(path))
-    : new WorkerWorldPersistence(path);
+    : new WorkerWorldPersistence(path, options);
 }

@@ -1,15 +1,18 @@
+import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 import { WebSocket } from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
 import { SteppedServerClock } from '../../server/core/ServerClock';
-import { createServerInstance } from '../../server/createServer';
+import { BROADCAST_EVERY_FRAMES, createServerInstance } from '../../server/createServer';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER } from '../../shared/constants/gameplay';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
@@ -270,7 +273,7 @@ class Pilot {
    * round trip delivers every frame the server sent before it, so the pilot has acknowledged them
    * all; the second proves the server read those acknowledgements, so the pilot may be sent more.
    */
-  private async caughtUp(): Promise<void> {
+  async caughtUp(): Promise<void> {
     await this.wire.barrier();
     await this.wire.barrier();
   }
@@ -366,7 +369,11 @@ class TestWorld {
   private readonly roster: Pilot[] = [];
   private stopping: Promise<void> | undefined;
 
-  constructor(private readonly settings: ServerSettings) {}
+  /** `observe` sees the world after every frame this world plays, scene setup included. */
+  constructor(
+    private readonly settings: ServerSettings,
+    private readonly observe?: (engine: GameEngine) => void
+  ) {}
 
   async start(world: WorldSpec): Promise<void> {
     this.current = await manualServer(this.clock, world, this.settings);
@@ -415,7 +422,7 @@ class TestWorld {
       }
     }
     if (scene.worker === true) {
-      this.step(AI_SHIPS.spawnDelayFrames);
+      await this.step(AI_SHIPS.spawnDelayFrames);
     }
     if (scene.rocks !== undefined) {
       clearTheSky(this.engine);
@@ -451,10 +458,23 @@ class TestWorld {
 
   /**
    * Plays `frames` game ticks of the world, one tick of server time apiece; every second tick
-   * sends each pilot the frame the 30 Hz broadcast would.
+   * sends each pilot the frame the 30 Hz broadcast would. After each broadcast every connected
+   * pilot applies its frame and the server reads the acknowledgement before the next frame plays,
+   * as a client that keeps up does, so which frames a pilot is sent never depends on how fast
+   * this machine stepped.
    */
-  step(frames: number): void {
-    this.server.step(frames);
+  async step(frames: number): Promise<void> {
+    for (let frame = 0; frame < frames; frame++) {
+      this.server.step(1);
+      this.observe?.(this.engine);
+      if (serverTick(this.engine) % BROADCAST_EVERY_FRAMES === 0) {
+        await Promise.all(
+          this.roster
+            .filter((pilot) => pilot.wire.ws.readyState === WebSocket.OPEN)
+            .map((pilot) => pilot.caughtUp())
+        );
+      }
+    }
   }
 
   /** A pilot who opens the game and joins as `name` flying `kit`. */
@@ -508,7 +528,7 @@ class TestWorld {
       if (this.engine.laserCombat.shots().length === 0) {
         return;
       }
-      this.step(1);
+      await this.step(1);
     }
     throw new Error(`${pilot.name}'s shot was still flying after ${SHOT_FRAME_CEILING} frames`);
   }
@@ -553,65 +573,46 @@ class TestWorld {
   }
 }
 
-/**
- * Starts a test world: a real game server on loopback on the manual loop, seeded with `seed` and
- * reading `path` when given, with `scene` set before the scenario plays. Nothing moves until the
- * scenario steps frames. The world closes when the test finishes.
- */
-export async function testWorld(
-  spec: WorldSpec & { readonly scene?: Scene; readonly server?: ServerSettings }
-): Promise<TestWorld> {
-  const world = new TestWorld(spec.server ?? {});
-  onTestFinished(() => world.close());
+type WorldOptions = WorldSpec & {
+  readonly scene?: Scene;
+  readonly server?: ServerSettings;
+  /** Sees the world once its scene is placed, then after every frame it plays. */
+  readonly observe?: (engine: GameEngine) => void;
+};
+
+/** Starts a test world and sets its scene; the caller shuts it down. */
+async function openWorld(spec: WorldOptions, closeWhenTestEnds: boolean): Promise<TestWorld> {
+  const world = new TestWorld(spec.server ?? {}, spec.observe);
+  if (closeWhenTestEnds) {
+    onTestFinished(() => world.close());
+  }
   await world.start(spec);
   await world.set(spec.scene ?? {});
   return world;
 }
 
 /**
- * Everything in the world that a rule changes, in the order the world keeps it: every ship,
- * rock, loot drop, satellite pickup and live shot. Two runs of one replay agree on every frame.
+ * Starts a test world: a real game server on loopback on the manual loop, seeded with `seed` and
+ * reading `path` when given, with `scene` set before the scenario plays. Nothing moves until the
+ * scenario steps frames. The world closes when the test finishes.
+ */
+export function testWorld(spec: WorldOptions): Promise<TestWorld> {
+  return openWorld(spec, true);
+}
+
+/**
+ * Everything in the world that a rule changes: the whole world as the server would serialise it
+ * for a pilot who sees everything (every ship and bot with its motion, cable and timers, every
+ * rock, loot drop, pickup, spider, roly-poly, the campaign's hives and meteors, the settlement and
+ * the atlas), the live shots, and where the world's seeded random stream stands. Two runs of one
+ * replay agree on every frame.
  */
 function worldState(engine: GameEngine) {
   return {
     tick: engine.getSimulationClock().gameTime,
     serverTime: engine.getServerTime(),
-    ships: engine.getAllPlayers().map((ship) => ({
-      id: ship.id,
-      kit: ship.kitId,
-      position: ship.position,
-      velocity: ship.velocity,
-      angle: ship.angle,
-      health: ship.health,
-      score: ship.score,
-      cargo: ship.cargo,
-      thrusting: ship.thrusting,
-      exploding: ship.exploding,
-    })),
-    rocks: engine.asteroidManager.getAllAsteroids().map((row) => ({
-      id: row.id,
-      material: row.material,
-      position: row.position,
-      velocity: row.velocity,
-      size: row.size,
-      health: row.health,
-      rotation: row.rotation,
-    })),
-    loot: engine.lootManager.getAll().map((drop) => ({
-      id: drop.id,
-      kind: drop.kind,
-      position: drop.position,
-      points: drop.points,
-      mass: drop.mass,
-    })),
-    pickups: engine.satellitePickupManager.getAllPickups().map((pickup) => ({
-      id: pickup.id,
-      state: pickup.state,
-      ownerId: pickup.ownerId,
-      position: pickup.position,
-      velocity: pickup.velocity,
-      health: pickup.health,
-    })),
+    random: engine.randomStateForTesting(),
+    world: engine.snapshots.wholeWorld(),
     shots: engine.laserCombat.shots().map((shot) => ({
       id: shot.id,
       ownerId: shot.ownerId,
@@ -778,14 +779,25 @@ interface ReplayFrame {
 }
 
 /**
- * Plays `replay` once in a fresh test world: sets its scene, then on each frame sends that
- * frame's inputs (each handled by the server before the next) and plays the frame. Returns the
- * world after every frame; the world is shut down before this returns.
+ * Plays `replay` once in a fresh test world, recording the world once its scene is placed and
+ * after every frame from then on, scene setup (the AI Worker's arrival) included. Then, on each
+ * of the replay's frames, it sends that frame's inputs (each handled by the server before the
+ * next) and plays the frame. The world is shut down before this returns.
  */
-export async function playReplay(replay: Replay): Promise<ReplayFrame[]> {
-  const world = await testWorld({ seed: replay.seed, scene: replay.scene });
+async function playReplayFrames(
+  replay: Replay,
+  closeWhenTestEnds: boolean
+): Promise<ReplayFrame[]> {
   const frames: ReplayFrame[] = [];
+  const keep = (engine: GameEngine): void => {
+    frames.push({ hash: worldHash(engine), state: worldState(engine) });
+  };
+  const world = await openWorld(
+    { seed: replay.seed, scene: replay.scene, observe: keep },
+    closeWhenTestEnds
+  );
   try {
+    keep(world.engine);
     for (let frame = 0; frame < replay.frames; frame++) {
       for (const input of replay.inputs.filter((entry) => entry.frame === frame)) {
         const pilot = world.pilot(input.pilot);
@@ -798,8 +810,7 @@ export async function playReplay(replay: Replay): Promise<ReplayFrame[]> {
           await pilot.settle();
         }
       }
-      world.step(1);
-      frames.push({ hash: worldHash(world.engine), state: worldState(world.engine) });
+      await world.step(1);
     }
   } finally {
     await world.shutdown();
@@ -807,8 +818,68 @@ export async function playReplay(replay: Replay): Promise<ReplayFrame[]> {
   return frames;
 }
 
-/** The frame (counted from 1) on which two runs of one replay first disagree, or 0 if never. */
-export function firstDifference(a: readonly ReplayFrame[], b: readonly ReplayFrame[]): number {
+/** Plays `replay` once in a fresh test world in this process; see `playReplayFrames`. */
+export function playReplay(replay: Replay): Promise<ReplayFrame[]> {
+  return playReplayFrames(replay, true);
+}
+
+/** The environment flag that makes this module play one replay for its parent and exit. */
+const REPLAY_CHILD = 'GEOROIDS_REPLAY_CHILD';
+
+/**
+ * Plays `replay` in a separate Node process that loads every module afresh, and returns the hash
+ * of the world after each frame. A source of drift that is fixed for the life of one process (a
+ * value drawn once when a module loads) agrees between two runs in this process but not with
+ * this one.
+ */
+export function playReplayInAnotherProcess(replay: Replay): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const child = fork(fileURLToPath(import.meta.url), [], {
+      execArgv: ['--import', 'tsx'],
+      env: { ...process.env, [REPLAY_CHILD]: '1' },
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    });
+    let hashes: string[] | undefined;
+    child.once('message', (message) => {
+      hashes = message as string[];
+    });
+    child.once('error', reject);
+    child.once('exit', (code) => {
+      if (code === 0 && hashes !== undefined) {
+        resolve(hashes);
+      } else {
+        reject(new Error(`The replay process exited with ${code} before sending its frames`));
+      }
+    });
+    child.send(replay);
+  });
+}
+
+if (process.env[REPLAY_CHILD] === '1' && process.send !== undefined) {
+  process.once('message', (replay) => {
+    void playReplayFrames(replay as Replay, false).then(
+      (frames) => {
+        process.send?.(
+          frames.map((frame) => frame.hash),
+          () => process.exit(0)
+        );
+      },
+      (error: unknown) => {
+        process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+        process.exit(1);
+      }
+    );
+  });
+}
+
+/**
+ * The recorded frame (counted from 1, the placed scene first) on which two runs of one replay
+ * first disagree, or 0 if never.
+ */
+export function firstDifference(
+  a: ReadonlyArray<{ readonly hash: string }>,
+  b: ReadonlyArray<{ readonly hash: string }>
+): number {
   const length = Math.max(a.length, b.length);
   for (let frame = 0; frame < length; frame++) {
     if (a[frame]?.hash !== b[frame]?.hash) {
@@ -847,7 +918,7 @@ export function unmetExpectations(replay: Replay, last: ReplayFrame | undefined)
       }
     }
   };
-  check('ships', last?.state.ships ?? [], replay.expect?.ships);
-  check('rocks', last?.state.rocks ?? [], replay.expect?.rocks);
+  check('ships', last?.state.world.entities ?? [], replay.expect?.ships);
+  check('rocks', last?.state.world.asteroids ?? [], replay.expect?.rocks);
   return unmet;
 }

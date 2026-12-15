@@ -311,6 +311,12 @@ the concurrent socket cap refuses new `/logs` handshakes with HTTP 429 without
 spending the sliding-window rate budget, and never affects `/ws` gameplay
 admission.
 
+`tests/server/pilot-pages-forward-logs-through-the-log-socket.test.ts` checks
+only that a page's well-formed record is accepted and written. No automated test
+guards the refusals above (the 64 KiB frame cap, malformed, retired and
+over-quota frames, the upgrade budgets or the concurrent-socket cap), because
+sending a bad frame is fault injection, which the player scenarios do not do.
+
 The `/ws` gameplay lane remains a separate per-address busy-period budget: a
 gameplay bucket rolls only after a full window with no accepted gameplay
 upgrade from that address, and a refusal does not advance that clock, so

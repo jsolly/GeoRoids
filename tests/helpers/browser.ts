@@ -45,17 +45,96 @@ export async function newVisitor(browser: Browser, device: Device): Promise<Brow
   return context;
 }
 
+/** What a held page's game socket has carried, counted inside the page as it happens. */
+interface PageWire {
+  /** The name the page's game sockets give the server, so its counts match the page's. */
+  readonly tag: string;
+  /** Messages the page sent on its game sockets. */
+  readonly sent: number;
+  /** Messages the page's game sockets delivered to the page. */
+  readonly received: number;
+}
+
+/**
+ * Runs in the page before any of its own scripts. `Math.random` becomes a small seeded generator
+ * (mulberry32), so every draw the client makes (its spawn point among them) repeats on every run.
+ * Every game socket (`/ws`) the page opens counts the messages it sends and receives, and names
+ * itself to the server with a `wire` query parameter, so a scenario can wait until the server has
+ * read everything the page sent and the page has received everything the server sent.
+ */
+function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const wire = { tag, sent: 0, received: 0, sentLog: [] as string[] };
+  Object.defineProperty(globalThis, '__georoidsWire', { value: wire });
+  const Native = globalThis.WebSocket;
+  class CountedWebSocket extends Native {
+    private readonly game: boolean;
+
+    constructor(url: string | URL, protocols?: string | string[]) {
+      const address = new URL(url, globalThis.location.href);
+      const game = address.pathname === '/ws';
+      if (game) {
+        address.searchParams.set('wire', tag);
+      }
+      super(address, protocols);
+      this.game = game;
+      if (game) {
+        this.addEventListener('message', () => {
+          wire.received++;
+        });
+      }
+    }
+
+    override send(data: Parameters<WebSocket['send']>[0]): void {
+      super.send(data);
+      if (this.game) {
+        wire.sent++;
+        wire.sentLog.push(typeof data === 'string' ? data : '');
+      }
+    }
+  }
+  globalThis.WebSocket = CountedWebSocket;
+}
+
 /**
  * A new page whose clock is installed and held before it loads anything: its `Date`, timers and
  * animation frames move only when a scenario plays frames (`Frames`), so the page lives through
- * the same time on every run, however fast the machine is.
+ * the same time on every run, however fast the machine is. Its `Math.random` draws from `seed`,
+ * so give each page in a scenario its own; the seed also names the page's game sockets.
  */
-export async function heldPage(context: BrowserContext): Promise<Page> {
+export async function heldPage(context: BrowserContext, seed: number): Promise<Page> {
   const page = await context.newPage();
+  await page.addInitScript(holdPageInputs, { seed, tag: String(seed) });
   await page.clock.install({ time: PAGE_CLOCK_START });
   await page.clock.pauseAt(PAGE_CLOCK_START);
   page.setDefaultTimeout(WAIT_CEILING_MS);
   return page;
+}
+
+/** The counts `holdPageInputs` keeps in the page. */
+type WireCounts = PageWire & { readonly sentLog: readonly string[] };
+
+/** What `page`'s game sockets have carried so far. */
+function pageWire(page: Page): Promise<PageWire> {
+  return page.evaluate(() => {
+    const { tag, sent, received } = (globalThis as unknown as { __georoidsWire: WireCounts })
+      .__georoidsWire;
+    return { tag, sent, received };
+  });
+}
+
+/** Every message `page` has sent on its game sockets, in the order it sent them. */
+export function sentOnGameSockets(page: Page): Promise<string[]> {
+  return page.evaluate(() => [
+    ...(globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire.sentLog,
+  ]);
 }
 
 /** Collects the page's console errors and uncaught page errors as they happen. */
@@ -78,16 +157,28 @@ export async function waitForIslands(page: Page): Promise<void> {
   await page.waitForFunction(() => document.querySelector('astro-island[ssr]') === null);
 }
 
+/** The game server's side of the lockstep: its world and what each page's sockets carried. */
+interface SteppedWorld {
+  step(frames: number): void;
+  /** Waits until the server has read `count` messages from the page tagged `tag`. */
+  read(tag: string, count: number): Promise<void>;
+  /** Messages the server has sent the page tagged `tag`. */
+  sent(tag: string): number;
+}
+
 /**
  * The time a scenario plays: held pages, and the game server's world when there is one, move
- * forward together, one 60 Hz frame at a time. Nothing else moves them.
+ * forward together, one 60 Hz frame at a time, in lockstep. Each frame every page plays its
+ * frame; the server reads every message the pages sent; the world steps one frame; and every page
+ * receives every message the server sent before the next frame plays. So which world frame takes
+ * a page's key or pose, and which page frame shows a world frame, is the same on every run.
  */
 export class Frames {
   private played = 0;
 
   constructor(
     private readonly pages: readonly Page[],
-    private readonly world?: { step(frames: number): void }
+    private readonly world?: SteppedWorld
   ) {}
 
   /** Plays exactly `count` frames on every page and in the world. */
@@ -98,7 +189,38 @@ export class Frames {
       this.played++;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
       await Promise.all(this.pages.map((page) => page.clock.runFor(ms)));
-      this.world?.step(1);
+      const world = this.world;
+      if (world !== undefined) {
+        await Promise.all(
+          this.pages.map(async (page) => {
+            const { tag, sent } = await pageWire(page);
+            await world.read(tag, sent);
+          })
+        );
+        world.step(1);
+        await Promise.all(this.pages.map((page) => this.received(page, world)));
+      }
+    }
+  }
+
+  /** Waits until `page` has received every message the server has sent it. */
+  private async received(page: Page, world: SteppedWorld): Promise<void> {
+    let hung = false;
+    const ceiling = setTimeout(() => {
+      hung = true;
+    }, WAIT_CEILING_MS);
+    try {
+      for (;;) {
+        const { tag, received } = await pageWire(page);
+        if (received >= world.sent(tag)) {
+          return;
+        }
+        if (hung) {
+          throw new Error(`Timed out: page ${tag} receives what the server sent`);
+        }
+      }
+    } finally {
+      clearTimeout(ceiling);
     }
   }
 

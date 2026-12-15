@@ -36,7 +36,7 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
 
   // The Hauler reports flying straight at it, and the world moves one frame.
   await hauler.fly({ velocity: { x: CRUISE, y: 0 }, angle: 0, thrusting: true });
-  world.step(1);
+  await world.step(1);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);
@@ -80,7 +80,7 @@ test('A pilot can watch two drifting rocks knock apart instead of passing throug
   });
   const [watcher, faraway] = [world.pilot('Watcher'), world.pilot('Faraway')];
 
-  world.step(1);
+  await world.step(1);
 
   const seen = await watcher.frame();
   expect(rockIn(seen, 'left').velocity.x).toBeLessThan(0);

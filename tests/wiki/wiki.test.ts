@@ -10,7 +10,7 @@ test('A reader can search the field manual, open an article, and get back to the
   const hauler = await article('hauler');
   const context = await newVisitor(browser, 'desktop');
   try {
-    const page = await heldPage(context);
+    const page = await heldPage(context, 4);
     const errors = collectErrors(page);
     const frames = new Frames([page]);
     await page.goto(`${game.origin}/wiki/`);

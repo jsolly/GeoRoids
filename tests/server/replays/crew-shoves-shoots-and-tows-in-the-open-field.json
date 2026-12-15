@@ -50,7 +50,7 @@
     { "frame": 150, "pilot": "Hauler", "send": { "type": "useAbility" } }
   ],
   "expect": {
-    "ships": { "Hauler": { "kit": "hauler" }, "Scout": { "kit": "scout" } },
+    "ships": { "Hauler": { "kitId": "hauler" }, "Scout": { "kitId": "scout" } },
     "rocks": { "ice": null, "boulder": { "material": "metal" } }
   }
 }

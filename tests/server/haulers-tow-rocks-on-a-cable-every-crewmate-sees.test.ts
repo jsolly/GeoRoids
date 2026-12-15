@@ -29,7 +29,7 @@ test('A Hauler pilot can tow a rock and every crewmate sees the cable on the Hau
   await hauler.fly({ velocity: { x: 0, y: 0 }, angle: 0, thrusting: false });
   hauler.send('useAbility');
   await hauler.settle();
-  world.step(TOW_LINE_FLIGHT_FRAMES);
+  await world.step(TOW_LINE_FLIGHT_FRAMES);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);
@@ -43,7 +43,7 @@ test('A Hauler pilot can tow a rock and every crewmate sees the cable on the Hau
   // and all, and the same browser key resumes the pilot.
   await hauler.drop();
   await world.left(hauler);
-  world.step(OFFLINE_FRAMES);
+  await world.step(OFFLINE_FRAMES);
   expect(actor(await wingmate.frame(), hauler.id).towCable).toEqual(cable);
   const back = await world.join('Hauler', 'hauler', hauler.resumeToken);
   expect(back.id).toBe(hauler.id);

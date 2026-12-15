@@ -183,7 +183,7 @@ describe('Pilot motion over real game sockets', () => {
     );
   });
 
-  test('A pilot whose impossible move is refused gets a correction, and flies on once it accepts it', async () => {
+  test('A pilot can accept the correction an impossible move earns and fly on', async () => {
     const { pilot, observer } = await twoPilots();
     const initial = entity(await pilot.state(), 'pilot');
     const epoch = initial.playerMotion?.epoch;
@@ -212,7 +212,7 @@ describe('Pilot motion over real game sockets', () => {
     expect(entity(await observer.state(), 'pilot').playerMotion).toEqual(recovered.playerMotion);
   });
 
-  test('A pilot already flying cannot take over another pilot with that pilot’s resume key on the same socket', async () => {
+  test('A pilot can keep flying while another pilot’s socket offers that pilot’s resume key, which takes nothing over', async () => {
     const { joined, engine } = await twoPilots();
     const other = await connect();
     await other.join('other', -900);
@@ -300,6 +300,8 @@ describe('Pilot motion over real game sockets', () => {
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
     pilot.send('leave');
+    // The leave travels on the pilot's own socket; the server has read it before this returns.
+    await pilot.barrier();
     expect((await observer.state()).entities.some((row) => row.id === 'pilot')).toBe(false);
     expect(engine.getPlayerCount()).toBe(1);
 

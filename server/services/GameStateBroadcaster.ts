@@ -122,7 +122,15 @@ export class GameStateBroadcaster {
   private readonly snapshotRecipients = new WeakMap<WebSocket, SnapshotRecipient>();
   private broadcastInterval: NodeJS.Timeout | null = null;
 
-  constructor(gameEngine: GameEngine) {
+  /**
+   * `acknowledgementNow` is the clock snapshot acknowledgements age on: the monotonic clock in
+   * production, and on the manual loop the stepped server clock, so an unacknowledged frame ages
+   * by the frames stepped, never by how long the machine took to step them.
+   */
+  constructor(
+    gameEngine: GameEngine,
+    private readonly acknowledgementNow: () => number = () => globalThis.performance.now()
+  ) {
     this.gameEngine = gameEngine;
   }
 
@@ -165,9 +173,7 @@ export class GameStateBroadcaster {
     }
     this.flushSatellitePickupCollections();
     for (const delivery of this.gameEngine.furnaceDeliveries.drainDeliveries()) {
-      this.broadcastAsteroidDestruction(delivery.asteroidId, {
-        consumedBy: 'furnace',
-      });
+      this.broadcastAsteroidDestruction(delivery.asteroidId, { consumedBy: 'furnace' });
       this.broadcastToAll({
         type: 'furnaceDelivery',
         data: delivery,
@@ -176,11 +182,7 @@ export class GameStateBroadcaster {
     }
     for (const data of this.gameEngine.laserCombat.drainShotSounds()) {
       this.broadcastToAll(
-        {
-          type: 'playerShotFired',
-          data,
-          timestamp: this.gameEngine.getServerTime(),
-        },
+        { type: 'playerShotFired', data, timestamp: this.gameEngine.getServerTime() },
         data.charged === true ? undefined : data.ownerId
       );
     }
@@ -188,29 +190,17 @@ export class GameStateBroadcaster {
       // Only pilots who could be inside the ring hear it; the interest square
       // is far wider than the ring's full radius.
       this.broadcastToAll(
-        {
-          type: 'surgeRing',
-          data: ring,
-          timestamp: this.gameEngine.getServerTime(),
-        },
+        { type: 'surgeRing', data: ring, timestamp: this.gameEngine.getServerTime() },
         undefined,
         (pilot) => isWithinWorldInterest(ring.origin, pilot.position)
       );
     }
     this.flushImpacts();
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
-      this.broadcastToAll({
-        type: 'tapEjected',
-        data,
-        timestamp: this.gameEngine.getServerTime(),
-      });
+      this.broadcastToAll({ type: 'tapEjected', data, timestamp: this.gameEngine.getServerTime() });
     }
     for (const data of this.gameEngine.lootCollection.drainCollections()) {
-      const message = {
-        type: 'lootCollected',
-        data,
-        timestamp: this.gameEngine.getServerTime(),
-      };
+      const message = { type: 'lootCollected', data, timestamp: this.gameEngine.getServerTime() };
       if (isEquipmentId(data.kind)) {
         // Equipment drops are private to each eligible ship; do not reveal them to others.
         const ws = this.gameEngine.getPlayer(data.collectorId)?.ws;
@@ -361,18 +351,11 @@ export class GameStateBroadcaster {
         const submission: SnapshotSubmission = {
           sequence,
           bytes,
-          submittedAt: globalThis.performance.now(),
+          submittedAt: this.acknowledgementNow(),
           kind: recovery ? 'recovery' : 'ordinary',
           generation: recipient.generation,
           applied: false,
-          ...(atlas
-            ? {
-                atlas: {
-                  transfer: recipient.atlasTransfer,
-                  cursor: atlas.next,
-                },
-              }
-            : {}),
+          ...(atlas ? { atlas: { transfer: recipient.atlasTransfer, cursor: atlas.next } } : {}),
         };
         const requiredKeyframe = recipient.needsKeyframe;
         recipient.pending = submission;
@@ -452,7 +435,7 @@ export class GameStateBroadcaster {
 
   private canOfferSnapshot(ws: WebSocket, recipient: SnapshotRecipient): boolean {
     const oldest = recipient.flights[0] ?? recipient.pending;
-    const now = globalThis.performance.now();
+    const now = this.acknowledgementNow();
     const large = recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES;
     if (
       oldest &&
@@ -713,11 +696,7 @@ export class GameStateBroadcaster {
         isWithinWorldInterest(impact.position, pilot.position)
       );
       if (nearby.length > 0) {
-        this.sendToWebSocket(pilot.ws, {
-          type: 'impacts',
-          data: { impacts: nearby },
-          timestamp,
-        });
+        this.sendToWebSocket(pilot.ws, { type: 'impacts', data: { impacts: nearby }, timestamp });
       }
     }
   }

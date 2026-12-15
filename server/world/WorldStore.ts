@@ -5,7 +5,7 @@ import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
 import { isShipKitId } from '../../shared/shipKits';
-import { parseSectorId, WORLD } from '../../shared/world';
+import { WORLD } from '../../shared/world';
 import type {
   AsteroidData,
   CivicModule,
@@ -350,24 +350,6 @@ export class WorldStore {
       pilots: this.loadPilots(),
       sectors: this.loadSectors(),
     };
-  }
-
-  /** One saved row, for tests and tooling; the server reads the world once through `load`. */
-  loadSector(id: string): AsteroidData[] | undefined {
-    if (parseSectorId(id) === null) {
-      throw new Error(`Invalid sector identity ${id}`);
-    }
-    const row = this.db.prepare('SELECT json FROM sectors WHERE id=?').get(id);
-    if (!row) {
-      return undefined;
-    }
-    let value: unknown;
-    try {
-      value = JSON.parse(String(row['json']));
-    } catch (error) {
-      throw new Error(`Saved sector ${id} is not valid JSON`, { cause: error });
-    }
-    return readSavedSector(id, value);
   }
 
   /**

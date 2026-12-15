@@ -33,7 +33,7 @@ test('A pilot can return to a snapshot-v3 world and find a fresh v4 world, then 
   // The scenario commits the save itself, the batch the once-a-second save would write, and
   // waits for the writer to report it committed; the restart then only reads the file.
   world.engine.checkpointer.checkpoint();
-  expect(await world.engine.checkpointer.whenIdle(15_000)).toBe(true);
+  expect(await world.engine.checkpointer.whenIdle()).toBe(true);
 
   // The next start is given another seed, but the saved v4 world is the one it restores.
   await world.restart({ path: saved.path, seed: 99 });

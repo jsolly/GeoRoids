@@ -12,13 +12,14 @@ import {
   type Frames,
   heldPage,
   newVisitor,
+  sentOnGameSockets,
   waitForIslands,
 } from '../helpers/browser';
 import type { GameServer } from '../helpers/game-server';
 
 // Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot,
 // opening the universe map, and reading from the frames the server sends the page (and the poses
-// the page reports) who the pilot is and where every ship is heading.
+// the page sends) who the pilot is and where every ship is heading.
 
 /**
  * The game page on its Canvas 2D world renderer: the supported fallback paints the same scene on
@@ -26,9 +27,13 @@ import type { GameServer } from '../helpers/game-server';
  */
 const GAME_PAGE = '/?worldRenderer=canvas2d';
 
-export async function openGame(browser: Browser, game: GameServer, device: Device) {
+/**
+ * Opens the game as a new visitor on `device`. `seed` is the page's own: its random draws (where
+ * it asks to spawn among them) repeat on every run, so give each page in a scenario its own.
+ */
+export async function openGame(browser: Browser, game: GameServer, device: Device, seed: number) {
   const context = await newVisitor(browser, device);
-  const page = await heldPage(context);
+  const page = await heldPage(context, seed);
   const errors = collectErrors(page);
   // Attached before the page loads, so it sees the game socket from its first frame.
   const seen = watchPoses(page);
@@ -85,13 +90,38 @@ interface Pose {
   readonly sequence: number;
   /** The heading the frame shows, in radians. */
   readonly angle: number;
-  /** The heading change summed frame by frame since this page first saw the ship. */
-  readonly turned: number;
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
 function headingChange(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/**
+ * Every heading `page`'s client reported for its own ship, in the order it sent them: read from
+ * the page's own count of what it sent, so none is still on its way to this process.
+ */
+export async function reportedHeadings(page: Page): Promise<number[]> {
+  return (await sentOnGameSockets(page)).flatMap((text) => {
+    const message: unknown = text === '' ? undefined : JSON.parse(text);
+    if (record(message) && message['type'] === 'update' && record(message['data'])) {
+      const angle = message['data']['angle'];
+      return typeof angle === 'number' ? [angle] : [];
+    }
+    return [];
+  });
+}
+
+/**
+ * How far a run of reported headings turned, summed report by report. A client turns at most a
+ * few degrees between two reports, so no step can wrap; a negative total is clockwise.
+ */
+export function turnedThrough(headings: readonly number[]): number {
+  let turned = 0;
+  for (let index = 1; index < headings.length; index++) {
+    turned += headingChange(headings[index - 1] ?? 0, headings[index] ?? 0);
+  }
+  return turned;
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -100,21 +130,17 @@ function record(value: unknown): value is Record<string, unknown> {
 
 /**
  * What a page's game socket carries, decoded from copies of its frames: the pilot id the server
- * gave it, the latest pose of every ship the server shows it, and the headings the page's own
- * client reported for its ship. Nothing is sent or changed.
+ * gave it and the latest pose of every ship the server shows it. Nothing is sent or changed.
  */
 interface Seen {
   /** Settles with the pilot id once the server accepts the page's join. */
   readonly pilotId: Promise<string>;
   readonly poses: ReadonlyMap<string, Pose>;
-  /** Every heading the page's client reported for its own ship, in the order it sent them. */
-  readonly reported: readonly number[];
   readonly failures: readonly string[];
 }
 
 function watchPoses(page: Page): Seen {
   const poses = new Map<string, Pose>();
-  const reported: number[] = [];
   const failures: string[] = [];
   let accept: (id: string) => void = () => undefined;
   const pilotId = new Promise<string>((resolve) => {
@@ -126,18 +152,6 @@ function watchPoses(page: Page): Seen {
     }
     const decoder = new SnapshotDecoder('live');
     let joined = false;
-    socket.on('framesent', ({ payload }) => {
-      if (typeof payload !== 'string') {
-        return;
-      }
-      const message: unknown = JSON.parse(payload);
-      if (record(message) && message['type'] === 'update' && record(message['data'])) {
-        const angle = message['data']['angle'];
-        if (typeof angle === 'number') {
-          reported.push(angle);
-        }
-      }
-    });
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') {
         return;
@@ -161,31 +175,28 @@ function watchPoses(page: Page): Seen {
         return;
       }
       for (const entity of read.state.entities) {
-        const previous = poses.get(entity.id);
-        poses.set(entity.id, {
-          sequence: read.metadata.sequence,
-          angle: entity.angle,
-          turned:
-            previous === undefined
-              ? 0
-              : previous.turned + headingChange(previous.angle, entity.angle),
-        });
+        poses.set(entity.id, { sequence: read.metadata.sequence, angle: entity.angle });
       }
     });
   });
-  return { pilotId, poses, reported, failures };
+  return { pilotId, poses, failures };
 }
 
 /**
- * Whether `observer`'s latest frame shows `ship` at the heading `pilot`'s client last reported,
- * after at least `after` reports: the server has taken those reports and shown them to the
- * observer.
+ * Whether `observer`'s latest frame shows `ship` at the last of the headings its pilot's client
+ * `reported`, after at least `after` reports: the server has taken those reports and shown them
+ * to the observer.
  */
-export function showsLatestHeading(observer: Seen, ship: string, pilot: Seen, after = 0): boolean {
-  const latest = pilot.reported.at(-1);
+export function showsLatestHeading(
+  observer: Seen,
+  ship: string,
+  reported: readonly number[],
+  after = 0
+): boolean {
+  const latest = reported.at(-1);
   const shown = observer.poses.get(ship)?.angle;
   return (
-    pilot.reported.length > after &&
+    reported.length > after &&
     latest !== undefined &&
     shown !== undefined &&
     // The wire carries a heading to a thousandth of a radian at best; a turn is far larger.

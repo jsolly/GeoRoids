@@ -46,9 +46,9 @@ test('A pilot can join a fresh world as pilot-1 and keep that name, while a newc
   expect(world.engine.pilotLedger.awardPoints(first.id, 10)).toBe(10);
   await visitor.drop();
   await world.left(visitor);
-  world.step(FORGET_UNSAVED_PILOT_FRAMES);
+  await world.step(FORGET_UNSAVED_PILOT_FRAMES);
   world.engine.checkpointer.checkpoint();
-  expect(await world.engine.checkpointer.whenIdle(15_000)).toBe(true);
+  expect(await world.engine.checkpointer.whenIdle()).toBe(true);
 
   await world.restart({ seed: 67, path });
   const newcomer = await world.join('Newcomer', 'hauler', createGuestKey(), createPageSessionId());

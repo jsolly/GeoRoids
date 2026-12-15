@@ -99,7 +99,7 @@ export class GameEngine {
   public readonly pilotSessions: PilotSessionLifecycle;
   public readonly asteroidField: AsteroidField;
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
-  public readonly asteroidMining: AsteroidMining;
+  private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
   private readonly entityManager: EntityManager;
@@ -857,6 +857,14 @@ export class GameEngine {
   /** Read-only snapshot for health checks and integration test barriers. */
   public getWorldSeedForTesting(): number {
     return this.worldSeed;
+  }
+
+  /**
+   * Where the world's seeded random stream stands, for the determinism scenario: two runs that
+   * agree on every row but drew a different number of times would still disagree here.
+   */
+  public randomStateForTesting(): number {
+    return this.rngService.state();
   }
 
   public getDiagnostics(): {

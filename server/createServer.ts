@@ -65,7 +65,7 @@ type LoopOptions =
     };
 
 /** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick. */
-const BROADCAST_EVERY_FRAMES = 2;
+export const BROADCAST_EVERY_FRAMES = 2;
 
 type CreateServerOptions = LoopOptions & {
   port?: number;
@@ -195,9 +195,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         loggingDiagnostics(),
         serverPerformanceMetricsEnabled() ? serverPerformanceMetrics.read() : undefined
       );
-      res.writeHead(health.statusCode, {
-        'Content-Type': 'application/json',
-      });
+      res.writeHead(health.statusCode, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
           ...health.body,
@@ -225,9 +223,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       }
       void writeServerDiagnostic('Test server log triggered from /status page')
         .then((written) => {
-          res.writeHead(written ? 200 : 503, {
-            'Content-Type': 'application/json',
-          });
+          res.writeHead(written ? 200 : 503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               status: written ? 'success' : 'error',
@@ -241,12 +237,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         .catch((error) => {
           logger.error('Failed to complete server log diagnostic', error);
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              status: 'error',
-              message: 'Server log diagnostic failed',
-            })
-          );
+          res.end(JSON.stringify({ status: 'error', message: 'Server log diagnostic failed' }));
         });
       return;
     }
@@ -270,9 +261,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       if (prefersJson) {
         // Mirror /health: a failed world commit makes the server unhealthy and gameplay unavailable.
         const healthy = gameEngine.checkpointer.healthy();
-        res.writeHead(healthy ? 200 : 503, {
-          'Content-Type': 'application/json',
-        });
+        res.writeHead(healthy ? 200 : 503, { 'Content-Type': 'application/json' });
         const serverStats = {
           timestamp: new Date().toISOString(),
           server: {
@@ -411,6 +400,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       NODE_ENV_ENV: process.env['NODE_ENV'],
     });
   }
+  if (options.loop === 'manual' && !Number.isSafeInteger(options.seed)) {
+    // A JavaScript caller can omit what the type requires; a manual world without its own seed
+    // would quietly play the production default instead of the scenario's.
+    throw new TypeError('A server on the manual loop needs an integer seed');
+  }
   const manualClock =
     options.loop === 'manual' ? (options.clock ?? new SteppedServerClock()) : undefined;
   /**
@@ -434,7 +428,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
 
   const persistence =
     options.worldPath != null && options.worldPath !== ''
-      ? openWorldPersistence(options.worldPath)
+      ? openWorldPersistence(
+          options.worldPath,
+          manualClock === undefined ? {} : { shutdownTimeoutMs: Number.POSITIVE_INFINITY }
+        )
       : undefined;
   const gameEngine = new GameEngine(
     options.seed,
@@ -447,7 +444,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     gameEngine.startGameLoop();
   }
   gameEngine.pause.pauseIfEmpty();
-  const wsCore = new WebSocketCore(gameEngine);
+  const wsCore = new WebSocketCore(
+    gameEngine,
+    manualClock === undefined ? undefined : () => gameEngine.getServerTime()
+  );
   gameEngine.asteroidHitFeedback.setListener((hits) => {
     wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);
   });
@@ -615,13 +615,18 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     gameEngine.stopGameLoop();
     releaseServerPerformanceMetrics();
     const stopTransports = new Promise<void>((resolve, reject) => {
-      const deadline = setTimeout(() => {
-        for (const socket of wss.clients) {
-          socket.terminate();
-        }
-        httpServer.closeAllConnections();
-        reject(new Error('Server shutdown timed out; remaining connections were terminated'));
-      }, 2000);
+      // Production gives the transports two of Railway's ten SIGTERM seconds. A manual world
+      // waits for its sockets however long the machine takes; the test runner bounds a hang.
+      const deadline =
+        manualClock === undefined
+          ? setTimeout(() => {
+              for (const socket of wss.clients) {
+                socket.terminate();
+              }
+              httpServer.closeAllConnections();
+              reject(new Error('Server shutdown timed out; remaining connections were terminated'));
+            }, 2000)
+          : undefined;
       const stopWebSockets = new Promise<void>((done, fail) => {
         wss.close((error) => (error ? fail(error) : done()));
         for (const socket of wss.clients) {
@@ -663,7 +668,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         );
       }
       try {
-        await gameEngine.checkpointer.shutdown();
+        await gameEngine.checkpointer.shutdown(
+          manualClock === undefined ? undefined : Number.POSITIVE_INFINITY
+        );
       } catch (cause) {
         errors.push(new Error('Persistent world checkpoint failed', { cause }));
       }
@@ -674,7 +681,11 @@ export function createServerInstance(options: CreateServerOptions = {}) {
           errors.push(new Error('Debug report worker shutdown failed', { cause }));
         }
       }
-      if (!(await clientLogger.flushPending())) {
+      if (
+        !(await clientLogger.flushPending(
+          manualClock === undefined ? undefined : Number.POSITIVE_INFINITY
+        ))
+      ) {
         errors.push(new Error('Timed out flushing forwarded client logs'));
       }
       if (errors.length === 1) {

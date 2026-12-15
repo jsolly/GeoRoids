@@ -9,7 +9,7 @@ test.for([
 ] satisfies { device: Device; how: string }[])(
   'A pilot on a $device can open the universe map by $how and close it again',
   async ({ device }, { game, browser }) => {
-    const { context, page, errors } = await openGame(browser, game, device);
+    const { context, page, errors } = await openGame(browser, game, device, 3);
     const frames = new Frames([page], game);
     try {
       await joinAs(page, `Mapper ${device}`);

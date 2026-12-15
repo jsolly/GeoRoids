@@ -41,7 +41,7 @@ afterEach(async () => {
   }
 });
 
-test('A pilot on an out-of-date page is told to refresh before a game socket opens, and plays once refreshed', async () => {
+test('A pilot can refresh an out-of-date page, told so before a game socket opens, and play once refreshed', async () => {
   const world = await testWorld({ seed: 47 });
   const port = world.server.getPort();
   for (const path of [
@@ -115,7 +115,7 @@ test('A pilot on an out-of-date page is told to refresh before a game socket ope
   expect(logs.ws.readyState).toBe(WebSocket.OPEN);
 });
 
-test('A pilot whose join offers a missing, retired or future snapshot version is told to refresh', async () => {
+test('A pilot can learn to refresh when their join offers a missing, retired or future snapshot version', async () => {
   const world = await testWorld({ seed: 47 });
   const port = world.server.getPort();
   for (const offer of [undefined, 1, 2, 3, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {

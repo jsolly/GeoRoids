@@ -12,13 +12,14 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   game,
   browser,
 }) => {
-  const { context, page, errors, seen } = await openGame(browser, game, 'desktop');
+  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 1);
   try {
     await startScreen(page).title.waitFor();
     expect((await game.health()).world.players).toBe(0);
 
     await joinAs(page, 'Ada');
-    expect(await seen.pilotId).toMatch(/^pilot-\d+$/u);
+    // A fresh world names its first pilot from its counter, the same on every run.
+    expect(await seen.pilotId).toBe('pilot-1');
     // The server took the join before it answered the page, so /health already counts the pilot.
     expect((await game.health()).world.players).toBe(1);
     expect(seen.failures).toEqual([]);
@@ -38,7 +39,7 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
   game,
   browser,
 }) => {
-  const { context, page, errors, seen } = await openGame(browser, game, 'phone');
+  const { context, page, errors, seen } = await openGame(browser, game, 'phone', 2);
   try {
     const touchControls = page.locator('#touch-controls');
     expect(await touchControls.isVisible()).toBe(false);
@@ -46,7 +47,7 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
     await joinAs(page, 'Grace');
     await touchControls.waitFor();
     expect(await touchControls.getAttribute('class')).toContain('is-touch');
-    expect(await seen.pilotId).toMatch(/^pilot-\d+$/u);
+    expect(await seen.pilotId).toBe('pilot-1');
     expect(seen.failures).toEqual([]);
     expect(errors).toEqual([]);
   } finally {

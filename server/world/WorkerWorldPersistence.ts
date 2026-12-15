@@ -37,8 +37,10 @@ const MAX_PENDING_REQUESTS = 4;
  */
 function terminateWithin(worker: Worker, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const deadline = setTimeout(() => resolve(false), timeoutMs);
-    deadline.unref();
+    const deadline = Number.isFinite(timeoutMs)
+      ? setTimeout(() => resolve(false), timeoutMs)
+      : undefined;
+    deadline?.unref();
     const settle = (): void => {
       clearTimeout(deadline);
       resolve(true);
@@ -75,16 +77,19 @@ export class WorkerWorldPersistence implements WorldPersistence {
   private failureHandler: ((error: Error) => void) | undefined;
   private closing: Promise<void> | undefined;
   private readonly stallTimeoutMs: number;
+  private readonly shutdownTimeoutMs: number;
   private volume: WorldVolumeDiagnostics = { status: 'pending' };
 
   constructor(
     private readonly path: string,
-    options: { stallTimeoutMs?: number } = {}
+    options: { stallTimeoutMs?: number; shutdownTimeoutMs?: number } = {}
   ) {
     if (path === ':memory:') {
       throw new Error('An in-memory world cannot be shared with a worker thread');
     }
     this.stallTimeoutMs = options.stallTimeoutMs ?? BATCH_STALL_TIMEOUT_MS;
+    // Infinite on the manual loop: a test world waits for its writer however slow the disk is.
+    this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS;
   }
 
   /**
@@ -151,7 +156,7 @@ export class WorkerWorldPersistence implements WorldPersistence {
     }
     if (this.failure) {
       const failure = this.failure;
-      this.closing = terminateWithin(worker, SHUTDOWN_TIMEOUT_MS).then((released) => {
+      this.closing = terminateWithin(worker, this.shutdownTimeoutMs).then((released) => {
         throw released
           ? failure
           : new WorldWriterUnreleasedError('World store worker did not release the database', {
@@ -161,14 +166,16 @@ export class WorkerWorldPersistence implements WorldPersistence {
       return this.closing;
     }
     this.closing = new Promise<void>((resolve, reject) => {
-      const deadline = setTimeout(() => {
-        void worker.terminate();
-        reject(
-          new WorldWriterUnreleasedError(
-            'World store worker did not close in time; pending world writes were lost'
-          )
-        );
-      }, SHUTDOWN_TIMEOUT_MS);
+      const deadline = Number.isFinite(this.shutdownTimeoutMs)
+        ? setTimeout(() => {
+            void worker.terminate();
+            reject(
+              new WorldWriterUnreleasedError(
+                'World store worker did not close in time; pending world writes were lost'
+              )
+            );
+          }, this.shutdownTimeoutMs)
+        : undefined;
       worker.once('exit', () => {
         clearTimeout(deadline);
         resolve();

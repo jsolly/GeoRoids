@@ -74,9 +74,7 @@ export class MessageHandler {
           // could otherwise write a line per message forever.
           if (!this.outdatedJoinLogged.has(ws)) {
             this.outdatedJoinLogged.add(ws);
-            logger.info('STATE', 'join_outdated_client', {
-              releaseId: SERVER_RELEASE_ID,
-            });
+            logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
           }
         } else {
           if (!this.admitJoinAttempt(ws)) {
@@ -142,10 +140,7 @@ export class MessageHandler {
           const issue = this.gameEngine.furnaceTravel.start(command.id, command.destinationId);
           this.broadcaster.sendToWebSocket(ws, {
             type: 'furnaceTravelResult',
-            data: {
-              ok: issue == null || issue === '',
-              message: issue ?? 'Travelling',
-            },
+            data: { ok: issue == null || issue === '', message: issue ?? 'Travelling' },
             timestamp: this.gameEngine.getServerTime(),
           });
           if (issue == null || issue === '') {
@@ -275,10 +270,7 @@ export class MessageHandler {
     const claim: PilotClaim =
       command.pageSession === undefined
         ? { kind: 'legacy', holder: `legacy:${id}` }
-        : {
-            kind: command.takeover ? 'player' : 'automatic',
-            holder: command.pageSession,
-          };
+        : { kind: command.takeover ? 'player' : 'automatic', holder: command.pageSession };
     if (command.staleResumeToken === true) {
       this.expireOlderClientKey(ws);
       return;
@@ -417,10 +409,7 @@ export class MessageHandler {
 
   /** The key named a pilot this join may not resume now; the key stays valid. */
   private refuseResume(ws: WebSocket, refusal: ResumeRefusedReason): void {
-    logger.info('STATE', 'pilot_resume_refused', {
-      releaseId: SERVER_RELEASE_ID,
-      refusal,
-    });
+    logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
@@ -602,7 +591,7 @@ export class MessageHandler {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
         playerId: socketPlayer.id,
-        motionNow,
+        receivedAt: motionNow,
         gameTime: this.gameEngine.getDiagnostics().gameTime,
         receivedSequence: command.motionSequence,
         blockedMs: outcome.blockedMs,
@@ -892,11 +881,7 @@ export class MessageHandler {
       ...(receivedEpoch !== undefined ? { receivedEpoch } : {}),
       ...(receivedSequence !== undefined ? { receivedSequence } : {}),
       ...(motion
-        ? {
-            motionEpoch: motion.epoch,
-            motionAck: motion.ack,
-            motionMode: motion.mode,
-          }
+        ? { motionEpoch: motion.epoch, motionAck: motion.ack, motionMode: motion.mode }
         : {}),
       ...(outcome.envelope ? { envelope: outcome.envelope } : {}),
       ...(outcome.contour ? { contour: outcome.contour } : {}),
@@ -906,10 +891,7 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.motionRejections.set(ws, {
-      lastThrottleAt: throttleAt,
-      suppressed: 0,
-    });
+    this.motionRejections.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
   }
 
   private logSnapshotResync(ws: WebSocket, receivedAt: number): void {
@@ -930,10 +912,7 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.snapshotResyncLogs.set(ws, {
-      lastThrottleAt: receivedAt,
-      suppressed: 0,
-    });
+    this.snapshotResyncLogs.set(ws, { lastThrottleAt: receivedAt, suppressed: 0 });
   }
 
   private logMotionTransition(
@@ -954,11 +933,7 @@ export class MessageHandler {
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       sequence,
       ...(motion
-        ? {
-            motionEpoch: motion.epoch,
-            motionAck: motion.ack,
-            motionMode: motion.mode,
-          }
+        ? { motionEpoch: motion.epoch, motionAck: motion.ack, motionMode: motion.mode }
         : {}),
     });
   }

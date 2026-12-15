@@ -99,18 +99,28 @@ Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
 core and keeps flying, the server repeats it against its own rock with the
 shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
-speed the server itself computes for that bounce widens the pose envelope. The
+speed the server itself computes for that bounce widens the pose envelope. A
+pose that already shows the bounce is repeated from the velocity before it; a
+pose inside a rock still closing on it met a rock its browser missed, so the
+blow is resolved from the pose's own velocity and the hull's share reaches it
+as a `kick`. The
 browser pushes only its own hull out of an overlap, as the server never pushes
 the rock for it, and when it carries a snapshot forward it repeats the same
 `resolvePoseContact` for every pose that snapshot's `ack` has not read yet, so
 the rammer draws the rock where the server is about to put it. A
 pose claiming a bounce off a rock the server does not have, or faster than the
 server's bounce, fails the velocity check like any over-speed pose
-(`tests/unit/scenarios/combat/a-ram-only-widens-the-envelope-for-a-rock-the-server-knows.test.ts`).
+(`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`).
 A lost segment holds every pose behind it, so the server reads the knockback a
 pose flies under at its `motionTick`, never before the previous accepted pose
 and never more than `SHIP_CONTACT.MAX_REWIND_TICKS` back; displacement credit
-still runs on server time.
+still runs on server time. Travel credited across a hold that its released poses
+have not yet spent stays in a reserve, bounded by one gap's catch-up, for 150 ms
+after it was last earned or drawn on, and a later hold's release keeps it: under
+loss one hold often follows another, and the second releases poses flown during
+the first gap. A pilot who hovers never draws on it, so it expires and cannot be
+spent on a jump (`tests/server/player-motion-cross-real-sockets.test.ts`, and the
+saved replay of a pilot riding a current through lost segments).
 
 Physical contacts reach clients beside snapshots, not in them. Each 30 Hz
 broadcast drains `GameEngine.impacts` and sends a pilot one

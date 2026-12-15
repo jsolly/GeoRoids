@@ -27,7 +27,7 @@
 // contact's trip to the server, the snapshot back to every other pilot and their 100 ms
 // interpolation delay at 150 ms one way). Every judged tick of every rock must stay within
 // ROCK_AGREEMENT_PX, the same tolerance
-// `tests/unit/scenarios/combat/three-pilots-draw-a-shoved-rock-in-one-place.test.ts` holds
+// `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts` holds
 // the client model to; the run exits 2 if any rock exceeds it. Judged ticks are split, both
 // held to the tolerance: **settled**, and **stalled**, drawn while some pilot's snapshots
 // had stalled (its newest snapshot more than STALL_TICKS staler than its usual age, plus
@@ -38,8 +38,11 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
+import { PROFILES } from './browser.mjs';
 import { filmstrip, muxClip } from './media.mjs';
+import { layoutFor, STAGE_ORIGIN, syncScene } from './scenarios.mjs';
 import { Session } from './session.mjs';
+import { restartServer } from './stack.mjs';
 import {
   DEFAULT_OUT_ROOT,
   ensureDir,
@@ -465,9 +468,21 @@ async function main() {
   const settleMs = intArg(options['settle-ms'], 1000);
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `sync-${stamp()}`));
   ensureDir(out);
+  const profile = options.profile ?? 'desktop';
+  // A fresh world from the stack's seed, staged with only the sync scene's rocks.
+  const stack = await restartServer(clientPort);
+  const serverOrigin = `http://127.0.0.1:${stack.serverPort}`;
+  const standing = await fetch(`${serverOrigin}/harness/scene`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ worker: false, spiders: false }),
+  });
+  if (!standing.ok) {
+    throw new Error(`The stage server refused the scene: ${await standing.text()}`);
+  }
   const session = new Session({
     baseUrl: options.url ?? `http://127.0.0.1:${clientPort}/${rendererQuery}`,
-    observerProfile: options.profile ?? 'desktop',
+    observerProfile: profile,
     observerKit: 'hauler',
     wingmanKits: ['scout', 'hauler'],
     pilots: 3,
@@ -484,7 +499,12 @@ async function main() {
   try {
     await session.open();
     ctx.observer = session.observer;
-    await session.joinAll();
+    await session.joinAll({ startWingmen: false });
+    ctx.stage = await session.stage(
+      syncScene(layoutFor(PROFILES[profile], STAGE_ORIGIN)),
+      serverOrigin
+    );
+    session.startWingmen();
     await Promise.all(
       [session.observer, ...session.wingmen].map((pilot) =>
         pilot.page.evaluate(watchRocks, NEAR_MARGIN_PX)
@@ -497,7 +517,8 @@ async function main() {
     const end = Date.now() + seconds * 1000;
     const pendingComparisons = [];
     for (let round = 0; Date.now() < end; round++) {
-      const kind = ['ram', 'ram', 'tow', 'cruise'][round % 4];
+      // The staged cargo waits one throw behind the hauler, so the tow comes first.
+      const kind = round === 0 ? 'tow' : ['ram', 'ram', 'cruise'][(round - 1) % 3];
       const started = Date.now();
       session.mark(`phase-${kind}`);
       if (kind === 'ram') {
@@ -518,6 +539,7 @@ async function main() {
         }
       } else if (kind === 'tow') {
         const tow = await actions.tow(ctx, {
+          rock: 'cargo',
           dragMs: Math.max(1000, Math.min(7000, end - Date.now() - 1000)),
           attempts: 3,
           timeoutMs: Math.max(2000, end - Date.now()),

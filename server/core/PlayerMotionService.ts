@@ -176,7 +176,13 @@ const KNOCKBACK_HOLD_MS = 1_500;
 /**
  * Buffered 60 Hz poses released after a network hold or server stall land
  * within the transport jitter window. Credit earned across the gap stays
- * spendable for that long and then expires, so hovering cannot bank a jump.
+ * spendable for that long after it was last earned or drawn on, and then
+ * expires, so hovering cannot bank a jump. Under loss one hold often follows
+ * another: a lost segment holds every pose behind it, and the next hold can
+ * release a run of poses flown during the first gap more than this window
+ * later. So a release keeps the unspent credit, and every pose that draws on
+ * it restarts its clock. Held credit never exceeds the catch-up a single gap
+ * may earn.
  */
 const BURST_CREDIT_MS = PLAYER_MOTION.poseLeadFrames * GAME_TICK_MS;
 
@@ -733,12 +739,19 @@ export class PlayerMotionService {
     const creditedMs = Math.min(MAX_TICK_DEBT_MS, elapsedMs - blockedMs) + blockedMs;
     const elapsedFrames = (creditedMs * GAME.FPS) / 1000;
     const blockedFrames = (blockedMs * GAME.FPS) / 1000;
-    if (now - session.burstAt > BURST_CREDIT_MS) {
+    // A pose after a silence longer than the jitter window is a hold releasing.
+    const released = elapsedFrames > PLAYER_MOTION.poseLeadFrames;
+    if (!released && now - session.burstAt > BURST_CREDIT_MS) {
       session.burstCredit = 0;
     }
+    const reserveCap = Math.max(
+      session.burstCredit,
+      travelSpeed * (MAX_CATCH_UP_TICKS + blockedFrames)
+    );
     // Spend elapsed travel before capping unused jitter credit. Capping first
     // rejects ordinary flight whenever updates are more than 150 ms apart.
-    const credit = session.poseCredit + session.burstCredit + elapsedFrames * travelSpeed;
+    const credit =
+      session.poseCredit + Math.min(reserveCap, session.burstCredit + elapsedFrames * travelSpeed);
     const velocity = Math.hypot(pose.velocity.x, pose.velocity.y);
     const displacement = Math.hypot(
       pose.position.x - session.actor.position.x,
@@ -799,16 +812,13 @@ export class PlayerMotionService {
     session.poseCredit = Math.min(travelSpeed * PLAYER_MOTION.poseLeadFrames, remaining);
     // Buffered poses released together all arrive with zero elapsed time, so
     // the first one must not be the only pose able to spend the gap they were
-    // held for. Excess above the lead stays for one jitter window and its clock
-    // starts when the excess first appears. Growth is bounded by the client's
-    // catch-up plus any blocked server time this pose was credited; a reserve
-    // already earned carries over until it is spent or expires.
-    const reserveCap = Math.max(
-      session.burstCredit,
-      travelSpeed * (MAX_CATCH_UP_TICKS + blockedFrames)
-    );
+    // held for. Excess above the lead stays for one jitter window; its clock
+    // starts when the excess first appears, at each hold's release, and
+    // whenever a pose draws on it. Growth is bounded by the client's catch-up
+    // plus any blocked server time this pose was credited; a reserve already
+    // earned carries over until it is spent or expires.
     const excess = Math.min(reserveCap, remaining - session.poseCredit);
-    if (session.burstCredit <= 0 && excess > 0) {
+    if (excess > 0 && (session.burstCredit <= 0 || released || excess < session.burstCredit)) {
       session.burstAt = now;
     }
     session.burstCredit = excess;

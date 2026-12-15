@@ -85,6 +85,22 @@ function flightScene(layout, { ringRadius, count = 12 }) {
   };
 }
 
+/**
+ * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, with the hauler's
+ * cargo at rest behind it, one throw away, for the tow.
+ */
+export function syncScene(layout) {
+  const flight = flightScene(layout, { ringRadius: 480 });
+  const cargo = { material: 'ice', size: 34 };
+  return {
+    ...flight,
+    rocks: [
+      ...flight.rocks,
+      { name: 'cargo', ...cargo, at: layout.at(-(HAULER_R + cargo.size + THROW_GAP)) },
+    ],
+  };
+}
+
 /** The crew in a clear sky for scenes about the ground or the town. */
 function openScene(layout) {
   const spread = layout.profile.followDistance;

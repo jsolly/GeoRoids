@@ -200,9 +200,8 @@ export class ContactCombat {
         body.velocity = { x: before.x, y: before.y };
       }
       const contact = this.contact;
-      const hullBeforeX = velocity.x;
-      const hullBeforeY = velocity.y;
-      if (!resolvePoseContact(hull, pose, velocity, actor.kitId, body, contact)) {
+      const met = resolvePoseContact(hull, pose, velocity, actor.kitId, body, contact);
+      if (met === 'none') {
         continue;
       }
       fastest = Math.max(fastest ?? 0, Math.hypot(velocity.x, velocity.y));
@@ -214,16 +213,12 @@ export class ContactCombat {
       const pair = `${actor.id}|${rock.id}`;
       const fresh = !this.rammedAt.has(pair);
       this.rammedAt.set(pair, this.inputs.frame());
-      // A rock the browser did not predict (another pilot's cargo, or one it
-      // had a little off) left no bounce in the pose: the hull's share
-      // reaches it as a kick instead.
-      const shown =
-        (pose.velocity.x - incoming.x) * contact.normalX +
-        (pose.velocity.y - incoming.y) * contact.normalY;
-      if (fresh && shown > -SHIP_CONTACT.BOUNCE_EVIDENCE) {
+      // A contact the browser missed left no bounce in the pose: the hull's
+      // share reaches it as a kick instead.
+      if (fresh && met === 'missed') {
         this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
-          x: velocity.x - hullBeforeX,
-          y: velocity.y - hullBeforeY,
+          x: velocity.x - pose.velocity.x,
+          y: velocity.y - pose.velocity.y,
         });
       }
       if (!anchored(rock)) {

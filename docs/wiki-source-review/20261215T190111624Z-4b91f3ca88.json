@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed the pose envelope's hold reserve: travel credited across a transport hold that the released poses have not spent now survives a later hold's release and every pose that draws on it, so a pilot flying through several lost segments in a row, a contour current included, is no longer refused and put back; a hovering pilot still cannot bank a jump. hud-network already says your ship answers at once and a rare server correction eases in; controls, terrain (current riding), teamwork and scout describe no network credit; no Wiki text or demonstration changes, and media regeneration stays deferred to the final wave.",
+  "sources": {
+    "docs/protocol/snapshot-v4.md": {
+      "reviewed": "sha256:06631e01a0572de5fb3f709919f30c00393ad01753f956b40b88d7b871d8cfba",
+      "replaces": ["20261215T182717053Z-81bdad8eb3.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:ed2775a06fd5b9db73ef7e14cd6cb9fab387279831592eee7478f0ee956c6802",
+      "replaces": ["20261215T162127267Z-b450b5e970.json"]
+    }
+  },
+  "topics": ["controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

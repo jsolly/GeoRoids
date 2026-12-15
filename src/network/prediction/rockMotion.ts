@@ -673,7 +673,7 @@ export class RockMotion {
         hull.kitId,
         rock,
         this.contact
-      ) &&
+      ) !== 'none' &&
       !rockIsAnchored(roid)
     ) {
       forward.angularVelocity = rock.spin;

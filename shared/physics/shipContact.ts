@@ -65,48 +65,67 @@ export const FLOWN_HULL_SEPARATION: Separation = {
 const POSE_CONTACT: Separation = { fraction: 0, maxPush: 0, moves: 'both' };
 
 /**
+ * How a flown pose met one rock: `none` when it did not, `shown` when the
+ * pose already carries the bounce its browser resolved, and `missed` when it
+ * sits inside the rock still closing on it, a contact its browser never
+ * predicted (another pilot's cargo, or a rock it had a few px off).
+ */
+type PoseContact = 'none' | 'shown' | 'missed';
+
+/**
  * Repeat the contact one flown pose made with one rock. The server runs it on
  * every pose it accepts (`server/core/ContactCombat.ts`), and the browser runs
  * it on the poses the server has not read yet when it carries a snapshot
  * forward (`src/network/prediction/rockMotion.ts`), so both arrive at the
  * same knocked rock.
  *
- * `incoming` is the hull's velocity before the pose, which the hull's share
- * of the blow changes in place; `rock` stands where it was on the tick the
- * pose was flown for, and takes its share in its velocity and spin. Neither
- * body moves. `hull` is scratch. A pose that sits within
- * `SHIP_CONTACT.POSE_SKIN` of the rock counts only when it shows the bounce:
- * that is the contact the browser resolved against a rock it predicted a few
- * px off. Returns whether the pose met the rock and exchanged an impulse.
+ * `velocity` holds the hull's velocity before the pose on the way in and its
+ * velocity after this rock's share of the blow on the way out; `rock` stands
+ * where it was on the tick the pose was flown for, and takes its share in its
+ * velocity and spin. Neither body moves. `hull` is scratch.
+ *
+ * A pose that shows the bounce (its velocity lost speed toward the rock) is
+ * the contact its browser resolved: the blow is repeated from the velocity
+ * before the pose, and inside `SHIP_CONTACT.POSE_SKIN` of the rock it still
+ * counts, since the browser predicted that rock a few px off. A pose inside
+ * the rock that shows no bounce is a contact its browser missed: the hull is
+ * still moving at the pose's own velocity, so the blow is resolved from that,
+ * and the caller hands the hull its share as a kick.
  */
 export function resolvePoseContact(
   hull: ContactBody,
   pose: { position: Position; velocity: Velocity },
-  incoming: Velocity,
+  velocity: Velocity,
   kitId: ShipKitId,
   rock: ContactBody,
   out: ContactResult
-): boolean {
+): PoseContact {
   const radius = hullRadiusForKit(kitId);
   const dx = rock.position.x - pose.position.x;
   const dy = rock.position.y - pose.position.y;
   const distance = Math.hypot(dx, dy);
   const touching = radius + rock.radius;
   if (distance >= touching + SHIP_CONTACT.POSE_SKIN || distance < 1e-6) {
-    return false;
+    return 'none';
   }
-  if (distance >= touching) {
-    const bounce =
-      ((pose.velocity.x - incoming.x) * dx + (pose.velocity.y - incoming.y) * dy) / distance;
-    if (bounce > -SHIP_CONTACT.BOUNCE_EVIDENCE) {
-      return false;
+  const bounce =
+    ((pose.velocity.x - velocity.x) * dx + (pose.velocity.y - velocity.y) * dy) / distance;
+  const shown = bounce <= -SHIP_CONTACT.BOUNCE_EVIDENCE;
+  if (!shown) {
+    if (distance >= touching) {
+      return 'none';
     }
+    velocity.x = pose.velocity.x;
+    velocity.y = pose.velocity.y;
   }
   hull.position = pose.position;
-  hull.velocity = incoming;
+  hull.velocity = velocity;
   // Inside the skin the hull counts as just touching.
   shipBodyInto(hull, hull, kitId, Math.max(radius, distance - rock.radius + 0.01));
-  return resolveContact(hull, rock, POSE_CONTACT, out) && out.impulse !== 0;
+  if (!resolveContact(hull, rock, POSE_CONTACT, out) || out.impulse === 0) {
+    return 'none';
+  }
+  return shown ? 'shown' : 'missed';
 }
 
 /** Whether a hull rams rocks at all. Protection lets a hull pass, except on a rail or a bridge. */

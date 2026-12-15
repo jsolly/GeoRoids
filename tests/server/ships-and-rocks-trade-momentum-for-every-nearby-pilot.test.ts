@@ -42,7 +42,11 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
   expect(haulerView.tick).toBe(wingmateView.tick);
   const boulder = rockIn(haulerView, 'boulder');
   expect(boulder.velocity.x).toBeGreaterThan(0);
-  expect(actor(haulerView, hauler.id).velocity.x).toBeLessThan(CRUISE);
+  // The Hauler's own browser flies it, so the share of the blow it did not
+  // fly itself reaches it as a kick on its motion row, pushing it back.
+  const kick = actor(haulerView, hauler.id).playerMotion?.kick;
+  expect(kick?.count).toBe(1);
+  expect(kick?.x).toBeLessThan(0);
   expect(rockIn(wingmateView, 'boulder').position).toEqual(boulder.position);
   expect(rockIn(wingmateView, 'boulder').velocity).toEqual(boulder.velocity);
 

@@ -94,6 +94,8 @@ const TOW_REACH = 220;
 const MINE_AIM_TOLERANCE = 0.12;
 /** Bolts without any damage to the rock before the miner suspects its input. */
 const MINE_UNLANDED_BOLTS = 12;
+/** Fastest drift (px/tick) of a rock worth flying to for a tow. */
+const TOW_MAX_DRIFT = 0.5;
 /** Start braking this many frames of travel early when stopping beside a rock to tow it. */
 const TOW_BRAKE_LEAD_FRAMES = 35;
 
@@ -584,7 +586,9 @@ export const actions = {
     ) {
       const state = await observer.state();
       const smallest = minR;
+      // Rocks knock each other about now; a drifting one is a chase, so take resting ones.
       const suits = (candidate) =>
+        Math.hypot(candidate.vx, candidate.vy) <= TOW_MAX_DRIFT &&
         candidate.r >= smallest &&
         candidate.r <= (step.maxR ?? 48) &&
         !tried.includes(candidate.id) &&
@@ -629,8 +633,6 @@ export const actions = {
           arrive: rock.r + standoff,
           timeoutMs: 15_000,
           brakeLeadFrames: TOW_BRAKE_LEAD_FRAMES,
-          // Rocks bounce off each other now: keep chasing one knocked past the 900 read.
-          rockRadius: SEARCH_RADAR,
         });
         if (!arrival.arrived) {
           let detail = {};

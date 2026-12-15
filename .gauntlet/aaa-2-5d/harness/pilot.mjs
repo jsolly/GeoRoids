@@ -431,20 +431,14 @@ export class Pilot {
    */
   async flyTo(
     target,
-    {
-      arrive = 120,
-      timeoutMs = 15_000,
-      brakeOnArrive = true,
-      brakeLeadFrames = 0,
-      rockRadius = undefined,
-    } = {}
+    { arrive = 120, timeoutMs = 15_000, brakeOnArrive = true, brakeLeadFrames = 0 } = {}
   ) {
     const deadline = Date.now() + timeoutMs;
     const startedAt = Date.now();
     let firstEpoch = null;
     let seen = null;
     while (Date.now() < deadline) {
-      const state = await this.state(rockRadius);
+      const state = await this.state();
       if (!state) {
         await sleep(TICK_MS);
         continue;
@@ -466,6 +460,9 @@ export class Pilot {
           await this.brake(true);
         }
         return { arrived: true, state, distance };
+      }
+      if (await this.closeStrayOverlay(state)) {
+        continue;
       }
       if (state.ship.cargoHover) {
         // Cargo parked the hull on a furnace intake rim it was passing; the game lets go only
@@ -500,12 +497,38 @@ export class Pilot {
     };
   }
 
+  /**
+   * Close an overlay that holds the hull when flight wants none, as a player would with its
+   * Close button. On phone the tow tool is a tap on the ship, and the game opens the tool
+   * picker when a finger stays on the ship 500 ms by a real timer; a busy renderer can
+   * deliver the harness's lift later than that. Returns whether one was closed.
+   */
+  async closeStrayOverlay(state) {
+    if (!state?.ship.held) {
+      return false;
+    }
+    const close = this.page.locator(UI.overlayClose).first();
+    if (!(await close.isVisible().catch(() => false))) {
+      return false;
+    }
+    await this.releaseSteer();
+    if (this.touch) {
+      await this.tapElement(close);
+    } else {
+      await close.click().catch(() => undefined);
+    }
+    this.strayOverlays = (this.strayOverlays ?? 0) + 1;
+    return true;
+  }
+
   /** What the harness believes it is holding, for step failure reports. */
   inputReport() {
+    const closed = this.strayOverlays ? { strayOverlaysClosed: this.strayOverlays } : {};
     if (!this.touch) {
-      return { braking: this.braking };
+      return { braking: this.braking, ...closed };
     }
     return {
+      ...closed,
       braking: this.braking,
       fingers: [...this.touches.keys()],
       steerOnCanvas: this.touches.has('steer') ? (this.steerOnCanvas ?? null) : null,
@@ -554,6 +577,7 @@ export class Pilot {
       if (Math.abs(this.headingError(state, world)) <= tolerance) {
         return true;
       }
+      await this.closeStrayOverlay(state);
       await this.steerToward(state, world);
       await sleep(TICK_MS);
     }

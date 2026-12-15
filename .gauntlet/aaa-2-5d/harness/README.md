@@ -288,7 +288,10 @@ own button, which canvas gestures ignore, so it stays down through taps. The
 game only counts a finger lifted within 250 ms as a tap, by the touch events'
 own timestamps, and each CDP touch waits for a busy software-WebGL frame, so a
 tap carries explicit timestamps 40 ms apart, as a touchscreen stamps contact
-times in hardware.
+times in hardware. The game's 500 ms long press on the ship (the tool picker)
+runs on a real timer, though, so a lift delivered late can still open the
+picker and hold the hull; flight then closes any such overlay with its Close
+button and step reports count it (`strayOverlaysClosed`).
 
 Step reports say why a mechanic was not achieved: `tow` lists each throw
 (`latched`, `missed`, `tool did not fire`, `rock gone before the throw` with
@@ -301,9 +304,9 @@ none is found. A hauler whose cargo parks it on a furnace intake rim turns
 aside once to be released, as a player would. With nothing suitable in reach,
 `mine`, `tow`, `smash` and `ram` search: they head for a matching rock the
 client already holds out to its asteroid interest circle, and fly outward
-blind only when there is none (the ground around settlements is bare). A tow
-approach keeps chasing a rock knocked beyond 900 while the radar still holds
-it. The cargo shatters only on a hard blow (`IMPACT.CARGO_SMASH`), so each
+blind only when there is none (the ground around settlements is bare). Rocks
+knock each other about now, so `tow` only picks rocks drifting under 0.5
+px/tick. The cargo shatters only on a hard blow (`IMPACT.CARGO_SMASH`), so each
 `smash` pass is a straight run: back off to a run-up point, fly past the
 target's flank at cruise and hold the line, so the cargo trailing on its cable
 meets the target's edge at speed.

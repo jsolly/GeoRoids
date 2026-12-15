@@ -172,7 +172,6 @@ function hashId(id: string): number {
   return (hash >>> 0) % 65521;
 }
 
-
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
   private readonly lastHealth = new Map<string, number>();

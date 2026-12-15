@@ -96,6 +96,18 @@ Every check in this loop runs in this container. Nothing waits on John or on his
 - **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
 - No real-phone testing for now (John, 2026-12-12).
 
+## Asset tools
+
+Added 2026-12-15 after John asked whether builders need tools such as Blender.
+
+- **Headless Blender is available** as the `bpy` Python module (Blender 5.3.1), verified in this container: it builds meshes and exports glTF. Install it in a scratch venv, never in the repo: `python3 -m venv /tmp/claude-0/s/855914813762/scratchpad/bpyvenv && /tmp/claude-0/s/855914813762/scratchpad/bpyvenv/bin/pip install bpy` (already installed there; about 1.1 GB; recreate it if the container was replaced).
+- **Use it where hand-built geometry limits quality:** the hangar's hero ship and its exploded modules with mount axes (p16), the title screen's hero shot (p15), and higher-detail Scout and Hauler hulls (p2). Rocks and the floor stay procedural in TypeScript.
+- **Rules:**
+  1. Blender is an offline authoring tool only. Commit the Python script that builds each model (under `scripts/models/`) next to the asset it writes, so the asset can be rebuilt. It is not a package dependency and CI does not run it.
+  2. Output must feed the renderer's own mesh format, so the WebGL2 renderer and the Canvas 2D twin keep one shading model and drawn bounds still match hit sizes. If a glTF is loaded, the twin draws the same facets.
+  3. Keep assets small and served same-origin; no CDN.
+- **Also installed:** ffmpeg and ImageMagick (`convert`). No image-generation model is available, and the art canon's lit, faceted style does not need one.
+
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.

@@ -158,10 +158,11 @@ function mineScene(layout, ore) {
 /**
  * A busy field of every mineral round a crew at rest, laid out for the desktop screen (along
  * +-660, across +-400) and pulled in for the phone's narrow one. Sizes run from pebbles to a
- * near-colossal block so size reads as mass; rocks spin at the field's own rates, a few start
- * damaged so every mineral shows its seams, and two pairs drift together so a rock-on-rock
- * knock lands in view. A rock that would overlap the crew, the ore lane or an earlier rock is
- * left out, so the scene is the same on every run of a profile and nothing starts in contact.
+ * near-colossal block so size reads as mass; rocks spin at the field's own rates, the metal
+ * ones (the only small rocks that survive a hit) start damaged, and two pairs drift together
+ * so a rock-on-rock knock lands in view. A rock that would overlap the crew, the ore lane or
+ * an earlier rock is left out, so the scene is the same on every run of a profile and nothing
+ * starts in contact.
  * `[along, across, material, size, spin, extra]`; spin in radians a frame, drift in units a
  * frame along the layout.
  */
@@ -170,16 +171,16 @@ const FIELD = [
   [-600, 40, 'ice', 26, -0.012, {}],
   [-560, 180, 'metal', 44, 0.003, { damage: 0.55, look: 2 }],
   [-380, -110, 'crystal', 22, 0.015, {}],
-  [-300, -380, 'ice', 70, -0.002, { damage: 0.35, look: 1 }],
+  [-300, -380, 'ice', 70, -0.002, { look: 1 }],
   [-220, 140, 'ice', 16, 0.025, {}],
   [-420, 320, 'ice', 28, 0.006, { drift: [0.45, 0], look: 3 }],
   [-220, 320, 'rubble', 30, -0.008, { drift: [-0.45, 0], look: 2 }],
   [200, 300, 'metal', 30, 0.006, { name: 'left-target', health: 100_000 }],
-  [330, -250, 'ice', 40, -0.006, { damage: 0.7, look: 2 }],
+  [330, -250, 'ice', 40, -0.006, { look: 2 }],
   [300, -120, 'metal', 24, 0.01, { drift: [0, -0.3], look: 3 }],
-  [420, 150, 'rubble', 36, 0.008, { damage: 0.5 }],
-  [530, -60, 'metal', 62, 0.002, {}],
-  [610, 300, 'crystal', 48, -0.004, { damage: 0.45, look: 1 }],
+  [420, 150, 'rubble', 36, 0.008, {}],
+  [530, -60, 'metal', 62, 0.002, { damage: 0.75 }],
+  [610, 300, 'crystal', 48, -0.004, { look: 1 }],
   [630, -330, 'rubble', 24, 0.015, { look: 3 }],
   [390, 390, 'ice', 20, -0.018, { look: 4 }],
   [470, -400, 'crystal', 18, 0.02, { look: 2 }],
@@ -194,7 +195,9 @@ function fieldScene(layout) {
   const across = phone ? 0.42 : 1;
   const grow = phone ? 0.85 : 1;
   const spread = layout.profile.followDistance;
-  const ore = { name: 'ore', material: 'ice', size: Math.round(34 * grow), health: 400, look: 2 };
+  // Only metal and colossal rocks (radius 90 and up) take damage before they break, so the
+  // mined rock is a colossal ice block: its damage states in a mineral the metal scene lacks.
+  const ore = { name: 'ore', material: 'ice', size: 90, health: 400, look: 2 };
   const oreAhead = ore.size + layout.profile.standoff + 20;
   const crew = [layout.at(0), layout.at(-40, spread), layout.at(-40, -spread)];
   const placed = [{ ...ore, at: layout.at(oreAhead) }];
@@ -401,8 +404,8 @@ export const scenarios = {
   'rock-field': {
     description:
       'A busy field of every mineral and size round the crew: spin, a rock-on-rock knock, ' +
-      'damaged rocks of each mineral, wingmen chipping their own rocks, then the observer mines ' +
-      'an ice rock through its damage states to the break.',
+      'damaged metal, wingmen chipping their own rocks, then the observer mines ' +
+      'a colossal ice block through its damage states to the break.',
     observerKit: 'scout',
     stage: fieldScene,
     steps: [

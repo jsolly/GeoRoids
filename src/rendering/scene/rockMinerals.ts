@@ -36,7 +36,7 @@ interface RockShape {
   crownRelief: number;
   /** Inner points alternate up and down by this much: crystal ridges. */
   ridge: number;
-  /** Big rocks cut twice as many facets from their outline (crystal and metal keep broad faces). */
+  /** Big rocks cut twice as many facets from their outline; the minerals keep broad faces. */
   fine: boolean;
   /** The inner ring turns this share of an outline step against the outline. */
   twist: number;
@@ -59,10 +59,16 @@ interface RockSurface {
   edgeLight: number;
   /** 0: edges glow in the identity color; 1: its grey share is pulled out (deeper, more saturated). */
   edgeSaturate: number;
-  /** Darkening along facet edges: the creases between rubble chunks. */
+  /** Darkening along a crease: the cracks between rubble chunks and metal plates. */
   edgeDark: number;
+  /** Share of inner facet edges (seeded per edge) that crease; the rest stay smooth. */
+  crease: number;
+  /** A crisp rim line along the silhouette, brightest on the side away from the key light. */
+  rimLine: number;
   /** Emissive light inside the crown, strongest at the apex. */
   core: number;
+  /** A soft glow on the floor round the rock, in its saturated color: crystal and ice shine. */
+  halo: number;
   /** Share of the core light that breathes with a slow seeded pulse. */
   pulse: number;
   /** Multiplier on the shared per-facet tone jitter. */
@@ -73,10 +79,10 @@ const SHAPES: readonly RockShape[] = [
   // plain: an ordinary grey stone.
   {
     midRadius: 0.8,
-    midHeight: 0.2,
+    midHeight: 0.3,
     innerRadius: 0.5,
-    innerHeight: 0.36,
-    apexHeight: 0.44,
+    innerHeight: 0.5,
+    apexHeight: 0.6,
     relief: 0.08,
     crownRelief: 0.05,
     ridge: 0,
@@ -87,24 +93,24 @@ const SHAPES: readonly RockShape[] = [
   // ice: broad smooth facets under a high glassy crown.
   {
     midRadius: 0.8,
-    midHeight: 0.24,
+    midHeight: 0.32,
     innerRadius: 0.48,
-    innerHeight: 0.46,
-    apexHeight: 0.56,
+    innerHeight: 0.6,
+    apexHeight: 0.72,
     relief: 0.04,
     crownRelief: 0.03,
     ridge: 0,
-    fine: true,
+    fine: false,
     twist: 0.18,
     lean: 0.1,
   },
   // metal: a low, polished nugget with a flat plateau.
   {
     midRadius: 0.84,
-    midHeight: 0.2,
+    midHeight: 0.28,
     innerRadius: 0.58,
-    innerHeight: 0.32,
-    apexHeight: 0.36,
+    innerHeight: 0.44,
+    apexHeight: 0.5,
     relief: 0.03,
     crownRelief: 0.02,
     ridge: 0,
@@ -112,27 +118,27 @@ const SHAPES: readonly RockShape[] = [
     twist: 0,
     lean: 0.06,
   },
-  // rubble: chunky, uneven lumps.
+  // rubble: chunky, uneven lumps on broad facets.
   {
     midRadius: 0.72,
-    midHeight: 0.22,
+    midHeight: 0.34,
     innerRadius: 0.42,
-    innerHeight: 0.36,
-    apexHeight: 0.42,
-    relief: 0.2,
-    crownRelief: 0.08,
+    innerHeight: 0.52,
+    apexHeight: 0.6,
+    relief: 0.24,
+    crownRelief: 0.12,
     ridge: 0,
-    fine: true,
+    fine: false,
     twist: 0.14,
     lean: 0.14,
   },
   // crystal: sharp ridges rising to a tall point.
   {
     midRadius: 0.7,
-    midHeight: 0.1,
+    midHeight: 0.14,
     innerRadius: 0.5,
-    innerHeight: 0.42,
-    apexHeight: 0.7,
+    innerHeight: 0.52,
+    apexHeight: 0.85,
     relief: 0.03,
     crownRelief: 0.02,
     ridge: 0.26,
@@ -143,7 +149,7 @@ const SHAPES: readonly RockShape[] = [
 ];
 
 const SURFACES: readonly RockSurface[] = [
-  // plain: slate, matte, dark creases.
+  // plain: slate, matte, a few dark creases.
   {
     identity: hexToRgb('#94A3B8'),
     body: [1, 1, 1],
@@ -153,68 +159,83 @@ const SURFACES: readonly RockSurface[] = [
     sheen: 0,
     edgeLight: 0,
     edgeSaturate: 0,
-    edgeDark: 0.35,
+    edgeDark: 0.4,
+    crease: 0.4,
+    rimLine: 0.45,
     core: 0,
+    halo: 0,
     pulse: 0,
     grain: 1.3,
   },
-  // ice: deep glassy cyan, frosted bright edges, a faint cold core.
+  // ice: deep glassy blue-cyan, frosted bright edges, a faint cold core.
   {
     identity: hexToRgb('#A5F3FC'),
-    body: [0.42, 0.78, 1],
-    gloss: 1.35,
-    albedo: 0.62,
+    body: [0.3, 0.64, 1],
+    gloss: 1.45,
+    albedo: 0.6,
     metal: 0.15,
     sheen: 0.12,
-    edgeLight: 1.0,
-    edgeSaturate: 0.45,
+    edgeLight: 1.15,
+    edgeSaturate: 0.55,
     edgeDark: 0,
-    core: 0.32,
+    crease: 0,
+    rimLine: 1.1,
+    core: 0.3,
+    halo: 0.5,
     pulse: 0.25,
     grain: 0.8,
   },
-  // metal: gold with a sheen in its own color, dark seams between plates.
+  // metal: gold with a sheen in its own color, dark seams between some plates.
   {
     identity: hexToRgb('#FDE68A'),
-    body: [1, 0.76, 0.34],
-    gloss: 1.05,
-    albedo: 0.58,
+    body: [1, 0.72, 0.26],
+    gloss: 1.15,
+    albedo: 0.6,
     metal: 1,
-    sheen: 0.85,
+    sheen: 1.05,
     edgeLight: 0,
     edgeSaturate: 0,
-    edgeDark: 0.3,
+    edgeDark: 0.42,
+    crease: 0.4,
+    rimLine: 0.75,
     core: 0,
+    halo: 0,
     pulse: 0,
-    grain: 1.5,
+    grain: 1.6,
   },
-  // rubble: rough matte burnt orange with dark creases.
+  // rubble: rough matte burnt orange, chunks parted by deep creases.
   {
     identity: hexToRgb('#FDBA74'),
-    body: [1, 0.62, 0.32],
+    body: [1, 0.56, 0.24],
     gloss: 0.1,
-    albedo: 0.7,
+    albedo: 0.8,
     metal: 0,
     sheen: 0,
     edgeLight: 0,
     edgeSaturate: 0,
-    edgeDark: 0.45,
+    edgeDark: 0.6,
+    crease: 0.5,
+    rimLine: 0.55,
     core: 0,
+    halo: 0,
     pulse: 0,
-    grain: 2.2,
+    grain: 1.7,
   },
   // crystal: deep violet gem, glowing violet veins along every edge, a breathing core.
   {
     identity: hexToRgb('#D8B4FE'),
-    body: [0.6, 0.38, 1],
-    gloss: 0.95,
-    albedo: 0.5,
+    body: [0.55, 0.26, 1],
+    gloss: 1,
+    albedo: 0.52,
     metal: 0.3,
     sheen: 0.15,
-    edgeLight: 3,
-    edgeSaturate: 0.85,
+    edgeLight: 3.2,
+    edgeSaturate: 0.95,
     edgeDark: 0,
-    core: 0.9,
+    crease: 0,
+    rimLine: 1.2,
+    core: 0.75,
+    halo: 1.5,
     pulse: 0.45,
     grain: 1.2,
   },
@@ -242,14 +263,32 @@ export const ROCK_LIGHT = {
   edgeWidthMax: 0.85,
   /** Edge light fades toward the crown, so spokes never outshine the silhouette. */
   edgeCrownFade: 0.65,
-  /** Damage seams are this many times wider than ordinary edges. */
-  seamWidth: 2.2,
+  /**
+   * Damage seams are a dark crack round a hot core, this share of the rock's
+   * radius wide within the clamp, so a big rock's cracks read as far as a
+   * small one's.
+   */
+  seamWidth: 0.045,
+  seamWidthMin: 1.2,
+  seamWidthMax: 5,
+  /** The glowing core of a seam is this share of its width; the rest is the crack's dark lip. */
+  seamCore: 0.4,
+  /** How dark a seam's lip goes at full opening. */
+  seamLip: 0.8,
+  /** A rock's halo reaches this many radii (the glow's falloff radius). */
+  haloReach: 1.3,
+  /** A hit lights a halo this bright round any rock at full flash: the blow's burst of light. */
+  flashHalo: 2.2,
+  /** The silhouette's rim line keeps this share of its light on the side facing the key. */
+  rimLineFloor: 0.25,
   /**
    * Seam light: the mineral color with its grey share pulled out (more
-   * saturated), then brightened past white so it blooms.
+   * saturated), brightened and lifted toward white so it burns hotter than
+   * the mineral's own edge light.
    */
   seamSaturate: 0.72,
-  seamGain: 2.3,
+  seamGain: 1.9,
+  seamWhite: 0.35,
   /** Facets dim by up to this share as damage rises. */
   damageDim: 0.32,
   /** Exponent of the broad sheen lobe. */
@@ -283,6 +322,14 @@ export function rockEdgeWidth(size: number): number {
   return Math.min(
     ROCK_LIGHT.edgeWidthMax,
     Math.max(ROCK_LIGHT.edgeWidthMin, size * ROCK_LIGHT.edgeWidth)
+  );
+}
+
+/** Damage seam width of a rock of radius `size`, in world units. */
+export function rockSeamWidth(size: number): number {
+  return Math.min(
+    ROCK_LIGHT.seamWidthMax,
+    Math.max(ROCK_LIGHT.seamWidthMin, size * ROCK_LIGHT.seamWidth)
   );
 }
 
@@ -320,6 +367,8 @@ export const ROCK_MINERAL_GLSL = [
   table(SURFACES, (s) => s.edgeLight, 'SURFACE_EDGE_LIGHT'),
   table(SURFACES, (s) => s.edgeSaturate, 'SURFACE_EDGE_SATURATE'),
   table(SURFACES, (s) => s.edgeDark, 'SURFACE_EDGE_DARK'),
+  table(SURFACES, (s) => s.crease, 'SURFACE_CREASE'),
+  table(SURFACES, (s) => s.rimLine, 'SURFACE_RIM_LINE'),
   table(SURFACES, (s) => s.core, 'SURFACE_CORE'),
   table(SURFACES, (s) => s.pulse, 'SURFACE_PULSE'),
   table(SURFACES, (s) => s.grain, 'SURFACE_GRAIN'),

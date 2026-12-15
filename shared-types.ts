@@ -412,6 +412,7 @@ export interface SurgeRingEvent {
  */
 export interface AsteroidHitEvent {
   asteroidId: string;
+  /** Where the blow landed: the point on the rim a laser struck. */
   position: Position;
 }
 

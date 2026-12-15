@@ -168,11 +168,15 @@ layout(location = 8) in vec4 i_o3;
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
 flat out vec3 v_color;
-flat out vec4 v_edge;      // edge light rgb, crease darkness
-flat out vec3 v_seams;     // seam opening of the edges facing corners 0, 1, 2
+flat out vec3 v_edge;      // edge light rgb
+flat out vec3 v_crease;    // crease darkness of the edges facing corners 0, 1, 2
+flat out vec3 v_rimLine;   // rim line strength of the same edges (silhouette only)
+flat out vec3 v_rimColor;
+flat out vec3 v_seams;     // seam opening of the same edges
 flat out vec4 v_seamColor; // rgb, alpha
 flat out float v_alpha;
 flat out float v_lineWidth; // world units
+flat out float v_seamWidth; // world units
 out vec3 v_bary;
 out float v_rim;
 int g_count;
@@ -223,12 +227,21 @@ void main() {
                               facetJitter(g_seed, uint(facet)), g_mineral, i_c.rgb, i_c.a, i_d.x,
                               damage, i_d.y, i_b.z, g_dir);
   v_color = color * i_b.w;
-  v_edge = vec4(rockEdgeColor(i_c.rgb, g_mineral) * rockEdgeFade(edge) * i_b.w,
-                SURFACE_EDGE_DARK[g_mineral]);
+  v_edge = rockEdgeColor(i_c.rgb, g_mineral) * rockEdgeFade(edge) * i_b.w;
   v_lineWidth = rockEdgeWidth(i_a.z);
+  v_seamWidth = rockSeamWidth(i_a.z);
   int p0 = rockPoint(facet, 0);
   int p1 = rockPoint(facet, 1);
   int p2 = rockPoint(facet, 2);
+  v_crease = vec3(rockCrease(g_seed, g_mineral, p1, p2), rockCrease(g_seed, g_mineral, p2, p0),
+                  rockCrease(g_seed, g_mineral, p0, p1));
+  // Edge midpoints, turned with the rock: the rim line stays lit on the world-fixed side.
+  vec2 m0 = bankAndTurn(vec3((c1.xy + c2.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  vec2 m1 = bankAndTurn(vec3((c2.xy + c0.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  vec2 m2 = bankAndTurn(vec3((c0.xy + c1.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  v_rimLine = vec3(rockRimLine(g_mineral, p1, p2, m0), rockRimLine(g_mineral, p2, p0, m1),
+                   rockRimLine(g_mineral, p0, p1, m2));
+  v_rimColor = rockRimColor(i_c.rgb) * i_b.w;
   v_seams = damage > 0.0
     ? vec3(rockSeam(g_seed, p1, p2, damage), rockSeam(g_seed, p2, p0, damage), rockSeam(g_seed, p0, p1, damage))
     : vec3(0.0);
@@ -238,11 +251,15 @@ void main() {
 
 export const ROCK_FRAGMENT = `${HEADER}
 flat in vec3 v_color;
-flat in vec4 v_edge;
+flat in vec3 v_edge;
+flat in vec3 v_crease;
+flat in vec3 v_rimLine;
+flat in vec3 v_rimColor;
 flat in vec3 v_seams;
 flat in vec4 v_seamColor;
 flat in float v_alpha;
 flat in float v_lineWidth;
+flat in float v_seamWidth;
 in vec3 v_bary;
 in float v_rim;
 uniform float u_shadow;
@@ -256,13 +273,22 @@ void main() {
   // Distance to each facet edge in device pixels; neighbours draw the other half of a shared edge.
   vec3 d = v_bary / max(fwidth(v_bary), vec3(1e-6));
   float edgeHalf = max(v_lineWidth * 0.5 / u_pixel, 0.5);
-  float seamHalf = edgeHalf * ${ROCK_LIGHT.seamWidth.toFixed(3)};
+  float seamHalf = max(v_seamWidth * 0.5 / u_pixel, 0.75);
   vec3 lines = 1.0 - smoothstep(vec3(edgeHalf - 0.5), vec3(edgeHalf + 0.5), d);
-  vec3 seams = (1.0 - smoothstep(vec3(seamHalf - 0.75), vec3(seamHalf + 0.75), d)) * v_seams;
+  float coreHalf = max(seamHalf * ${ROCK_LIGHT.seamCore.toFixed(3)}, 0.6);
+  vec3 lips = (1.0 - smoothstep(vec3(seamHalf - 0.75), vec3(seamHalf + 0.75), d)) * v_seams;
+  vec3 cores = (1.0 - smoothstep(vec3(coreHalf - 0.5), vec3(coreHalf + 0.5), d)) * v_seams;
   float line = max(lines.x, max(lines.y, lines.z));
-  float seam = max(seams.x, max(seams.y, seams.z));
-  vec3 color = v_color * (1.0 - v_edge.a * line) + v_edge.rgb * line;
-  outColor = vec4(mix(color, v_seamColor.rgb, seam), v_alpha);
+  vec3 creases = lines * v_crease;
+  vec3 rims = lines * v_rimLine;
+  float crease = max(creases.x, max(creases.y, creases.z));
+  float rim = max(rims.x, max(rims.y, rims.z));
+  float lip = max(lips.x, max(lips.y, lips.z));
+  float core = max(cores.x, max(cores.y, cores.z));
+  vec3 color = v_color * (1.0 - crease) + v_edge * line + v_rimColor * rim;
+  // A seam is a crack: a dark lip round a core glowing in the mineral's color.
+  color *= 1.0 - ${ROCK_LIGHT.seamLip.toFixed(3)} * lip;
+  outColor = vec4(mix(color, v_seamColor.rgb, core), v_alpha);
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}

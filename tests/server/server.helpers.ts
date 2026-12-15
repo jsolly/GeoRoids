@@ -989,6 +989,17 @@ export function wireSocket(url: string, { refused = false } = {}): WireClient {
   return client;
 }
 
+/** The rock chips (`asteroidHit`: the rock and where on it the blow landed) `client` was told of since `mark`. */
+export function chipsSince(
+  client: WireClient,
+  mark: number
+): Array<{ asteroidId: string; position: Position }> {
+  return client.messages
+    .slice(mark)
+    .filter((message) => message.type === 'asteroidHit')
+    .map((message) => message.data as { asteroidId: string; position: Position });
+}
+
 /** The first message of `type` that `client` receives from now on. */
 export function nextMessage(client: WireClient, type: string): Promise<unknown> {
   const after = client.mark();

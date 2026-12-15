@@ -18,7 +18,7 @@ function normalize3(x: number, y: number, z: number): Rgb {
 const KEY_LIGHT: Readonly<Rgb> = normalize3(-0.55, -0.62, 0.58);
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/u;
 /** Rim lights silhouette faces turned toward the lower right, away from the key. */
-const RIM_DIRECTION = (() => {
+export const RIM_DIRECTION = (() => {
   const length = Math.hypot(0.62, 0.78);
   return [0.62 / length, 0.78 / length] as const;
 })();

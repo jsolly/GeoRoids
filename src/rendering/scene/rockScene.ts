@@ -7,7 +7,8 @@
 import type { AsteroidMaterial } from '../../../shared-types';
 import { ROCK_LIGHT, rockMineralId, rockShape, rockSurface } from './rockMinerals';
 import type { RockPose } from './rockPulses';
-import { pushRock, type SceneFrame } from './sceneFrame';
+import { pushLine, pushRock, type SceneFrame } from './sceneFrame';
+import { SHADING } from './shading';
 
 /** Rocks float this high over the floor (in units of their radius), growing with size. */
 const ROCK_LIFT = { min: 0.17, range: 0.12, fullRadius: 84 } as const;
@@ -37,6 +38,8 @@ interface MineralRock {
   alpha?: number;
 }
 
+const haloColor: [number, number, number] = [0, 0, 0];
+
 /** Add one rock in its mineral's look. */
 export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
   const mineral = rockMineralId(rock.material);
@@ -48,6 +51,27 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     (1 - surface.pulse + surface.pulse * (0.5 + 0.5 * Math.sin(breath))) *
     (1 + rock.damage * 0.8);
   const pose = rock.pose;
+  const flash = pose?.flash ?? 0;
+  // The halo breathes with the core it shines from, and a hit adds a burst of light.
+  const breathing = surface.core > 0 ? core / surface.core : 1;
+  const halo = surface.halo * breathing + flash * ROCK_LIGHT.flashHalo;
+  if (halo > 0.01) {
+    // The halo is light on the floor under the rock, never part of its body: it is drawn
+    // beneath the facets and fades well below solid, so the drawn extent stays the hit size.
+    const grey = Math.min(surface.identity[0], surface.identity[1], surface.identity[2]) * 0.6;
+    const hot = flash / Math.max(halo, 1e-6);
+    for (let c = 0; c < 3; c++) {
+      const own = (surface.identity[c] as number) - grey;
+      haloColor[c] = own + ((SHADING.flashColor[c] as number) - own) * hot * 0.5;
+    }
+    pushLine(frame, 'floor', rock.x, rock.y, rock.x, rock.y, {
+      color: haloColor,
+      halfWidth: 0,
+      glow: rock.size * ROCK_LIGHT.haloReach,
+      alpha: halo * (rock.alpha ?? 1),
+      occlusion: 0,
+    });
+  }
   pushRock(frame, rock.x, rock.y, rock.size, rock.angle, rock.offsets, rock.seed, {
     mineral,
     identity: surface.identity,
@@ -57,7 +81,7 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     // Bigger rocks float higher over the floor, so their shadow falls farther.
     lift: ROCK_LIFT.min + ROCK_LIFT.range * Math.min(1, rock.size / ROCK_LIFT.fullRadius),
     damage: rock.damage,
-    flash: pose?.flash ?? 0,
+    flash,
     hitX: pose?.hitX ?? 1,
     hitY: pose?.hitY ?? 0,
     squash: pose?.squash ?? 0,

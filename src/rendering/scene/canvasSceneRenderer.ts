@@ -17,8 +17,17 @@ import {
   rockFacetIsEmpty,
   rockPoint,
 } from './rockGeometry';
-import { rockEdgeColor, rockEdgeFade, rockSeam, rockSeamColor, shadeRockFacet } from './rockLight';
-import { ROCK_LIGHT, rockEdgeWidth, rockSurface } from './rockMinerals';
+import {
+  rockCrease,
+  rockEdgeColor,
+  rockEdgeFade,
+  rockRimColor,
+  rockRimLine,
+  rockSeam,
+  rockSeamColor,
+  shadeRockFacet,
+} from './rockLight';
+import { ROCK_LIGHT, rockEdgeWidth, rockSeamWidth, rockSurface } from './rockMinerals';
 import {
   CONTOUR_INDEX_EVERY,
   CONTOUR_INK,
@@ -92,6 +101,11 @@ const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
 const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0 };
 const seamColor: Rgb = [0, 0, 0];
 const edgeColor: Rgb = [0, 0, 0];
+const rimColor: Rgb = [0, 0, 0];
+/** Gaussian falloff exp(-(d/glow)^2) sampled at stops out to 1.6 glow radii. */
+const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
+  (at) => [at, Math.exp(-((at * 1.6) ** 2))] as const
+);
 
 type RockFacetPaint = Parameters<typeof shadeRockFacet>[0];
 
@@ -224,6 +238,19 @@ export class CanvasSceneRenderer {
       const ay = rows[o + 1] as number;
       const bx = rows[o + 2] as number;
       const by = rows[o + 3] as number;
+      if (glow > 0 && halfWidth <= 0 && ax === bx && ay === by) {
+        // A point of light (a rock's halo, an emitter) falls off softly, as the GL glow does.
+        ctx.globalCompositeOperation = 'lighter';
+        const light = ctx.createRadialGradient(ax, ay, 0, ax, ay, glow * 1.6);
+        for (const [at, share] of GLOW_FALLOFF) {
+          light.addColorStop(at, colorStyle(r, g, b, alpha * CONTOUR_INK.glowAlpha * share));
+        }
+        ctx.fillStyle = light;
+        ctx.beginPath();
+        ctx.arc(ax, ay, glow * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       if (glow > 0) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineWidth = Math.max((halfWidth + glow) * 2, pixel);
@@ -369,8 +396,9 @@ export class CanvasSceneRenderer {
   }
 
   /**
-   * Edge light, crease darkness and damage seams along each facet edge, once
-   * per shared edge (the GL backend draws half of it from either side).
+   * Edge light, creases, the silhouette's rim line and damage seams along each
+   * facet edge, once per shared edge (the GL backend draws half of it from
+   * either side).
    */
   private paintRockEdges(
     ctx: SceneCanvasContext,
@@ -384,15 +412,12 @@ export class CanvasSceneRenderer {
     const mineral = rockSurface(form.mineral);
     const alpha = d[o + 7] as number;
     const damage = d[o + 16] as number;
-    if (mineral.edgeLight <= 0 && mineral.edgeDark <= 0 && damage <= 0) {
-      return;
-    }
     const x = d[o] as number;
     const y = d[o + 1] as number;
     const size = d[o + 2] as number;
     const width = Math.max(rockEdgeWidth(size), pixel);
-    const dark = colorStyle(0, 0, 0, mineral.edgeDark * alpha);
     rockSeamColor(identity, seamColor);
+    rockRimColor(identity, rimColor);
     rockEdgeColor(identity, form.mineral, edgeColor);
     const facets = form.count * ROCK_FACETS_PER_VERTEX;
     const corners = [corner0, corner1, corner2];
@@ -412,15 +437,33 @@ export class CanvasSceneRenderer {
         }
         const from = corners[e] as [number, number, number, number];
         const to = corners[(e + 1) % 3] as [number, number, number, number];
-        if (mineral.edgeDark > 0) {
+        const crease = rockCrease(form.seed, form.mineral, a, b);
+        if (crease > 0) {
+          const dark = colorStyle(0, 0, 0, crease * alpha);
           this.strokeRockEdge(ctx, x, y, size, from, to, dark, width, 'source-over');
         }
         if (mineral.edgeLight > 0) {
           this.strokeRockEdge(ctx, x, y, size, from, to, light, width, 'lighter');
         }
+        const rim = rockRimLine(
+          form.mineral,
+          a,
+          b,
+          ((from[0] as number) + (to[0] as number)) / 2,
+          ((from[1] as number) + (to[1] as number)) / 2
+        );
+        if (rim > 0) {
+          const k = rim * alpha;
+          const style = colorStyle(rimColor[0] * k, rimColor[1] * k, rimColor[2] * k, 1);
+          this.strokeRockEdge(ctx, x, y, size, from, to, style, width, 'lighter');
+        }
         const seam = damage > 0 ? rockSeam(form.seed, a, b, damage) : 0;
         if (seam > 0) {
-          const style = colorStyle(seamColor[0], seamColor[1], seamColor[2], seam * alpha);
+          // A crack: a dark lip round a core glowing in the mineral's color.
+          const seamWidth = Math.max(rockSeamWidth(size), pixel * 1.5);
+          const lip = colorStyle(0, 0, 0, ROCK_LIGHT.seamLip * seam * alpha);
+          this.strokeRockEdge(ctx, x, y, size, from, to, lip, seamWidth, 'source-over');
+          const core = colorStyle(seamColor[0], seamColor[1], seamColor[2], seam * alpha);
           this.strokeRockEdge(
             ctx,
             x,
@@ -428,8 +471,8 @@ export class CanvasSceneRenderer {
             size,
             from,
             to,
-            style,
-            width * ROCK_LIGHT.seamWidth,
+            core,
+            Math.max(seamWidth * ROCK_LIGHT.seamCore, pixel),
             'source-over'
           );
         }

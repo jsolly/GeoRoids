@@ -116,6 +116,58 @@ test('A pilot who rams a rock cannot claim to bounce off it faster than the rock
   });
 });
 
+test('A pilot who grazes a rock cannot claim the graze threw them faster than they were flying', async () => {
+  const touching = hullRadiusForKit('scout') + 40;
+  const boulder = { x: FIELD.x + touching + 30, y: FIELD.y };
+  const world = await testWorld({
+    seed: 24,
+    scene: {
+      pilots: [{ name: 'Scout', kit: 'scout', at: FIELD }],
+      rocks: [{ id: 'boulder', material: 'metal', size: 40, at: boulder }],
+      joinProtection: false,
+    },
+  });
+  const scout = world.pilot('Scout');
+  const client = new PredictingClient(scout, await scout.frame(), 0);
+  // Fly honestly at the boulder until the next tick of cruise would reach it.
+  let frames = 0;
+  while (gap(client.ship.position, boulder) - touching > 2 * SHIP.MAX_VELOCITY) {
+    frames += 1;
+    expect(frames).toBeLessThan(120);
+    await flyTogether(world, [client], 1, () => thrustX(1));
+  }
+  await flyTogether(world, [client], 1, () => hold);
+  const honest = await scout.frame();
+  const motion = actor(honest, scout.id).playerMotion;
+  const at = actor(honest, scout.id).position;
+  expect(motion?.mode).toBe('free');
+  expect(client.diagnostics.report().localContacts).toBe(0);
+
+  // The next pose sits a pixel inside the boulder and says the hull glances off it sideways at
+  // four times its cruise, barely closing on the rock. Only the velocity the server accepted
+  // before the pose decides how fast the graze may throw the hull, so the pose is refused: the
+  // hull goes back where the server last accepted it under a new epoch, no faster than it was
+  // honestly flying.
+  const claimed: Velocity = { x: 0.5, y: -4 * SHIP.MAX_VELOCITY };
+  scout.send('update', {
+    id: scout.id,
+    motionEpoch: motion?.epoch,
+    motionSequence: (motion?.ack ?? 0) + 1,
+    position: { x: boulder.x - touching + 1, y: at.y },
+    velocity: claimed,
+    angle: 0,
+    thrusting: false,
+  });
+  const refused = await scout.frame();
+  expect(actor(refused, scout.id).position).toEqual(at);
+  expect(actor(refused, scout.id).playerMotion).toMatchObject({
+    mode: 'handoff',
+    epoch: (motion?.epoch ?? 0) + 1,
+  });
+  const velocity = actor(refused, scout.id).velocity;
+  expect(Math.hypot(velocity.x, velocity.y)).toBeLessThanOrEqual(SHIP.MAX_VELOCITY);
+});
+
 test('A Hauler pilot can shove a rock into another and past a parked crewmate, and all three pilots draw both rocks in one place', async () => {
   const world = await testWorld({
     seed: 23,

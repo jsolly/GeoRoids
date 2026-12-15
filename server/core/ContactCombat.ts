@@ -200,6 +200,7 @@ export class ContactCombat {
         body.velocity = { x: before.x, y: before.y };
       }
       const contact = this.contact;
+      const share = { x: velocity.x, y: velocity.y };
       const met = resolvePoseContact(hull, pose, velocity, actor.kitId, body, contact);
       if (met === 'none') {
         continue;
@@ -214,11 +215,12 @@ export class ContactCombat {
       const fresh = !this.rammedAt.has(pair);
       this.rammedAt.set(pair, this.inputs.frame());
       // A contact the browser missed left no bounce in the pose: the hull's
-      // share reaches it as a kick instead.
+      // share, the change this rock made to the velocity the server held
+      // before the pose, reaches it as a kick instead.
       if (fresh && met === 'missed') {
         this.inputs.motion.kick(actor.id, this.inputs.serverNow(), {
-          x: velocity.x - pose.velocity.x,
-          y: velocity.y - pose.velocity.y,
+          x: velocity.x - share.x,
+          y: velocity.y - share.y,
         });
       }
       if (!anchored(rock)) {

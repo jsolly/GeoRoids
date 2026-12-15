@@ -1,0 +1,30 @@
+{
+  "note": "Ship contact, round four: every pose contact is now resolved from the velocity the server accepted before the pose, never from the velocity the pose reports, so a pose that overlaps a rock while claiming a glancing over-speed bounce is refused like any over-speed pose, and a contact its browser missed reaches the hull as a kick equal to the change the rock made to that earlier velocity. Honest flight is unchanged. Reviewed hud-network ('your ship and the rocks right around it answer your controls and collisions at once; a rare server correction eases in') and asteroids (ships and rocks collide with momentum): both still read true, and no Wiki page describes the server's anti-cheat envelope; controls, hauler, loot-growth, satellites, terrain, combat-survival and teamwork read the same. No demonstration changes; media regeneration stays deferred to the final wave.",
+  "sources": {
+    "docs/protocol/snapshot-v4.md": {
+      "reviewed": "sha256:fdc0dc0802d04c35c0f82fce20c2132e8da0ee691ed3dee430418ce14fafe673",
+      "replaces": ["20261215T190111624Z-4b91f3ca88.json"]
+    },
+    "server/core/ContactCombat.ts": {
+      "reviewed": "sha256:e0d509e13d40c98d9f4e3b4303d0ca553d719707066387fa333bd86460ca3fb1",
+      "replaces": ["20261215T163239870Z-45d08e474a.json"]
+    },
+    "shared/physics/shipContact.ts": {
+      "reviewed": "sha256:e6daa05eb9d168bb0368e5b38c3deb98023722d3ae3a3b0b773739e484770339",
+      "replaces": ["20261215T190222082Z-c7f541f3db.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {}
+}

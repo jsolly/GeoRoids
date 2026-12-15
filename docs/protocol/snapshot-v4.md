@@ -99,11 +99,14 @@ Ship-on-rock contact for a hull its browser flies is read from these poses
 (`ContactCombat.poseContact`): the browser resolves the contact with the shared
 core and keeps flying, the server repeats it against its own rock with the
 shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
-speed the server itself computes for that bounce widens the pose envelope. A
-pose that already shows the bounce is repeated from the velocity before it; a
-pose inside a rock still closing on it met a rock its browser missed, so the
-blow is resolved from the pose's own velocity and the hull's share reaches it
-as a `kick`. The
+speed the server itself computes for that bounce widens the pose envelope.
+Every contact is resolved from the velocity the server accepted before the
+pose, never from the velocity the pose reports, which is the pilot's own
+claim. A pose that already shows the bounce is the contact its browser
+resolved; a pose inside a rock still closing on it met a rock its browser
+missed, and the change the rock made to that earlier velocity reaches the hull
+as a `kick`. So a pose that overlaps a rock while claiming a speed its earlier
+velocity could not have reached is refused like any over-speed pose. The
 browser pushes only its own hull out of an overlap, as the server never pushes
 the rock for it, and when it carries a snapshot forward it repeats the same
 `resolvePoseContact` for every pose that snapshot's `ack` has not read yet, so

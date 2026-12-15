@@ -79,18 +79,21 @@ type PoseContact = 'none' | 'shown' | 'missed';
  * forward (`src/network/prediction/rockMotion.ts`), so both arrive at the
  * same knocked rock.
  *
- * `velocity` holds the hull's velocity before the pose on the way in and its
- * velocity after this rock's share of the blow on the way out; `rock` stands
- * where it was on the tick the pose was flown for, and takes its share in its
- * velocity and spin. Neither body moves. `hull` is scratch.
+ * `velocity` holds the hull's velocity before the pose on the way in (the
+ * velocity the server last accepted) and its velocity after this rock's share
+ * of the blow on the way out; `rock` stands where it was on the tick the pose
+ * was flown for, and takes its share in its velocity and spin. Neither body
+ * moves. `hull` is scratch.
  *
- * A pose that shows the bounce (its velocity lost speed toward the rock) is
- * the contact its browser resolved: the blow is repeated from the velocity
- * before the pose, and inside `SHIP_CONTACT.POSE_SKIN` of the rock it still
- * counts, since the browser predicted that rock a few px off. A pose inside
- * the rock that shows no bounce is a contact its browser missed: the hull is
- * still moving at the pose's own velocity, so the blow is resolved from that,
- * and the caller hands the hull its share as a kick.
+ * The blow is always resolved from that velocity before the pose, never from
+ * the velocity the pose reports: the pose is the pilot's own claim, and the
+ * speed this returns widens what the server lets the hull fly next. A pose
+ * that shows the bounce (its velocity lost speed toward the rock) is the
+ * contact its browser resolved, and inside `SHIP_CONTACT.POSE_SKIN` of the
+ * rock it still counts, since the browser predicted that rock a few px off. A
+ * pose inside the rock that shows no bounce is a contact its browser missed
+ * (another pilot's cargo, or a rock it had a few px off), and the caller hands
+ * the hull its share as a kick.
  */
 export function resolvePoseContact(
   hull: ContactBody,
@@ -111,12 +114,8 @@ export function resolvePoseContact(
   const bounce =
     ((pose.velocity.x - velocity.x) * dx + (pose.velocity.y - velocity.y) * dy) / distance;
   const shown = bounce <= -SHIP_CONTACT.BOUNCE_EVIDENCE;
-  if (!shown) {
-    if (distance >= touching) {
-      return 'none';
-    }
-    velocity.x = pose.velocity.x;
-    velocity.y = pose.velocity.y;
+  if (!shown && distance >= touching) {
+    return 'none';
   }
   hull.position = pose.position;
   hull.velocity = velocity;

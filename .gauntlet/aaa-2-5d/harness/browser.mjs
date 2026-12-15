@@ -145,12 +145,60 @@ function installAudioTap() {
   const state = {
     recordings: [],
     errors: [],
+    sounds: [],
   };
   Object.defineProperty(window, '__harnessAudio', { value: state, configurable: true });
   const proto = window.AudioNode?.prototype;
   if (!proto || !window.MediaRecorder) {
     state.errors.push('no AudioNode or MediaRecorder');
     return;
+  }
+  // Sound log: the file every buffer source plays and the wall-clock time it is scheduled
+  // to sound, so a clip's events can be read against its picture without an onset
+  // detector. Files are named by the URL they were fetched from; nothing game-specific.
+  const fetchedFrom = new WeakMap();
+  const decodedFrom = new WeakMap();
+  Response.prototype.arrayBuffer = new Proxy(Response.prototype.arrayBuffer, {
+    apply(original, response, args) {
+      return Reflect.apply(original, response, args).then((buffer) => {
+        fetchedFrom.set(buffer, response.url);
+        return buffer;
+      });
+    },
+  });
+  const decodeProto = window.BaseAudioContext?.prototype ?? window.AudioContext.prototype;
+  decodeProto.decodeAudioData = new Proxy(decodeProto.decodeAudioData, {
+    apply(original, context, args) {
+      const url = fetchedFrom.get(args[0]);
+      return Reflect.apply(original, context, args).then((decoded) => {
+        if (url !== undefined) {
+          decodedFrom.set(decoded, url);
+        }
+        return decoded;
+      });
+    },
+  });
+  const sourceProto = window.AudioBufferSourceNode?.prototype;
+  if (sourceProto) {
+    sourceProto.start = new Proxy(sourceProto.start, {
+      apply(original, source, args) {
+        try {
+          const url = source.buffer ? decodedFrom.get(source.buffer) : undefined;
+          const base = url === undefined ? null : url.slice(url.lastIndexOf('/') + 1);
+          const when = typeof args[0] === 'number' ? args[0] : 0;
+          const ahead = Math.max(0, when - source.context.currentTime);
+          state.sounds.push({
+            file: base?.includes('.') ? base.slice(0, base.lastIndexOf('.')) : base,
+            epoch: performance.timeOrigin + performance.now() + ahead * 1000,
+            rate: Math.round(source.playbackRate.value * 1000) / 1000,
+            loop: source.loop,
+          });
+        } catch (error) {
+          state.errors.push(error instanceof Error ? error.message : 'sound log failed');
+        }
+        return Reflect.apply(original, source, args);
+      },
+    });
   }
   const originalConnect = proto.connect;
   const originalDisconnect = proto.disconnect;
@@ -257,7 +305,7 @@ function installAudioTap() {
         base64,
       });
     }
-    return { results, errors: state.errors };
+    return { results, errors: state.errors, sounds: state.sounds };
   };
 }
 

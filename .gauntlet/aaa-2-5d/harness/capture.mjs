@@ -162,6 +162,16 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
         }),
         bytes: statSync(clip).size,
       };
+      // Every buffer the page started, on the clip's own timeline (seconds from its start).
+      const clipSeconds = (endEpoch - startEpoch) / 1000;
+      report.clip.sounds = (closed.audio?.sounds ?? [])
+        .map(({ epoch, ...sound }) => ({ ...sound, t: Math.round(epoch - startEpoch) / 1000 }))
+        .filter((sound) => sound.t >= 0 && sound.t <= clipSeconds);
+      const soundLines = report.clip.sounds.map(
+        (sound) =>
+          `${sound.t.toFixed(3)}  ${sound.file ?? '?'}${sound.loop ? ' (loop)' : ''}  x${sound.rate}`
+      );
+      writeFileSync(join(clipsDir, `${name}-sounds.txt`), `${soundLines.join('\n')}\n`);
       const audio = analyzeAudio(clip);
       delete audio.envelope50ms;
       report.clip.audio = audio;

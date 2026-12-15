@@ -86,18 +86,24 @@ function flightScene(layout, { ringRadius, count = 12 }) {
 }
 
 /**
- * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, with the hauler's
- * cargo at rest behind it, one throw away, for the tow.
+ * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
+ * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
+ * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
  */
 export function syncScene(layout) {
   const flight = flightScene(layout, { ringRadius: 480 });
   const cargo = { material: 'ice', size: 34 };
+  const gap = HAULER_R + cargo.size + THROW_GAP;
+  const { x, y } = flight.observer;
   return {
     ...flight,
-    rocks: [
-      ...flight.rocks,
-      { name: 'cargo', ...cargo, at: layout.at(-(HAULER_R + cargo.size + THROW_GAP)) },
+    // Abreast of the hauler, well clear of its cargo.
+    wingmen: [
+      { x: x - 220, y: y + 40 },
+      { x: x + 220, y: y + 40 },
     ],
+    centre: { x, y: y + 260 },
+    rocks: [...flight.rocks, { name: 'cargo', ...cargo, at: { x, y: y - gap } }],
   };
 }
 

@@ -444,7 +444,10 @@ export const actions = {
    * Captures: aim, attach, drag. The scene leaves the hauler at rest within one throw of the
    * rock, so it turns onto the rock in place, throws once and reads the outcome; it never
    * flies to a rock, so its hull never meets one. The drag is a straight haul away from the
-   * rock, which then trails on the hauler's line.
+   * rock, which then trails on the hauler's line. With `dragTicks` instead of `dragMs` the
+   * drag ends on the server's clock: once the page has heard `dragTicks` server ticks, or,
+   * with `dragPx`, once the hull has hauled that far, whichever comes first; `guardMs` only
+   * bounds a hang, and a drag it ends is not achieved.
    */
   async tow(ctx, step) {
     const observer = ctx.observer;
@@ -504,6 +507,27 @@ export const actions = {
         await sleep(TICK_MS);
       }
       await due();
+    } else if (step.dragTicks) {
+      const goal = beyond(live, before.ship, 2000);
+      await lineUp(observer, goal);
+      const from = { x: before.ship.x, y: before.ship.y };
+      const startTick = await observer.serverTick();
+      const guard = Date.now() + (step.guardMs ?? 60_000);
+      for (;;) {
+        const state = await observer.state();
+        const tick = await observer.serverTick();
+        if (
+          tick >= startTick + step.dragTicks ||
+          (step.dragPx && distance(state.ship, from) >= step.dragPx)
+        ) {
+          break;
+        }
+        if (Date.now() > guard) {
+          return { achieved: false, reason: 'the drag hung (hang guard)', outcome };
+        }
+        await observer.steerToward(state, goal);
+        await sleep(TICK_MS);
+      }
     }
     const after = await observer.state();
     return {

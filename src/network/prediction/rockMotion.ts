@@ -54,6 +54,16 @@ const ERROR_RETENTION = Math.exp(-1 / 9);
 const ERROR_STEP_CAP_PX = 4;
 /** Below this a correction is not worth counting. */
 const NOTICEABLE_PX = 0.5;
+/**
+ * The most ticks a rock's drawn timeline sits off its mode's own tick. Crossing from the
+ * interpolated timeline (100 ms behind the newest snapshot) to the predicted one (a trip ahead
+ * of it) spans two trips and the delay: about 40 ticks at 150 ms each way.
+ */
+const MAX_SHIFT_TICKS = 60;
+/** A drawn timeline behind its mode's tick closes at least this many ticks a frame... */
+const SHIFT_MIN_STEP = 0.25;
+/** ...and one ahead of it runs at least half speed: it closes at most this much a frame. */
+const SHIFT_AHEAD_STEP = 0.5;
 /** Local hull poses remembered for replaying a tow: two seconds, past the longest carry. */
 const HULL_HISTORY = 128;
 /** Sent poses remembered for replaying their contacts: two seconds of 60 Hz poses. */
@@ -110,6 +120,33 @@ function wrapAngle(angle: number): number {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
+function clampShift(shift: number): number {
+  return Math.max(-MAX_SHIFT_TICKS, Math.min(MAX_SHIFT_TICKS, shift));
+}
+
+/**
+ * Where a rock stands at the tick it is drawn at, before drawn error: an
+ * interpolated rock's body is already its samples at that tick; a predicted
+ * rock's is at the prediction tick and its shift carries it back along the
+ * velocity of its last correction.
+ */
+function baseX(track: RockTrack): number {
+  return track.body.position.x + (track.predicted ? track.shiftVx * track.shift : 0);
+}
+
+function baseY(track: RockTrack): number {
+  return track.body.position.y + (track.predicted ? track.shiftVy * track.shift : 0);
+}
+
+function baseAngle(track: RockTrack): number {
+  return track.body.angle + (track.predicted ? track.shiftSpin * track.shift : 0);
+}
+
+/** How far a predicted rock's shift draws it from its body, in px. */
+function shiftedPx(track: RockTrack): number {
+  return track.predicted ? Math.hypot(track.shiftVx, track.shiftVy) * Math.abs(track.shift) : 0;
+}
+
 /** Whether a predicted rock takes part in rock-on-rock contact (`AsteroidManager.collideAwake`). */
 function collides(track: RockTrack, which: 'body' | 'forward', cargo: string | null): boolean {
   return (
@@ -145,6 +182,16 @@ class RockTrack implements PredictedRock {
   errorX = 0;
   errorY = 0;
   errorAngle = 0;
+  /**
+   * The tick the rock is drawn at minus its mode's own tick (the prediction tick, or the
+   * interpolation tick): a rock that changes mode keeps the timeline it was drawn on and runs
+   * onto the new one, so every frame it is drawn where the server had it at one tick.
+   */
+  shift = 0;
+  /** The velocity and spin a predicted rock's shift carries it back along, fixed per correction. */
+  shiftVx = 0;
+  shiftVy = 0;
+  shiftSpin = 0;
   private readonly shape: RockShape;
 
   constructor(readonly roid: Roid) {
@@ -360,6 +407,8 @@ export class RockMotion {
   /** The predicted rocks carried forward on the current tick of a reconcile. */
   private readonly moving: RockTrack[] = [];
   private frame: RockFrame | undefined;
+  /** The tick predicted rocks are simulated at this frame. */
+  private predictionTick = 0;
 
   constructor(private readonly diagnostics: MotionDiagnostics) {}
 
@@ -382,15 +431,16 @@ export class RockMotion {
     // tick; a sample that moves that point (the end of a stall, a knock the
     // coast did not foresee) becomes drawn error that eases away.
     const renderTick = this.frame?.clock.interpolationTick();
+    const drawnTick = renderTick === undefined ? undefined : renderTick + track.shift;
     const blend =
       !fresh &&
       !track.predicted &&
-      renderTick !== undefined &&
-      track.samples.evaluate(renderTick, this.before);
+      drawnTick !== undefined &&
+      track.samples.evaluate(drawnTick, this.before);
     if (!track.samples.push(tick, pose)) {
       return;
     }
-    if (blend && renderTick !== undefined && track.samples.evaluate(renderTick, this.after)) {
+    if (blend && drawnTick !== undefined && track.samples.evaluate(drawnTick, this.after)) {
       this.blendInterpolated(track, this.before, this.after);
     }
     const server = track.server;
@@ -441,11 +491,28 @@ export class RockMotion {
     return this.predictedRocks;
   }
 
+  /**
+   * The server tick rock `id` is drawn at this frame: the prediction tick for a predicted
+   * rock and the interpolation tick for the rest, each off by the rock's shift while it runs
+   * from one timeline onto the other. Undefined before its first frame.
+   */
+  drawnTick(id: string): number | undefined {
+    const track = this.tracks.get(id);
+    const clock = this.frame?.clock;
+    if (!(track && clock)) {
+      return undefined;
+    }
+    return track.predicted
+      ? this.predictionTick + track.shift
+      : this.interpolatedTick(track, clock.interpolationTick());
+  }
+
   /** Advance every rock one frame. Run after the local hull moved and before its contacts. */
   step(frame: RockFrame): void {
     this.frame = frame;
     const hull = frame.hull;
     const predictionTick = Math.round(frame.clock.predictionTick());
+    this.predictionTick = predictionTick;
     if (hull) {
       this.hullHistory.record(predictionTick, hull);
     }
@@ -456,20 +523,23 @@ export class RockMotion {
     for (const track of this.tracks.values()) {
       const wanted = this.wantsPrediction(track, frame);
       if (wanted !== track.predicted) {
-        this.switchMode(track, wanted, renderTick);
+        this.switchMode(track, wanted, renderTick, predictionTick);
       }
       if (track.predicted) {
         predicted.push(track);
         stale ||= track.unreconciled;
       } else {
+        this.closeShift(track);
         this.stepInterpolated(track, renderTick);
       }
     }
     if (stale) {
-      // Carried to the tick before this frame's; the frame's own step follows.
+      // Carried to the tick before this frame's, against the pose drawn last
+      // frame; the frame's own step, and its run onto the prediction tick, follow.
       this.reconcile(frame, predictionTick - 1);
     }
     for (const track of predicted) {
+      this.closeShift(track);
       const body = track.body;
       body.boost = track.roid.boost ?? null;
       stepRockMotion(body, track.roid.r, worldFurnaces);
@@ -509,30 +579,89 @@ export class RockMotion {
   /**
    * A rock starts or stops being predicted. One that starts is carried
    * forward with the others this frame (`reconcile`); one that stops is
-   * drawn from its samples. Either way its drawn pose stays put and eases.
+   * drawn from its samples. Either way it keeps the tick it was drawn at as
+   * its shift and runs onto its new timeline (`closeShift`), and what is left
+   * of the difference between the two timelines at that tick eases as error.
    */
-  private switchMode(track: RockTrack, predicted: boolean, renderTick: number | undefined): void {
-    track.predicted = predicted;
+  private switchMode(
+    track: RockTrack,
+    predicted: boolean,
+    renderTick: number | undefined,
+    predictionTick: number
+  ): void {
     if (predicted) {
+      const drawnTick = this.interpolatedTick(track, renderTick) ?? predictionTick;
+      track.predicted = true;
+      track.shift = clampShift(drawnTick - predictionTick);
       track.unreconciled = true;
       return;
     }
+    const drawnTick = predictionTick + track.shift;
+    track.predicted = false;
     const roid = track.roid;
     const drawnX = roid.position.x;
     const drawnY = roid.position.y;
     const drawnAngle = roid.angle;
-    const tick = renderTick ?? track.samples.newestTick() ?? 0;
-    track.samples.evaluate(tick, this.drawn);
+    const base = renderTick ?? track.samples.newestTick() ?? drawnTick;
+    track.shift = clampShift(drawnTick - base);
+    // The pose drawn last frame stood a tick before this frame's; this frame's step follows.
+    track.samples.evaluate((this.interpolatedTick(track, base) ?? base) - 1, this.drawn);
     track.body.position.x = this.drawn.x;
     track.body.position.y = this.drawn.y;
+    track.body.velocity.x = this.drawn.vx;
+    track.body.velocity.y = this.drawn.vy;
     track.body.angle = this.drawn.angle;
+    track.body.angularVelocity = this.drawn.spin;
     this.setError(track, drawnX, drawnY, drawnAngle);
   }
 
+  /**
+   * The tick an interpolated rock is drawn at: `renderTick` plus its shift,
+   * never past the last tick its samples coast to, where they hold.
+   */
+  private interpolatedTick(track: RockTrack, renderTick: number | undefined): number | undefined {
+    const newest = track.samples.newestTick();
+    const base = renderTick ?? newest;
+    if (base === undefined) {
+      return undefined;
+    }
+    const tick = base + track.shift;
+    return newest === undefined ? tick : Math.min(tick, newest + ROCK_EXTRAPOLATION_TICKS);
+  }
+
+  /**
+   * Run a rock's drawn timeline one frame onto its mode's own tick. One
+   * behind it runs fast, about 150 ms to close, never drawing the rock more
+   * than `ERROR_STEP_CAP_PX` a frame ahead of its own motion; one ahead runs
+   * at no less than half speed, so it never runs backward.
+   */
+  private closeShift(track: RockTrack): void {
+    const shift = track.shift;
+    if (shift === 0) {
+      return;
+    }
+    if (shift > 0) {
+      track.shift = Math.max(0, shift - SHIFT_AHEAD_STEP);
+      return;
+    }
+    const speed = track.predicted
+      ? Math.hypot(track.shiftVx, track.shiftVy)
+      : Math.hypot(track.body.velocity.x, track.body.velocity.y);
+    let step = Math.max(SHIFT_MIN_STEP, -shift * (1 - ERROR_RETENTION));
+    if (speed * step > ERROR_STEP_CAP_PX) {
+      step = ERROR_STEP_CAP_PX / speed;
+    }
+    track.shift = Math.min(0, shift + step);
+  }
+
   private stepInterpolated(track: RockTrack, renderTick: number | undefined): void {
-    const tick = renderTick ?? track.samples.newestTick();
+    const tick = this.interpolatedTick(track, renderTick);
     if (tick === undefined || !track.samples.evaluate(tick, this.drawn)) {
       return;
+    }
+    if (track.shift > 0 && renderTick !== undefined) {
+      // Past the coast the samples hold, so a shift reaching beyond it shows nothing.
+      track.shift = Math.min(track.shift, Math.max(0, tick - renderTick));
     }
     const body = track.body;
     body.position.x = this.drawn.x;
@@ -594,6 +723,9 @@ export class RockMotion {
       const drawnY = roid.position.y;
       const drawnAngle = roid.angle;
       this.adopt(track, track.forward);
+      track.shiftVx = track.body.velocity.x;
+      track.shiftVy = track.body.velocity.y;
+      track.shiftSpin = track.body.angularVelocity;
       const jump = this.setError(track, drawnX, drawnY, drawnAngle);
       this.writeDrawn(track);
       if (jump > ROCK_SNAP_PX) {
@@ -805,10 +937,18 @@ export class RockMotion {
     }
   }
 
-  /** Make the drawn pose stay where it is while the body moved; returns the jump in px. */
+  /**
+   * Make the drawn pose stay where it is while the body moved; returns the
+   * jump in px past what the rock's shift accounts for. A rock whose shift
+   * alone would draw it further than `ROCK_SNAP_PX` from its body drops the
+   * shift and jumps, as a correction that large does.
+   */
   private setError(track: RockTrack, drawnX: number, drawnY: number, drawnAngle: number): number {
-    const errorX = drawnX - track.body.position.x;
-    const errorY = drawnY - track.body.position.y;
+    if (shiftedPx(track) > ROCK_SNAP_PX) {
+      track.shift = 0;
+    }
+    const errorX = drawnX - baseX(track);
+    const errorY = drawnY - baseY(track);
     const jump = Math.hypot(errorX, errorY);
     if (jump > ROCK_SNAP_PX) {
       track.errorX = 0;
@@ -817,7 +957,7 @@ export class RockMotion {
     } else {
       track.errorX = errorX;
       track.errorY = errorY;
-      track.errorAngle = wrapAngle(drawnAngle - track.body.angle);
+      track.errorAngle = wrapAngle(drawnAngle - baseAngle(track));
     }
     return jump;
   }
@@ -838,11 +978,11 @@ export class RockMotion {
   private writeDrawn(track: RockTrack): void {
     const roid = track.roid;
     const body = track.body;
-    roid.position.x = body.position.x + track.errorX;
-    roid.position.y = body.position.y + track.errorY;
+    roid.position.x = baseX(track) + track.errorX;
+    roid.position.y = baseY(track) + track.errorY;
     roid.velocity.x = body.velocity.x;
     roid.velocity.y = body.velocity.y;
-    roid.angle = body.angle + track.errorAngle;
+    roid.angle = baseAngle(track) + track.errorAngle;
     roid.angularVelocity = body.angularVelocity;
     if (track.predicted) {
       roid.contourRider = body.contourRider ?? null;

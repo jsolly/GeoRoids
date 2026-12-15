@@ -1585,11 +1585,16 @@ export class PredictingClient {
     return this.rocks.predicted().some((predicted) => predicted.roid === roid);
   }
 
-  /** The server tick this browser draws `roid` at: predicted rocks lead, the rest trail. */
+  /**
+   * The server tick this browser draws `roid` at: predicted rocks lead, the rest trail, and a
+   * rock crossing between the two runs from one timeline onto the other.
+   */
   drawnTick(roid: Roid): number {
-    return this.predicts(roid)
-      ? Math.round(this.clock.predictionTick())
-      : (this.clock.interpolationTick() ?? 0);
+    const tick = this.rocks.drawnTick(roid.id);
+    if (tick === undefined) {
+      throw new Error(`${this.pilot.name} has not drawn ${roid.id} yet`);
+    }
+    return tick;
   }
 
   /**
@@ -1793,8 +1798,13 @@ export class PredictedAgainstServer {
     this.heard = this.pilot.frames.length;
     for (const id of this.ids) {
       const roid = this.client.roid(id);
-      if (roid && this.client.predicts(roid)) {
-        this.drawn.get(id)?.set(this.client.drawnTick(roid), { ...roid.position });
+      if (!(roid && this.client.predicts(roid))) {
+        continue;
+      }
+      // A rock still running onto the prediction tick is drawn between two server ticks.
+      const tick = this.client.drawnTick(roid);
+      if (Number.isInteger(tick)) {
+        this.drawn.get(id)?.set(tick, { ...roid.position });
       }
     }
   }

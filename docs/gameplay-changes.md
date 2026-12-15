@@ -54,7 +54,11 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   also holds a pilot against a rock for three seconds and steers away on one
   epoch); remote ships, their cargo and other rocks
   are drawn 100 ms behind the newest snapshot (`NetClock`,
-  `RemoteShipTimeline`). Epochs are only for teleports and refused poses.
+  `RemoteShipTimeline`). A rock that starts or stops being predicted keeps
+  the tick it was drawn at and runs onto its new timeline within about 150 ms
+  (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
+  other pilot does at that tick, never an interpolated pose stamped as a
+  predicted one (the same test's drifting rock). Epochs are only for teleports and refused poses.
   `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.

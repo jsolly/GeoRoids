@@ -5,6 +5,17 @@
 //   node sync.mjs --client-port 4320 --out DIR [--seconds 60] [--profile desktop]
 //                 [--world-renderer canvas2d|webgl2] [--settle-ms 1000]
 //
+// The run follows a fixed plan (PLAN) on a staged world (`syncScene`: a ring of rocks round
+// an open middle, the hauler's cargo one throw north of its start): six rams, each into a
+// staged ring rock by name from a run-up on the line from the ring's centre, two laps of the
+// ring's middle passing its rocks, the tow of the staged cargo from the hauler's start, and a
+// last lap until the run has played `--seconds` of server ticks. Every phase ends on what
+// the page reports, never on a wall-clock budget: a ram on the frame the hull touches its
+// target, a lap or a haul on a server tick, a flight on arriving; between phases the hauler
+// flies back to the ring's centre. Wall-clock bounds only guard a hang, and a phase one ends
+// is reported as not achieved and fails the run (exit 3), so a run covers the same rams,
+// tow and laps however fast its pages simulate.
+//
 // The three pilots draw the world with the Canvas 2D twin by default. This machine has no
 // GPU: three WebGL2 pages on SwiftShader repaint about four times a second, and a page that
 // starved simulates in bursts and reads its socket a quarter second late, which measures the
@@ -18,8 +29,9 @@
 // how far the drawn local hull moved beyond the step its velocity and contacts explain,
 // plus the count of hard corrections. From each ram on, every pilot's page records the
 // rammed rock and the rocks around it on every simulated frame, each with the server tick it is
-// drawn at (a predicted rock at the prediction tick, the rest from snapshots 100 ms behind);
-// the pilots are then compared at every whole tick all three drew.
+// drawn at (`RockMotion.drawnTick`: a predicted rock at the prediction tick, the rest from
+// snapshots 100 ms behind, and a rock changing mode on the tick its run from one timeline
+// onto the other has reached); the pilots are then compared at every whole tick all three drew.
 //
 // Rock agreement is judged per rock on its worst tick (the per-rock MAX spread, never a
 // median). A tick is judged once the collision has reached every pilot: no pilot's hull has
@@ -58,8 +70,41 @@ import {
 const ROCK_AGREEMENT_PX = 8;
 /** A hull this far past touching a rock still counts as near it. */
 const NEAR_MARGIN_PX = 40;
-/** How long after a ram its rocks are recorded before they are compared. */
-const COMPARE_AFTER_MS = 3500;
+/** How many server ticks after a ram its rocks are recorded before they are compared. */
+const COMPARE_AFTER_TICKS = 210;
+/**
+ * The run's plan. Every ram is a staged ring rock by name, approached from the ring's open
+ * middle, so every run rams the same rocks in the same order; ring-8 and ring-9 stand on the
+ * cargo's side and are left alone. The tow comes last, from the hauler's staged start, so
+ * the hauled cargo never lies across a ram's line.
+ */
+const PLAN = [
+  { kind: 'ram', rock: 'ring-0' },
+  { kind: 'ram', rock: 'ring-4' },
+  { kind: 'cruise' },
+  { kind: 'ram', rock: 'ring-2' },
+  { kind: 'ram', rock: 'ring-6' },
+  { kind: 'cruise' },
+  { kind: 'ram', rock: 'ring-11' },
+  { kind: 'ram', rock: 'ring-10' },
+  { kind: 'tow', rock: 'cargo' },
+  { kind: 'cruise', last: true },
+];
+/** One cruise lap round the ring's middle, in server ticks. */
+const CRUISE_TICKS = 420;
+/** The cruise circle's radius round the ring's centre: inside the ring, passing its rocks. */
+const CRUISE_RADIUS = 300;
+/** Where a ram starts: this far from the target's surface, on the line from the ring's centre. */
+const RAM_RUN_UP_PX = 150;
+/** The tow hauls the cargo this many server ticks, or this far, whichever comes first. */
+const TOW_TICKS = 300;
+const TOW_PX = 200;
+/**
+ * Wall-clock bound on one phase. It only guards a hang: every phase ends on a condition the
+ * page reports (a touch of the target, a server tick, an arrival), and a phase this guard
+ * ends is reported as not achieved and fails the run.
+ */
+const PHASE_GUARD_MS = 45_000;
 /** Two recorded poses further apart than this, in ticks, are not interpolated between. */
 const MAX_SAMPLE_GAP_TICKS = 8;
 /** A pilot drawing from a snapshot this many ticks (250 ms) staler than usual is stalled... */
@@ -79,7 +124,7 @@ function watchRocks(margin) {
   if (window.__sync) {
     return;
   }
-  const sync = { near: new Map(), watched: new Map() };
+  const sync = { near: new Map(), watched: new Map(), targets: new Set(), touches: new Map() };
   window.__sync = sync;
   const record = () => {
     const controller = window.gameController;
@@ -100,16 +145,35 @@ function watchRocks(margin) {
         sync.near.set(roid.id, now);
       }
     }
+    const rockMotion = network.rockMotion;
+    // A ram's target counts as touched on a frame the hull's contact left it touching the
+    // predicted rock, the body the contact solver met (`resolveLocalShipContacts`).
+    for (const rock of rockMotion.predicted()) {
+      const id = rock.roid.id;
+      if (!sync.targets.has(id)) {
+        continue;
+      }
+      const gap =
+        Math.hypot(rock.body.position.x - ship.position.x, rock.body.position.y - ship.position.y) -
+        rock.roid.r -
+        ship.r;
+      if (gap <= 4) {
+        sync.touches.set(id, (sync.touches.get(id) ?? 0) + 1);
+      }
+    }
     if (sync.watched.size === 0) {
       return;
     }
-    const predicted = new Set(network.rockMotion.predicted().map((rock) => rock.roid.id));
+    const predicted = new Set(rockMotion.predicted().map((rock) => rock.roid.id));
     for (const [id, samples] of sync.watched) {
       const roid = belt.getById(id);
-      const tick = predicted.has(id)
+      // The tick the rock is drawn at, a mode change's run between timelines included, and
+      // the tick its mode draws at, which the stall windows read.
+      const tick = rockMotion.drawnTick(id);
+      const lead = predicted.has(id)
         ? network.netClock.predictionTick()
         : network.netClock.interpolationTick();
-      if (!roid || !Number.isFinite(tick) || tick <= 0) {
+      if (!roid || !Number.isFinite(tick) || tick <= 0 || !Number.isFinite(lead)) {
         continue;
       }
       if (samples.length >= 600) {
@@ -117,6 +181,7 @@ function watchRocks(margin) {
       }
       samples.push({
         tick,
+        lead,
         x: roid.position.x,
         y: roid.position.y,
         at: now,
@@ -135,6 +200,17 @@ function watchRocks(margin) {
     present();
     record();
   };
+}
+
+/** Evaluated in the page: count the hull's touches of rock `id` from now on; returns the count. */
+function targetRock(id) {
+  window.__sync.targets.add(id);
+  return window.__sync.touches.get(id) ?? 0;
+}
+
+/** Evaluated in the page: how many frames the hull has touched rock `id`. */
+function readTouches(id) {
+  return window.__sync.touches.get(id) ?? 0;
 }
 
 /** Evaluated in the page: start recording these rocks' drawn poses. */
@@ -211,7 +287,7 @@ function usualSnapshotAge(history) {
   const ages = Object.values(history)
     .flat()
     .filter((sample) => sample.predicted)
-    .map((sample) => sample.tick - sample.newest)
+    .map((sample) => sample.lead - sample.newest)
     .sort((a, b) => a - b);
   return ages.length === 0 ? 0 : ages[Math.floor(ages.length / 2)];
 }
@@ -225,7 +301,7 @@ function usualSnapshotAge(history) {
 function stallWindows(track, usualAge) {
   const windows = [];
   for (const sample of track) {
-    if (!sample.predicted || sample.tick - sample.newest <= usualAge + STALL_TICKS) {
+    if (!sample.predicted || sample.lead - sample.newest <= usualAge + STALL_TICKS) {
       continue;
     }
     const last = windows.at(-1);
@@ -319,11 +395,12 @@ function judgeRock(names, tracks, usualAges, rockId, rammed, settleMs) {
  * The rammed rock and the rocks nearest the rammer, which take the rebounds, recorded by
  * every pilot from the ram on and judged by `judgeRock`.
  */
-async function compareRock(session, id, nearby, settleMs) {
+async function compareRock(session, ram, settleMs) {
+  const { rockId: id, nearby, tick: ramTick } = ram;
   const pilots = [session.observer, ...session.wingmen];
   const names = pilots.map((pilot) => pilot.name);
   const ids = [...new Set([id, ...nearby])];
-  await sleep(COMPARE_AFTER_MS);
+  await waitForTick(session.observer, ramTick + COMPARE_AFTER_TICKS);
   const histories = await Promise.all(
     pilots.map((pilot) => pilot.page.evaluate(takeRockHistory, ids).catch(() => ({})))
   );
@@ -401,52 +478,163 @@ function rockAgreement(comparisons, settleMs) {
   };
 }
 
-/** Steer into the nearest rock of a ramming size until the local hull resolves a contact. */
-async function ramOnce(ctx, deadline) {
-  const observer = ctx.observer;
-  const before = await observer.page.evaluate(readMotionReport, false);
-  let state = await observer.state();
-  const rock = state.rocks.find(
-    (candidate) =>
-      candidate.r >= 32 &&
-      candidate.r <= 80 &&
-      candidate.distance > candidate.r + 80 &&
-      Math.hypot(candidate.x, candidate.y) > 220
-  );
-  if (!rock) {
-    await observer.flyTo(
-      { x: state.ship.x + 500, y: state.ship.y + 300 },
-      { arrive: 120, timeoutMs: 5000 }
-    );
-    return null;
+/** Until the page has heard server tick `tick`; returns the tick heard. Guarded against a hang. */
+async function waitForTick(pilot, tick) {
+  const guard = Date.now() + PHASE_GUARD_MS;
+  for (;;) {
+    const heard = await pilot.serverTick();
+    if (heard >= tick) {
+      return heard;
+    }
+    if (Date.now() > guard) {
+      throw new Error(`${pilot.name} never heard server tick ${tick} (last ${heard})`);
+    }
+    await sleep(100);
   }
-  ctx.session.protectedRockId = rock.id;
+}
+
+function between(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Fly the observer to `point` and stop there; a hang is a failed phase. */
+async function flyBack(observer, point) {
+  const flown = await observer.flyTo(point, { arrive: 60, timeoutMs: PHASE_GUARD_MS });
+  if (!flown.arrived) {
+    return {
+      achieved: false,
+      reason: `never reached ${Math.round(point.x)},${Math.round(point.y)}`,
+    };
+  }
+  await observer.settle();
+  return { achieved: true };
+}
+
+/**
+ * Ram the staged rock `name`: back to the ring's centre, out to a run-up point
+ * `RAM_RUN_UP_PX` short of the rock on the line from the centre, then straight into it until
+ * the page reports the hull touching that rock, then back to the centre.
+ */
+async function ramStaged(ctx, name) {
+  const observer = ctx.observer;
+  const id = ctx.stage.rocks[name]?.id;
+  if (!id) {
+    throw new Error(`The staged scene has no rock named ${name}`);
+  }
+  const centre = ctx.centre;
+  const home = await flyBack(observer, centre);
+  if (!home.achieved) {
+    return home;
+  }
+  let state = await observer.state();
+  let rock = state.rocks.find((candidate) => candidate.id === id);
+  if (!rock) {
+    return { achieved: false, reason: `${name} (${id}) is not in view from the centre` };
+  }
+  const out = between(rock, centre);
+  const runUp = out - rock.r - state.ship.r - RAM_RUN_UP_PX;
+  const launch = {
+    x: centre.x + ((rock.x - centre.x) / out) * runUp,
+    y: centre.y + ((rock.y - centre.y) / out) * runUp,
+  };
+  const launched = await flyBack(observer, launch);
+  if (!launched.achieved) {
+    return launched;
+  }
+  const report = await observer.page.evaluate(readMotionReport, false);
+  const touches = await observer.page.evaluate(targetRock, id);
   await observer.brake(false);
-  while (Date.now() < deadline) {
-    const report = await observer.page.evaluate(readMotionReport, false);
-    if (report && report.localContacts > before.localContacts) {
-      const at = Date.now();
-      ctx.session.mark('ram', { rockId: rock.id });
-      const nearby = await observer.page.evaluate(readNearbyRockIds, 5).catch(() => []);
-      // Fly on, away from the rock, and let the blow reach every pilot.
-      await observer.flyTo(
-        { x: state.ship.x - (rock.x - state.ship.x), y: state.ship.y - (rock.y - state.ship.y) },
-        { arrive: 60, timeoutMs: 1500, brakeOnArrive: false }
-      );
-      ctx.session.protectedRockId = null;
-      return { rockId: rock.id, at, nearby: nearby.filter((id) => id !== rock.id) };
+  const guard = Date.now() + PHASE_GUARD_MS;
+  for (;;) {
+    const touched = await observer.page.evaluate(readTouches, id);
+    const now = await observer.page.evaluate(readMotionReport, false);
+    if (touched > touches && now.localContacts > report.localContacts) {
+      break;
+    }
+    if (Date.now() > guard) {
+      await observer.brake(true);
+      return { achieved: false, reason: `the hull never touched ${name} (hang guard)` };
     }
     state = await observer.state();
-    const live = state.rocks.find((candidate) => candidate.id === rock.id);
-    if (!live) {
-      ctx.session.protectedRockId = null;
-      return null;
+    rock = state.rocks.find((candidate) => candidate.id === id);
+    if (!rock) {
+      return { achieved: false, reason: `${name} left view during the run-up` };
     }
-    await observer.steerToward(state, live);
+    await observer.steerToward(state, rock);
     await sleep(40);
   }
-  ctx.session.protectedRockId = null;
-  return null;
+  const at = Date.now();
+  const tick = await observer.serverTick();
+  ctx.session.mark('ram', { rockId: id });
+  const nearby = await observer.page.evaluate(readNearbyRockIds, 5).catch(() => []);
+  await Promise.all(
+    [ctx.session.observer, ...ctx.session.wingmen].map((pilot) =>
+      pilot.page.evaluate(watchRockIds, [id, ...nearby]).catch(() => null)
+    )
+  );
+  // Back to the open middle; the blow reaches every pilot meanwhile.
+  const back = await flyBack(observer, centre);
+  return {
+    achieved: back.achieved,
+    reason: back.reason ?? null,
+    ram: { name, rockId: id, at, tick, nearby: nearby.filter((other) => other !== id) },
+  };
+}
+
+/** Fly a lap round the ring's middle, passing its rocks, until server tick `until`. */
+async function cruiseUntil(ctx, until) {
+  const observer = ctx.observer;
+  const centre = ctx.centre;
+  await observer.brake(false);
+  const guard =
+    Date.now() + PHASE_GUARD_MS + Math.max(0, until - (await observer.serverTick())) * 50;
+  for (;;) {
+    if ((await observer.serverTick()) >= until) {
+      return { achieved: true };
+    }
+    if (Date.now() > guard) {
+      return { achieved: false, reason: 'the cruise hung (hang guard)' };
+    }
+    const state = await observer.state();
+    const bearing = Math.atan2(state.ship.y - centre.y, state.ship.x - centre.x);
+    const ahead = bearing + 0.55;
+    await observer.steerToward(state, {
+      x: centre.x + Math.cos(ahead) * CRUISE_RADIUS,
+      y: centre.y + Math.sin(ahead) * CRUISE_RADIUS,
+    });
+    await sleep(80);
+  }
+}
+
+/**
+ * Tow the staged cargo from the hauler's staged start, let it go, and come back to the ring's
+ * middle. Each step ends on what the page reports: the latch, the server ticks hauled, the
+ * line gone, the arrival.
+ */
+async function towStaged(ctx, name) {
+  const observer = ctx.observer;
+  const start = await flyBack(observer, ctx.start);
+  if (!start.achieved) {
+    return start;
+  }
+  const tow = await actions.tow(ctx, {
+    rock: name,
+    dragTicks: TOW_TICKS,
+    dragPx: TOW_PX,
+    guardMs: PHASE_GUARD_MS,
+  });
+  if (tow?.achieved === false) {
+    return { achieved: false, reason: tow.reason ?? 'the tow failed' };
+  }
+  await observer.tool();
+  const released = await observer
+    .waitFor((state) => state?.ship && !state.ship.towId, PHASE_GUARD_MS, 'the line let go')
+    .then(() => true)
+    .catch(() => false);
+  if (!released) {
+    return { achieved: false, reason: 'the line never let go' };
+  }
+  return await flyBack(observer, ctx.centre);
 }
 
 /** Each pilot's repaints per second over the run, from the motion reports. */
@@ -496,14 +684,15 @@ async function main() {
   const phases = [];
   let report = null;
   let wingmenReports = [];
+  let runTicks = null;
   try {
     await session.open();
     ctx.observer = session.observer;
     await session.joinAll({ startWingmen: false });
-    ctx.stage = await session.stage(
-      syncScene(layoutFor(PROFILES[profile], STAGE_ORIGIN)),
-      serverOrigin
-    );
+    const scene = syncScene(layoutFor(PROFILES[profile], STAGE_ORIGIN));
+    ctx.stage = await session.stage(scene, serverOrigin);
+    ctx.centre = scene.centre;
+    ctx.start = scene.observer;
     session.startWingmen();
     await Promise.all(
       [session.observer, ...session.wingmen].map((pilot) =>
@@ -514,52 +703,45 @@ async function main() {
     await session.observer.page.evaluate(readMotionReport, true);
     await Promise.all(session.wingmen.map((pilot) => pilot.page.evaluate(readMotionReport, true)));
     session.mark('clip-start');
-    const end = Date.now() + seconds * 1000;
+    const firstTick = await session.observer.serverTick();
     const pendingComparisons = [];
-    for (let round = 0; Date.now() < end; round++) {
-      // The staged cargo waits one throw behind the hauler, so the tow comes first.
-      const kind = round === 0 ? 'tow' : ['ram', 'ram', 'cruise'][(round - 1) % 3];
+    for (const step of PLAN) {
       const started = Date.now();
-      session.mark(`phase-${kind}`);
-      if (kind === 'ram') {
-        const ram = await ramOnce(ctx, Math.min(end, Date.now() + 12_000));
-        if (ram) {
-          rams.push(ram);
-          const nearby = [ram.rockId, ...ram.nearby];
-          await Promise.all(
-            [session.observer, ...session.wingmen].map((pilot) =>
-              pilot.page.evaluate(watchRockIds, nearby).catch(() => null)
-            )
-          );
+      const startedTick = await session.observer.serverTick();
+      session.mark(`phase-${step.kind}`);
+      let outcome;
+      if (step.kind === 'ram') {
+        outcome = await ramStaged(ctx, step.rock);
+        if (outcome.ram) {
+          rams.push(outcome.ram);
           pendingComparisons.push(
-            compareRock(session, ram.rockId, ram.nearby, settleMs).then((comparison) =>
+            compareRock(session, outcome.ram, settleMs).then((comparison) =>
               comparisons.push(comparison)
             )
           );
         }
-      } else if (kind === 'tow') {
-        const tow = await actions.tow(ctx, {
-          rock: 'cargo',
-          dragMs: Math.max(1000, Math.min(7000, end - Date.now() - 1000)),
-          attempts: 3,
-          timeoutMs: Math.max(2000, end - Date.now()),
-        });
-        phases.push({ kind, achieved: tow?.achieved !== false, reason: tow?.reason ?? null });
-        // Let go before the next phase so a ram is a ram.
-        const state = await session.observer.state();
-        if (state?.ship.towId) {
-          await session.observer.tool();
-        }
+      } else if (step.kind === 'tow') {
+        outcome = await towStaged(ctx, step.rock);
       } else {
-        await actions.cruise(ctx, {
-          ms: Math.max(1000, Math.min(8000, end - Date.now())),
-          radius: 300,
-        });
+        // The last lap runs until the run has played `--seconds` of server ticks.
+        const until = step.last
+          ? Math.max(startedTick + CRUISE_TICKS, firstTick + seconds * 60)
+          : startedTick + CRUISE_TICKS;
+        outcome = await cruiseUntil(ctx, until);
       }
-      if (kind !== 'tow') {
-        phases.push({ kind, ms: Date.now() - started });
+      phases.push({
+        kind: step.kind,
+        rock: step.rock ?? null,
+        achieved: outcome.achieved,
+        reason: outcome.reason ?? null,
+        ticks: (await session.observer.serverTick()) - startedTick,
+        ms: Date.now() - started,
+      });
+      if (!outcome.achieved) {
+        log(`phase ${step.kind} ${step.rock ?? ''} not achieved: ${outcome.reason}`);
       }
     }
+    runTicks = (await session.observer.serverTick()) - firstTick;
     await Promise.all(pendingComparisons);
     session.mark('clip-end');
     report = await session.observer.page.evaluate(readMotionReport, false);
@@ -613,10 +795,24 @@ async function main() {
     rmSync(join(out, '.work'), { recursive: true, force: true });
     rmSync(join(out, '.video-raw'), { recursive: true, force: true });
     const agreement = rockAgreement(comparisons, settleMs);
+    const clipStart = session.marks.find((mark) => mark.name === 'clip-start');
+    const clipEnd = session.marks.findLast((mark) => mark.name === 'clip-end');
+    const runSeconds =
+      clipStart && clipEnd ? Number(((clipEnd.epoch - clipStart.epoch) / 1000).toFixed(1)) : null;
+    const plan = {
+      phases: PLAN.length,
+      achieved: phases.filter((phase) => phase.achieved).length,
+      rams: rams.length,
+      plannedRams: PLAN.filter((step) => step.kind === 'ram').length,
+      pass: phases.length === PLAN.length && phases.every((phase) => phase.achieved),
+    };
     const summary = {
       seconds,
+      runSeconds,
+      runTicks,
       worldRenderer,
-      repaintsPerSecond: repaintRates(report, wingmenReports, seconds),
+      repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
+      plan,
       observer: report,
       wingmen: wingmenReports,
       rams,
@@ -639,9 +835,12 @@ async function main() {
       `${JSON.stringify(
         {
           worldRenderer,
-          repaintsPerSecond: repaintRates(report, wingmenReports, seconds),
+          runSeconds,
+          runTicks,
+          repaintsPerSecond: repaintRates(report, wingmenReports, runSeconds ?? seconds),
           observer: report,
-          rams: rams.length,
+          plan,
+          rams: rams.map((ram) => ram.rockId),
           rockComparisons: comparisons.length,
           rockAgreement: { ...agreement, worstRock: agreement.worstRock?.id ?? null },
           out: join(out, 'sync.json'),
@@ -653,6 +852,9 @@ async function main() {
     if (!agreement.pass) {
       log('rock agreement failed: a rock was drawn further apart than the tolerance');
       process.exitCode = 2;
+    } else if (!plan.pass) {
+      log('the plan did not run: a phase was not achieved (see phases in sync.json)');
+      process.exitCode = 3;
     }
   }
 }

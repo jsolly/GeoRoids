@@ -221,3 +221,69 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
     expect(client.diagnostics.report().rockSnaps, client.pilot.name).toBe(0);
   }
 });
+
+test('A rock drifting past a pilot is drawn where a distant crewmate draws it, as it comes near and as it leaves', async () => {
+  // The rock drifts across Alice's bow, close enough that her browser starts predicting it
+  // and later lets it go, while Bob, far off, draws it from frames all along.
+  const world = await testWorld({
+    seed: 24,
+    scene: {
+      pilots: [
+        { name: 'Alice', kit: 'scout', at: FIELD },
+        { name: 'Bob', kit: 'scout', at: { x: FIELD.x + 1_300, y: FIELD.y } },
+      ],
+      rocks: [
+        {
+          id: 'drifter',
+          material: 'ice',
+          size: 30,
+          at: { x: FIELD.x + 300, y: FIELD.y - 300 },
+          velocity: { x: 0, y: 1.2 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const [alice, bob] = ['Alice', 'Bob'].map((name) => world.pilot(name));
+  if (!(alice && bob)) {
+    throw new Error('A pilot did not join');
+  }
+  const clients = [
+    new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES),
+    new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES),
+  ];
+  const [near, far] = clients;
+  if (!(near && far)) {
+    throw new Error('A client did not start');
+  }
+  // Both browsers first hear the rock and build up a timeline: two trips and the delay.
+  await flyTogether(world, clients, 4 * ONE_WAY_FRAMES, () => hold);
+  // Alice nudges toward the rock's path and stops; the rock crosses her bow and drifts on.
+  const modes: boolean[] = [];
+  let farPredicted = false;
+  let spread = 0;
+  await flyTogether(
+    world,
+    clients,
+    540,
+    (client, frame) => (client === near && frame < 40 ? thrustX(1) : brake),
+    () => {
+      const roid = near.roid('drifter');
+      if (!roid) {
+        throw new Error('Alice never heard of the rock');
+      }
+      const predicted = near.predicts(roid);
+      if (modes.at(-1) !== predicted) {
+        modes.push(predicted);
+      }
+      const seenFar = far.roid('drifter');
+      farPredicted ||= seenFar !== undefined && far.predicts(seenFar);
+      spread = Math.max(spread, rockSpread(clients, 'drifter'));
+    }
+  );
+  // Alice predicted the rock while it was near and drew it from frames before and after.
+  expect(modes).toEqual([false, true, false]);
+  expect(near.diagnostics.report().localContacts).toBe(0);
+  expect(farPredicted).toBe(false);
+  expect(spread).toBeLessThan(ROCK_AGREEMENT_PX);
+});

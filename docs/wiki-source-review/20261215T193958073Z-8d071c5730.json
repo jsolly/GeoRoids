@@ -1,0 +1,12 @@
+{
+  "note": "Reviewed the rock prediction hand-over: a rock that starts or stops being predicted keeps the server tick it was drawn at and runs onto its new timeline within about 150 ms (RockMotion.drawnTick), instead of carrying an interpolated pose into the predicted timeline as eased error, so every pilot draws a drifting rock in one place as it comes near and leaves. hud-network already says nearby rocks answer at once, farther rocks glide a tenth of a second behind, and corrections ease in; asteroids describes no network timing. No Wiki text or demonstration changes; media regeneration stays deferred to the final wave.",
+  "sources": {
+    "src/network/prediction/rockMotion.ts": {
+      "reviewed": "sha256:8cb5a279547087bd942961b0c7e279a53e9fd2dcf04434a251602bf98acf14b2",
+      "replaces": ["20261215T163239870Z-45d08e474a.json"]
+    }
+  },
+  "topics": ["asteroids", "hud-network"],
+  "media": [],
+  "owners": {}
+}

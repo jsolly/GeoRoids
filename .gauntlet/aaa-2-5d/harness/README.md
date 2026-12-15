@@ -9,6 +9,14 @@ so each scenario passes by construction rather than by finding a usable rock.
 Everything here is plain Node `.mjs` plus one Bash launcher; no game code or
 repository config was changed to make it work.
 
+This is a manual judging tool, not a test: nothing in `npm test`, the gate or CI
+runs it, and nothing merges on its output. It runs in real time on purpose,
+because what it records only exists in real time: clips with the game's audio
+placed on the wall clock, frame-time numbers, an impaired network and the
+WebGL2 renderer a player sees. So a step that reports `timeout` is a capture to
+look at and re-stage, never a verdict on the game; the deterministic pass/fail
+checks are the player scenarios in `tests/` (`tests/AGENTS.md`).
+
 Run everything from this directory or through `harness.sh`. Output defaults to
 `../harness-out/`, which `.gauntlet/aaa-2-5d/.gitignore` keeps out of Git.
 

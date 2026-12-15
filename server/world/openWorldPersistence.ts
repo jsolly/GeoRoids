@@ -10,7 +10,7 @@ import type { WorldPersistence } from './worldPersistence';
  */
 export function openWorldPersistence(
   path: string,
-  options: { readonly shutdownTimeoutMs?: number } = {}
+  options: { readonly shutdownTimeoutMs?: number; readonly stallTimeoutMs?: number } = {}
 ): WorldPersistence {
   return path === ':memory:'
     ? new InlineWorldPersistence(new WorldStore(path))

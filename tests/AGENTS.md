@@ -36,20 +36,24 @@ Chromium). The server holds one world per process, so each file runs in its own 
   itself, and no in-memory transport replaces the sockets. The world closes when the test finishes.
 - Scenarios take the game and Chromium as fixtures, never from their own setup hooks: `it` from
   `tests/helpers/fixtures.ts` gives each test its own `game`, started fresh from the same seed and
-  closed after the test, so no test depends on which ran before it; and each test file one
+  closed after the test, so no test depends on which ran before it (`replayGame` is a second such
+  world, for a scenario that plays the same inputs twice and compares); and each test file one
   `browser`, started at first use and closed after the file's last test. `game` is
   `createServerInstance` on the manual loop and a loopback port with a fresh in-memory world,
   serving `dist/` on its own origin as a Railway preview does, so the client joins over the real
   same-origin `/ws`.
 - The game page finds its controls by the element ids and roles in
   `scripts/ci-browser-sanity-controls.ts`, which the hosted sanity check shares. What the canvas
-  draws is read from the frames the server sends the page (`watchPoses` in
-  `tests/game/game.helpers.ts`), never from the page's own state.
+  draws is read from the frames the server sends the page (`Seen` in `tests/game/game.helpers.ts`,
+  decoded from the page's own log of what its game sockets received), never from the page's own
+  state.
 - Write each scenario from what a player would really do; a test must fail if the behavior it
   names is removed.
-- Test the happy path: a player doing a normal thing on a desktop or a phone. Write no
+- Test the happy path: a player doing a normal thing on a desktop or a phone. Write no new
   fault-injection tests: no failed writes, malformed messages, refused sockets, broken builds or
-  stand-ins for the server.
+  stand-ins for the server. The operator scenarios main's suite kept (jsolly/GeoRoids#1097: the
+  failed save, the `/logs` refusals, shutdown, maintenance and debug-report receipts) stay, each
+  made deterministic.
 - Each test case, its share of the file's setup included, stays under 30 seconds on CI; less
   coverage beats a slower test. A longer one names its reason in a comment, and its PR names the
   test and its runtime.
@@ -89,22 +93,30 @@ passes or fails the same way on every run and every machine:
   its frame and the server has read the acknowledgement, as a client that keeps up does; which
   frames a pilot is sent never depends on how fast the machine stepped. Read the world through the
   world's pilots (`frame()`, `next()`), which make two socket round trips before asking the server
-  to broadcast. A socket that closes is gone once `world.left(pilot)` (or `game.pagesGone()`) says
+  to broadcast and, like `step`, wait after it until every connected pilot has applied its frame.
+  Every stepped frame also waits until the world writer has committed what it was handed: on the
+  manual loop a once-a-second save that finds the writer still busy throws rather than landing on
+  whichever frame the disk finishes, so a file-backed world saves on the same frames on every
+  run. A socket that closes is gone once `world.left(pilot)` (or `game.pagesGone()`) says
   the server saw it; count the grace in frames from there. Commit a saved world with
-  `checkpointer.checkpoint()` and `whenIdle()` before a restart reads it. A manual-loop shutdown
+  `world.save()` (a checkpoint the writer has committed) before a restart reads it. A manual-loop shutdown
   waits for its sockets, the world writer and the client log with no deadline; Vitest's hook
   timeout bounds a hang.
 - Browser scenarios hold the page's clock and its randomness: `heldPage(context, seed)` in
   `tests/helpers/browser.ts` installs Playwright's `page.clock` and pauses it before `goto`, and
   replaces the page's `Math.random` with a generator seeded by `seed` (so the client's spawn point
   and every other draw repeat; give each page in a scenario its own seed). `Frames` plays in
-  lockstep, one game frame at a time: every page runs the frame with `page.clock.runFor`, the
-  server reads every message the pages sent, the world steps one frame, and every page receives
-  every message the server sent, counted on both ends of each page's game socket. Join, the fly-in
+  lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after
+  another in the order the scenario listed them, the server reading every message a page sent
+  before the next page plays (so two pages acting on one frame reach the server in the same order
+  on every run), then the world steps one frame and every page receives every message the server
+  sent, counted on both ends of each page's game socket. Every visitor's context runs in UTC with
+  the `en-US` locale. Join, the fly-in
   skip and a desktop click need no page time; a dialog's closing animation, a phone's long press
   and a heartbeat do, so wait for them with `frames.until(...)`, which plays frames until the page
-  shows the result. Read what a page's client sent from the page itself (`sentOnGameSockets`,
-  `reportedHeadings`), not from Playwright's socket events, which reach the test later.
+  shows the result. Read what a page's client sent and received from the page itself
+  (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's socket
+  events, which reach the test later.
 - The game page loads as `/?worldRenderer=canvas2d`, so every machine draws the world with the
   Canvas 2D twin and no scenario depends on a GPU, driver or software rasterizer; the WebGL2
   renderer has no browser scenario. A console or page error still fails the scenario: there is no
@@ -115,11 +127,12 @@ passes or fails the same way on every run and every machine:
   `bot-2`, `pilot-3`, saved with the economy row so a restart never reuses a name), and short-lived
   ones by their manager (`laser-N`, `probe-N`, `pickup-N`, `loot-N`, `spider-N`). So a pilot who
   joins first on a fresh world is `pilot-1`, on every run. `npm run check:determinism` fails if
-  `server/core`, `server/world`, `server/services`, `server/communication` or `shared/` reach
+  `server/core`, `server/world`, `server/services`, `server/communication`, `shared/` or
+  `server/createServer.ts` reach
   `Math.random`, `Date.now`, `new Date`, `performance.now`, `process.hrtime`, `randomUUID` or
   another `crypto` random source, or a timer, beyond its counted allow-list (the realtime loop and
   clock, the disk writer and shutdown bounds, private resume keys, and metrics and logs that never
-  feed game state). It resolves each call through the TypeScript checker, so aliases and bracket
+  feed game state), each allowance tied to the declaration its uses sit in. It resolves each call through the TypeScript checker, so aliases and bracket
   reads count; `check:changed`, the gate and CI's static lane run it.
 - The same seed and inputs play the same world. `the-same-seed-and-inputs-play-the-same-world`
   plays every saved replay in `tests/server/replays/` twice from a fresh world in the test's
@@ -128,10 +141,14 @@ passes or fails the same way on every run and every machine:
   world `snapshots.wholeWorld()` serialises, the live shots and the seeded random stream's
   position) from the moment the scene is placed, through the scene's own setup frames, after every
   frame; a difference fails with the first tick that differs. A replay is JSON: a `name`, a `seed`, a `scene` in `testWorld`'s shape, a frame count,
-  the `inputs` each pilot sends on a given frame (`fly`, `fire` at a rock, or a raw message `send`)
-  and optional `expect`ations of the last frame. When a bug is found, save the seed, scene and
+  the `inputs` each pilot sends on a given frame (`fly`, `fire` at a rock, or a raw message `send`;
+  inputs on one frame are handled in the order listed), `"saved": true` to play on a world saved
+  to a file so its saves cross the world writer's thread, and optional `expect`ations of the last
+  frame. When a bug is found, save the seed, scene and
   inputs that reproduce it as a new replay there, with the `expect` the fix must meet, before
-  fixing it.
+  fixing it. In the browser, `crewVolley` (`tests/game/game.helpers.ts`) has two pages fire on the
+  same frame in `game` and again in `replayGame`, and the two worlds' hashes must agree on every
+  frame after the volley.
 - A scenario that varies between runs is never retried until it passes: find what varies and
   remove it. One clean run per commit is the bar, and there is no random-play run.
 - Never read pixels or `readPixels`: what a GPU, driver or font stack draws differs by machine.

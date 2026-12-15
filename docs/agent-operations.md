@@ -490,9 +490,13 @@ broadcaster ages snapshot acknowledgements on the stepped clock too, so whether 
 not acknowledged is skipped or closed depends on frames stepped, never on how long stepping took;
 and shutdown waits for its sockets, the world writer and the client log without a deadline,
 leaving the test runner's hook timeout to bound a hang. Production keeps its realtime bounds (two
-seconds for the transports, 1.5 for the writer to drain, 3.5 for it to close). The world
-writer's stall watchdog stays on real time on both loops: it bounds a hung disk and never judges
-game state.
+seconds for the transports, 1.5 for the writer to drain, 3.5 for it to close). The manual loop
+also starts no world-writer stall watchdog and gives debug-report requests no deadline, and its
+inbound message budget counts on the stepped clock (off on test servers anyway). A save on that
+loop never waits on the disk's own timing: a once-a-second save that finds the writer still
+committing throws instead of deferring to whenever the commit finishes, so the stepping side
+(`TestWorld.step`) awaits `checkpointer.whenIdle()` around every frame and a file-backed world
+saves on the same frames on every run.
 
 Nothing else in the rules is hidden either. A world's random draws come from its seeded
 `RNGService` (`createServerInstance({ seed })`; the manual loop throws without an integer seed,
@@ -504,11 +508,14 @@ continues them and never gives a saved name twice, and short-lived entities by t
 the process because a reconnecting client resets its snapshot session. Guest keys and page
 sessions are the only random ids, and the browser makes them. `npm run check:determinism`
 (`scripts/check-determinism.ts`) fails when `server/core`, `server/world`, `server/services`,
-`server/communication` or `shared/` reach `Math.random`, `Date.now`, `new Date`, `Date()`,
+`server/communication`, `shared/` or `server/createServer.ts` (which owns the manual loop) reach `Math.random`, `Date.now`, `new Date`, `Date()`,
 `performance.now` or `performance.timeOrigin`, `process.hrtime`, `randomUUID` or another
 `crypto` random source, or a timer (`setTimeout`, `setInterval`, `setImmediate`), except the
 counted uses on its allow-list: the realtime loop and clock themselves, the disk writer and
-shutdown bounds, private resume keys, and reads that only feed metrics and logs. It asks the
+shutdown bounds, private resume keys, and reads that only feed metrics and logs. Each allowance
+names the declaration its uses sit in (`GameEngine.advanceOneFrame`, `createServerInstance.admissionTime`),
+so a metric's read moved into a rule, or a new read beside an allowed one, fails even when the
+file's count is unchanged. It asks the
 TypeScript checker what each call and property read resolves to, so an alias, a destructured
 name, a bracket read or a `.js` file is caught like the plain spelling.
 

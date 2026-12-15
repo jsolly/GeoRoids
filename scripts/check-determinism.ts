@@ -23,6 +23,8 @@ const RULE_DIRECTORIES = [
   'server/communication',
   'shared',
 ];
+/** Files outside those directories that own the loop: the manual loop's `step()` lives here. */
+const RULE_FILES = ['server/createServer.ts'];
 const BASE_CONFIG = join(ROOT, 'config/typescript/tsconfig.json');
 
 type HiddenSource =
@@ -39,6 +41,12 @@ type HiddenSource =
 
 interface Allowance {
   readonly file: string;
+  /**
+   * The declarations the uses sit in, innermost last (`ClassName.method`, `function.variable`,
+   * `CONSTANT.key`): an allowance covers only those call sites, so moving a metric's read into a
+   * rule, or adding one beside it, fails even while the file's count stays the same.
+   */
+  readonly within: string;
   readonly source: HiddenSource;
   readonly uses: number;
   readonly reason: string;
@@ -47,137 +55,329 @@ interface Allowance {
 const ALLOWED: readonly Allowance[] = [
   {
     file: 'server/core/GameEngine.ts',
+    within: 'GameEngine.startGameLoop',
     source: 'timer',
     uses: 1,
     reason: 'the realtime loop: the 60 Hz game loop the manual loop replaces with step()',
   },
   {
-    file: 'server/core/WorldCheckpointer.ts',
-    source: 'timer',
-    uses: 1,
-    reason: 'shutdown: the bound on waiting for the disk writer, unbounded on the manual loop',
-  },
-  {
-    file: 'server/world/WorkerWorldPersistence.ts',
-    source: 'timer',
-    uses: 3,
-    reason:
-      'the disk writer: its stall watchdog and its shutdown bounds, unbounded on the manual loop',
-  },
-  {
-    file: 'server/world/worldStoreWorker.ts',
-    source: 'timer',
-    uses: 1,
-    reason: 'the disk writer: its volume sample for /health',
-  },
-  {
-    file: 'server/core/ServerClock.ts',
-    source: 'Date.now',
-    uses: 1,
-    reason: 'the realtime clock itself; game rules read it through getServerTime()',
-  },
-  {
-    file: 'server/core/ServerClock.ts',
-    source: 'performance.now',
-    uses: 1,
-    reason: 'the realtime clock itself; game rules read it through getServerTime()',
-  },
-  {
     file: 'server/core/GameEngine.ts',
+    within: 'GameEngine.advanceOneFrame.startedAt',
     source: 'performance.now',
-    uses: 2,
+    uses: 1,
     reason: 'metric: tick duration',
   },
   {
     file: 'server/core/GameEngine.ts',
+    within: 'GameEngine.advanceOneFrame',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: tick duration',
+  },
+  {
+    file: 'server/core/GameEngine.ts',
+    within: 'GameEngine.logRespawns.observedAt',
     source: 'Date.now',
     uses: 1,
     reason: 'log: player_respawned observedAt',
   },
   {
+    file: 'server/core/ServerClock.ts',
+    within: 'DEFAULT_SOURCE.wallNow',
+    source: 'Date.now',
+    uses: 1,
+    reason: 'the realtime clock itself; game rules read it through getServerTime()',
+  },
+  {
+    file: 'server/core/ServerClock.ts',
+    within: 'DEFAULT_SOURCE.monotonicNow',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'the realtime clock itself; game rules read it through getServerTime()',
+  },
+  {
     file: 'server/core/ShipDamage.ts',
+    within: 'ShipDamage.logState.observedAt',
     source: 'Date.now',
     uses: 1,
     reason: 'log: damage state observedAt',
   },
   {
+    file: 'server/core/WorldCheckpointer.ts',
+    within: 'settledWithin.timer',
+    source: 'timer',
+    uses: 1,
+    reason:
+      "shutdown: production's bound on waiting for the disk writer; the manual loop waits without one",
+  },
+  {
     file: 'server/world/InlineWorldPersistence.ts',
+    within: 'InlineWorldPersistence.persist.started',
     source: 'performance.now',
-    uses: 2,
+    uses: 1,
     reason: 'metric: commit duration',
   },
   {
-    file: 'server/world/worldStoreWorker.ts',
+    file: 'server/world/InlineWorldPersistence.ts',
+    within: 'InlineWorldPersistence.persist',
     source: 'performance.now',
-    uses: 2,
+    uses: 1,
     reason: 'metric: commit duration',
   },
   {
     file: 'server/world/WorkerWorldPersistence.ts',
+    within: 'WorkerWorldPersistence.shutdown.deadline',
+    source: 'timer',
+    uses: 1,
+    reason: "shutdown: production's bound on the writer's close; the manual loop waits without one",
+  },
+  {
+    file: 'server/world/WorkerWorldPersistence.ts',
+    within: 'terminateWithin.deadline',
+    source: 'timer',
+    uses: 1,
+    reason:
+      "shutdown: production's bound on releasing the writer; the manual loop waits without one",
+  },
+  {
+    file: 'server/world/WorkerWorldPersistence.ts',
+    within: 'WorkerWorldPersistence.ensureWorker',
+    source: 'timer',
+    uses: 1,
+    reason: "the disk writer's stall watchdog in production; the manual loop starts none",
+  },
+  {
+    file: 'server/world/WorkerWorldPersistence.ts',
+    within: 'WorkerWorldPersistence.send.postedAt',
     source: 'performance.now',
-    uses: 2,
-    reason: 'metric: how long a batch has waited on the disk writer, for its stall report',
+    uses: 1,
+    reason: 'the stall watchdog: when a batch was handed to the writer',
+  },
+  {
+    file: 'server/world/WorkerWorldPersistence.ts',
+    within: 'WorkerWorldPersistence.failIfStalled.waitedMs',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'the stall watchdog: how long a batch has waited, which the manual loop never asks',
   },
   {
     file: 'server/world/worldPersistence.ts',
+    within: 'CommitStats.recordCommit',
     source: 'Date.now',
     uses: 1,
     reason: 'metric: last commit time on /health',
   },
   {
+    file: 'server/world/worldStoreWorker.ts',
+    within: 'volumeWatch',
+    source: 'timer',
+    uses: 1,
+    reason: 'the disk writer: its volume sample for /health',
+  },
+  {
+    file: 'server/world/worldStoreWorker.ts',
+    within: 'started',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: commit duration',
+  },
+  {
+    file: 'server/world/worldStoreWorker.ts',
+    within: 'durationMs',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: commit duration',
+  },
+  {
     file: 'server/world/worldVolume.ts',
+    within: 'sampleWorldVolume.sampledAt',
     source: 'Date.now',
     uses: 1,
     reason: 'metric: volume sample time on /health',
   },
   {
     file: 'shared/snapshotProtocol.ts',
+    within: 'SnapshotDecoder.readMessage.parseStarted',
     source: 'performance.now',
-    uses: 5,
-    reason: 'metric: snapshot parse and decode timings',
+    uses: 1,
+    reason: 'metric: snapshot parse timing',
+  },
+  {
+    file: 'shared/snapshotProtocol.ts',
+    within: 'SnapshotDecoder.readMessage.parseMs',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: snapshot parse timing',
+  },
+  {
+    file: 'shared/snapshotProtocol.ts',
+    within: 'SnapshotDecoder.readMessage.decodeStarted',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: snapshot decode timing',
+  },
+  {
+    file: 'shared/snapshotProtocol.ts',
+    within: 'SnapshotDecoder.readMessage.timings.decodeMs',
+    source: 'performance.now',
+    uses: 2,
+    reason: 'metric: snapshot decode timing',
   },
   {
     file: 'shared/pilotResume.ts',
+    within: 'randomHex.values',
     source: 'crypto random',
     uses: 1,
     reason: 'private resume and guest keys, which must never repeat between runs',
   },
   {
     file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.constructor',
     source: 'performance.now',
-    uses: 7,
+    uses: 1,
     reason:
-      'metric: broadcast and transport timings; and the realtime clock snapshot acknowledgements age on, which the manual loop replaces with the stepped clock',
+      'the realtime clock snapshot acknowledgements age on in production; the manual loop passes the stepped clock',
   },
   {
     file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.startPeriodicBroadcast',
     source: 'timer',
     uses: 1,
     reason: 'the realtime loop: the 30 Hz broadcast the manual loop replaces with step()',
   },
   {
-    file: 'server/services/ClientLogger.ts',
-    source: 'new Date',
-    uses: 2,
-    reason: 'log: received-at and last write error stamps on forwarded client logs',
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.broadcastGameState.startedAt',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: broadcast duration',
+  },
+  {
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.broadcastGameState',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: broadcast duration',
+  },
+  {
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.sendSerialized.submittedAt',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: transport acceptance time',
+  },
+  {
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.sendSerialized',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: transport acceptance time',
+  },
+  {
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.broadcastToAll.startedAt',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: broadcast duration',
+  },
+  {
+    file: 'server/services/GameStateBroadcaster.ts',
+    within: 'GameStateBroadcaster.broadcastToAll',
+    source: 'performance.now',
+    uses: 1,
+    reason: 'metric: broadcast duration',
   },
   {
     file: 'server/services/ClientLogger.ts',
+    within: 'receivedRecord.receivedAt',
+    source: 'new Date',
+    uses: 1,
+    reason: 'log: received-at stamp on forwarded client logs',
+  },
+  {
+    file: 'server/services/ClientLogger.ts',
+    within: 'createClientLogger.reportWriteFailure',
+    source: 'new Date',
+    uses: 1,
+    reason: 'log: last write error stamp on forwarded client logs',
+  },
+  {
+    file: 'server/services/ClientLogger.ts',
+    within: 'createClientLogger.nowFn',
     source: 'Date.now',
-    uses: 2,
+    uses: 1,
     reason: 'log ingress rate limit, which never feeds game state',
   },
   {
     file: 'server/services/ClientLogger.ts',
+    within: 'createClientLogger.currentTimeMs.raw',
+    source: 'Date.now',
+    uses: 1,
+    reason: 'log ingress rate limit, which never feeds game state',
+  },
+  {
+    file: 'server/services/ClientLogger.ts',
+    within: 'createClientLogger.flushPending.completed',
     source: 'timer',
     uses: 1,
-    reason: 'log: the bound on flushing forwarded logs at shutdown',
+    reason: "log: production's bound on flushing forwarded logs at shutdown",
   },
   {
     file: 'server/communication/messageBudget.ts',
+    within: 'GameplayMessageBudget.constructor',
     source: 'Date.now',
     uses: 1,
-    reason: 'inbound message rate limit, off on test and development servers',
+    reason:
+      "production's inbound message rate limit (off on test and development servers); the manual loop passes the stepped clock",
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.reportHttp.health.timestamp',
+    source: 'new Date',
+    uses: 1,
+    reason: '/health response stamp',
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.httpServer.timestamp',
+    source: 'new Date',
+    uses: 1,
+    reason: '/test-server-log response stamp',
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.httpServer.serverStats.timestamp',
+    source: 'new Date',
+    uses: 1,
+    reason: '/status response stamp',
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.admissionTime',
+    source: 'performance.now',
+    uses: 1,
+    reason: "production's connection admission windows; the manual loop reads the stepped clock",
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.cleanupInterval',
+    source: 'timer',
+    uses: 1,
+    reason: "production's admission prune housekeeping; the manual loop starts none",
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.cleanupInterval',
+    source: 'performance.now',
+    uses: 1,
+    reason: "production's admission prune housekeeping; the manual loop starts none",
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.close.stopTransports.deadline',
+    source: 'timer',
+    uses: 1,
+    reason: "shutdown: production's two-second transport bound; the manual loop waits without one",
   },
 ];
 
@@ -287,16 +487,51 @@ function referencedSource(checker: ts.TypeChecker, node: ts.Node): HiddenSource 
   return symbol === undefined ? undefined : sourceNamed(checker.getFullyQualifiedName(symbol));
 }
 
+/**
+ * The named declarations around `node`, outermost first, joined by dots: functions, classes and
+ * their members, variables and object-literal keys. Anonymous callbacks are skipped, so a timer's
+ * callback belongs to the declaration that schedules it.
+ */
+function enclosingPath(node: ts.Node): string {
+  const names: string[] = [];
+  for (let current = node.parent; current !== undefined; current = current.parent) {
+    if (ts.isConstructorDeclaration(current)) {
+      names.push('constructor');
+      continue;
+    }
+    const named =
+      ts.isFunctionDeclaration(current) ||
+      ts.isClassDeclaration(current) ||
+      ts.isClassExpression(current) ||
+      ts.isMethodDeclaration(current) ||
+      ts.isGetAccessorDeclaration(current) ||
+      ts.isSetAccessorDeclaration(current) ||
+      ts.isPropertyDeclaration(current) ||
+      ts.isVariableDeclaration(current) ||
+      ts.isPropertyAssignment(current)
+        ? current.name
+        : undefined;
+    if (named !== undefined && (ts.isIdentifier(named) || ts.isPrivateIdentifier(named))) {
+      names.push(named.text);
+    }
+  }
+  return names.length === 0 ? '<module>' : names.reverse().join('.');
+}
+
 interface Use {
   readonly file: string;
+  readonly within: string;
   readonly line: number;
   readonly column: number;
   readonly source: HiddenSource;
 }
 
-const files = RULE_DIRECTORIES.flatMap(ruleFiles)
-  .map((path) => path.split(sep).join('/'))
-  .sort();
+const files = [
+  ...RULE_DIRECTORIES.flatMap(ruleFiles)
+    .map((path) => path.split(sep).join('/'))
+    .sort(),
+  ...RULE_FILES,
+];
 const program = ts.createProgram(
   files.map((file) => join(ROOT, file)),
   compilerOptions()
@@ -311,7 +546,13 @@ function usesIn(file: string): Use[] {
   const uses: Use[] = [];
   const found = (node: ts.Node, source: HiddenSource): void => {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
-    uses.push({ file, line: line + 1, column: character + 1, source });
+    uses.push({
+      file,
+      within: enclosingPath(node),
+      line: line + 1,
+      column: character + 1,
+      source,
+    });
   };
   const visit = (node: ts.Node): void => {
     // A type never runs: `ReturnType<typeof setTimeout>` reads no clock.
@@ -344,30 +585,30 @@ function usesIn(file: string): Use[] {
 
 const uses = files.flatMap(usesIn);
 const problems: string[] = [];
+const keyOf = (entry: { file: string; within: string; source: HiddenSource }): string =>
+  `${entry.file}\u0000${entry.within}\u0000${entry.source}`;
 const counts = new Map<string, Use[]>();
 for (const use of uses) {
-  const key = `${use.file}\u0000${use.source}`;
-  counts.set(key, [...(counts.get(key) ?? []), use]);
+  counts.set(keyOf(use), [...(counts.get(keyOf(use)) ?? []), use]);
 }
 for (const [key, found] of counts) {
-  const [file, source] = key.split('\u0000');
-  const allowance = ALLOWED.find((entry) => entry.file === file && entry.source === source);
+  const allowance = ALLOWED.find((entry) => keyOf(entry) === key);
   if (allowance === undefined || found.length > allowance.uses) {
     const extra = allowance === undefined ? found : found.slice(allowance.uses);
     for (const use of extra) {
       problems.push(
-        `${use.file}:${use.line}:${use.column} reaches ${use.source}${
-          allowance === undefined ? '' : ` (the allow-list grants ${allowance.uses})`
+        `${use.file}:${use.line}:${use.column} reaches ${use.source} in ${use.within}${
+          allowance === undefined ? '' : ` (the allow-list grants ${allowance.uses} there)`
         }`
       );
     }
   }
 }
 for (const allowance of ALLOWED) {
-  const found = counts.get(`${allowance.file}\u0000${allowance.source}`)?.length ?? 0;
+  const found = counts.get(keyOf(allowance))?.length ?? 0;
   if (found < allowance.uses) {
     problems.push(
-      `${allowance.file}: the allow-list grants ${allowance.uses} ${allowance.source} but the file has ${found}; lower or remove the entry`
+      `${allowance.file}: the allow-list grants ${allowance.uses} ${allowance.source} in ${allowance.within} but it has ${found}; lower or remove the entry`
     );
   }
 }
@@ -377,7 +618,7 @@ if (problems.length > 0) {
     [
       '✗ check:determinism: game rules must not reach a hidden random source, the wall clock or a timer.',
       ...problems.map((problem) => `  ${problem}`),
-      `Fix: in ${RULE_DIRECTORIES.join(', ')}, draw from the world's seeded RNGService, name`,
+      `Fix: in ${[...RULE_DIRECTORIES, ...RULE_FILES].join(', ')}, draw from the world's seeded RNGService, name`,
       "entities from WorldIds or the manager's own counter, read time through",
       'gameEngine.getServerTime(), and let the loop step what moves. A read that only feeds a',
       'metric, a log or debug output, or a timer only the realtime loop, the disk writer or a',
@@ -389,5 +630,5 @@ if (problems.length > 0) {
   process.exit(1);
 }
 process.stdout.write(
-  `✓ check:determinism: ${RULE_DIRECTORIES.join(', ')} reach no hidden random source, wall clock or timer (${ALLOWED.length} counted allowances for metrics, logs, private keys, shutdown and the realtime loop).\n`
+  `✓ check:determinism: ${[...RULE_DIRECTORIES, ...RULE_FILES].join(', ')} reach no hidden random source, wall clock or timer (${ALLOWED.length} counted allowances for metrics, logs, private keys, shutdown and the realtime loop).\n`
 );

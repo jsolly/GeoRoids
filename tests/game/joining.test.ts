@@ -19,10 +19,10 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
 
     await joinAs(page, 'Ada');
     // A fresh world names its first pilot from its counter, the same on every run.
-    expect(await seen.pilotId).toBe('pilot-1');
+    expect(await seen.pilotId()).toBe('pilot-1');
     // The server took the join before it answered the page, so /health already counts the pilot.
     expect((await game.health()).world.players).toBe(1);
-    expect(seen.failures).toEqual([]);
+    expect(await seen.decodeFailures()).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();
@@ -47,8 +47,8 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
     await joinAs(page, 'Grace');
     await touchControls.waitFor();
     expect(await touchControls.getAttribute('class')).toContain('is-touch');
-    expect(await seen.pilotId).toBe('pilot-1');
-    expect(seen.failures).toEqual([]);
+    expect(await seen.pilotId()).toBe('pilot-1');
+    expect(await seen.decodeFailures()).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

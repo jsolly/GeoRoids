@@ -87,8 +87,9 @@ export class WorkerWorldPersistence implements WorldPersistence {
     if (path === ':memory:') {
       throw new Error('An in-memory world cannot be shared with a worker thread');
     }
+    // Both infinite on the manual loop: a test world waits for its writer however slow the disk
+    // is, and its test runner bounds a hang.
     this.stallTimeoutMs = options.stallTimeoutMs ?? BATCH_STALL_TIMEOUT_MS;
-    // Infinite on the manual loop: a test world waits for its writer however slow the disk is.
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? SHUTDOWN_TIMEOUT_MS;
   }
 
@@ -235,8 +236,10 @@ export class WorkerWorldPersistence implements WorldPersistence {
       }
     });
     this.worker = worker;
-    this.watchdog = setInterval(() => this.failIfStalled(), STALL_WATCH_INTERVAL_MS);
-    this.watchdog.unref();
+    if (Number.isFinite(this.stallTimeoutMs)) {
+      this.watchdog = setInterval(() => this.failIfStalled(), STALL_WATCH_INTERVAL_MS);
+      this.watchdog.unref();
+    }
     return worker;
   }
 

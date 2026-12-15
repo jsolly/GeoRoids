@@ -75,6 +75,13 @@ interface CheckpointInputs {
   readonly startedAt: number;
   readonly now: () => number;
   readonly frame: () => number;
+  /**
+   * The world runs on the manual loop. A save there never waits on the writer's own timing: one
+   * that finds a batch still committing throws instead of deferring to whenever the disk finishes,
+   * which would land it between two frames the disk picked. The stepping side awaits `whenIdle()`
+   * after a frame that handed the writer a batch.
+   */
+  readonly stepped: boolean;
 }
 
 /**
@@ -165,6 +172,11 @@ export class WorldCheckpointer {
       return;
     }
     if (!this.idle()) {
+      if (this.inputs.stepped) {
+        throw new Error(
+          'A manual-loop save found the world writer still committing; await checkpointer.whenIdle() before stepping the next frame'
+        );
+      }
       this.flushWhenIdle(persistence);
       return;
     }

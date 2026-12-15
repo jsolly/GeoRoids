@@ -53,7 +53,7 @@ import { RNGService } from './RNGService';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
-import { ServerClock } from './ServerClock';
+import { ServerClock, SteppedServerClock } from './ServerClock';
 import { SettlementLedger } from './SettlementLedger';
 import { ShipAbilityManager } from './ShipAbilityManager';
 import { ShipDamage } from './ShipDamage';
@@ -585,6 +585,7 @@ export class GameEngine {
       startedAt: this.worldStartedAt,
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
+      stepped: this.serverClock instanceof SteppedServerClock,
     });
 
     this.snapshots = new SnapshotProjection({

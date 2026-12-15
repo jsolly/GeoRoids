@@ -3,6 +3,7 @@ import { playfield } from '../../scripts/ci-browser-sanity-controls';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
+  crewVolley,
   joinAs,
   openGame,
   reportedHeadings,
@@ -26,8 +27,8 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
   try {
     await joinAs(observer.page, 'Observer');
     await joinAs(subject.page, 'Subject');
-    subjectId = await subject.seen.pilotId;
-    expect([await observer.seen.pilotId, subjectId]).toEqual(['pilot-1', 'pilot-2']);
+    subjectId = await subject.seen.pilotId();
+    expect([await observer.seen.pilotId(), subjectId]).toEqual(['pilot-1', 'pilot-2']);
     expect((await game.health()).world.players).toBe(2);
     await frames.until(
       () => observerSeesSubject(),
@@ -57,9 +58,32 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     expect(turned).toBeLessThan(-Math.PI / 2);
     expect(turned).toBeGreaterThan(-2 * Math.PI);
 
-    expect([...observer.seen.failures, ...subject.seen.failures]).toEqual([]);
+    expect([
+      ...(await observer.seen.decodeFailures()),
+      ...(await subject.seen.decodeFailures()),
+    ]).toEqual([]);
     expect([...observer.errors, ...subject.errors]).toEqual([]);
   } finally {
     await Promise.all([observer.context.close(), subject.context.close()]);
   }
+});
+
+test('A pilot can fire on the same frame as a crewmate, and the world plays that volley out the same way on every run', async ({
+  game,
+  replayGame,
+  browser,
+}) => {
+  const first = await crewVolley(browser, game);
+  const again = await crewVolley(browser, replayGame);
+
+  expect(first.pilots).toEqual(['pilot-1', 'pilot-2']);
+  // Both pilots' shots left on the same frame, the first page's reaching the server first, and
+  // the server named every shot the same way on both runs.
+  expect(new Set(first.shots.map((shot) => shot.ownerId))).toEqual(new Set(first.pilots));
+  expect(first.shots[0]?.ownerId).toBe('pilot-1');
+  expect(again.shots).toEqual(first.shots);
+  const differs = first.hashes.findIndex((hash, frame) => again.hashes[frame] !== hash);
+  expect(differs, `the runs first differ ${differs + 1} frame(s) after the volley`).toBe(-1);
+  expect(again.hashes).toHaveLength(first.hashes.length);
+  expect([...first.errors, ...again.errors]).toEqual([]);
 });

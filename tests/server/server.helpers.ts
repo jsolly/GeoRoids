@@ -25,6 +25,7 @@ import type {
   ServerGameSnapshot,
 } from '../../shared-types';
 import { WireClient } from '../helpers/wire-client';
+import { worldHash, worldState } from '../helpers/world-state';
 
 // Helpers for the server scenarios. Every scenario plays in a test world (`testWorld`): a real
 // game server on a loopback port, on the manual loop, with a seed the scenario names and a scene
@@ -147,11 +148,15 @@ class Pilot {
   id = '';
   resumeToken = '';
 
-  /** `broadcast` sends every pilot the frame the server's periodic broadcast would send now. */
+  /**
+   * `broadcast` sends every pilot the frame the server's periodic broadcast would send now and
+   * settles once every connected pilot, this one included, has applied it and the server has read
+   * the acknowledgement, as `TestWorld.step` does after each broadcast.
+   */
   constructor(
     readonly name: string,
     ws: WebSocket,
-    private readonly broadcast: () => void
+    private readonly broadcast: () => Promise<void>
   ) {
     this.wire = new WireClient(ws);
     ws.on('message', (raw) => {
@@ -248,7 +253,7 @@ class Pilot {
     const after = this.frames.length;
     this.send('snapshotResync');
     await this.wire.barrier();
-    this.broadcast();
+    await this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === 'keyframe'),
       `${this.id} receives a keyframe`,
@@ -260,7 +265,7 @@ class Pilot {
   async next(kind: 'keyframe' | 'delta'): Promise<AppliedFrame> {
     await this.caughtUp();
     const after = this.frames.length;
-    this.broadcast();
+    await this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === kind),
       `${this.id} receives a ${kind}`,
@@ -320,14 +325,21 @@ class Pilot {
   }
 }
 
-/** Opens a gameplay socket to `server` as a current client, for the pilot who will join as `name`. */
-async function connectPilot(server: GameServer, name: string): Promise<Pilot> {
+/**
+ * Opens a gameplay socket to `server` as a current client, for the pilot who will join as `name`;
+ * `broadcast` is the world's (`TestWorld.broadcast`).
+ */
+async function connectPilot(
+  server: GameServer,
+  name: string,
+  broadcast: () => Promise<void>
+): Promise<Pilot> {
   const pilot = new Pilot(
     name,
     new WebSocket(
       `ws://127.0.0.1:${server.getPort()}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
     ),
-    () => server.wsCore.getBroadcaster().broadcastGameState()
+    broadcast
   );
   await pilot.wire.waitFor(
     () => (pilot.wire.ws.readyState === WebSocket.OPEN ? true : undefined),
@@ -461,28 +473,67 @@ class TestWorld {
    * sends each pilot the frame the 30 Hz broadcast would. After each broadcast every connected
    * pilot applies its frame and the server reads the acknowledgement before the next frame plays,
    * as a client that keeps up does, so which frames a pilot is sent never depends on how fast
-   * this machine stepped.
+   * this machine stepped. Every frame waits until the world writer has committed what it was handed
+   * (the once-a-second save), so a save never lands between two frames the disk happened to pick:
+   * on the manual loop a save that finds the writer busy throws.
    */
   async step(frames: number): Promise<void> {
     for (let frame = 0; frame < frames; frame++) {
+      await this.writerIdle();
       this.server.step(1);
       this.observe?.(this.engine);
       if (serverTick(this.engine) % BROADCAST_EVERY_FRAMES === 0) {
-        await Promise.all(
-          this.roster
-            .filter((pilot) => pilot.wire.ws.readyState === WebSocket.OPEN)
-            .map((pilot) => pilot.caughtUp())
-        );
+        await this.everyPilotCaughtUp();
       }
+    }
+    await this.writerIdle();
+  }
+
+  /** Settles once the world writer has committed every batch it was handed. */
+  private async writerIdle(): Promise<void> {
+    if (!this.engine.checkpointer.idle()) {
+      await this.engine.checkpointer.whenIdle();
     }
   }
 
-  /** A pilot who opens the game and joins as `name` flying `kit`. */
+  /** Every connected pilot has applied what it was sent and the server has read its acknowledgement. */
+  private async everyPilotCaughtUp(): Promise<void> {
+    await Promise.all(
+      this.roster
+        .filter((pilot) => pilot.wire.ws.readyState === WebSocket.OPEN)
+        .map((pilot) => pilot.caughtUp())
+    );
+  }
+
+  /**
+   * Sends every pilot the frame the periodic broadcast would send now, without stepping a frame,
+   * and waits as `step` does until every connected pilot has applied it.
+   */
+  private readonly broadcast = async (): Promise<void> => {
+    this.server.wsCore.getBroadcaster().broadcastGameState();
+    await this.everyPilotCaughtUp();
+  };
+
+  /**
+   * A pilot who opens the game and joins as `name` flying `kit`. A join can hand the world writer
+   * a batch (a returning pilot's arrival); it has committed before this settles.
+   */
   async join(name: string, kit: Kit, resumeToken?: string, pageSession?: string): Promise<Pilot> {
-    const pilot = await connectPilot(this.server, name);
+    const pilot = await connectPilot(this.server, name, this.broadcast);
     this.roster.push(pilot);
     await pilot.join(name, kit, resumeToken, pageSession);
+    await this.writerIdle();
     return pilot;
+  }
+
+  /**
+   * Saves the world now, as the once-a-second save does, and settles once the writer has
+   * committed it (or failed): a restart then reads exactly this world.
+   */
+  async save(): Promise<void> {
+    await this.writerIdle();
+    this.engine.checkpointer.checkpoint();
+    await this.writerIdle();
   }
 
   /** Puts `pilot` at `at` with the named test hook, as a scene does. */
@@ -598,36 +649,6 @@ async function openWorld(spec: WorldOptions, closeWhenTestEnds: boolean): Promis
  */
 export function testWorld(spec: WorldOptions): Promise<TestWorld> {
   return openWorld(spec, true);
-}
-
-/**
- * Everything in the world that a rule changes: the whole world as the server would serialise it
- * for a pilot who sees everything (every ship and bot with its motion, cable and timers, every
- * rock, loot drop, pickup, spider, roly-poly, the campaign's hives and meteors, the settlement and
- * the atlas), the live shots, and where the world's seeded random stream stands. Two runs of one
- * replay agree on every frame.
- */
-function worldState(engine: GameEngine) {
-  return {
-    tick: engine.getSimulationClock().gameTime,
-    serverTime: engine.getServerTime(),
-    random: engine.randomStateForTesting(),
-    world: engine.snapshots.wholeWorld(),
-    shots: engine.laserCombat.shots().map((shot) => ({
-      id: shot.id,
-      ownerId: shot.ownerId,
-      position: shot.position,
-      velocity: shot.velocity,
-      age: shot.age,
-    })),
-  };
-}
-
-/** One digest of `worldState`, so two runs compare frame by frame cheaply. */
-function worldHash(engine: GameEngine): string {
-  return createHash('sha256')
-    .update(JSON.stringify(worldState(engine)))
-    .digest('hex');
 }
 
 /** The row a frame shows for the ship `id`. */
@@ -754,6 +775,11 @@ interface Replay {
   readonly seed: number;
   readonly scene: Scene;
   readonly frames: number;
+  /**
+   * `true` plays on a world saved to a file in a fresh directory, so its once-a-second saves go
+   * through the world writer's thread, as production's do.
+   */
+  readonly saved?: true;
   readonly inputs: readonly ReplayInput[];
   /** Rows the last frame must show, by id; `null` means the row must be gone. */
   readonly expect?: {
@@ -792,8 +818,14 @@ async function playReplayFrames(
   const keep = (engine: GameEngine): void => {
     frames.push({ hash: worldHash(engine), state: worldState(engine) });
   };
+  const directory = replay.saved === true ? mkdtempSync(join(tmpdir(), 'georoids-replay-')) : '';
   const world = await openWorld(
-    { seed: replay.seed, scene: replay.scene, observe: keep },
+    {
+      seed: replay.seed,
+      scene: replay.scene,
+      observe: keep,
+      ...(directory === '' ? {} : { path: join(directory, 'world.sqlite') }),
+    },
     closeWhenTestEnds
   );
   try {
@@ -813,7 +845,13 @@ async function playReplayFrames(
       await world.step(1);
     }
   } finally {
-    await world.shutdown();
+    try {
+      await world.shutdown();
+    } finally {
+      if (directory !== '') {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }
   }
   return frames;
 }

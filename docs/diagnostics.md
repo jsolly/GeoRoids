@@ -312,10 +312,13 @@ spending the sliding-window rate budget, and never affects `/ws` gameplay
 admission.
 
 `tests/server/pilot-pages-forward-logs-through-the-log-socket.test.ts` checks
-only that a page's well-formed record is accepted and written. No automated test
-guards the refusals above (the 64 KiB frame cap, malformed, retired and
-over-quota frames, the upgrade budgets or the concurrent-socket cap), because
-sending a bad frame is fault injection, which the player scenarios do not do.
+that a page's well-formed record is accepted and written, and
+`tests/server/log-websockets-reject-invalid-or-oversized-messages.test.ts`
+checks the refusals above (the 64 KiB frame cap, malformed, retired and
+over-quota frames, the upgrade budgets and the concurrent-socket cap). Those
+refusal scenarios are the fault-injection cases main's suite kept; each quota
+reads a fixed instant and admission reads the manual loop's stepped clock, so
+no window opens or closes mid-scenario.
 
 The `/ws` gameplay lane remains a separate per-address busy-period budget: a
 gameplay bucket rolls only after a full window with no accepted gameplay
@@ -464,9 +467,8 @@ scene of lit rows feeds both that renderer and its Canvas 2D twin, which paints
 the same scene when WebGL2 is unavailable, after a lost context until the
 browser restores it, and in `npm run wiki:media`. Open
 `/?worldRenderer=canvas2d` to force the twin for a visit; there is no other
-renderer switch. Falling back to the twin is a supported path, so the console
-shows a `RENDER` warning, not an error, when WebGL2 cannot start or its context
-is lost. The browser scenarios open the game as `/?worldRenderer=canvas2d`
+renderer switch. A WebGL2 renderer that cannot start logs a `RENDER` error with
+the bounded cause, and a lost context logs a `RENDER` warning. The browser scenarios open the game as `/?worldRenderer=canvas2d`
 (`tests/game/game.helpers.ts`), so every machine draws them with the twin and no
 GPU or software rasterizer decides the result; no automated test drives the
 WebGL2 renderer in a browser.

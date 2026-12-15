@@ -103,7 +103,13 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       ? undefined
       : (options.debugReports ?? readDebugReportConfiguration(process.env, NODE_ENV));
   const reportWorker =
-    reportConfiguration !== undefined ? new DebugReportWorker(reportConfiguration) : undefined;
+    reportConfiguration !== undefined
+      ? new DebugReportWorker(
+          reportConfiguration,
+          // The manual loop waits for the worker however slow the machine is; the test runner bounds a hang.
+          options.loop === 'manual' ? { requestDeadlineMs: Number.POSITIVE_INFINITY } : {}
+        )
+      : undefined;
   const reportHttp = createDebugReportHttp(reportWorker, {
     sameOriginClient: Boolean(options.serveClientFrom),
     allowedOrigins: [
@@ -390,7 +396,10 @@ export function createServerInstance(options: CreateServerOptions = {}) {
   // Per-connection inbound message budget, on the same footing as the
   // connection limiter: a flood cannot load the single game loop, and honest
   // 60 Hz clients stay well inside it. Off in test/dev like the IP limiter.
-  const messageBudget = new GameplayMessageBudget();
+  // The manual loop counts its windows on the stepped clock, like connection admission.
+  const messageBudget = new GameplayMessageBudget(
+    options.loop === 'manual' ? { now: admissionTime } : {}
+  );
 
   // Debug logging for environment detection
   if (limitsDisabled) {
@@ -430,7 +439,12 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     options.worldPath != null && options.worldPath !== ''
       ? openWorldPersistence(
           options.worldPath,
-          manualClock === undefined ? {} : { shutdownTimeoutMs: Number.POSITIVE_INFINITY }
+          manualClock === undefined
+            ? {}
+            : {
+                shutdownTimeoutMs: Number.POSITIVE_INFINITY,
+                stallTimeoutMs: Number.POSITIVE_INFINITY,
+              }
         )
       : undefined;
   const gameEngine = new GameEngine(

@@ -102,7 +102,10 @@ const FAILURE_MESSAGE: Record<FailureCause['kind'], string> = {
 };
 
 /** The errno or exit code is the whole diagnostic; the kind names the rest. */
-function failureContext(cause: Exclude<FailureCause, { kind: 'close' }>): Record<string, unknown> {
+function failureContext(
+  cause: Exclude<FailureCause, { kind: 'close' }>,
+  deadlineMs: number
+): Record<string, unknown> {
   if (cause.kind === 'uncaught') {
     // It loads `tsx` and opens SQLite on the mounted volume, so
     // SQLITE_CANTOPEN or EACCES is what an operator needs.
@@ -111,7 +114,7 @@ function failureContext(cause: Exclude<FailureCause, { kind: 'close' }>): Record
   if (cause.kind === 'exit') {
     return { exitCode: cause.code };
   }
-  return { deadlineMs: REQUEST_DEADLINE_MS };
+  return { deadlineMs };
 }
 
 /** The rolling budget is derived from actual thread starts, including late handovers. */
@@ -149,7 +152,8 @@ export type ReportWorkerReply =
 interface PendingOperation {
   resolve: (value: DebugReportReceipt | null) => void;
   reject: (error: DebugReportError) => void;
-  timer: NodeJS.Timeout;
+  /** The request deadline; none on the manual loop. */
+  timer: NodeJS.Timeout | undefined;
 }
 
 /** One spawned thread. Its events describe live state only until it fails. */
@@ -231,9 +235,17 @@ export class DebugReportWorker {
   // but sharing the module constant makes one future in-place write corrupt
   // the value every other reset reads from.
   private stats: QueueDiagnostics = { ...UNMEASURED_QUEUE };
+  private readonly requestDeadlineMs: number;
   // Retained, although it carries the Todoist credential, because a
   // replacement thread needs it. It stays on the server and is never logged.
-  constructor(private readonly config: DebugReportConfiguration) {
+  // A server on the manual loop passes an infinite request deadline: a scenario
+  // waits for the worker however slow the machine is, and its test runner bounds
+  // a hang.
+  constructor(
+    private readonly config: DebugReportConfiguration,
+    options: { readonly requestDeadlineMs?: number } = {}
+  ) {
+    this.requestDeadlineMs = options.requestDeadlineMs ?? REQUEST_DEADLINE_MS;
     this.thread = this.spawn();
   }
 
@@ -388,8 +400,10 @@ export class DebugReportWorker {
       );
     }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.fail(thread, { kind: 'timeout' }), REQUEST_DEADLINE_MS);
-      timer.unref();
+      const timer = Number.isFinite(this.requestDeadlineMs)
+        ? setTimeout(() => this.fail(thread, { kind: 'timeout' }), this.requestDeadlineMs)
+        : undefined;
+      timer?.unref();
       this.pending.set(request.requestId, { resolve, reject, timer });
       thread.worker.postMessage(request);
     });
@@ -542,7 +556,7 @@ export class DebugReportWorker {
       // diagnostics message the thread last sent, and a failure must not reach
       // back into it.
       this.stats = { ...UNMEASURED_QUEUE, lastError: message };
-      logger.error('DEBUG_REPORTS', message, failureContext(cause));
+      logger.error('DEBUG_REPORTS', message, failureContext(cause, this.requestDeadlineMs));
       // Retired now, not when a replacement is wanted: a stalled thread still
       // holds the store and still runs its one-second delivery interval.
       void thread.worker.terminate();

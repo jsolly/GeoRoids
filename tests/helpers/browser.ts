@@ -29,6 +29,9 @@ export function launchLoopbackBrowser(): Promise<Browser> {
 
 export type Device = 'desktop' | 'phone';
 
+/** The time zone and locale every visitor has, so a date or number a page formats never follows the host. */
+const EVERY_MACHINE = { timezoneId: 'UTC', locale: 'en-US' } as const;
+
 /**
  * A fresh visitor on `device`: a phone is a touch screen at phone size. Vercel, not the game
  * server, serves the Speed Insights script in production, so the visitor gets an empty one here.
@@ -36,8 +39,8 @@ export type Device = 'desktop' | 'phone';
 export async function newVisitor(browser: Browser, device: Device): Promise<BrowserContext> {
   const context = await browser.newContext(
     device === 'phone'
-      ? { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
-      : { viewport: DESKTOP, deviceScaleFactor: 1 }
+      ? { ...EVERY_MACHINE, viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
+      : { ...EVERY_MACHINE, viewport: DESKTOP, deviceScaleFactor: 1 }
   );
   await context.route('**/_vercel/speed-insights/script.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })
@@ -71,7 +74,14 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const wire = { tag, sent: 0, received: 0, sentLog: [] as string[] };
+  const wire = {
+    tag,
+    sent: 0,
+    received: 0,
+    sentLog: [] as string[],
+    receivedLog: [] as ReceivedMessage[],
+  };
+  let sockets = 0;
   Object.defineProperty(globalThis, '__georoidsWire', { value: wire });
   const Native = globalThis.WebSocket;
   class CountedWebSocket extends Native {
@@ -86,8 +96,13 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
       super(address, protocols);
       this.game = game;
       if (game) {
-        this.addEventListener('message', () => {
+        const socket = sockets++;
+        this.addEventListener('message', (event) => {
           wire.received++;
+          wire.receivedLog.push({
+            socket,
+            data: typeof event.data === 'string' ? event.data : '',
+          });
         });
       }
     }
@@ -118,8 +133,18 @@ export async function heldPage(context: BrowserContext, seed: number): Promise<P
   return page;
 }
 
-/** The counts `holdPageInputs` keeps in the page. */
-type WireCounts = PageWire & { readonly sentLog: readonly string[] };
+/** One message a held page's game socket delivered to the page; `socket` counts from 0 per page. */
+interface ReceivedMessage {
+  readonly socket: number;
+  /** The text frame, or empty for a binary one. */
+  readonly data: string;
+}
+
+/** The counts and logs `holdPageInputs` keeps in the page. */
+type WireCounts = PageWire & {
+  readonly sentLog: readonly string[];
+  readonly receivedLog: readonly ReceivedMessage[];
+};
 
 /** What `page`'s game sockets have carried so far. */
 function pageWire(page: Page): Promise<PageWire> {
@@ -135,6 +160,21 @@ export function sentOnGameSockets(page: Page): Promise<string[]> {
   return page.evaluate(() => [
     ...(globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire.sentLog,
   ]);
+}
+
+/**
+ * Every message `page`'s game sockets delivered to it from the `from`th on, in the order the page
+ * received them: read from the page's own log, so once `Frames` has played a frame none is still
+ * on its way to this process.
+ */
+export function receivedOnGameSockets(page: Page, from: number): Promise<ReceivedMessage[]> {
+  return page.evaluate(
+    (start) =>
+      (globalThis as unknown as { __georoidsWire: WireCounts }).__georoidsWire.receivedLog.slice(
+        start
+      ),
+    from
+  );
 }
 
 /** Collects the page's console errors and uncaught page errors as they happen. */
@@ -168,10 +208,12 @@ interface SteppedWorld {
 
 /**
  * The time a scenario plays: held pages, and the game server's world when there is one, move
- * forward together, one 60 Hz frame at a time, in lockstep. Each frame every page plays its
- * frame; the server reads every message the pages sent; the world steps one frame; and every page
- * receives every message the server sent before the next frame plays. So which world frame takes
- * a page's key or pose, and which page frame shows a world frame, is the same on every run.
+ * forward together, one 60 Hz frame at a time, in lockstep. Each frame the pages play their frame
+ * one at a time, in the order the scenario listed them, and the server reads every message a page
+ * sent before the next page plays, so two pages acting on one frame reach the server in the same
+ * order on every run. Then the world steps one frame, and every page receives every message the
+ * server sent before the next frame plays. So which world frame takes a page's key or pose, in
+ * what order, and which page frame shows a world frame, is the same on every run.
  */
 export class Frames {
   private played = 0;
@@ -188,15 +230,15 @@ export class Frames {
       const before = Math.round((this.played * 1000) / GAME.FPS);
       this.played++;
       const ms = Math.round((this.played * 1000) / GAME.FPS) - before;
-      await Promise.all(this.pages.map((page) => page.clock.runFor(ms)));
       const world = this.world;
+      for (const page of this.pages) {
+        await page.clock.runFor(ms);
+        if (world !== undefined) {
+          const { tag, sent } = await pageWire(page);
+          await world.read(tag, sent);
+        }
+      }
       if (world !== undefined) {
-        await Promise.all(
-          this.pages.map(async (page) => {
-            const { tag, sent } = await pageWire(page);
-            await world.read(tag, sent);
-          })
-        );
         world.step(1);
         await Promise.all(this.pages.map((page) => this.received(page, world)));
       }

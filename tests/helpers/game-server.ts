@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
+import { worldHash } from './world-state';
 
 // The game as a preview deploys it: the authoritative server on loopback, serving the built
 // client from dist/ on its own origin, with a fresh in-memory world for each test. The world runs
@@ -30,6 +31,10 @@ export interface GameServer {
   read(tag: string, count: number): Promise<void>;
   /** Messages the server has sent the held page tagged `tag`. */
   sent(tag: string): number;
+  /** The digest of the whole world as the determinism scenarios compare it (`world-state.ts`). */
+  worldHash(): string;
+  /** Who owns each laser in flight, by laser id, in the order the server made them. */
+  shots(): Array<{ id: string; ownerId: string }>;
   /** Waits until the server has seen every page's sockets close. */
   pagesGone(): Promise<void>;
   close(): Promise<void>;
@@ -104,6 +109,8 @@ export async function serveGame(): Promise<GameServer> {
       }
     },
     sent: (tag) => wireOf(tag).sent,
+    worldHash: () => worldHash(server.gameEngine),
+    shots: () => server.gameEngine.laserCombat.shots().map(({ id, ownerId }) => ({ id, ownerId })),
     async pagesGone() {
       let hung = false;
       const ceiling = setTimeout(() => {

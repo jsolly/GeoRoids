@@ -44,11 +44,12 @@ test('A pilot can join a fresh world as pilot-1 and keep that name, while a newc
   const [first, visitor] = [world.pilot('First'), world.pilot('Visitor')];
   expect([first.id, visitor.id]).toEqual(['pilot-1', 'pilot-2']);
   expect(world.engine.pilotLedger.awardPoints(first.id, 10)).toBe(10);
-  await visitor.drop();
-  await world.left(visitor);
+  // Both leave before the long wait, so no socket round trips run while the visitor is forgotten:
+  // the first pilot is saved by its points and resumes after the restart.
+  await Promise.all([visitor.drop(), first.drop()]);
+  await Promise.all([world.left(visitor), world.left(first)]);
   await world.step(FORGET_UNSAVED_PILOT_FRAMES);
-  world.engine.checkpointer.checkpoint();
-  expect(await world.engine.checkpointer.whenIdle()).toBe(true);
+  await world.save();
 
   await world.restart({ seed: 67, path });
   const newcomer = await world.join('Newcomer', 'hauler', createGuestKey(), createPageSessionId());

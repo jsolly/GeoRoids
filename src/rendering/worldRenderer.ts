@@ -96,10 +96,11 @@ export class WorldRenderer {
       this.configureTargets();
     } catch (error) {
       this.gl = null;
-      // The twin is a supported path, not a fault: warn as a lost context does.
-      logger.warn('RENDER', 'WebGL2 world renderer unavailable; using the Canvas 2D twin', {
-        reason: boundedDiagnosticError(error, 'Unknown browser failure').message,
-      });
+      logger.error(
+        'RENDER',
+        'WebGL2 world renderer unavailable; using the Canvas 2D twin',
+        boundedDiagnosticError(error, 'Unknown browser failure')
+      );
     }
   }
 

@@ -9,9 +9,10 @@ import { SnapshotDecoder } from '../../shared/snapshotProtocol';
 import {
   collectErrors,
   type Device,
-  type Frames,
+  Frames,
   heldPage,
   newVisitor,
+  receivedOnGameSockets,
   sentOnGameSockets,
   waitForIslands,
 } from '../helpers/browser';
@@ -35,8 +36,7 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
   const context = await newVisitor(browser, device);
   const page = await heldPage(context, seed);
   const errors = collectErrors(page);
-  // Attached before the page loads, so it sees the game socket from its first frame.
-  const seen = watchPoses(page);
+  const seen = new Seen(page);
   const response = await page.goto(`${game.origin}${GAME_PAGE}`);
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
@@ -128,58 +128,94 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * What a page's game socket carries, decoded from copies of its frames: the pilot id the server
- * gave it and the latest pose of every ship the server shows it. Nothing is sent or changed.
- */
-interface Seen {
-  /** Settles with the pilot id once the server accepts the page's join. */
-  readonly pilotId: Promise<string>;
-  readonly poses: ReadonlyMap<string, Pose>;
-  readonly failures: readonly string[];
-}
+/** A hang bound for waiting on what a page received; never a speed claim. */
+const WAIT_CEILING_MS = 15_000;
 
-function watchPoses(page: Page): Seen {
-  const poses = new Map<string, Pose>();
-  const failures: string[] = [];
-  let accept: (id: string) => void = () => undefined;
-  const pilotId = new Promise<string>((resolve) => {
-    accept = resolve;
-  });
-  page.on('websocket', (socket) => {
-    if (new URL(socket.url()).pathname !== '/ws') {
+/**
+ * What a page's game sockets delivered to it, decoded from the page's own log of the frames it
+ * received (`receivedOnGameSockets`): the pilot id the server gave it and the latest pose of every
+ * ship the server shows it. Nothing is sent or changed. It reads the log only when asked
+ * (`refresh`), after `Frames` has confirmed the page received everything the server sent, so a
+ * read stops on the same frame on every run.
+ */
+class Seen {
+  readonly poses = new Map<string, Pose>();
+  readonly failures: string[] = [];
+  private id: string | undefined;
+  private readCount = 0;
+  private socket = -1;
+  private decoder = new SnapshotDecoder('live');
+  private joined = false;
+
+  constructor(private readonly page: Page) {}
+
+  /** Decodes every frame the page has received since the last refresh. */
+  async refresh(): Promise<void> {
+    const received = await receivedOnGameSockets(this.page, this.readCount);
+    this.readCount += received.length;
+    for (const { socket, data } of received) {
+      if (socket !== this.socket) {
+        // A new game socket starts a new snapshot session.
+        this.socket = socket;
+        this.decoder = new SnapshotDecoder('live');
+        this.joined = false;
+      }
+      if (data !== '') {
+        this.read(data);
+      }
+    }
+  }
+
+  /** The pilot id the server gave the page, once the page has received its joined message. */
+  async pilotId(): Promise<string> {
+    let hung = false;
+    const ceiling = setTimeout(() => {
+      hung = true;
+    }, WAIT_CEILING_MS);
+    try {
+      for (;;) {
+        await this.refresh();
+        if (this.id !== undefined) {
+          return this.id;
+        }
+        if (hung) {
+          throw new Error('Timed out: the page receives its joined message');
+        }
+      }
+    } finally {
+      clearTimeout(ceiling);
+    }
+  }
+
+  /** Everything the page has received that failed to decode, read up to now. */
+  async decodeFailures(): Promise<readonly string[]> {
+    await this.refresh();
+    return this.failures;
+  }
+
+  private read(payload: string): void {
+    const read = this.decoder.readMessage(payload, { acceptSnapshots: this.joined });
+    if (read.kind === 'message') {
+      if (record(read.message) && read.message['type'] === 'joined') {
+        const data = read.message['data'];
+        if (record(data) && typeof data['id'] === 'string') {
+          this.id = data['id'];
+        } else {
+          this.failures.push('The joined message carried no pilot id');
+        }
+        this.decoder.reset();
+        this.joined = true;
+      }
       return;
     }
-    const decoder = new SnapshotDecoder('live');
-    let joined = false;
-    socket.on('framereceived', ({ payload }) => {
-      if (typeof payload !== 'string') {
-        return;
-      }
-      const read = decoder.readMessage(payload, { acceptSnapshots: joined });
-      if (read.kind === 'message') {
-        if (record(read.message) && read.message['type'] === 'joined') {
-          const data = read.message['data'];
-          if (record(data) && typeof data['id'] === 'string') {
-            accept(data['id']);
-          } else {
-            failures.push('The joined message carried no pilot id');
-          }
-          decoder.reset();
-          joined = true;
-        }
-        return;
-      }
-      if (read.kind !== 'snapshot') {
-        failures.push(read.error.message);
-        return;
-      }
-      for (const entity of read.state.entities) {
-        poses.set(entity.id, { sequence: read.metadata.sequence, angle: entity.angle });
-      }
-    });
-  });
-  return { pilotId, poses, failures };
+    if (read.kind !== 'snapshot') {
+      this.failures.push(read.error.message);
+      return;
+    }
+    for (const entity of read.state.entities) {
+      this.poses.set(entity.id, { sequence: read.metadata.sequence, angle: entity.angle });
+    }
+  }
 }
 
 /**
@@ -187,12 +223,13 @@ function watchPoses(page: Page): Seen {
  * `reported`, after at least `after` reports: the server has taken those reports and shown them
  * to the observer.
  */
-export function showsLatestHeading(
+export async function showsLatestHeading(
   observer: Seen,
   ship: string,
   reported: readonly number[],
   after = 0
-): boolean {
+): Promise<boolean> {
+  await observer.refresh();
   const latest = reported.at(-1);
   const shown = observer.poses.get(ship)?.angle;
   return (
@@ -202,4 +239,38 @@ export function showsLatestHeading(
     // The wire carries a heading to a thousandth of a radian at best; a turn is far larger.
     Math.abs(headingChange(shown, latest)) < 1e-3
   );
+}
+
+/** Frames the world plays after a crew's volley; the shots are in flight for all of them. */
+const VOLLEY_FRAMES = 30;
+
+/**
+ * Two pilots join `game` on desktop pages seeded 7 and 8, and both tap fire before the same
+ * frame, the first page first. Returns the world's digest after every frame from the volley on,
+ * the shots in flight after its first frame, and the pages' console errors.
+ */
+export async function crewVolley(browser: Browser, game: GameServer) {
+  const first = await openGame(browser, game, 'desktop', 7);
+  const second = await openGame(browser, game, 'desktop', 8);
+  try {
+    await joinAs(first.page, 'First');
+    await joinAs(second.page, 'Second');
+    const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
+    const frames = new Frames([first.page, second.page], game);
+    await frames.play(2);
+    await first.page.keyboard.press('Space');
+    await second.page.keyboard.press('Space');
+    const hashes: string[] = [];
+    let shots: Array<{ id: string; ownerId: string }> = [];
+    for (let frame = 0; frame < VOLLEY_FRAMES; frame++) {
+      await frames.play(1);
+      hashes.push(game.worldHash());
+      if (frame === 0) {
+        shots = game.shots();
+      }
+    }
+    return { pilots, hashes, shots, errors: [...first.errors, ...second.errors] };
+  } finally {
+    await Promise.all([first.context.close(), second.context.close()]);
+  }
 }

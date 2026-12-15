@@ -511,6 +511,29 @@ export const scenarios = {
     ],
   },
 
+  'hud-busy': {
+    description:
+      'HUD in a busy moment: a staged meteor shower counts down on the event line while meteors ' +
+      'fall on the crew, the observer mines through the hits and one wingman splits off.',
+    observerKit: 'scout',
+    wingmanKits: ['hauler', 'scout'],
+    hazard: { kind: 'meteors', endsInMs: 40_000 },
+    stage: (layout) => mineScene(layout, { name: 'ore', material: 'metal', size: 40, health: 300 }),
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
+      { action: 'capture', name: 'shower', delayMs: 2500 },
+      {
+        action: 'mine',
+        rock: 'ore',
+        shotIntervalMs: 420,
+        hitDelayMs: 40,
+        captures: { hit: 'busy-hit', break: 'busy-break', after: 'busy-after' },
+      },
+      { action: 'wingmen', mode: 'follow', fire: false, spread: [9, 1] },
+      { action: 'cruise', ms: 4000, radius: 320, captures: [{ atMs: 3500, name: 'busy-split' }] },
+    ],
+  },
+
   'hud-crew': {
     description:
       'HUD with the crew together, then split: one wingman holds a far slot so the roster range, ' +

@@ -37,10 +37,8 @@ import { drawContourSpeedLines } from './contourSpeedLines';
 import { drawContourTrack } from './contourTrackRenderer';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawScoreOverlay } from './hud/gameInfo';
+import { drawHud, lowHullPulse, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
-import { drawLeaderboard } from './hud/leaderboard';
-import { drawMiniMap } from './hud/minimap';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
@@ -88,6 +86,7 @@ export function presentRockBreak(
 /** Forget remembered health and explosions when the game session ends. */
 export function resetWorldScene(): void {
   sceneBuilder.reset();
+  resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
   damagePulse.strength = 0;
@@ -153,7 +152,7 @@ function presentWorldScene(
     );
     damagePulse.startedAt = now;
   }
-  frame.damagePulse = damagePulseAt(now);
+  frame.damagePulse = Math.max(damagePulseAt(now), lowHullPulse(ship, now));
   if (events.rockBreaks > 0) {
     camera.shake(3, 160);
     camera.hitStop(40);
@@ -348,13 +347,17 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  const hudLayout = hudLayoutForCanvas(viewport);
-  const otherPlayers = allPlayers.filter((player) => player.id !== localId);
-  drawMiniMap(ctx, hudLayout, currShip, roids, loot, satellitePickups, otherPlayers);
-
-  drawScoreOverlay(ctx, hudLayout, viewport, currPlayer.silk);
-
-  drawLeaderboard(ctx, hudLayout, allPlayers, currPlayer.id);
+  drawHud(
+    ctx,
+    hudLayoutForCanvas(viewport),
+    viewport,
+    currPlayer,
+    allPlayers,
+    roids,
+    loot,
+    satellitePickups,
+    now
+  );
   if (hudStarted > 0) {
     clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
   }

@@ -1,7 +1,7 @@
 ---
 title: HUD and the shared world
 category: Systems
-summary: Read cargo, health, the local radar, the universe map, and scores. Understand what
+summary: Read the pilot panel, crew roster, event line, radar and universe map. Understand what
   to do if the connection drops.
 order: 150
 related:
@@ -14,7 +14,15 @@ media: []
 
 ## Read the HUD
 
-Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold pulses with Cargo Full, and [offloading](/wiki/#loot-growth) shows a stream, countdown and completion flash. A thin gold line above your own ship fills as your hold does and hides when it is empty. The HUD shows a settlement card with a progress ring, your stored silk once you have any, and one icon and bar per requirement (points, ice, metal, rubble, crystal; a check marks each one met), and the crew leaderboard, which marks your row (you) and shows banked points and ranks by them (top ten on desktop, top three on touch, so you may not appear). The ring's percentage averages the five requirements. A thin health bar always appears above living crew ships and above your own damaged ship. While your ship tool recharges, a thin ring closes as it refills: around the ability button on desktop, and around your own ship on a phone. On a phone, the Contour Lock button shows whether a contour is available or locked. On mobile, one compact line shows a small ring with settlement level progress and any silk; the per-requirement icons remain in the desktop HUD. On touch, the Equipment menu names your tool; on desktop, the bottom action bar names your equipped tool (E) beside Brake (S). One line at the top briefly shows satellite pickups, Delivery +N or Team delivery +N each, and Scout build results; no message appears on death.
+Gold crates fill the cargo bay inside local and crew hulls as they collect points; a full hold pulses with Cargo Full, and [offloading](/wiki/#loot-growth) shows a stream, countdown and completion flash. A thin gold line above your own ship fills as your hold does, and a thin health bar appears above living crew ships and your own damaged ship.
+
+The pilot panel, top left, shows your kit, banked points, stored silk once you have any, hull, ore in the hold and your ship tool's charge; while towing it names the furnace to deliver to and how far it is. A fresh spawn shield brightens the hull bar, and below 30% hull the panel and screen edge pulse red with Hull critical. Panels grow on large desktop screens, and their glass clears while a spider, meteor or rock heading for you passes beneath, so the HUD never hides danger.
+
+The build order under it shows the shared settlement's progress ring and one bar per requirement (points, ice, metal, rubble, crystal; a check marks each one met); the ring averages the five, and a phone shows one line of small icons.
+
+The crew roster, top right, lists you first, then each crew pilot nearest first with distance, an arrow toward them and hull; a downed pilot reads Needs rescue. It shows six pilots on desktop and three on a phone, and screen readers hear each crewmate's distance and compass direction. A crew pilot beyond the screen gets a marker at the screen edge with name and distance, and a tow adds one for its furnace.
+
+The event line near the top counts down timed world events, such as Meteor shower ends in 29s; below it one line briefly shows satellite pickups, Delivery +N or Team delivery +N, and Scout build results, with no message on death. While your ship tool recharges, a ring closes around the ability button on desktop or around your ship on a phone. On a phone the Contour Lock button shows whether a contour is available or locked and the Equipment menu names your tool; on desktop the bottom action bar names your tool (E) beside Brake (S).
 
 ## Travel prompt
 
@@ -22,7 +30,7 @@ At a lit furnace's visible footprint, the prompt offers travel; at Town Square i
 
 ## Radar and universe map
 
-The minimap shows nearby space; press M, click the minimap on desktop, or press and hold it on touch to open the full shared chart. Both keep north at the top, matching the viewport and furnace destination map. Your ship marker turns to show its heading. Pinch the full chart to zoom and drag to pan; desktop also supports the mouse wheel and +/− keys. The north arrow, legend, zoom buttons and Locations list sit inside the chart, and Center on you restores the nearby ship view. Furnace marks keep their exact world position as you approach and cross them. The minimap shows furnaces once explored and pins off-radar crew to its rim, while the full chart always shows every lit furnace and foundation; their names appear on the chart only after you zoom in close, and only lit furnaces show fire trails. Explored ground has a pale blue tint; dark fog hides uncharted rocks and loot.
+The round radar, bottom right, shows nearby space under a slow sweep, with north marked on its rim and, on desktop, its range; falling meteors and spiders on charted ground show as red danger marks; during a Mineral Scan a small key beside it names each mineral color; press M, click the minimap on desktop, or press and hold it on touch to open the full shared chart. Both keep north at the top, matching the viewport and furnace destination map. Your ship marker turns to show its heading. Pinch the full chart to zoom and drag to pan; desktop also supports the mouse wheel and +/− keys. The north arrow, legend, zoom buttons and Locations list sit inside the chart, and Center on you restores the nearby ship view. Furnace marks keep their exact world position as you approach and cross them. The minimap shows furnaces once explored and pins off-radar crew to its rim, while the full chart always shows every lit furnace and foundation; their names appear on the chart only after you zoom in close, and only lit furnaces show fire trails. Explored ground has a pale blue tint; dark fog hides uncharted rocks and loot.
 
 ## Wrecks and nest ruins
 
@@ -86,4 +94,4 @@ For a flight-resolution comparison, open `/?performance=collect&renderDpr=1`. Lo
 
 ## Campaign status
 
-Campaign-enabled servers show UTC hazard warnings above the playfield. Downed pilots' rescue beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.
+Campaign-enabled servers count hazards down on the HUD's event line. Downed pilots' rescue beacons appear nearby, at the playfield edge and on the chart; rescue and sac countdowns use the server clock. Downed deadlines and permanent frontier progress survive reconnects and server restarts, subject to the normal last-checkpoint crash window.

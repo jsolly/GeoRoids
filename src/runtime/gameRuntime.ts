@@ -48,6 +48,7 @@ import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
 import { readCrewRescue, sendCrewAction } from './crewRescue';
 import { createDebugPresentation } from './debugPresentation';
+import { readHudReadout } from './hudReadout';
 import {
   closeGameOverlay,
   getOpenGameOverlay,
@@ -232,6 +233,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
+        hud: isPlayViewOn() ? readHudReadout() : null,
 
         joining,
         joinError,

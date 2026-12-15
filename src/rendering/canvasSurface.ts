@@ -273,20 +273,16 @@ class CanvasManager {
     hud: HudLayout,
     touchControls: boolean
   ): void {
-    const { miniMap } = hud;
+    const { miniMap, scale } = hud;
     const collector = performanceCollectorSpan(hud);
     this.publishGeometry?.({
       width,
       height,
       touchControls,
-      mobileControlsTop:
-        Math.max(
-          hud.economyBottomY,
-          hud.leaderboard.y + hud.leaderboard.rowHeight * hud.leaderboard.maxRows
-        ) + 12,
-      mapX: miniMap.x,
-      radarY: miniMap.y,
-      radarSize: miniMap.size,
+      mobileControlsTop: (hud.topClusterBottom + 10) * scale,
+      mapX: miniMap.x * scale,
+      radarY: miniMap.y * scale,
+      radarSize: miniMap.size * scale,
       collectorLeft: collector.left,
       collectorRoom: collector.room,
     });
@@ -617,6 +613,26 @@ class CanvasManager {
     // Overlay painters project around the local ship; the camera frames it off-center.
     out.x += this.cameraOffset.x * scale;
     out.y += this.cameraOffset.y * scale;
+    return out;
+  }
+
+  /** CSS pixels per world unit on the real screen, with the Scan zoom applied. */
+  presentedWorldScale(): number {
+    return PLAYFIELD_CLOSE_SCALE * this.presentationZoom;
+  }
+
+  /**
+   * Where a world point lands on the real screen, in CSS pixels, with the camera's speed and
+   * Scan zoom applied: for HUD painters, which draw after the world layers have closed.
+   */
+  worldToPresentedScreenInto(
+    out: { x: number; y: number },
+    worldPos: Position,
+    shipPos: Position
+  ): { x: number; y: number } {
+    const scale = this.presentedWorldScale();
+    out.x = this.viewport.width / 2 + (worldPos.x - shipPos.x + this.cameraOffset.x) * scale;
+    out.y = this.viewport.height / 2 + (worldPos.y - shipPos.y + this.cameraOffset.y) * scale;
     return out;
   }
 

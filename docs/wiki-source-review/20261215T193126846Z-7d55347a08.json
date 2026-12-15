@@ -1,0 +1,12 @@
+{
+  "note": "Sorted GameShell's imports for Biome after adding the HudReadout mount; no behavior or Wiki text changes.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:c7ced75010697bd04ddb5698630ab9fe209434f65aec4f9cfc4eb49ca0287dba",
+      "replaces": ["20261215T192821963Z-817b3d6c66.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

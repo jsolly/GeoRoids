@@ -13,9 +13,12 @@ This is a manual judging tool, not a test: nothing in `npm test`, the gate or CI
 runs it, and nothing merges on its output. It runs in real time on purpose,
 because what it records only exists in real time: clips with the game's audio
 placed on the wall clock, frame-time numbers, an impaired network and the
-WebGL2 renderer a player sees. So a step that reports `timeout` is a capture to
-look at and re-stage, never a verdict on the game; the deterministic pass/fail
-checks are the player scenarios in `tests/` (`tests/AGENTS.md`).
+WebGL2 renderer a player sees. Because its timing varies run to run, it
+records no verdict: `summary.json` says `"verdict": "none"`, and its runs and
+steps carry measurements and notes, never an `ok` or `achieved`. A step whose
+note says `timeout` is a capture to look at and re-stage, never a verdict on
+the game; the deterministic pass/fail checks are the player scenarios in
+`tests/` (`tests/AGENTS.md`).
 
 Run everything from this directory or through `harness.sh`. Output defaults to
 `../harness-out/`, which `.gauntlet/aaa-2-5d/.gitignore` keeps out of Git.
@@ -180,7 +183,8 @@ Output per profile: `<out>/<profile>/frames/<scenario>--<moment>.jpg` (page
 screenshots: canvas plus game HUD, no browser chrome),
 `<out>/<profile>/clips/<scenario>.mp4` (H.264 + AAC, 25 fps, faststart, no
 metadata), and `<out>/summary.json` with each run's world (seed, worker,
-spiders, staged), its steps, how many harness
+spiders, staged), its steps (measurements and notes, no pass or fail), a
+harness `error` if the run itself broke, how many harness
 pilots and ships were on screen at each frame, page errors, the clip's audio
 analysis and the browser used. Phone clips are recorded at 780x1688 (half the
 DPR 3 backing size).
@@ -336,7 +340,8 @@ runs on a real timer, though, so a lift delivered late can still open the
 picker and hold the hull; flight then closes any such overlay with its Close
 button and step reports count it (`strayOverlaysClosed`).
 
-Step reports say why a mechanic was not achieved. The staged rocks sit where
+Step reports carry what the action measured and, when a moment did not
+happen, a `note` saying why; they record no pass or fail. The staged rocks sit where
 the action needs them, so no step searches for a rock, picks among candidates
 or retries a throw: `tow` turns onto the cargo from rest and throws once
 (re-tapping the tool only when the first tap left no sign of firing after
@@ -362,8 +367,7 @@ flies into its staged wall.
 - Choreography is scripted against today's mechanics. Pilots act through real
   input, but the harness decides when to fire, tow and brake by reading
   `window.gameController`; a scenario whose mechanic changes needs its action
-  updated, and every summary run reports `ok` false with a reason when a step
-  could not be achieved.
+  updated, and a step's `note` says when its moment did not happen.
 - Moments are timing-based, so two runs never produce frame-identical
   pictures, but the world is the same: same seed, same staged pilots and rocks,
   no AI Worker or spiders. Holding those two is the only server internal the

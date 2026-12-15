@@ -31,6 +31,7 @@ import {
 } from './performanceMetrics';
 import { SERVER_RELEASE_ID } from './release';
 import { ClientLogger, type createClientLogger } from './services/ClientLogger';
+import { BROADCAST_EVERY_FRAMES } from './services/GameStateBroadcaster';
 import { createStaticClient } from './staticClient';
 import { renderStatusPage } from './statusPage';
 import {
@@ -63,9 +64,6 @@ type LoopOptions =
        */
       seed: number;
     };
-
-/** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick. */
-export const BROADCAST_EVERY_FRAMES = 2;
 
 type CreateServerOptions = LoopOptions & {
   port?: number;
@@ -102,15 +100,22 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     options.debugReports === false
       ? undefined
       : (options.debugReports ?? readDebugReportConfiguration(process.env, NODE_ENV));
+  // The manual loop waits for the report worker however slow the machine is: no request, close
+  // or handover deadline decides an outcome there, and the test runner bounds a hang.
+  const reportDeadlines =
+    options.loop === 'manual'
+      ? {
+          requestDeadlineMs: Number.POSITIVE_INFINITY,
+          closeDeadlineMs: Number.POSITIVE_INFINITY,
+          handoverDeadlineMs: Number.POSITIVE_INFINITY,
+        }
+      : {};
   const reportWorker =
     reportConfiguration !== undefined
-      ? new DebugReportWorker(
-          reportConfiguration,
-          // The manual loop waits for the worker however slow the machine is; the test runner bounds a hang.
-          options.loop === 'manual' ? { requestDeadlineMs: Number.POSITIVE_INFINITY } : {}
-        )
+      ? new DebugReportWorker(reportConfiguration, reportDeadlines)
       : undefined;
   const reportHttp = createDebugReportHttp(reportWorker, {
+    ...(options.loop === 'manual' ? { requestDeadlineMs: Number.POSITIVE_INFINITY } : {}),
     sameOriginClient: Boolean(options.serveClientFrom),
     allowedOrigins: [
       'https://www.georoids.com',
@@ -719,6 +724,8 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     wss,
     wsCore,
     gameEngine,
+    /** The debug report worker, when reporting is configured. */
+    reportWorker,
     listening,
     getPort,
     step,

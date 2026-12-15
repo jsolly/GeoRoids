@@ -3,6 +3,12 @@ import { collectErrors, Frames, heldPage, newVisitor, waitForIslands } from '../
 import { it as test } from '../helpers/fixtures';
 import { article } from './wiki.helpers';
 
+/**
+ * Frames for the field manual to show what a search, a link or the banner asked for: the manual
+ * updates on the event itself, with no timer, so a handful of frames is ample.
+ */
+const SHOWN_WITHIN_FRAMES = 10;
+
 test('A reader can search the field manual, open an article, and get back to the manual', async ({
   game,
   browser,
@@ -24,7 +30,8 @@ test('A reader can search the field manual, open an article, and get back to the
     const count = page.getByRole('status').getByText(/^\d+ matching entr/u);
     await frames.until(
       async () => (await results.isVisible()) && (await count.isVisible()),
-      'the search lists its results'
+      'the search lists its results',
+      SHOWN_WITHIN_FRAMES
     );
 
     await page
@@ -38,11 +45,16 @@ test('A reader can search the field manual, open an article, and get back to the
         new URL(page.url()).hash === '#hauler' &&
         (await title.isVisible()) &&
         (await summary.isVisible()),
-      'the Hauler article opens'
+      'the Hauler article opens',
+      SHOWN_WITHIN_FRAMES
     );
 
     await page.getByRole('banner').getByRole('link', { name: 'Field manual', exact: true }).click();
-    await frames.until(async () => !(await title.isVisible()), 'the manual returns');
+    await frames.until(
+      async () => !(await title.isVisible()),
+      'the manual returns',
+      SHOWN_WITHIN_FRAMES
+    );
     expect(errors).toEqual([]);
   } finally {
     await context.close();

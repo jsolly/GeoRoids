@@ -37,6 +37,9 @@ type HiddenSource =
   | 'process.hrtime'
   | 'randomUUID'
   | 'crypto random'
+  | 'uptime'
+  | 'clock-reading format'
+  | 'Function constructor'
   | 'timer';
 
 interface Allowance {
@@ -353,6 +356,20 @@ const ALLOWED: readonly Allowance[] = [
   },
   {
     file: 'server/createServer.ts',
+    within: 'createServerInstance.reportHttp.health.uptime',
+    source: 'uptime',
+    uses: 1,
+    reason: 'metric: process uptime on /health',
+  },
+  {
+    file: 'server/createServer.ts',
+    within: 'createServerInstance.httpServer.serverStats.server.uptime',
+    source: 'uptime',
+    uses: 1,
+    reason: 'metric: process uptime on /status',
+  },
+  {
+    file: 'server/createServer.ts',
     within: 'createServerInstance.admissionTime',
     source: 'performance.now',
     uses: 1,
@@ -403,7 +420,7 @@ function compilerOptions(): ts.CompilerOptions {
 }
 
 /** What a declaration the checker resolved to is, by its fully qualified name. */
-function sourceNamed(name: string): HiddenSource | undefined {
+function sourceNamed(name: string): Exclude<HiddenSource, 'clock-reading format'> | undefined {
   const bare = name.replace(/^global\./u, '');
   if (bare === 'Math.random') {
     return 'Math.random';
@@ -436,13 +453,29 @@ function sourceNamed(name: string): HiddenSource | undefined {
   ) {
     return 'crypto random';
   }
+  if (/^(?:NodeJS\.Process|"(?:node:)?os")\.uptime$/u.test(bare)) {
+    return 'uptime';
+  }
+  // Code built from a string is code this check cannot read.
+  if (bare === 'FunctionConstructor.__new' || bare === 'FunctionConstructor.__call') {
+    return 'Function constructor';
+  }
   if (
-    /^(?:"(?:node:)?timers(?:\/promises)?"\.)?(?:setTimeout|setInterval|setImmediate)$/u.test(bare)
+    /^(?:"(?:node:)?timers(?:\/promises)?"\.)?(?:setTimeout|setInterval|setImmediate)$/u.test(
+      bare
+    ) ||
+    bare === 'AbortSignal.timeout'
   ) {
     return 'timer';
   }
   return undefined;
 }
+
+/** A date formatter's `format` or `formatToParts` given no date formats the current time. */
+const CLOCK_READING_FORMATS = new Set([
+  'Intl.DateTimeFormat.format',
+  'Intl.DateTimeFormat.formatToParts',
+]);
 
 /** The symbol a reference names, through any import or local alias. */
 function referencedSymbol(checker: ts.TypeChecker, node: ts.Node): ts.Symbol | undefined {
@@ -462,7 +495,14 @@ function calledSource(
     return undefined;
   }
   const symbol: ts.Symbol | undefined = (declaration as { symbol?: ts.Symbol }).symbol;
-  return symbol === undefined ? undefined : sourceNamed(checker.getFullyQualifiedName(symbol));
+  if (symbol === undefined) {
+    return undefined;
+  }
+  const name = checker.getFullyQualifiedName(symbol);
+  if (CLOCK_READING_FORMATS.has(name)) {
+    return (node.arguments ?? []).length === 0 ? 'clock-reading format' : undefined;
+  }
+  return sourceNamed(name);
 }
 
 /** The source a property read, bracket read or bare name refers to, called or not. */

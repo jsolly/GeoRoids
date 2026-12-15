@@ -14,6 +14,12 @@ import {
 /** Half a second of flight: long enough to see a heading hold, or turn well past a right angle. */
 const HALF_SECOND = 30;
 
+/**
+ * Frames for the observer to see a heading the subject's client reported: the client reports its
+ * pose every few frames and the server broadcasts every second frame, so a second is ample.
+ */
+const SEEN_WITHIN_FRAMES = 60;
+
 test('A pilot can see another pilot in the universe and watch them steer right, and only while they hold the key', async ({
   game,
   browser,
@@ -32,7 +38,8 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     expect((await game.health()).world.players).toBe(2);
     await frames.until(
       () => observerSeesSubject(),
-      'the observer sees the subject where its client says it is heading'
+      'the observer sees the subject where its client says it is heading',
+      SEEN_WITHIN_FRAMES
     );
 
     // With no key held the subject flies on, and every heading its client reports is the same.
@@ -45,14 +52,17 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
     // Holding the right arrow for half a second turns the subject clockwise (its angle falls),
     // by well over a right angle; once the key is up the observer sees where it stopped.
     const pressedFrom = (await reportedHeadings(subject.page)).length - 1;
-    await playfield(subject.page).focus();
-    await subject.page.keyboard.down('ArrowRight');
+    await frames.act(subject.page, async () => {
+      await playfield(subject.page).focus();
+      await subject.page.keyboard.down('ArrowRight');
+    });
     await frames.play(HALF_SECOND);
-    await subject.page.keyboard.up('ArrowRight');
+    await frames.act(subject.page, () => subject.page.keyboard.up('ArrowRight'));
     const released = (await reportedHeadings(subject.page)).length;
     await frames.until(
       () => observerSeesSubject(released + 2),
-      'the observer sees the heading the subject stopped at'
+      'the observer sees the heading the subject stopped at',
+      SEEN_WITHIN_FRAMES
     );
     const turned = turnedThrough((await reportedHeadings(subject.page)).slice(pressedFrom));
     expect(turned).toBeLessThan(-Math.PI / 2);
@@ -77,10 +87,14 @@ test('A pilot can fire on the same frame as a crewmate, and the world plays that
   const again = await crewVolley(browser, replayGame);
 
   expect(first.pilots).toEqual(['pilot-1', 'pilot-2']);
-  // Both pilots' shots left on the same frame, the first page's reaching the server first, and
-  // the server named every shot the same way on both runs.
-  expect(new Set(first.shots.map((shot) => shot.ownerId))).toEqual(new Set(first.pilots));
-  expect(first.shots[0]?.ownerId).toBe('pilot-1');
+  // Nothing was in flight before the volley; after it, exactly the two shots, the first page's
+  // read first, so the server named them in that order, the same way on both runs.
+  expect(first.before).toEqual([]);
+  expect(first.shots).toEqual([
+    { id: 'laser-1', ownerId: 'pilot-1' },
+    { id: 'laser-2', ownerId: 'pilot-2' },
+  ]);
+  expect(again.before).toEqual([]);
   expect(again.shots).toEqual(first.shots);
   const differs = first.hashes.findIndex((hash, frame) => again.hashes[frame] !== hash);
   expect(differs, `the runs first differ ${differs + 1} frame(s) after the volley`).toBe(-1);

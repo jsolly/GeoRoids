@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import type { DebugReportSubmission } from '../../shared-types';
 import { testWorld } from './server.helpers';
 
@@ -228,7 +228,7 @@ test('A pilot on a preview can save a debug report from the preview’s own orig
 test('An operator can rely on a preview refusing reports from foreign or malformed origins, even with a forged forwarded host', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-preview-report-origins-'));
   directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'), {
+  const { world, origin } = await start(join(directory, 'reports.sqlite'), {
     nodeEnv: 'production',
     serveClientFrom: previewClient(directory),
   });
@@ -263,23 +263,17 @@ test('An operator can rely on a preview refusing reports from foreign or malform
   });
   expect(forbiddenUpload.status).toBe(403);
   expect(forbiddenUpload.headers.get('Access-Control-Allow-Origin')).toBeNull();
-  // The worker loads `tsx` on its own thread, so a /health read taken straight
-  // after startup can land before the queue has ever been counted. Wait for a
-  // measured depth, then assert it is empty. Asserting zero against an
-  // unmeasured queue proves nothing -- it is what a fabricated zero used to
-  // hide. The deadline bounds a failure; it is not a speed assertion.
-  await vi.waitFor(
-    async () => {
-      const health = await fetch(`${origin}/health`);
-      expect(health.status).toBe(200);
-      const body = (await health.json()) as {
-        debugReports?: { pending: number | null; blocked: number | null };
-      };
-      expect(body.debugReports?.pending).toBe(0);
-      expect(body.debugReports?.blocked).toBe(0);
-    },
-    { timeout: 20_000, interval: 100 }
-  );
+  // The worker loads `tsx` on its own thread, so a /health read taken straight after startup can
+  // land before the queue has ever been counted. Wait for the worker's first measured depth, then
+  // assert it is empty: zero against an unmeasured queue proves nothing.
+  const worker = world.server.reportWorker;
+  if (worker === undefined) {
+    throw new Error('This server has no debug report worker');
+  }
+  await worker.whenMeasured();
+  const health = await fetch(`${origin}/health`);
+  expect(health.status).toBe(200);
+  expect(await health.json()).toMatchObject({ debugReports: { pending: 0, blocked: 0 } });
 });
 
 test('An operator can rely on production accepting reports only from an allowed origin when it serves no client', async () => {

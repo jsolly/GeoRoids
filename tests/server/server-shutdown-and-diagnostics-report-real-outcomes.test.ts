@@ -74,7 +74,7 @@ test('An operator can read a production server’s health while its diagnostic l
   const body = await health.json();
   expect(body).toMatchObject({
     status: 'healthy',
-    world: { players: 0, loop: { stalls: expect.any(Number) } },
+    world: { players: 0, loop: { stalls: 0 } },
     logging: { activeLogClients: 0 },
   });
   expect(body).not.toHaveProperty('players');

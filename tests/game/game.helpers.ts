@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Browser, Locator, Page } from 'playwright';
 import {
-  enterUniverse,
+  playfield,
   startScreen,
   universeMapControls,
 } from '../../scripts/ci-browser-sanity-controls';
@@ -10,6 +10,7 @@ import {
   collectErrors,
   type Device,
   Frames,
+  HANG_GUARD_MS,
   heldPage,
   newVisitor,
   receivedOnGameSockets,
@@ -45,11 +46,29 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
   return { context, page, errors, seen };
 }
 
-/** Types a pilot name on the start screen and flies in, skipping the spawn fly-in. */
+/**
+ * Types a pilot name on the start screen and flies in, skipping the spawn fly-in. Any key skips
+ * the fly-in; Alt is one no flight control reads, so the skip neither fires (Space fires on its
+ * release) nor steers. The playfield shows only once the server has answered the join, and the
+ * fly-in starts in the same task, so the skip always finds it.
+ */
 export async function joinAs(page: Page, pilot: string): Promise<void> {
-  await startScreen(page).pilotName.fill(pilot);
-  await enterUniverse(page);
+  const start = startScreen(page);
+  await start.pilotName.fill(pilot);
+  await start.join.click();
+  await playfield(page).waitFor({ state: 'visible' });
+  await page.keyboard.press('Alt');
+  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
 }
+
+/**
+ * Frames a phone's held radar needs to open the map: the radar's 500 ms hold
+ * (`RADAR_HOLD_MS` in `GameShell.svelte`) is 30, and the dialog shows a frame or two later.
+ */
+const RADAR_HOLD_FRAMES = 40;
+
+/** Frames the map's close button needs to hide it: the dialog unmounts on its next frames. */
+const MAP_CLOSE_FRAMES = 10;
 
 /**
  * Opens the universe map from the radar the way the pilot's device does: a click with a mouse,
@@ -59,7 +78,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
 export async function openMap(page: Page, frames: Frames, touch: boolean): Promise<Locator> {
   const { radar, map } = universeMapControls(page);
   if (!touch) {
-    await radar.click();
+    await frames.act(page, () => radar.click());
     await map.waitFor({ state: 'visible' });
     return map;
   }
@@ -69,10 +88,14 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
   const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const session = await page.context().newCDPSession(page);
   try {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
-    await frames.until(() => map.isVisible(), 'the held radar opens the map');
+    await frames.act(page, () =>
+      session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
+    );
+    await frames.until(() => map.isVisible(), 'the held radar opens the map', RADAR_HOLD_FRAMES);
   } finally {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await frames.act(page, () =>
+      session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    );
     await session.detach();
   }
   return map;
@@ -81,8 +104,8 @@ export async function openMap(page: Page, frames: Frames, touch: boolean): Promi
 /** Closes the universe map with its close button; its closing animation plays out in frames. */
 export async function closeMap(page: Page, frames: Frames, touch: boolean): Promise<void> {
   const { close, map } = universeMapControls(page);
-  await (touch ? close.tap() : close.click());
-  await frames.until(async () => !(await map.isVisible()), 'the map closes');
+  await frames.act(page, () => (touch ? close.tap() : close.click()));
+  await frames.until(async () => !(await map.isVisible()), 'the map closes', MAP_CLOSE_FRAMES);
 }
 
 /** A ship's latest pose in the frames a page received. */
@@ -128,9 +151,6 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** A hang bound for waiting on what a page received; never a speed claim. */
-const WAIT_CEILING_MS = 15_000;
-
 /**
  * What a page's game sockets delivered to it, decoded from the page's own log of the frames it
  * received (`receivedOnGameSockets`): the pilot id the server gave it and the latest pose of every
@@ -171,7 +191,7 @@ class Seen {
     let hung = false;
     const ceiling = setTimeout(() => {
       hung = true;
-    }, WAIT_CEILING_MS);
+    }, HANG_GUARD_MS);
     try {
       for (;;) {
         await this.refresh();
@@ -245,9 +265,11 @@ export async function showsLatestHeading(
 const VOLLEY_FRAMES = 30;
 
 /**
- * Two pilots join `game` on desktop pages seeded 7 and 8, and both tap fire before the same
- * frame, the first page first. Returns the world's digest after every frame from the volley on,
- * the shots in flight after its first frame, and the pages' console errors.
+ * Two pilots join `game` on desktop pages seeded 7 and 8 and fly two frames without firing. Then
+ * each taps fire between the same two frames, the first page first: `Frames.act` waits until the
+ * server has read the first page's shot before the second page's key goes down. Returns the
+ * shots in flight before the volley and after its first frame, the world's digest after every
+ * frame from the volley on, and the pages' console errors.
  */
 export async function crewVolley(browser: Browser, game: GameServer) {
   const first = await openGame(browser, game, 'desktop', 7);
@@ -258,8 +280,13 @@ export async function crewVolley(browser: Browser, game: GameServer) {
     const pilots = [await first.seen.pilotId(), await second.seen.pilotId()];
     const frames = new Frames([first.page, second.page], game);
     await frames.play(2);
-    await first.page.keyboard.press('Space');
-    await second.page.keyboard.press('Space');
+    const before = game.shots();
+    for (const { page } of [first, second]) {
+      await frames.act(page, async () => {
+        await playfield(page).focus();
+        await page.keyboard.press('Space');
+      });
+    }
     const hashes: string[] = [];
     let shots: Array<{ id: string; ownerId: string }> = [];
     for (let frame = 0; frame < VOLLEY_FRAMES; frame++) {
@@ -269,7 +296,7 @@ export async function crewVolley(browser: Browser, game: GameServer) {
         shots = game.shots();
       }
     }
-    return { pilots, hashes, shots, errors: [...first.errors, ...second.errors] };
+    return { pilots, before, shots, hashes, errors: [...first.errors, ...second.errors] };
   } finally {
     await Promise.all([first.context.close(), second.context.close()]);
   }

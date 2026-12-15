@@ -100,23 +100,31 @@ passes or fails the same way on every run and every machine:
   run. A socket that closes is gone once `world.left(pilot)` (or `game.pagesGone()`) says
   the server saw it; count the grace in frames from there. Commit a saved world with
   `world.save()` (a checkpoint the writer has committed) before a restart reads it. A manual-loop shutdown
-  waits for its sockets, the world writer and the client log with no deadline; Vitest's hook
-  timeout bounds a hang.
+  waits for its sockets, the world writer, the client log and the debug report worker with no
+  deadline, and a debug report request there has none either; Vitest's hook timeout bounds a
+  hang.
 - Browser scenarios hold the page's clock and its randomness: `heldPage(context, seed)` in
   `tests/helpers/browser.ts` installs Playwright's `page.clock` and pauses it before `goto`, and
   replaces the page's `Math.random` with a generator seeded by `seed` (so the client's spawn point
   and every other draw repeat; give each page in a scenario its own seed). `Frames` plays in
   lockstep, one game frame at a time: the pages run the frame with `page.clock.runFor` one after
   another in the order the scenario listed them, the server reading every message a page sent
-  before the next page plays (so two pages acting on one frame reach the server in the same order
-  on every run), then the world steps one frame and every page receives every message the server
-  sent, counted on both ends of each page's game socket. Every visitor's context runs in UTC with
-  the `en-US` locale. Join, the fly-in
-  skip and a desktop click need no page time; a dialog's closing animation, a phone's long press
-  and a heartbeat do, so wait for them with `frames.until(...)`, which plays frames until the page
-  shows the result. Read what a page's client sent and received from the page itself
-  (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's socket
-  events, which reach the test later.
+  before the next page plays (so what two pages send on one frame reaches the server in the same
+  order on every run), then the world steps one frame and every page receives every message the
+  server sent, counted on both ends of each page's game socket. That order covers only what a page
+  sends inside its own frame. A key, click or touch a scenario gives a page between frames goes
+  through `frames.act(page, input)`, which waits until the server has read what that input made
+  the page send before the next page acts or the next frame plays; a Space tap, for one, sends its
+  shot the moment the key comes up. Every visitor's context runs in UTC with the `en-US` locale,
+  and a held page runs no CSS animation or transition, because the compositor runs those on the
+  machine's clock rather than the page's. Join and a desktop click need no page time. `joinAs`
+  skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing. A
+  dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with
+  `frames.until(ready, label, maxFrames)`, which plays frames until the page shows the result and
+  fails after `maxFrames`, a bound taken from what it waits on (the radar's 500 ms hold is 30
+  frames); never bound it with wall time. Read what a page's client sent and received from the page
+  itself (`sentOnGameSockets`, `reportedHeadings`, `receivedOnGameSockets`), not from Playwright's
+  socket events, which reach the test later.
 - The game page loads as `/?worldRenderer=canvas2d`, so every machine draws the world with the
   Canvas 2D twin and no scenario depends on a GPU, driver or software rasterizer; the WebGL2
   renderer has no browser scenario. A console or page error still fails the scenario: there is no
@@ -129,10 +137,15 @@ passes or fails the same way on every run and every machine:
   joins first on a fresh world is `pilot-1`, on every run. `npm run check:determinism` fails if
   `server/core`, `server/world`, `server/services`, `server/communication`, `shared/` or
   `server/createServer.ts` reach
-  `Math.random`, `Date.now`, `new Date`, `performance.now`, `process.hrtime`, `randomUUID` or
-  another `crypto` random source, or a timer, beyond its counted allow-list (the realtime loop and
-  clock, the disk writer and shutdown bounds, private resume keys, and metrics and logs that never
-  feed game state), each allowance tied to the declaration its uses sit in. It resolves each call through the TypeScript checker, so aliases and bracket
+  `Math.random`, `Date.now`, `new Date`, `performance.now`, `process.hrtime`, `process.uptime` or
+  `os.uptime`, a date formatter's `format` or `formatToParts` given no date, `randomUUID` or
+  another `crypto` random source, a timer (`AbortSignal.timeout` included) or the `Function`
+  constructor, beyond its counted allow-list (the realtime loop and clock, the disk writer and
+  shutdown bounds, private resume keys, and metrics and logs that never feed game state), each
+  allowance tied to the declaration its uses sit in. The list is longer than the approved design's
+  "short allow-list" because the check covers more than `server/core`, `server/world` and `shared/`
+  as that design named them: every entry is a metric, log, timer or bound in those wider
+  directories, counted and given its reason. It resolves each call through the TypeScript checker, so aliases and bracket
   reads count; `check:changed`, the gate and CI's static lane run it.
 - The same seed and inputs play the same world. `the-same-seed-and-inputs-play-the-same-world`
   plays every saved replay in `tests/server/replays/` twice from a fresh world in the test's
@@ -146,9 +159,12 @@ passes or fails the same way on every run and every machine:
   to a file so its saves cross the world writer's thread, and optional `expect`ations of the last
   frame. When a bug is found, save the seed, scene and
   inputs that reproduce it as a new replay there, with the `expect` the fix must meet, before
-  fixing it. In the browser, `crewVolley` (`tests/game/game.helpers.ts`) has two pages fire on the
-  same frame in `game` and again in `replayGame`, and the two worlds' hashes must agree on every
-  frame after the volley.
+  fixing it. In the browser, `crewVolley` (`tests/game/game.helpers.ts`) has two pages join with
+  nothing in flight, then each tap fire between the same two frames through `frames.act`, the
+  first page's shot read before the second page's key goes down; it plays this in `game` and again
+  in `replayGame`. The scenario requires no shot before the volley, exactly `laser-1` from
+  `pilot-1` and `laser-2` from `pilot-2` after it on both runs, and the two worlds' hashes to
+  agree on every frame after the volley.
 - A scenario that varies between runs is never retried until it passes: find what varies and
   remove it. One clean run per commit is the bar, and there is no random-play run.
 - Never read pixels or `readPixels`: what a GPU, driver or font stack draws differs by machine.

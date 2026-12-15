@@ -9,8 +9,12 @@ const DESKTOP = { width: 1280, height: 900 } as const;
 /** The instant every page's clock is installed at and held: 2026-01-01T00:00:00Z. */
 const PAGE_CLOCK_START = new Date(Date.UTC(2026, 0, 1));
 
-/** A hang bound for one wait on a page or the server; never a speed claim. */
-const WAIT_CEILING_MS = 15_000;
+/**
+ * A hang bound for one wait on a page or the server, set above Vitest's 60 s test and hook
+ * timeouts so Vitest reports a hang first; it only stops a wait spinning on after that. A wait
+ * on what frames bring is bounded by frames instead (`Frames.until`).
+ */
+export const HANG_GUARD_MS = 120_000;
 
 /**
  * Chromium for a game served on this machine: every host name but 127.0.0.1 and localhost fails
@@ -61,9 +65,13 @@ interface PageWire {
 /**
  * Runs in the page before any of its own scripts. `Math.random` becomes a small seeded generator
  * (mulberry32), so every draw the client makes (its spawn point among them) repeats on every run.
- * Every game socket (`/ws`) the page opens counts the messages it sends and receives, and names
- * itself to the server with a `wire` query parameter, so a scenario can wait until the server has
- * read everything the page sent and the page has received everything the server sent.
+ * CSS animations and transitions are switched off: the compositor runs them on the machine's own
+ * clock, which `page.clock` does not hold, so a dialog that waits for one would close after a
+ * number of frames that depends on the machine's speed. Without them it closes on the page's next
+ * animation frames, which the held clock runs. Every game socket (`/ws`) the page opens counts the
+ * messages it sends and receives, and names itself to the server with a `wire` query parameter,
+ * so a scenario can wait until the server has read everything the page sent and the page has
+ * received everything the server sent.
  */
 function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
   let state = seed >>> 0;
@@ -81,6 +89,10 @@ function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
     sentLog: [] as string[],
     receivedLog: [] as ReceivedMessage[],
   };
+  const still = document.createElement('style');
+  still.textContent =
+    '*, *::before, *::after { animation: none !important; transition: none !important; }';
+  document.addEventListener('DOMContentLoaded', () => document.head.append(still), { once: true });
   let sockets = 0;
   Object.defineProperty(globalThis, '__georoidsWire', { value: wire });
   const Native = globalThis.WebSocket;
@@ -129,7 +141,7 @@ export async function heldPage(context: BrowserContext, seed: number): Promise<P
   await page.addInitScript(holdPageInputs, { seed, tag: String(seed) });
   await page.clock.install({ time: PAGE_CLOCK_START });
   await page.clock.pauseAt(PAGE_CLOCK_START);
-  page.setDefaultTimeout(WAIT_CEILING_MS);
+  page.setDefaultTimeout(HANG_GUARD_MS);
   return page;
 }
 
@@ -210,10 +222,12 @@ interface SteppedWorld {
  * The time a scenario plays: held pages, and the game server's world when there is one, move
  * forward together, one 60 Hz frame at a time, in lockstep. Each frame the pages play their frame
  * one at a time, in the order the scenario listed them, and the server reads every message a page
- * sent before the next page plays, so two pages acting on one frame reach the server in the same
- * order on every run. Then the world steps one frame, and every page receives every message the
- * server sent before the next frame plays. So which world frame takes a page's key or pose, in
- * what order, and which page frame shows a world frame, is the same on every run.
+ * sent before the next page plays, so what two pages send on one frame reaches the server in the
+ * same order on every run. Then the world steps one frame, and every page receives every message
+ * the server sent before the next frame plays. Input a scenario gives a page between frames (a
+ * key, a click, a touch) goes through `act`, which waits until the server has read what that input
+ * made the page send before anything else happens. So which world frame takes a page's key or
+ * pose, in what order, and which page frame shows a world frame, is the same on every run.
  */
 export class Frames {
   private played = 0;
@@ -222,6 +236,18 @@ export class Frames {
     private readonly pages: readonly Page[],
     private readonly world?: SteppedWorld
   ) {}
+
+  /**
+   * Gives `page` input between frames: runs `input`, then waits until the server has read every
+   * message the page sent, so a second page's input, or the next frame, always comes after it.
+   */
+  async act(page: Page, input: () => Promise<unknown>): Promise<void> {
+    await input();
+    if (this.world !== undefined) {
+      const { tag, sent } = await pageWire(page);
+      await this.world.read(tag, sent);
+    }
+  }
 
   /** Plays exactly `count` frames on every page and in the world. */
   async play(count: number): Promise<void> {
@@ -250,7 +276,7 @@ export class Frames {
     let hung = false;
     const ceiling = setTimeout(() => {
       hung = true;
-    }, WAIT_CEILING_MS);
+    }, HANG_GUARD_MS);
     try {
       for (;;) {
         const { tag, received } = await pageWire(page);
@@ -268,23 +294,22 @@ export class Frames {
 
   /**
    * Plays frames, two at a time, until `ready` reports what the scenario waits for: a control
-   * appearing, a frame carrying a fact. How many frames that takes is never asserted; the
-   * ceiling only bounds a hang.
+   * appearing, a frame carrying a fact. Fails if it has not happened within `maxFrames`, a bound
+   * the scenario takes from what it waits on (a long press's hold, a dialog closing); everything
+   * it waits on moves with the frames played, so the bound holds however fast the machine is.
    */
-  async until(ready: () => Promise<boolean> | boolean, label: string): Promise<void> {
-    let hung = false;
-    const ceiling = setTimeout(() => {
-      hung = true;
-    }, WAIT_CEILING_MS);
-    try {
-      while (!(await ready())) {
-        if (hung) {
-          throw new Error(`Timed out: ${label}`);
-        }
-        await this.play(2);
+  async until(
+    ready: () => Promise<boolean> | boolean,
+    label: string,
+    maxFrames: number
+  ): Promise<void> {
+    let played = 0;
+    while (!(await ready())) {
+      if (played >= maxFrames) {
+        throw new Error(`${label} did not happen within ${maxFrames} frames`);
       }
-    } finally {
-      clearTimeout(ceiling);
+      await this.play(2);
+      played += 2;
     }
   }
 }

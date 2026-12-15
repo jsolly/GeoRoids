@@ -4,6 +4,7 @@ import { type AtlasCursor, offerAtlas } from '../../shared/atlasTransport';
 import { canCollectEquipment, isEquipmentId } from '../../shared/equipment';
 import { frontierSite } from '../../shared/frontier';
 import { civicLot, TOWN_HEARTH } from '../../shared/furnaces';
+import { GAME_TICK_MS } from '../../shared/gameClock';
 import {
   SNAPSHOT_BACKPRESSURE_BYTES,
   SNAPSHOT_VERSION,
@@ -26,6 +27,9 @@ import type { LaserCombat } from '../core/LaserCombat';
 import type { SnapshotProjection } from '../core/SnapshotProjection';
 import type { CombatBroadcast } from '../core/types';
 import { type OutboundOutcome, serverPerformanceMetrics } from '../performanceMetrics';
+
+/** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick, on either loop. */
+export const BROADCAST_EVERY_FRAMES = 2;
 
 interface SnapshotFlight {
   sequence: number;
@@ -139,12 +143,12 @@ export class GameStateBroadcaster {
       return; // Already running
     }
 
-    // Periodic game state broadcast (30 FPS)
+    // The realtime loop's 30 Hz broadcast: the manual loop's step() broadcasts on the same frames.
     this.broadcastInterval = setInterval(() => {
       if (this.gameEngine.getPlayerCount() > 0) {
         this.broadcastGameState();
       }
-    }, 1000 / 30); // 30 FPS (33.33ms)
+    }, GAME_TICK_MS * BROADCAST_EVERY_FRAMES);
   }
 
   public stopPeriodicBroadcast(): void {

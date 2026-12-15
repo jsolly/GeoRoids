@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { createServerInstance } from '../../server/createServer';
+import { HANG_GUARD_MS } from './browser';
 import { worldHash } from './world-state';
 
 // The game as a preview deploys it: the authoritative server on loopback, serving the built
@@ -17,9 +18,6 @@ const BROWSER_WORLD_SEED = 0x7ec01d;
 
 /** The repository's built client, as `npm run build` writes it. */
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
-
-/** A hang bound for waiting on the server; never a speed claim. */
-const WAIT_CEILING_MS = 15_000;
 
 export interface GameServer {
   readonly origin: string;
@@ -96,7 +94,7 @@ export async function serveGame(): Promise<GameServer> {
       let hung = false;
       const ceiling = setTimeout(() => {
         hung = true;
-      }, WAIT_CEILING_MS);
+      }, HANG_GUARD_MS);
       try {
         while (counts.read < count) {
           if (hung) {
@@ -115,7 +113,7 @@ export async function serveGame(): Promise<GameServer> {
       let hung = false;
       const ceiling = setTimeout(() => {
         hung = true;
-      }, WAIT_CEILING_MS);
+      }, HANG_GUARD_MS);
       try {
         while (server.wss.clients.size > 0) {
           if (hung) {

@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed hud-network (debug reports, connection health), teamwork, scout and the scout demonstration. Production behavior is unchanged: the realtime broadcast interval is now GAME_TICK_MS * BROADCAST_EVERY_FRAMES (33.3 ms, the same 30 Hz as the old 1000 / 30), with the constant owned by GameStateBroadcaster so the manual loop's step() broadcasts on the same frames; createServer gives the debug report worker no request, close or handover deadline only on the test-only manual loop and exposes the worker so a scenario can wait for its first measured queue depth. Production keeps its 10 s request and 2 s close deadlines. No article text, rule or demonstration changes.",
+  "sources": {
+    "server/createServer.ts": {
+      "reviewed": "sha256:c9d3db78901a929167e8e690920613aa4b13aaf54e4238ba3867d082252241e1",
+      "replaces": ["20261215T141833322Z-f274fcd18f.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:0e7c397023e78300c18b669008bbcab0721507ade69f9ffb0526dd94bffad7b6",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    }
+  },
+  "topics": ["hud-network", "scout", "teamwork"],
+  "media": ["scout"],
+  "owners": {
+    "server/services/GameStateBroadcaster.ts": "hud-network"
+  }
+}

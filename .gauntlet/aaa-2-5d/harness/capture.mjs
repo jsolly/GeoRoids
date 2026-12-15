@@ -94,15 +94,21 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
         throw new Error(`Unknown action ${step.action} in scenario ${name}`);
       }
       const stepStarted = Date.now();
-      const result = (await action(ctx, step)) ?? {};
-      report.steps.push({ action: step.action, ms: Date.now() - stepStarted, ...result });
-      if (result.achieved === false) {
-        log(`${name}/${profile}: ${step.action} not achieved (${result.reason ?? 'unknown'})`);
+      // An action says whether its moment happened only to steer the rest of its choreography.
+      // A real-time run is not a verdict (its timing varies run to run), so the summary keeps
+      // what was measured and the action's note, never a pass or fail.
+      const { achieved: _steering, reason, ...measured } = (await action(ctx, step)) ?? {};
+      report.steps.push({
+        action: step.action,
+        ms: Date.now() - stepStarted,
+        ...measured,
+        ...(reason === undefined ? {} : { note: reason }),
+      });
+      if (reason !== undefined) {
+        log(`${name}/${profile}: ${step.action}: ${reason}`);
       }
     }
-    report.ok = report.steps.every((step) => step.achieved !== false);
   } catch (error) {
-    report.ok = false;
     report.error = error.stack ?? String(error);
     log(`${name}/${profile} failed: ${error.message}`);
   }
@@ -194,7 +200,15 @@ async function main() {
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `capture-${stamp()}`));
   ensureDir(out);
   log(`capturing ${names.join(', ')} for ${profiles.join(', ')} into ${out}`);
-  const summary = { harness: HARNESS_DIR, startedAt: new Date().toISOString(), settings, runs: [] };
+  const summary = {
+    harness: HARNESS_DIR,
+    verdict: 'none',
+    verdictNote:
+      'Real-time captures for a person to judge: frames, clips, audio and measurements. Nothing here passes or fails; the deterministic checks are the scenarios in tests/.',
+    startedAt: new Date().toISOString(),
+    settings,
+    runs: [],
+  };
   // Re-running some scenarios into an existing output replaces just those runs.
   const previous = join(out, 'summary.json');
   if (existsSync(previous)) {
@@ -225,7 +239,7 @@ async function main() {
       summary.runs.push(report);
       writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
       log(
-        `${profile}/${name}: ${report.ok ? 'ok' : 'NOT OK'}; frames ${report.frames.length}; clip ${report.clip ? `${(report.clip.bytes / 1e6).toFixed(1)} MB, audible ${report.clip.audible}` : 'none'}`
+        `${profile}/${name}: ${report.error === undefined ? 'captured' : 'harness error'}; frames ${report.frames.length}; clip ${report.clip ? `${(report.clip.bytes / 1e6).toFixed(1)} MB, audible ${report.clip.audible}` : 'none'}`
       );
     }
     rmSync(join(outDir, '.video-raw'), { recursive: true, force: true });
@@ -235,7 +249,7 @@ async function main() {
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   const rows = summary.runs.map(
     (run) =>
-      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.ok ? 'ok ' : 'NO '} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
+      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
   );
   process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
   const bytes = folderBytes(out);

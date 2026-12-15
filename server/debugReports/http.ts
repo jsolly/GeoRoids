@@ -9,7 +9,12 @@ const JSON_CONTENT_TYPE = /^application\/json(?:\s*;|$)/iu;
 const REPORT_ID = /^[0-9a-f-]{36}$/iu;
 const RECEIPT_AUTHORIZATION = /^Bearer [0-9a-f]{64}$/u;
 
+/** How long a report request may take before it answers 408; production's bound. */
+const REQUEST_DEADLINE_MS = 10_000;
+
 interface ReportHttpOptions {
+  /** Defaults to production's bound; a server on the manual loop passes none (`Infinity`). */
+  requestDeadlineMs?: number;
   allowedOrigins: readonly string[];
   sameOriginClient: boolean;
   railwayIngress: boolean;
@@ -60,6 +65,7 @@ export function createDebugReportHttp(
   options: ReportHttpOptions
 ) {
   const observation = createReportPostObservation();
+  const requestDeadlineMs = options.requestDeadlineMs ?? REQUEST_DEADLINE_MS;
   let uploads = 0;
   const statusRequests = new Map<string, { count: number; until: number }>();
   const handle = (req: IncomingMessage, res: ServerResponse): boolean => {
@@ -107,10 +113,12 @@ export function createDebugReportHttp(
     const activeWorker = worker;
     void (async () => {
       let ownsUpload = false;
-      const deadline = setTimeout(() => {
-        respond(res, 408, { error: 'Report request timed out; retry the same report' });
-        req.destroy();
-      }, 10_000);
+      const deadline = Number.isFinite(requestDeadlineMs)
+        ? setTimeout(() => {
+            respond(res, 408, { error: 'Report request timed out; retry the same report' });
+            req.destroy();
+          }, requestDeadlineMs)
+        : undefined;
       try {
         const address = clientAddress(req, options.railwayIngress);
         if (pathname === '/debug-reports' && req.method === 'POST') {

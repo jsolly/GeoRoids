@@ -227,7 +227,10 @@ Automated tests use explicit temporary stores, never the developer's queue.
 
 Only the report worker parses, redacts and persists report bodies or contacts
 Todoist. The main server accepts at most two concurrent uploads and eight
-worker requests, with a ten-second request deadline. New reports are limited
+worker requests, with a ten-second request deadline; shutdown waits two
+seconds for the worker to stop. A server on the manual loop (the test scenarios)
+has neither deadline, nor the handover deadline for a replacement worker, so no
+report outcome depends on the machine's speed. New reports are limited
 to 2 MiB. Each new attempt that reaches redaction durably spends one of three
 per client address per hour and 30 globally per UTC day. Redaction failures and
 later storage refusals still spend that attempt. An exact retry of an already

@@ -424,6 +424,7 @@ npm run check:lint         # Biome with config/quality/biome.settings.jsonc
 npm run check:knip         # fail on unused files/exports/dependencies and config hints
 npm run check:ts-prune     # fail on unconsumed TypeScript exports
 npm run check:members      # fail on public methods, fields and accessors nothing outside the declaring class reaches
+npm run check:determinism  # fail on Math.random, Date.now, performance.now, new Date( or randomUUID in game rules
 npm run check:md           # markdownlint-cli2
 npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
@@ -484,6 +485,19 @@ of server time pass per frame, runs that frame (its once-a-second save included)
 ([tests/AGENTS.md](../tests/AGENTS.md#deterministic-scenarios-only)). Transport and I/O guards
 stay on real time on both loops: the shutdown deadlines, the world writer's stall watchdog and
 the snapshot acknowledgement timeout bound a hang and never judge game state.
+
+Nothing else in the rules is hidden either. A world's random draws come from its seeded
+`RNGService` (`createServerInstance({ seed })`; the manual loop requires one, and a saved world
+keeps the seed it was made with). The entities it makes are named by counters, never UUIDs:
+rocks, saved point loot, bots and pilots by the world's `WorldIds` (`server/core/WorldIds.ts`:
+`rock-17`, `points-4`, `bot-2`, `pilot-3`), whose counters ride in the economy row so a restart
+continues them and never gives a saved name twice, and short-lived entities by their manager
+(`laser-N`, `probe-N`, `pickup-N`, `collection-N`, `loot-N`, `spider-N`), which start again with
+the process because a reconnecting client resets its snapshot session. Guest keys and page
+sessions are the only random ids, and the browser makes them. `npm run check:determinism`
+(`scripts/check-determinism.ts`) fails when `server/core`, `server/world` or `shared/` call
+`Math.random`, `Date.now`, `performance.now`, `new Date(` or `randomUUID`, except the counted
+reads on its allow-list: the realtime clock itself and reads that only feed metrics and logs.
 
 `shared/` holds the gameplay rules both sides must agree on (ship flight, combat, asteroid materials/reflection, furnaces, economy, exploration, world interest radii in `shared/world.ts`). Client prediction and the server simulation import the same module, so change a rule there once rather than mirroring it in `src/` and `server/`.
 

@@ -43,6 +43,7 @@ async function start(
     port: 0,
     nodeEnv: options.nodeEnv ?? 'test',
     loop: 'manual',
+    seed: 43,
     ...(options.serveClientFrom === undefined ? {} : { serveClientFrom: options.serveClientFrom }),
     debugReports: {
       path,

@@ -65,7 +65,7 @@ describe('Asteroid destruction over real sockets', () => {
   ])(
     'one pilot shoots a $size ice rock and receives its removal without fragments',
     async ({ radius, points }) => {
-      server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+      server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 41 });
       port = await server.listening;
 
       const decoder = new SnapshotDecoder('live');

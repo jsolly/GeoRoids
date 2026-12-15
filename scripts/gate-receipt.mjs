@@ -21,6 +21,7 @@ export const STAGES = [
   ['knip', 'check:knip'],
   ['ts-prune', 'check:ts-prune'],
   ['class members', 'check:members'],
+  ['determinism', 'check:determinism'],
   ['markdown lint', 'check:md'],
   ['yaml lint', 'check:yaml'],
   ['actionlint', 'check:actions'],

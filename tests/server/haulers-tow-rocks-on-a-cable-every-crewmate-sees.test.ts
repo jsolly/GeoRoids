@@ -11,7 +11,7 @@ const crew = new Crew();
 afterEach(() => crew.close());
 
 test('A Hauler pilot can tow a rock and every crewmate sees the cable on the Hauler’s row, through a reconnect and until it lets go', async () => {
-  const engine = await crew.start();
+  const engine = await crew.start({ seed: 17 });
   const hauler = await crew.join('Hauler', 'hauler');
   const wingmate = await crew.join('Wingmate', 'scout');
   placePilots(engine, [

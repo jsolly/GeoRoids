@@ -47,11 +47,21 @@ import { openWorldPersistence } from './world/openWorldPersistence';
  * `step(frames)`, so a scenario plays the same frames on every run.
  */
 type LoopOptions =
-  | { loop?: 'realtime'; clock?: never }
+  | {
+      loop?: 'realtime';
+      clock?: never;
+      /** The new world's seed, `TERRAIN.DEFAULT_SEED` when absent; a saved world keeps its own. */
+      seed?: number;
+    }
   | {
       loop: 'manual';
       /** The stepped clock; give one to keep time running on across a restart. */
       clock?: SteppedServerClock;
+      /**
+       * The new world's seed, named by every scenario so its rocks, spawns and drops are the same
+       * on every run; a saved world keeps its own.
+       */
+      seed: number;
     };
 
 /** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick. */
@@ -60,7 +70,6 @@ const BROADCAST_EVERY_FRAMES = 2;
 type CreateServerOptions = LoopOptions & {
   port?: number;
   nodeEnv?: string;
-  seed?: number;
   worldPath?: string;
   localPlayground?: boolean;
   /** Built client directory served from this origin; set only for preview environments. */

@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 async function start(nodeEnv = 'test') {
-  const server = createServerInstance({ port: 0, nodeEnv, loop: 'manual' });
+  const server = createServerInstance({ port: 0, nodeEnv, loop: 'manual', seed: 37 });
   servers.push(server);
   const port = await server.listening;
   return {

@@ -71,7 +71,7 @@ async function startWorld(
   pilots: ReadonlyArray<{ id: string; position: { x: number; y: number } }>
 ): Promise<{ server: TestServer; clients: WireClient[] }> {
   // No real-time frame runs: the world moves only when the scenario steps it.
-  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 53 });
   activeServer = server;
   await server.listening;
 

@@ -73,6 +73,7 @@ import type {
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
+import { WorldIds } from './WorldIds';
 import { WorldPause } from './WorldPause';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
@@ -113,6 +114,8 @@ export class GameEngine {
     this.asteroidManager.getAsteroid(id)
   );
   private rngService: RNGService;
+  /** Names the world's saved kinds of entity: rocks, point loot, bots and pilots. */
+  public readonly entityIds: WorldIds;
   private collisionAuthority = new CollisionAuthority();
   private gameTime = 0;
   private gameLoopInterval: NodeJS.Timeout | null = null;
@@ -288,6 +291,7 @@ export class GameEngine {
     this.worldSeed = loaded?.world?.seed ?? rngSeed ?? TERRAIN.DEFAULT_SEED;
     this.worldStartedAt = loaded?.world?.startedAt ?? this.serverClock.now();
     this.rngService = new RNGService(this.worldSeed);
+    this.entityIds = new WorldIds(loaded?.economy?.entityIds);
     this.regionalField = new RegionalAsteroidField(
       this.worldSeed,
       loaded?.sectors,
@@ -324,6 +328,7 @@ export class GameEngine {
     this.surgeRings = new SurgeRings({ actors: this.entityManager, motion: this.playerMotion });
     this.asteroidManager = new AsteroidManager(
       this.rngService,
+      this.entityIds,
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);
@@ -346,7 +351,12 @@ export class GameEngine {
       isPaused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
-    this.lootManager = new LootManager(this.rngService, () => this.getServerTime(), this.mapAssets);
+    this.lootManager = new LootManager(
+      this.rngService,
+      this.entityIds,
+      () => this.getServerTime(),
+      this.mapAssets
+    );
     this.discovery = new WorldDiscovery({
       exploration: this.exploration,
       loot: this.lootManager,
@@ -369,6 +379,7 @@ export class GameEngine {
       loot: this.lootManager,
       rocks: this.asteroidManager,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       removePlayer: (id) => this.depart(id),
     });
     this.lootManager.restorePoints(loaded?.economy?.pointLoot ?? []);
@@ -569,6 +580,7 @@ export class GameEngine {
       campaign: this.cooperative,
       exploration: this.exploration,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       seed: this.worldSeed,
       startedAt: this.worldStartedAt,
       now: () => this.getServerTime(),

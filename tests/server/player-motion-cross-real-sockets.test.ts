@@ -135,7 +135,7 @@ function entity(state: ServerGameSnapshot, id: string): ServerEntityData {
 }
 
 async function world(observerX = -600) {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 31 });
   await server.listening;
   const pilot = await connect();
   const joined = await pilot.join('pilot', 100);
@@ -155,7 +155,7 @@ afterEach(async () => {
 
 describe('Enhanced player motion cross real gameplay WebSockets', () => {
   test('joining receives nearby asteroids before resync and retired initialization cannot interrupt play', async () => {
-    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 31 });
     await server.listening;
     const pilot = await connect();
     await pilot.join('baseline-pilot', 100);

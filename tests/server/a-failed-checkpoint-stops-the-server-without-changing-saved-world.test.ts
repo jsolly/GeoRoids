@@ -43,6 +43,7 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     nodeEnv: 'test',
     worldPath: path,
     loop: 'manual',
+    seed: 19,
   });
   const port = await server.listening;
   const db = new DatabaseSync(path);

@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 test('the server rejects stale gameplay clients before open and accepts a refreshed pilot', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 47 });
   const port = await server.listening;
   for (const path of [
     '/ws',
@@ -118,7 +118,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
 });
 
 test('a current gameplay socket rejects missing, retired and future snapshot join offers', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 47 });
   const port = await server.listening;
   for (const offer of [undefined, 1, 2, 3, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {
     const socket = connect(

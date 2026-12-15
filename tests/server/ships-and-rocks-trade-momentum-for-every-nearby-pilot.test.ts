@@ -22,7 +22,7 @@ const crew = new Crew();
 afterEach(() => crew.close());
 
 test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees the rock where the Hauler does and feels the same impact', async () => {
-  const engine = await crew.start();
+  const engine = await crew.start({ seed: 13 });
   const hauler = await crew.join('Hauler', 'hauler');
   const wingmate = await crew.join('Wingmate', 'scout');
   placePilots(engine, [
@@ -56,7 +56,7 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
 });
 
 test('A pilot can watch two drifting rocks knock apart instead of passing through, and a pilot across the world feels nothing', async () => {
-  const engine = await crew.start();
+  const engine = await crew.start({ seed: 13 });
   const watcher = await crew.join('Watcher', 'scout');
   const faraway = await crew.join('Faraway', 'scout');
   placePilots(engine, [

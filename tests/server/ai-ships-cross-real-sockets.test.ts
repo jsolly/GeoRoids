@@ -10,7 +10,7 @@ import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
 
 test('a real pilot receives the AI worker and cannot steer or claim it', async () => {
-  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 29 });
   const clients: WireClient[] = [];
   try {
     await server.listening;

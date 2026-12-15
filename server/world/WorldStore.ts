@@ -17,6 +17,7 @@ import type {
   ShipKitId,
   Velocity,
 } from '../../shared-types';
+import type { SavedEntityIds } from '../core/WorldIds';
 import { hasCooperativeSchema, readCooperativeWorld } from './cooperativeSchema';
 import {
   readSavedEconomy,
@@ -77,6 +78,11 @@ export interface RestorableFlight extends PersistentPilot {
 export interface SavedEconomy {
   settlement: SettlementState;
   pointLoot: SavedPointLoot[];
+  /**
+   * The last number the world gave each saved kind of entity (`server/core/WorldIds.ts`).
+   * Absent on older rows, whose names are UUID-shaped and cannot meet a counted one.
+   */
+  entityIds?: SavedEntityIds;
 }
 
 /** The world row: its metadata plus the shared exploration atlas, which every row requires. */

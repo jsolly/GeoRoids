@@ -31,20 +31,25 @@ const WAIT_CEILING_MS = 15_000;
 
 type GameServer = ReturnType<typeof createServerInstance>;
 
-/** A world saved on disk: the server reads it at start and writes it as it stops. */
-interface SavedWorld {
-  readonly path: string;
+/**
+ * The world a scenario starts: the seed every rock, spawn and drop is drawn from, and, for a world
+ * saved on disk, the file the server reads at start and writes as it stops. A saved world keeps
+ * the seed it was first made with.
+ */
+interface WorldSpec {
   readonly seed: number;
+  readonly path?: string;
 }
 
 /** A real game server on a loopback port, on the manual loop and the given stepped clock. */
-async function manualServer(clock: SteppedServerClock, world?: SavedWorld): Promise<GameServer> {
+async function manualServer(clock: SteppedServerClock, world: WorldSpec): Promise<GameServer> {
   const server = createServerInstance({
     port: 0,
     nodeEnv: 'test',
     loop: 'manual',
     clock,
-    ...(world === undefined ? {} : { worldPath: world.path, seed: world.seed }),
+    seed: world.seed,
+    ...(world.path === undefined ? {} : { worldPath: world.path }),
   });
   await server.listening;
   return server;
@@ -284,8 +289,8 @@ export class Crew {
   private clock: SteppedServerClock | undefined;
   private readonly pilots: Pilot[] = [];
 
-  /** Starts a world on the manual loop, fresh or read from `world`, and returns its engine. */
-  async start(world?: SavedWorld): Promise<GameEngine> {
+  /** Starts `world` on the manual loop, fresh or read from its saved file, and returns its engine. */
+  async start(world: WorldSpec): Promise<GameEngine> {
     this.clock = new SteppedServerClock();
     this.server = await manualServer(this.clock, world);
     return this.server.gameEngine;
@@ -295,7 +300,7 @@ export class Crew {
    * Stops the server as a deploy does, every pilot's connection with it, and starts the next one
    * on `world` with the clock running on from where it stopped.
    */
-  async restart(world: SavedWorld): Promise<GameEngine> {
+  async restart(world: WorldSpec & { readonly path: string }): Promise<GameEngine> {
     const clock = this.clock;
     if (clock === undefined) {
       throw new Error('Start the crew’s server before restarting it');

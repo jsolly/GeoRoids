@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { ECONOMY } from '../../shared/economy';
@@ -11,12 +10,15 @@ import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { AsteroidManager } from './AsteroidManager';
 import type { EntityManager, GameEntity } from './EntityManager';
 import type { LootManager } from './LootManager';
+import type { WorldIds } from './WorldIds';
 
 interface FleetInputs {
   readonly actors: Pick<EntityManager, 'getHumanPlayers' | 'addBot' | 'removeEntity'>;
   readonly loot: Pick<LootManager, 'queryCircle' | 'spawnPoints'>;
   readonly rocks: Pick<AsteroidManager, 'spatialIndex'>;
   readonly furnaces: Pick<FurnaceField, 'nearest'>;
+  /** Names each bot; its saved cargo carries the name, so the world never gives it twice. */
+  readonly ids: Pick<WorldIds, 'next'>;
   readonly removePlayer: (id: string) => void;
 }
 
@@ -161,7 +163,7 @@ export class BotFleet {
       return;
     }
     this.worker ??= {
-      actor: this.inputs.actors.addBot(`ai-${randomUUID()}`, botSpawn(anchor.position)),
+      actor: this.inputs.actors.addBot(this.inputs.ids.next('bot'), botSpawn(anchor.position)),
       awaitingRespawn: false,
     };
     const bot = this.worker;

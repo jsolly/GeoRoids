@@ -67,8 +67,10 @@ passes or fails the same way on every run and every machine:
   server tick (the `tick` every v4 frame carries), never across wall-clock moments.
 - Set the scene with the named test hooks rather than flying there, so the scene does not depend on
   how fast input reached the server.
-- Every server scenario starts its server on the manual loop:
-  `createServerInstance({ loop: 'manual' })`, or `Crew` in `tests/server/server.helpers.ts`. No
+- Every server scenario starts its server on the manual loop with a seed it names:
+  `createServerInstance({ loop: 'manual', seed })`, or `crew.start({ seed })` with `Crew` in
+  `tests/server/server.helpers.ts`; the manual loop refuses to start without one, and the browser
+  scenarios' world takes the production default seed by name (`tests/helpers/game-server.ts`). No
   timer runs; the server's clock is a `SteppedServerClock`, and the world, its 30 Hz broadcast
   and its once-a-second save advance only through `step(frames)` (`crew.step`), one game tick of
   server time per frame. Every window the server measures on that clock (the reconnect grace, a
@@ -81,6 +83,15 @@ passes or fails the same way on every run and every machine:
   a scenario that broadcasts by hand after stepping makes the same two round trips first. Commit a
   saved world with `checkpointer.checkpoint()` and `whenIdle()` before a restart reads it, never
   through the shutdown's own time-bounded flush.
+- Nothing in the world is drawn from a hidden source. Every random draw in a game rule comes from
+  the world's seeded `RNGService`; every entity the world makes is named by a counter, never a UUID:
+  rocks, saved point loot, bots and pilots by the world's `WorldIds` (`rock-17`, `points-4`,
+  `bot-2`, `pilot-3`, saved with the economy row so a restart never reuses a name), and short-lived
+  ones by their manager (`laser-N`, `probe-N`, `pickup-N`, `loot-N`, `spider-N`). So a pilot who
+  joins first on a fresh world is `pilot-1`, on every run. `npm run check:determinism` fails if
+  `server/core`, `server/world` or `shared/` call `Math.random`, `Date.now`, `performance.now`,
+  `new Date(` or `randomUUID` beyond its short allow-list (the realtime clock itself, and metrics
+  and logs that never feed game state); `check:changed`, the gate and CI's static lane run it.
 - Never read pixels or `readPixels`: what a GPU, driver or font stack draws differs by machine.
   Read what the canvas draws from the frames the server sends.
 - A behavior that cannot be checked this way gets no automated test. Its owning doc states the rule

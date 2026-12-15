@@ -6,7 +6,7 @@ const crew = new Crew();
 afterEach(() => crew.close());
 
 test('A pilot can join and get a v4 keyframe stamped with the tick it shows, and every later frame keeps time moving forward', async () => {
-  const engine = await crew.start();
+  const engine = await crew.start({ seed: 11 });
   const ada = await crew.join('Ada', 'scout');
 
   const first = await ada.frame();
@@ -30,7 +30,7 @@ test('A pilot can join and get a v4 keyframe stamped with the tick it shows, and
 });
 
 test('A pilot can see a crewmate who joins later, and both see each other in frames stamped with one tick', async () => {
-  const engine = await crew.start();
+  const engine = await crew.start({ seed: 11 });
   const ada = await crew.join('Ada', 'scout');
   await ada.frame();
   crew.step(4);

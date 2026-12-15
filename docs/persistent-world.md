@@ -60,6 +60,21 @@ Asteroid boost couplings are stored with their deposit. Ignited couplings retain
 
 Local development writes `.data/world.sqlite` by default. This directory and its journals are ignored by Git. `GEOROIDS_WORLD_PATH` overrides the location. Tests never open it: server instances they create are in-memory unless given a `worldPath`.
 
+## Entity names
+
+The world names what it makes from counters, never UUIDs, so a world started from one seed with
+the same inputs names the same entities on every run. Rocks, saved point loot, AI Workers and
+pilots take the next number of their kind from `server/core/WorldIds.ts` (`rock-17`, `points-4`,
+`bot-2`, `pilot-3`; an AI Worker's saved hold is `bot-cargo-bot-2`). Those counters are saved
+in the economy row, in the same transaction as the sectors, point loot and pilots that carry the
+names, so a restart continues each counter and never gives a saved name twice; the row is
+rewritten only when a name was given since the last checkpoint, and the world row with its
+exploration grid is not resent for it. A row from before the counters has none, and starts them
+at zero: its names are UUID-shaped and cannot meet a counted one. Generated deposits keep their
+seed-derived `deposit-…` and belt rows their `belt-…` ids. Short-lived entities (lasers, probes,
+satellite pickups, loot shards, spiders) are named by their manager's counter and start again
+with the process, since none is saved and a reconnecting client resets its snapshot session.
+
 ## Pilot identity
 
 A browser keeps one pilot through one guest key: 64 lowercase hex characters
@@ -162,14 +177,16 @@ adds one saved row per pilot. Being online, or having left in the last two
 minutes, when the server shuts down saves a pilot too, at most the live seats
 plus the joins of the last 124 seconds per shutdown.
 
-The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
+The server assigns every new pilot's public id from the world's pilot counter
+(`pilot-1`, `pilot-2`, ...; see [entity names](#entity-names)), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
 working: their join's own id (`client-<uuid>`) is kept when no live or saved
 pilot has it, because those clients accept only that id in `joined`; a keyless
 older join whose id is taken is refused with "This pilot id is taken; refresh
-GeoRoids", and one that asks for an id in the shape only the server mints
-(`pilot-` and a UUID) is refused as "Player ID or name is missing or invalid",
-so it cannot take the id of a pilot the server made and forgot.
+GeoRoids", and one that asks for an id in a shape only the server mints
+(`pilot-` and a number, or the `pilot-` and a UUID earlier servers saved) is
+refused as "Player ID or name is missing or invalid", so it cannot take the id
+of a pilot the server made and forgot.
 A new pilot may not take a name another live pilot flies under.
 
 A pilot flies on one connection at a time, and the last tab to press Play
@@ -377,7 +394,8 @@ pose is dropped, which was already past its 30-second return window. Client tool
 
 ## Economy persistence
 
-An additive `economy` row stores settlement balances and expiring mined cargo pickups.
+An additive `economy` row stores settlement balances, expiring mined cargo pickups and the
+[entity name counters](#entity-names).
 It commits atomically with pilots and consumed asteroid sectors in the existing
 worker transaction. Cargo deposits and mined pickups therefore cannot be half
 committed. Point-drop updates do not resend the explored world. Absolute expiry

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
@@ -29,10 +28,12 @@ import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
 
-/** The prefix of every pilot id the server mints. */
-const SERVER_PILOT_ID_PREFIX = 'pilot-';
-/** An id in the shape the server mints, `pilot-<uuid>`; no client chooses one. */
-const SERVER_PILOT_ID = /^pilot-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/**
+ * An id in a shape the server mints, `pilot-<n>` from the world's counter or the `pilot-<uuid>`
+ * earlier servers saved; no client chooses one.
+ */
+const SERVER_PILOT_ID =
+  /^pilot-(?:[1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -466,10 +467,11 @@ export class MessageHandler {
    * cached older client checks that `joined` names the id it sent for a new
    * pilot, and only its keyless join makes one, so that join keeps its id
    * when no pilot, live or saved, has it and is refused when one does, since
-   * any other id would fail on that client. It is also refused an id in the
-   * shape only the server mints (`pilot-<uuid>`): a forgotten unsaved
-   * pilot's id is not in the ledger, and no client may take it. A socket carries one pilot, and
-   * a new pilot may not take a name another live pilot flies under.
+   * any other id would fail on that client. It is also refused an id in a
+   * shape only the server mints (`pilot-<n>`, or an earlier server's
+   * `pilot-<uuid>`): a forgotten unsaved pilot's id is not in the ledger, and
+   * no client may take it. A socket carries one pilot, and a new pilot may not
+   * take a name another live pilot flies under.
    */
   private newPilotId(
     ws: WebSocket,
@@ -500,9 +502,9 @@ export class MessageHandler {
         ? { ok: false, error: 'Player ID or name is missing or invalid' }
         : { ok: true, id: requested };
     }
-    let id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+    let id = this.gameEngine.entityIds.next('pilot');
     while (taken(id)) {
-      id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+      id = this.gameEngine.entityIds.next('pilot');
     }
     return { ok: true, id };
   }

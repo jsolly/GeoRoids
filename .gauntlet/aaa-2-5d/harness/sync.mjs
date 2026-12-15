@@ -617,6 +617,7 @@ async function towStaged(ctx, name) {
   if (!start.achieved) {
     return start;
   }
+  ctx.session.mark('tow');
   const tow = await actions.tow(ctx, {
     rock: name,
     dragTicks: TOW_TICKS,
@@ -758,12 +759,12 @@ async function main() {
       const windows = [
         ...(start && finish ? [{ name: 'full', from: start.epoch, to: finish.epoch }] : []),
         ...session.marks
-          .filter((mark) => mark.name === 'ram' || mark.name === 'phase-tow')
-          .slice(0, 6)
+          .filter((mark) => mark.name === 'ram' || mark.name === 'tow')
+          .slice(0, 8)
           .map((mark, index) => ({
-            name: `${mark.name}-${index + 1}`,
+            name: mark.name === 'ram' ? `ram-${index + 1}` : 'tow',
             from: mark.epoch - 1200,
-            to: mark.epoch + (mark.name === 'ram' ? 1800 : 6000),
+            to: mark.epoch + (mark.name === 'ram' ? 1800 : 10_000),
           })),
       ];
       for (const window of windows) {

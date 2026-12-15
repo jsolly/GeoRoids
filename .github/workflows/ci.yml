@@ -90,9 +90,7 @@ jobs:
   actions-contracts:
     name: actions-contracts
     runs-on: ubuntu-24.04-arm
-    # Allow setup, the contract suite and action cleanup to finish. The gate contract suite bounds
-    # its slowest nested run at 220s so a hang reports with the child's output; 4 minutes would
-    # cancel the job first.
+    # Setup, the Actions lint and action cleanup.
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

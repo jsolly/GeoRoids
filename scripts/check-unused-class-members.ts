@@ -622,8 +622,8 @@ function unjudgedName(member: CheckMember): member is NamedCheckMember {
  * Whether this identifier is a member declaration's own name. Every kind
  * `checkableKind` judges belongs here, plus the signature kinds a port is
  * written with and the object-literal kinds a port is satisfied with;
- * `scripts/check-unused-class-members.test.ts` pins that parity, because a
- * kind missing from this list is counted as a use and retires its member
+ * keep the two in step by hand (no test pins the parity), because a kind
+ * missing from this list is counted as a use and retires its member
  * silently. A `BindingElement` is deliberately absent: `const { value } = m`
  * declares a local and reads the member.
  */

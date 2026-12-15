@@ -128,5 +128,5 @@ The manual version-pin and ownership-plan workflows were removed on
 `RAILWAY_CONFIG_TOKEN` secret in the GitHub Environment
 `railway-production-config`, and nothing in this repository uses either now.
 Revoking that token in Railway and deleting the Environment are human-owned.
-No workflow may name that Environment or its secret again;
-`scripts/ci-contract.test.ts` fails if one does.
+No workflow may name that Environment or its secret again; no automated test
+catches one that does now.

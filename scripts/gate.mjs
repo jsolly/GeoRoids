@@ -225,8 +225,7 @@ async function runGate({
       writeFileSync(artifact, `Literal-only graph witness: ${prior.graphWitness}\n`);
     } else {
       process.stdout.write(`Gate: ${name}\n`);
-      // Vite/Vitest honor this cache home; code integration owns its own
-      // isolated artifact session.
+      // Vite/Vitest honor this cache home.
       const sessionDirectory = join(directory, `session-${stages.length}`);
       mkdirSync(sessionDirectory);
       const result = await run('npm', ['run', command], {

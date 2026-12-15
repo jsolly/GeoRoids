@@ -6,7 +6,7 @@ Astro produces the static pages, and Svelte 5 with shadcn-svelte owns the interf
 
 ## Local development
 
-Use Node 26 (`nvm use`). `package.json` requires `^26.0.0`; jsdom accepts that major from 26.0.0. Unit tests draw on jsdom's `@napi-rs/canvas` backend, whose prebuilt binaries need no system libraries. Only the Wiki media generator uses the native `canvas` package; it needs Cairo, Pango, libjpeg, giflib and librsvg only when npm finds no prebuilt binary for the platform and builds it from source.
+Use Node 26 (`nvm use`). `package.json` requires `^26.0.0`; jsdom accepts that major from 26.0.0. Only the Wiki media generator uses the native `canvas` package; it needs Cairo, Pango, libjpeg, giflib and librsvg only when npm finds no prebuilt binary for the platform and builds it from source.
 
 ```sh
 git clone git@github.com:jsolly/GeoRoids.git
@@ -35,7 +35,7 @@ See [manual maintenance](docs/wiki-maintenance.md) for content, reproducible med
 
 ## Verification
 
-Run the complete gate before publication; [CI and local review](docs/ci-and-local-review.md#local-review) owns its stages and evidence requirements.
+The automated tests are two player-scenario suites, Chromium on the built client and real WebSocket clients against a real game server; [tests/AGENTS.md](tests/AGENTS.md) explains them. Run the complete gate before publication; [CI and local review](docs/ci-and-local-review.md#local-review) owns its stages and evidence requirements.
 
 TypeScript checks the client, server, shared protocol, scripts, tests and build configuration. `strict` (including `noImplicitAny`) is enforced alongside checked indexed access, exact optional properties, index-signature bracket access and side-effect import checking. Clear absent optional state with `delete`; use `| undefined` only when an API intentionally distinguishes clearing a value from leaving it unchanged.
 
@@ -45,7 +45,7 @@ Repeatable client, server, snapshot codec and loopback transport measurements us
 the [benchmark framework](benchmarks/README.md). It documents clean committed
 harness requirements, revision isolation, paired comparisons and raw artifacts.
 The framework reports fixture timings, work counts and outcome equality; it does
-not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright is retained for them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; CI's `wiki-media` lane verifies the committed baseline.
+not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright also drives them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; CI's `wiki-media` lane verifies the committed baseline.
 
 ## Production
 

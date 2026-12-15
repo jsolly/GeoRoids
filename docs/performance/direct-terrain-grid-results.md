@@ -33,8 +33,9 @@ accurate; no article or media change is needed.
 The driver ran at the shipping revision of #763 and has since been retired.
 Its pre-retirement sources remain in immutable revision
 `1649ce7325a4d65e0a7b23ccdeeabf3f3472ec2c` under `benchmarks/terrain-grid/`; this
-pointer does not claim a new run. The ongoing exactness guard is
-`tests/unit/rendering/terrain-patches-preserve-the-shared-world-shape.test.ts`.
+pointer does not claim a new run. The exactness guard, a unit test, was
+retired with the unit suite on December 15, 2026; no automated test checks
+terrain-patch exactness now.
 The historical driver kept fields outside timing and retained input identities,
 raw durations, control pairs and cleanup receipts from native Chromium/GPU, CPU
 slowdown 4 and alternating arms between bracketing controls.

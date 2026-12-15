@@ -21,12 +21,13 @@ match before schema changes begin. A second inspection is required before the
 separate activation command. A stale fingerprint, partial schema, unsupported
 version or malformed campaign record fails closed.
 
-Local coverage lives in
-`tests/unit/server/cooperative-migration-preserves-the-existing-world.test.ts`.
-It exercises dry run, exact backup, inactive migration, repeated migration,
-activation refusal, worker restart, old civic IDs and atomic pilot/campaign
-rollback. Downed deadlines, supplies, completion and snapshot transport have
-separate campaign scenario tests.
+No automated test covers the migration now: the unit scenario that exercised
+dry run, exact backup, inactive migration, repeated migration, activation
+refusal, worker restart, old civic IDs and atomic pilot/campaign rollback, and
+the campaign scenarios for downed deadlines, supplies, completion and snapshot
+transport, were retired on December 15, 2026.
+`tests/server/world-maintenance-keeps-gameplay-offline-and-the-world-untouched.test.ts`
+covers the maintenance entrypoint below.
 
 ## Human production preflight
 

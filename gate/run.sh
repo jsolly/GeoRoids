@@ -22,6 +22,6 @@ run_step "gitleaks (range)" gate_secrets_scan_unpushed
 bash scripts/security-scan.sh semgrep
 bash scripts/security-scan.sh osv
 bash scripts/security-scan.sh checkov
-# One complete repo-owned battery. Keep queue admission and review progress visible while it runs.
+# One complete repo-owned battery. Keep queue admission progress visible while it runs.
 node scripts/gate.mjs
 echo "✓ gate passed; deployment follows merge."

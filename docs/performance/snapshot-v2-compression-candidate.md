@@ -107,16 +107,16 @@ occupied or conflicting port. Build the first session normally, then use
 identical. The existing endpoint and build-receipt guards remain strict.
 
 ```bash
-GEOROIDS_BENCHMARK_COMPRESSION=none ./scripts/test-runner.sh --benchmark-client --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-aa-1.json
-GEOROIDS_BENCHMARK_COMPRESSION=deflate-level1-no-context ./scripts/test-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-aba-b.json
-GEOROIDS_BENCHMARK_COMPRESSION=none ./scripts/test-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network degraded --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/degraded-aa-1.json
+GEOROIDS_BENCHMARK_COMPRESSION=none bash scripts/benchmark-runner.sh --benchmark-client --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-aa-1.json
+GEOROIDS_BENCHMARK_COMPRESSION=deflate-level1-no-context bash scripts/benchmark-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-aba-b.json
+GEOROIDS_BENCHMARK_COMPRESSION=none bash scripts/benchmark-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network degraded --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/degraded-aa-1.json
 ```
 
 For a separate 8 KiB cohort, retain its own A/A and matched A runs and use this
 B invocation throughout. Reuse requires the same frozen build and endpoint.
 
 ```bash
-GEOROIDS_BENCHMARK_COMPRESSION=deflate-level1-no-context-8k ./scripts/test-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-8k-aba-b.json
+GEOROIDS_BENCHMARK_COMPRESSION=deflate-level1-no-context-8k bash scripts/benchmark-runner.sh --benchmark-client --reuse-build --renderer canvas --browser chromium --chromium-gpu --viewport touch-portrait --dpr 3 --render-dpr native --render-glow full --cpu-slowdown 4 --network clean --scenario regional-combat --seed 42 --warmup 30 --seconds 60 --output .performance/compression-v2/clean-8k-aba-b.json
 ```
 
 No Wiki gameplay page changes: these candidates change only benchmark transport

@@ -521,7 +521,8 @@ export const scenarios = {
     stage: (layout) => mineScene(layout, { name: 'ore', material: 'metal', size: 40, health: 300 }),
     steps: [
       { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
-      { action: 'capture', name: 'shower', delayMs: 2500 },
+      // Meteors fall from 700 out at 5 a frame: in view and on the radar before the first hits.
+      { action: 'capture', name: 'shower', delayMs: 1300 },
       {
         action: 'mine',
         rock: 'ore',

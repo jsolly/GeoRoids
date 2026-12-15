@@ -203,6 +203,19 @@ more than 5 % of 50 ms windows above -50 dBFS; the game is quiet by design
 (sound effects at 0.05 gain), so expect integrated loudness around -40 to
 -55 LUFS.
 
+### Sound/picture offset of the capture itself
+
+```bash
+node av-calibrate.mjs --out ../harness-out/av-cal [--busy 4]
+```
+
+`av-calibrate.mjs` records a blank page that flashes white and plays a noise
+burst in the same animation frame once a second, through the same audio tap,
+Playwright video and `muxClip` as a capture, and prints the median gap
+(`audioLagS`). On this image the pipeline itself places sound about 0.13-0.14 s
+after its picture, idle or with four extra cores busy, so read a clip's
+flash-to-onset gap (and `blind.mjs`'s 120 ms sync window) net of that bias.
+
 ## 4. Blind comparison sets
 
 ```bash

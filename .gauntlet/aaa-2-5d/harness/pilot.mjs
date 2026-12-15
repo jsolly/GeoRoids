@@ -215,9 +215,15 @@ export class Pilot {
 
   /**
    * Lift every finger Chromium holds for this page (an empty touchEnd releases them all)
-   * and forget them; the brake is re-pressed by the next `brake(true)`.
+   * and forget them; the brake is re-pressed by the next `brake(true)`. On desktop, where
+   * there are no fingers, it releases the held inputs instead.
    */
   async liftAllFingers() {
+    if (!this.touch) {
+      await this.releaseAll();
+      await this.page.mouse.up().catch(() => undefined);
+      return;
+    }
     this.touches.clear();
     this.braking = false;
     await this.cdp

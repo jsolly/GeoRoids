@@ -140,7 +140,7 @@ Local dev: `npm run dev` sets an empty `VITE_WEBSOCKET_URL` so `ConnectionManage
 
 | | |
 | --- | --- |
-| **Config** | `.railway/railway.ts` (Railpack 0.45.0, start `bash scripts/railway-start.sh`, healthcheck `/health`) and `railpack.json` |
+| **Config** | `.railway/railway.ts` (Railpack 0.46.1, start `bash scripts/railway-start.sh`, healthcheck `/health`) and `railpack.json` |
 | **Public URL** | `https://georoids-production-2403.up.railway.app` (WebSocket: `wss://georoids-production-2403.up.railway.app/ws`) |
 | **Deploy** | GitHub auto-deploy from `main` is enabled (API verified 2026-09-24; #704 deployed automatically). Confirm the production Git deployment succeeded. If no deployment arrives, inspect the trigger and use a pinned `commitSha` fallback only when it does not apply unrelated staged patches. |
 | **Server release verification** | Use `scripts/server-release-inputs.mjs` to classify changes to `server/`, `shared/`, `setup/`, `.railway/`, `server.ts`, `shared-types.ts` and runtime/build manifests. It fails when any of those modules imports `src/`, so client-only changes never need a server release. |

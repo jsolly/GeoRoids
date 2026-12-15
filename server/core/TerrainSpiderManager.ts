@@ -153,7 +153,8 @@ export class TerrainSpiderManager {
   private totalLimit: number = SPIDER.MAX_ACTIVE;
 
   public constructor(
-    private readonly random: () => number = Math.random,
+    /** The world's seeded draw. */
+    private readonly random: () => number,
     private readonly furnaces = new FurnaceField(),
     private readonly onNestCleared?: (position: Position) => void
   ) {}

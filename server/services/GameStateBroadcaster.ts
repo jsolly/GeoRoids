@@ -4,6 +4,7 @@ import { type AtlasCursor, offerAtlas } from '../../shared/atlasTransport';
 import { canCollectEquipment, isEquipmentId } from '../../shared/equipment';
 import { frontierSite } from '../../shared/frontier';
 import { civicLot, TOWN_HEARTH } from '../../shared/furnaces';
+import { GAME_TICK_MS } from '../../shared/gameClock';
 import {
   SNAPSHOT_BACKPRESSURE_BYTES,
   SNAPSHOT_VERSION,
@@ -26,6 +27,9 @@ import type { LaserCombat } from '../core/LaserCombat';
 import type { SnapshotProjection } from '../core/SnapshotProjection';
 import type { CombatBroadcast } from '../core/types';
 import { type OutboundOutcome, serverPerformanceMetrics } from '../performanceMetrics';
+
+/** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick, on either loop. */
+export const BROADCAST_EVERY_FRAMES = 2;
 
 interface SnapshotFlight {
   sequence: number;
@@ -122,7 +126,15 @@ export class GameStateBroadcaster {
   private readonly snapshotRecipients = new WeakMap<WebSocket, SnapshotRecipient>();
   private broadcastInterval: NodeJS.Timeout | null = null;
 
-  constructor(gameEngine: GameEngine) {
+  /**
+   * `acknowledgementNow` is the clock snapshot acknowledgements age on: the monotonic clock in
+   * production, and on the manual loop the stepped server clock, so an unacknowledged frame ages
+   * by the frames stepped, never by how long the machine took to step them.
+   */
+  constructor(
+    gameEngine: GameEngine,
+    private readonly acknowledgementNow: () => number = () => globalThis.performance.now()
+  ) {
     this.gameEngine = gameEngine;
   }
 
@@ -131,12 +143,12 @@ export class GameStateBroadcaster {
       return; // Already running
     }
 
-    // Periodic game state broadcast (30 FPS)
+    // The realtime loop's 30 Hz broadcast: the manual loop's step() broadcasts on the same frames.
     this.broadcastInterval = setInterval(() => {
       if (this.gameEngine.getPlayerCount() > 0) {
         this.broadcastGameState();
       }
-    }, 1000 / 30); // 30 FPS (33.33ms)
+    }, GAME_TICK_MS * BROADCAST_EVERY_FRAMES);
   }
 
   public stopPeriodicBroadcast(): void {
@@ -166,11 +178,15 @@ export class GameStateBroadcaster {
     this.flushSatellitePickupCollections();
     for (const delivery of this.gameEngine.furnaceDeliveries.drainDeliveries()) {
       this.broadcastAsteroidDestruction(delivery.asteroidId, { consumedBy: 'furnace' });
-      this.broadcastToAll({ type: 'furnaceDelivery', data: delivery, timestamp: Date.now() });
+      this.broadcastToAll({
+        type: 'furnaceDelivery',
+        data: delivery,
+        timestamp: this.gameEngine.getServerTime(),
+      });
     }
     for (const data of this.gameEngine.laserCombat.drainShotSounds()) {
       this.broadcastToAll(
-        { type: 'playerShotFired', data, timestamp: Date.now() },
+        { type: 'playerShotFired', data, timestamp: this.gameEngine.getServerTime() },
         data.charged === true ? undefined : data.ownerId
       );
     }
@@ -178,17 +194,17 @@ export class GameStateBroadcaster {
       // Only pilots who could be inside the ring hear it; the interest square
       // is far wider than the ring's full radius.
       this.broadcastToAll(
-        { type: 'surgeRing', data: ring, timestamp: Date.now() },
+        { type: 'surgeRing', data: ring, timestamp: this.gameEngine.getServerTime() },
         undefined,
         (pilot) => isWithinWorldInterest(ring.origin, pilot.position)
       );
     }
     this.flushImpacts();
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
-      this.broadcastToAll({ type: 'tapEjected', data, timestamp: Date.now() });
+      this.broadcastToAll({ type: 'tapEjected', data, timestamp: this.gameEngine.getServerTime() });
     }
     for (const data of this.gameEngine.lootCollection.drainCollections()) {
-      const message = { type: 'lootCollected', data, timestamp: Date.now() };
+      const message = { type: 'lootCollected', data, timestamp: this.gameEngine.getServerTime() };
       if (isEquipmentId(data.kind)) {
         // Equipment drops are private to each eligible ship; do not reveal them to others.
         const ws = this.gameEngine.getPlayer(data.collectorId)?.ws;
@@ -203,7 +219,7 @@ export class GameStateBroadcaster {
     let capture: SnapshotBroadcastCapture | undefined;
     // Snapshot rows are the engine's live rows, so the engine's frame index covers them.
     const asteroidIndex = this.gameEngine.asteroidManager.spatialIndex();
-    const timestamp = Date.now();
+    const timestamp = this.gameEngine.getServerTime();
 
     for (const blast of this.gameEngine.laserCombat.drainLootBlasts()) {
       this.broadcastLootExploded(blast);
@@ -339,7 +355,7 @@ export class GameStateBroadcaster {
         const submission: SnapshotSubmission = {
           sequence,
           bytes,
-          submittedAt: globalThis.performance.now(),
+          submittedAt: this.acknowledgementNow(),
           kind: recovery ? 'recovery' : 'ordinary',
           generation: recipient.generation,
           applied: false,
@@ -423,7 +439,7 @@ export class GameStateBroadcaster {
 
   private canOfferSnapshot(ws: WebSocket, recipient: SnapshotRecipient): boolean {
     const oldest = recipient.flights[0] ?? recipient.pending;
-    const now = globalThis.performance.now();
+    const now = this.acknowledgementNow();
     const large = recipient.outstandingBytes > SNAPSHOT_APPLIED_WINDOW_BYTES;
     if (
       oldest &&
@@ -601,7 +617,7 @@ export class GameStateBroadcaster {
       data: {
         id: playerId,
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     } as const;
 
     this.broadcastToAll(message, playerId);
@@ -617,7 +633,7 @@ export class GameStateBroadcaster {
     );
   }
 
-  public broadcastPlayerDamaged(
+  private broadcastPlayerDamaged(
     targetPlayerId: string,
     attackerId: string,
     damage: number,
@@ -633,7 +649,7 @@ export class GameStateBroadcaster {
         remainingHealth,
         isDestroyed,
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     };
 
     const target = this.gameEngine.getPlayer(targetPlayerId);
@@ -662,7 +678,7 @@ export class GameStateBroadcaster {
     this.broadcastToAll({
       type: 'satellitePickupCollected',
       data,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -675,7 +691,7 @@ export class GameStateBroadcaster {
     if (impacts.length === 0) {
       return;
     }
-    const timestamp = Date.now();
+    const timestamp = this.gameEngine.getServerTime();
     for (const pilot of this.gameEngine.getAllPlayers()) {
       if (!pilot.ws) {
         continue;
@@ -705,7 +721,7 @@ export class GameStateBroadcaster {
         this.sendToWebSocket(player.ws, {
           type: 'asteroidCreateBatch',
           data: { asteroids: nearby },
-          timestamp: Date.now(),
+          timestamp: this.gameEngine.getServerTime(),
         });
       }
     }
@@ -720,7 +736,7 @@ export class GameStateBroadcaster {
     this.broadcastToAll({
       type: 'lootExploded',
       data: event,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -734,7 +750,7 @@ export class GameStateBroadcaster {
       {
         type: 'asteroidHit',
         data: event,
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       },
       undefined,
       (pilot) => isWithinWorldInterest(event.position, pilot.position)
@@ -752,7 +768,7 @@ export class GameStateBroadcaster {
         ...(extras?.origin !== undefined ? { origin: extras.origin } : {}),
         ...(extras?.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
       },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     };
 
     this.broadcastToAll(message);
@@ -842,7 +858,7 @@ export class GameStateBroadcaster {
     this.sendToWebSocket(ws, {
       type: 'error',
       data: message,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 

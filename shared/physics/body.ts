@@ -119,7 +119,7 @@ export function emptyContactBody(): ContactBody {
   };
 }
 
-export function asteroidMass(rock: { size: number; material?: AsteroidMaterial }): number {
+function asteroidMass(rock: { size: number; material?: AsteroidMaterial }): number {
   return MATERIAL_BODIES[rock.material ?? UNNAMED_MATERIAL].density * rock.size * rock.size;
 }
 

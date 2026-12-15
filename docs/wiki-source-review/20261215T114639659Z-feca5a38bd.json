@@ -1,0 +1,18 @@
+{
+  "note": "Reviewed the WebGL2 fallback: the console now logs a RENDER warning instead of an error when the Canvas 2D twin takes over, and the diagnostics doc says so. Players still see the same scene drawn with Canvas 2D; the hud-network fallback text stays accurate and no demonstration changes.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:961e0b7f724f946ee7026e326628c1d579207404ab94775d17742fe7a97fcb09",
+      "replaces": ["20261215T105036763Z-4c33047963.json"]
+    },
+    "src/rendering/worldRenderer.ts": {
+      "reviewed": "sha256:b3cb0754b42b2d1b74b63b94a1ce49c3620960ada1b94cfa8845ae3a0c8a07e2",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {
+    "src/rendering/worldRenderer.ts": "hud-network"
+  }
+}

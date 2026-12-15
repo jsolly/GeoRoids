@@ -47,7 +47,7 @@ const PREDICT_EXIT_PX = 420;
  */
 const MAX_FORWARD_TICKS = 60;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
-export const ROCK_SNAP_PX = 160;
+const ROCK_SNAP_PX = 160;
 /** Per-frame retention of a rock's drawn error: a 150 ms time constant. */
 const ERROR_RETENTION = Math.exp(-1 / 9);
 /** The drawn error never closes faster than this, so a large correction reads as motion. */

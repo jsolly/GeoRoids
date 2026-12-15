@@ -76,9 +76,9 @@
 <svelte:document onvisibilitychange={release} />
 <div class="crew-controls">
   {#if view.hazard}<p role="status">{view.hazard}</p>{/if}
-  {#if view.canWithdraw}<Button variant="outline" onclick={() => act({ kind: 'withdraw-supply' })}
-      >Tow supply · {view.shipmentValue} ore</Button
-    >{/if}
+  {#if view.canWithdraw}<Button variant="outline" onclick={() => act({ kind: 'withdraw-supply' })}>
+      Tow supply · {view.shipmentValue} ore
+    </Button>{/if}
   {#if view.downedSeconds !== null}
     <p role="status">Downed · {view.downedSeconds}s left for a crew rescue</p>
     <Button variant="outline" onclick={() => act({ kind: 'give-up' })}>Give up</Button>

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { cargoCapacity, ECONOMY } from '../../shared/economy';
 import {
   canCollectEquipment,
@@ -22,6 +21,7 @@ import type {
 import { spatialQueryBounds } from '../world/spatialQueryBounds';
 import type { GameEntity } from './EntityManager';
 import type { RNGService } from './RNGService';
+import type { WorldIds } from './WorldIds';
 
 interface TrackedLoot extends LootData {
   expiresAt: number;
@@ -192,6 +192,8 @@ export class LootManager {
 
   constructor(
     rngService: RNGService,
+    /** Names saved point loot; the world's counters never give a name twice. */
+    private readonly ids: Pick<WorldIds, 'next'>,
     private readonly now: () => number,
     private readonly catalog?: LootCatalogObserver
   ) {
@@ -228,7 +230,7 @@ export class LootManager {
       return;
     }
     const drop: TrackedLoot = {
-      id: `points-${randomUUID()}`,
+      id: this.ids.next('points'),
       position: { ...position },
       points,
       mass: 0,
@@ -560,13 +562,6 @@ export class LootManager {
     }
   }
 
-  /** Spawned nest rewards cannot seed another nest across a cell boundary. */
-  public getNestResources(): LootData[] {
-    return [...this.loot.values()]
-      .filter((drop) => !drop.nestCache)
-      .map((drop) => this.toPublic(drop));
-  }
-
   public getAll(): LootData[] {
     return [...this.loot.values()].sort(this.compareRows).map((drop) => this.toPublic(drop));
   }
@@ -597,13 +592,6 @@ export class LootManager {
     for (const drop of this.inInsertionOrder(this.disposable).slice(0, overflow)) {
       this.erase(drop);
     }
-  }
-
-  /** Inclusive exact center square; snapshot consumers retain the existing ID order. */
-  public queryBounds(bounds: LootBounds): LootData[] {
-    return this.inBounds(bounds)
-      .sort(this.compareRows)
-      .map((drop) => this.toPublic(drop));
   }
 
   /** Rounded exploration addressing is the final predicate, not the literal cell rectangle. */

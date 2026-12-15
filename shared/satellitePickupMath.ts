@@ -2,7 +2,7 @@ import type { Position, Velocity } from '../shared-types';
 import { SATELLITE_PICKUP } from './constants/gameplay';
 
 /** Circular offset around an owner. */
-export function orbitOffset(phase: number, radius: number): Position {
+function orbitOffset(phase: number, radius: number): Position {
   return {
     x: Math.cos(phase) * radius,
     y: -Math.sin(phase) * radius,

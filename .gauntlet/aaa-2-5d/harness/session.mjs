@@ -7,33 +7,6 @@ import { Pilot } from './pilot.mjs';
 import { ensureDir, log, sleep } from './util.mjs';
 
 const WINGMAN_NAMES = ['Orion', 'Lyra', 'Draco', 'Cygnus', 'Rigel'];
-/** Wingmen hold this far off the rim of the rock the observer is working on. */
-const PROTECTED_CLEARANCE = 90;
-
-/**
- * Move a formation slot out of the rock the observer is mining or towing. A wingman parked
- * beside the observer otherwise noses into that rock (the phone formation is tight) and
- * breaks it or knocks it away before the shot or throw the scene is waiting for.
- */
-function keepClearOfProtectedRock(state, rockId, slot) {
-  const rock = rockId ? state.rocks.find((candidate) => candidate.id === rockId) : null;
-  if (!rock) {
-    return slot;
-  }
-  const clearance = rock.r + PROTECTED_CLEARANCE;
-  // Measure from wherever is nearer the rock: the slot itself or the wingman on its way.
-  for (const from of [slot, state.ship]) {
-    const dx = from.x - rock.x;
-    const dy = from.y - rock.y;
-    const away = Math.hypot(dx, dy);
-    if (away < clearance) {
-      const angle = away > 1 ? Math.atan2(dy, dx) : Math.atan2(slot.y - rock.y, slot.x - rock.x);
-      return { x: rock.x + Math.cos(angle) * clearance, y: rock.y + Math.sin(angle) * clearance };
-    }
-  }
-  return slot;
-}
-
 export class Session {
   /**
    * @param {object} options
@@ -93,12 +66,19 @@ export class Session {
     return this;
   }
 
-  /** Wingmen join first so the observer's arrival lands in a populated square. */
-  async joinAll({ skipObserverFlyIn = true, flyInCaptures = [] } = {}) {
+  /**
+   * Wingmen join first so the observer's arrival lands in a populated square. Thrust is
+   * automatic, so a pilot about to be staged holds the brake from the moment it has control.
+   * With `startWingmen` false the wingmen wait, braking, until `startWingmen()`.
+   */
+  async joinAll({ skipObserverFlyIn = true, flyInCaptures = [], startWingmen = true } = {}) {
     if (!this.wingmenJoined) {
       for (const wingman of this.wingmen) {
         await wingman.join({ sound: false, music: false });
         await wingman.skipFlyIn();
+        if (!startWingmen) {
+          await wingman.brake(true);
+        }
       }
       this.wingmenJoined = true;
     }
@@ -109,6 +89,9 @@ export class Session {
     this.mark('observer-joined');
     if (skipObserverFlyIn) {
       await this.observer.skipFlyIn();
+      if (!startWingmen) {
+        await this.observer.brake(true);
+      }
     } else {
       for (const capture of flyInCaptures) {
         await sleep(capture.delayMs ?? 0);
@@ -120,7 +103,75 @@ export class Session {
         .catch(() => undefined);
     }
     await this.waitForCrew();
+    if (startWingmen) {
+      this.startWingmen();
+    }
+  }
+
+  startWingmen() {
     this.wingmanLoops = this.wingmen.map((pilot, index) => this.runWingman(pilot, index));
+  }
+
+  /**
+   * Stage the scene on the server (stage-server.mjs) and wait until every page shows it: each
+   * pilot at rest where it was put, and the observer seeing the staged rocks and no others.
+   * Returns what the server placed (rock ids and positions by name), which steps read.
+   */
+  async stage(scene, serverOrigin) {
+    const crew = [this.observer, ...this.wingmen];
+    const spots = [scene.observer, ...(scene.wingmen ?? [])];
+    const pilots = {};
+    for (const [index, pilot] of crew.entries()) {
+      if (!spots[index]) {
+        throw new Error(`The scene has no place for ${pilot.name}`);
+      }
+      await pilot.brake(true);
+      pilots[pilot.name] = spots[index];
+    }
+    const response = await fetch(`${serverOrigin}/harness/stage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pilots,
+        rocks: scene.rocks ?? [],
+        ...(scene.joinProtection === false ? { joinProtection: false } : {}),
+      }),
+    });
+    const placed = await response.json();
+    if (!response.ok) {
+      throw new Error(`Staging failed: ${placed.error ?? response.status}`);
+    }
+    const near = (a, b, within) => Math.hypot(a.x - b.x, a.y - b.y) <= within;
+    const staged = new Set(Object.values(placed.rocks).map((rock) => rock.id));
+    await Promise.all(
+      crew.map((pilot) =>
+        pilot.waitFor(
+          (state) => {
+            if (!(state?.ship && near(state.ship, pilots[pilot.name], 4))) {
+              return false;
+            }
+            if (pilot !== this.observer) {
+              return true;
+            }
+            // The page reads rocks out to 900 here; it holds every staged one in that circle
+            // and nothing else, once the stage's removals and insertions have arrived.
+            const seen = state.rocks;
+            const wanted = Object.values(placed.rocks).filter((rock) =>
+              near(rock, state.ship, 880)
+            );
+            return (
+              seen.every((rock) => staged.has(rock.id)) &&
+              wanted.every((rock) => seen.some((row) => row.id === rock.id))
+            );
+          },
+          20_000,
+          'the staged scene',
+          900
+        )
+      )
+    );
+    this.placed = placed;
+    return placed;
   }
 
   /** Until every pilot sees every other pilot (sync sanity check). */
@@ -155,6 +206,11 @@ export class Session {
       try {
         const state = await pilot.state(450);
         const { mode, fire } = this.wingmanMode;
+        if (state && mode === 'hold') {
+          lastShot = await this.holdAndFire(pilot, state, index, lastShot);
+          await sleep(110);
+          continue;
+        }
         const leader = state?.players.find((player) => player.name === this.options.observerName);
         if (!(state && leader) || mode === 'idle') {
           await pilot.brake(true);
@@ -170,10 +226,10 @@ export class Session {
         // so a scenario can split the crew and show partner markers and ranges.
         const spread = this.wingmanMode.spread?.[index] ?? 1;
         const slotAngle = lastHeading + side * 1.35;
-        const slot = keepClearOfProtectedRock(state, this.protectedRockId, {
+        const slot = {
           x: leader.x + Math.cos(slotAngle) * distance * rank * spread + leader.vx * 20,
           y: leader.y + Math.sin(slotAngle) * distance * rank * spread + leader.vy * 20,
-        });
+        };
         const gap = Math.hypot(slot.x - state.ship.x, slot.y - state.ship.y);
         if (gap < 50) {
           await pilot.brake(true);
@@ -181,9 +237,7 @@ export class Session {
         } else {
           await pilot.approach(state, slot, gap);
         }
-        const target = state.rocks.find(
-          (rock) => rock.distance < 320 && rock.id !== this.protectedRockId
-        );
+        const target = state.rocks.find((rock) => rock.distance < 320);
         if (fire && target && Date.now() - lastShot > 650) {
           lastShot = Date.now();
           await pilot.fire(state, target);
@@ -196,6 +250,29 @@ export class Session {
       }
       await sleep(110);
     }
+  }
+
+  /**
+   * `hold`: stay braked where the scene put this wingman and, with `fire`, work the rock the
+   * scenario assigned it (`targets[index]`, a staged rock's name): turn onto it, then fire.
+   */
+  async holdAndFire(pilot, state, index, lastShot) {
+    await pilot.brake(true);
+    const name = this.wingmanMode.targets?.[index];
+    const id = name ? this.placed?.rocks[name]?.id : undefined;
+    const target = id ? state.rocks.find((rock) => rock.id === id) : undefined;
+    if (!target) {
+      return lastShot;
+    }
+    if (Math.abs(pilot.headingError(state, target)) > 0.08) {
+      await pilot.steerToward(state, target);
+      return lastShot;
+    }
+    if (this.wingmanMode.fire && Date.now() - lastShot > 650) {
+      await pilot.fire(state, target);
+      return Date.now();
+    }
+    return lastShot;
   }
 
   mark(name, extra = {}) {

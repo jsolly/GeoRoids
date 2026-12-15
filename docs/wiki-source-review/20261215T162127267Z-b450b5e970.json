@@ -1,0 +1,24 @@
+{
+  "note": "Merge cleanup: constants and a frame accessor only the deleted unit tests read are now module-private or gone, PlayerMotionService.ownsActorMotion is private, and debug diagnostic captures now include the motion report (local-ship corrections and rock snaps). No player-visible rule, value or demonstration changed.",
+  "sources": {
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:2b3983266f6e3ebbc91bb4909342aa0d11cf100b2d5f5c020ae8cf7a607c866f",
+      "replaces": ["20261215T161912865Z-72e061ce6f.json"]
+    },
+    "src/diagnostics/clientDiagnostics.ts": {
+      "reviewed": "sha256:ad8944c66e639ca3b298d9f73b3363fbdd6604d3b6ad93cfcbe20f147f899772",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/network/prediction/netClock.ts": {
+      "reviewed": "sha256:79172a80ce829225c545d9e4222ffaf1fc193188becee2b5c60a6447ea4b3388",
+      "replaces": ["20261212T143150978Z-8dff1cf2a3.json"]
+    },
+    "src/network/prediction/rockMotion.ts": {
+      "reviewed": "sha256:7c351efb028b443c9e611eb24b30b50170f70ec125570dd1c3543d1a66c59f60",
+      "replaces": ["20261212T152808894Z-4a5ba7db5d.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

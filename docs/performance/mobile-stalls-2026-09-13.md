@@ -148,5 +148,5 @@ Gaps in both clocks remain ambiguous with worker throttling, suspension and
 other scheduling causes. Check visibility/lifecycle epochs, clock-jump flags,
 worker status and omission counters before drawing any conclusion. The worker
 cannot establish memory pressure; native device evidence is still needed for
-that attribution. Hosted mobile Chromium smoke verifies the controls and export
+that attribution. Hosted mobile Chromium sanity check verifies the controls and export
 path only. Physical iPhone reproduction and interpretation remain acceptance.

@@ -1,0 +1,16 @@
+{
+  "note": "Reviewed against hud-network (Renderer, troubleshooting). docs/diagnostics.md now says the browser scenarios force the Canvas 2D twin with /?worldRenderer=canvas2d instead of SwiftShader WebGL2; the article's renderer fallback and its /?worldRenderer=canvas2d link stay accurate. server/createServer.ts only makes connection admission read the stepped clock on the test-only manual loop; production admission still reads performance.now(), so no player-visible behavior, article text or demonstration changes.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:e714ea97a94959b5c936adc69467159c5b0af25d9b0de8bd5614e3b0794f4404",
+      "replaces": ["20261215T114639659Z-feca5a38bd.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:b58e45e20b95b75add94547ca1bf5c744e2882927286deee03e9b19a232a8d0c",
+      "replaces": ["20261215T121657740Z-d65d68a1bd.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

@@ -109,19 +109,3 @@ export const EO_OUTLINES = {
 } as const satisfies Record<string, EoOutline>;
 
 export type EoOutlineId = keyof typeof EO_OUTLINES;
-const EO_HULL_COLOR = '#C4B5FD';
-
-export function serializeEoSatelliteSvg(typeId: EoOutlineId): string {
-  const outline: EoOutline = EO_OUTLINES[typeId];
-  const paths = outline.lines.map((line) => {
-    const points: string[] = [];
-    for (let i = 0; i < line.length; i += 2) {
-      points.push(`${line[i]},${line[i + 1]}`);
-    }
-    return `    <polyline points="${points.join(' ')}"/>`;
-  });
-  const ellipses = outline.ellipses.map(
-    ([cx, cy, rx, ry]) => `    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`
-  );
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 -34 68 68" width="68" height="68" role="img" aria-label="${outline.name}">\n  <title>${outline.name}</title>\n  <g fill="none" stroke="${EO_HULL_COLOR}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">\n${[...paths, ...ellipses].join('\n')}\n  </g>\n</svg>\n`;
-}

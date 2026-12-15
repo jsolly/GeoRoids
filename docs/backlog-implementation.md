@@ -5,7 +5,7 @@ capability injection and a separate measured loot-index repair PR. Status descri
 not Todoist completion. Each PR starts from fresh `origin/main`, ships through
 `/ship` semantic review and the full local gate, and merges by squash when CI is
 green. Verify successful Vercel and Railway deployments as applicable, then complete the
-matching production smoke. Never infer deployment success from CI alone.
+matching production sanity check. Never infer deployment success from CI alone.
 
 Gameplay acceptance covers desktop and touch with two clients, authoritative
 rules, prediction, snapshots, reconnect, restart, locality and affected Wiki

@@ -22,7 +22,7 @@ import type { Ship } from './Ship';
 const shipScreen = { x: 0, y: 0 };
 
 // Helper function to draw player name under ship
-export function drawPlayerName(
+function drawPlayerName(
   name: string,
   x: number,
   y: number,
@@ -240,7 +240,7 @@ export function drawHaulerHarpoonRelative(
 }
 
 /** A launched tool in flight. The latched tow cable itself is a lit scene row. */
-export function drawHaulerHarpoonVfx(
+function drawHaulerHarpoonVfx(
   ctx: DrawingContext,
   ship: Ship,
   screenX: number,
@@ -258,7 +258,7 @@ const SCOUT_SCAN_EDGE_OVERSHOOT = 1.1;
 const SCOUT_SCAN_FADE_START = 0.75;
 const SCOUT_SCAN_MAX_ALPHA = 0.28;
 
-export interface ScoutScanVisualHost {
+interface ScoutScanVisualHost {
   kitId: Ship['kitId'];
   abilityActiveFrames: number;
   health: number;
@@ -271,7 +271,7 @@ interface ScoutScanPulse {
 }
 
 /** The single expanding radar pulse, measured in viewport pixels. */
-export function scoutScanPulseGeometry(
+function scoutScanPulseGeometry(
   pulseIndex: number,
   screenX: number,
   screenY: number,

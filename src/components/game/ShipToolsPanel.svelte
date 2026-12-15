@@ -26,9 +26,9 @@
       >
         <span>{tool.name}{tool.selected ? ' · Selected' : ''}</span>
         {#if !tool.owned}
-          <span class="text-xs font-normal text-muted-foreground"
-            >Locked · Find in spider nests</span
-          >
+          <span class="text-xs font-normal text-muted-foreground">
+            Locked · Find in spider nests
+          </span>
         {/if}
       </Button>
     {/each}

@@ -5,12 +5,14 @@
   let { article, headingLevel }: { article: WikiArticle; headingLevel: 2 | 3 } = $props();
 </script>
 
-<a class="topic-card" href={`#${article.id}`}
-  ><span class="card-category eyebrow">{article.category}</span><svelte:element
-    this={`h${headingLevel}`}>{article.title} <span aria-hidden="true">↗</span></svelte:element
+<a class="topic-card" href={`#${article.id}`}>
+  <span class="card-category eyebrow">{article.category}</span><svelte:element
+    this={`h${headingLevel}`}
   >
-  <p>{article.summary}</p></a
->
+    {article.title} <span aria-hidden="true">↗</span>
+  </svelte:element>
+  <p>{article.summary}</p>
+</a>
 
 <style>
   .topic-card {

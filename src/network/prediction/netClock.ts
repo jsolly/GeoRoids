@@ -5,7 +5,7 @@ import { GAME } from '../../../shared/constants/gameplay';
  * local body touches are drawn: 100 ms, three 30 Hz snapshots, so ordinary
  * jitter always leaves a later sample to interpolate toward.
  */
-export const INTERPOLATION_DELAY_TICKS = Math.round(GAME.FPS / 10);
+const INTERPOLATION_DELAY_TICKS = Math.round(GAME.FPS / 10);
 
 /** Samples older than this stop shaping either offset: three seconds of play. */
 const WINDOW_FRAMES = GAME.FPS * 3;
@@ -67,11 +67,6 @@ export class NetClock {
       Math.abs(error) > RENDER_RESYNC_TICKS
         ? target
         : this.renderTick + 1 + Math.max(-RENDER_SLEW, Math.min(RENDER_SLEW, error * 0.05));
-  }
-
-  /** The local frame count, for history keyed by frame. */
-  currentFrame(): number {
-    return this.frame;
   }
 
   /** The newest snapshot tick heard, or 0 before any. */

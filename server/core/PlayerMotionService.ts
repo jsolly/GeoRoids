@@ -330,7 +330,7 @@ export class PlayerMotionService {
   }
 
   /** Buffered travel may follow stronger currents before its final reported pose. */
-  public maximumTravelSpeed(
+  private maximumTravelSpeed(
     actor: GameEntity,
     now: number,
     locked = actor.contourLock !== null
@@ -1177,7 +1177,7 @@ export class PlayerMotionService {
     return this.sessions.has(actorId) && !this.ownsActorMotion(actorId);
   }
 
-  public ownsActorMotion(actorId: string): boolean {
+  private ownsActorMotion(actorId: string): boolean {
     const session = this.sessions.get(actorId);
     if (!session) {
       return false;

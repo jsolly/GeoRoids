@@ -120,7 +120,6 @@ function watchRocks(margin) {
         nearAt: sync.near.get(id) ?? null,
         predicted: predicted.has(id),
         newest: network.netClock.newestSnapshotTick(),
-        lead: network.netClock.predictionTick() - network.netClock.currentFrame(),
       });
     }
   };

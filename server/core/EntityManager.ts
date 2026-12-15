@@ -95,7 +95,7 @@ export class EntityManager {
   private rng: RNGService;
   private readonly now: () => number;
 
-  constructor(rngService: RNGService, now: () => number = () => Date.now()) {
+  constructor(rngService: RNGService, now: () => number) {
     this.rng = rngService;
     this.now = now;
   }

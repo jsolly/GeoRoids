@@ -1,6 +1,8 @@
 // Shared types between client and server
 // These types are used in network communication and should be identical on both sides
 
+import type { SatelliteTypeId } from './shared/eoSatellites';
+
 export type DiagnosticLogRecord = {
   version: 1;
   timestamp: string;
@@ -361,7 +363,7 @@ export interface LootData {
   kind: LootKind;
 }
 
-export type SatellitePickupTypeId = import('./shared/eoSatellites').SatelliteTypeId;
+export type SatellitePickupTypeId = SatelliteTypeId;
 export type SatellitePickupState = 'loose' | 'stored' | 'orbiting' | 'broken';
 
 /** Server-owned collectible Earth-observation hardware. */

@@ -14,6 +14,6 @@ asteroid pose admission, and swept laser impacts. Asteroid drift uses
 
 `shared/heightfield.ts` defines the seeded heightfield and sampled gradient. `terrainConfig.ts` controls feature size, contour density, and travel strength. `terrainTravel.ts` calculates the shared travel velocity. The room seed in snapshots keeps clients and the server on the same terrain: `shared/terrainField.ts` holds that seeded field for both sides, and the client derives contour patches from it in `src/physics/terrain/terrainSession.ts`, discarding them when a reconnect applies a different seed. The homepage uses a fixed terrain preview with denser, muted lines and no stars.
 
-From `/Users/johnsolly/code/GeoRoids`, run `npm run test -- tests/unit/systems/isoContourTerrain.test.ts tests/unit/systems/contourLaser.test.ts tests/unit/ui/titleTerrain.test.ts` for terrain, contour, and homepage coverage. Desktop/mobile contour travel is a manual observation; the retired browser scenario no longer supplies automated evidence.
+No automated test covers terrain, contour or homepage terrain now. Desktop/mobile contour travel is a manual observation.
 
 Deploy both the Vercel client and Railway server. Both import this terrain model, so a client-only release leaves them using different physics.

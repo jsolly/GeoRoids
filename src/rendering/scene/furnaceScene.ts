@@ -33,7 +33,7 @@ const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 }
 const DECK_LOOK = { identity: hexToRgb('#91A7C0'), gloss: 0.7, albedo: 0.62 } as const;
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
-export const HEARTH_SHARE = 0.42;
+const HEARTH_SHARE = 0.42;
 /** Town Square's octagonal deck, as a share of its intake radius. */
 const DECK_SHARE = 1.6;
 /** Where the grate sits below the furnace centre, in intake radii. */
@@ -51,7 +51,7 @@ const EMBER_SPEED = 0.85;
  * vortices curling off its base, and a bright pool on the grate. Each tongue's
  * reach breathes on three detuned clocks, so the fire never repeats a pose.
  */
-export const FLAME_TONGUES = [
+const FLAME_TONGUES = [
   {
     heightScale: 1.16,
     halfWidth: 0.31,
@@ -108,7 +108,7 @@ export const FLAME_TONGUES = [
 const FLAME_LIFE = 0.5;
 
 /** Breath of one tongue at effects time `seconds`: 0.38..1.3 of its full reach. */
-export function flameRoar(phase: number, seconds: number): number {
+function flameRoar(phase: number, seconds: number): number {
   return (
     0.84 +
     Math.sin(seconds * 4.61 + phase) * 0.26 +
@@ -118,7 +118,7 @@ export function flameRoar(phase: number, seconds: number): number {
 }
 
 /** How far a tongue reaches above the grate, in world units, capped inside the intake. */
-export function flameReach(radius: number, heightScale: number, roar: number): number {
+function flameReach(radius: number, heightScale: number, roar: number): number {
   return Math.min(radius * heightScale * roar, radius * (MOUTH_DROP + FLAME_APEX));
 }
 

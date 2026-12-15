@@ -19,7 +19,7 @@ activation, a Railway configuration change, or a merge.
    order is supported. Classify the actual base and merged trees with
    `scripts/server-release-inputs.mjs`; this bundle requires a server release.
 4. Confirm both production Git deployments and a fresh canonical production
-   smoke before continuing to the dependent cooperative bundle. Configuration,
+   sanity check before continuing to the dependent cooperative bundle. Configuration,
    production data changes and campaign activation remain human-owned.
 
 ## Compatibility boundaries

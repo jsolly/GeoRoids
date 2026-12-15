@@ -2,7 +2,7 @@ export type MusicBedId = 'menu' | 'inGame' | 'danger' | 'route';
 
 export const MUSIC_BED_IDS = ['menu', 'inGame', 'danger', 'route'] as const;
 
-export type MusicBedCatalog = {
+type MusicBedCatalog = {
   menu: readonly string[];
   inGame: readonly string[];
   danger: readonly string[];
@@ -16,16 +16,10 @@ const PRODUCTION_BEDS: MusicBedCatalog = {
   route: ['/music/route-bed.ogg', '/music/route-bed.mp3'],
 };
 
-let catalog: MusicBedCatalog = PRODUCTION_BEDS;
-
 export function getMusicBedCatalog(): MusicBedCatalog {
-  return catalog;
+  return PRODUCTION_BEDS;
 }
 
 export function musicBedsAreConfigured(): boolean {
-  return catalog.menu.length > 0 || catalog.inGame.length > 0;
-}
-
-export function setMusicBedCatalogForTests(next: MusicBedCatalog): void {
-  catalog = next;
+  return PRODUCTION_BEDS.menu.length > 0 || PRODUCTION_BEDS.inGame.length > 0;
 }

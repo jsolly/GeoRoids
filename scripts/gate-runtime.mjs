@@ -6,7 +6,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { inheritAdmission, receiptEnvironment, runAdmitted } from './validation-admission.mjs';
 
-export function lifecycleCommand(root, environment, entry, mode = '--validation-child') {
+function lifecycleCommand(root, environment, entry, mode = '--validation-child') {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert(
     !['env', 'preenv', 'postenv'].some((name) => Object.hasOwn(manifest.scripts ?? {}, name)),

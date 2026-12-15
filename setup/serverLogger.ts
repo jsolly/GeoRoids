@@ -7,14 +7,14 @@ import { logsDirectory, RotatingLogFile } from './rotatingLogFile';
 
 const CATEGORIZED_LOG_MESSAGE_PATTERN = /^[A-Z][A-Z0-9_]{1,31}$/u;
 
-export enum ServerLogLevel {
+enum ServerLogLevel {
   ERROR = 0,
   WARN = 1,
   INFO = 2,
   DEBUG = 3,
 }
 
-export function resolveServerLogLevel(
+function resolveServerLogLevel(
   env: { NODE_ENV?: string; SERVER_LOG_LEVEL?: string } = {}
 ): ServerLogLevel {
   const explicit = (env.SERVER_LOG_LEVEL ?? process.env['SERVER_LOG_LEVEL'])?.toLowerCase();

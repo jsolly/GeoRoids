@@ -1,5 +1,7 @@
 // Run named scenarios in fresh co-op sessions and save clean frames plus an H.264/AAC clip
-// (game audio included) of the observer for each.
+// (game audio included) of the observer for each. Every scenario restarts the stack's game
+// server on a fresh world from the stack's seed and stages its scene there (scenarios.mjs,
+// stage-server.mjs), so each run starts from the same world, with only what it needs.
 //
 //   node capture.mjs --client-port 4310 --out DIR [--profiles desktop,phone]
 //     [--scenarios all|mine,tow] [--pilots 3] [--image-format jpeg|png] [--max-clip-s 20]
@@ -10,9 +12,11 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { actions } from './actions.mjs';
+import { PROFILES } from './browser.mjs';
 import { analyzeAudio, muxClip } from './media.mjs';
-import { ALL_SCENARIOS, scenarios } from './scenarios.mjs';
+import { ALL_SCENARIOS, layoutFor, STAGE_ORIGIN, scenarios } from './scenarios.mjs';
 import { Session } from './session.mjs';
+import { restartServer } from './stack.mjs';
 import {
   DEFAULT_OUT_ROOT,
   ensureDir,
@@ -26,13 +30,28 @@ import {
   stamp,
 } from './util.mjs';
 
+/** A fresh world from the stack's seed, with the scenario's standing rules set before anyone joins. */
+async function freshWorld(options, scenario) {
+  const stack = await restartServer(options.clientPort);
+  const origin = `http://127.0.0.1:${stack.serverPort}`;
+  const response = await fetch(`${origin}/harness/scene`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ worker: scenario.worker === true, spiders: scenario.spiders === true }),
+  });
+  if (!response.ok) {
+    throw new Error(`The stage server refused the scene: ${await response.text()}`);
+  }
+  return { origin, seed: stack.seed, world: stack.worlds };
+}
+
 async function runScenario({ name, scenario, profile, options, outDir }) {
   const session = new Session({
     baseUrl: options.baseUrl,
     observerProfile: profile,
     observerKit: scenario.observerKit ?? 'scout',
     wingmanKits: scenario.wingmanKits ?? ['hauler', 'scout'],
-    pilots: options.pilots,
+    pilots: scenario.pilots ?? options.pilots,
     outDir,
     prefix: `${name}--`,
     sound: options.sound,
@@ -51,10 +70,22 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   const report = { scenario: name, profile, description: scenario.description, steps: [] };
   const started = Date.now();
   try {
+    const world = await freshWorld(options, scenario);
+    report.world = {
+      seed: world.seed,
+      worker: scenario.worker === true,
+      spiders: scenario.spiders === true,
+    };
     await session.open();
     ctx.observer = session.observer;
     if ((scenario.join ?? 'auto') === 'auto') {
-      await session.joinAll();
+      await session.joinAll({ startWingmen: !scenario.stage });
+      if (scenario.stage) {
+        const scene = scenario.stage(layoutFor(PROFILES[profile], STAGE_ORIGIN));
+        ctx.stage = await session.stage(scene, world.origin);
+        report.world.stage = ctx.stage;
+        session.startWingmen();
+      }
     }
     session.mark('clip-start');
     for (const step of scenario.steps) {
@@ -63,15 +94,21 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
         throw new Error(`Unknown action ${step.action} in scenario ${name}`);
       }
       const stepStarted = Date.now();
-      const result = (await action(ctx, step)) ?? {};
-      report.steps.push({ action: step.action, ms: Date.now() - stepStarted, ...result });
-      if (result.achieved === false) {
-        log(`${name}/${profile}: ${step.action} not achieved (${result.reason ?? 'unknown'})`);
+      // An action says whether its moment happened only to steer the rest of its choreography.
+      // A real-time run is not a verdict (its timing varies run to run), so the summary keeps
+      // what was measured and the action's note, never a pass or fail.
+      const { achieved: _steering, reason, ...measured } = (await action(ctx, step)) ?? {};
+      report.steps.push({
+        action: step.action,
+        ms: Date.now() - stepStarted,
+        ...measured,
+        ...(reason === undefined ? {} : { note: reason }),
+      });
+      if (reason !== undefined) {
+        log(`${name}/${profile}: ${step.action}: ${reason}`);
       }
     }
-    report.ok = report.steps.every((step) => step.achieved !== false);
   } catch (error) {
-    report.ok = false;
     report.error = error.stack ?? String(error);
     log(`${name}/${profile} failed: ${error.message}`);
   }
@@ -140,7 +177,8 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const clientPort = intArg(options['client-port'], 4310);
   const settings = {
-    baseUrl: options.url ?? `http://127.0.0.1:${clientPort}/`,
+    clientPort,
+    baseUrl: `http://127.0.0.1:${clientPort}/`,
     pilots: intArg(options.pilots, 3),
     sound: options['no-sound'] !== true,
     music: options.music === undefined ? undefined : options.music === 'on',
@@ -162,7 +200,15 @@ async function main() {
   const out = resolve(options.out ?? join(DEFAULT_OUT_ROOT, `capture-${stamp()}`));
   ensureDir(out);
   log(`capturing ${names.join(', ')} for ${profiles.join(', ')} into ${out}`);
-  const summary = { harness: HARNESS_DIR, startedAt: new Date().toISOString(), settings, runs: [] };
+  const summary = {
+    harness: HARNESS_DIR,
+    verdict: 'none',
+    verdictNote:
+      'Real-time captures for a person to judge: frames, clips, audio and measurements. Nothing here passes or fails; the deterministic checks are the scenarios in tests/.',
+    startedAt: new Date().toISOString(),
+    settings,
+    runs: [],
+  };
   // Re-running some scenarios into an existing output replaces just those runs.
   const previous = join(out, 'summary.json');
   if (existsSync(previous)) {
@@ -193,7 +239,7 @@ async function main() {
       summary.runs.push(report);
       writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
       log(
-        `${profile}/${name}: ${report.ok ? 'ok' : 'NOT OK'}; frames ${report.frames.length}; clip ${report.clip ? `${(report.clip.bytes / 1e6).toFixed(1)} MB, audible ${report.clip.audible}` : 'none'}`
+        `${profile}/${name}: ${report.error === undefined ? 'captured' : 'harness error'}; frames ${report.frames.length}; clip ${report.clip ? `${(report.clip.bytes / 1e6).toFixed(1)} MB, audible ${report.clip.audible}` : 'none'}`
       );
     }
     rmSync(join(outDir, '.video-raw'), { recursive: true, force: true });
@@ -203,7 +249,7 @@ async function main() {
   writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
   const rows = summary.runs.map(
     (run) =>
-      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.ok ? 'ok ' : 'NO '} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
+      `${run.profile.padEnd(8)} ${run.scenario.padEnd(14)} ${run.error === undefined ? '   ' : 'ERR'} frames=${run.frames.length} pilotsOnScreen=${run.frames.map((frame) => frame.pilotsOnScreen ?? '-').join('/')} audible=${run.clip?.audible ?? '-'} lufs=${run.clip?.audio?.integratedLufs ?? '-'}`
   );
   process.stdout.write(`${rows.join('\n')}\n\nsummary: ${join(out, 'summary.json')}\n`);
   const bytes = folderBytes(out);

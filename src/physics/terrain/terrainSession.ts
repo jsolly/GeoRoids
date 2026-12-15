@@ -25,14 +25,13 @@ interface ContourPatch {
 
 let cache: ContourCache | null = null;
 const contourPatches = new Map<string, ContourPatch>();
-let contourPatchBuilds = 0;
 let contourPatchAccess = 0;
 let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
 let prefetchSuspended = false;
 
 // A large world needs a local contour patch. Overlap between adjacent patches
 // keeps the camera from seeing a gap when it crosses a patch boundary.
-export const CONTOUR_REGION_STEP = 1024;
+const CONTOUR_REGION_STEP = 1024;
 const CONTOUR_REGION_RADIUS = 1536;
 const CONTOUR_REGION_GRID_SIZE = 96;
 const EAGER_CONTOUR_RADIUS = 8000;
@@ -60,7 +59,6 @@ export function suspendTerrainPrefetch(suspended: boolean): void {
 function clearContourPatches(): void {
   stopTerrainPrefetch();
   contourPatches.clear();
-  contourPatchBuilds = 0;
   contourPatchAccess = 0;
 }
 
@@ -93,7 +91,6 @@ function touchContourPatch(patch: ContourPatch): ContourPatch {
 }
 
 function buildContourPatch(field: Heightfield, region: ContourRegion): ContourPatch {
-  contourPatchBuilds += 1;
   const levels = extractIsoContours(field, region.gridSize, TERRAIN.CONTOUR_INTERVAL, region);
   warmContourSpatialIndex(levels);
   return touchContourPatch({
@@ -212,34 +209,4 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
 
 function fieldRadiusIsSmallEnoughForFullContours(field: Heightfield): boolean {
   return field.radius <= EAGER_CONTOUR_RADIUS;
-}
-
-/** Test helper: how many local contour patches were marched for the current terrain. */
-export function builtContourPatchCount() {
-  syncContourCache();
-  return contourPatchBuilds;
-}
-
-/** Test helper: levels already marched for this view, without building or warming. */
-export function peekBuiltContourPatch(
-  center: Position,
-  viewRadius?: number
-): ContourLevel[] | undefined {
-  if (fieldRadiusIsSmallEnoughForFullContours(syncContourCache().field)) {
-    return undefined;
-  }
-  const region = contourRegionFor(center, viewRadius);
-  return contourPatches.get(regionKey(region))?.levels;
-}
-
-/** Read complete built geometry and its coverage without extracting or prefetching. */
-export function peekBuiltContourRegion(center: Position, viewRadius: number) {
-  const current = syncContourCache();
-  if (fieldRadiusIsSmallEnoughForFullContours(current.field)) {
-    const bounds = current.contourRegion;
-    return bounds ? { levels: current.contours, bounds } : undefined;
-  }
-  const bounds = contourRegionFor(center, viewRadius);
-  const patch = contourPatches.get(regionKey(bounds));
-  return patch ? { levels: patch.levels, bounds } : undefined;
 }

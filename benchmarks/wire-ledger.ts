@@ -58,7 +58,7 @@ function propertyBytes(name: string, value: unknown): number {
   return jsonBytes(name) + 1 + jsonBytes(value);
 }
 
-export interface SnapshotBytePartition {
+interface SnapshotBytePartition {
   readonly kind: 'keyframe' | 'delta';
   readonly sequence: number;
   readonly baseline: number | null;
@@ -67,7 +67,7 @@ export interface SnapshotBytePartition {
 }
 
 /** Each byte belongs to exactly one bucket. Container punctuation is explicit, never omitted. */
-export function partitionSnapshotBytes(text: string): SnapshotBytePartition {
+function partitionSnapshotBytes(text: string): SnapshotBytePartition {
   const envelope: unknown = JSON.parse(text);
   assert(record(envelope) && envelope['type'] === 'snapshot' && record(envelope['data']));
   assert.equal(JSON.stringify(envelope), text, 'Ledger requires the exact canonical emitted JSON');
@@ -276,7 +276,7 @@ interface CapturedMessage {
 }
 
 /** Replay actual text, including events, rather than trusting a prepared encoder frame. */
-export function replayWireLedger(
+function replayWireLedger(
   messages: readonly CapturedMessage[],
   mode: 'live' | 'diagnostic' = 'live'
 ): number {

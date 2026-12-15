@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { asteroidMaterialAt, MATERIAL_OUTLINES } from '../../shared/asteroidMaterials';
 import { containAsteroidPosition } from '../../shared/asteroidMotion';
 import { isColossalAsteroid } from '../../shared/asteroidScale';
@@ -15,6 +14,7 @@ import { WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
+import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
 
@@ -65,10 +65,6 @@ export class AsteroidManager {
    */
   private fastest = 0;
   private rng: RNGService;
-  /** Per-manager identity prevents delayed reports surviving a server restart. */
-  private readonly managerNonce = randomUUID();
-  /** Monotonic field generation; never reused after a clear in this manager. */
-  private fieldGeneration = 0;
 
   // Asteroid splitting constants.
   private readonly MIN_ASTEROID_SIZE = 10;
@@ -81,6 +77,8 @@ export class AsteroidManager {
 
   constructor(
     rngService: RNGService,
+    /** Names every rock this manager makes; the world's counters never give a name twice. */
+    private readonly ids: Pick<WorldIds, 'next'>,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -186,10 +184,6 @@ export class AsteroidManager {
     if (rock) {
       this.awake.wake(rock);
     }
-  }
-
-  public isAwake(asteroidId: string): boolean {
-    return this.awake.has(asteroidId);
   }
 
   /**
@@ -397,15 +391,13 @@ export class AsteroidManager {
 
     // Reset RNG for deterministic asteroid generation
     this.rng.reset();
-    this.fieldGeneration += 1;
-    const generation = this.fieldGeneration;
 
     const newAsteroids: AsteroidData[] = [];
 
-    // Scope deterministic slot IDs to this field generation. A delayed
-    // destroy/hit from a prior depleted field must never address a new rock.
+    // The world's counter never gives a name twice, so a delayed destroy or hit
+    // from a prior depleted field never addresses a new rock.
     for (let i = 0; i < count; i++) {
-      const asteroidId = `server-asteroid-${this.managerNonce}-${generation}-${i}`;
+      const asteroidId = this.ids.next('rock');
 
       const position = this.rng.randomPosition(bounds);
       const velocity = this.rng.randomVelocity(ROID.SERVER_VELOCITY_MAX);
@@ -571,7 +563,7 @@ export class AsteroidManager {
       const newVertices = newOffsets.length;
 
       newAsteroids.push({
-        id: `server-asteroid-${this.managerNonce}-${this.fieldGeneration}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        id: this.ids.next('rock'),
         position: containAsteroidPosition(
           destroyed.position.x + offsetX,
           destroyed.position.y + offsetY

@@ -1,0 +1,98 @@
+{
+  "note": "Reviewed the determinism change: every entity the server names comes from a counter instead of a UUID (rocks, saved point loot, AI Workers and pilots from the world's WorldIds counters, saved in the economy row so a restart never reuses a saved name; lasers, probes, pickups and loot collections from their manager's counter), spiders draw only from the world's seeded RNG, the checkpointer's idle wait is bounded by one timer instead of clock reads, the log epoch is a constant, the manual loop requires a seed, and check:determinism joins the static checks. Ids are never shown to players and the client parses none, so no article text changes. The loot and surge generators only gain the WorldIds argument; their rocks and shards keep the same seeded draws, and satellites and pickups render their pickups from the same seeded positions, so no demonstration changes.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:f07ae7081a5a352bfa7b7acff19405b9e0bd718508c02010f4135418809da6cd",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:f93504903a2c9b755169a4c674ac0930bc0651dcced21b70d2d0ff5a99c8444d",
+      "replaces": ["20261215T105036763Z-4c33047963.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:dd5c16c44b518a901394bc530f56fbbe9edb1500f05215b8e8c22459ac270db9",
+      "replaces": ["20261215T120247383Z-66ee7446e9.json"]
+    },
+    "server/core/AsteroidManager.ts": {
+      "reviewed": "sha256:ae9fdbd4f2c4637c9fcf951cbedac11399b7ddba85832e85088a720ebbd896de",
+      "replaces": ["20261215T105036763Z-4c33047963.json"]
+    },
+    "server/core/BotFleet.ts": {
+      "reviewed": "sha256:1ea9efad09750bc7c0377a5523a66d4f1fe130775b43a65a44e112dad197edde",
+      "replaces": ["20261208T163149478Z-cd920cdefe.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:6b56b935cac3bf304ca61f9ec488bcdc13c1ed944819300619ef61cbbe9a90c1",
+      "replaces": ["20261215T105036763Z-4c33047963.json"]
+    },
+    "server/core/LaserCombat.ts": {
+      "reviewed": "sha256:9b5d2d298eb44cc6b3f5f33b7f5ed96d92d5a5c45fc71d3ccce835e8a0d480ba",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "server/core/LootCollectionManager.ts": {
+      "reviewed": "sha256:cb890e1b3aafb86a11fcda1efcec86cdfb4e02d8bf9e74213061fae38b25b34c",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "server/core/LootManager.ts": {
+      "reviewed": "sha256:0c4255c54fac96ba588f3168f3fec0428c7a18c102f6bc122968c8aa2ffee0e9",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "server/core/SatellitePickupManager.ts": {
+      "reviewed": "sha256:125ae94b5d6816671c7d61c196de1f68b8550cfad3346df4efc92a19408b707b",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/core/SurveyProbeManager.ts": {
+      "reviewed": "sha256:fee802a190514dec60ade4a08701dd46fd80898de4f90d3cac490c5679ed855b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/TerrainSpiderManager.ts": {
+      "reviewed": "sha256:9350c65b307170aa1178bfc2047481dfefa0c836b744d4e10133a436d8e220a8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:9e5b003ecfa1029428c5424f1e5e677543b50c5d73968f3ab1bff1241ce272ed",
+      "replaces": ["20261210T143914100Z-da45fc3dfc.json"]
+    },
+    "server/core/WorldIds.ts": {
+      "reviewed": "sha256:bc784795daeceb92a520079c5247d793a6364ae5763dac8f4f564d2f54f89128",
+      "replaces": []
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:653dcce66dece5136712d89e1ccbc59fa0517c81e4b2b4d0d8e4eaf53429e6da",
+      "replaces": ["20261215T120247383Z-66ee7446e9.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:67e1254f00e471fcb56bca65f070573b1406f504ccb9137da46f3067abd85c28",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    },
+    "server/world/worldDataValidation.ts": {
+      "reviewed": "sha256:d0641c505e8569e4c0da8c09f9748c6cb178309d38d1bd968cb24e120ebc3d2e",
+      "replaces": ["20261212T014000982Z-62d82146a2.json"]
+    },
+    "shared/logRecords.ts": {
+      "reviewed": "sha256:00302fa47f5813eb48f03a972cfa69496e4bb5d21f5d246002224a236d6d40e9",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["loot", "pickups", "satellites", "surge"],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-media.ts": "field-manual",
+    "server/world/worldDataValidation.ts": "hud-network",
+    "shared/logRecords.ts": "hud-network",
+    "server/core/WorldIds.ts": "hud-network"
+  }
+}

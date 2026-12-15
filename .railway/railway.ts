@@ -10,7 +10,7 @@ export default defineRailway(() => {
       // Railway cannot be pinned; this is the release production last built with, so CI's
       // railpack-build lane reproduces that build. Move it with scripts/railpack-build.sh.
       // railpack.json keeps .mise.toml and mise.lock out of the build; .nvmrc pins Node.
-      railpackVersion: '0.45.0',
+      railpackVersion: '0.46.1',
     },
     deploy: {
       // Runs `node --import tsx server.ts` on Railpack's installed Node, never through a version manager's shims.

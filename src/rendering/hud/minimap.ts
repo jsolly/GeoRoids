@@ -89,7 +89,7 @@ function projectPosition(geometry: MiniMapGeometry, position: { x: number; y: nu
   );
 }
 
-export function projectLocalToMiniMapInto(
+function projectLocalToMiniMapInto(
   out: { x: number; y: number },
   center: Position,
   radius: number,
@@ -249,7 +249,7 @@ class RadarFogRaster {
 const radarFog = new RadarFogRaster();
 
 /** Draw the shared exploration mask behind known world marks. */
-export function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
+function drawExplorationFog(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry): void {
   radarFog.draw(ctx, geometry);
 }
 

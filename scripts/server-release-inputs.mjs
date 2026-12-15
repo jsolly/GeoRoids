@@ -106,7 +106,7 @@ function assertServerAvoidsClient(cwd = process.cwd(), tracked = trackedFiles(cw
 }
 
 /** The server release is its deployment directories plus runtime and build manifests. */
-export function serverReleaseInputs(cwd = process.cwd()) {
+function serverReleaseInputs(cwd = process.cwd()) {
   const tracked = trackedFiles(cwd);
   assertServerAvoidsClient(cwd, tracked);
   const inputs = tracked.filter(isDeploymentInput);
@@ -116,7 +116,7 @@ export function serverReleaseInputs(cwd = process.cwd()) {
   return inputs.sort();
 }
 
-export function requiresServerDeployment(baseSha, targetSha, cwd = process.cwd()) {
+function requiresServerDeployment(baseSha, targetSha, cwd = process.cwd()) {
   requireSha(baseSha);
   requireSha(targetSha);
   if (git(cwd, ['rev-parse', 'HEAD']) !== targetSha) {

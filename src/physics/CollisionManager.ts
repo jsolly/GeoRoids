@@ -33,11 +33,10 @@ export class CollisionManager {
    * `PlayerMotionReconciliation.buildHandoffPose`, which copies it into the
    * pose. Rounding or clamping a hull back inside the wall in either one would
    * mean the server never sees a contact, and the wall would silently stop
-   * being lethal; `tests/unit/network/wall-contact-reaches-the-server.test.ts`
-   * fails if it is. `Player.getStateForNetwork` is not on that list: its
+   * being lethal. `Player.getStateForNetwork` is not on that list: its
    * position is overwritten by the pose allocator in
    * `ConnectionManager.sendPlayerState`, so a clamp there never reaches the
-   * wire and no test guards it.
+   * wire.
    *
    * Returns true when a hull registered contact, so the caller can report that
    * frame's position at once — see `GameController.reportBoundaryContact`.

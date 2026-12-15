@@ -1,5 +1,5 @@
 /** Application-owned canvas backing estimate, not browser CPU/GPU memory or an OOM threshold. */
-export const BITMAP_BUDGET_BYTES = 64 * 1024 * 1024;
+const BITMAP_BUDGET_BYTES = 64 * 1024 * 1024;
 
 type Allocation = { owner: string; bytes: number; policy: 'presentation' | 'cache' };
 const allocations = new WeakMap<HTMLCanvasElement, Allocation>();

@@ -42,7 +42,7 @@ export function passageEnvelope(lx: number, ly: number, worldRadius: number): nu
 }
 
 /** Two warped families shape the contour field into narrow, connected cuts. */
-export function samplePassages(field: Heightfield, x: number, y: number): [Passage, Passage] {
+function samplePassages(field: Heightfield, x: number, y: number): [Passage, Passage] {
   const lx = x - field.cx;
   const ly = y - field.cy;
   const envelope = passageEnvelope(lx, ly, field.radius);

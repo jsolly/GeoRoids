@@ -91,8 +91,8 @@ import { hexToRgb, MINERAL_LOOK } from '../src/rendering/scene/shading';
 import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
-import { RecordingSocket } from '../tests/support/recordingSocket';
-import { parkSatellitePickups } from '../tests/support/satellitePickups';
+import { RecordingSocket } from './harness/recordingSocket';
+import { parkSatellitePickups } from './harness/satellitePickups';
 import { recordSatelliteDemo, type SatelliteDemoPanel } from './wiki-satellite-demo';
 
 type RenderContext = DrawingContext & Pick<CanvasRenderingContext2D, 'clip'>;

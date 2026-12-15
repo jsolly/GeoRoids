@@ -2,7 +2,7 @@ import type { ExplorationTile } from '../shared-types';
 import { type ExplorationMap, MAX_EXPLORATION_TILES, validExploration } from './exploration';
 
 export const EXPLORATION_VERSION = 1;
-export const ATLAS_SEGMENT_BYTES = 8192;
+const ATLAS_SEGMENT_BYTES = 8192;
 const ATLAS_CONTENT_BYTES = 1024 * 1024;
 const MAX_RECORDS = 64;
 const ID_FRAGMENT_CHARACTERS = 2048;

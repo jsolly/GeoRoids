@@ -38,7 +38,7 @@ Client rows sort by server receivedAt; other rows sort by timestamp.
 --file replaces the default files and may be repeated. Output is JSONL.
 Run from the GeoRoids repository root. No network requests are made.`;
 
-export function parseLogArguments(args: string[]): { files: LogInput[]; query: LogQuery } {
+function parseLogArguments(args: string[]): { files: LogInput[]; query: LogQuery } {
   const files: LogInput[] = [];
   const query: LogQuery = { last: 100 };
   for (let index = 0; index < args.length; index++) {
@@ -96,7 +96,7 @@ export function parseLogArguments(args: string[]): { files: LogInput[]; query: L
 }
 
 /** Streaming inputs and periodic pruning retain at most twice the requested row limit. */
-export async function readGameLogs(files: LogInput[], query: LogQuery) {
+async function readGameLogs(files: LogInput[], query: LogQuery) {
   let records: Array<{ at: number; order: number; record: DiagnosticLogRecord }> = [];
   let readFiles = 0;
   let ignoredLines = 0;

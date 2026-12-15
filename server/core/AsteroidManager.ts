@@ -189,10 +189,6 @@ export class AsteroidManager {
     }
   }
 
-  public isAwake(asteroidId: string): boolean {
-    return this.awake.has(asteroidId);
-  }
-
   /**
    * A rock placed or moved outside the belt pass must not slip past an awake
    * neighbour that is skipping its search on a known gap. It searches itself

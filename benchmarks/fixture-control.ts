@@ -19,7 +19,7 @@ import type { BenchmarkCompressionMode } from './websocket-compression';
 
 const PILOT_TOKEN_HASH_PATTERN = /^[a-f0-9]{64}$/u;
 
-export function normalizeFixtureAsteroids(asteroids: AsteroidData[]) {
+function normalizeFixtureAsteroids(asteroids: AsteroidData[]) {
   const slots = new Map(asteroids.map((asteroid, index) => [asteroid.id, `asteroid-${index}`]));
   return asteroids.map(({ id, phenomenon, ...asteroid }) => ({
     ...asteroid,

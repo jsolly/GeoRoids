@@ -12,7 +12,7 @@ interface AssetPin {
   sha256: string;
 }
 
-export type FetchAsset = (url: string, init?: RequestInit) => Response | Promise<Response>;
+type FetchAsset = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 const origin = 'https://www.georoids.com';
 const assetPattern = /^\/_vercel\/immutable\/[a-f0-9]{24}\/[a-zA-Z0-9_.-]+\.(?:js|css)$/u;
@@ -90,9 +90,7 @@ interface RetainedSnapshot {
   assets: AssetPin[];
 }
 
-export async function captureRetainedAssets(
-  fetchAsset: FetchAsset = fetch
-): Promise<RetainedSnapshot> {
+async function captureRetainedAssets(fetchAsset: FetchAsset = fetch): Promise<RetainedSnapshot> {
   const assets: AssetPin[] = [];
   const current = await currentPaths(fetchAsset);
   for (const path of current) {
@@ -136,7 +134,7 @@ function assertSnapshot(snapshot: unknown): asserts snapshot is VerifiableSnapsh
   }
 }
 
-export async function verifyRetainedAssets(
+async function verifyRetainedAssets(
   snapshot: unknown,
   fetchAsset: FetchAsset = fetch
 ): Promise<{

@@ -27,7 +27,7 @@ export class LootCollectionManager {
   }
 
   /** Server-authoritative pickup: first overlapping live ship wins. */
-  collect(): void {
+  private collect(): void {
     const collected = this.inputs.loot.collectOverlaps(this.inputs.actors.getAllEntities());
     const events: LootCollected[] = [];
     for (const { collector, loot } of collected) {

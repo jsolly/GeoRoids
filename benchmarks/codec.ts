@@ -7,9 +7,9 @@ import {
   type SnapshotFrame,
 } from '../shared/snapshotProtocol';
 import type { ServerGameSnapshot } from '../shared-types';
-import { snapshotFixture } from '../tests/unit/network/snapshotFixture';
 import type { Measurement } from './results';
 import { assertSelectedSnapshotState, SELECTED_SNAPSHOT_CONTRACT } from './snapshot-state';
+import { snapshotFixture } from './snapshotFixture';
 
 const FULL_FIXTURE_FIELDS = {
   cooperativeActive: false,

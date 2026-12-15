@@ -12,13 +12,7 @@ import {
 } from './wiki-review-ledger';
 import { wikiSourceDigest } from './wiki-source-digest';
 
-export async function checkWiki({
-  root,
-  args,
-}: {
-  root: string;
-  args: readonly string[];
-}): Promise<{
+async function checkWiki({ root, args }: { root: string; args: readonly string[] }): Promise<{
   output: string;
   exitCode: 0 | 1;
 }> {

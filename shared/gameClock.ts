@@ -21,7 +21,7 @@ export const MAX_TICK_DEBT_MS = MAX_CATCH_UP_TICKS * GAME_TICK_MS;
  * Returns 0 for a sub-frame delta so a 144 Hz display does not burn
  * explosion / invuln counters faster than the server.
  */
-export function ticksForElapsed(elapsedMs: number): number {
+function ticksForElapsed(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) {
     return 0;
   }

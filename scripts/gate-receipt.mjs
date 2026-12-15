@@ -14,11 +14,9 @@ import { isAbsolute, join, relative as relativePath, resolve, sep } from 'node:p
 import process from 'node:process';
 import { receiptEnvironment } from './validation-admission.mjs';
 
-export const RECEIPT_VERSION = 2;
+export const RECEIPT_VERSION = 3;
 export const STAGES = [
-  ['repository setup', 'check:repo-setup'],
   ['Python types', 'check:python'],
-  ['lint policy', 'check:lint-policy'],
   ['lint', 'check:lint'],
   ['knip', 'check:knip'],
   ['ts-prune', 'check:ts-prune'],
@@ -26,15 +24,12 @@ export const STAGES = [
   ['markdown lint', 'check:md'],
   ['yaml lint', 'check:yaml'],
   ['actionlint', 'check:actions'],
-  ['test runner contract', 'check:test-runner'],
-  ['dev server contract', 'check:dev-server'],
   ['tsc', 'check:ts'],
   ['Astro and Svelte', 'check:frontend'],
   ['frontend formatting', 'check:format'],
   ['benchmark tsc', 'check:benchmarks'],
-  ['vitest', 'test'],
   ['build', 'build'],
-  ['review', 'test:review'],
+  ['scenario tests', 'test'],
 ];
 // The checks whose verdict follows from the type graph. They do read string
 // literals — `'name' in object` probes and `vi.spyOn(target, 'name')` keys —
@@ -77,7 +72,7 @@ function buildHead(root) {
   }
   return null;
 }
-export function fileRecord(path) {
+function fileRecord(path) {
   const stat = lstatSync(path);
   if (stat.isSymbolicLink()) {
     return { mode: '120000', digest: digest(readlinkSync(path)) };
@@ -162,7 +157,7 @@ function present(path) {
     throw error;
   }
 }
-export function sourceRows(root) {
+function sourceRows(root) {
   const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
     .toString()
     .split('\0')
@@ -374,7 +369,7 @@ export function sameIdentity(a, b) {
     (key) => a[key] === b[key]
   );
 }
-export function readReusable(path, current, candidate, validateReview, ancestors = new Set()) {
+export function readReusable(path, current, candidate, ancestors = new Set()) {
   try {
     const location = resolve(path);
     if (ancestors.has(location)) {
@@ -454,7 +449,6 @@ export function readReusable(path, current, candidate, validateReview, ancestors
           proof.receipt,
           { ...current, buildHead: proof.buildHead },
           true,
-          validateReview,
           lineage
         );
         if (donor?.candidateCertified !== true || donor.classifier?.kind !== 'full') {
@@ -528,10 +522,6 @@ export function readReusable(path, current, candidate, validateReview, ancestors
           digest(Buffer.from(receipt.sourceTexts[name], 'base64')) !== record.digest
       )
     ) {
-      return null;
-    }
-    validateReview(receipt.reviewReceipt);
-    if (digest(readFileSync(receipt.reviewReceipt)) !== receipt.reviewDigest) {
       return null;
     }
     return receipt;

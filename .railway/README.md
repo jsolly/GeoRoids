@@ -19,10 +19,10 @@ field, and Railway support said on 2026-09-26 that no setting reliably controls
 the release a build runs: not `RAILPACK_VERSION`, Config as Code or
 Infrastructure as Code ([Central Station thread](https://station.railway.com/questions/railpack-version-is-ignored-on-both-cli-2c312ff4)).
 Production builds with Railway's current release, and each deployment's build
-log names it: `using build driver railpack-v0.45.0`.
+log names it: `using build driver railpack-v0.46.1`.
 
 `build.railpackVersion` records the release production's build log last named,
-`0.45.0`, and `scripts/railpack-build.sh` uses the same release, so the
+`0.46.1`, and `scripts/railpack-build.sh` uses the same release, so the
 `railpack-build` CI lane builds every pull request the way production builds.
 Move the two together. After a server deployment, compare its build-log line
 with the pin; when Railway has moved to a newer release, move the pin in a
@@ -128,5 +128,5 @@ The manual version-pin and ownership-plan workflows were removed on
 `RAILWAY_CONFIG_TOKEN` secret in the GitHub Environment
 `railway-production-config`, and nothing in this repository uses either now.
 Revoking that token in Railway and deleting the Environment are human-owned.
-No workflow may name that Environment or its secret again;
-`scripts/ci-contract.test.ts` fails if one does.
+No workflow may name that Environment or its secret again; no automated test
+catches one that does now.

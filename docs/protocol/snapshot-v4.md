@@ -47,7 +47,7 @@ WebSocket remains a separate version-1 diagnostic protocol.
 
 Verify the actual client and server release IDs after both hosts publish, then
 prove two-player snapshots, movement, accepted firing and private-token reconnect
-through the canonical production smoke. One host's successful deployment cannot
+through the canonical production sanity check. One host's successful deployment cannot
 prove that the other published. See [release operations](../agent-operations.md#deploy).
 
 Player rows carry `contourLock: {height, direction}` while following a contour.
@@ -80,9 +80,9 @@ row, not in a side table, so every snapshot, the client's ship and a resumed
 session see the same cable, and any path that clears the latch clears it.
 A keyframe or delta that leaves a cable naming another rock, a cable with no
 latch, or a cable whose `restLength` is not a finite positive number is refused
-whole (`Incomplete or invalid public snapshot DTO`);
-`tests/unit/network/snapshot-v4-refuses-a-tow-cable-that-disowns-its-latch.test.ts`
-guards each case.
+whole (`Incomplete or invalid public snapshot DTO`). No automated test guards
+that refusal now: a malformed frame is fault injection, which the scenario
+suites do not write.
 
 Physical contacts reach clients beside snapshots, not in them. Each 30 Hz
 broadcast drains `GameEngine.impacts` and sends a pilot one
@@ -387,7 +387,7 @@ error.
 Run from `/Users/johnsolly/code/GeoRoids` (or the integrated checkout):
 
 ```sh
-npm run test -- tests/unit/network/pilots-recover-complete-snapshots.test.ts tests/unit/network/current-pilots-share-a-server.test.ts tests/unit/network/runtime-client-negotiates-and-recovers.test.ts
+npm run test:server
 npm run benchmark -- measure codec --revision HEAD --seed 42
 npm run benchmark -- measure transport --revision HEAD --seed 42
 ```
@@ -399,15 +399,11 @@ the same benchmark code overlay, with dependency and before/after source hashes
 recorded. Transport is a single-revision realtime sample; compare client, server
 or codec with `npm run benchmark -- compare KIND --baseline REV --candidate REV`.
 
-The retained code tests exercise protocol decoding, malformed-frame preservation,
-entity updates, asteroid removals, unsupported-client rejection and pickup ownership.
-Real-clock late-join and reconnect scenarios were retired because snapshot-credit
-expiry could race their assertions. Run the retained server suite through its owned
-integration runner:
-
-```sh
-./scripts/test-runner.sh tests/integration/server/
-```
+The server scenarios in `tests/server/` exercise join snapshots, entity updates,
+asteroid removals and unsupported-client rejection over real sockets; no automated
+test covers protocol decoding, malformed-frame preservation or pickup ownership on
+its own now. Real-clock late-join and reconnect scenarios were retired because
+snapshot-credit expiry could race their assertions.
 
 The current codec measurement uses the original seeded snapshot fixtures and
 checks every decoded keyframe and delta against the fixture's expected wire state,
@@ -603,7 +599,7 @@ the gap.
 
 The snapshot version does not change for it. An activated campaign additionally requires
 `cooperativeVersion: 1` in the join body; older clients are refused before an
-actor is created. The shipped client, benchmark pilots and production smoke
+actor is created. The shipped client, benchmark pilots and production sanity
 advertise this capability. It is not a client-controlled activation switch:
 the authoritative world must already have its reviewed additive schema activated.
 

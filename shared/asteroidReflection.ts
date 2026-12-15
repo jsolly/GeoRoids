@@ -1,6 +1,6 @@
 import type { AsteroidData, Position } from '../shared-types';
 
-export type ReflectionAsteroid = Pick<
+type ReflectionAsteroid = Pick<
   AsteroidData,
   'id' | 'position' | 'size' | 'rotation' | 'vertices' | 'offsets'
 >;

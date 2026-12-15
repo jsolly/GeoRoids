@@ -28,9 +28,6 @@ export class AuthoritativeProjectileField {
       velocity: { ...row.velocity },
     }));
   }
-  getProjectiles(): readonly PlayerProjectileState[] {
-    return this.rows;
-  }
   trackShot(ship: Ship, laser: Laser): string {
     this.expirePendingShots();
     const requestId = crypto.randomUUID();

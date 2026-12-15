@@ -1,85 +1,64 @@
+import { availableParallelism } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineConfig } from 'vitest/config';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
-const testSessionDirectory = process.env['GEOROIDS_TEST_SESSION_DIR'];
+
+interface SuiteConfig {
+  readonly include: string[];
+  /** The most files the suite runs at once on a machine with CPUs to spare. */
+  readonly maxWorkers: number;
+}
+
+/**
+ * Each `TEST_SUITE` the scripts in package.json select; with none set, `npm test` runs them all.
+ * `e2e` (after `npm run build`) drives the built client, served by the real game server, through
+ * Chromium. `server` connects pilots to a real game server over its WebSocket and needs no build.
+ * Every file runs its own game server, so a worker beyond the machine's CPUs only slows every file
+ * down: `selectSuite` caps each suite at the CPUs it may use.
+ */
+const SUITES = {
+  e2e: { include: ['tests/game/**/*.test.ts', 'tests/wiki/**/*.test.ts'], maxWorkers: 4 },
+  server: { include: ['tests/server/**/*.test.ts'], maxWorkers: 4 },
+} satisfies Record<string, SuiteConfig>;
+
+type Suite = keyof typeof SUITES;
+
+const isSuite = (name: string): name is Suite => Object.hasOwn(SUITES, name);
+
+function selectSuite(cpus: number): SuiteConfig {
+  const name = process.env['TEST_SUITE'];
+  if (name === undefined) {
+    const suites = Object.values(SUITES);
+    return {
+      include: suites.flatMap((entry) => entry.include),
+      maxWorkers: Math.min(Math.max(...suites.map((entry) => entry.maxWorkers)), cpus),
+    };
+  }
+  if (!isSuite(name)) {
+    throw new Error(
+      `Unknown TEST_SUITE "${name}"; expected one of ${Object.keys(SUITES).join(', ')}.`
+    );
+  }
+  const suite = SUITES[name];
+  return { ...suite, maxWorkers: Math.min(suite.maxWorkers, cpus) };
+}
+
+const { include, maxWorkers } = selectSuite(availableParallelism());
 
 export default defineConfig({
   root: repositoryRoot,
-  plugins: [svelte({ configFile: fileURLToPath(new URL('../app/svelte.ts', import.meta.url)) })],
-  ...(testSessionDirectory ? { cacheDir: `${testSessionDirectory}/cache/vitest` } : {}),
   test: {
     root: repositoryRoot,
-    ...(testSessionDirectory
-      ? { fsModuleCachePath: `${testSessionDirectory}/cache/vitest-modules` }
-      : {}),
-    environment: 'jsdom',
-    setupFiles: ['tests/viteSetup.ts'],
-    // `--changed` reruns everything when one of these changes. Vitest matches absolute paths,
-    // so each pattern starts with `**/`. It already follows this config and the setup file; the
-    // sibling test configs and the Svelte compiler config are not in any test's import graph.
-    forceRerunTriggers: [
-      ...configDefaults.forceRerunTriggers,
-      '**/config/testing/**',
-      '**/config/app/svelte.ts',
-    ],
-    globals: true,
-    includeTaskLocation: true,
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: 'unit',
-          include: configDefaults.include.map((pattern) => `tests/unit/${pattern}`),
-          exclude: ['tests/unit/components/**'],
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'components',
-          include: configDefaults.include.map((pattern) => `tests/unit/components/${pattern}`),
-        },
-        resolve: { conditions: ['browser'] },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'integration',
-          include: configDefaults.include.map((pattern) => `tests/integration/${pattern}`),
-        },
-      },
-    ],
-    exclude: configDefaults.exclude,
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'json-summary', 'lcov'],
-      include: ['src/**/*.ts', 'shared/**/*.ts', 'server/**/*.ts'],
-      exclude: ['src/types/**', 'src/wiki/**'],
-      reportsDirectory: 'coverage',
-    },
-    testTimeout: 120000, // watchdog for owned code-test I/O; scenario clocks advance explicitly
-    hookTimeout: 30000,
-    env: {
-      VITEST: 'true',
-      NODE_ENV: 'test',
-    },
-    // Unit and component files run side by side, one isolated fork each, with the
-    // cases inside a file in order. The integration runner passes its own
-    // single-worker flags.
+    include,
+    // The game server keeps one engine per process, so every file gets its own fork.
     pool: 'forks',
     isolate: true,
-    sequence: {
-      concurrent: false,
-    },
-    maxConcurrency: 1,
-  },
-  resolve: {
-    extensions: ['.ts', '.js', '.svelte'],
-    // DOM simulation does not turn Node transport dependencies into browser packages.
-    // Only the Svelte component project needs client compilation conditions.
-    conditions: ['node'],
+    maxWorkers,
+    sequence: { hooks: 'list' },
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    env: { ASTRO_TELEMETRY_DISABLED: '1', NODE_ENV: 'test' },
   },
 });

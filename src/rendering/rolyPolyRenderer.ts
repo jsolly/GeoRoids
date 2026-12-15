@@ -4,7 +4,7 @@ import { getRolyPolys } from '../physics/terrain/rolyPolySession';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
 
-export function drawRolyPoly(
+function drawRolyPoly(
   ctx: DrawingContext,
   animal: RolyPolyState,
   position: Position,

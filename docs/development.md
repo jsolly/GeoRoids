@@ -100,8 +100,8 @@ The receipt detects install drift, not arbitrary changes to every package file;
 warm hooks also miss packages outside the installed lock or an invalid dependency
 graph until the next explicit setup.
 
-Automated code checks never launch or download browsers. Before a push, run the checks the change
-reaches from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
+Static checks never launch or download browsers; only the `e2e` scenario suite does, after
+`npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
 which `npm run gate` reproduces locally:
 
 ```bash
@@ -119,8 +119,7 @@ The complete gate and static CI lane run `check:python` as an explicit step,
 using pinned mypy 2.4.1 in strict mode
 with implicit `Any` expressions rejected. It checks the complete Wiki GIF
 encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
-argument namespace describes the same parser conversions and defaults. The
-setup test suite (`scripts/test-repo-setup.py`) remains outside this slice; this
+argument namespace describes the same parser conversions and defaults. This
 is not complete repository Python coverage. Production builds and `check:wiki` do not require
 uv or mypy. No Wiki behavior or media baseline changes.
 
@@ -139,8 +138,8 @@ commit, with nothing to approve or reinstall. The warm session hook sets the sam
 path.
 
 Pre-commit runs only fast checks, in about 15 seconds. Before a push, run
-`npm run check:changed`: types, Astro/Svelte diagnostics, the Wiki review, unused-code checks
-and the unit tests affected since `origin/main`. CI is required to merge and is the backstop
+`npm run check:changed`: types, Astro/Svelte diagnostics, the Wiki review against `origin/main`
+and unused-code checks; it runs no tests. CI is required to merge and is the backstop
 for everything the hooks check. `npm run gate` (`gate/run.sh`) runs the complete battery locally.
 
 Secrets and known-bad code stop at four points. Every scan fails closed: a missing tool, a
@@ -208,13 +207,13 @@ succeed on that head. The merge is attributed to the agent's account, so the
 repository's normal push workflows start. Hold a pull request by converting it
 to a draft or running `gh pr merge --disable-auto`. Dependabot pull requests are
 never armed unless John asks. Dependabot cannot run the local gate, so its pull
-requests also run the unit suite in CI's `unit-tests` lane, which `ci` requires
+requests also run both scenario suites in CI's `scenario-tests` lane, which `ci` requires
 on them ([CI and local review](ci-and-local-review.md#required-pr-checks)).
 Repository auto-merge stays enabled. Rulesets are unchanged.
 
 Preserve existing code-only Deploy, production-main-only Vercel and opt-in Preview
 rules. Never trigger a preview merely to validate this migration. Verify the
-intended deployment and exact-release smoke when the repository requires them.
+intended deployment and exact-release sanity check when the repository requires them.
 
 ## Infrastructure and access
 

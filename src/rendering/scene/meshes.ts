@@ -22,7 +22,7 @@ import {
   pillowHeightAt,
 } from './meshGeometry';
 
-export const MESH_IDS = [
+const MESH_IDS = [
   'scout',
   'hauler',
   'hauler-boost_coupling',

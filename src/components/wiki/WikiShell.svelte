@@ -259,13 +259,15 @@
     <a class="brand" href="/">△ GEOROIDS</a><a href="#content">Field manual</a><Button
       class="min-h-11"
       href="/"
-      variant="outline">Play GeoRoids ↗</Button
+      variant="outline"
     >
+      Play GeoRoids ↗
+    </Button>
   </header>
   <div class="layout">
     <aside class="sidebar" aria-label="Manual navigation">
-      <search
-        ><form
+      <search>
+        <form
           id="search-form"
           onsubmit={(event) => {
             event.preventDefault();
@@ -291,24 +293,27 @@
               variant="ghost"
               aria-label="Clear search"
               hidden={!query}
-              onclick={clearSearch}>×</Button
+              onclick={clearSearch}
             >
+              ×
+            </Button>
           </div>
-        </form></search
-      >
+        </form>
+      </search>
       <details id="navigation" bind:open={navigationOpen}>
         <summary>Browse the manual</summary>
         <nav id="article-nav" aria-label="Topics">
-          <a href="#content" aria-current={overview && !query.trim() ? 'page' : undefined}
-            >Overview</a
-          >
+          <a href="#content" aria-current={overview && !query.trim() ? 'page' : undefined}>
+            Overview
+          </a>
           {#each categories as category (category)}<section>
               <h2>{category}</h2>
               {#each articles.filter((entry) => entry.category === category) as entry (entry.id)}<a
                   href={`#${entry.id}`}
                   aria-current={entry.id === route && !query.trim() ? 'page' : undefined}
-                  >{entry.title}</a
-                >{/each}
+                >
+                  {entry.title}
+                </a>{/each}
             </section>{/each}
         </nav>
       </details>
@@ -322,9 +327,9 @@
             data-panel="article"
           >
             <div class="breadcrumb">
-              <a href="#content">Field manual</a><span aria-hidden="true">/</span><span
-                >{entry.category}</span
-              >
+              <a href="#content">Field manual</a><span aria-hidden="true">/</span><span>
+                {entry.category}
+              </span>
             </div>
             <article>
               <header class="article-header">
@@ -359,8 +364,10 @@
                 <div>
                   {#each relatedArticles(entry) as item (item.id)}<a
                       class="related-link"
-                      href={`#${item.id}`}>{item.title}</a
-                    >{/each}
+                      href={`#${item.id}`}
+                    >
+                      {item.title}
+                    </a>{/each}
                 </div>
               </aside>
             </article>

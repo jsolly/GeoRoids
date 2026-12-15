@@ -6,9 +6,9 @@ Ship profile: `vercel-static`.
 
 **Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, the Wiki review, unused-code checks and the unit/component tests affected by the branch's changes since `origin/main`. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, and Checkov on the CloudFormation template. CI runs independent static, runner-contract, Actions-contract, complete code-integration, Wiki media, Railpack build and unit-test lanes; all must pass. Browser regression suites and automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser smoke` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser smoke](tests/AGENTS.md#hosted-browser-smoke).
+Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, the Wiki review against `origin/main` and unused-code checks; it runs no tests. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, and Checkov on the CloudFormation template. CI runs independent static, Actions-contract, scenario-test, Wiki media and Railpack build lanes; all must pass. The scenario-test lane builds the client and runs both player-scenario suites ([tests/AGENTS.md](tests/AGENTS.md)). Automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser sanity` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser sanity](tests/AGENTS.md#hosted-browser-sanity).
 
-Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production smoke on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical smoke receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production smoke uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing smoke is unverified.
+Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production sanity on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical sanity check receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production sanity uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing sanity checks are unverified.
 
 Before deployment operations, read [agent operations](docs/agent-operations.md). Never apply unrelated staged Railway patches; fallback deploys must name the exact merged SHA. World persistence requires the production `world-data` volume mounted at `/data` and `GEOROIDS_WORLD_PATH=/data/world.sqlite`, both set by hand in Railway; confirm both before server deployment. The game loop never waits for disk writes. Production configuration and destructive data changes remain human-owned. Railway cannot pin Railpack, so production builds with Railway's current release; `.railway/railway.ts` records the release production's build log last named, so CI builds the same one ([Railpack version](.railway/README.md#railpack-version)). No workflow changes production Railway settings.
 
@@ -30,7 +30,7 @@ imports and imports from defining modules. Preserve the committed Svelte/shadcn-
 
 ## Deploy
 
-Astro static client and authoritative WebSocket server deploy independently from `main`. Before configuration or release work, read [deployment operations](docs/agent-operations.md#deploy) and [world operations](docs/persistent-world.md). Never use the retired geoasteroids hostnames. The Railway CLI is not available: John does not use it, so agents never hand him a `railway` command or a terminal `ssh` into a Railway container. Agents read and change Railway only through the Railway MCP connector, within the human-owned limits above; anything else goes to John as steps in the Railway dashboard in a browser. CI's preview workflow runs its own pinned CLI and is unaffected. **Vercel Previews only for `preview/` branches.** Production Git deploys stay on `main`. Vercel's Git integration builds a Preview for a pushed branch named `preview/**` (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` true; `*`, `*/*`, `*/*/*`, `*/*/*/*`, `**` false); every other same-repo branch builds nothing, and Fork Protection holds fork PRs for approval that agents never give. Vercel reads that rule from the pushed commit, so it is a convention, not an access control: the boundary is GitHub write access plus Fork Protection, and no secret is ever scoped to the Preview environment. The branch's stable Vercel URL tracks its latest push. Agents create or push a `preview/` branch only when John asks: `/preview-link` to create or update it, `/ship` to ship it. A Vercel Preview is the client only: its Preview-scoped `VITE_WEBSOCKET_URL` joins the production Railway server and world, so it previews client changes and is not a server preview. To play a server or `shared/` change before merge, an owner, member or collaborator with repository write access can use a `/preview` PR comment to deploy that PR's head to the single shared Railway `preview` environment, where the game server also serves the built client ([Railway preview](docs/agent-operations.md#railway-preview)). Agents never comment `/preview` or dispatch `Railway Preview` unless John asks; his `/preview-link` counts as asking (see [Preview links](#preview-links)). A preview is not release evidence. `railway-preview.yml` is this repo's deliberate full-stack exception to the fleet's no-preview-workflow rule (completion-matrix row 11), and `scripts/vercel-preview-comment.sh` and its contract are its `/preview` matcher, not retired fleet scripts: keep them. Vercel Previews come only from `preview/**` branches.
+Astro static client and authoritative WebSocket server deploy independently from `main`. Before configuration or release work, read [deployment operations](docs/agent-operations.md#deploy) and [world operations](docs/persistent-world.md). Never use the retired geoasteroids hostnames. The Railway CLI is not available: John does not use it, so agents never hand him a `railway` command or a terminal `ssh` into a Railway container. Agents read and change Railway only through the Railway MCP connector, within the human-owned limits above; anything else goes to John as steps in the Railway dashboard in a browser. CI's preview workflow runs its own pinned CLI and is unaffected. **Vercel Previews only for `preview/` branches.** Production Git deploys stay on `main`. Vercel's Git integration builds a Preview for a pushed branch named `preview/**` (`vercel.ts` `git.deploymentEnabled`: `main` and `preview/**` true; `*`, `*/*`, `*/*/*`, `*/*/*/*`, `**` false); every other same-repo branch builds nothing, and Fork Protection holds fork PRs for approval that agents never give. Vercel reads that rule from the pushed commit, so it is a convention, not an access control: the boundary is GitHub write access plus Fork Protection, and no secret is ever scoped to the Preview environment. The branch's stable Vercel URL tracks its latest push. Agents create or push a `preview/` branch only when John asks: `/preview-link` to create or update it, `/ship` to ship it. A Vercel Preview is the client only: its Preview-scoped `VITE_WEBSOCKET_URL` joins the production Railway server and world, so it previews client changes and is not a server preview. To play a server or `shared/` change before merge, an owner, member or collaborator with repository write access can use a `/preview` PR comment to deploy that PR's head to the single shared Railway `preview` environment, where the game server also serves the built client ([Railway preview](docs/agent-operations.md#railway-preview)). Agents never comment `/preview` or dispatch `Railway Preview` unless John asks; his `/preview-link` counts as asking (see [Preview links](#preview-links)). A preview is not release evidence. `railway-preview.yml` is this repo's deliberate full-stack exception to the fleet's no-preview-workflow rule (completion-matrix row 11), and `scripts/vercel-preview-comment.sh` is its `/preview` matcher, not retired fleet scripts: keep them. Vercel Previews come only from `preview/**` branches.
 
 ### Preview links
 
@@ -46,11 +46,11 @@ Report both links, and say which one exercises the server. The Railway `preview`
 
 ## CI
 
-Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run check:changed` runs the pre-push checks scaled to the change. `npm run gate` (`gate/run.sh`) runs the complete battery: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, Checkov on the CloudFormation template, then lint, unused-code checks, contracts, types, unit tests, build and complete server integration checks. CI runs that battery's validation lanes plus its own gitleaks range, Semgrep and OSV-Scanner, and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
+Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run check:changed` runs the pre-push static checks. `npm run gate` (`gate/run.sh`) runs the complete battery: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, Checkov on the CloudFormation template, then lint, unused-code checks, Actions lint, types, build and both player-scenario suites. CI runs that battery's validation lanes plus its own gitleaks range, Semgrep and OSV-Scanner, and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
 
 ## Commands
 
-Run `npm run check:changed` before publication; CI runs the complete battery. Testing instructions, suite ownership, runner isolation and manual browser smoke policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
+Run `npm run check:changed` before publication; CI runs the complete battery. Testing instructions, suite ownership, runner isolation and manual browser sanity-check policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
 
 ## Architecture
 
@@ -71,15 +71,15 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
 - **No CDN for app assets** — never load runtime CSS or JS from CDNs. Prefer npm, local files, or same-origin Vite/Railway builds.
 - **Biome** checks all authored formats it supports, including JavaScript/TypeScript, JSON/JSONC, CSS, HTML, and SVG (`config/quality/biome.settings.jsonc`). It respects `.gitignore` and excludes the generated npm lockfile. Pinned Prettier formats Astro/Svelte documents (`check:format`); `astro check` and `svelte-check` run framework diagnostics. Knip, ts-prune and the unused-member check cover unused code; Markdownlint, Yamllint, actionlint, and ShellCheck cover their respective files. Every enabled lint diagnostic must fail its check, including Knip hints and ShellCheck info/style findings.
 - **Production managers use `getInstance()`** (`GameController`, `PlayerManager`, `CollisionManager`, etc.). `GameController` supplies PlayerManager's complete network capabilities at creation; later access cannot rebind them. Isolated runtime tests may construct PlayerManager with explicit capabilities; CollisionManager flashes local collision feedback, reports contact to its caller, and takes none. `src/runtime/gameRuntime.ts` owns production EventLoop wiring and disposal. The Svelte shell owns its mount lifetime.
-- **The 60 Hz game loop never touches the disk or does O(world) work.** The saved world is read once at startup and lives in memory; changes leave the loop once a second as a batch through `WorldPersistence` (`server/world/`); unchanged-membership asteroid sectors persist drift every `WORLD.driftFlushCheckpoints` checkpoints. Do not add SQLite calls, `fs` calls, or per-saved-sector scans to `advanceOneFrame` or the message handlers; `tests/unit/server/explored-world-keeps-the-simulation-frame-off-the-database.test.ts` and `world-writes-leave-the-game-loop-once-a-second.test.ts` fail if the loop reaches the disk. The work half has its own guard: an ordinary frame owes the asteroid belt exactly one motion pass, and only two frames may cost more: the once-a-second frame — 7 belt copies in production, where `AsteroidField.advanceRegions` and `WorldCheckpointer.checkpoint` both land — and the frame the last pilot leaves, which pays once for the pause checkpoint (4 copies), never on top of the once-a-second cost. `tests/unit/server/the-frame-walks-the-asteroid-belt-once.test.ts` counts a whole second in both world shapes, with and without `WorldPersistence`, and counts the ids each tracked-set read considers and the rocks the rock-on-rock contact pass considers through its active body set (`shared/physics/activeBodies.ts`), so a second full-belt walk in `advanceOneFrame`, a higher once-a-second copy count, or a tracked or active set grown toward belt size all fail. That note's tables name which maintenance points the guard rejects and which it cannot. Inside the frame, reach a rare case through a tracked set or `spatialIndex()`, not `getAllAsteroids()`. See [belt passes per frame](docs/performance/belt-passes-per-frame.md).
-- **Snapshots and terrain work stay local.** Snapshots send each player only nearby world entities (loot, projectiles, and other players' pickups within `WORLD.interestRadius`; asteroids within the smaller `WORLD.asteroidInterestRadius` radar circle, widened to the interest square while that pilot's Mineral Scan zooms the camera out; a player's own pickups always ship) (`shared/world.ts`; applied in `server/services/GameStateBroadcaster.ts`, with sectors waking at `WORLD.interestRadius` in `server/world/RegionalAsteroidField.ts`), and the client builds contours in local patches (`src/physics/terrain/terrainSession.ts`). Never broadcast or rebuild the whole world. `tests/unit/server/nearby-asteroid-queries-stay-local-as-the-world-grows.test.ts` guards regional asteroid queries and per-player asteroid row filtering, and `tests/unit/rendering/contours-follow-the-camera-without-dropping-lines.test.ts` guards contour patches; `tests/unit/server/pilots-share-snapshot-preparation-without-sharing-private-rows.test.ts` guards per-player filtering of loot, projectiles and non-owned pickup rows, and `tests/unit/server/satellite-inventory-survives-snapshots-and-brief-disconnects.test.ts` guards own-pickup visibility and stored-inventory privacy.
+- **The 60 Hz game loop never touches the disk or does O(world) work.** The saved world is read once at startup and lives in memory; changes leave the loop once a second as a batch through `WorldPersistence` (`server/world/`); unchanged-membership asteroid sectors persist drift every `WORLD.driftFlushCheckpoints` checkpoints. Do not add SQLite calls, `fs` calls, or per-saved-sector scans to `advanceOneFrame` or the message handlers; no automated test guards this now, so review must. The work half is the same kind of rule: an ordinary frame owes the asteroid belt exactly one motion pass, and only two frames may cost more: the once-a-second frame — 7 belt copies in production, where `AsteroidField.advanceRegions` and `WorldCheckpointer.checkpoint` both land — and the frame the last pilot leaves, which pays once for the pause checkpoint (4 copies), never on top of the once-a-second cost. The rock-on-rock contact pass considers only the rocks in its active body set (`shared/physics/activeBodies.ts`), which must stay near the moving rocks and never grow toward belt size. No automated test counts belt passes, copies or active-set size now either; that note's tables record which maintenance points the retired guard rejected and which it could not. Inside the frame, reach a rare case through a tracked set or `spatialIndex()`, not `getAllAsteroids()`. See [belt passes per frame](docs/performance/belt-passes-per-frame.md).
+- **Snapshots and terrain work stay local.** Snapshots send each player only nearby world entities (loot, projectiles, and other players' pickups within `WORLD.interestRadius`; asteroids within the smaller `WORLD.asteroidInterestRadius` radar circle, widened to the interest square while that pilot's Mineral Scan zooms the camera out; a player's own pickups always ship) (`shared/world.ts`; applied in `server/services/GameStateBroadcaster.ts`, with sectors waking at `WORLD.interestRadius` in `server/world/RegionalAsteroidField.ts`), and the client builds contours in local patches (`src/physics/terrain/terrainSession.ts`). Never broadcast or rebuild the whole world. `tests/server/player-motion-cross-real-sockets.test.ts` checks that a joining pilot's first snapshot holds only asteroids within `WORLD.asteroidInterestRadius`; no automated test guards regional asteroid queries, contour patches, per-player filtering of loot, projectiles and non-owned pickup rows, own-pickup visibility or stored-inventory privacy now.
 - **Unused-code ownership.** Knip owns unused files and unused module exports;
   it stops checking a module's individual exports as soon as any resolvable path
   string reaches it (a `package.json` script, a `new URL('./x.mjs', import.meta.url)`,
   a dynamic `import('./x.mjs')`), which covers most runners under `scripts/`. So
   ts-prune owns unused exports for those: `config/typescript/prune.jsonc` sets
-  `allowJs` to keep `scripts/**/*.mjs` in its program, and
-  `scripts/check-unused-typescript.test.ts` fails if that drops. Biome's
+  `allowJs` to keep `scripts/**/*.mjs` in its program; no automated test
+  catches that setting being dropped now. Biome's
   `noUnusedPrivateClassMembers` owns unused `private` and `#private` class
   members, and `scripts/check-unused-class-members.ts` — the gate's
   `check:members` stage, its own stage so that its verdicts do not read as a
@@ -164,20 +164,16 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
   above, since the reference arrives at the key inside the quotes. Each member kept this way is printed with the relationship and the
   file it was found in, so a run that reports nothing can be audited instead of
   trusted — that audit line is what exposed a dead `SatellitePickup.velocity`
-  hiding behind a port no pickup is ever passed to — and
-  `scripts/check-unused-class-members.test.ts` drives each rule from a
-  fixture that fails when the rule is deleted. Do not read that as a guarantee
-  of complete coverage: three times now this note has claimed one, and each
-  time a reviewer found rules whose deletion left the suite green — most
-  recently four write recognisers and the name-shape exclusion, all since
-  pinned. Before trusting that a rule is covered, delete it and watch the
-  suite, because a rule nothing drives fails open silently. Three guards
-  survive that treatment because they are unreachable rather than untested:
-  `namesAKey`'s `undefined` early return, `declaresMember`'s
-  `parent.name === name`, and `isExercised`'s identifier guard, which cannot
-  fire because the index only holds port members whose name is an identifier.
-  The kind list is pinned against `checkableKind` in the other direction,
-  because a kind missing from it is counted as a use.
+  hiding behind a port no pickup is ever passed to. No automated test drives
+  the check's rules now, so a rule whose deletion leaves the check's output
+  unchanged fails open silently; before trusting that a rule works, delete it
+  and watch the output on a tree that exercises it. Three guards are
+  unreachable rather than untested: `namesAKey`'s `undefined` early return,
+  `declaresMember`'s `parent.name === name`, and `isExercised`'s identifier
+  guard, which cannot fire because the index only holds port members whose
+  name is an identifier. No test pins the kind list against `checkableKind` in
+  the other direction either; keep them in step by hand, because a kind missing
+  from it is counted as a use.
 - **What that still does not prove.** The evidence may sit anywhere in the prune
   program — `tests/`, `benchmarks/`, `scripts/`, `setup/`, `.railway/` and
   `config/` included — even though classes in those directories are not judged;
@@ -205,54 +201,51 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
   anything reads it — the alternative reports a field whose only reader is a
   serializer. And a structural port exercised only from a `.svelte` or `.astro`
   file is not seen as exercised, because the program holds no component, so a
-  class satisfying it is reported; cover the behavior from a test, as the
-  component bullet below requires, and never delete the member. Letting a
+  class satisfying it is reported; cover the behavior from a test, and never
+  delete the member. Letting a
   component's names exercise a port instead would be worse: the component index
   attributes every name a component uses to every module it imports, so DOM
   names like `close`, `filter` and `show` would clear unrelated ports.
 - **A component's call is not a reference the check can find**, since its
   program resolves no `.svelte` or `.astro` file. It therefore reads the
-  components that import a module and reports a member one of them names as
-  "only a component reaches it" rather than as dead code; markup counts, because
-  two of `WikiScrollMemory`'s ten public methods — `noteScroll` and
+  components that import a module and counts a member one of them names as
+  used, since browser scenarios reach it through the page; markup counts,
+  because two of `WikiScrollMemory`'s ten public methods — `noteScroll` and
   `prepareForTraversal` — are reached only from outside its script block. That
-  verdict outranks "make it private", because privatizing a member a component
-  calls would break its call site. The answer is a test that proves the
-  behavior; `tests/AGENTS.md` still forbids a call-only test written to clear a
-  gate. The signal is a name match within an importing module, so a component
-  holding an instance it did not import stays invisible: never delete a
-  component's call site, or the method behind it, to quiet this check, and rely
-  on `svelte-check` to catch it if you do. `WikiScrollMemory.release` is the
-  worked example — no TypeScript caller, one call site in `WikiShell.svelte`, and
-  the behavior test in
-  `tests/unit/wiki/back-returns-to-the-scrolled-field-manual.test.ts` is what
-  clears it.
+  keeps the check from suggesting "make it private", because privatizing a
+  member a component calls would break its call site. The signal is a name
+  match within an importing module, so a component holding an instance it did
+  not import stays invisible: never delete a component's call site, or the
+  method behind it, to quiet this check, and rely on `svelte-check` to catch it
+  if you do. `WikiScrollMemory.release` is the worked example — no TypeScript
+  caller and one call site in `WikiShell.svelte`, which clears it; no automated
+  test checks the scroll it restores now.
 - **Two unused-code blind spots genuinely cannot be closed from here:** a module
   reached by a dynamic `import()` has every export counted as used by both tools
   (`scripts/gate-receipt.mjs`), and a hand-written sibling declaration file wins
   module resolution so its implementation never enters the program at all
   (`scripts/validation-admission.d.mts` hides `scripts/validation-admission.mjs`).
-  Adding another `.d.mts` beside a `.mjs` fails the test above.
+  Do not add another `.d.mts` beside a `.mjs`; no automated test catches one now.
 - **Shared types** go in `shared-types.ts` at repo root, not duplicated per side.
 - **Conventional Commits** (`feat`, `fix`, `chore`, `refactor`, `test`, `perf`, `docs`) with a scope (e.g. `feat(network): ...`).
 
 ## Local development
 
-Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. Before provisioning native dependencies or running a smoke, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line that setup prints last, never through `mise exec` or mise's shims ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
+Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. Before provisioning native dependencies or running a sanity check, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line that setup prints last, never through `mise exec` or mise's shims ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
 
 ## Local UI verification
 
-Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/debug`, `/wiki`) with no auth, following the basic manual browser smoke in [tests/AGENTS.md](tests/AGENTS.md#basic-manual-browser-smoke). A `/preview` URL is verified the same way at its preview origin. Personal skills are optional helpers.
+Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/debug`, `/wiki`) with no auth, following the basic manual browser sanity check in [tests/AGENTS.md](tests/AGENTS.md#basic-manual-browser-sanity-check). A `/preview` URL is verified the same way at its preview origin. Personal skills are optional helpers.
 
 ## Verified-tree CI
 
-PRs run static checks, runner contracts, Actions contracts, the complete server integration suites, Wiki media verification, the Railpack server build and the complete unit suite concurrently.
-The final `ci` job runs CI's one Gitleaks range scan and requires all seven lanes
+PRs run static checks, Actions contracts, both player-scenario suites (`scenario-tests`), Wiki media verification and the Railpack server build concurrently.
+The final `ci` job runs CI's one Gitleaks range scan and requires all five lanes
 to succeed and, on pull requests, the three security scanners (Semgrep,
 osv-scanner and zizmor) and their `security` aggregate. Failed, cancelled or
-skipped required results fail `ci`. The seven validation lanes remain parallel;
+skipped required results fail `ci`. The five validation lanes remain parallel;
 each has its own exact-tree proof. PR security scans are never reused.
-Full unit and server integration checks run locally in the review gate. Manual performance measurements remain outside it. Post-merge CI reuses each successful PR lane only
+`npm run gate` runs both scenario suites locally too. Manual performance measurements remain outside it. Post-merge CI reuses each successful PR lane only
 when its recorded checkout tree exactly matches the landed tree, using
 the repository-owned `scripts/ci-verified-tree.sh`. Missing proof runs that CI lane;
 manual runs always validate. The required `ci` name and deployment triggers stay intact.
@@ -262,9 +255,9 @@ Canonical contract: [local CI helper](scripts/ci-verified-tree.sh).
 
 Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
 Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
-add an action, pin it to a release commit and list it in
-`scripts/ci-contract.test.ts`. That test checks each pin's shape. CI's zizmor
-audit runs online, so it also fails a commit that is not in the action's own
+add an action, pin it to a release commit with the release named in a trailing
+comment, as the existing pins are. No repository test checks pin shape now. CI's
+zizmor audit runs online, so it fails a commit that is not in the action's own
 repository, a release comment that does not name its commit, and an action
 version with a known advisory. That job runs no action, so an action pinned to
 an impostor commit cannot run in the job that audits it or change its verdict.

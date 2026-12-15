@@ -75,7 +75,7 @@ export interface GameRuntime extends PresentationSubscription<GamePresentation> 
   dispose(): void;
 }
 
-export interface GameRuntimeHosts {
+interface GameRuntimeHosts {
   readonly canvas: HTMLCanvasElement;
   /** WebGL2 world canvas under the HUD canvas; absent, the 2D twin paints the world. */
   readonly worldCanvas?: HTMLCanvasElement;
@@ -87,6 +87,7 @@ export interface GameRuntimeHosts {
 let activeRuntime: (() => void) | undefined;
 
 /** Import only after the shell mounts. Production managers retain one object graph. */
+// ts-prune-ignore-next GameShell.svelte imports this lazily, and ts-prune cannot read Svelte.
 export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal): GameRuntime {
   signal.throwIfAborted();
   if (activeRuntime) {

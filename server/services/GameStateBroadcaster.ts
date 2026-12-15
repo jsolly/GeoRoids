@@ -617,7 +617,7 @@ export class GameStateBroadcaster {
     );
   }
 
-  public broadcastPlayerDamaged(
+  private broadcastPlayerDamaged(
     targetPlayerId: string,
     attackerId: string,
     damage: number,

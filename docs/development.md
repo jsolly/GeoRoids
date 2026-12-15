@@ -100,7 +100,8 @@ The receipt detects install drift, not arbitrary changes to every package file;
 warm hooks also miss packages outside the installed lock or an invalid dependency
 graph until the next explicit setup.
 
-Static checks never launch or download browsers; only the `e2e` scenario suite does, after
+Static checks never launch or download browsers; only the `e2e` scenario suite and the WebGL2
+shader check (`npm run check:shaders`, run by the gate and CI's `scenario-tests` lane) do, after
 `npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
 which `npm run gate` reproduces locally:
 
@@ -122,6 +123,14 @@ encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
 argument namespace describes the same parser conversions and defaults. This
 is not complete repository Python coverage. Production builds and `check:wiki` do not require
 uv or mypy. No Wiki behavior or media baseline changes.
+
+## Offline asset tools
+
+Headless Blender for model builds, the Python sound-analysis stack, and ffmpeg plus ImageMagick
+are opt-in: `bash scripts/setup-asset-tools.sh` (or `--blender`, `--sound`, `--media`) installs
+them, pinned and hash-checked, under `${XDG_CACHE_HOME:-$HOME/.cache}/georoids-asset-tools/`.
+Repository setup, the hooks, the gate and CI never run it. Versions, licences, the Blender model
+rules and the rejected tools are in [asset pipeline](asset-pipeline.md).
 
 ## Git hooks
 

@@ -211,7 +211,9 @@ npm run test:server                        # the socket scenarios alone, no buil
 npm test -- tests/game/joining.test.ts     # one area
 ```
 
-CI's `scenario-tests` lane builds and runs both suites; `npm run check:changed` runs only the static
+CI's `scenario-tests` lane builds and runs both suites, after `npm run check:shaders` (every WebGL2
+program the renderer builds, compiled and linked in the same Chromium; it is a build check, not a
+scenario); `npm run check:changed` runs only the static
 checks before a push, and `npm run gate` runs the complete battery locally.
 
 ## Basic manual browser sanity check

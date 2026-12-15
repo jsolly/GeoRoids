@@ -97,7 +97,7 @@ the scanner stages: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semg
 `p/default`, OSV-Scanner over `package-lock.json`, and Checkov on the CloudFormation
 template. Pre-commit and pre-push stay offline; [Git hooks](development.md#git-hooks)
 names each stage. `scripts/gate-receipt.mjs` `STAGES` is the source of truth for the
-battery after those scans: Python types, lint, Knip, ts-prune, class members, determinism, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
+battery after those scans: Python types, lint, Knip, ts-prune, class members, determinism, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, the WebGL2 shader check (`check:shaders`, which compiles and links every program the renderer builds in headless Chromium), build, and both scenario suites. There is no coverage reporting.
 
 ## Production verification
 

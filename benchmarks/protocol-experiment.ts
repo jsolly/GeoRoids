@@ -10,9 +10,9 @@ import {
   type SnapshotFrame,
 } from '../shared/snapshotProtocol';
 import type { PlayerProjectileState, ServerGameSnapshot } from '../shared-types';
-import { snapshotFixture } from '../tests/unit/network/snapshotFixture';
 import { type Measurement, validateMeasurement } from './results';
 import { assertSelectedSnapshotState, SELECTED_SNAPSHOT_CONTRACT } from './snapshot-state';
+import { snapshotFixture } from './snapshotFixture';
 
 type Variant = 'keyframe' | 'delta';
 type Payloads = Record<Variant, string>;
@@ -240,7 +240,7 @@ function runProtocolExperiment(input: ProtocolExperimentOptions = DEFAULTS): Mea
     counts,
     parameters: input,
     witness: {
-      fixture: 'tests/unit/network/snapshotFixture.ts',
+      fixture: 'benchmarks/snapshotFixture.ts',
       variants: {
         keyframe: `snapshot-v${SNAPSHOT_VERSION} keyframe`,
         delta: `snapshot-v${SNAPSHOT_VERSION} delta`,

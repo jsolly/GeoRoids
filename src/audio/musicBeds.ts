@@ -15,10 +15,8 @@ import {
 import {
   getMusicBedCatalog,
   MUSIC_BED_IDS,
-  type MusicBedCatalog,
   type MusicBedId,
   musicBedsAreConfigured,
-  setMusicBedCatalogForTests as setCatalog,
 } from './musicCatalog';
 import { isMusicThreatActive, registerMusicThreatListener, resetMusicThreats } from './musicThreat';
 import { isRouteMusicActive, registerRouteMusicListener, resetRouteMusic } from './routeMusic';
@@ -288,14 +286,6 @@ export function setMusic(pref: boolean): void {
     return;
   }
   muteMusicKeepSession();
-}
-
-export function setMusicBedCatalogForTests(next: MusicBedCatalog): void {
-  stopImmediate();
-  unloadBeds();
-  setCatalog(next);
-  registerMusicBedAvailability(musicBedsAreConfigured());
-  resetMusicThreats();
 }
 
 function unloadBeds(): void {

@@ -341,7 +341,7 @@ error.
 Run from `/Users/johnsolly/code/GeoRoids` (or the integrated checkout):
 
 ```sh
-npm run test -- tests/unit/network/pilots-recover-complete-snapshots.test.ts tests/unit/network/current-pilots-share-a-server.test.ts tests/unit/network/runtime-client-negotiates-and-recovers.test.ts
+npm run test:server
 npm run benchmark -- measure codec --revision HEAD --seed 42
 npm run benchmark -- measure transport --revision HEAD --seed 42
 ```
@@ -353,15 +353,11 @@ the same benchmark code overlay, with dependency and before/after source hashes
 recorded. Transport is a single-revision realtime sample; compare client, server
 or codec with `npm run benchmark -- compare KIND --baseline REV --candidate REV`.
 
-The retained code tests exercise protocol decoding, malformed-frame preservation,
-entity updates, asteroid removals, unsupported-client rejection and pickup ownership.
-Real-clock late-join and reconnect scenarios were retired because snapshot-credit
-expiry could race their assertions. Run the retained server suite through its owned
-integration runner:
-
-```sh
-./scripts/test-runner.sh tests/integration/server/
-```
+The server scenarios in `tests/server/` exercise join snapshots, entity updates,
+asteroid removals and unsupported-client rejection over real sockets; no automated
+test covers protocol decoding, malformed-frame preservation or pickup ownership on
+its own now. Real-clock late-join and reconnect scenarios were retired because
+snapshot-credit expiry could race their assertions.
 
 The current codec measurement uses the original seeded snapshot fixtures and
 checks every decoded keyframe and delta against the fixture's expected wire state,

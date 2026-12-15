@@ -169,7 +169,7 @@ function mapFrameFor(width: number, height: number, zoom: number): MapFrame {
   };
 }
 
-export function mapScreenDeltaToWorld(dx: number, dy: number, scale: number): Position {
+function mapScreenDeltaToWorld(dx: number, dy: number, scale: number): Position {
   const safeScale = scale === 0 ? 1 : scale;
   return { x: dx / safeScale, y: dy / safeScale };
 }

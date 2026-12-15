@@ -1,6 +1,6 @@
 import { TOUCH } from '../constants';
 
-export type ViewportQuery = {
+type ViewportQuery = {
   width: number;
   height: number;
   maxTouchPoints: number;

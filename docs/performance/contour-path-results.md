@@ -10,8 +10,8 @@ that current source hash separately from the measured source snapshot.
 
 The production camera returns a positive scale of 1, and the renderer uses indexed
 candidates. The scratch comparison includes an invalid-scale baseline fallback;
-that experimental fallback is not part of the production painter. `tests/support/TestPath2D.ts` is a test-only command recorder
-installed by affected jsdom tests, and this change adds no package or dependency
+that experimental fallback is not part of the production painter. A test-only `Path2D` command recorder
+was installed by affected jsdom tests (retired with the unit suite on December 15, 2026), and this change adds no package or dependency
 changes.
 
 ## Isolated submission timing

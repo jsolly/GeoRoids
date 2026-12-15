@@ -61,7 +61,7 @@ export class Sound {
   private readonly maxVoices: number;
 
   constructor(
-    readonly src: string,
+    private readonly src: string,
     maxStreams: number,
     private readonly baseVolume = 0.05
   ) {
@@ -209,10 +209,6 @@ export class Sound {
       error instanceof Error ? error : new Error(String(error)),
       { src: this.src }
     );
-  }
-
-  isPlaying(): boolean {
-    return this.voices.size > 0;
   }
 }
 

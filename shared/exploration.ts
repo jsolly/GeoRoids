@@ -41,14 +41,14 @@ const SECTORS_PER_AXIS = EXPLORATION_GRID_SIZE / CELLS_PER_SECTOR;
 export const MAX_EXPLORATION_TILES = SECTORS_PER_AXIS ** 2;
 const REVISION_TREE_LEAVES = 2 ** Math.ceil(Math.log2(MAX_EXPLORATION_TILES));
 
-export interface AtlasIdentity {
+interface AtlasIdentity {
   readonly epoch: number;
   readonly revision: number;
   readonly slots: number;
   readonly encodedBytes: number;
 }
 
-export interface AtlasTile extends Readonly<ExplorationTile> {
+interface AtlasTile extends Readonly<ExplorationTile> {
   readonly slot: number;
   readonly revision: number;
 }

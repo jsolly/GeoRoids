@@ -133,15 +133,6 @@ class RoidBelt {
     return true;
   }
 
-  /** Swap the whole belt, for a join or a reset. */
-  replaceAll(roids: Roid[]): void {
-    this.rocks = roids;
-    this.byId.clear();
-    for (const roid of roids) {
-      this.byId.set(roid.id, roid);
-    }
-  }
-
   /**
    * The rock with this id, without scanning the belt.
    *

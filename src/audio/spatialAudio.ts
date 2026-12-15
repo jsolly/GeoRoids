@@ -46,18 +46,14 @@ export function resetGameAudio(): void {
 /**
  * Screen-space test matching canvasManager.worldToScreen (local ship at center).
  */
-export function isInViewport(
-  worldPos: Position,
-  listener: Position,
-  viewport: ViewportSize
-): boolean {
+function isInViewport(worldPos: Position, listener: Position, viewport: ViewportSize): boolean {
   const offset = { x: worldPos.x - listener.x, y: worldPos.y - listener.y };
   const screenX = viewport.width / 2 + offset.x;
   const screenY = viewport.height / 2 + offset.y;
   return screenX >= 0 && screenX <= viewport.width && screenY >= 0 && screenY <= viewport.height;
 }
 
-export function volumeScaleForDistance(distance: number, maxDistance: number): number {
+function volumeScaleForDistance(distance: number, maxDistance: number): number {
   if (!(maxDistance > 0) || !(distance > 0)) {
     return 1;
   }
@@ -81,7 +77,7 @@ function maxAudibleDistance(viewport?: ViewportSize): number {
  * No position (or no listener) => local / full volume.
  * Sources outside the viewport are silent.
  */
-export function planPositionalPlayback(
+function planPositionalPlayback(
   sourcePosition: Position | undefined,
   listener: Position | undefined,
   viewport: ViewportSize | undefined

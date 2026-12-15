@@ -473,23 +473,8 @@ export class RegionalAsteroidField {
     return this.active.size;
   }
 
-  visitedSectorIds(): string[] {
-    const ids = new Set(this.visited);
-    for (const id of this.active) {
-      ids.add(id);
-    }
-    for (const id of this.dormant.keys()) {
-      ids.add(id);
-    }
-    return [...ids];
-  }
-
   /** Look up one known nest resource in its home sector without traversing world history. */
   dormantAsteroid(id: string, home: Position): AsteroidData | undefined {
     return this.dormant.get(sectorAt(home).id)?.find((rock) => rock.id === id);
-  }
-
-  dormantSectors(): ReadonlyMap<string, AsteroidData[]> {
-    return this.dormant;
   }
 }

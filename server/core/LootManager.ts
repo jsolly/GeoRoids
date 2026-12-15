@@ -560,13 +560,6 @@ export class LootManager {
     }
   }
 
-  /** Spawned nest rewards cannot seed another nest across a cell boundary. */
-  public getNestResources(): LootData[] {
-    return [...this.loot.values()]
-      .filter((drop) => !drop.nestCache)
-      .map((drop) => this.toPublic(drop));
-  }
-
   public getAll(): LootData[] {
     return [...this.loot.values()].sort(this.compareRows).map((drop) => this.toPublic(drop));
   }
@@ -597,13 +590,6 @@ export class LootManager {
     for (const drop of this.inInsertionOrder(this.disposable).slice(0, overflow)) {
       this.erase(drop);
     }
-  }
-
-  /** Inclusive exact center square; snapshot consumers retain the existing ID order. */
-  public queryBounds(bounds: LootBounds): LootData[] {
-    return this.inBounds(bounds)
-      .sort(this.compareRows)
-      .map((drop) => this.toPublic(drop));
   }
 
   /** Rounded exploration addressing is the final predicate, not the literal cell rectangle. */

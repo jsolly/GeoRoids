@@ -33,10 +33,10 @@ type Command =
   | { mode: 'measure'; revision: string }
   | { mode: 'compare'; baseline: string; candidate: string };
 
-const HARNESS_PATHS = ['benchmarks', 'tests/unit/network/snapshotFixture.ts'];
+const HARNESS_PATHS = ['benchmarks'];
 const GENERATED = new Set(['.git', 'node_modules', 'logs', 'dist', 'coverage', '.cache', '.vite']);
 
-export function parseArguments(argv: readonly string[]) {
+function parseArguments(argv: readonly string[]) {
   const { positionals, values } = parseArgs({
     args: [...argv],
     allowPositionals: true,
@@ -144,7 +144,7 @@ function groupRunning(group: number): boolean {
 }
 
 /** Logs go straight to exclusive files; an aborted command cannot leave its process group running. */
-export function commands(directory: string, signal: AbortSignal) {
+function commands(directory: string, signal: AbortSignal) {
   let sequence = 0;
   return async (
     program: string,

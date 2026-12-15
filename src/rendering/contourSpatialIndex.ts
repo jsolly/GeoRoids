@@ -44,11 +44,6 @@ export function warmContourSpatialIndex(levels: readonly ContourLevel[]): void {
   indexFor(levels);
 }
 
-/** Test helper: true when this contour set already has a candidate grid. */
-export function contourSpatialIndexIsCached(levels: readonly ContourLevel[]): boolean {
-  return cache.has(levels);
-}
-
 function buildIndex(level: ContourLevel): LevelIndex {
   const index: LevelIndex = {
     cells: new Map(),

@@ -1,4 +1,4 @@
-export type ClientLogContext = {
+type ClientLogContext = {
   sessionId: string;
   playerId?: string;
   connectionId?: string;

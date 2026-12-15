@@ -124,10 +124,3 @@ export function removeStoredItem(key: string): void {
   }
   memory.delete(key);
 }
-
-/** Reset probe cache and in-memory fallback (unit tests). */
-export function resetSafeStorage(): void {
-  memory.clear();
-  persistAvailable = undefined;
-  reportedFailures.clear();
-}

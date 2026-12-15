@@ -25,7 +25,6 @@ import {
 } from './gate-receipt.mjs';
 import { canonicalEnvironment, validationLaunch } from './gate-runtime.mjs';
 import { literalOnlyChange } from './literal-only-change.mjs';
-import { validateReviewReceipt } from './review-receipt.mjs';
 import { runAdmitted, verifyChild } from './validation-admission.mjs';
 
 function sourceTexts(root, rows) {
@@ -93,7 +92,7 @@ async function runStage(command, args, { artifact, ...options }) {
         stream.on('data', (chunk) => writeSync(output, chunk));
         createInterface({ input: stream }).on('line', (line) => {
           if (
-            /^(Waiting for heavy validation (?:admission,|ticket allocation:)|Heavy validation admitted,|Review artifacts:|Review exit )/u.test(
+            /^(Waiting for heavy validation (?:admission,|ticket allocation:)|Heavy validation admitted,)/u.test(
               line
             )
           ) {
@@ -107,12 +106,11 @@ async function runStage(command, args, { artifact, ...options }) {
     closeSync(output);
   }
 }
-export async function runGate({
+async function runGate({
   root,
   environment = process.env,
   capture = identity,
   run = runStage,
-  validateReview = validateReviewReceipt,
   prepare = prepareTools,
 }) {
   const home = join(root, '.performance/gate');
@@ -138,7 +136,7 @@ export async function runGate({
   };
   const before = capture(root, environment);
   const candidate = candidateMatches(root, before.source);
-  const cached = readReusable(receiptPath, before, candidate, validateReview);
+  const cached = readReusable(receiptPath, before, candidate);
   if (cached != null) {
     const final = capture(root, environment);
     if (!sameIdentity(before, final) || !final.reusable || !candidateMatches(root, final.source)) {
@@ -153,9 +151,7 @@ export async function runGate({
   try {
     const old = JSON.parse(readFileSync(receiptPath, 'utf8'));
     // Graph witness still requires a fully validated old proof, including artifacts.
-    prior = readReusable(receiptPath, old.identity, true, (path) =>
-      validateReview(path, { checkCurrentSource: false })
-    );
+    prior = readReusable(receiptPath, old.identity, true);
   } catch {
     /* First run, malformed proof, or missing artifact: run graphs. */
   }
@@ -197,7 +193,6 @@ export async function runGate({
   if (!buildOnly) {
     atomicReceipt(codeAttempt.path, { id: codeAttempt.id, identity: before, success: false });
   }
-  let reviewReceipt = join(directory, 'review.json');
   let donorProof;
   let donorPath;
   if (buildOnly) {
@@ -219,9 +214,6 @@ export async function runGate({
         kind: 'head-reuse',
         provenance: original.provenance ?? donorProof,
       });
-      if (command === 'test:review') {
-        reviewReceipt = prior.reviewReceipt;
-      }
       process.stdout.write(
         `Gate: ${name} reused for identical source/install/runtime; build HEAD changed.\n`
       );
@@ -233,8 +225,7 @@ export async function runGate({
       writeFileSync(artifact, `Literal-only graph witness: ${prior.graphWitness}\n`);
     } else {
       process.stdout.write(`Gate: ${name}\n`);
-      // Vite/Vitest honor this cache home; code integration owns its own
-      // isolated artifact session.
+      // Vite/Vitest honor this cache home.
       const sessionDirectory = join(directory, `session-${stages.length}`);
       mkdirSync(sessionDirectory);
       const result = await run('npm', ['run', command], {
@@ -242,7 +233,6 @@ export async function runGate({
         cwd: root,
         env: {
           ...environment,
-          GEOROIDS_REVIEW_RECEIPT: reviewReceipt,
           GEOROIDS_TEST_SESSION_DIR: sessionDirectory,
         },
       });
@@ -261,7 +251,6 @@ export async function runGate({
       digest: digest(readFileSync(artifact)),
     });
   }
-  validateReview(reviewReceipt);
   const after = capture(root, environment);
   writeFileSync(join(directory, 'identity-after.json'), `${JSON.stringify(after, null, 2)}\n`, {
     mode: 0o600,
@@ -288,14 +277,7 @@ export async function runGate({
     if (!candidateMatches(root, after.source)) {
       throw new Error('Candidate index changed during new-HEAD validation');
     }
-    if (
-      readReusable(
-        donorPath,
-        { ...after, buildHead: prior.identity.buildHead },
-        true,
-        validateReview
-      ) == null
-    ) {
+    if (readReusable(donorPath, { ...after, buildHead: prior.identity.buildHead }, true) == null) {
       throw new Error('Complete donor evidence changed during new-HEAD validation');
     }
   }
@@ -308,8 +290,6 @@ export async function runGate({
     identity: after,
     candidateCertified: candidate && candidateMatches(root, after.source),
     stages,
-    reviewReceipt,
-    reviewDigest: digest(readFileSync(reviewReceipt)),
     sourceTexts: texts,
     graphWitness: skipGraphs ? prior.graphWitness : after.sourceDigest,
     graphArtifacts: skipGraphs

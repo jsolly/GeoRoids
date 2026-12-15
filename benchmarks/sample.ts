@@ -53,7 +53,7 @@ export function sampleOptions(
   return { kind, seed, viewport, renderer, dpr, chromiumGpu, scene: clientScene } as const;
 }
 
-export function parseSampleArguments(argv: readonly string[]) {
+function parseSampleArguments(argv: readonly string[]) {
   const { values } = parseArgs({
     args: [...argv],
     options: {

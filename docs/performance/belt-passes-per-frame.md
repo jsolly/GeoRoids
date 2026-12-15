@@ -18,8 +18,8 @@ resumes; periodic frames call the field owner directly. Only an arrival
 (`WorldPause.arrived`, always between frames) reaches it outside that cadence:
 a removal never does, so a pilot dropped inside a frame while others stay
 online, or the AI worker the fleet retires when no pilot is connected, costs
-that frame nothing beyond its own passes. The guard pins both departures, the
-first on an ordinary and on the once-a-second frame.
+that frame nothing beyond its own passes. The retired guard below pinned both
+departures, the first on an ordinary and on the once-a-second frame.
 
 The one other frame that costs more is the frame inside which the last pilot
 leaves: a stale connection dropped by the stale sweep, or a closed
@@ -28,30 +28,30 @@ that frame's last step, and the pause's full checkpoint adds its 4 copies
 after the frame's single motion pass; every paused frame after it walks
 nothing. When that frame is also the once-a-second frame, the pending pause
 skips the cadence checkpoint, so the frame still pays for one checkpoint (4
-copies), never 8. That is a departure's cost, not a recurring one; the guard
-below caps it at one checkpoint on both kinds of frame (a ceiling, like
-the once-a-second guard, so a cheaper checkpoint still passes), and
-`world-writes-leave-the-game-loop-once-a-second.test.ts` pins the order.
+copies), never 8. That is a departure's cost, not a recurring one; the retired
+guard below capped it at one checkpoint on both kinds of frame (a ceiling, like
+the once-a-second guard, so a cheaper checkpoint still passed), and a retired
+unit test pinned the order.
 
 So the once-a-second frame costs **7 belt copies and 8 passes in production**, and 3 copies
 in a fixture with no `WorldPersistence`, because
-`WorldCheckpointer.checkpoint` returns early without one. Both numbers are pinned, each against the world shape that
+`WorldCheckpointer.checkpoint` returns early without one. Both numbers were pinned, each against the world shape that
 reaches it: an earlier version of this note claimed only the first three, and
 the guard could not see the rest because its world had no persistence.
 
-`tests/unit/server/the-frame-walks-the-asteroid-belt-once.test.ts` counts the
-walks and the whole-belt copies a frame makes, using
-`tests/support/beltTraversalInstrumentation.ts`. A second full-belt walk in an
-ordinary frame, any `getAllAsteroids()` call inside one, or a changed copy
-count on the once-a-second frame all fail that test. It measures a whole
-second in both world shapes, so the sector frame cannot hide a new per-frame
-pass, and it counts the rows the frame reaches **through the tracked sets** as
-well, so a set that quietly grows to belt size is not invisible.
+A unit test counted the walks and the whole-belt copies a frame makes, through
+belt-traversal instrumentation. A second full-belt walk in an ordinary frame,
+any `getAllAsteroids()` call inside one, or a changed copy count on the
+once-a-second frame all failed it. It measured a whole second in both world
+shapes, so the sector frame could not hide a new per-frame pass, and it counted
+the rows the frame reaches **through the tracked sets** as well, so a set that
+quietly grew to belt size was not invisible. That guard, its instrumentation
+and the related unit tests were retired with the unit suite on December 15,
+2026; no automated test counts belt passes or copies now, so review must.
 
 Note the scope. `AsteroidManager` holds only the rocks in awake sectors, so a
 belt walk is local work that grows with nearby pilots, not with the saved
-world; `tests/unit/server/crew-resumes-a-persistent-open-world.test.ts` pins
-that bound. The cost removed below was redundancy on top of a mandatory pass,
+world; no automated test pins that bound now. The cost removed below was redundancy on top of a mandatory pass,
 not a walk over the stored world.
 
 ## What changed: boosted cargo
@@ -75,9 +75,9 @@ cleared, and `boostedAsteroids()` prunes those as it yields. Only a missing
 entry is a defect, and each way a boost can appear has a home:
 
 - **Admitted mid-burn** — a saved world, a supply shipment or a split arrives
-  with `boost` already set. `addAsteroid` notes it. This is what the
-  standalone `engine.furnaceDeliveries.advance()` call sites in
-  `tests/unit/server/` depend on: they never run a motion pass.
+  with `boost` already set. `addAsteroid` notes it. A standalone
+  `engine.furnaceDeliveries.advance()` call depends on this: it runs no motion
+  pass.
 - **Armed or ignited in place** — `shared/shipAbilities.ts` writes `boost`
   onto a live row. Its one production caller is `ShipAbilityManager.use`, which
   calls `noteBoost` for the rock just latched and the one left burning. This
@@ -106,8 +106,8 @@ The crawler set is maintained at the same points, from the rock's id and
 
 ### What the guard rejects
 
-Measured by deleting each line on its own and running the guard, rather than
-reasoned about. Do not restate this as a count; a count is what drifted twice
+Recorded before the guard was retired: measured by deleting each line on its
+own and running the guard, rather than reasoned about. Do not restate this as a count; a count is what drifted twice
 before. Each row is the case whose failure you will see.
 
 | Maintenance point | Rejected by |
@@ -143,7 +143,7 @@ that makes these sets cheaper than the walk.
 These are superset-shrinking hygiene: dropping one cannot lose a game action,
 because the invariant is that only a *missing* entry is a defect. What they
 protect is the bound, and the masking is why a pair test rather than a line
-test is what pins it.
+test is what pinned it.
 
 ## Obstacles that shaped this
 
@@ -152,11 +152,11 @@ Two designs were tried first and rejected.
 **Collecting boosted rocks during the existing motion pass** looked free,
 since that pass already calls `tickAsteroidBoost` on every rock. It fails on
 both consumers rather than one. `tickAbilities` runs *before* `updateMotion`
-in `advanceOneFrameInternal`, so it would read a one-frame-stale list, and
-`advanceCombatFrame` skips `updateMotion` entirely to drive death and respawn
-without moving the belt. `FurnaceDeliveryManager.advance` runs after the motion pass
-but is called on its own by scenario tests, which would then see no list at
-all. A set maintained at each mutation point has no frame ordering to get
+in `advanceOneFrameInternal`, so it would read a one-frame-stale list, and the
+since-removed test-only `advanceCombatFrame` skipped `updateMotion` entirely to
+drive death and respawn without moving the belt. `FurnaceDeliveryManager.advance` runs after the motion pass
+but was called on its own by unit scenario tests, which would then have seen no
+list at all. A set maintained at each mutation point has no frame ordering to get
 wrong, which is why it replaced the per-frame collection.
 
 **Inverting the burning scan onto the furnaces** — query rocks near each
@@ -192,8 +192,8 @@ Order is preserved. The set is keyed by id and `Set` iteration follows
 insertion order, which matches the belt map's, and body hosts are appended.
 Appending cannot change which crawlers get created at
 `BELT_CRAWLER.MAX_ACTIVE`, because a transferred crawler already has its body;
-the population limit only gates creating one.
-`campaign-spiders-share-reserved-population.test.ts` covers that limit.
+the population limit only gates creating one. No automated test covers that
+limit now.
 
 ## Still open
 
@@ -205,8 +205,8 @@ The probe half would want its own tracked set, and the two sector partitions
 need a full walk by nature.
 
 It is left alone: once a second is a twentieth of a per-frame cost, it is a
-different module, and the guard above pins both counts so neither can grow
-quietly.
+different module. The retired guard above pinned both counts; nothing does
+now, so review must keep either from growing quietly.
 
 Also deferred, with reasons:
 

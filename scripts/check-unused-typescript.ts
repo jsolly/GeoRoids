@@ -67,7 +67,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Entry imports are compiler-parsed; strict frontend diagnostics enforce their use. */
-export function frontendEntry(root: string): string {
+function frontendEntry(root: string): string {
   const lines: string[] = [];
   let serial = 0;
   for (const component of components(join(root, 'src'))) {
@@ -151,10 +151,7 @@ export function frontendEntry(root: string): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function checkUnusedTypescript(
-  root = process.cwd(),
-  configName = 'config/typescript/prune.jsonc'
-) {
+function checkUnusedTypescript(root = process.cwd(), configName = 'config/typescript/prune.jsonc') {
   const configPath = resolve(root, configName);
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   assert(!config.error, 'Cannot read ts-prune configuration');

@@ -294,7 +294,7 @@ export type ClientLogLossCounts = {
 };
 
 /** The context a loss report carries on the wire; only the two deltas feed the receiver. */
-export type ClientLogLossReportContext = {
+type ClientLogLossReportContext = {
   lostLocallyRecords: number;
   lostLocallySinceLastReport: number;
   unsentAtCloseRecords: number;

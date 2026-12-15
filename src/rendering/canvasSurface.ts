@@ -690,10 +690,6 @@ class CanvasManager {
     return this.zoom === 1;
   }
 
-  readInputScale(): number {
-    return PLAYFIELD_CLOSE_SCALE * this.zoom;
-  }
-
   /** Whether the last viewport sizing chose phone controls; read per frame without media queries. */
   usesTouchControls(): boolean {
     return this.touchControls;

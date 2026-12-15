@@ -69,7 +69,7 @@ async function currentPaths(fetchAsset) {
   }
   return paths;
 }
-export async function captureRetainedAssets(fetchAsset = fetch) {
+async function captureRetainedAssets(fetchAsset = fetch) {
   const assets = [];
   const current = await currentPaths(fetchAsset);
   for (const path of current) {
@@ -108,7 +108,7 @@ function assertSnapshot(snapshot) {
     paths.add(asset['path']);
   }
 }
-export async function verifyRetainedAssets(snapshot, fetchAsset = fetch) {
+async function verifyRetainedAssets(snapshot, fetchAsset = fetch) {
   assertSnapshot(snapshot);
   const paths = new Set(snapshot.assets.map((asset) => asset.path));
   const inventoryBytes = await download('/immutable-assets.json', fetchAsset);

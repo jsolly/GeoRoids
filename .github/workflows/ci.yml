@@ -239,7 +239,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   # Builds the client and plays it: every scenario drives the built game in Chromium against the
-  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too.
+  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too,
+  # and so does the WebGL2 shader check, which needs the same Chromium.
   scenario-tests:
     name: scenario-tests
     runs-on: ubuntu-24.04-arm
@@ -276,6 +277,9 @@ jobs:
       - run: npm ci
         if: steps.verified-tree.outputs.run_full != 'false'
       - run: npm run browser:install
+        if: steps.verified-tree.outputs.run_full != 'false'
+      # Compiles and links every WebGL2 program the renderer builds, in this lane's Chromium.
+      - run: npm run check:shaders
         if: steps.verified-tree.outputs.run_full != 'false'
       - run: npm run build
         if: steps.verified-tree.outputs.run_full != 'false'

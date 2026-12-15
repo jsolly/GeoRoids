@@ -35,6 +35,7 @@
     "check:ts-prune": "node scripts/check-unused-typescript.ts",
     "check:members": "node scripts/check-unused-class-members.ts",
     "check:determinism": "node scripts/check-determinism.ts",
+    "check:shaders": "node scripts/check-shaders.ts",
     "check:wiki": "tsx scripts/wiki-check.ts",
     "wiki:review": "tsx scripts/wiki-check.ts --accept",
     "wiki:media": "tsx scripts/wiki-media.ts",

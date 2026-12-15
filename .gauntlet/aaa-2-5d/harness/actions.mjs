@@ -229,7 +229,9 @@ export const actions = {
    * (cruising before the lock), `locked` (as soon as the lock lands), `ride` (timed list
    * after the lock) and `release` (just after letting go). Lock is retried every 350 ms
    * while orbiting until a contour is within capture reach (and, with `clearOfRocks`, no rock
-   * rim is that close to the ship).
+   * rim is that close to the ship). With `toward: { dx, dy }` the ship flies straight at that
+   * offset from where it starts instead of orbiting, so a scene staged beside a long rail
+   * approaches, locks and rides along it.
    */
   async contourRide(ctx, step) {
     const observer = ctx.observer;
@@ -240,8 +242,15 @@ export const actions = {
       y: first.ship.y + (step.offsetY ?? 260),
     };
     const radius = step.radius ?? 320;
+    const heading = step.toward
+      ? { x: first.ship.x + step.toward.dx, y: first.ship.y + step.toward.dy }
+      : null;
     const orbit = async () => {
       const state = await observer.state();
+      if (heading) {
+        await observer.steerToward(state, heading);
+        return state;
+      }
       const bearing = Math.atan2(state.ship.y - centre.y, state.ship.x - centre.x);
       await observer.steerToward(state, {
         x: centre.x + Math.cos(bearing + 0.55) * radius,

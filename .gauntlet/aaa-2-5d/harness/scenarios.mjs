@@ -96,6 +96,26 @@ function openScene(layout) {
 }
 
 /**
+ * A band of long, gently curving contour rails on the default seed's terrain (levels 1 to 5
+ * stack about 35 apart round here and run east for thousands of units), so Contour Lock
+ * catches a rail the ship can ride rather than a small closed loop it would circle in place.
+ */
+const RAILS = { x: 2380, y: 1000 };
+
+/** The crew at rest on the rail band, wingmen behind and either side, all heading east. */
+function railScene(layout) {
+  const spread = layout.profile.followDistance;
+  return {
+    observer: { ...RAILS },
+    wingmen: [
+      { x: RAILS.x - 60, y: RAILS.y - spread },
+      { x: RAILS.x - 60, y: RAILS.y + spread },
+    ],
+    rocks: [],
+  };
+}
+
+/**
  * A hauler at rest with the rock it will tow behind it (back along the action), close enough
  * for one throw, so it never flies to a rock and the hull never meets one.
  */
@@ -227,11 +247,12 @@ export const scenarios = {
     description:
       'Cruise over the contour floor, lock onto a contour, ride it with streamlines, release.',
     observerKit: 'scout',
-    stage: openScene,
+    stage: railScene,
     steps: [
       { action: 'wingmen', mode: 'follow', fire: false },
       {
         action: 'contourRide',
+        toward: { dx: 4000, dy: 600 },
         approachMs: 2500,
         rideMs: 4200,
         captures: {

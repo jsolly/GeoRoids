@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { startScreen } from '../../scripts/ci-browser-sanity-controls';
+import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { it as test } from '../helpers/fixtures';
 import { joinAs, openGame, pilotId } from './game.helpers';
 
@@ -19,7 +20,12 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
   } finally {
     await context.close();
   }
-  await expect.poll(async () => (await game.health()).world.players).toBe(0);
+  // The server holds a closed pilot's place for its reconnect grace before freeing it.
+  await expect
+    .poll(async () => (await game.health()).world.players, {
+      timeout: PLAYER_MOTION.reconnectGraceMs + 5_000,
+    })
+    .toBe(0);
 });
 
 test('A pilot on a phone can enter the universe and gets the touch controls', async ({

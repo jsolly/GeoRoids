@@ -138,7 +138,7 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `fly-cruise` | Scout | 3 | ring of rocks at 640 round the cruise | `cruise-a`, `cruise-b` |
 | `fly-turns` | Scout | 3 | ring of 10 at 400 | `turn-a`, `turn-b`, `turn-c` |
 | `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
-| `contour-lock` | Scout | 3 | crew only | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
+| `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |

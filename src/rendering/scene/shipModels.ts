@@ -68,7 +68,7 @@ function scout(builder: MeshBuilder): void {
       station(0.43, 0, 0.05, 0.13),
       station(0.56, 0, 0.012, 0.05),
     ],
-    { profile: LOFT_PROFILE.ridge, material: [panel, paint, paint, panel] }
+    { profile: LOFT_PROFILE.ridge, material: [metal, paint, paint, metal] }
   );
   // Swept delta wings, root to tip, each section spanning the chord rear to front.
   pair(
@@ -92,7 +92,7 @@ function scout(builder: MeshBuilder): void {
       outlineEdge: 0.1,
     }
   );
-  pair(builder, [station(-0.4, 0.3, 0.012, 0.012, 0.09), station(-0.06, 0.82, 0.01, 0.01, 0.05)], {
+  pair(builder, [station(-0.4, 0.3, 0.026, 0.014, 0.09), station(-0.06, 0.82, 0.02, 0.012, 0.05)], {
     profile: LOFT_PROFILE.box,
     material: trim,
     outlineEdge: 0.1,
@@ -115,8 +115,8 @@ function scout(builder: MeshBuilder): void {
     ],
     { profile: LOFT_PROFILE.tube, material: metal }
   );
-  addDome(builder, 0.31, 1.1, 0.032, 0.032, 0.07, 0.03, trim, 6);
-  addDome(builder, 0.31, -1.1, 0.032, 0.032, 0.07, 0.03, trim, 6);
+  addDome(builder, 0.3, 1.1, 0.045, 0.045, 0.08, 0.03, trim, 6);
+  addDome(builder, 0.3, -1.1, 0.045, 0.045, 0.08, 0.03, trim, 6);
   // Forward dish: a steel sensor crescent across the nose with a lit rim.
   addLoft(
     builder,
@@ -151,7 +151,7 @@ function scout(builder: MeshBuilder): void {
     ],
     { profile: LOFT_PROFILE.tube, material: metal, outlineEdge: 0.6 }
   );
-  addDome(builder, -0.53, 0, 0.035, 0.07, 0.08, 0.05, emissive, 8);
+  addDome(builder, -0.53, 0, 0.045, 0.085, 0.09, 0.05, emissive, 8);
 }
 
 /** The Hauler's central bay hardware, between the towers. */

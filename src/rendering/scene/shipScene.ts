@@ -27,7 +27,7 @@ import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
 
 /** Visual roll toward a turn. */
-export const SHIP_BANK = {
+const SHIP_BANK = {
   /** Deepest roll: 24 degrees. */
   maxRadians: (24 * Math.PI) / 180,
   /** Turn rate (radians per second) that reaches the deepest roll: 60% of a full-rate turn. */
@@ -75,6 +75,14 @@ const ENGINE_TRAIL = {
 /** The engine light of a hull riding a contour at full bonus speed: the contour-speed violet. */
 const CONTOUR_BOOST_LIGHT: Readonly<Rgb> = hexToRgb('#B37BFF');
 const CHANNELS = [0, 1, 2] as const;
+
+/** Share of the contour-speed violet an engine at full bonus speed takes on. */
+const BOOST_TINT_MAX = 0.55;
+/**
+ * Speed of the white-hot jet behind each bell, in exhaust speeds: slow enough
+ * that the jet stays on the bell as a flame tongue rather than drifting off it.
+ */
+const HOT_JET_SPEED = 1.3;
 
 /** Most puffs one nozzle may spawn in a frame, so a stalled frame never floods the ring. */
 const MAX_PUFFS_PER_FRAME = 24;
@@ -259,8 +267,9 @@ export class ShipScene {
       (ENGINE_TRAIL.boostLife - ENGINE_TRAIL.maxLife) * boost;
     const width = ship.r * ENGINE_TRAIL.widthPerRadius * (0.45 + 0.55 * level) * (1 + boost * 0.3);
     const flame = this.flame;
+    // The heat never covers the crew hue: a teammate's tail stays sky blue at contour speed.
     for (const c of CHANNELS) {
-      flame[c] = identity[c] + (CONTOUR_BOOST_LIGHT[c] - identity[c]) * boost;
+      flame[c] = identity[c] + (CONTOUR_BOOST_LIGHT[c] - identity[c]) * boost * BOOST_TINT_MAX;
     }
     const spacing = Math.max(0.8, ship.r * ENGINE_TRAIL.spacingPerRadius);
     const forwardX = Math.cos(ship.angle);
@@ -278,7 +287,30 @@ export class ShipScene {
       const lastY = pose.nozzleY[n] as number;
       pose.nozzleX[n] = now.x;
       pose.nozzleY[n] = now.y;
-      if (level < 0.04 || dt <= 0) {
+      if (dt <= 0 || ignition <= 0) {
+        continue;
+      }
+      // The bell's halo: a one-frame glow that the bloom pass spreads, so a lit engine reads at
+      // any zoom. It stays on at idle as a pilot light, so a parked hull still shows its crew.
+      const halo = ship.r * ENGINE_TRAIL.haloPerRadius * (0.45 + 0.55 * level);
+      frame.particles.spawn({
+        x: now.x,
+        y: now.y,
+        vx: 0,
+        vy: 0,
+        t0: frame.time,
+        life: Math.max(0.03, dt * 1.5),
+        size0: halo,
+        size1: halo,
+        r: flame[0],
+        g: flame[1],
+        b: flame[2],
+        a: (0.25 + 0.3 * level) * ignition,
+        kind: PARTICLE_KIND.glow,
+        drag: 0,
+        seed: this.random(),
+      });
+      if (level < 0.04) {
         continue;
       }
       const fromX = Number.isFinite(lastX) ? lastX : now.x;
@@ -318,31 +350,12 @@ export class ShipScene {
           curl: ship.r * ENGINE_TRAIL.curlPerRadius * (this.random() < 0.5 ? -1 : 1),
         });
       }
-      // The bell's halo: a one-frame glow that the bloom pass spreads, so a lit engine reads at any zoom.
-      const halo = ship.r * ENGINE_TRAIL.haloPerRadius * (0.45 + 0.55 * level);
-      frame.particles.spawn({
-        x: now.x,
-        y: now.y,
-        vx: 0,
-        vy: 0,
-        t0: frame.time,
-        life: Math.max(0.03, dt * 1.5),
-        size0: halo,
-        size1: halo,
-        r: flame[0],
-        g: flame[1],
-        b: flame[2],
-        a: 0.25 + 0.3 * level,
-        kind: PARTICLE_KIND.glow,
-        drag: 0,
-        seed: this.random(),
-      });
       // The hot jet right behind the bell: a short white-hot streak shaped by thrust.
       frame.particles.spawn({
         x: now.x,
         y: now.y,
-        vx: carryX - forwardX * exhaust * 2.6,
-        vy: carryY - forwardY * exhaust * 2.6,
+        vx: carryX - forwardX * exhaust * HOT_JET_SPEED,
+        vy: carryY - forwardY * exhaust * HOT_JET_SPEED,
         t0: frame.time,
         life: 0.07 + 0.07 * level,
         size0: width * 0.6,

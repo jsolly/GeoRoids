@@ -425,14 +425,20 @@ export class Pilot {
    */
   async flyTo(
     target,
-    { arrive = 120, timeoutMs = 15_000, brakeOnArrive = true, brakeLeadFrames = 0 } = {}
+    {
+      arrive = 120,
+      timeoutMs = 15_000,
+      brakeOnArrive = true,
+      brakeLeadFrames = 0,
+      rockRadius = undefined,
+    } = {}
   ) {
     const deadline = Date.now() + timeoutMs;
     const startedAt = Date.now();
     let firstEpoch = null;
     let seen = null;
     while (Date.now() < deadline) {
-      const state = await this.state();
+      const state = await this.state(rockRadius);
       if (!state) {
         await sleep(TICK_MS);
         continue;

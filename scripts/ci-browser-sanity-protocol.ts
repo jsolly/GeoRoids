@@ -41,7 +41,7 @@ export function frameForStepLog(text: string): string {
   return `::stop-commands::${resume}\n${text}::${resume}::\n`;
 }
 
-/** Candidate code is the codec under test, never the source of smoke assertions. */
+/** Candidate code is the codec under test, never the source of sanity assertions. */
 export function candidateDecoderFactory(namespace: unknown): () => Decoder {
   assert(
     record(namespace) && typeof namespace['SnapshotDecoder'] === 'function',
@@ -141,7 +141,7 @@ export async function loadCandidateProtocol(settings: {
       createDecoder,
     };
   } catch {
-    // biome-ignore lint/style/useErrorCause: candidate module exceptions and Git errors are not public smoke evidence.
+    // biome-ignore lint/style/useErrorCause: candidate module exceptions and Git errors are not public sanity evidence.
     throw new Error('Candidate protocol identity or module validation failed');
   }
 }

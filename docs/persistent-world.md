@@ -304,7 +304,7 @@ stops. An older client mints a new join id on every Enter Universe, so an older
 holder never blocks it, connected or not, as on main: its own reload, kit
 change or return from the menu resumes the pilot at once, even when its new
 socket's join arrives before the old socket's close. Two older tabs alone
-behave as on main. The production smoke pilot joins as a current client does;
+behave as on main. The production sanity pilot joins as a current client does;
 the benchmark pilots send keyless joins with their own ids, which both
 releases accept.
 

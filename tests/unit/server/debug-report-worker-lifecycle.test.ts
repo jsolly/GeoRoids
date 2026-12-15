@@ -153,7 +153,7 @@ test('a missing delivery credential blocks reports rather than refusing to hold 
 });
 
 test('local development keeps its own report inbox without a production credential', () => {
-  // AGENTS.md asks for the /debug flow to be smoke-tested locally while saying
+  // AGENTS.md asks for the /debug flow to be sanity-checked locally while saying
   // agents do not configure production credentials, and
   // docs/agent-operations.md gives development its own ignored
   // `.data/debug-reports.sqlite`. Requiring the Todoist secret here made that
@@ -185,7 +185,7 @@ test('an unmeasured report queue reads as unknown rather than drained', () => {
   // diagnostics message, so this observes the pre-measurement state with no
   // clock or ordering dependence. Zero here would tell an operator that the
   // queue is empty, when nothing has counted it yet. No automated check reads
-  // these two fields -- the production smoke receipt fetches /health but
+  // these two fields -- the production sanity receipt fetches /health but
   // asserts only world.* -- so the reader this misleads is a person.
   const depth = worker.diagnostics();
   expect(depth.pending).toBeNull();

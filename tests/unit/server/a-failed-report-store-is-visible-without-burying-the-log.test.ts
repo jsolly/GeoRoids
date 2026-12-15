@@ -83,7 +83,7 @@ test('a storage fault stays visible when the thread reports counts measured befo
 
   // `/health` publishes this for an operator to read: a fault means the depth is
   // no longer measured, and the cause has to survive. Nothing automated asserts
-  // it -- the production smoke receipt fetches `/health` but reads only
+  // it -- the production sanity receipt fetches `/health` but reads only
   // `world.*` -- which is exactly why the guard has to live here.
   expect(worker.diagnostics()).toEqual(UNKNOWN_AFTER_FAULT);
 

@@ -51,8 +51,8 @@ test('shared modules and manifests require a server release; client sources do n
   };
   try {
     git('init', '-q');
-    git('config', 'user.name', 'Smoke contract');
-    git('config', 'user.email', 'smoke@example.invalid');
+    git('config', 'user.name', 'Sanity contract');
+    git('config', 'user.email', 'sanity@example.invalid');
     mkdirSync(join(cwd, 'src'));
     mkdirSync(join(cwd, 'shared'));
     write('package.json', '{"private":true}');

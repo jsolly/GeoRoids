@@ -1,11 +1,11 @@
 // Client and server deploy independently. Preserve the HTTP readiness and
 // behavior budgets while verifying the deployed HTTP and gameplay protocols.
 import process from 'node:process';
-import { runNetworkSmoke } from './production-smoke-network.mts';
-import { productionUrl, smoke } from './production-smoke-scenario.mts';
+import { runNetworkSanity } from './production-sanity-network.mts';
+import { productionUrl, sanity } from './production-sanity-scenario.mts';
 
 try {
-  const receipt = await runNetworkSmoke({ scenario: { productionUrl, smoke } });
+  const receipt = await runNetworkSanity({ scenario: { productionUrl, sanity } });
   process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
   if (!receipt.success) {
     process.exitCode = 1;

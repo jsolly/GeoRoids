@@ -152,6 +152,6 @@ Preserve raw evidence outside the removable worktree. One implementation PR cove
 
 The user subsequently approved implementation and `/ship`. Complete full
 semantic review, the local gate, PR CI and merge, then independently verify the
-client and any required server release with the canonical production smoke.
+client and any required server release with the canonical production sanity check.
 Preserve evidence and retire the owned worktree after verification succeeds.
 Reverting the optimization needs no saved-world or wire-format migration.

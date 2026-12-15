@@ -85,7 +85,7 @@ proof in unit tests, and removes duplicate or vacuous assertions. The two
 cleanup cases that deliberately fail multiple client closes and a server close
 remain under `tests/unit/testing/`; their live helper must settle and report all
 failures. Current `PlayerInput`, `NetworkManager`, asteroid constructors, death causes and gameplay
-behavior remain. W4 simplifies smoke errors and cleanup, removes the unused
+behavior remain. W4 simplifies sanity-check errors and cleanup, removes the unused
 shot-acknowledgement admission flag while keeping accepted-shot receipts,
 consolidates validation instructions, and strengthens actual Wiki simulation
 proof without importing future demonstration artwork.

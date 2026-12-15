@@ -1,8 +1,8 @@
 ---
-name: Production smoke
+name: Production sanity
 # Every deployment status (pending, in_progress, success, inactive) starts a run; only success and manual runs
 # carry the title /ship's follower discovers, so it never follows a skipped sibling.
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Production smoke {0} {1}', inputs.release_sha, inputs.request_id) || (github.event.deployment_status.state == 'success' && format('Production smoke {0} {1}', github.event.deployment.sha, github.event.deployment.id)) || format('Production smoke status {0} {1}', github.event.deployment_status.state, github.event.deployment.id) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Production sanity {0} {1}', inputs.release_sha, inputs.request_id) || (github.event.deployment_status.state == 'success' && format('Production sanity {0} {1}', github.event.deployment.sha, github.event.deployment.id)) || format('Production sanity status {0} {1}', github.event.deployment_status.state, github.event.deployment.id) }}
 'on':
   deployment_status:
   workflow_dispatch:
@@ -18,11 +18,11 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Production smo
 permissions:
   contents: read
 concurrency:
-  group: production-smoke-${{ github.event.deployment.id || inputs.request_id }}-${{ github.event.deployment_status.state || 'manual' }}
+  group: production-sanity-${{ github.event.deployment.id || inputs.request_id }}-${{ github.event.deployment_status.state || 'manual' }}
   cancel-in-progress: false
 jobs:
-  smoke:
-    # Match the observed Railway project and environment before running the custom smoke.
+  sanity:
+    # Match the observed Railway project and environment before running the custom sanity check.
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'deployment_status' &&
@@ -37,8 +37,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     env:
-      PRODUCTION_SMOKE_RELEASE_SHA: ${{ github.event.deployment.sha || inputs.release_sha }}
-      PRODUCTION_SMOKE_REQUEST_ID: ${{ github.event.deployment.id || inputs.request_id }}
+      PRODUCTION_SANITY_RELEASE_SHA: ${{ github.event.deployment.sha || inputs.release_sha }}
+      PRODUCTION_SANITY_REQUEST_ID: ${{ github.event.deployment.id || inputs.request_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -48,8 +48,8 @@ jobs:
           persist-credentials: false
       - name: Verify the release belongs to main
         run: |
-          [[ "$PRODUCTION_SMOKE_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          git merge-base --is-ancestor "$PRODUCTION_SMOKE_RELEASE_SHA" origin/main
+          [[ "$PRODUCTION_SANITY_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$PRODUCTION_SANITY_RELEASE_SHA" origin/main
       # Installs the tools this job runs from .mise.toml and mise.lock at their locked versions.
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b  # v5.2.7
         with:
@@ -66,12 +66,12 @@ jobs:
       - name: Clear mise's GitHub token
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
       - run: npm ci
-      - run: npm run smoke:scenario-contract
-      - run: npm run smoke:production
+      - run: npm run sanity:scenario-contract
+      - run: npm run sanity:production
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
-          name: production-smoke-${{ env.PRODUCTION_SMOKE_REQUEST_ID }}
-          path: production-smoke-artifacts/
+          name: production-sanity-${{ env.PRODUCTION_SANITY_REQUEST_ID }}
+          path: production-sanity-artifacts/
           if-no-files-found: warn
           retention-days: 14

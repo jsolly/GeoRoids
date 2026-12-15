@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright';
 
-// The trusted smoke script comes from the workflow commit while the page under test comes from
+// The trusted sanity script comes from the workflow commit while the page under test comes from
 // the candidate, so it finds what it drives by the element ids the components already carry and
 // the role each one must still have. Visible copy is the candidate's to change: matching a label
 // here made a candidate that renamed the join button fail until it had landed on main.

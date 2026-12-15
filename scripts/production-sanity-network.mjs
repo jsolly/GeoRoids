@@ -1,16 +1,16 @@
-// Generated from production-smoke-network.mts by generate-asset-boundaries.ts; do not edit.
+// Generated from production-sanity-network.mts by generate-asset-boundaries.ts; do not edit.
 // GeoRoids-specific code-only production verification. Receipt fields retain
-// the contract consumed by dotagents' production-smoke follower.
+// the contract consumed by dotagents' production-sanity follower.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
-export class SmokeFailure extends Error {}
-export function smokeCause(error) {
-  return error instanceof Error ? error : new Error('Unexpected non-Error smoke failure');
+export class SanityFailure extends Error {}
+export function sanityCause(error) {
+  return error instanceof Error ? error : new Error('Unexpected non-Error sanity failure');
 }
-export const smokeClock = {
+export const sanityClock = {
   now: () => performance.now(),
   sleep: (ms, signal) => delay(ms, undefined, { signal }),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -19,14 +19,14 @@ export const smokeClock = {
 export function requireEvidence(condition, message) {
   const satisfied = Boolean(condition);
   if (!satisfied) {
-    throw new SmokeFailure(message);
+    throw new SanityFailure(message);
   }
 }
 async function verifyProductionHttp({
   url,
   signal = new AbortController().signal,
   fetcher = fetch,
-  clock = smokeClock,
+  clock = sanityClock,
   timeoutMs = 15000,
   observe = () => {},
 }) {
@@ -34,7 +34,7 @@ async function verifyProductionHttp({
   let requestTimer;
   const expired = new Promise((_, reject) => {
     requestTimer = clock.setTimeout(() => {
-      reject(new SmokeFailure('Production HTTP request deadline exceeded'));
+      reject(new SanityFailure('Production HTTP request deadline exceeded'));
       request.abort();
     }, timeoutMs);
   });
@@ -70,13 +70,13 @@ async function verifyProductionHttp({
         return await Promise.race([read(), expired]);
       } catch (error) {
         // biome-ignore lint/style/useErrorCause: JSON parser causes can expose response bodies; normalize before public reporting.
-        throw new SmokeFailure('Production HTTP body failed or timed out', {
+        throw new SanityFailure('Production HTTP body failed or timed out', {
           // JSON parser messages can contain the response body. Keep only a
           // code-authored diagnostic at this external-data boundary.
           cause:
             method === 'json' && error instanceof SyntaxError
               ? new Error('Production HTTP JSON parsing failed')
-              : smokeCause(error),
+              : sanityCause(error),
         });
       } finally {
         clock.clearTimeout(requestTimer);
@@ -93,18 +93,18 @@ async function verifyProductionHttp({
   } catch (error) {
     clock.clearTimeout(requestTimer);
     request.abort();
-    throw error instanceof SmokeFailure
+    throw error instanceof SanityFailure
       ? error
-      : new SmokeFailure('Production HTTP request failed', { cause: smokeCause(error) });
+      : new SanityFailure('Production HTTP request failed', { cause: sanityCause(error) });
   }
 }
-export async function runNetworkSmoke({
+export async function runNetworkSanity({
   scenario,
   env = process.env,
   fetcher = fetch,
-  clock = smokeClock,
+  clock = sanityClock,
   createSocket,
-  artifacts = resolve('production-smoke-artifacts'),
+  artifacts = resolve('production-sanity-artifacts'),
   readinessMs = 120000,
   pollMs = 10000,
   behaviorMs = 240000,
@@ -112,8 +112,8 @@ export async function runNetworkSmoke({
 }) {
   await mkdir(artifacts, { recursive: true });
   const receipt = {
-    requestId: env['PRODUCTION_SMOKE_REQUEST_ID'],
-    releaseSha: env['PRODUCTION_SMOKE_RELEASE_SHA'],
+    requestId: env['PRODUCTION_SANITY_REQUEST_ID'],
+    releaseSha: env['PRODUCTION_SANITY_RELEASE_SHA'],
     observations: [],
     errors: [],
     success: false,
@@ -124,13 +124,13 @@ export async function runNetworkSmoke({
   const reportFailure = (error) => {
     if (
       (error instanceof Error && error.name === 'AbortError' && signal.aborted) ||
-      (error instanceof SmokeFailure && error.cause === undefined) ||
+      (error instanceof SanityFailure && error.cause === undefined) ||
       reported.has(error)
     ) {
       return;
     }
     reported.add(error);
-    report(smokeCause(error));
+    report(sanityCause(error));
   };
   let timer;
   let behavior;
@@ -145,9 +145,9 @@ export async function runNetworkSmoke({
   try {
     requireEvidence(
       /^[a-zA-Z0-9_-]{1,100}$/u.test(receipt.requestId ?? ''),
-      'Invalid smoke request ID'
+      'Invalid sanity request ID'
     );
-    requireEvidence(/^[0-9a-f]{40}$/u.test(receipt.releaseSha ?? ''), 'Invalid smoke release SHA');
+    requireEvidence(/^[0-9a-f]{40}$/u.test(receipt.releaseSha ?? ''), 'Invalid sanity release SHA');
     requireEvidence(
       new URL(scenario.productionUrl).protocol === 'https:',
       'Production URL must use HTTPS'
@@ -160,12 +160,12 @@ export async function runNetworkSmoke({
         break;
       } catch (error) {
         if (clock.now() >= deadline) {
-          throw new SmokeFailure('Readiness deadline exceeded', { cause: error });
+          throw new SanityFailure('Readiness deadline exceeded', { cause: error });
         }
         await clock.sleep(Math.min(pollMs, deadline - clock.now()), signal);
       }
     }
-    behavior = scenario.smoke({
+    behavior = scenario.sanity({
       expectedSha: receipt.releaseSha,
       verifyHttp,
       artifacts,
@@ -178,7 +178,7 @@ export async function runNetworkSmoke({
       behavior,
       new Promise((_, reject) => {
         timer = clock.setTimeout(() => {
-          reject(new SmokeFailure('Behavior deadline exceeded'));
+          reject(new SanityFailure('Behavior deadline exceeded'));
           controller.abort();
         }, behaviorMs);
       }),
@@ -187,7 +187,7 @@ export async function runNetworkSmoke({
   } catch (error) {
     reportFailure(error);
     receipt.errors.push(
-      error instanceof SmokeFailure ? error.message : 'Production verification failed'
+      error instanceof SanityFailure ? error.message : 'Production verification failed'
     );
   } finally {
     clock.clearTimeout(timer);
@@ -197,7 +197,7 @@ export async function runNetworkSmoke({
     if (behavior !== undefined) {
       await behavior.catch((error) => {
         reportFailure(error);
-        if (error instanceof SmokeFailure && !receipt.errors.includes(error.message)) {
+        if (error instanceof SanityFailure && !receipt.errors.includes(error.message)) {
           receipt.errors.push(error.message);
         }
       });

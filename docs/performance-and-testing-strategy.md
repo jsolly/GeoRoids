@@ -162,7 +162,7 @@ Use a controlled TCP proxy or OS network shaping for WebSocket tests and verify 
 ## Testing strategy for safe refactoring
 
 Test design, deterministic algorithm comparisons, mutation checks, coverage,
-runner settings and basic manual smoke instructions live in
+runner settings and basic manual sanity-check instructions live in
 [tests/AGENTS.md](../tests/AGENTS.md). Performance experiment guidance remains here.
 
 The complete publication gate and required CI lanes are described in [CI and local review](ci-and-local-review.md).

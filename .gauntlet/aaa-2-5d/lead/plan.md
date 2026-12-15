@@ -111,6 +111,20 @@ Added 2026-12-15 after John asked whether builders need tools such as Blender.
 - **John approved installs (2026-12-15):** "feel free to install what you need to create a great game." Install any tool that helps, into scratch space or the repo's own setup, never as a hidden runtime dependency. Paid services, new accounts and API keys still go to John first, and every shipped asset needs a licence that allows it (CC0, or made here).
 - **Also installed:** ffmpeg and ImageMagick (`convert`). No image-generation model is available, and the art canon's lit, faceted style does not need one.
 
+## Tool audit findings (2026-12-15, run wf_2e1a16b8-76f)
+
+Builders and critics act on these; the lead adopts the tools in `docs/asset-pipeline.md` and `scripts/setup-asset-tools.sh`.
+
+- **Audio sync verdicts were measured wrong.** The harness onset detector in `harness/media.mjs` (50 ms RMS, +9 dB over a running floor) finds 1 of 34 known impacts once the score plays (recall 0.029; 0.853 with the score muted). Until the harness logs each cue's play time from the page, critics treat "sync drift" and "one thump per impact" readings from it as unreliable, and judge sync by ear on clips captured with Music off.
+- **Audio recipe bug:** in `scripts/sounds/sfx.ts` `impactDebris`, the rubble debris buffer is `length + 0.2` s long but decays with tau = 0.38 x length, so it stops at about -29 dB: a hard cut visible as a vertical wall at 1.0 s across 1.3-16 kHz. Extend the buffer to at least 7 tau or fade it to silence.
+- **Audio density:** auditioning with a compressor and a short convolution tail gave +5 LU density and a +14 dB tail at the same peak. Port a compressor (about 30 lines) into `scripts/sounds/dsp.ts`; do not add pedalboard (GPL-3.0, Python, not byte-identical).
+- **Recorded sample packs lost:** the CC0 OpenGameArt sci-fi pack was no better than our synthesized sounds; Kenney, Sonniss, Pixabay and Zapsplat are blocked from this container. The sounds are not the problem; the measurement was.
+- **Mesh vertex budget:** every mesh instance runs `atlas.maxCount` vertex invocations (1143 today), even a 24-vertex loot gem. A Blender Scout came to 1815 vertices. Keep play hulls at or under about 1100 vertices, or bucket meshes by vertex count with one draw per bucket; menu-stage models may be denser in their own draw.
+- **Blender import:** export GLB with `export_yup=False`; node names and `module` extras survive. The converter must cull facets whose normal points down rather than flip them as `addFacet` does (50 of 605 facets did); the menu stage uses real normals and a depth buffer. bmesh `inset_region` can silently do nothing, so build scripts assert their vertex and face counts.
+- **Captures run on SwiftShader** (no GPU here): capture phones at DPR 2 or less, and treat frame rate and motion smoothness in phone clips as limited by the capture machine, not the game. No frame-rate number from this container is evidence.
+- **Image metrics are screens, not judges:** open_clip separates us from references only coarsely, and SSIM on live captures varies more run to run than real regressions; use SSIM only on deterministic renders (the Canvas 2D twin or a frozen-clock scene).
+- **Rejected:** Rapier (does not fix the netcode timing that causes rock disagreement, and conflicts with sector waking), Csound, glslang (the headless Chromium shader check covers more), AI 3D mesh generators.
+
 ## Production world wipe
 
 John approved the production world wipe on 2026-12-15 at 11:43 UTC ("Wipe approved"). The wipe goes with the eventual merge of gauntlet/aaa-2-5d to main, because protocol v4 has no backward compatibility. Nothing has been wiped yet. At 11:46 UTC John added: "I am actually fine if you do this in a browser. This is just a game I play by myself or with a friend." So when the merge is ready, the lead does the wipe itself, in order: wipe, then merge, then verify the Railway release. It uses the Railway MCP connector, the route AGENTS.md names, and falls back to the Railway dashboard in a browser only if the connector cannot do the wipe. It reports what it wiped and when.

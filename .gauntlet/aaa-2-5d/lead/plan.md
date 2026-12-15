@@ -108,8 +108,15 @@ Added 2026-12-15 after John asked whether builders need tools such as Blender.
   1. Blender is an offline authoring tool only. Commit the Python script that builds each model (under `scripts/models/`) next to the asset it writes, so the asset can be rebuilt. It is not a package dependency and CI does not run it.
   2. Output must feed the renderer's own mesh format, so the WebGL2 renderer and the Canvas 2D twin keep one shading model and drawn bounds still match hit sizes. If a glTF is loaded, the twin draws the same facets.
   3. Keep assets small and served same-origin; no CDN.
-- **John approved installs (2026-12-15):** "feel free to install what you need to create a great game." Install any tool that helps, into scratch space or the repo's own setup, never as a hidden runtime dependency. Paid services, new accounts and API keys still go to John first, and every shipped asset needs a licence that allows it (CC0, or made here).
+- **John approved installs (2026-12-15):** "feel free to install what you need to create a great game." Install any tool that helps, into scratch space or the repo's own setup, never as a hidden runtime dependency. Paid services, new accounts and API keys still go to John first, and every shipped asset needs a licence that allows it (CC0, made here, or what John's rulings below allow).
 - **Also installed:** ffmpeg and ImageMagick (`convert`). No image-generation model is available, and the art canon's lit, faceted style does not need one.
+
+## John's rulings on assets and vendors (2026-12-15, 19:35)
+
+1. **Fonts:** SIL Open Font License display fonts are allowed in shipped HUD, title and menus (for example Orbitron, Chakra Petch, Exo 2 from npm `@fontsource`), self-hosted, with the licence text shipped beside them. No CDN.
+2. **Sounds:** royalty-free recorded sounds are allowed in addition to synthesized ones (Freesound CC0 or CC-BY, ElevenLabs, Sonniss royalty-free), for one-shot moments; loops, layers and the score stay in code. Record each sound's source, author, licence and URL in the sound docs, ship attribution where the licence requires it, never use non-commercial (NC) licences, and update `docs/sounds.md`'s synthesized-only rule in the same change. Keys come through the environment's credential form, never in chat or the repo.
+3. **AI images:** reference and concept sheets through the Vercel AI Gateway are allowed with a hard cap of $25 in total. They never ship in the game or the repo's assets; keep them under `.gauntlet/aaa-2-5d/` and record each batch's cost in `lead/spend.md`.
+4. **Vendors:** no second AI vendor. Builders and critics stay on Claude.
 
 ## Tool audit findings (2026-12-15, run wf_2e1a16b8-76f)
 

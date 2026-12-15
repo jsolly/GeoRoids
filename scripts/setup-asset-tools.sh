@@ -169,14 +169,11 @@ ensure_venv() { # <tool> <probe>
     echo "• $tool venv: already installed"
     return
   fi
-  rm -f "$venv/.georoids-installed"
-  # A venv made by another interpreter is rebuilt; one interrupted mid-install keeps its packages,
-  # and pip skips the ones already there.
-  if [[ ! -x "$venv/bin/python" || ! -f "$venv/.georoids-python" || "$(<"$venv/.georoids-python")" != "$python313" ]]; then
-    rm -rf "$venv"
-    "$python313" -m venv "$venv"
-    printf '%s\n' "$python313" >"$venv/.georoids-python"
-  fi
+  # Any venv that is not a finished install of exactly these requirements is rebuilt from empty:
+  # pip does not re-check the hash of a package that is already installed, so reusing one would
+  # let a changed or tampered requirements file pass.
+  rm -rf "$venv"
+  "$python313" -m venv "$venv"
   echo "• $tool venv: installing $requirements"
   "$venv/bin/python" -m pip install --disable-pip-version-check --no-input --no-cache-dir \
     --require-hashes --only-binary=:all: -r "$requirements" ||

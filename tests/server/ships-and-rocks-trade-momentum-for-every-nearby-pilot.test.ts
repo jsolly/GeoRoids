@@ -8,7 +8,6 @@ import {
   placePilots,
   rock,
   rockIn,
-  stepFrames,
   wearOffJoinProtection,
 } from './server.helpers';
 
@@ -40,7 +39,7 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
 
   // The Hauler reports flying straight at it, and the world moves one frame.
   await hauler.fly({ velocity: { x: CRUISE, y: 0 }, angle: 0, thrusting: true });
-  stepFrames(engine, 1);
+  crew.step(1);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);
@@ -72,7 +71,7 @@ test('A pilot can watch two drifting rocks knock apart instead of passing throug
     rock('right', 'crystal', 25, { x: FIELD.x + 24, y: FIELD.y }, { x: -1.2, y: 0 })
   );
 
-  stepFrames(engine, 1);
+  crew.step(1);
 
   const seen = await watcher.frame();
   expect(rockIn(seen, 'left').velocity.x).toBeLessThan(0);

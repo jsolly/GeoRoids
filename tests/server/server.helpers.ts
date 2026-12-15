@@ -3,11 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { GameEngine } from '../../server/core/GameEngine';
+import { SteppedServerClock } from '../../server/core/ServerClock';
 import { createServerInstance } from '../../server/createServer';
-import { GAME_TICK_MS } from '../../shared/gameClock';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
@@ -20,11 +19,12 @@ import type {
 import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
 
-// Helpers for the server scenarios that play on a stopped world: the game loop is off and the
-// server's clock is held, so the world changes and time passes only when a scenario steps a frame,
-// and every fact a pilot reads comes from a frame the server stamped with the tick it describes.
-// Every window the server measures on its clock (the reconnect grace, a stale pilot's departure,
-// a pose's credit) therefore spans the same frames on every run, however slow the machine is.
+// Helpers for the server scenarios. Each world runs on the manual loop: no timer moves it, its
+// clock is a stepped clock, and the world, its broadcasts and its saves advance only when a
+// scenario steps frames. Every fact a pilot reads comes from a frame the server stamped with the
+// tick it describes, and every window the server measures on its clock (the reconnect grace, a
+// stale pilot's departure, a pose's credit) spans the same frames on every run, however slow the
+// machine is.
 
 /** A hang bound for one wait on the server; never a speed claim. */
 const WAIT_CEILING_MS = 15_000;
@@ -37,39 +37,17 @@ interface SavedWorld {
   readonly seed: number;
 }
 
-/** The server time each stopped world's clock is held at, by engine. */
-const heldClocks = new WeakMap<GameEngine, { now: number }>();
-
-/**
- * A real game server on a loopback port with its game loop stopped and its clock held: the loop
- * stops before the server listens, so no real-time frame runs, and the clock moves only in
- * `stepFrames`. Returns the server and the hold to release when it closes.
- */
-async function stoppedServer(world?: SavedWorld): Promise<{ server: GameServer; release(): void }> {
+/** A real game server on a loopback port, on the manual loop and the given stepped clock. */
+async function manualServer(clock: SteppedServerClock, world?: SavedWorld): Promise<GameServer> {
   const server = createServerInstance({
     port: 0,
     nodeEnv: 'test',
+    loop: 'manual',
+    clock,
     ...(world === undefined ? {} : { worldPath: world.path, seed: world.seed }),
   });
-  const engine = server.gameEngine;
-  engine.stopGameLoop();
-  const clock = { now: engine.getServerTime() };
-  const hold = vi.spyOn(engine, 'getServerTime').mockImplementation(() => clock.now);
-  heldClocks.set(engine, clock);
   await server.listening;
-  return { server, release: () => hold.mockRestore() };
-}
-
-/** Steps the authoritative simulation `frames` times, one game tick of server time apiece. */
-export function stepFrames(engine: GameEngine, frames: number): void {
-  const clock = heldClocks.get(engine);
-  if (clock === undefined) {
-    throw new Error('Step frames only on a world a Crew started');
-  }
-  for (let frame = 0; frame < frames; frame++) {
-    clock.now += GAME_TICK_MS;
-    engine.advanceOneFrame();
-  }
+  return server;
 }
 
 /** The simulation frame the server is on. */
@@ -103,7 +81,11 @@ class Pilot {
   id = '';
   resumeToken = '';
 
-  constructor(ws: WebSocket) {
+  /** `broadcast` sends every pilot the frame the server's periodic broadcast would send now. */
+  constructor(
+    ws: WebSocket,
+    private readonly broadcast: () => void
+  ) {
     this.wire = new WireClient(ws);
     ws.on('message', (raw) => {
       try {
@@ -195,14 +177,16 @@ class Pilot {
   }
 
   /**
-   * The first frame the server sends after every command this pilot sent and every frame the
-   * scenario stepped: a barrier proves the server handled all of it, then a resync asks for a
-   * complete keyframe of the world as it is now.
+   * A complete keyframe of the world as it is now: once the server has handled every command this
+   * pilot sent and taken every acknowledgement it owed, the pilot asks for a resync and the server
+   * broadcasts, without stepping a frame.
    */
   async frame(): Promise<AppliedFrame> {
-    await this.wire.barrier();
+    await this.caughtUp();
     const after = this.frames.length;
     this.send('snapshotResync');
+    await this.wire.barrier();
+    this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === 'keyframe'),
       `${this.id} receives a keyframe`,
@@ -210,15 +194,26 @@ class Pilot {
     );
   }
 
-  /** The next frame of `kind` the server sends, once the server has handled this pilot's commands. */
+  /** The frame of `kind` the server's next broadcast sends this pilot, without stepping a frame. */
   async next(kind: 'keyframe' | 'delta'): Promise<AppliedFrame> {
-    await this.wire.barrier();
+    await this.caughtUp();
     const after = this.frames.length;
+    this.broadcast();
     return this.wire.waitFor(
       () => this.frames.slice(after).find((frame) => frame.kind === kind),
       `${this.id} receives a ${kind}`,
       WAIT_CEILING_MS
     );
+  }
+
+  /**
+   * Proves the server has handled every command and acknowledgement this pilot sent: the first
+   * round trip delivers every frame the server sent before it, so the pilot has acknowledged them
+   * all; the second proves the server read those acknowledgements, so the pilot may be sent more.
+   */
+  private async caughtUp(): Promise<void> {
+    await this.wire.barrier();
+    await this.wire.barrier();
   }
 
   /** Waits until this pilot has felt `count` impacts. */
@@ -268,7 +263,8 @@ async function connectPilot(server: GameServer): Promise<Pilot> {
   const pilot = new Pilot(
     new WebSocket(
       `ws://127.0.0.1:${server.getPort()}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
-    )
+    ),
+    () => server.wsCore.getBroadcaster().broadcastGameState()
   );
   await pilot.wire.waitFor(
     () => (pilot.wire.ws.readyState === WebSocket.OPEN ? true : undefined),
@@ -280,19 +276,44 @@ async function connectPilot(server: GameServer): Promise<Pilot> {
 
 /**
  * One scenario's server and the pilots who joined it. A scenario file makes one, starts it in
- * each test and closes it after each test.
+ * each test and closes it after each test. Each start begins a fresh stepped clock at the same
+ * epoch, so a test reads the same times whichever tests ran before it.
  */
 export class Crew {
   private server: GameServer | undefined;
-  private releaseClock: (() => void) | undefined;
+  private clock: SteppedServerClock | undefined;
   private readonly pilots: Pilot[] = [];
 
-  /** Starts a stopped world, fresh or read from `world`, and returns its engine. */
+  /** Starts a world on the manual loop, fresh or read from `world`, and returns its engine. */
   async start(world?: SavedWorld): Promise<GameEngine> {
-    const { server, release } = await stoppedServer(world);
-    this.server = server;
-    this.releaseClock = release;
-    return server.gameEngine;
+    this.clock = new SteppedServerClock();
+    this.server = await manualServer(this.clock, world);
+    return this.server.gameEngine;
+  }
+
+  /**
+   * Stops the server as a deploy does, every pilot's connection with it, and starts the next one
+   * on `world` with the clock running on from where it stopped.
+   */
+  async restart(world: SavedWorld): Promise<GameEngine> {
+    const clock = this.clock;
+    if (clock === undefined) {
+      throw new Error('Start the crew’s server before restarting it');
+    }
+    await this.closeServer();
+    this.server = await manualServer(clock, world);
+    return this.server.gameEngine;
+  }
+
+  /**
+   * Plays `frames` game ticks of the world, one tick of server time apiece; every second tick
+   * sends each pilot the frame the 30 Hz broadcast would.
+   */
+  step(frames: number): void {
+    if (this.server === undefined) {
+      throw new Error('Start the crew’s server before stepping it');
+    }
+    this.server.step(frames);
   }
 
   /** A pilot who opens the game and joins as `name` flying `kit`. */
@@ -313,13 +334,19 @@ export class Crew {
 
   async close(): Promise<void> {
     try {
+      await this.closeServer();
+    } finally {
+      this.clock = undefined;
+    }
+  }
+
+  private async closeServer(): Promise<void> {
+    try {
       await closePlayerMotionScenario({
         clients: this.pilots.map((pilot) => pilot.wire),
         server: this.server,
       });
     } finally {
-      this.releaseClock?.();
-      this.releaseClock = undefined;
       this.pilots.length = 0;
       this.server = undefined;
     }

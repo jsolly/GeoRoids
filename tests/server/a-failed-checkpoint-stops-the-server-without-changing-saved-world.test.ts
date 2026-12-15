@@ -38,9 +38,12 @@ function asteroid(id: string, position: { x: number; y: number }): AsteroidData 
 test('a mid-checkpoint write failure rolls back the whole world and stops further gameplay', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-rollback-'));
   const path = join(directory, 'world.sqlite');
-  const server = createServerInstance({ port: 0, nodeEnv: 'test', worldPath: path });
-  server.gameEngine.stopGameLoop();
-  server.wsCore.stopPeriodicGameStateBroadcast();
+  const server = createServerInstance({
+    port: 0,
+    nodeEnv: 'test',
+    worldPath: path,
+    loop: 'manual',
+  });
   const port = await server.listening;
   const db = new DatabaseSync(path);
   try {
@@ -71,6 +74,9 @@ test('a mid-checkpoint write failure rolls back the whole world and stops furthe
     // worker, whose failed transaction rolls the whole batch back together.
     const errorLog = vi.spyOn(logger, 'error');
     expect(engine.asteroidMining.apply(target.id, miner.id).outcome).toBe('destroyed');
+    // The miner's score changes in the same batch, so the batch reaches the failing score write;
+    // on the stepped clock no time passes, so nothing else would rewrite the pilot's row.
+    expect(engine.pilotLedger.awardPoints(miner.id, 10)).toBe(10);
     engine.checkpointer.checkpoint();
     await engine.checkpointer.whenIdle();
     expect(read()).toEqual(before);

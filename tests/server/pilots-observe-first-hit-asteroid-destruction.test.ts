@@ -1,12 +1,11 @@
 /* @vitest-environment node */
 
 import { strict as assert } from 'node:assert';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import WebSocket from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import { createServerInstance } from '../../server/createServer';
 import { GAME, LASER, ROID } from '../../shared/constants/gameplay';
-import { GAME_TICK_MS } from '../../shared/gameClock';
 import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
 import type { AsteroidData } from '../../shared-types';
 import { WireClient, type WireMessage } from '../helpers/wire-client';
@@ -71,11 +70,9 @@ async function connect(server: TestServer): Promise<WireClient> {
 async function startWorld(
   pilots: ReadonlyArray<{ id: string; position: { x: number; y: number } }>
 ): Promise<{ server: TestServer; clients: WireClient[] }> {
-  const server = createServerInstance({ port: 0, nodeEnv: 'test' });
-  activeServer = server;
   // No real-time frame runs: the world moves only when the scenario steps it.
-  server.gameEngine.stopGameLoop();
-  server.wsCore.stopPeriodicGameStateBroadcast();
+  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
+  activeServer = server;
   await server.listening;
 
   const clients: WireClient[] = [];
@@ -133,33 +130,26 @@ async function sendCurrentShot(
     x: shooter.position.x - direction.x * 10,
     y: shooter.position.y - direction.y * 10,
   };
-  // Hold the server clock so the laser's lifetime and the shot budget run on stepped frames,
-  // never on how fast this machine runs them.
+  // The laser's lifetime and the shot budget run on stepped frames, never on how fast this
+  // machine runs them; the frame ceiling only bounds a shot that never lands.
   const engine = server.gameEngine;
-  const clock = { now: engine.getServerTime() };
-  const held = vi.spyOn(engine, 'getServerTime').mockImplementation(() => clock.now);
-  try {
-    client.send({
-      type: 'shoot',
-      id: playerId,
-      data: {
-        laserStart,
-        laserDirection: {
-          x: direction.x * (LASER.SPEED / GAME.FPS),
-          y: direction.y * (LASER.SPEED / GAME.FPS),
-        },
+  client.send({
+    type: 'shoot',
+    id: playerId,
+    data: {
+      laserStart,
+      laserDirection: {
+        x: direction.x * (LASER.SPEED / GAME.FPS),
+        y: direction.y * (LASER.SPEED / GAME.FPS),
       },
-    });
-    await client.barrier();
-    expect(engine.laserCombat.shots()).toHaveLength(1);
-    for (let frame = 0; frame < 200 && engine.laserCombat.shots().length > 0; frame++) {
-      clock.now += GAME_TICK_MS;
-      engine.advanceOneFrame();
-    }
-    await client.barrier();
-  } finally {
-    held.mockRestore();
+    },
+  });
+  await client.barrier();
+  expect(engine.laserCombat.shots()).toHaveLength(1);
+  for (let frame = 0; frame < 200 && engine.laserCombat.shots().length > 0; frame++) {
+    server.step(1);
   }
+  await client.barrier();
   expect(server.gameEngine.laserCombat.shots()).toHaveLength(0);
 }
 

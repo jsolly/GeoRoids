@@ -66,10 +66,18 @@ class PilotSocket {
     await this.wire.barrier();
   }
 
+  /**
+   * The world as it is once the server has handled this pilot's commands: two round trips prove
+   * the server read them and every acknowledgement the pilot owed, then the pilot asks for a
+   * resync and the stopped world broadcasts without stepping a frame.
+   */
   async state(): Promise<ServerGameSnapshot> {
+    await this.barrier();
     await this.barrier();
     const after = this.snapshots.length;
     this.send('snapshotResync');
+    await this.barrier();
+    server?.wsCore.getBroadcaster().broadcastGameState();
     return this.waitFor(() => this.snapshots[after], 'post-command decoded snapshot');
   }
 
@@ -127,9 +135,8 @@ function entity(state: ServerGameSnapshot, id: string): ServerEntityData {
 }
 
 async function world(observerX = -600) {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   await server.listening;
-  server.gameEngine.stopGameLoop();
   const pilot = await connect();
   const joined = await pilot.join('pilot', 100);
   const observer = await connect();
@@ -148,9 +155,8 @@ afterEach(async () => {
 
 describe('Enhanced player motion cross real gameplay WebSockets', () => {
   test('joining receives nearby asteroids before resync and retired initialization cannot interrupt play', async () => {
-    server = createServerInstance({ port: 0, nodeEnv: 'test' });
+    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
     await server.listening;
-    server.gameEngine.stopGameLoop();
     const pilot = await connect();
     await pilot.join('baseline-pilot', 100);
     const initial = await pilot.waitFor(() => pilot.snapshots[0], 'unsolicited join baseline');

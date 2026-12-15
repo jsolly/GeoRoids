@@ -10,11 +10,10 @@ import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
 
 test('a real pilot receives the AI worker and cannot steer or claim it', async () => {
-  const server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  const server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   const clients: WireClient[] = [];
   try {
     await server.listening;
-    server.gameEngine.stopGameLoop();
     const wire = new WireClient(
       new WebSocket(
         `ws://127.0.0.1:${server.getPort()}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
@@ -57,9 +56,11 @@ test('a real pilot receives the AI worker and cannot steer or claim it', async (
     const pilot = server.gameEngine.getPlayer('human');
     assert(pilot);
     pilot.overlayHold = true;
-    for (let index = 0; index < AI_SHIPS.spawnDelayFrames; index++) {
-      server.gameEngine.advanceOneFrame();
-    }
+    server.step(AI_SHIPS.spawnDelayFrames);
+    // Two round trips: the first delivers and acknowledges every frame the steps sent, the second
+    // proves the server read those acknowledgements, so the next broadcast reaches the pilot.
+    await wire.barrier();
+    await wire.barrier();
     server.wsCore.getBroadcaster().broadcastGameState();
     const state = await wire.waitFor(
       () => snapshots.find((snapshot) => snapshot.entities.some((row) => row.botRole)),

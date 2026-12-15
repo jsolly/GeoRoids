@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 import { afterEach, expect, it as test } from 'vitest';
-import { actor, Crew, serverTick, stepFrames } from './server.helpers';
+import { actor, Crew, serverTick } from './server.helpers';
 
 const crew = new Crew();
 afterEach(() => crew.close());
@@ -15,13 +15,13 @@ test('A pilot can join and get a v4 keyframe stamped with the tick it shows, and
   expect(first.state.gameTime).toBe(first.tick);
   expect(actor(first, ada.id).id).toBe('Ada');
 
-  stepFrames(engine, 3);
+  crew.step(3);
   const delta = await ada.next('delta');
   expect(delta.version).toBe(4);
   expect(delta.tick).toBe(first.tick + 3);
   expect(delta.state.gameTime).toBe(delta.tick);
 
-  stepFrames(engine, 2);
+  crew.step(2);
   const keyframe = await ada.frame();
   expect(keyframe.tick).toBe(first.tick + 5);
   expect(keyframe.state.gameTime).toBe(keyframe.tick);
@@ -33,7 +33,7 @@ test('A pilot can see a crewmate who joins later, and both see each other in fra
   const engine = await crew.start();
   const ada = await crew.join('Ada', 'scout');
   await ada.frame();
-  stepFrames(engine, 4);
+  crew.step(4);
 
   const grace = await crew.join('Grace', 'scout');
   const [adaView, graceView] = [await ada.frame(), await grace.frame()];

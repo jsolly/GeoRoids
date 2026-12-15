@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 import { afterEach, expect, it as test } from 'vitest';
-import { actor, Crew, clearTheSky, placePilots, rock, stepFrames } from './server.helpers';
+import { actor, Crew, clearTheSky, placePilots, rock } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
@@ -26,7 +26,7 @@ test('A Hauler pilot can tow a rock and every crewmate sees the cable on the Hau
   await hauler.fly({ velocity: { x: 0, y: 0 }, angle: 0, thrusting: false });
   hauler.send('useAbility');
   await hauler.settle();
-  stepFrames(engine, TOW_LINE_FLIGHT_FRAMES);
+  crew.step(TOW_LINE_FLIGHT_FRAMES);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);

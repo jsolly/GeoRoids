@@ -42,6 +42,7 @@ async function start(
   const server = createServerInstance({
     port: 0,
     nodeEnv: options.nodeEnv ?? 'test',
+    loop: 'manual',
     ...(options.serveClientFrom === undefined ? {} : { serveClientFrom: options.serveClientFrom }),
     debugReports: {
       path,

@@ -73,7 +73,9 @@ export class MessageHandler {
           // could otherwise write a line per message forever.
           if (!this.outdatedJoinLogged.has(ws)) {
             this.outdatedJoinLogged.add(ws);
-            logger.info('STATE', 'join_outdated_client', { releaseId: SERVER_RELEASE_ID });
+            logger.info('STATE', 'join_outdated_client', {
+              releaseId: SERVER_RELEASE_ID,
+            });
           }
         } else {
           if (!this.admitJoinAttempt(ws)) {
@@ -117,7 +119,7 @@ export class MessageHandler {
 
         case 'snapshotResync':
           if (this.gameEngine.getPlayerBySocket(ws)) {
-            this.logSnapshotResync(ws, Date.now(), this.gameEngine.getServerTime());
+            this.logSnapshotResync(ws, this.gameEngine.getServerTime());
             this.broadcaster.requestSnapshotKeyframe(ws, {
               recovery: true,
               atlasReset: command.atlasReset,
@@ -139,7 +141,10 @@ export class MessageHandler {
           const issue = this.gameEngine.furnaceTravel.start(command.id, command.destinationId);
           this.broadcaster.sendToWebSocket(ws, {
             type: 'furnaceTravelResult',
-            data: { ok: issue == null || issue === '', message: issue ?? 'Travelling' },
+            data: {
+              ok: issue == null || issue === '',
+              message: issue ?? 'Travelling',
+            },
             timestamp: this.gameEngine.getServerTime(),
           });
           if (issue == null || issue === '') {
@@ -219,7 +224,7 @@ export class MessageHandler {
    * not, neither runs nor logs per message.
    */
   private admitJoinAttempt(ws: WebSocket): boolean {
-    const now = Date.now();
+    const now = this.gameEngine.getServerTime();
     let attempts = this.joinAttempts.get(ws);
     if (!attempts || now - attempts.startedAt >= 10_000) {
       attempts = { startedAt: now, count: 0 };
@@ -269,7 +274,10 @@ export class MessageHandler {
     const claim: PilotClaim =
       command.pageSession === undefined
         ? { kind: 'legacy', holder: `legacy:${id}` }
-        : { kind: command.takeover ? 'player' : 'automatic', holder: command.pageSession };
+        : {
+            kind: command.takeover ? 'player' : 'automatic',
+            holder: command.pageSession,
+          };
     if (command.staleResumeToken === true) {
       this.expireOlderClientKey(ws);
       return;
@@ -378,12 +386,12 @@ export class MessageHandler {
         ...unsaved,
         ...provenance,
       } satisfies PlayerJoin,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     logger.info('STATE', 'player_joined', {
       releaseId: SERVER_RELEASE_ID,
       playerId: id,
-      joinedAt: Date.now(),
+      joinedAt: this.gameEngine.getServerTime(),
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       resumed: resumedSession,
       snapshotVersion,
@@ -408,11 +416,14 @@ export class MessageHandler {
 
   /** The key named a pilot this join may not resume now; the key stays valid. */
   private refuseResume(ws: WebSocket, refusal: ResumeRefusedReason): void {
-    logger.info('STATE', 'pilot_resume_refused', { releaseId: SERVER_RELEASE_ID, refusal });
+    logger.info('STATE', 'pilot_resume_refused', {
+      releaseId: SERVER_RELEASE_ID,
+      refusal,
+    });
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -444,7 +455,10 @@ export class MessageHandler {
       releaseId: SERVER_RELEASE_ID,
       refusal: 'unmatched',
     });
-    this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'sessionExpired',
+      timestamp: this.gameEngine.getServerTime(),
+    });
   }
 
   /**
@@ -539,7 +553,6 @@ export class MessageHandler {
       return;
     }
     const beforeMode = socketPlayer.playerMotion?.mode;
-    const receivedAt = Date.now();
     const motionNow = this.gameEngine.getServerTime();
     const outcome = this.gameEngine.playerMotion.acceptFreePose(
       ws,
@@ -566,7 +579,7 @@ export class MessageHandler {
         ws,
         'update',
         outcome,
-        receivedAt,
+        motionNow,
         command.motionEpoch,
         command.motionSequence,
         motionNow
@@ -576,7 +589,7 @@ export class MessageHandler {
       this.logMotionTransition(
         ws,
         'motion_handoff_acknowledged',
-        receivedAt,
+        motionNow,
         command.motionSequence
       );
     }
@@ -587,7 +600,7 @@ export class MessageHandler {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
         playerId: socketPlayer.id,
-        receivedAt,
+        motionNow,
         gameTime: this.gameEngine.getDiagnostics().gameTime,
         receivedSequence: command.motionSequence,
         blockedMs: outcome.blockedMs,
@@ -612,7 +625,7 @@ export class MessageHandler {
       this.broadcaster.sendToWebSocket(ws, {
         type: 'shotAcknowledged',
         data: acknowledgement,
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!laser) {
@@ -735,7 +748,7 @@ export class MessageHandler {
               score: pilot?.score,
               purchases: pilot?.purchases,
             },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     if (issue == null || issue === '') {
       this.broadcaster.broadcastGameState();
@@ -774,7 +787,7 @@ export class MessageHandler {
         data: activated
           ? this.gameEngine.civicTransactions.buildNotice()
           : (this.gameEngine.civicTransactions.buildIssue(playerId) ?? 'Furnace builder not ready'),
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!activated) {
@@ -784,7 +797,7 @@ export class MessageHandler {
     if (!entity) {
       return;
     }
-    const sentAt = Date.now();
+    const sentAt = this.gameEngine.getServerTime();
     this.broadcaster.broadcastToAll({
       type: 'abilityUsed',
       data: {
@@ -843,7 +856,7 @@ export class MessageHandler {
   private handlePing(ws: WebSocket, probeId: number | undefined): void {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'pong',
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
       ...(probeId === undefined ? {} : { probeId }),
     });
   }
@@ -877,7 +890,11 @@ export class MessageHandler {
       ...(receivedEpoch !== undefined ? { receivedEpoch } : {}),
       ...(receivedSequence !== undefined ? { receivedSequence } : {}),
       ...(motion
-        ? { motionEpoch: motion.epoch, motionAck: motion.ack, motionMode: motion.mode }
+        ? {
+            motionEpoch: motion.epoch,
+            motionAck: motion.ack,
+            motionMode: motion.mode,
+          }
         : {}),
       ...(outcome.envelope ? { envelope: outcome.envelope } : {}),
       ...(outcome.contour ? { contour: outcome.contour } : {}),
@@ -887,12 +904,15 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.motionRejections.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
+    this.motionRejections.set(ws, {
+      lastThrottleAt: throttleAt,
+      suppressed: 0,
+    });
   }
 
-  private logSnapshotResync(ws: WebSocket, receivedAt: number, throttleAt: number): void {
+  private logSnapshotResync(ws: WebSocket, receivedAt: number): void {
     const previous = this.snapshotResyncLogs.get(ws);
-    if (previous && throttleAt - previous.lastThrottleAt < 5000) {
+    if (previous && receivedAt - previous.lastThrottleAt < 5000) {
       previous.suppressed += 1;
       return;
     }
@@ -908,7 +928,10 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.snapshotResyncLogs.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
+    this.snapshotResyncLogs.set(ws, {
+      lastThrottleAt: receivedAt,
+      suppressed: 0,
+    });
   }
 
   private logMotionTransition(
@@ -929,7 +952,11 @@ export class MessageHandler {
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       sequence,
       ...(motion
-        ? { motionEpoch: motion.epoch, motionAck: motion.ack, motionMode: motion.mode }
+        ? {
+            motionEpoch: motion.epoch,
+            motionAck: motion.ack,
+            motionMode: motion.mode,
+          }
         : {}),
     });
   }

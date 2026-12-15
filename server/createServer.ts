@@ -15,6 +15,7 @@ import { WebSocketCore } from './communication/WebSocketCore';
 import { readServerConfiguration } from './configuration';
 import { GameEngine } from './core/GameEngine';
 import { MAX_PLAYERS } from './core/pilotSeats';
+import { SteppedServerClock } from './core/ServerClock';
 import { DebugReportWorker } from './debugReports/client';
 import {
   type DebugReportConfiguration,
@@ -39,7 +40,24 @@ import {
 } from './testHttpHandlers';
 import { openWorldPersistence } from './world/openWorldPersistence';
 
-type CreateServerOptions = {
+/**
+ * How the world moves. `realtime`, the production default, runs the 60 Hz game loop and the
+ * 30 Hz broadcast on timers against the real clock. `manual` runs neither: the server's clock is
+ * a `SteppedServerClock` and the world, its broadcasts and its saves advance only through
+ * `step(frames)`, so a scenario plays the same frames on every run.
+ */
+type LoopOptions =
+  | { loop?: 'realtime'; clock?: never }
+  | {
+      loop: 'manual';
+      /** The stepped clock; give one to keep time running on across a restart. */
+      clock?: SteppedServerClock;
+    };
+
+/** The periodic broadcast runs at 30 Hz: one frame for pilots every second game tick. */
+const BROADCAST_EVERY_FRAMES = 2;
+
+type CreateServerOptions = LoopOptions & {
   port?: number;
   nodeEnv?: string;
   seed?: number;
@@ -168,7 +186,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         loggingDiagnostics(),
         serverPerformanceMetricsEnabled() ? serverPerformanceMetrics.read() : undefined
       );
-      res.writeHead(health.statusCode, { 'Content-Type': 'application/json' });
+      res.writeHead(health.statusCode, {
+        'Content-Type': 'application/json',
+      });
       res.end(
         JSON.stringify({
           ...health.body,
@@ -196,7 +216,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       }
       void writeServerDiagnostic('Test server log triggered from /status page')
         .then((written) => {
-          res.writeHead(written ? 200 : 503, { 'Content-Type': 'application/json' });
+          res.writeHead(written ? 200 : 503, {
+            'Content-Type': 'application/json',
+          });
           res.end(
             JSON.stringify({
               status: written ? 'success' : 'error',
@@ -210,7 +232,12 @@ export function createServerInstance(options: CreateServerOptions = {}) {
         .catch((error) => {
           logger.error('Failed to complete server log diagnostic', error);
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ status: 'error', message: 'Server log diagnostic failed' }));
+          res.end(
+            JSON.stringify({
+              status: 'error',
+              message: 'Server log diagnostic failed',
+            })
+          );
         });
       return;
     }
@@ -234,7 +261,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       if (prefersJson) {
         // Mirror /health: a failed world commit makes the server unhealthy and gameplay unavailable.
         const healthy = gameEngine.checkpointer.healthy();
-        res.writeHead(healthy ? 200 : 503, { 'Content-Type': 'application/json' });
+        res.writeHead(healthy ? 200 : 503, {
+          'Content-Type': 'application/json',
+        });
         const serverStats = {
           timestamp: new Date().toISOString(),
           server: {
@@ -373,9 +402,15 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       NODE_ENV_ENV: process.env['NODE_ENV'],
     });
   }
-  const cleanupInterval = setInterval(() => {
-    admission.prune(performance.now());
-  }, CONNECTION_ADMISSION_WINDOW_MS);
+  const manualClock =
+    options.loop === 'manual' ? (options.clock ?? new SteppedServerClock()) : undefined;
+  // Housekeeping only: admission reads its windows on every upgrade, so the manual loop skips it.
+  const cleanupInterval =
+    manualClock === undefined
+      ? setInterval(() => {
+          admission.prune(performance.now());
+        }, CONNECTION_ADMISSION_WINDOW_MS)
+      : undefined;
 
   wss.on('error', (error) => {
     logger.error('❌ WebSocket server error:', error);
@@ -387,19 +422,46 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       : undefined;
   const gameEngine = new GameEngine(
     options.seed,
-    undefined,
+    manualClock,
     persistence,
     NODE_ENV === 'development' && options.localPlayground === true
   );
   acquireServerPerformanceMetrics();
-  // Ensure the server-side game loop runs
-  gameEngine.startGameLoop();
+  if (manualClock === undefined) {
+    gameEngine.startGameLoop();
+  }
   gameEngine.pause.pauseIfEmpty();
   const wsCore = new WebSocketCore(gameEngine);
   gameEngine.asteroidHitFeedback.setListener((hits) => {
     wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);
   });
-  wsCore.startPeriodicGameStateBroadcast();
+  if (manualClock === undefined) {
+    wsCore.startPeriodicGameStateBroadcast();
+  }
+
+  /**
+   * On the manual loop, plays `frames` game ticks: each lets one tick of server time pass and
+   * runs one frame (its saves on their own frame cadence included), and every second frame
+   * sends pilots the broadcast the 30 Hz timer would.
+   */
+  function step(frames: number): void {
+    if (manualClock === undefined) {
+      throw new Error('Only a server on the manual loop can be stepped');
+    }
+    if (!Number.isSafeInteger(frames) || frames < 0) {
+      throw new RangeError('Step a whole, non-negative number of frames');
+    }
+    for (let frame = 0; frame < frames; frame++) {
+      manualClock.tick();
+      gameEngine.advanceOneFrame();
+      if (
+        gameEngine.getSimulationClock().gameTime % BROADCAST_EVERY_FRAMES === 0 &&
+        gameEngine.getPlayerCount() > 0
+      ) {
+        wsCore.getBroadcaster().broadcastGameState();
+      }
+    }
+  }
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const url = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -530,7 +592,9 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     if (closing !== undefined) {
       return closing;
     }
-    clearInterval(cleanupInterval);
+    if (cleanupInterval !== undefined) {
+      clearInterval(cleanupInterval);
+    }
     wsCore.stopPeriodicGameStateBroadcast();
     gameEngine.stopGameLoop();
     releaseServerPerformanceMetrics();
@@ -616,6 +680,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
     gameEngine,
     listening,
     getPort,
+    step,
     close,
   };
 }

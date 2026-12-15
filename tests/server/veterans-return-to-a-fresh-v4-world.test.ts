@@ -39,10 +39,9 @@ describe('A veteran pilot returning after the v4 release', () => {
     // The once-a-second save carries the points to disk; the wait ends when the writer commits.
     engine.checkpointer.checkpoint();
     expect(await engine.checkpointer.whenIdle(15_000)).toBe(true);
-    await crew.close();
 
     // The next start is given another seed, but the saved v4 world is the one it restores.
-    await crew.start({ path: saved.path, seed: 99 });
+    await crew.restart({ path: saved.path, seed: 99 });
     const returning = await crew.join('Veteran', 'scout', veteranKey, createPageSessionId());
     const restored = await returning.frame();
     expect(returning.id).toBe(firstId);

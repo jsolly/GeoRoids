@@ -66,7 +66,7 @@ afterEach(async () => {
 });
 
 test('public WebSockets reject inbound frames larger than 64 KiB', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   const logs = await connect('/logs');
   negativeSockets.add(logs);
   const closed = once(logs, 'close', { signal: AbortSignal.timeout(15_000) });
@@ -102,7 +102,7 @@ function structuredLogFrame(): string {
 }
 
 test('/logs accepts structured records through the real ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   const before = ClientLogger.getDiagnostics();
   const valid = await connect('/logs');
   valid.send(structuredLogFrame());
@@ -115,7 +115,7 @@ test('/logs accepts structured records through the real ingress', async () => {
 });
 
 test('the gameplay socket rejects log telemetry because /logs is the only log ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
@@ -138,7 +138,7 @@ test('the gameplay socket rejects log telemetry because /logs is the only log in
 });
 
 test('the log route closes retired plaintext and invalid record schemas', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   for (const data of [
     { level: 'info', message: 'retired plaintext' },
     { level: 'info', line: '{broken', sessionId: 'wire-session' },
@@ -154,7 +154,7 @@ test('the log route closes retired plaintext and invalid record schemas', async 
 });
 
 test('a bad log frame ends the socket so a following frame is not parsed', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
+  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
@@ -191,7 +191,7 @@ test('a rate-limit closure counts the rejected record as lost and the frames tha
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2 });
-    server = createServerInstance({ port: 0, nodeEnv: 'test', clientLogger });
+    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', clientLogger });
     const port = await server.listening;
     const { socket, peer } = await connectLogPeer();
     negativeSockets.add(socket);
@@ -288,6 +288,7 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
     server = createServerInstance({
       port: 0,
       nodeEnv: 'test',
+      loop: 'manual',
       connectionAdmission: createConnectionAdmission(false, {
         logConnectionsPerWindow: 3,
         maxConcurrentLogSockets: 2,
@@ -366,6 +367,7 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
     server = createServerInstance({
       port: 0,
       nodeEnv: 'test',
+      loop: 'manual',
       connectionAdmission: createConnectionAdmission(false, {
         logConnectionsPerWindow: 10,
         maxConcurrentLogSockets: 1,
@@ -451,6 +453,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
     server = createServerInstance({
       port: 0,
       nodeEnv: 'test',
+      loop: 'manual',
       clientLogger,
       connectionAdmission: createConnectionAdmission(false, {
         logConnectionsPerWindow: 10,
@@ -586,7 +589,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
       perSocketMessagesPerWindow: 120,
       perSocketBytesPerWindow: 256 * 1024,
     });
-    server = createServerInstance({ port: 0, nodeEnv: 'test', clientLogger });
+    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', clientLogger });
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const socket = await connect('/logs');

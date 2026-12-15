@@ -31,10 +31,8 @@ describe('Server scoring via automatic satellite pickup collection', () => {
   });
 
   test('awards points and broadcasts the collect event without a client claim', async () => {
-    server = createServerInstance({ port: 0, nodeEnv: 'test' });
     // The world moves only when the scenario says so: no real-time frame runs before the scene.
-    server.gameEngine.stopGameLoop();
-    server.wsCore.stopPeriodicGameStateBroadcast();
+    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
     const port = await server.listening;
     const ws = new WebSocket(
       `ws://127.0.0.1:${port}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`

@@ -471,6 +471,20 @@ keeps one pilot through one private guest key that never rotates; see
 
 Asteroids live on the server; clients render snapshots. Clients still simulate their local ship for responsiveness. `GameController` owns the wall-clock 60 Hz pose timer; `network/services/ConnectionManager.ts` owns outbound commands and inbound state. Shared message/payload types live in `shared-types.ts` (top level, imported by both client and server).
 
+The server reads time for its rules from one clock, `GameEngine.getServerTime()` (a
+`ServerClock` in `server/core/ServerClock.ts`): join throttles, reconnect grace, laser
+lifetimes, belt recovery, motion credit, loop-stall health and message timestamps all read it.
+`createServerInstance` runs on one of two loops. `loop: 'realtime'`, the production default,
+drives the 60 Hz game loop and the 30 Hz broadcast with timers against the real clock.
+`loop: 'manual'` starts neither timer (nor the connection-admission housekeeping timer) and
+gives the engine a `SteppedServerClock`, optionally passed as `clock` so time runs on across
+a restart: the world moves only through the returned `step(frames)`, which lets one game tick
+of server time pass per frame, runs that frame (its once-a-second save included) and sends the
+30 Hz broadcast after every second frame. The server scenarios run on it
+([tests/AGENTS.md](../tests/AGENTS.md#deterministic-scenarios-only)). Transport and I/O guards
+stay on real time on both loops: the shutdown deadlines, the world writer's stall watchdog and
+the snapshot acknowledgement timeout bound a hang and never judge game state.
+
 `shared/` holds the gameplay rules both sides must agree on (ship flight, combat, asteroid materials/reflection, furnaces, economy, exploration, world interest radii in `shared/world.ts`). Client prediction and the server simulation import the same module, so change a rule there once rather than mirroring it in `src/` and `server/`.
 
 The injected slice covers EventLoop lifecycle, PlayerManager's

@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 import assert from 'node:assert/strict';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import WebSocket from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
@@ -60,14 +60,12 @@ describe('Asteroid destruction over real sockets', () => {
   });
 
   test.each([
-    { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM, shots: 1 },
-    { size: 'large', radius: 40, points: ROID.POINTS_LARGE, shots: 1 },
+    { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM },
+    { size: 'large', radius: 40, points: ROID.POINTS_LARGE },
   ])(
     'one pilot shoots a $size ice rock and receives its removal without fragments',
-    async ({ radius, points, shots }) => {
-      server = createServerInstance({ port: 0, nodeEnv: 'test' });
-      server.gameEngine.stopGameLoop();
-      server.wsCore.stopPeriodicGameStateBroadcast();
+    async ({ radius, points }) => {
+      server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual' });
       port = await server.listening;
 
       const decoder = new SnapshotDecoder('live');
@@ -140,53 +138,44 @@ describe('Asteroid destruction over real sockets', () => {
       const untouched = asteroidAt('untouched-ice', 20, { x: 0, y: -900 }, { material: 'ice' });
       server.gameEngine.asteroidLifecycle.insert(untouched);
       const scoreBefore = pilot.score;
-      const now = Date.now();
-      const clock = vi.spyOn(server.gameEngine, 'getServerTime').mockReturnValue(now);
       received.length = 0;
       states.length = 0;
-      try {
-        for (let shot = 0; shot < shots; shot++) {
-          clock.mockReturnValue(now + shot * 200);
-          ws.send(
-            JSON.stringify({
-              type: 'shoot',
-              id: pilot.id,
-              laserStart: { x: targetPosition.x - radius - 2, y: targetPosition.y },
-              laserDirection: { x: LASER.SPEED / GAME.FPS, y: 0 },
-            })
-          );
-          await wire.barrier();
-          expect(server.gameEngine.laserCombat.shots()).toHaveLength(1);
-          // Advance only the actual projectile pipeline. The stopped world cannot
-          // supply an NPC hit, pickup score, expiry, or replacement asteroid.
-          const hits = server.gameEngine.laserCombat.advance();
-          server.wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);
-          await wire.barrier();
-        }
-        server.wsCore.getBroadcaster().broadcastGameState();
-        await wire.barrier();
-        expect(server.gameEngine.laserCombat.shots()).toHaveLength(0);
-        expect(received.filter((message) => message.type === 'asteroidDestroy')).toEqual([
-          {
-            type: 'asteroidDestroy',
-            data: { asteroidId: target.id, origin: targetPosition },
-          },
-        ]);
-        expect(received.filter((message) => message.type === 'asteroidCreateBatch')).toEqual([]);
-        expect(states.at(-1)?.entities.find((entity) => entity.id === pilot.id)?.score).toBe(
-          scoreBefore
-        );
-        expect(
-          server.gameEngine.asteroidManager.getAllAsteroids().map((asteroid) => asteroid.id)
-        ).toEqual([untouched.id]);
-        expect(pilot.score).toBe(scoreBefore);
-        expect(
-          server.gameEngine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points
-        ).toBe(points);
-        expect(states.at(-1)?.asteroids.map((asteroid) => asteroid.id)).toEqual([untouched.id]);
-      } finally {
-        clock.mockRestore();
-      }
+      ws.send(
+        JSON.stringify({
+          type: 'shoot',
+          id: pilot.id,
+          laserStart: { x: targetPosition.x - radius - 2, y: targetPosition.y },
+          laserDirection: { x: LASER.SPEED / GAME.FPS, y: 0 },
+        })
+      );
+      await wire.barrier();
+      expect(server.gameEngine.laserCombat.shots()).toHaveLength(1);
+      // Advance only the actual projectile pipeline. The stopped world cannot
+      // supply an NPC hit, pickup score, expiry, or replacement asteroid.
+      const hits = server.gameEngine.laserCombat.advance();
+      server.wsCore.getMessageHandler().broadcastAppliedAsteroidHits(hits);
+      await wire.barrier();
+      server.wsCore.getBroadcaster().broadcastGameState();
+      await wire.barrier();
+      expect(server.gameEngine.laserCombat.shots()).toHaveLength(0);
+      expect(received.filter((message) => message.type === 'asteroidDestroy')).toEqual([
+        {
+          type: 'asteroidDestroy',
+          data: { asteroidId: target.id, origin: targetPosition },
+        },
+      ]);
+      expect(received.filter((message) => message.type === 'asteroidCreateBatch')).toEqual([]);
+      expect(states.at(-1)?.entities.find((entity) => entity.id === pilot.id)?.score).toBe(
+        scoreBefore
+      );
+      expect(
+        server.gameEngine.asteroidManager.getAllAsteroids().map((asteroid) => asteroid.id)
+      ).toEqual([untouched.id]);
+      expect(pilot.score).toBe(scoreBefore);
+      expect(
+        server.gameEngine.lootManager.getAll().find((drop) => drop.kind === 'points')?.points
+      ).toBe(points);
+      expect(states.at(-1)?.asteroids.map((asteroid) => asteroid.id)).toEqual([untouched.id]);
     }
   );
 });

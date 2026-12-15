@@ -41,13 +41,17 @@ export async function pilotId(seen: Seen): Promise<string> {
   return seen.pilotId;
 }
 
-/** Whether a later frame shows a ship more than a unit from where an earlier frame showed it. */
-export function movedSince(before: Pose | undefined, after: Pose | undefined): boolean {
+/**
+ * Whether later frames show a ship's heading turned right (clockwise, the way its angle falls)
+ * by more than a few degrees since an earlier frame. Cruise moves a ship without any key, but
+ * only steering turns it.
+ */
+export function turnedRightSince(before: Pose | undefined, after: Pose | undefined): boolean {
   return (
     before !== undefined &&
     after !== undefined &&
     after.sequence > before.sequence &&
-    Math.hypot(after.x - before.x, after.y - before.y) > 1
+    after.turned - before.turned < -0.1
   );
 }
 
@@ -55,6 +59,15 @@ interface Pose {
   readonly sequence: number;
   readonly x: number;
   readonly y: number;
+  /** The heading the frame shows, in radians. */
+  readonly angle: number;
+  /** The heading change summed frame by frame since this page first saw the ship. */
+  readonly turned: number;
+}
+
+/** The signed smallest change from heading `from` to heading `to`, in radians. */
+function headingChange(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -104,10 +117,16 @@ function watchPoses(page: Page): Seen {
         return;
       }
       for (const entity of read.state.entities) {
+        const previous = poses.get(entity.id);
         poses.set(entity.id, {
           sequence: read.metadata.sequence,
           x: entity.position.x,
           y: entity.position.y,
+          angle: entity.angle,
+          turned:
+            previous === undefined
+              ? 0
+              : previous.turned + headingChange(previous.angle, entity.angle),
         });
       }
     });

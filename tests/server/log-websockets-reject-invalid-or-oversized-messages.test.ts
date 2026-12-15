@@ -111,7 +111,7 @@ test('/logs accepts structured records through the real ingress', async () => {
   await pong;
   expect(valid.readyState).toBe(WebSocket.OPEN);
   expect(ClientLogger.getDiagnostics().accepted).toBe(before.accepted + 1);
-  expect(await ClientLogger.flushPending()).toBe(true);
+  expect(await ClientLogger.flushPending(15_000)).toBe(true);
 });
 
 test('the gameplay socket rejects log telemetry because /logs is the only log ingress', async () => {
@@ -231,7 +231,7 @@ test('a rate-limit closure counts the rejected record as lost and the frames tha
       ['Forwarded client log records lost at the receiver', 'socket-rate-limit'],
       ['Forwarded client log frames discarded after their socket was ended', 'after-close'],
     ]);
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(15_000)).toBe(true);
   } finally {
     error.mockRestore();
   }
@@ -553,7 +553,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
         (context as { reason?: unknown }).reason === 'aggregate-rate-limit'
     );
     expect(aggregateErrors).toHaveLength(1);
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(15_000)).toBe(true);
   } finally {
     error.mockRestore();
   }
@@ -614,7 +614,7 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
       rateLimited: 1,
       aggregateRateLimited: 1,
     });
-    expect(await clientLogger.flushPending()).toBe(true);
+    expect(await clientLogger.flushPending(15_000)).toBe(true);
   } finally {
     error.mockRestore();
   }

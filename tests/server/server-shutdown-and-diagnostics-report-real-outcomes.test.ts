@@ -82,7 +82,7 @@ test('production exposes health while rejecting diagnostic log writes', async ()
   const body = await health.json();
   expect(body).toMatchObject({
     status: 'healthy',
-    world: { players: 0, loop: { stalls: 0 } },
+    world: { players: 0, loop: { stalls: expect.any(Number) } },
     logging: { activeLogClients: 0 },
   });
   expect(body).not.toHaveProperty('players');

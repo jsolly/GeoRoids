@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { GameEngine } from '../../server/core/GameEngine';
 import { createServerInstance } from '../../server/createServer';
+import { GAME_TICK_MS } from '../../shared/gameClock';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
@@ -18,9 +20,11 @@ import type {
 import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
 
-// Helpers for the server scenarios that play on a stopped world: the game loop is off, so the
-// world changes only when a scenario steps a frame, and every fact a pilot reads comes from a
-// frame the server stamped with the tick it describes.
+// Helpers for the server scenarios that play on a stopped world: the game loop is off and the
+// server's clock is held, so the world changes and time passes only when a scenario steps a frame,
+// and every fact a pilot reads comes from a frame the server stamped with the tick it describes.
+// Every window the server measures on its clock (the reconnect grace, a stale pilot's departure,
+// a pose's credit) therefore spans the same frames on every run, however slow the machine is.
 
 /** A hang bound for one wait on the server; never a speed claim. */
 const WAIT_CEILING_MS = 15_000;
@@ -33,21 +37,37 @@ interface SavedWorld {
   readonly seed: number;
 }
 
-/** A real game server on a loopback port with its game loop stopped. */
-async function stoppedServer(world?: SavedWorld): Promise<GameServer> {
+/** The server time each stopped world's clock is held at, by engine. */
+const heldClocks = new WeakMap<GameEngine, { now: number }>();
+
+/**
+ * A real game server on a loopback port with its game loop stopped and its clock held: the loop
+ * stops before the server listens, so no real-time frame runs, and the clock moves only in
+ * `stepFrames`. Returns the server and the hold to release when it closes.
+ */
+async function stoppedServer(world?: SavedWorld): Promise<{ server: GameServer; release(): void }> {
   const server = createServerInstance({
     port: 0,
     nodeEnv: 'test',
     ...(world === undefined ? {} : { worldPath: world.path, seed: world.seed }),
   });
+  const engine = server.gameEngine;
+  engine.stopGameLoop();
+  const clock = { now: engine.getServerTime() };
+  const hold = vi.spyOn(engine, 'getServerTime').mockImplementation(() => clock.now);
+  heldClocks.set(engine, clock);
   await server.listening;
-  server.gameEngine.stopGameLoop();
-  return server;
+  return { server, release: () => hold.mockRestore() };
 }
 
-/** Steps the authoritative simulation `frames` times, as the stopped game loop would have. */
+/** Steps the authoritative simulation `frames` times, one game tick of server time apiece. */
 export function stepFrames(engine: GameEngine, frames: number): void {
+  const clock = heldClocks.get(engine);
+  if (clock === undefined) {
+    throw new Error('Step frames only on a world a Crew started');
+  }
   for (let frame = 0; frame < frames; frame++) {
+    clock.now += GAME_TICK_MS;
     engine.advanceOneFrame();
   }
 }
@@ -264,12 +284,15 @@ async function connectPilot(server: GameServer): Promise<Pilot> {
  */
 export class Crew {
   private server: GameServer | undefined;
+  private releaseClock: (() => void) | undefined;
   private readonly pilots: Pilot[] = [];
 
   /** Starts a stopped world, fresh or read from `world`, and returns its engine. */
   async start(world?: SavedWorld): Promise<GameEngine> {
-    this.server = await stoppedServer(world);
-    return this.server.gameEngine;
+    const { server, release } = await stoppedServer(world);
+    this.server = server;
+    this.releaseClock = release;
+    return server.gameEngine;
   }
 
   /** A pilot who opens the game and joins as `name` flying `kit`. */
@@ -295,6 +318,8 @@ export class Crew {
         server: this.server,
       });
     } finally {
+      this.releaseClock?.();
+      this.releaseClock = undefined;
       this.pilots.length = 0;
       this.server = undefined;
     }

@@ -8,12 +8,16 @@ const DESKTOP = { width: 1280, height: 900 } as const;
 /**
  * Chromium for a game served on this machine: every host name but 127.0.0.1 and localhost fails
  * to resolve, so no page reaches the network, and QUIC stays off so nothing bypasses that resolver.
+ * WebGL2 always comes from Chromium's bundled SwiftShader, so every machine, with a GPU or
+ * without, a blocklisted one or not, gives the game the same renderer.
  */
 export function launchLoopbackBrowser(): Promise<Browser> {
   return chromium.launch({
     args: [
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
       '--disable-quic',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
     ],
   });
 }

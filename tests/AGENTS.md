@@ -67,6 +67,12 @@ passes or fails the same way on every run and every machine:
   server tick (the `tick` every v4 frame carries), never across wall-clock moments.
 - Set the scene with the named test hooks rather than flying there, so the scene does not depend on
   how fast input reached the server.
+- A server scenario that steps frames stops the game loop and the periodic broadcast before the
+  server listens and holds the server clock, advancing it one game tick per stepped frame (`Crew`
+  in `tests/server/server.helpers.ts`). Every window the server measures on that clock (the
+  reconnect grace, a laser's lifetime, a stale pilot's departure) then spans the same frames on
+  every run. Commit a saved world with `checkpointer.checkpoint()` and `whenIdle()` before a
+  restart reads it, never through the shutdown's own time-bounded flush.
 - Never read pixels or `readPixels`: what a GPU, driver or font stack draws differs by machine.
   Read what the canvas draws from the frames the server sends.
 - A behavior that cannot be checked this way gets no automated test. Its owning doc states the rule

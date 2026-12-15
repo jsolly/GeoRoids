@@ -458,7 +458,10 @@ scene of lit rows feeds both that renderer and its Canvas 2D twin, which paints
 the same scene when WebGL2 is unavailable, after a lost context until the
 browser restores it, and in `npm run wiki:media`. Open
 `/?worldRenderer=canvas2d` to force the twin for a visit; there is no other
-renderer switch.
+renderer switch. Falling back to the twin is a supported path, so the console
+shows a `RENDER` warning, not an error, when WebGL2 cannot start or its context
+is lost. The browser scenarios run Chromium on its bundled SwiftShader WebGL2
+(`tests/helpers/browser.ts`), so every machine gives them the same renderer.
 
 Copied diagnostics include `graphics.world`: the active `backend`, the
 governor's `renderScale` (phones start at most at DPR 2 and step 1.5, 1.25,

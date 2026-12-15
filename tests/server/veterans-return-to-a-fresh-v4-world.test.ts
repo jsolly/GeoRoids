@@ -36,6 +36,9 @@ describe('A veteran pilot returning after the v4 release', () => {
     expect(engine.pilotLedger.awardPoints(veteran.id, 30)).toBe(30);
     expect(actor(await veteran.frame(), veteran.id).score).toBe(30);
     const firstId = veteran.id;
+    // The once-a-second save carries the points to disk; the wait ends when the writer commits.
+    engine.checkpointer.checkpoint();
+    expect(await engine.checkpointer.whenIdle(15_000)).toBe(true);
     await crew.close();
 
     // The next start is given another seed, but the saved v4 world is the one it restores.

@@ -5,7 +5,7 @@ import { actor, Crew, serverTick, stepFrames } from './server.helpers';
 const crew = new Crew();
 afterEach(() => crew.close());
 
-test('A pilot joining gets a v4 keyframe stamped with the tick it shows, and every later frame keeps time moving forward', async () => {
+test('A pilot can join and get a v4 keyframe stamped with the tick it shows, and every later frame keeps time moving forward', async () => {
   const engine = await crew.start();
   const ada = await crew.join('Ada', 'scout');
 
@@ -29,7 +29,7 @@ test('A pilot joining gets a v4 keyframe stamped with the tick it shows, and eve
   expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
 });
 
-test('A pilot and a crewmate who joins later see each other in frames stamped with one tick', async () => {
+test('A pilot can see a crewmate who joins later, and both see each other in frames stamped with one tick', async () => {
   const engine = await crew.start();
   const ada = await crew.join('Ada', 'scout');
   await ada.frame();

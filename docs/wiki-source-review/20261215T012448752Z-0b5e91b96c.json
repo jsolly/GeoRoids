@@ -1,0 +1,413 @@
+{
+  "note": "Test-suite rewrite: these sources only lost exports, test-only hooks and dead helpers that the deleted unit tests used (fixture combat recorder, test resets, unused getters). Checked each diff: no player-visible rule, value or behavior changed, so no article or demonstration needs an edit.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:b566f2343284838f16e6b42b5855d6eb853c6cc73ec30e4a233cd5d22abd51af",
+      "replaces": ["20261215T003444457Z-854540bb31.json"]
+    },
+    "scripts/build-vercel-output.mjs": {
+      "reviewed": "sha256:7bf2cd7124c5764c80dd819eb73be57a55e4f76a7140cbdb3ed1584fd3f6e974",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "scripts/wiki-check.ts": {
+      "reviewed": "sha256:121c36d7f6ea448de9441728340ce40d52531ced520ec8f37e8e35c5c26dcd0d",
+      "replaces": ["20261205T005036053Z-b9aafe748f.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:429d510c1aba71998a7b4017d6138e5eb924575059ad8181f660a7310a2f7149",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:de39d8540a8dfd26846e5b41f234334eb2df60a4c8622c81b7a5c7f825ea6326",
+      "replaces": ["20261210T141956555Z-6da0afb06c.json"]
+    },
+    "server/communication/connectionAdmission.ts": {
+      "reviewed": "sha256:8e17ce0670205094881a6c374827313f4870b000c5cbe1203a4c813888e3f594",
+      "replaces": ["20261208T204631934Z-7a877736e0.json"]
+    },
+    "server/communication/messageBudget.ts": {
+      "reviewed": "sha256:b25979a0b08741b6f8fa05aa1354a52b1cd544e8bca4b4bd54729418970afa3a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/CooperativeContourBridges.ts": {
+      "reviewed": "sha256:42ffad36c44ba807d1c228334d48061b5dd1fdd65d5ce9e7815ca4aa8bcec062",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:2d71852cf2501af7998ab8435c8ea0adba7fc2b2390a221a05ea7a8266063fc1",
+      "replaces": ["20261210T143914100Z-da45fc3dfc.json"]
+    },
+    "server/core/GlowtoyManager.ts": {
+      "reviewed": "sha256:4fccfda6dce4a860f49e8506b8f261a3421dcb682a2de3f5b46ad0815783a9d8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/HiveEncounters.ts": {
+      "reviewed": "sha256:272285c408c155d28f20bb2a516249f2a1d750698431687d2871bf2b8a9eceee",
+      "replaces": ["20261208T122159447Z-177d597de0.json"]
+    },
+    "server/core/LaserCombat.ts": {
+      "reviewed": "sha256:2f32672f6dd4ea8ba9afc1bac8ee68c740e409390c48ab4d0a568ac1f5d94447",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/LootCollectionManager.ts": {
+      "reviewed": "sha256:4e3a0dba932e0b956c71fcaacf42c5a9319c118534e1e95cb62809378cdfd3dc",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/LootManager.ts": {
+      "reviewed": "sha256:16b86a75f555581e8e79e2771ec223543f32c312380e97162a773016a21a9297",
+      "replaces": ["20261206T232021832Z-6c31e5da1d.json"]
+    },
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:5ee11221bb5ecfd284951f9de9743189acf1babbc0e2847bb91aab3bb5f5e99d",
+      "replaces": ["20261210T131447156Z-f09fa5d53b.json"]
+    },
+    "server/core/WorldHazards.ts": {
+      "reviewed": "sha256:c1d299f6537ce7f7d29e215244ea8ab5186c1c0e6684107e35c008e5f7e403c2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/services/ClientLogger.ts": {
+      "reviewed": "sha256:81033017f4c6e5adbf9a6a2a589ab846631a96f5bd97f433e9a702f5f714b756",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:1d2bce57d7b2c2dd7eb7266a5dde132c92f39f3ffee03d2026229f38a84b7a58",
+      "replaces": ["20261210T003916333Z-e9ad5b408c.json"]
+    },
+    "server/world/RegionalAsteroidField.ts": {
+      "reviewed": "sha256:df3e7147f91247f3bcec404cb598e2f334dfe6c1d191e2488d88f70f4f8ea201",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/world/WorldRemains.ts": {
+      "reviewed": "sha256:b285805b13b9f25d14e8d335754d102b67bd4991af228c5171fbf1ff60349418",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/world/depositLayout.ts": {
+      "reviewed": "sha256:84152f57b028d2962fb7e8235ec1303559e575f4dfc3ed9ed14b7d3dbc5e520c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:d55b80665a9745c96beafc2f2d2dc1352fbd1e07182d83b46db027c0126b326a",
+      "replaces": ["20261210T135617236Z-fc0402aa95.json"]
+    },
+    "shared/asteroidMaterials.ts": {
+      "reviewed": "sha256:725b4d28f78a395470dba7ca540d78d22e9a39f117b8a370e0f2cb6ca1a870cc",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/asteroidReflection.ts": {
+      "reviewed": "sha256:d6e2e1f8bfe5b36d4a14c2cb51faa6b855dba82b4559d98057e67ff9d0cb2fad",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/atlasTransport.ts": {
+      "reviewed": "sha256:13dd4a17f6a6bb7e102ebb2b020eb58b205db8e18bcb38b7ab64ee47710877df",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/eoSatellites.ts": {
+      "reviewed": "sha256:e7670706bd705a80984bdf7cc75e07384dd10655f581bb85f7606dca63a0b847",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/epochField.ts": {
+      "reviewed": "sha256:c82c4c461516557c39e88b2fcf81c0dffb12cefd0d28c648f2803a8c749877cb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/exploration.ts": {
+      "reviewed": "sha256:4bb6b38c8592d8ac56bf35357515363b40320ce716610a96b91974dd993acaab",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/gameClock.ts": {
+      "reviewed": "sha256:f87d06df9fa3ab092a14a3c331bbd9f22eeab9b32182fab9e11757d6604dcaf1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/logRecords.ts": {
+      "reviewed": "sha256:1e696f6c34273e63f41d0ae61cff940ea2e61dcd14de1cacd010b9243a1eac60",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/passages.ts": {
+      "reviewed": "sha256:2de9014124e51c80cf6d67774ecc729c2fff997b7c085a9f75c69ff76f990352",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/player.ts": {
+      "reviewed": "sha256:b12c4b043d7a98e52eac7ea5cedc6d3bef814eb9a93e889a7cf38b89a5df25c8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/satellitePickupMath.ts": {
+      "reviewed": "sha256:4280ea35a2c7a4aeedd71f63f1640ce414aebf36556c8029f095a38927164453",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/shipAbilities.ts": {
+      "reviewed": "sha256:c43b81bea806a9c56cf014d6dfd49f55c9883dfdfbf311382dea1c12bfc22b7a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/shipGrowth.ts": {
+      "reviewed": "sha256:341809cc72225a414d719eaba937b922fecb89f8e78d55e908aa79c0d4b75f3d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/shipKits.ts": {
+      "reviewed": "sha256:04ece5437eba3027f601d412a2a703602e7bd0a2127afbb39970750181f7923b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/shipUtilities.ts": {
+      "reviewed": "sha256:94c7558b566a68c95ccbc30dfad3560e557a77c309121a6bf072229b023c3a12",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "shared/snapshotProtocol.ts": {
+      "reviewed": "sha256:51f5427bcc350539bb898cda7e1e01e8d11cd32efc73a1b0777c4ad283527983",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/audio/Sound.ts": {
+      "reviewed": "sha256:fdd6ef971a5ea30a8b1b2892f4e557d34d4f96885302eafc0da685c0cb09ba9d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/audio/audioRuntime.ts": {
+      "reviewed": "sha256:ecc57f9739efc346362d59c850f7c9ef1989b39adbe8f3dae9a245f48298ecd5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/audio/musicBeds.ts": {
+      "reviewed": "sha256:92a9c7e67539a99c87f85708c4082ec97b22efe5585065cd267bf33ce18f67fa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/audio/musicCatalog.ts": {
+      "reviewed": "sha256:975c359c37e853b6f850cfb866c136afc8fe5925d7f2b96deaad25ad5633981f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/audio/spatialAudio.ts": {
+      "reviewed": "sha256:d1175b39f41d5c763d826d7515e5d91239835c3b676fb52486ac04f347314e51",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/core/eventLoop.ts": {
+      "reviewed": "sha256:ed00ea38a84f07b75d0bf9b801e21e700d92f3a8cf29ce030a0f53524bafb77b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:d63069ffe73106ddbd2da8d246691aec2bb96616d5eea01ff59bdfc6e2059e78",
+      "replaces": ["20261210T015016811Z-33b4670168.json"]
+    },
+    "src/diagnostics/debugHudMetrics.ts": {
+      "reviewed": "sha256:ec349b80e7366a445e2103bc3ab4deff7c40972732a6ea64161db20cfa7a6ad5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/laser/AuthoritativeProjectileField.ts": {
+      "reviewed": "sha256:984fb12280809fada46f626ae50d788919afbaa9b45f1fe300954e565e2027e9",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/laser/Laser.ts": {
+      "reviewed": "sha256:e1afd18c4773c8a871518681f15ffca2f0041135970dc3591658d7fa04e125d8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/loot/lootRenderer.ts": {
+      "reviewed": "sha256:9b39e44c4bc57f393f30fb9bff7d25526ecf4567eb70251f47d22e59f6819c9f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/Roid.ts": {
+      "reviewed": "sha256:feef68b790cb19f27860d50ddddb8a02c6aa1b10d88a8dde196215e64a91cfa8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/materialArt.ts": {
+      "reviewed": "sha256:1d217b4aad58007aecddc28600825c6ccc97d32b94e264e85956ad9480a8eca1",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/roid/roidRenderer.ts": {
+      "reviewed": "sha256:431b63d537a6fad65fc605413187e1c5ff528f21e78d0c9e95e697a946b93a41",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellite/eoOutlines.ts": {
+      "reviewed": "sha256:6fe147f151808e88fad77ba5a531f1c227ab2f02ace035fa7e019e7fce1151ca",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellitePickup/SatellitePickup.ts": {
+      "reviewed": "sha256:5ddbe0da7d64d300e9a8061139a46934a22c6c3ca097bef4325e8aa9f99bf67c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/satellitePickup/SatellitePickupManager.ts": {
+      "reviewed": "sha256:6ec217c8d78348ab0bee8bbcb75f2fbaa15795ce56f2f57de863783d002dc7a5",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/entities/ship/Ship.ts": {
+      "reviewed": "sha256:82cee3b0c6679b784e6974ef521bc73012941ec04e0aa75226500ab5f4e10342",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/entities/ship/hullOutlines.ts": {
+      "reviewed": "sha256:ebb568a4e8088e34ff8e9d32ed77ef3a7a698360bb8c029a97b8bf086dd66dd7",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/entities/ship/shipRenderer.ts": {
+      "reviewed": "sha256:09cbe176c1841f231fffafb755208946b7d94dd48e952261aef0fcc34c966f80",
+      "replaces": ["20261207T165857075Z-0cd5ab7aaf.json"]
+    },
+    "src/entities/ship/shipUtils.ts": {
+      "reviewed": "sha256:33022b3011536011a27268950f4c0516587696bdf847960ac3ea1c2bf670a59a",
+      "replaces": ["20261207T123003866Z-ab50589e5b.json"]
+    },
+    "src/fx/furnacePipePulse.ts": {
+      "reviewed": "sha256:2f629db6563914ba15bd0871d721dda24f2d46d5af9cb70f8a0de8a1c500a02b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/fx/haptics.ts": {
+      "reviewed": "sha256:936796de3cedc830682c88593ae72b14cc471a753a70b33f391a8a5695b810f5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/input/touchAbility.ts": {
+      "reviewed": "sha256:e928aa16286f26b65a5956c82ed5bc4380b0936331e377fa9898cbce913d466b",
+      "replaces": ["20261207T181038257Z-a076a4ebd4.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:4678de73f4fcdd77e9b89ca2f6af0ed0b5e95eb550443b9ec9c039ac3aabbb4e",
+      "replaces": ["20261207T203120483Z-4e69dc9d6c.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:ab39a7b667ad23a66ad06f292b642079d13f44f18b37ac268867e6735a4fbb6d",
+      "replaces": ["20261210T141956555Z-6da0afb06c.json"]
+    },
+    "src/network/services/asteroidFieldSync.ts": {
+      "reviewed": "sha256:ad95e714c2c5bcbbe305f72cae1722e7790ed59149ee4dfec02521b856542135",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/physics/CollisionManager.ts": {
+      "reviewed": "sha256:780488ed013edb0fa51dde914b73c84afd1e8b58749ab1bb7cb32b953fbe2b1c",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/physics/terrain/contours.ts": {
+      "reviewed": "sha256:efc33a29f21520c14a17c337858fe26308f7423e53b45ff5263d962f71060baa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/physics/terrain/terrainSession.ts": {
+      "reviewed": "sha256:3e1ad8de166da3d5f5e9059daf3f2387c0b1658a860cfa1ffc95c20b6f82b799",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/release/clientReleaseWatcher.ts": {
+      "reviewed": "sha256:d7a7f23abdbfea2cd66769c96190152264c223835c8a9891f6a77ba44b8f7a18",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/bitmapBudget.ts": {
+      "reviewed": "sha256:343702239c827a41fd5c1712b19ecbba9d3ef08b6f83edf2b563c1cc6f446f3d",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:225e7bdc94e00d1ee015fdbc7dc27b0bfb728d25d1f241c130f3285aad90b76c",
+      "replaces": ["20261207T132807828Z-367e4bfc58.json"]
+    },
+    "src/rendering/canvasSurface.ts": {
+      "reviewed": "sha256:e72503e1d6ed1939d90a23694561713e7cc0aa29c0ac7d3df61fab2c909a9c4b",
+      "replaces": ["20261208T175447048Z-d9a252d499.json"]
+    },
+    "src/rendering/contourSpatialIndex.ts": {
+      "reviewed": "sha256:773d1e97043590f40dbe53b5b62228e2f32ffe890eb477465b33789734c245bb",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/hud/furnaceMapMark.ts": {
+      "reviewed": "sha256:9bebed42a12263f2fee31fad0a070bacf1913938ecea75a6932256ac357dc4ec",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/hud/leaderboard.ts": {
+      "reviewed": "sha256:ca9a02eede9e5a7598b4cb00e3c42df17b7acc4c070e13d6ce0885d0db8f78e8",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    },
+    "src/rendering/hud/minimap.ts": {
+      "reviewed": "sha256:bda0c567d30eb6ad2364b8619f76b2d8072663ae456ee1e8ffd1fd74998223e3",
+      "replaces": ["20261207T121521151Z-ce67ba3cc5.json"]
+    },
+    "src/rendering/rolyPolyRenderer.ts": {
+      "reviewed": "sha256:d83d9655d013dfdf7e651055d76ff7888c5ad2e933a48d2800c8b6693b14027a",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/scanSceneryCache.ts": {
+      "reviewed": "sha256:ee28a1cd5b3e95f9beeaa77ebd701093bc0ecd8e004a5d71ad204afb0937f384",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/shipLighting.ts": {
+      "reviewed": "sha256:6c29e448477c5723b9db949552204a3f56c890de62c4dad99053150619e063a8",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/simpleScanRenderer.ts": {
+      "reviewed": "sha256:44ea573eb2b7477ef236390bbe8ef419a8800f1dc94828d7c247d7fba8762e34",
+      "replaces": ["20261207T004244411Z-6767789e29.json"]
+    },
+    "src/rendering/spiderRenderer.ts": {
+      "reviewed": "sha256:789f6a09412088cb3f660d581bd9942d038741422e1f89fadb106b675d84ee94",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/rendering/vectorJuice.ts": {
+      "reviewed": "sha256:68c5e9bbc0fc920f51e5071aa02716ba956a97d6c5b1b5f3f8afc823543bbee2",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:ab41fec718cbce351a69d2e8b02b8b76b14b781f81ddd948e332969cb80a227f",
+      "replaces": ["20261210T033527329Z-981b4f5842.json"]
+    },
+    "src/runtime/townStore.ts": {
+      "reviewed": "sha256:7b8403444bf4b129f1fa0703de0d16a9ad4b2d86098273deb38dad31dd558fd0",
+      "replaces": ["20261207T003322109Z-0bbc990259.json"]
+    },
+    "src/ui/networkStatus.ts": {
+      "reviewed": "sha256:c51d33b253bdcd1ac83060594540632ffc8fa37ccd637ae4419b5d782503962e",
+      "replaces": ["20261210T124605038Z-5ef4447240.json"]
+    },
+    "src/ui/universeMap.ts": {
+      "reviewed": "sha256:35ac51f9d0eba0238123e8c1d41d878d1c01ac6aa0ae8586a47eaa737b2958a5",
+      "replaces": ["20261207T010331832Z-2d2250b5f3.json"]
+    },
+    "src/ui/universeMapLabels.ts": {
+      "reviewed": "sha256:74d2178969276209b3db59920edf1dde8a2445a2bf87aefba89e029fa83e1788",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/ui/viewportChrome.ts": {
+      "reviewed": "sha256:2ba44f3312cc31635432b92d024616f3816733520e199ce85a011fc75d365701",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/utils/clientLogContext.ts": {
+      "reviewed": "sha256:6d1e4a948111b50299fa83180c3df082551833e154c871da748124a09240ff43",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/utils/safeStorage.ts": {
+      "reviewed": "sha256:cfb3329f7d53fc700d32572b7b444300e8109e17db6125b0bc6b20e27df5d308",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:a2784c5ad889a4a19e8f2f9bc4d580a62315caf95d89c5c8a0efadc4782a7926",
+      "replaces": ["20261210T001402484Z-a156a194d7.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "satellites",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-check.ts": "field-manual",
+    "scripts/wiki-media.ts": "field-manual",
+    "src/wiki/articleSources.json": "field-manual",
+    "src/fx/furnacePipePulse.ts": "field-manual",
+    "src/rendering/bitmapBudget.ts": "field-manual",
+    "src/rendering/scanSceneryCache.ts": "field-manual",
+    "src/rendering/vectorJuice.ts": "field-manual",
+    "server/communication/connectionAdmission.ts": "hud-network",
+    "server/communication/messageBudget.ts": "hud-network",
+    "server/services/ClientLogger.ts": "hud-network",
+    "shared/atlasTransport.ts": "hud-network",
+    "shared/logRecords.ts": "hud-network",
+    "src/entities/laser/Laser.ts": "combat-survival",
+    "src/physics/CollisionManager.ts": "combat-survival",
+    "src/entities/satellitePickup/SatellitePickupManager.ts": "satellites",
+    "src/utils/safeStorage.ts": "controls"
+  }
+}

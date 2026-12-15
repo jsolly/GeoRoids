@@ -5,10 +5,11 @@ import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-export function contentHash(bytes) {
+
+function contentHash(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
-export async function buildVercelOutput({ root = process.cwd() } = {}) {
+async function buildVercelOutput({ root = process.cwd() } = {}) {
   const output = join(root, '.vercel/output');
   await rm(output, { recursive: true, force: true });
   const staticRoot = join(output, 'static');

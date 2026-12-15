@@ -102,8 +102,10 @@
   onclick={(event) => {
     event.stopPropagation();
     void copy();
-  }}>{result ?? label}</Button
+  }}
 >
+  {result ?? label}
+</Button>
 {#if fallbackText !== null}
   <textarea
     bind:this={fallback}

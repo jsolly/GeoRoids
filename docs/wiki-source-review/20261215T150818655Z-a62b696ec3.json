@@ -1,0 +1,12 @@
+{
+  "note": "Formatting-only: prettier-plugin-svelte 4.2.0, which main pins, wraps the merged preferences object in GameShell's initial state across lines. The values (sound, music and haptics off, motion on, haptics unavailable) are unchanged; the hud-network article needs no edit and no demonstration changes.",
+  "sources": {
+    "src/components/game/GameShell.svelte": {
+      "reviewed": "sha256:ddcaa2df23f5aaf8c13c6c609dc5bff3e646e012685593356ae0750250b087f0",
+      "replaces": ["20261215T105036763Z-4c33047963.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

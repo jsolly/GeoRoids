@@ -45,7 +45,7 @@ source archives:
 - `benchmarks/snapshot-oracle.ts`
 - `benchmarks/websocket-frame-bytes.ts`
 - `benchmarks/results.ts`
-- `tests/support/recordingSocket.ts`
+- `scripts/harness/recordingSocket.ts`
 - `benchmarks/fixtures/atlas-resync-1200.json`
 
 The old decoder is constructed through a typed, checked reflection boundary.
@@ -63,7 +63,7 @@ Retain a source archive and JSON manifest for each extract. The manifest contain
 `baseRevision`, a full 40-character commit; `patchSha256`, either null for the base
 or the exact candidate patch hash; `artifactSha256`; and `files`, mapping repository
 relative paths to their SHA-256 hashes. Include all authored files in `shared`,
-`server`, `src`, `setup`, `benchmarks`, and `tests/support`, plus `shared-types.ts`,
+`server`, `src`, `setup`, `benchmarks`, and `scripts/harness`, plus `shared-types.ts`,
 `package.json`, and `package-lock.json`. The harness rejects missing source entries,
 symlinks, changed source or archive bytes, and inventories above 4096 files or
 128 MiB. Hashes identify an uncommitted candidate without calling it a published

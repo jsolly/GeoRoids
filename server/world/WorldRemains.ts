@@ -1,8 +1,8 @@
 import { GAME } from '../../shared/constants/gameplay';
 import type { MapAsset, Position } from '../../shared-types';
 
-export const REMAINS_LIMIT = 128;
-export const REMAINS_LIFETIME_FRAMES = 10 * 60 * GAME.FPS;
+const REMAINS_LIMIT = 128;
+const REMAINS_LIFETIME_FRAMES = 10 * 60 * GAME.FPS;
 
 type Remain = { asset: MapAsset; expiresAt: number };
 

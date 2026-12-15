@@ -42,13 +42,8 @@ export function hapticsPreferenceOn(): boolean {
   return getStoredItem(LOCAL_STORAGE_KEYS.hapticsOn) === 'true';
 }
 
-export function hapticsIsEnabled(): boolean {
+function hapticsIsEnabled(): boolean {
   return hapticsApiAvailable() && hapticsPreferenceOn();
-}
-
-export function resetHapticsForTests(): void {
-  lastPlayedAt.clear();
-  failureReported = false;
 }
 
 function vibrateNow(pattern: number | number[]): void {
@@ -70,7 +65,7 @@ function vibrateNow(pattern: number | number[]): void {
   }
 }
 
-export function playHaptic(kind: HapticKind): void {
+function playHaptic(kind: HapticKind): void {
   if (!hapticsIsEnabled()) {
     return;
   }

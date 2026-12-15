@@ -219,8 +219,10 @@
             } else {
               confirming = true;
             }
-          }}>{deferred ? 'Update available' : 'Update and reload'}</Button
+          }}
         >
+          {deferred ? 'Update available' : 'Update and reload'}
+        </Button>
         <Button hidden={deferred} variant="outline" onclick={() => defer(true)}>Later</Button>
       </div>
     </aside>
@@ -247,15 +249,13 @@
         onclick={() => {
           cancelApplication();
           confirming = false;
-        }}>Keep this page open</Button
+        }}
       >
-      <Button disabled={applying || release === null} onclick={apply}
-        >{applying
-          ? 'Checking update…'
-          : release === null
-            ? 'Already current'
-            : 'Reload now'}</Button
-      >
+        Keep this page open
+      </Button>
+      <Button disabled={applying || release === null} onclick={apply}>
+        {applying ? 'Checking update…' : release === null ? 'Already current' : 'Reload now'}
+      </Button>
     </div>
   </DialogContent>
 </Dialog.Root>

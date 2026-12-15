@@ -8,7 +8,7 @@ const WEBGL_READBACK =
 const CANVAS_READBACK =
   /^Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true\. See: https:\/\/html\.spec\.whatwg\.org\/multipage\/canvas\.html#concept-canvas-will-read-frequently$/u;
 
-export function classifyReadbackWarning(message: string): ReadbackWarning | undefined {
+function classifyReadbackWarning(message: string): ReadbackWarning | undefined {
   return WEBGL_READBACK.test(message)
     ? 'webgl-readback'
     : CANVAS_READBACK.test(message)

@@ -17,7 +17,7 @@ import { type LineLook, pushLine, pushMesh, type SceneFrame } from './sceneFrame
 import { hexToRgb } from './shading';
 
 /** Render-only variation; size comes from the shared hit-radius scale. */
-export function spiderLook(id: string) {
+function spiderLook(id: string) {
   const hash = spiderHash(id);
   return {
     scale: spiderScale(id),

@@ -8,7 +8,7 @@
 # The fleet requires Bash >= 5. macOS /bin/bash is 3.2, and a shell that skipped ~/.zprofile resolves
 # bare `bash` to it; this source then prints the fix and fails, so the caller stops. 3.2 parses a
 # sourced file one command at a time, so this block stays first and 3.2-parseable, and everything
-# below may use Bash 5. `bash -n` is not proof: tests/test-gate-lib.sh sources it under /bin/bash.
+# below may use Bash 5.
 GATE_BASH_MIN=5
 if [ "${BASH_VERSINFO[0]:-0}" -lt "$GATE_BASH_MIN" ]; then
   echo "✗ $0 is running Bash $BASH_VERSION; the fleet requires Bash >= $GATE_BASH_MIN and will not continue on it." >&2

@@ -26,6 +26,11 @@ export class RNGService {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
+  /** The stream's position: the state the next draw advances from. */
+  public state(): number {
+    return this.rngState;
+  }
+
   // Reset RNG to initial state for reproducible generation
   public reset(): void {
     this.rngState = this.initialSeed;

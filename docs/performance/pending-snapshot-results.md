@@ -42,7 +42,7 @@ Recovery remains variable: candidate rejoins take 5.31 and 5.85 seconds, while c
 
 Both isolated arms passed focused units (17 control, 19 candidate), TypeScript, fresh Wiki source review and production builds. The source-swapping runner restored all three changed files byte-for-byte. Independent review recomputed every deterministic world and regenerated the live summary with an identical hash.
 
-The first product unit command passed its 43 discovered tests but also found three scratch copies through Vitest's substring path filter; those copies failed import resolution. Unit scripts now restrict discovery to `tests/unit`. The focused product rerun and final combined verification are recorded in the receipt. No Wiki controls or behavior text changes are needed for this internal transport optimization.
+The first product unit command passed its 43 discovered tests but also found three scratch copies through Vitest's substring path filter; those copies failed import resolution. Unit scripts then restricted discovery to `tests/unit` (the unit suite was retired on December 15, 2026). The focused product rerun and final combined verification are recorded in the receipt. No Wiki controls or behavior text changes are needed for this internal transport optimization.
 
 See [the receipt](pending-snapshot-receipt.json) for source identities, per-run measurements, raw artifact hashes and retained limitations. Local full artifacts are under `.performance/pending-snapshot/` and the sibling `pending-snapshot-network/.performance/pending-network/network/` checkout.
 

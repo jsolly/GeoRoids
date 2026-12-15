@@ -116,7 +116,7 @@ with it. The record below is kept as history.
 
 - **Accepted release:** [PR #896](https://github.com/jsolly/GeoRoids/pull/896),
   merge commit `0f1582bc61d1c933af0b13b5f6b08cae30a7ebdf`, with a passing
-  [production smoke](https://github.com/jsolly/GeoRoids/actions/runs/41200237760),
+  [production sanity](https://github.com/jsolly/GeoRoids/actions/runs/41200237760),
   for flight. The spawn fly-in chart and universe map joined the preset in the
   next change to `src/ui/universeMap.ts`, which routed their blur through
   `resolveGlow`; `git log -- src/ui/universeMap.ts` identifies its release.

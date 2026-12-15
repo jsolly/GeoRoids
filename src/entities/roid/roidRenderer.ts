@@ -1,7 +1,5 @@
-import { isColossalAsteroid } from '../../../shared/asteroidScale';
-import { ROID } from '../../../shared/constants/gameplay';
 import { isAsteroidLit } from '../../../shared/glowtoy';
-import { PALETTE, VISUAL } from '../../constants';
+import { PALETTE } from '../../constants';
 import type { Ship } from '../../entities/ship/Ship';
 import { canvasManager } from '../../rendering/canvasSurface';
 import type { DrawingContext } from '../../rendering/drawingContext';
@@ -29,25 +27,6 @@ export function clearAsteroidLatches(): void {
   latchShudders.clear();
 }
 
-export function getRoidStrokeWidth(
-  radius: number
-):
-  | typeof VISUAL.ROID_STROKE_COLOSSAL
-  | typeof VISUAL.ROID_STROKE_LARGE
-  | typeof VISUAL.ROID_STROKE_MEDIUM
-  | typeof VISUAL.ROID_STROKE_SMALL {
-  if (isColossalAsteroid(radius)) {
-    return VISUAL.ROID_STROKE_COLOSSAL;
-  }
-  if (radius >= ROID.SIZE * 0.8) {
-    return VISUAL.ROID_STROKE_LARGE;
-  }
-  if (radius >= ROID.SIZE * 0.4) {
-    return VISUAL.ROID_STROKE_MEDIUM;
-  }
-  return VISUAL.ROID_STROKE_SMALL;
-}
-
 /** Skip a pose that would throw during path construction and crash the frame. */
 export function canDrawAsteroid(roid: {
   position: { x: number; y: number };
@@ -65,7 +44,7 @@ export function canDrawAsteroid(roid: {
   );
 }
 
-export function reflectiveFacetCueCount(energy: number, maxEnergy: number): number {
+function reflectiveFacetCueCount(energy: number, maxEnergy: number): number {
   if (!Number.isFinite(energy) || !Number.isFinite(maxEnergy) || maxEnergy <= 0) {
     return 1;
   }

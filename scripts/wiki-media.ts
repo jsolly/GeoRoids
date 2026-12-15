@@ -26,6 +26,7 @@ import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
+import { WorldIds } from '../server/core/WorldIds';
 import { GameStateBroadcaster } from '../server/services/GameStateBroadcaster';
 import { stepAsteroidMotion } from '../shared/asteroidMotion';
 import {
@@ -92,8 +93,8 @@ import { hexToRgb } from '../src/rendering/scene/shading';
 import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
-import { RecordingSocket } from '../tests/support/recordingSocket';
-import { parkSatellitePickups } from '../tests/support/satellitePickups';
+import { RecordingSocket } from './harness/recordingSocket';
+import { parkSatellitePickups } from './harness/satellitePickups';
 import { recordSatelliteDemo, type SatelliteDemoPanel } from './wiki-satellite-demo';
 
 type RenderContext = DrawingContext & Pick<CanvasRenderingContext2D, 'clip'>;
@@ -1317,7 +1318,7 @@ function drawLootDiamond(
 
 function makeLootDemo(): Demo {
   const displayScale = 0.28;
-  const lootManager = new LootManager(new RNGService(0x55aa1122), () => 0);
+  const lootManager = new LootManager(new RNGService(0x55aa1122), new WorldIds(), () => 0);
   const firstDrop = lootManager.spawnShard({ x: 0, y: 0 }, 0, 0.4);
   const secondDrop = lootManager.spawnShard({ x: 60, y: 0 }, 0, 0.25);
   const rock = makeAsteroid('loot-rock', { x: 44, y: 0 }, 22, 'rubble');
@@ -1555,8 +1556,11 @@ function makeSurgeDemo(): Demo {
       },
     },
   });
-  const field = new AsteroidManager(new RNGService(0x5e4e), undefined, (destroyed) =>
-    rings.ignite(destroyed)
+  const field = new AsteroidManager(
+    new RNGService(0x5e4e),
+    new WorldIds(),
+    undefined,
+    (destroyed) => rings.ignite(destroyed)
   );
   field.addAsteroid(rock);
   const shotStart = { x: -105, y: 13 };

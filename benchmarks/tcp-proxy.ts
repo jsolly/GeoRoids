@@ -3,7 +3,7 @@ import { createConnection, createServer, type Socket } from 'node:net';
 import { Transform, type TransformCallback } from 'node:stream';
 
 /** Serialization and propagation overlap for consecutive chunks; delivery stays FIFO. */
-export class TransmissionSchedule {
+class TransmissionSchedule {
   private transmissionFinishedAt = 0;
   private deliveryAt = 0;
   constructor(

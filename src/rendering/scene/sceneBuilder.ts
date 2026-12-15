@@ -40,7 +40,7 @@ import { pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { CREW_LOOK, hexToRgb, type Rgb } from './shading';
 import { emitTerrainSpiders } from './spiderScene';
 
-export interface SceneInputs {
+interface SceneInputs {
   localPlayer: Player;
   players: readonly Player[];
   roids: readonly Roid[];
@@ -177,7 +177,7 @@ function hashId(id: string): number {
  * directions and converge over `durationMs`; Motion off or the OS reduced-motion
  * request shows the finished hull at once.
  */
-export const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
+const HULL_ASSEMBLY = { durationMs: 700, spread: 2.5 } as const;
 
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {

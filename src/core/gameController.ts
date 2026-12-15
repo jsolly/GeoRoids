@@ -388,10 +388,6 @@ export class GameController {
     return this.networkManager;
   }
 
-  getGameStateManager(): GameStateManager {
-    return this.gameStateManager;
-  }
-
   private setupNetworkDisconnectionHandler(signal: AbortSignal): void {
     // ConnectionManager re-joins a reopened socket itself. A terminal join,
     // protocol or reconnect failure leaves play.

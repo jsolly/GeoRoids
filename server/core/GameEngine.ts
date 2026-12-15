@@ -53,7 +53,7 @@ import { RNGService } from './RNGService';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
-import { ServerClock } from './ServerClock';
+import { ServerClock, SteppedServerClock } from './ServerClock';
 import { SettlementLedger } from './SettlementLedger';
 import { ShipAbilityManager } from './ShipAbilityManager';
 import { ShipDamage } from './ShipDamage';
@@ -73,6 +73,7 @@ import type {
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
+import { WorldIds } from './WorldIds';
 import { WorldPause } from './WorldPause';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
@@ -98,21 +99,23 @@ export class GameEngine {
   public readonly pilotSessions: PilotSessionLifecycle;
   public readonly asteroidField: AsteroidField;
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
-  public readonly asteroidMining: AsteroidMining;
+  private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
-  public readonly entityManager: EntityManager;
+  private readonly entityManager: EntityManager;
   public readonly asteroidManager: AsteroidManager;
   public readonly asteroidLifecycle: AsteroidLifecycle;
   public readonly lootManager: LootManager;
   public readonly satellitePickupManager: SatellitePickupManager;
   public readonly satelliteField: SatellitePickupField;
   public readonly spiderManager: TerrainSpiderManager;
-  public readonly spiderField: SpiderField;
+  private readonly spiderField: SpiderField;
   private readonly beltCrawlers = new BeltCrawlerManager((id) =>
     this.asteroidManager.getAsteroid(id)
   );
   private rngService: RNGService;
+  /** Names the world's saved kinds of entity: rocks, point loot, bots and pilots. */
+  public readonly entityIds: WorldIds;
   private collisionAuthority = new CollisionAuthority();
   private gameTime = 0;
   private gameLoopInterval: NodeJS.Timeout | null = null;
@@ -176,17 +179,6 @@ export class GameEngine {
     () => this.cargoOffload.advance(),
     (frame) => this.asteroidField.advanceRegions(frame),
     (frame) => this.checkpointOnCadence(frame),
-  ];
-  /** The test-only combat frame: rescue always; no hazards or belt motion. */
-  private readonly combatAlwaysSteps: readonly FrameStep[] = [
-    (_frame, now) => this.crewRescue.advance(now),
-  ];
-  private readonly combatSteps: readonly FrameStep[] = [
-    () => this.entityManager.updateExplosions(),
-    () => this.logRespawns(this.entityManager.updateRespawns()),
-    () => this.abilities.advance(),
-    (frame) => this.spiderField.advance(frame),
-    () => this.entityManager.updateHealthRegeneration(),
   ];
   /** Pre-motion tool target poses, captured and consumed within one active frame. */
   private toolStarts: ReadonlyMap<string, ToolTargetPose> | undefined;
@@ -299,6 +291,7 @@ export class GameEngine {
     this.worldSeed = loaded?.world?.seed ?? rngSeed ?? TERRAIN.DEFAULT_SEED;
     this.worldStartedAt = loaded?.world?.startedAt ?? this.serverClock.now();
     this.rngService = new RNGService(this.worldSeed);
+    this.entityIds = new WorldIds(loaded?.economy?.entityIds);
     this.regionalField = new RegionalAsteroidField(
       this.worldSeed,
       loaded?.sectors,
@@ -335,6 +328,7 @@ export class GameEngine {
     this.surgeRings = new SurgeRings({ actors: this.entityManager, motion: this.playerMotion });
     this.asteroidManager = new AsteroidManager(
       this.rngService,
+      this.entityIds,
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);
@@ -357,7 +351,12 @@ export class GameEngine {
       isPaused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
-    this.lootManager = new LootManager(this.rngService, () => this.getServerTime(), this.mapAssets);
+    this.lootManager = new LootManager(
+      this.rngService,
+      this.entityIds,
+      () => this.getServerTime(),
+      this.mapAssets
+    );
     this.discovery = new WorldDiscovery({
       exploration: this.exploration,
       loot: this.lootManager,
@@ -380,6 +379,7 @@ export class GameEngine {
       loot: this.lootManager,
       rocks: this.asteroidManager,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       removePlayer: (id) => this.depart(id),
     });
     this.lootManager.restorePoints(loaded?.economy?.pointLoot ?? []);
@@ -580,10 +580,12 @@ export class GameEngine {
       campaign: this.cooperative,
       exploration: this.exploration,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       seed: this.worldSeed,
       startedAt: this.worldStartedAt,
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
+      stepped: this.serverClock instanceof SteppedServerClock,
     });
 
     this.snapshots = new SnapshotProjection({
@@ -683,7 +685,7 @@ export class GameEngine {
    * A blocked event loop used to increment gameTime once per late interval
    * fire, which froze explode/respawn and made /health.world.gameTime look stuck.
    */
-  public stepClock(nowMs?: number): number {
+  private stepClock(nowMs?: number): number {
     this.admitFrame();
     const serverNow = this.simulationNow(nowMs);
     if (!this.clockPrimed) {
@@ -760,13 +762,6 @@ export class GameEngine {
   private advanceOneFrameInternal(serverNow: number): void {
     this.gameTime++;
     this.runFrame(this.alwaysSteps, this.activeSteps, serverNow);
-  }
-
-  /** Combat pair + clock — scenario tests drive death→respawn without moving the belt. */
-  public advanceCombatFrame(): void {
-    this.admitFrame();
-    this.gameTime++;
-    this.runFrame(this.combatAlwaysSteps, this.combatSteps, this.getServerTime());
   }
 
   /**
@@ -863,6 +858,14 @@ export class GameEngine {
   /** Read-only snapshot for health checks and integration test barriers. */
   public getWorldSeedForTesting(): number {
     return this.worldSeed;
+  }
+
+  /**
+   * Where the world's seeded random stream stands, for the determinism scenario: two runs that
+   * agree on every row but drew a different number of times would still disagree here.
+   */
+  public randomStateForTesting(): number {
+    return this.rngService.state();
   }
 
   public getDiagnostics(): {
@@ -966,7 +969,6 @@ export class GameEngine {
     this.hives.reset();
     this.hazards.reset();
     this.supplyRestoration.reset();
-    this.laserCombat.clearFixtureEvidence();
     this.regionalField.reset();
     this.pilotLedger.reset();
     this.checkpointer.reset();

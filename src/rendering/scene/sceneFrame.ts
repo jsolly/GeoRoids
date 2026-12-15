@@ -206,7 +206,7 @@ interface RockLook {
  * and size. The outline is resampled around itself to `vertices` corners when
  * given, and always to at most 16. Returns the vertex count used.
  */
-export function normalizeRockOffsets(
+function normalizeRockOffsets(
   offsets: readonly number[],
   out: Float32Array,
   at = 0,

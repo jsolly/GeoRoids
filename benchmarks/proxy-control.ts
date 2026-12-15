@@ -32,7 +32,7 @@ function counter(value: unknown): number {
   return value;
 }
 
-export function parseProxyCounters(value: unknown): ProxyCounters {
+function parseProxyCounters(value: unknown): ProxyCounters {
   assert(
     value !== null && typeof value === 'object' && !Array.isArray(value),
     'Invalid proxy counters'

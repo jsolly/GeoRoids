@@ -1,0 +1,74 @@
+{
+  "note": "Reviewed every article these sources feed (asteroids, combat-survival, controls, field-manual, hauler, hud-network, loot-growth, satellites, scout, teamwork, terrain) and the scout demonstration. Production behavior is unchanged: snapshot acknowledgements still age on performance.now(), shutdown keeps its 2 s transport, 1.5 s drain and 3.5 s writer bounds, the frame order and every rule are untouched, and the motion log keeps its receivedAt key. Only the test-only manual loop changes: it ages acknowledgements on the stepped clock, waits for sockets, the world writer and the client log without a deadline, and refuses to start without an integer seed. RNGService.state and GameEngine.randomStateForTesting only expose the seeded stream's position to the determinism scenario. GameEngine.asteroidMining becomes private and WorldStore.loadSector is removed because their only caller was the deleted failed-checkpoint fault-injection test; the server still reads the saved world once through load. The scout demonstration's broadcasts come from the unchanged realtime path, so it needs no regeneration. docs/diagnostics.md adds that no automated test guards the /logs refusals. No article text, rule or demonstration changes.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:06def76dd71e54a2c09e0511843c9ba1902cde8fbe44fba8537a1d71dd321449",
+      "replaces": ["20261215T123908615Z-248471a094.json"]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:0cc3ddefbb8277b1f5b625872bed7ed1b9e284620d55a3882cab604b22fe794f",
+      "replaces": ["20261215T121657740Z-d65d68a1bd.json"]
+    },
+    "server/communication/WebSocketCore.ts": {
+      "reviewed": "sha256:3718836f335e0c2ae4e904e16b4c0f06c47cc80f867cb43930e0fadc297c272b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:e4d98f94a17c64e8d99eb4486976b2b87c8dd008a92e3cd0f3ef2d385787dade",
+      "replaces": ["20261215T121657740Z-d65d68a1bd.json"]
+    },
+    "server/core/RNGService.ts": {
+      "reviewed": "sha256:315d088fd621f0a9450cb4f2b5af24f80ffece1ca17fa0cac1910a498663c45b",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:fa6b4730733f97ba2906d16bda049e587f6d119ba1d92d48420c7fbdc452dfeb",
+      "replaces": ["20261215T121657740Z-d65d68a1bd.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:ef4f836db2ba3a8bec636fb8c3641eab224fdbeb0e59fabf2189599603ff6b77",
+      "replaces": ["20261215T123908615Z-248471a094.json"]
+    },
+    "server/services/ClientLogger.ts": {
+      "reviewed": "sha256:de19dc946cb84dda2fbdf74d37e5a58a67447a6328c64183508f5ca9dedd8907",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "server/services/GameStateBroadcaster.ts": {
+      "reviewed": "sha256:f6f7227e9da74ed6ae883c47310dc7e2b361eeb4cf5eb524eae17b93106e53d3",
+      "replaces": ["20261215T120247383Z-66ee7446e9.json"]
+    },
+    "server/world/WorkerWorldPersistence.ts": {
+      "reviewed": "sha256:92df328aa11a68461e9af3d22407f15ac370976424494ef69bd37266ce18e177",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "server/world/WorldStore.ts": {
+      "reviewed": "sha256:574606f0d476088258a27f4348a6a4377fec9ee1d2affffddfbef05d4eeee401",
+      "replaces": ["20261215T121657740Z-d65d68a1bd.json"]
+    },
+    "server/world/openWorldPersistence.ts": {
+      "reviewed": "sha256:d62bf95fa822ef17bdb8528b1ad0313a320838e3013c7a680689b357b47d3ee5",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["scout"],
+  "owners": {
+    "server/communication/WebSocketCore.ts": "hud-network",
+    "server/core/RNGService.ts": "hud-network",
+    "server/services/ClientLogger.ts": "hud-network",
+    "server/world/WorkerWorldPersistence.ts": "hud-network",
+    "server/world/openWorldPersistence.ts": "hud-network"
+  }
+}

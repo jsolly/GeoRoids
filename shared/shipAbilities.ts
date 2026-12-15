@@ -234,7 +234,7 @@ function pickNearestHarpoonBody(
   return best?.body;
 }
 
-export function findHarpoonTarget(
+function findHarpoonTarget(
   host: Pick<AbilityHost, 'position' | 'angle' | 'kitId'>,
   bodies: readonly AbilityBody[],
   range: number = SHIP_ABILITY.HARPOON_RANGE

@@ -18,6 +18,19 @@ const CLOSE_DEADLINE_MS = 2_000;
  */
 const HANDOVER_DEADLINE_MS = 10_000;
 
+/**
+ * The worker's three wall-clock bounds, each defaulting to production's. A server on the manual
+ * loop passes `Number.POSITIVE_INFINITY` for all three, so no outcome waits on the machine's speed.
+ */
+interface DebugReportDeadlines {
+  /** How long one request waits for its reply before the thread is retired. */
+  readonly requestDeadlineMs?: number;
+  /** How long `close()` waits for the thread to exit before it terminates it. */
+  readonly closeDeadlineMs?: number;
+  /** How long a replacement waits for its predecessor's exit before reporting it stuck. */
+  readonly handoverDeadlineMs?: number;
+}
+
 const UNAVAILABLE_MESSAGE = 'Debug report storage is unavailable. Keep your local copy.';
 const RESTARTING_MESSAGE = 'Debug report storage is restarting. Keep your local copy and retry.';
 /** Published on `/health` while a retired thread will not exit; carries no path or cause. */
@@ -102,7 +115,10 @@ const FAILURE_MESSAGE: Record<FailureCause['kind'], string> = {
 };
 
 /** The errno or exit code is the whole diagnostic; the kind names the rest. */
-function failureContext(cause: Exclude<FailureCause, { kind: 'close' }>): Record<string, unknown> {
+function failureContext(
+  cause: Exclude<FailureCause, { kind: 'close' }>,
+  deadlineMs: number
+): Record<string, unknown> {
   if (cause.kind === 'uncaught') {
     // It loads `tsx` and opens SQLite on the mounted volume, so
     // SQLITE_CANTOPEN or EACCES is what an operator needs.
@@ -111,7 +127,7 @@ function failureContext(cause: Exclude<FailureCause, { kind: 'close' }>): Record
   if (cause.kind === 'exit') {
     return { exitCode: cause.code };
   }
-  return { deadlineMs: REQUEST_DEADLINE_MS };
+  return { deadlineMs };
 }
 
 /** The rolling budget is derived from actual thread starts, including late handovers. */
@@ -149,7 +165,8 @@ export type ReportWorkerReply =
 interface PendingOperation {
   resolve: (value: DebugReportReceipt | null) => void;
   reject: (error: DebugReportError) => void;
-  timer: NodeJS.Timeout;
+  /** The request deadline; none on the manual loop. */
+  timer: NodeJS.Timeout | undefined;
 }
 
 /** One spawned thread. Its events describe live state only until it fails. */
@@ -231,10 +248,32 @@ export class DebugReportWorker {
   // but sharing the module constant makes one future in-place write corrupt
   // the value every other reset reads from.
   private stats: QueueDiagnostics = { ...UNMEASURED_QUEUE };
+  /** Settled by the first measured queue depth a thread reports. */
+  private readonly measured = Promise.withResolvers<void>();
+  private readonly deadlines: Required<DebugReportDeadlines>;
   // Retained, although it carries the Todoist credential, because a
   // replacement thread needs it. It stays on the server and is never logged.
-  constructor(private readonly config: DebugReportConfiguration) {
+  // A server on the manual loop passes infinite deadlines: a scenario waits for
+  // the worker however slow the machine is, and its test runner bounds a hang.
+  constructor(
+    private readonly config: DebugReportConfiguration,
+    deadlines: DebugReportDeadlines = {}
+  ) {
+    this.deadlines = {
+      requestDeadlineMs: deadlines.requestDeadlineMs ?? REQUEST_DEADLINE_MS,
+      closeDeadlineMs: deadlines.closeDeadlineMs ?? CLOSE_DEADLINE_MS,
+      handoverDeadlineMs: deadlines.handoverDeadlineMs ?? HANDOVER_DEADLINE_MS,
+    };
     this.thread = this.spawn();
+  }
+
+  /**
+   * Settles once a thread has reported a measured queue depth, which `/health` then shows;
+   * until then `/health` reads the queue as unmeasured. Only scenarios wait on it, so they wait
+   * for that report instead of polling `/health`.
+   */
+  measuredForTesting(): Promise<void> {
+    return this.measured.promise;
   }
 
   private spawn(): ReportThread {
@@ -303,17 +342,20 @@ export class DebugReportWorker {
     // is gone. The deadline reports a thread stuck in a native SQLite call
     // rather than leaving every refusal promising a restart forever. It does
     // not cancel the replacement: it starts and spends one attempt on the late exit.
-    const deadline = setTimeout(() => {
-      if (this.closing === undefined) {
-        this.handover = 'overdue';
-        logger.error(
-          'DEBUG_REPORTS',
-          'The previous debug report worker has not exited; reporting stays closed until it does',
-          { waitedMs: HANDOVER_DEADLINE_MS }
-        );
-      }
-    }, HANDOVER_DEADLINE_MS);
-    deadline.unref();
+    const handoverDeadlineMs = this.deadlines.handoverDeadlineMs;
+    const deadline = Number.isFinite(handoverDeadlineMs)
+      ? setTimeout(() => {
+          if (this.closing === undefined) {
+            this.handover = 'overdue';
+            logger.error(
+              'DEBUG_REPORTS',
+              'The previous debug report worker has not exited; reporting stays closed until it does',
+              { waitedMs: handoverDeadlineMs }
+            );
+          }
+        }, handoverDeadlineMs)
+      : undefined;
+    deadline?.unref();
     void predecessor.exited.then((exitCode) => {
       clearTimeout(deadline);
       const late = this.handover === 'overdue';
@@ -388,8 +430,11 @@ export class DebugReportWorker {
       );
     }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.fail(thread, { kind: 'timeout' }), REQUEST_DEADLINE_MS);
-      timer.unref();
+      const requestDeadlineMs = this.deadlines.requestDeadlineMs;
+      const timer = Number.isFinite(requestDeadlineMs)
+        ? setTimeout(() => this.fail(thread, { kind: 'timeout' }), requestDeadlineMs)
+        : undefined;
+      timer?.unref();
       this.pending.set(request.requestId, { resolve, reject, timer });
       thread.worker.postMessage(request);
     });
@@ -400,6 +445,7 @@ export class DebugReportWorker {
       // measured depth from a thread that has since failed cannot erase the
       // failure `fail()` recorded.
       this.stats = reply.diagnostics;
+      this.measured.resolve();
       // A measured depth proves the store answered, but not that an episode is
       // over: a store alternating between failing and answering produces one
       // of these between every two faults, and closing the episode on the
@@ -542,7 +588,11 @@ export class DebugReportWorker {
       // diagnostics message the thread last sent, and a failure must not reach
       // back into it.
       this.stats = { ...UNMEASURED_QUEUE, lastError: message };
-      logger.error('DEBUG_REPORTS', message, failureContext(cause));
+      logger.error(
+        'DEBUG_REPORTS',
+        message,
+        failureContext(cause, this.deadlines.requestDeadlineMs)
+      );
       // Retired now, not when a replacement is wanted: a stalled thread still
       // holds the store and still runs its one-second delivery interval.
       void thread.worker.terminate();
@@ -564,18 +614,21 @@ export class DebugReportWorker {
       return this.closing;
     }
     const thread = this.thread;
+    const closeDeadlineMs = this.deadlines.closeDeadlineMs;
     this.closing = new Promise((resolve) => {
-      const deadline = setTimeout(() => {
-        // Shutdown goes on without it, but a thread still in a native call is
-        // joined by `process.exit`, so this is the record of why exit hangs.
-        logger.error(
-          'DEBUG_REPORTS',
-          'The debug report worker did not stop and may hold process exit',
-          { waitedMs: CLOSE_DEADLINE_MS }
-        );
-        void thread.worker.terminate();
-        resolve();
-      }, CLOSE_DEADLINE_MS);
+      const deadline = Number.isFinite(closeDeadlineMs)
+        ? setTimeout(() => {
+            // Shutdown goes on without it, but a thread still in a native call is
+            // joined by `process.exit`, so this is the record of why exit hangs.
+            logger.error(
+              'DEBUG_REPORTS',
+              'The debug report worker did not stop and may hold process exit',
+              { waitedMs: closeDeadlineMs }
+            );
+            void thread.worker.terminate();
+            resolve();
+          }, closeDeadlineMs)
+        : undefined;
       void thread.exited.then(() => {
         clearTimeout(deadline);
         resolve();

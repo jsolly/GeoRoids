@@ -67,7 +67,7 @@ export function partitionAsteroidSnapshot(
 /** Snap only when dead-reckoning has drifted; avoids 30 Hz teleport jitter. */
 const ASTEROID_POSE_SNAP_PX = 12;
 
-export function shouldSnapAsteroidPose(
+function shouldSnapAsteroidPose(
   local: { x: number; y: number },
   server: { x: number; y: number },
   snapPx: number = ASTEROID_POSE_SNAP_PX

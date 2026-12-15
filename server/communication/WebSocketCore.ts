@@ -8,9 +8,10 @@ export class WebSocketCore {
   private messageHandler: MessageHandler;
   private broadcaster: GameStateBroadcaster;
 
-  constructor(gameEngine: GameEngine) {
+  /** `acknowledgementNow` replaces the broadcaster's realtime acknowledgement clock. */
+  constructor(gameEngine: GameEngine, acknowledgementNow?: () => number) {
     this.gameEngine = gameEngine;
-    this.broadcaster = new GameStateBroadcaster(gameEngine);
+    this.broadcaster = new GameStateBroadcaster(gameEngine, acknowledgementNow);
     this.messageHandler = new MessageHandler(gameEngine, this.broadcaster);
     this.gameEngine.contactCombat.setSink((result) =>
       this.broadcaster.broadcastCombatResult(result)

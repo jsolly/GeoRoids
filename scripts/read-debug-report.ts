@@ -15,7 +15,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 /** Verify an exported task plus every comment page before reading untrusted diagnostic data. */
-export function readDebugReport(input: unknown): unknown {
+function readDebugReport(input: unknown): unknown {
   if (
     !object(input) ||
     typeof input['description'] !== 'string' ||

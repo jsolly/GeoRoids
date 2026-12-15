@@ -400,9 +400,17 @@ recorded. Transport is a single-revision realtime sample; compare client, server
 or codec with `npm run benchmark -- compare KIND --baseline REV --candidate REV`.
 
 The server scenarios in `tests/server/` exercise join snapshots, entity updates,
-asteroid removals and unsupported-client rejection over real sockets; no automated
-test covers protocol decoding, malformed-frame preservation or pickup ownership on
-its own now. Real-clock late-join and reconnect scenarios were retired because
+asteroid removals and unsupported-client rejection over real sockets. On a world
+whose game loop is stopped and stepped frame by frame,
+`pilots-share-tick-stamped-frames.test.ts` checks that every frame's `tick` equals
+the server's frame and never moves backwards, and that two pilots see one tick;
+`haulers-tow-rocks-on-a-cable-every-crewmate-sees.test.ts` checks the cable on the
+Hauler's row for every crewmate, through a resume and until release;
+`ships-and-rocks-trade-momentum-for-every-nearby-pilot.test.ts` checks ship-rock
+and rock-rock contacts and the `impacts` message's interest square; and
+`veterans-return-to-a-fresh-v4-world.test.ts` checks that a version-3 saved world
+starts fresh and the next restart keeps the new one. No automated test covers
+protocol decoding, malformed-frame preservation or pickup ownership on its own now. Real-clock late-join and reconnect scenarios were retired because
 snapshot-credit expiry could race their assertions.
 
 The current codec measurement uses the original seeded snapshot fixtures and

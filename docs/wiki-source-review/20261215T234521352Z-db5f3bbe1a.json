@@ -224,7 +224,7 @@
       ]
     },
     "src/rendering/scene/sceneBuilder.ts": {
-      "reviewed": "sha256:fed0e14b1b78c638cf9c0d33b1e6b07daf7f87452e548c44f8892ce95dbeee04",
+      "reviewed": "sha256:e34b80edcdac9bf22e8eb0eb2de9fa579c87d5af316da59b1d6c9b2723daa7aa",
       "replaces": [
         "20261215T183543721Z-70a629f7a4.json",
         "20261215T184856973Z-449d3c7bc8.json",

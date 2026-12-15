@@ -84,7 +84,8 @@ node stack.mjs stop --client-port 4310
     no-op; it fails if either owner is missing;
   - `/harness/stage {pilots, rocks}`, once the crew has joined, puts each
     pilot down at rest by name (`placeActorForTesting`, a new motion epoch the
-    page snaps to), removes every awake rock, inserts the scene's rocks (still,
+    page snaps to), removes every awake rock, inserts the scene's rocks (still
+    unless a rock gives `velocity` or `spin`, whole unless it gives `damage`,
     with natural outlines from the seed's own deposits), clears loot and parks
     satellite pickups far away, all between two frames. A removed rock regrows
     only beyond 2,800 of every pilot, so nothing unplaced enters the action.
@@ -138,9 +139,10 @@ No scenario lets the AI Worker or spiders in. Current scenarios:
 | `fly-cruise` | Scout | 3 | ring of rocks at 640 round the cruise | `cruise-a`, `cruise-b` |
 | `fly-turns` | Scout | 3 | ring of 10 at 400 | `turn-a`, `turn-b`, `turn-c` |
 | `fly-hauler` | Hauler | 3 | ring at 480 | `cruise-a`, `turn-a`, `cruise-b` |
-| `contour-lock` | Scout | 3 | crew only | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
+| `contour-lock` | Scout | 3 | crew only, on a band of long rails at (2380, 1000), flying east | `approach`, `locked`, `lock-pulse`, `ride-a`, `ride-b`, `release` |
 | `mine` | Scout | 3 | metal r30 ahead; each wingman its own durable rock | `approach`, `hit`, `break`, `debris` |
 | `mine-damage` | Scout | 3 | metal r40, health 300, likewise | `approach`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
+| `rock-field` | Scout | 3 | about 20 rocks of every mineral and size, spinning, the metal ones damaged, one pair drifting into a knock; colossal ice r90 ahead, health 400 | `field`, `field-knock`, `field-late`, `hit`, `damaged`, `cracked`, `failing`, `break`, `debris` |
 | `tow` | Hauler | 1 | ice r34 behind, 110 from the hull | `aim`, `attach`, `drag-a`, `drag-b` |
 | `deliver` | Hauler | 1 | rubble r34 behind, hearth 620 ahead | `attach`, `approach-furnace`, `delivered`, `reward` |
 | `smash` | Hauler | 1 | ice r56 behind; metal r50 700 ahead, just off the line | `attach`, `swing`, `impact`, `debris` |
@@ -200,6 +202,19 @@ Playwright's screencast latency. A clip is called `audible` when its audio has
 more than 5 % of 50 ms windows above -50 dBFS; the game is quiet by design
 (sound effects at 0.05 gain), so expect integrated loudness around -40 to
 -55 LUFS.
+
+### Sound/picture offset of the capture itself
+
+```bash
+node av-calibrate.mjs --out ../harness-out/av-cal [--busy 4]
+```
+
+`av-calibrate.mjs` records a blank page that flashes white and plays a noise
+burst in the same animation frame once a second, through the same audio tap,
+Playwright video and `muxClip` as a capture, and prints the median gap
+(`audioLagS`). On this image the pipeline itself places sound about 0.13-0.14 s
+after its picture, idle or with four extra cores busy, so read a clip's
+flash-to-onset gap (and `blind.mjs`'s 120 ms sync window) net of that bias.
 
 ## 4. Blind comparison sets
 

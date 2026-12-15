@@ -8,7 +8,7 @@ Players who open `www.georoids.com` in a desktop or phone browser, alone or with
 
 ## Must-hit facts
 
-- **Look:** flat-plane play seen from straight above. Ships, rocks, stations and pickups read as lit, faceted, slightly dimensional objects with subtle shading and rim light, about the depth of Starblast.io and Sky Force Reloaded. Not a tilted 3D scene, and no depth-of-field blur.
+- **Look:** flat-plane play seen from straight above. Ships, rocks, stations and pickups read as lit, faceted, slightly dimensional objects with subtle shading and rim light, about the depth of Starblast.io and Sky Force Reloaded. Play is not a tilted 3D scene, and nothing uses depth-of-field blur. The exception is the menu stage (John, 2026-12-15): the title's hero shot and the hangar and inventory previews may show true 3D, perspective models you can turn, as in `references/starfield-ui/`, lit by the same shading as play (art canon, "Menu stage").
 - **Feel:** shooting, mining hits, rock breaks, towing, delivery and death each land with weight: impact flashes, debris, camera response and sound that match the visuals.
 - **HUD, menus and audio** match the in-world quality: one coherent visual language from title screen to in-game HUD, and a sound and music pass at the same level.
 - **Ship inventory and hangar:** a juicy screen that shows your ship as a lit hero model you can turn, its systems and stats; choosing parts animates an exploded view where the ship splits into its modules (hull, engines, weapons, tow rig, scanner and so on), each selectable and swappable, then reassembles with a satisfying snap; and your equipment, satellites and cargo with a big preview and compare-to-equipped deltas. It matches Starfield's ship and inventory screens in craft, in GeoRoids' own style.
@@ -32,7 +32,7 @@ The topographic contour floor stays crisp and prominent; mineral colors stay cya
 - The repository's gate or CI fails, including the Wiki media lane, or tests are skipped or deleted to pass it.
 - A busy co-op scene (at least three connected pilots) shows an obvious performance regression in the emulated run this container can do itself (headless Chrome, 390x844 under 4x CPU throttle; main-thread work per frame). Perf is a light guardrail, not a focus (John, 2026-12-12).
 - Drawn ship, rock or pickup bounds no longer match their hit sizes.
-- A tilted 3D camera, perspective distortion or depth-of-field blur.
+- In play, a tilted 3D camera or perspective distortion; anywhere, depth-of-field blur.
 - Contours, mineral colors or crew colors become hard to read, or a ship can't be told apart from rocks or teammates at a glance.
 - Placeholder art, copied reference assets, or a look that copies a reference instead of matching its level.
 - Mixed visual languages: some screens restyled and others left in the old look.

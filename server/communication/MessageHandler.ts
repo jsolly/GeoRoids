@@ -822,12 +822,11 @@ export class MessageHandler {
 
       // A durable deposit survived the chip, so only its hit is audible; a
       // shatter is already audible as a destruction, and 'missing' and
-      // 'ignored' never applied, so both stay silent.
-      if (hit.outcome === 'damaged' && hit.origin !== undefined) {
-        this.broadcaster.broadcastAsteroidHit({
-          asteroidId: hit.asteroidId,
-          position: hit.origin,
-        });
+      // 'ignored' never applied, so both stay silent. A laser names the point
+      // on the rim it struck, so the crew sees the struck face flash.
+      const struck = hit.contact ?? hit.origin;
+      if (hit.outcome === 'damaged' && struck !== undefined) {
+        this.broadcaster.broadcastAsteroidHit({ asteroidId: hit.asteroidId, position: struck });
       }
 
       if (hit.outcome !== 'destroyed') {

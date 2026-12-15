@@ -513,7 +513,7 @@ export class LaserCombat {
       ) {
         hit = this.inputs.mining.apply(rock.id, laser.ownerId, 'laser', laser.miningDamage);
       }
-      return hit.applied ? hit : null;
+      return hit.applied ? { ...hit, contact: { ...impact.point } } : null;
     }
     laser.hasExploded = true;
     return null;

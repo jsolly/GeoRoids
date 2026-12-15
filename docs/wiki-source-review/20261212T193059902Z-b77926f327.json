@@ -1,0 +1,42 @@
+{
+  "note": "Reviewed the mineral rock looks (blue glassy ice, gold metallic sheen with broad plates, matte rubble, violet gem crystal with glowing edges and core) and finer facets only on big ice, rubble and plain rock; the Asteroids article now names the looks without the finer-facets claim. Rock media regeneration is deferred to the final media wave.",
+  "sources": {
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:605e12bf34cb16b1cd72e98419978ef2774ebe5d21ae8b601d89ff60544b9448",
+      "replaces": ["20261212T155007949Z-9325d66305.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:d724b9ef125638ddad56bb3d95f30d88439e3eda3231024e4b410be9a26b263a",
+      "replaces": ["20261212T155007949Z-9325d66305.json"]
+    },
+    "src/rendering/scene/rockLight.ts": {
+      "reviewed": "sha256:bf809027d6a443d8935b992c306483a1c52d0576b15b4a325aec7e5d02a884b8",
+      "replaces": ["20261212T155647645Z-8bd653f586.json"]
+    },
+    "src/rendering/scene/rockMinerals.ts": {
+      "reviewed": "sha256:f8ce269ce744b074f2c77f3ac3f5df85bcce698aa5a29305d00bc87f7ce0d65f",
+      "replaces": ["20261212T155647645Z-8bd653f586.json"]
+    },
+    "src/rendering/scene/rockScene.ts": {
+      "reviewed": "sha256:9df1549d8bade3d9d62a8c680f06460bf9cccd1ce27d76ef7b484b263d389998",
+      "replaces": ["20261212T155647645Z-8bd653f586.json"]
+    },
+    "src/rendering/scene/shading.ts": {
+      "reviewed": "sha256:a614f0631eacd5701586d37f52f46333d0451b21f61df4437dd9b4f24a59b208",
+      "replaces": ["20261212T155007949Z-9325d66305.json"]
+    },
+    "tests/unit/rendering/struck-rocks-flash-wobble-and-crack-by-mineral.test.ts": {
+      "reviewed": "sha256:1b4e3f371936cfade085af09265a507c619adde9350bf7b02e01ae724032f5bf",
+      "replaces": ["20261212T155647645Z-8bd653f586.json"]
+    }
+  },
+  "topics": ["asteroids"],
+  "media": [],
+  "owners": {
+    "src/rendering/gl/glShaders.ts": "asteroids",
+    "src/rendering/scene/canvasSceneRenderer.ts": "asteroids",
+    "src/rendering/scene/rockLight.ts": "asteroids",
+    "src/rendering/scene/rockScene.ts": "asteroids",
+    "src/rendering/scene/shading.ts": "asteroids"
+  }
+}

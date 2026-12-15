@@ -14,11 +14,13 @@ import { CONTOUR_INK, type ContourInkStyle, contourInk, type FloorTint } from '.
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
+import { ROCK_FACETS_PER_VERTEX } from '../scene/rockGeometry';
 import {
   type ContourLayer,
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  ROCK_MAX_VERTICES,
   ROCK_ROW,
   type SceneFrame,
 } from '../scene/sceneFrame';
@@ -36,6 +38,7 @@ import {
   MESH_VERTEX,
   PARTICLE_FRAGMENT,
   PARTICLE_VERTEX,
+  ROCK_FRAGMENT,
   ROCK_VERTEX,
 } from './glShaders';
 
@@ -117,7 +120,7 @@ export class GlSceneRenderer {
     | 'u_focusColor'
   >;
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
-  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir'>;
+  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
@@ -211,7 +214,12 @@ export class GlSceneRenderer {
       'u_shadow',
       'u_shadowDir',
     ]);
-    this.rock = this.link(ROCK_VERTEX, MESH_FRAGMENT, ['u_view', 'u_shadow', 'u_shadowDir']);
+    this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
+      'u_view',
+      'u_shadow',
+      'u_shadowDir',
+      'u_pixel',
+    ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
@@ -276,7 +284,7 @@ export class GlSceneRenderer {
     this.rockBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
-    this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, 8, 0, null);
+    this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, ROCK_ROW / 4, 0, null);
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -510,6 +518,7 @@ export class GlSceneRenderer {
     const ru = this.rock.uniforms;
     gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
     gl.uniform2f(ru.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+    gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
     gl.useProgram(this.mesh.program);
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
@@ -517,7 +526,7 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
-    const rockVertices = 16 * 9;
+    const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
     if (frame.rockCount > 0) {
       gl.useProgram(this.rock.program);
       gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);

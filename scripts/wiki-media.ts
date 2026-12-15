@@ -86,8 +86,9 @@ import {
 } from '../src/rendering/scene/canvasSceneRenderer';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
-import { pushLine, pushMesh, pushRock, SceneFrame } from '../src/rendering/scene/sceneFrame';
-import { CREW_LOOK, hexToRgb, MINERAL_LOOK } from '../src/rendering/scene/shading';
+import { emitMineralRock } from '../src/rendering/scene/rockScene';
+import { pushLine, pushMesh, SceneFrame } from '../src/rendering/scene/sceneFrame';
+import { CREW_LOOK, hexToRgb } from '../src/rendering/scene/shading';
 import { StreamlineTrails } from '../src/rendering/scene/streamlines';
 import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
@@ -463,11 +464,18 @@ function drawRoid(
   const screen = screenPoint(rock.position, scale);
   const radius = rock.size * scale;
   assertSubjectBounds(`${rock.material} asteroid`, screen, radius);
-  const look = MINERAL_LOOK[rock.material ?? 'plain'];
   const health = rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1;
-  pushRock(world, screen.x, screen.y, radius, rock.rotation, rock.offsets, rockSeed(rock.offsets), {
-    ...look,
-    albedo: look.albedo * (0.75 + 0.25 * health),
+  emitMineralRock(world, {
+    x: screen.x,
+    y: screen.y,
+    size: radius,
+    angle: rock.rotation,
+    offsets: rock.offsets,
+    seed: rockSeed(rock.offsets),
+    material: rock.material,
+    damage: 1 - health,
+    surge: rock.surge === true,
+    nowMs: 0,
     alpha,
   });
   ctx.save();

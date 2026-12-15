@@ -13,7 +13,7 @@ import { isAsteroidLit } from '../../../shared/glowtoy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import type { AsteroidMaterial, LootData, Position } from '../../../shared-types';
+import type { AsteroidMaterial, ImpactEvent, LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import { LootField } from '../../entities/loot/LootField';
@@ -34,8 +34,11 @@ import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
-import { pushLine, pushMesh, pushRock, type SceneFrame } from './sceneFrame';
-import { CREW_LOOK, type CrewRole, hexToRgb, MINERAL_LOOK, type Rgb } from './shading';
+import { mineralLook } from './rockMinerals';
+import { type RockPose, RockPulses } from './rockPulses';
+import { emitMineralRock } from './rockScene';
+import { pushLine, pushMesh, type SceneFrame } from './sceneFrame';
+import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
 import { StreamlineTrails } from './streamlines';
@@ -169,9 +172,6 @@ function hashId(id: string): number {
   return (hash >>> 0) % 65521;
 }
 
-function mineralLook(material: AsteroidMaterial | undefined) {
-  return material ? MINERAL_LOOK[material] : MINERAL_LOOK.plain;
-}
 
 /** Live state the builder remembers between frames to notice new events. */
 export class SceneBuilder {
@@ -187,6 +187,16 @@ export class SceneBuilder {
     material: AsteroidMaterial | undefined;
     furnace: boolean;
   }[] = [];
+  /** Laser chips this frame: a few mineral sparks off the struck face. */
+  private readonly pendingChips: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    material: AsteroidMaterial | undefined;
+  }[] = [];
+  private readonly rockPulses = new RockPulses();
+  private readonly rockPose: RockPose = { flash: 0, turn: 0, squash: 0, hitX: 1, hitY: 0 };
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
   /** The lock the floor last showed: a new lock pulses, a released one fades. */
@@ -219,7 +229,38 @@ export class SceneBuilder {
     }
   }
 
+  /**
+   * A laser chipped a durable rock at world point `at`: the struck facets
+   * flash, the rock wobbles, and a few sparks fly off the face.
+   */
+  queueRockHit(
+    roid: Pick<Roid, 'id' | 'position' | 'angle' | 'r' | 'material'>,
+    at: Position,
+    nowMs: number
+  ): void {
+    this.rockPulses.strike(roid, at, nowMs);
+    if (this.pendingChips.length < 32) {
+      const dx = at.x - roid.position.x;
+      const dy = at.y - roid.position.y;
+      const length = Math.hypot(dx, dy) || 1;
+      this.pendingChips.push({
+        x: roid.position.x + (dx / length) * roid.r,
+        y: roid.position.y + (dy / length) * roid.r,
+        nx: dx / length,
+        ny: dy / length,
+        material: roid.material,
+      });
+    }
+  }
+
+  /** Physical contacts near this pilot: the rocks they touched flash a little and wobble. */
+  queueRockImpacts(impacts: readonly ImpactEvent[]): void {
+    this.rockPulses.noteImpacts(impacts);
+  }
+
   reset(): void {
+    this.rockPulses.clear();
+    this.pendingChips.length = 0;
     this.lastHealth.clear();
     this.exploding.clear();
     this.seenExploding.clear();
@@ -241,7 +282,7 @@ export class SceneBuilder {
     const local = inputs.localPlayer.ship;
     this.floor(frame, local.position, inputs.contourFocus);
     this.wakes(frame, inputs);
-    this.rocks(frame, inputs.roids);
+    this.rocks(frame, inputs.roids, inputs.nowMs);
     this.court(frame);
     this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
     const flames = Math.floor(this.flameCarry);
@@ -401,8 +442,11 @@ export class SceneBuilder {
     }
   }
 
-  private rocks(frame: SceneFrame, roids: readonly Roid[]): void {
+  private rocks(frame: SceneFrame, roids: readonly Roid[], nowMs: number): void {
     const now = performance.now();
+    this.rockPulses.beginFrame(roids, nowMs);
+    const pose = this.rockPose;
+    let still: boolean | undefined;
     for (const roid of roids) {
       // An unlit glow crystal stays hidden until it is charged.
       if (
@@ -412,24 +456,24 @@ export class SceneBuilder {
       ) {
         continue;
       }
-      const look = mineralLook(roid.material);
-      const damage = roid.maxHealth > 0 ? 1 - roid.health / roid.maxHealth : 0;
+      const damage =
+        roid.maxHealth > 0 ? Math.min(1, Math.max(0, 1 - roid.health / roid.maxHealth)) : 0;
+      still ??= !cameraMotionAllowed();
+      this.rockPulses.pose(roid, nowMs, still, pose);
       const kick = asteroidLatchKick(roid.id, now);
-      pushRock(
-        frame,
-        roid.position.x + kick,
-        roid.position.y + kick * 0.35,
-        roid.r,
-        roid.angle,
-        roid.offsets,
-        hashId(roid.id),
-        {
-          identity: look.identity,
-          gloss: look.gloss,
-          albedo: look.albedo * (1 - damage * 0.25),
-          glow: roid.surge ? 0.35 : 0,
-        }
-      );
+      emitMineralRock(frame, {
+        x: roid.position.x + kick,
+        y: roid.position.y + kick * 0.35,
+        size: roid.r,
+        angle: roid.angle + pose.turn,
+        offsets: roid.offsets,
+        seed: hashId(roid.id),
+        material: roid.material,
+        damage,
+        surge: roid.surge === true,
+        nowMs,
+        pose,
+      });
     }
   }
 
@@ -634,6 +678,32 @@ export class SceneBuilder {
   }
 
   private bursts(frame: SceneFrame): void {
+    for (const chip of this.pendingChips) {
+      const color = mineralLook(chip.material).identity;
+      for (let i = 0; i < 7; i++) {
+        // Chips fan out of the struck face, mostly along its outward normal.
+        const spread = (this.random() - 0.5) * 1.9;
+        const cos = Math.cos(spread);
+        const sin = Math.sin(spread);
+        const speed = 70 + this.random() * 150;
+        this.particle(
+          frame,
+          PARTICLE_KIND.spark,
+          chip.x,
+          chip.y,
+          (chip.nx * cos - chip.ny * sin) * speed,
+          (chip.nx * sin + chip.ny * cos) * speed,
+          0.18 + this.random() * 0.18,
+          1.7,
+          0.4,
+          i < 2 ? SPARK : color,
+          1,
+          5
+        );
+      }
+      this.particle(frame, PARTICLE_KIND.flash, chip.x, chip.y, 0, 0, 0.09, 9, 3, SPARK, 1, 0);
+    }
+    this.pendingChips.length = 0;
     for (const rock of this.pendingBreaks) {
       this.events.rockBreaks += 1;
       const look = mineralLook(rock.material);

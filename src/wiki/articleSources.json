@@ -30,6 +30,7 @@
     "src/ui/universeMap.ts"
   ],
   "controls": [
+    "src/rendering/scene/rockPulses.ts",
     "src/input/keybindings.ts",
     "src/input/mouse.ts",
     "src/input/toolSwitching.ts",
@@ -169,6 +170,8 @@
     "shared/asteroidScale.ts",
     "src/entities/roid/roidRenderer.ts",
     "src/rendering/canvas.ts",
+    "src/rendering/scene/rockMinerals.ts",
+    "src/rendering/scene/rockPulses.ts",
     "server/core/ContactCombat.ts",
     "server/core/AsteroidHitFeedback.ts",
     "server/core/AsteroidMining.ts",

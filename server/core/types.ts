@@ -311,6 +311,8 @@ export interface AppliedAsteroidHit {
   points: number;
   newAsteroids: AsteroidData[];
   origin?: Position;
+  /** Where on the rock's rim a laser struck; absent for blows with no single contact point. */
+  contact?: Position;
 }
 
 export type AsteroidMiningInputs = {

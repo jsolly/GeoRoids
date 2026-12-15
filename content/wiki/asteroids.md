@@ -17,11 +17,11 @@ media:
 
 ## Field and materials
 
-Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, and a glancing knock sets both spinning. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
+Rocks gather in rich fields separated by quiet voids, and they come in every size, speed, and spin. Each material has its own look: glassy blue ice, shiny gold metal, rough matte orange rubble, and violet crystal that glows from inside. Near pilots they collide: rocks bounce off each other, heavy metal shoves light ice aside, and a glancing knock sets both spinning. Ice breaks easily, metal takes repeated hits, and larger rubble fragments into smaller pieces. Harvested deposits slowly regrow out of sight, so a mined field fills back in.
 
 ## Mining and score
 
-Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Mining leaves collectible points and salvage to haul home. Delivery contributors share banked furnace rewards.
+Ordinary ice and crystal rocks break on the first laser hit, whatever their size; metal takes repeated hits, larger rubble fragments, and colossal deposits need sustained mining. Each hit flashes the struck side and makes the rock wobble, and every hit a deposit survives opens more glowing cracks, so you can watch it weaken. Mining leaves collectible points and salvage to haul home. Delivery contributors share banked furnace rewards.
 
 ## Mining sound
 

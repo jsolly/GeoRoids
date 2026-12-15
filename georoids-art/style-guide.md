@@ -129,6 +129,38 @@ be able to tell owner, teammate and mineral from color alone.
 A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
 the survey marks; it never recolors a rock the pilot has not surveyed.
 
+Each mineral also has its own surface and relief, so it reads at a glance in a
+busy frame without leaving the 0.85–1.0 outline band:
+
+- **Ice** is glassy: a deep blue-cyan body that leans blue (never the local
+  pilot's teal) on broad facets, high gloss, bright frosted cyan edges, a faint
+  cold core and a soft cyan glow on the floor round it.
+- **Metal** is a gold nugget with a metallic sheen: broad polished plates whose
+  highlights take its own color, with dark seams between some of them.
+- **Rubble** is rough and matte: low gloss, coarse tone jitter, a lumpy, chunky
+  crown on broad facets and deep creases between some of the chunks.
+- **Crystal** is a cut violet gem: a tall ridged point, saturated violet light
+  along every edge, a breathing emissive core and a violet glow round it.
+- **Plain rock** is slate, matte, with dark creases.
+
+Creases fall on a seeded share of inner facet edges, never all of them, so a
+rock reads as chunks and plates rather than a mesh. Every silhouette carries a
+crisp rim line in its mineral's color, full on the side away from the key light
+and faint on the lit side. Rocks are domed, so the key light rakes across them
+from upper left to lower right. Bigger rocks rise higher off the floor and big
+plain rocks cut twice as many facets, so size reads as mass.
+
+A laser chip reports the point on the rim it struck, so the struck side
+flashes white-hot within a frame and fades within 90 ms, a burst of light
+blooms on the floor round the rock, chips fly from that face, and the rock
+rocks about its spin and settles; a knock from another rock does the same,
+lighter. Damage dims the surface and opens cracks along inner facet edges, more
+with each hit a deposit survives: each crack is a dark lip round a core burning
+in the mineral's color lifted toward white, as wide as the rock's size needs to
+read. The silhouette never cracks, and glows are light on the floor that never
+reach solid, so the drawn extent stays the hit size.
+`src/rendering/scene/rockMinerals.ts` owns the tables.
+
 ## Kept forms
 
 - **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
@@ -166,7 +198,8 @@ Hits, breaks, explosions, towing, deliveries and deaths land with layered
 effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
 faceted debris, plus camera shake where it helps. Effects never cover the local
 ship or hide an incoming rock, ricochet, spider or the boundary wall. With
-reduced motion, camera shake, zoom pulses and hit-stop are off.
+reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
+hit flashes stay.
 
 Engines leave an exhaust trail in the crew color (teal for you, sky blue for
 teammates) that grows with thrust, fades over 200 to 500 ms and is laid along

@@ -235,7 +235,7 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
 
 ## Local development
 
-Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. Before provisioning native dependencies or running a sanity, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line that setup prints last, never through `mise exec` or mise's shims ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
+Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. Before provisioning native dependencies or running a sanity check, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line that setup prints last, never through `mise exec` or mise's shims ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
 
 ## Local UI verification
 

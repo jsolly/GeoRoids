@@ -2,12 +2,15 @@
  * The contour floor's look, shared by the WebGL2 backend and the Canvas 2D twin.
  *
  * - The void carries a faint hypsometric tint (valleys sink toward black, ridges
- *   lift toward night blue) and a world-fixed nebula haze. Both are baked once
- *   per terrain patch from the heights the patch was marched from, so the floor
- *   costs no extra terrain sampling and pans with the world (no parallax).
+ *   lift toward night blue), a hillshade lit by the objects' key light (slopes
+ *   facing it brighten with a cool rim, the far sides sink) and a world-fixed
+ *   nebula haze. All of it is baked once per terrain patch from the heights the
+ *   patch was marched from, so the floor costs no extra terrain sampling and pans
+ *   with the world (no parallax).
  * - Contour ink climbs from deep blue in valleys to cyan-white on ridges; every
- *   third (index) line is wider, brighter and glows further. Widths are CSS
- *   pixels, so lines stay crisp at every zoom and device pixel ratio.
+ *   third (index) line is wider, brighter and glows further, and a faint glowless
+ *   hairline runs halfway between each pair of levels. Widths are CSS pixels, so
+ *   lines stay crisp at every zoom and device pixel ratio.
  * - Contour lock lights the ridden level in the pilot's color around the ship
  *   on the frame the lock lands, sends a pulse running out along the rail, and
  *   fades over a short release when the lock lets go.
@@ -16,7 +19,7 @@
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
-import { glslFloat, glslVec3, hexToRgb, type Rgb } from './shading';
+import { glslFloat, glslVec3, hexToRgb, type Rgb, SHADOW_DIRECTION } from './shading';
 
 /** Every 3rd contour level is an index line, stronger than the rest. */
 const CONTOUR_INDEX_EVERY = 3;
@@ -29,28 +32,41 @@ const FLOOR = {
   elevationScale: 0.32,
   /** Nebula haze: world size of its largest wisps, coverage threshold and peak strength. */
   nebulaScale: 2600,
-  nebulaFrom: 0.46,
-  nebulaTo: 0.9,
-  nebulaStrength: 0.22,
+  nebulaFrom: 0.42,
+  nebulaTo: 0.8,
+  nebulaStrength: 0.3,
   /** World size over which the haze drifts between its two hues. */
   nebulaHueScale: 7000,
   nebulaCool: [0.18, 0.3, 0.75] as Rgb,
   nebulaWarm: [0.42, 0.2, 0.68] as Rgb,
+  /**
+   * Hillshade: the slope under each sample, lit by the same key light that casts
+   * the objects' drop shadows. A slope this steep (height per world unit, along
+   * the light) is ~76% of the way to fully lit or fully shaded.
+   */
+  shadeSlope: 0.0011,
+  /** How far a fully lit slope brightens (and a fully shaded one darkens) the void. */
+  shadeGain: 0.45,
+  /** The cool rim a lit slope picks up on top of that. */
+  shadeRim: [0.004, 0.012, 0.032] as Rgb,
 } as const;
 
 export const CONTOUR_INK = {
   /** Valley and ridge ink: steel blue climbing to pale ice. */
   low: [0.2, 0.31, 0.62] as Rgb,
   high: [0.55, 0.74, 0.95] as Rgb,
-  /** Ordinary line: alpha, core half width and glow radius (CSS px). */
+  /** Ordinary (lockable) line: alpha, core half width and glow radius (CSS px). */
   alpha: 0.46,
   halfWidth: 0.5,
-  glow: 2.6,
-  /** Index line. */
-  indexAlpha: 0.78,
-  indexHalfWidth: 0.72,
-  indexGlow: 4.2,
-  indexWhiteMix: 0.14,
+  glow: 2.4,
+  /** Index line: every third level, the strongest rail on the floor. */
+  indexAlpha: 0.84,
+  indexHalfWidth: 0.75,
+  indexGlow: 5,
+  indexWhiteMix: 0.16,
+  /** Hairline halfway between two levels: a faint, glowless thread that is never caught. */
+  hairAlpha: 0.2,
+  hairHalfWidth: 0.4,
   /** Glow strength relative to the core, for contour lines only. */
   glowAlpha: 0.26,
 } as const;
@@ -122,9 +138,22 @@ export interface ContourInkStyle {
   glow: number;
 }
 
-/** The ink of contour level `index`: elevation picks the hue, index lines are stronger. */
+/**
+ * The ink of contour level `index`: elevation picks the hue, index lines are
+ * stronger, and a half-integer index is a hairline between two levels.
+ */
 export function contourInk(index: number, out: ContourInkStyle): ContourInkStyle {
   const tone = elevationTone(index * TERRAIN.CONTOUR_INTERVAL);
+  if (!Number.isInteger(index)) {
+    for (let c = 0; c < 3; c++) {
+      const low = CONTOUR_INK.low[c] as number;
+      out.color[c] = low + ((CONTOUR_INK.high[c] as number) - low) * tone;
+    }
+    out.alpha = CONTOUR_INK.hairAlpha;
+    out.halfWidth = CONTOUR_INK.hairHalfWidth;
+    out.glow = 0;
+    return out;
+  }
   const major = index % CONTOUR_INDEX_EVERY === 0;
   const white = major ? CONTOUR_INK.indexWhiteMix : 0;
   for (let c = 0; c < 3; c++) {
@@ -173,17 +202,25 @@ function nebulaDensity(x: number, y: number): number {
   return smooth(t);
 }
 
-/** The floor color under a world point of the given height. */
-function floorColor(height: number, x: number, y: number, out: Rgb): Rgb {
+/**
+ * The floor color under a world point of the given height, whose slope rises by
+ * `along` height units per world unit in the direction the key light shines.
+ */
+function floorColor(height: number, along: number, x: number, y: number, out: Rgb): Rgb {
   const tone = elevationTone(height);
   const haze = nebulaDensity(x, y) * FLOOR.nebulaStrength;
   const hue = valueNoise(x / FLOOR.nebulaHueScale, y / FLOOR.nebulaHueScale, 0x0b5e);
+  // A slope rising away from the light faces it.
+  const shade = Math.tanh(along / FLOOR.shadeSlope);
+  const lift = 1 + FLOOR.shadeGain * shade;
+  const rim = Math.max(0, shade);
   for (let c = 0; c < 3; c++) {
     const deep = FLOOR.deep[c] as number;
     const high = FLOOR.high[c] as number;
     const cool = FLOOR.nebulaCool[c] as number;
     const warm = FLOOR.nebulaWarm[c] as number;
-    out[c] = deep + (high - deep) * tone + haze * (cool + (warm - cool) * hue);
+    const ground = (deep + (high - deep) * tone) * lift + rim * (FLOOR.shadeRim[c] as number);
+    out[c] = ground + haze * (cool + (warm - cool) * hue);
   }
   return out;
 }
@@ -287,11 +324,6 @@ export interface FloorTint {
 const tints = new WeakMap<TerrainHeights, FloorTint>();
 const scratch: Rgb = [0, 0, 0];
 
-/** Test helper: true when this patch's floor is already baked. */
-export function floorTintIsBaked(terrain: TerrainHeights): boolean {
-  return tints.has(terrain);
-}
-
 /** The baked floor of a patch, computed once per patch and reused while it stays current. */
 export function floorTintFor(terrain: TerrainHeights): FloorTint {
   const cached = tints.get(terrain);
@@ -303,11 +335,23 @@ export function floorTintFor(terrain: TerrainHeights): FloorTint {
     throw new Error(`Floor tint needs ${dim * dim} heights, got ${heights.length}`);
   }
   const colors = new Uint8Array(dim * dim * 4);
+  const [lightX, lightY] = SHADOW_DIRECTION;
   for (let j = 0; j < dim; j++) {
     const y = originY + j * cell;
+    const up = Math.max(0, j - 1) * dim;
+    const down = Math.min(dim - 1, j + 1) * dim;
     for (let i = 0; i < dim; i++) {
       const k = j * dim + i;
-      floorColor(heights[k] as number, originX + i * cell, y, scratch);
+      const left = j * dim + Math.max(0, i - 1);
+      const right = j * dim + Math.min(dim - 1, i + 1);
+      const slopeX =
+        ((heights[right] as number) - (heights[left] as number)) /
+        (((right % dim) - (left % dim)) * cell);
+      const slopeY =
+        ((heights[down + i] as number) - (heights[up + i] as number)) /
+        ((down / dim - up / dim) * cell);
+      const along = slopeX * lightX + slopeY * lightY;
+      floorColor(heights[k] as number, along, originX + i * cell, y, scratch);
       colors[k * 4] = Math.round(Math.min(1, scratch[0]) * 255);
       colors[k * 4 + 1] = Math.round(Math.min(1, scratch[1]) * 255);
       colors[k * 4 + 2] = Math.round(Math.min(1, scratch[2]) * 255);

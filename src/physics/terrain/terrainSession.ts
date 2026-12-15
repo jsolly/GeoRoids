@@ -13,7 +13,7 @@ interface ContourCache {
   field: Heightfield;
   contours: ContourLevel[];
   contourRegion: ContourRegion | null;
-  heights: TerrainHeights | null;
+  floor: TerrainFloor | null;
 }
 
 /**
@@ -29,13 +29,23 @@ export interface TerrainHeights {
   cell: number;
 }
 
+/**
+ * What the floor draws under the lockable contours of one patch: the heights they
+ * were marched from (for the elevation tint) and the hairlines halfway between
+ * them, which are drawn but never caught by Contour Lock.
+ */
+export interface TerrainFloor {
+  heights: TerrainHeights;
+  hairlines: ContourLevel[];
+}
+
 interface ContourRegion extends ContourBounds {
   gridSize: number;
 }
 
 interface ContourPatch {
   levels: ContourLevel[];
-  heights: TerrainHeights;
+  floor: TerrainFloor;
   usedAt: number;
 }
 
@@ -83,7 +93,7 @@ function syncContourCache(): ContourCache {
   const field = getTerrainField();
   if (cache?.field !== field) {
     clearContourPatches();
-    cache = { field, contours: [], contourRegion: null, heights: null };
+    cache = { field, contours: [], contourRegion: null, floor: null };
   }
   return cache;
 }
@@ -106,33 +116,34 @@ function touchContourPatch(patch: ContourPatch): ContourPatch {
   return patch;
 }
 
-/** March one region's levels and keep the heights they came from. */
+/** March one region's levels and hairlines from one height grid, and keep the heights. */
 function marchRegion(
   field: Heightfield,
   region: ContourRegion
-): { levels: ContourLevel[]; heights: TerrainHeights } {
+): { levels: ContourLevel[]; floor: TerrainFloor } {
   const grid = createHeightGrid(field, region.gridSize, region);
-  const levels = marchHeightGrid(field, grid, region.gridSize, TERRAIN.CONTOUR_INTERVAL, region);
-  return {
-    levels,
-    heights: {
-      heights: Float32Array.from(grid.heights),
-      dim: region.gridSize + 1,
-      originX: region.cx - region.radius,
-      originY: region.cy - region.radius,
-      cell: (2 * region.radius) / region.gridSize,
-    },
+  const interval = TERRAIN.CONTOUR_INTERVAL;
+  const levels = marchHeightGrid(field, grid, region.gridSize, interval, region);
+  const hairlines = marchHeightGrid(field, grid, region.gridSize, interval, region, 0.5);
+  warmContourSpatialIndex(levels);
+  warmContourSpatialIndex(hairlines);
+  const heights: TerrainHeights = {
+    heights: Float32Array.from(grid.heights),
+    dim: region.gridSize + 1,
+    originX: region.cx - region.radius,
+    originY: region.cy - region.radius,
+    cell: (2 * region.radius) / region.gridSize,
   };
+  // Bake the floor's tint with the patch (usually in a prefetch), off the crossing frame.
+  floorTintFor(heights);
+  return { levels, floor: { heights, hairlines } };
 }
 
 function buildContourPatch(field: Heightfield, region: ContourRegion): ContourPatch {
-  const { levels, heights } = marchRegion(field, region);
-  warmContourSpatialIndex(levels);
-  // Bake the floor's tint with the patch (usually in a prefetch), off the crossing frame.
-  floorTintFor(heights);
+  const { levels, floor } = marchRegion(field, region);
   return touchContourPatch({
     levels,
-    heights,
+    floor,
     usedAt: 0,
   });
 }
@@ -221,7 +232,7 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
       };
       const marched = marchRegion(field, region);
       current.contours = marched.levels;
-      current.heights = marched.heights;
+      current.floor = marched.floor;
       current.contourRegion = region;
     }
     return current.contours;
@@ -243,15 +254,15 @@ export function getTerrainContours(center?: Position, viewRadius?: number): Cont
 
   const patch = loadContourPatch(field, region);
   current.contours = patch.levels;
-  current.heights = patch.heights;
+  current.floor = patch.floor;
   current.contourRegion = region;
   scheduleNeighborPrefetch(field, region, requestedCenter);
   return patch.levels;
 }
 
-/** Heights under the contours `getTerrainContours` returned last, or null before the first call. */
-export function currentTerrainHeights(): TerrainHeights | null {
-  return syncContourCache().heights;
+/** The floor under the contours `getTerrainContours` returned last, or null before the first call. */
+export function currentTerrainFloor(): TerrainFloor | null {
+  return syncContourCache().floor;
 }
 
 function fieldRadiusIsSmallEnoughForFullContours(field: Heightfield): boolean {

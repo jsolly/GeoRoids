@@ -28,7 +28,7 @@ import { getKitHullOutline, projectHullPoint } from '../../entities/ship/hullOut
 import type { Ship } from '../../entities/ship/Ship';
 import { harpoonTetherStyle } from '../../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
-import { currentTerrainHeights } from '../../physics/terrain/terrainSession';
+import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
 import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
@@ -270,8 +270,8 @@ export class SceneBuilder {
     const viewport = { width: view.width / view.zoom, height: view.height / view.zoom };
     const viewCenter = { x: view.centerX, y: view.centerY };
     frame.contours = visibleContourLayers(viewCenter, viewport, 1);
-    const heights = currentTerrainHeights();
-    frame.floor = heights ? floorTintFor(heights) : null;
+    const terrain = currentTerrainFloor();
+    frame.floor = terrain ? floorTintFor(terrain.heights) : null;
     this.lockFocus(frame, center, focus);
     this.boundary(frame);
   }

@@ -35,7 +35,8 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables.
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
- * Contour rows carry their level in `i_tail.w`; the lock lights the level `u_focus.w`.
+ * Contour rows carry their level in `i_tail.w` (a hairline's is half-integer, so the lock
+ * never matches it); the lock lights the level `u_focus.w`.
  */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
@@ -62,7 +63,7 @@ void main() {
   vec2 n = vec2(-t.y, t.x);
   float halfWidth = i_style.x * u_widthScale;
   float glow = i_style.y * u_widthScale;
-  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(i_tail.w - u_focus.w) < 0.5 ? 1.0 : 0.0;
+  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(i_tail.w - u_focus.w) < 0.25 ? 1.0 : 0.0;
   float lockMax = focused * (u_focus.z + u_pulse.y);
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;

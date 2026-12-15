@@ -101,7 +101,7 @@ be able to tell owner, teammate and mineral from color alone.
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
-| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter |
+| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -129,7 +129,10 @@ the survey marks; it never recolors a rock the pilot has not surveyed.
 ## Kept forms
 
 - **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
-  over a faint elevation tint and nebula haze. Line widths are screen sized, so
+  with a faint glowless hairline halfway between each pair of levels (drawn,
+  never caught). The void beneath carries a faint elevation tint, a hillshade
+  lit by the same key light that casts the objects' drop shadows, and nebula
+  haze, all quieter than the lines. Line widths are screen sized, so
   they stay crisp at every zoom. Lines brighten under a ship within one frame on
   contour lock: the ridden line turns the pilot's color with a hot spot under
   the hull, a pulse runs out along it, and it fades over a quarter second on

@@ -231,12 +231,14 @@ export class CanvasSceneRenderer {
       }
       contourInk(layer.index, ink);
       const [r, g, b] = ink.color;
-      this.strokeLayer(
-        ctx,
-        layer.segments,
-        Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-        colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
-      );
+      if (ink.glow > 0) {
+        this.strokeLayer(
+          ctx,
+          layer.segments,
+          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
+          colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
+        );
+      }
       this.strokeLayer(
         ctx,
         layer.segments,

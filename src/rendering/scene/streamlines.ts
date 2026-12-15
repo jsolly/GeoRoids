@@ -11,7 +11,7 @@
 import { type LineLook, pushLine, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 
-export const STREAMLINE = {
+const STREAMLINE = {
   /** A sample fades from full to nothing over this many effects-clock seconds. */
   lifeSeconds: 0.5,
   /**
@@ -20,16 +20,22 @@ export const STREAMLINE = {
    * alpha, core half width and glow radius (world units).
    */
   lanes: [
-    { offset: 0.42, aft: 0.55, spread: 14, alpha: 1, halfWidth: 1.7, glow: 8 },
-    { offset: 0.85, aft: 0.3, spread: 34, alpha: 0.72, halfWidth: 1.2, glow: 6 },
-    { offset: 1.3, aft: 0.05, spread: 60, alpha: 0.45, halfWidth: 0.9, glow: 4.5 },
+    { offset: 0.5, aft: 0.55, spread: 22, alpha: 1, halfWidth: 1.2, glow: 4.5 },
+    { offset: 1.05, aft: 0.3, spread: 48, alpha: 0.7, halfWidth: 0.85, glow: 3.2 },
+    { offset: 1.7, aft: 0.05, spread: 84, alpha: 0.45, halfWidth: 0.65, glow: 2.4 },
   ],
   /** Below this ride strength a pilot leaves no wake. */
   minStrength: 0.06,
   /** A jump longer than this between frames (a respawn or a teleport) breaks the wake. */
   breakDistance: 180,
+  /**
+   * A new sample waits until the hull has moved this far (world units), and the
+   * wake runs along that motion rather than the nose: a ship turning in place
+   * leaves no wake, never a fan of spokes.
+   */
+  minStep: 5,
   /** The wake starts this far toward white from the pilot's color. */
-  whiteMix: 0.45,
+  whiteMix: 0.3,
   /** Ring capacity per pilot: enough samples for one life at 240 Hz. */
   samples: 128,
 } as const;
@@ -52,10 +58,15 @@ class Trail {
   private lastY = 0;
 
   push(time: number, strength: number, x: number, y: number, angle: number): void {
-    const jump = Math.hypot(x - this.lastX, y - this.lastY);
-    if (this.count > 0 && jump > STREAMLINE.breakDistance) {
+    const dx = x - this.lastX;
+    const dy = y - this.lastY;
+    const step = Math.hypot(dx, dy);
+    if (this.count > 0 && step > STREAMLINE.breakDistance) {
       this.count = 0;
       this.joined = false;
+    }
+    if (this.joined && step < STREAMLINE.minStep) {
+      return;
     }
     this.lastX = x;
     this.lastY = y;
@@ -66,8 +77,9 @@ class Trail {
     d[o + 1] = this.joined ? strength : -strength;
     d[o + 2] = x;
     d[o + 3] = y;
-    d[o + 4] = Math.cos(angle);
-    d[o + 5] = -Math.sin(angle);
+    // Along the motion once the wake has one; a fresh wake starts along the nose.
+    d[o + 4] = this.joined ? dx / step : Math.cos(angle);
+    d[o + 5] = this.joined ? dy / step : -Math.sin(angle);
     this.head = (this.head + 1) % STREAMLINE.samples;
     this.count = Math.min(this.count + 1, STREAMLINE.samples);
     this.joined = true;

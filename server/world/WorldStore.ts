@@ -5,7 +5,7 @@ import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
 import { isShipKitId } from '../../shared/shipKits';
-import { parseSectorId, WORLD } from '../../shared/world';
+import { WORLD } from '../../shared/world';
 import type {
   AsteroidData,
   CivicModule,
@@ -17,6 +17,7 @@ import type {
   ShipKitId,
   Velocity,
 } from '../../shared-types';
+import type { SavedEntityIds } from '../core/WorldIds';
 import { hasCooperativeSchema, readCooperativeWorld } from './cooperativeSchema';
 import {
   readSavedEconomy,
@@ -77,6 +78,11 @@ export interface RestorableFlight extends PersistentPilot {
 export interface SavedEconomy {
   settlement: SettlementState;
   pointLoot: SavedPointLoot[];
+  /**
+   * The last number the world gave each saved kind of entity (`server/core/WorldIds.ts`).
+   * Absent on older rows, whose names are UUID-shaped and cannot meet a counted one.
+   */
+  entityIds?: SavedEntityIds;
 }
 
 /** The world row: its metadata plus the shared exploration atlas, which every row requires. */
@@ -344,24 +350,6 @@ export class WorldStore {
       pilots: this.loadPilots(),
       sectors: this.loadSectors(),
     };
-  }
-
-  /** One saved row, for tests and tooling; the server reads the world once through `load`. */
-  loadSector(id: string): AsteroidData[] | undefined {
-    if (parseSectorId(id) === null) {
-      throw new Error(`Invalid sector identity ${id}`);
-    }
-    const row = this.db.prepare('SELECT json FROM sectors WHERE id=?').get(id);
-    if (!row) {
-      return undefined;
-    }
-    let value: unknown;
-    try {
-      value = JSON.parse(String(row['json']));
-    } catch (error) {
-      throw new Error(`Saved sector ${id} is not valid JSON`, { cause: error });
-    }
-    return readSavedSector(id, value);
   }
 
   /**

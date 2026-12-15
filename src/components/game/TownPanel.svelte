@@ -51,9 +51,9 @@
   {#if view.mode === 'entry'}
     <div class="grid gap-3 sm:grid-cols-2">
       <Button variant="outline" class="min-h-14" onclick={() => onmode('store')}>Store</Button>
-      <Button variant="outline" class="min-h-14" onclick={() => onmode('travel')}
-        >Fast Travel</Button
-      >
+      <Button variant="outline" class="min-h-14" onclick={() => onmode('travel')}>
+        Fast Travel
+      </Button>
     </div>
   {:else if view.mode === 'store'}
     <p class="text-sm leading-relaxed text-muted-foreground">
@@ -77,12 +77,13 @@
             aria-describedby={`town-price-${offer.id}`}
             disabled={!offer.available || offer.owned || offer.locked}
             onclick={() => onpurchase(offer.id)}
-            >{offer.owned
+          >
+            {offer.owned
               ? 'Purchased'
               : offer.locked
                 ? `Unlocks at level ${offer.level}`
-                : `Buy ${offer.name}`}</Button
-          >
+                : `Buy ${offer.name}`}
+          </Button>
         </li>
       {/each}
     </ul>
@@ -101,15 +102,16 @@
   {/if}
 
   {#if view.atTown && view.mode !== 'entry'}
-    <Button variant="outline" class="min-h-11" onclick={() => onmode('entry')}
-      >Back to Town Square</Button
-    >
+    <Button variant="outline" class="min-h-11" onclick={() => onmode('entry')}>
+      Back to Town Square
+    </Button>
   {/if}
   <p role="status" aria-live="polite" aria-atomic="true" class="text-sm text-muted-foreground">
     {view.status}
   </p>
-  <Button bind:ref={returnButton} class="min-h-11 w-full" onclick={onclose}>Return to flight</Button
-  >
+  <Button bind:ref={returnButton} class="min-h-11 w-full" onclick={onclose}>
+    Return to flight
+  </Button>
 </div>
 
 <style>

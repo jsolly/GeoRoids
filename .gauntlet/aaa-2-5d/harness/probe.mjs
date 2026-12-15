@@ -17,6 +17,7 @@ export const UI = {
   touchAbility: '#touch-ability',
   touchContourLock: '#touch-contour-lock',
   brake: '.touch-brake',
+  overlayClose: '[role="dialog"] [aria-label^="Close "]',
 };
 
 /** World anchors that do not move (shared/furnaces.ts). */
@@ -105,6 +106,11 @@ export function readGameState(rockRadius = 900) {
       cargoHover: ship.cargoHover === true,
       // Contour Lock: the ridden level while locked, else null.
       contourLock: ship.contourLock ? { height: ship.contourLock.height } : null,
+      // An open overlay (tool picker, map, town store) holds the hull still.
+      held: ship.movementLocked === true,
+      // The client's motion epoch; each server impulse starts a new one and snaps the ship
+      // back to the server's pose, so a fast-climbing epoch means the ship cannot move.
+      motionEpoch: network?.motionReconciliation?.motion?.epoch ?? null,
     },
     // Where world-space directions are measured from on screen. The game measures a steering
     // pointer from the ship's screen position, which the presentation camera

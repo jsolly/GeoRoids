@@ -16,10 +16,6 @@ export class SatellitePickupManager {
     return Array.from(this.pickups.values());
   }
 
-  get(id: string): SatellitePickup | undefined {
-    return this.pickups.get(id);
-  }
-
   clear(): void {
     this.pickups.clear();
   }

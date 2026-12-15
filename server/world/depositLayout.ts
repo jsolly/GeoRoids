@@ -67,7 +67,7 @@ function launchCalm(position: Position): number {
  * 0 in a void, 1 in the core of a rich field. Continuous across sector edges.
  * New pilots launch into a busy but survivable neighborhood.
  */
-export function fieldRichness(seed: number, position: Position): number {
+function fieldRichness(seed: number, position: Position): number {
   const field = valueNoise(seed ^ 0x5bd1e995, position.x, position.y, DEPOSIT_FIELD.FIELD_SCALE);
   const clump = valueNoise(seed ^ 0x27d4eb2d, position.x, position.y, DEPOSIT_FIELD.CLUMP_SCALE);
   const richness =

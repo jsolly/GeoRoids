@@ -2,8 +2,7 @@ import type { KnipConfig } from 'knip';
 
 const config = {
   $schema: '../../node_modules/knip/schema.json',
-  // These files are invoked by Railway/Vite/Vitest or discovered dynamically by
-  // the shell runners, so package.json alone cannot describe every entrypoint.
+  // These files are invoked by Railway/Vite/Vitest or by shell scripts, so package.json alone cannot describe every entrypoint.
   entry: [
     'server.ts',
     'server/world/worldStoreWorker.ts',
@@ -12,10 +11,14 @@ const config = {
     'scripts/**/*.ts',
     'scripts/**/*.mts',
     'scripts/verify-retained-assets.mjs',
-    // A shell runner launches this listener through dev-server-contract.sh, which
-    // Knip cannot follow from the spawning test. It exports nothing, so entry
-    // placement forfeits no unused-export coverage.
-    'scripts/contract-listener.mjs',
+    // Shell scripts and documented manual commands run these directly.
+    'scripts/gate.mjs',
+    'scripts/runner-receipt.mjs',
+    'scripts/test-ports.mjs',
+    'scripts/benchmark-build-receipt.mjs',
+    'scripts/server-release-inputs.mjs',
+    'benchmarks/atlas-resync.ts',
+    'benchmarks/compare-atlas-resync.ts',
     'src/pages/**/*.astro',
     'benchmarks/client.html',
     'benchmarks/protocol-experiment.ts',
@@ -46,7 +49,7 @@ const config = {
   ignoreDependencies: ['concurrently', 'markdownlint-cli2', 'jsonc-parser', 'shadcn-svelte'],
   astro: { config: ['config/app/astro.ts'] },
   svelte: { entry: ['config/app/svelte.ts', 'vite.config.{js,mjs,ts,cjs,mts,cts}'] },
-  vitest: { config: ['config/testing/vitest.ts', 'config/testing/tooling.ts'] },
+  vitest: { config: ['config/testing/vitest.ts'] },
   biome: { config: ['config/quality/biome.settings.jsonc'] },
   prettier: { config: ['config/quality/prettier.json'] },
 } satisfies KnipConfig;

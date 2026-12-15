@@ -26,9 +26,9 @@
 # Usage: bash scripts/railpack-build.sh [checkout]   (Linux x86_64, Docker Buildx)
 set -euo pipefail
 
-RAILPACK_VERSION=0.45.0
-RAILPACK_SHA256=532518acd96b20b2589c91f64e55864a2db1920731b92baa78db3f23e5055fa2
-RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.45.0@sha256:3620d603951c274718afae19c23b6fb86cfa1b2a48b0b5e107b8c8e8d6a2ef01
+RAILPACK_VERSION=0.46.1
+RAILPACK_SHA256=3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60
+RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.46.1@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef
 BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
 START_COMMAND='bash scripts/railway-start.sh'
 BOOTSTRAP_SECONDS=180

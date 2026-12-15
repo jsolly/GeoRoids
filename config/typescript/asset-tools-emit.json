@@ -9,9 +9,9 @@
   },
   "include": [
     "../../scripts/build-vercel-output.mts",
-    "../../scripts/production-smoke-network.mts",
-    "../../scripts/production-smoke-scenario.mts",
-    "../../scripts/production-smoke-entry.mts",
+    "../../scripts/production-sanity-network.mts",
+    "../../scripts/production-sanity-scenario.mts",
+    "../../scripts/production-sanity-entry.mts",
     "../../scripts/verify-retained-assets.mts",
     "../../scripts/benchmark-build-receipt.mts"
   ]

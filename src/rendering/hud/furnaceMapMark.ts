@@ -1,23 +1,23 @@
 import { PALETTE } from '../../constants';
 
 /** Fire ink on radar and the universe map — distinct from lilac EO hardware. */
-export const FURNACE_MAP_INK = PALETTE.LASER_LOCAL;
+const FURNACE_MAP_INK = PALETTE.LASER_LOCAL;
 /** Radar glyph half-height in canvas pixels; pin-scale with the local ship pip. */
 export const MINIMAP_FURNACE_MARK_SIZE = 4;
 /** Shared universe-map landmark half-size in screen pixels at the nearby view. */
 export const UNIVERSE_MAP_LANDMARK_SIZE = 11;
 /** Landmark half-size in screen pixels at minimum zoom. */
-export const UNIVERSE_MAP_LANDMARK_FAR_SIZE = 6;
+const UNIVERSE_MAP_LANDMARK_FAR_SIZE = 6;
 /**
  * Universe-map zoom where the pin becomes the three-tongue campfire.
  * Keep in lockstep with `UNIVERSE_MAP_ZOOM.initial`.
  */
-export const FURNACE_MAP_CAMPFIRE_ZOOM = 24;
+const FURNACE_MAP_CAMPFIRE_ZOOM = 24;
 /**
  * Universe-map zoom where landmark size reaches the far-pin floor.
  * Keep in lockstep with `UNIVERSE_MAP_ZOOM.min`.
  */
-export const FURNACE_MAP_FAR_ZOOM = 1;
+const FURNACE_MAP_FAR_ZOOM = 1;
 const INNER_FLAME_MIN_SIZE = 5;
 
 type FurnaceMapLod = 'distant' | 'campfire';
@@ -80,7 +80,7 @@ type FlameCommand =
  * center lick, small triangular right lick, deep V valleys, rounded U base.
  * A smaller three-tongue campfire sits in the belly of the same outline.
  */
-export const FURNACE_CAMPFIRE_PATH: readonly FlameCommand[] = [
+const FURNACE_CAMPFIRE_PATH: readonly FlameCommand[] = [
   { t: 'M', x: 0, y: -1 },
   { t: 'C', x1: 0.012, y1: -0.966, x2: 0.078, y2: -0.773, x: 0.12, y: -0.66 },
   { t: 'C', x1: 0.162, y1: -0.547, x2: 0.227, y2: -0.417, x: 0.25, y: -0.32 },
@@ -108,7 +108,7 @@ export const FURNACE_CAMPFIRE_PATH: readonly FlameCommand[] = [
  * Far-zoom flame pin: one right-leaning tongue and a rounded U base.
  * Tongues and the nested inner campfire wait until the nearby view.
  */
-export const FURNACE_DISTANT_FLAME_PATH: readonly FlameCommand[] = [
+const FURNACE_DISTANT_FLAME_PATH: readonly FlameCommand[] = [
   { t: 'M', x: 0.06, y: -1 },
   { t: 'C', x1: 0.2, y1: -0.52, x2: 0.46, y2: -0.08, x: 0.4, y: 0.28 },
   { t: 'C', x1: 0.36, y1: 0.58, x2: 0.2, y2: 0.9, x: 0, y: 1 },
@@ -117,7 +117,7 @@ export const FURNACE_DISTANT_FLAME_PATH: readonly FlameCommand[] = [
 ];
 
 /** Nested inner campfire from mockup C, in the same unit space as the outer path. */
-export const FURNACE_INNER_CAMPFIRE_PATH: readonly FlameCommand[] = [
+const FURNACE_INNER_CAMPFIRE_PATH: readonly FlameCommand[] = [
   { t: 'M', x: 0.04, y: -0.08 },
   { t: 'C', x1: 0.049, y1: -0.05, x2: 0.108, y2: 0.103, x: 0.13, y: 0.22 },
   { t: 'C', x1: 0.152, y1: 0.337, x2: 0.166, y2: 0.58, x: 0.17, y: 0.62 },

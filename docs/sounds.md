@@ -368,12 +368,14 @@ Desktop mobile emulation is not evidence of physical-phone audio.
 
 ## Tests
 
-`tests/support/fakeWebAudio.ts` is a recording Web Audio double: it decodes
-fetched URLs into fake buffers and lets a test ask which sources actually reach
-the speakers, and through which gains, filters and panners. The audio scenarios
-in `tests/unit/audio/` drive the real engine with it:
-`game-events-play-placed-varied-and-budgeted-sounds.test.ts`,
-`adaptive-score-follows-what-the-crew-is-doing.test.ts`,
-`one-audio-session-survives-phones-tabs-and-stalled-clocks.test.ts`,
-`the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts` and
-`pickups-and-extraction-form-a-crystal-phrase.test.ts`.
+The only tests are player scenarios (`tests/AGENTS.md`), and no scenario plays
+audio: a held page starts with sound and music off, because decoding and the
+audio clock run on the machine's time rather than the game's. The server half
+of the audio contract is a scenario:
+`tests/server/a-chip-tells-the-crew-its-mineral-shooter-and-wear.test.ts`
+chips a colossal metal deposit twice and checks that the shooter and a watching
+crewmate are both told the mineral, the shooter and a wear that climbs. Every
+other rule on this page is held by its owning module and by listening: the
+harness under `.gauntlet/` records three-pilot sessions with sound, and
+`npm run sounds:generate -- --verify` fails when a recipe and its committed
+asset disagree.

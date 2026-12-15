@@ -1,6 +1,6 @@
 import { ASTEROID_INTERACTIONS } from '../../../shared/asteroidPhenomena';
 import { reflectVector } from '../../../shared/asteroidReflection';
-import { GAME, LASER } from '../../../shared/constants/gameplay';
+import { LASER } from '../../../shared/constants/gameplay';
 import { findLaserSurfaceImpact } from '../../../shared/laserSurface';
 import type { Position, Velocity } from '../../../shared-types';
 import { getVelocityMagnitude } from '../../utils/mathUtils';
@@ -57,11 +57,6 @@ export class Laser {
       }
       this.distTraveled += getVelocityMagnitude(this.velocity);
     }
-  }
-
-  updateExplodeTime(): void {
-    this.explodeTime = Math.ceil(LASER.EXPLODE_DURATION * GAME.FPS);
-    this.hasExploded = true;
   }
 
   private isExpired(): boolean {

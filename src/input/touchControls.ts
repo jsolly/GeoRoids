@@ -19,7 +19,7 @@ import { pointerHeadingFromCenter } from './pointerSteering';
 import { readToolCycleNotice } from './toolCycleNotice';
 import { readAbilityChrome } from './touchAbility';
 
-export type TouchInputHost = {
+type TouchInputHost = {
   canvas: HTMLCanvasElement;
   readInPlay: () => boolean;
   readTouchMode: () => boolean;
@@ -49,7 +49,7 @@ export type ActionControlsView = {
   /** The kit's tools for the phone equipment menu. */
   tools: ShipToolsView['tools'];
 };
-export type TouchControlDiagnostics = {
+type TouchControlDiagnostics = {
   pointerHeading: number | null;
   touchFire: boolean;
   steerPointerHeld: boolean;
@@ -81,9 +81,9 @@ const FLICK_MAX_MS = 220;
 const FLICK_MIN_PX = 24;
 const FLICK_MIN_PX_PER_MS = 0.25;
 /** Hold this long, without dragging, on the ship to open the tool picker. */
-export const SHIP_LONG_PRESS_MS = 500;
+const SHIP_LONG_PRESS_MS = 500;
 /** A finger that drifts farther than this from where it landed is steering, not holding. */
-export const SHIP_LONG_PRESS_SLOP_PX = 10;
+const SHIP_LONG_PRESS_SLOP_PX = 10;
 /**
  * The press must land within the hull's steering rest zone, where a tap never steers, plus
  * this margin for a fingertip that lands just off the hull.
@@ -148,20 +148,11 @@ function reset(): void {
   }
   notify();
 }
-export function setTouchHeading(p: Player, heading: number | null): void {
+function setTouchHeading(p: Player, heading: number | null): void {
   controlSources.pointerHeading = p.ship.contourLocked ? null : heading;
   reconcilePlayerInput(p);
 }
-export function setTouchFire(p: Player, held: boolean): void {
-  controlSources.touchFire =
-    held && p.ship.health > 0 && !p.ship.exploding && getOpenGameOverlay() === null;
-  if (controlSources.touchFire) {
-    p.ship.shoot();
-  } else {
-    p.ship.canShoot = true;
-  }
-}
-export function triggerTouchAbility(p: Player): boolean {
+function triggerTouchAbility(p: Player): boolean {
   return (
     getOpenGameOverlay() === null &&
     p.ship.health > 0 &&

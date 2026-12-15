@@ -454,10 +454,6 @@ export class ConnectionManager {
     return ConnectionManager.instance;
   }
 
-  getSocket(): WebSocket | null {
-    return this.state.socket;
-  }
-
   get isConnected(): boolean {
     return this.state.isConnected;
   }
@@ -1105,7 +1101,7 @@ export class ConnectionManager {
   }
 
   // Send player state to server
-  sendPlayerState(playerState: PlayerUpdate): boolean {
+  private sendPlayerState(playerState: PlayerUpdate): boolean {
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1133,7 +1129,7 @@ export class ConnectionManager {
   }
 
   // Send shoot event to server
-  sendShootEvent(laser: Laser): void {
+  private sendShootEvent(laser: Laser): void {
     if (
       !this.state.isConnected ||
       !this.state.socket ||
@@ -1185,7 +1181,7 @@ export class ConnectionManager {
    * over from any other tab. Every other join is an automatic reconnect, which
    * the server refuses as `elsewhere` when another tab holds the pilot.
    */
-  initializeAsteroidSync(takeover: boolean): void {
+  private initializeAsteroidSync(takeover: boolean): void {
     if (
       !this.state.isConnected ||
       !this.state.socket ||

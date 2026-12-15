@@ -69,9 +69,9 @@ them are built, which is the existing patch-local terrain work.
   of the fixed scene target the frame draws into; the bright pass and composite
   read that share through a clamped sub-rectangle. MSAA follows the capped DPR,
   not the step, so the sample count never changes in play.
-  `tests/unit/rendering/a-render-scale-step-never-resizes-the-world-canvas.test.ts`
-  drives a slow phone through every step and fails if any step changes the
-  backing size, samples or bloom divisor.
+  No automated test guards this now: a governor step depends on measured frame
+  time, so no scenario can reach one deterministically. Review a renderer change
+  against it.
 - **HUD DPR cap.** Every backbuffer, the HUD canvas included, stops at DPR 2. A
   DPR-3 phone used to clear and repaint a 1170x2532 HUD every frame; it now
   paints 780x1688.

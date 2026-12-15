@@ -2,16 +2,18 @@
 // optionally the netem impairment proxy) for ANY checkout, on caller-chosen ports.
 //
 //   node stack.mjs start  [--checkout DIR] [--client-port 4310] [--server-port 4311]
-//                         [--mode built|dev] [--playground 1|0] [--netem]
+//                         [--mode built|dev] [--playground 1|0] [--seed N] [--netem]
 //                         [--netem-port 4312] [--delay 150 --jitter 30 --loss 0.02 --stall MS]
 //   node stack.mjs status [--client-port 4310]
 //   node stack.mjs stop   [--client-port 4310]
 //
 // Every start gets a fresh disposable world under the stack's state directory, so saved
-// worlds never leak between runs. `stop` signals only the process groups this stack
-// recorded (pid + /proc start time), never anything found by port.
+// worlds never leak between runs. The game server is stage-server.mjs: the checkout's own
+// server, seeded with --seed, plus the routes that stage a scenario (capture.mjs restarts it
+// before every scenario, so each one starts from the same fresh world). `stop` signals only
+// the process groups this stack recorded (pid + /proc start time), never anything found by port.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import {
   ensureDir,
@@ -33,6 +35,8 @@ import {
 } from './util.mjs';
 
 export const DEFAULT_CHECKOUT = resolve(GAUNTLET_DIR, '..', '..');
+/** The world seed every harness world starts from: the one a fresh production world takes. */
+export const DEFAULT_SEED = 0x7ec01d;
 
 function stateDirFor(clientPort) {
   return join(harnessStateRoot(), `stack-${clientPort}`);
@@ -55,6 +59,71 @@ function liveProcesses(state) {
   );
 }
 
+function saveState(state) {
+  writeFileSync(
+    join(stateDirFor(state.clientPort), 'stack.json'),
+    `${JSON.stringify(state, null, 2)}\n`
+  );
+}
+
+/** The environment every server start inherits; the checkout's own .env.local must not steer it. */
+function serverBaseEnv() {
+  const env = { ...process.env };
+  delete env.VITEST;
+  return env;
+}
+
+/** Start the stack's game server on `state.worldDir` and wait until /health answers. */
+async function spawnServer(state, baseEnv) {
+  log(`starting game server on ${state.serverPort} (seed ${state.seed})`);
+  state.processes.server = spawnLogged(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      join(HARNESS_DIR, 'stage-server.mjs'),
+      '--checkout',
+      state.checkout,
+      '--seed',
+      String(state.seed),
+    ],
+    {
+      cwd: state.checkout,
+      logFile: join(state.logDir, 'server.log'),
+      env: {
+        ...baseEnv,
+        NODE_ENV: 'development',
+        PORT: String(state.serverPort),
+        GEOROIDS_LOCAL_PLAYGROUND: state.playground ? '1' : '0',
+        GEOROIDS_WORLD_PATH: join(state.worldDir, 'world.sqlite'),
+        GEOROIDS_DEBUG_REPORTS_ENABLED: '0',
+        GEOROIDS_DEBUG_REPORTS_PATH: join(state.worldDir, 'debug-reports.sqlite'),
+        GEOROIDS_TEST_LOG_DIR: join(state.logDir, 'server-logs'),
+        SERVER_LOG_LEVEL: state.serverLogLevel,
+      },
+    }
+  );
+  saveState(state);
+  await waitForHttp(state.serverHealth, { label: 'game server /health', timeoutMs: 90_000 });
+}
+
+/**
+ * Stop the stack's game server and start it again on a fresh world from the same seed, so the
+ * next scenario starts from exactly the world the last one did. The client keeps running.
+ */
+export async function restartServer(clientPort) {
+  const state = readState(clientPort);
+  if (state === null || !liveProcesses(state).client) {
+    throw new Error(`No running harness stack on client port ${clientPort}`);
+  }
+  await killOwnedGroup(state.processes.server);
+  rmSync(state.worldDir, { recursive: true, force: true });
+  state.worlds = (state.worlds ?? 0) + 1;
+  state.worldDir = ensureDir(join(dirname(state.worldDir), String(state.worlds)));
+  await spawnServer(state, serverBaseEnv());
+  return state;
+}
+
 export async function stopStack(clientPort) {
   const state = readState(clientPort);
   if (state === null) {
@@ -67,8 +136,8 @@ export async function stopStack(clientPort) {
       outcome[name] = await killOwnedGroup(state.processes[name]);
     }
   }
-  // The world and the built client are disposable; logs stay for inspection.
-  for (const dir of [state.worldDir, state.distDir]) {
+  // The worlds and the built client are disposable; logs stay for inspection.
+  for (const dir of [state.worldDir && dirname(state.worldDir), state.distDir]) {
     if (typeof dir === 'string' && existsSync(dir)) {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -102,7 +171,7 @@ export async function startStack(options) {
   const stateDir = ensureDir(stateDirFor(clientPort));
   const runId = stamp();
   const logDir = ensureDir(join(stateDir, `logs-${runId}`));
-  const worldDir = ensureDir(join(stateDir, `world-${runId}`));
+  const worldDir = ensureDir(join(stateDir, `world-${runId}`, '0'));
   const state = {
     checkout,
     mode,
@@ -118,6 +187,8 @@ export async function startStack(options) {
         }
       : null,
     playground: playground === '1',
+    seed: intArg(options.seed, DEFAULT_SEED),
+    serverLogLevel: options['server-log-level'] ?? 'warn',
     worldDir,
     logDir,
     startedAt: new Date().toISOString(),
@@ -125,11 +196,8 @@ export async function startStack(options) {
     clientUrl: `http://127.0.0.1:${clientPort}/`,
     serverHealth: `http://127.0.0.1:${serverPort}/health`,
   };
-  const save = () =>
-    writeFileSync(join(stateDir, 'stack.json'), `${JSON.stringify(state, null, 2)}\n`);
-  const baseEnv = { ...process.env };
-  // The checkout's own .env.local must not steer the stack; everything is explicit here.
-  delete baseEnv.VITEST;
+  const save = () => saveState(state);
+  const baseEnv = serverBaseEnv();
   try {
     if (mode === 'built') {
       const distDir = join(stateDir, `dist-${runId}`);
@@ -150,24 +218,8 @@ export async function startStack(options) {
       );
       state.distDir = distDir;
     }
-    log(`starting game server on ${serverPort}`);
-    state.processes.server = spawnLogged(process.execPath, ['--import', 'tsx', 'server.ts'], {
-      cwd: checkout,
-      logFile: join(logDir, 'server.log'),
-      env: {
-        ...baseEnv,
-        NODE_ENV: 'development',
-        PORT: String(serverPort),
-        GEOROIDS_LOCAL_PLAYGROUND: playground,
-        GEOROIDS_WORLD_PATH: join(worldDir, 'world.sqlite'),
-        GEOROIDS_DEBUG_REPORTS_ENABLED: '0',
-        GEOROIDS_DEBUG_REPORTS_PATH: join(worldDir, 'debug-reports.sqlite'),
-        GEOROIDS_TEST_LOG_DIR: join(logDir, 'server-logs'),
-        SERVER_LOG_LEVEL: options['server-log-level'] ?? 'warn',
-      },
-    });
+    await spawnServer(state, baseEnv);
     save();
-    await waitForHttp(state.serverHealth, { label: 'game server /health', timeoutMs: 90_000 });
     let upstreamPort = serverPort;
     if (netem) {
       log(`starting netem on ${netemPort}`);

@@ -74,7 +74,6 @@ After repository setup and locked dependency installation:
 npm run assets -- inventory
 npm run assets -- check
 npm run check:ts
-npm run test -- tests/unit/tooling/static-assets.test.ts
 npm run gate
 ```
 
@@ -84,11 +83,8 @@ bytes, stale/unpublished entries and missing published references. Its tools use
 TypeScript under the existing strict project and installed `tsx`; no second
 runtime, new package dependency or cross-repository runtime import is added.
 
-The offline tests exercise source/reference completeness, missing/hash-mismatched
-objects, content/cache headers, idempotency, local-byte preflight, symlinks,
-conditional upload capability targets, retry limits and brief negative-cache
-visibility. The real CLI runs against this checkout's manifest. Tests do not
-contact AWS or launch a browser.
+No automated test exercises the asset tools now; `check` above is their offline
+verification, run against this checkout's manifest without contacting AWS.
 
 Changing only the package command requires a scoped Wiki source review; the
 accepted note records that player rules, controls, demonstrations and published

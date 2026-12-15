@@ -301,8 +301,7 @@ try {
   execFileSync(
     process.execPath,
     [
-      'scripts/review-receipt.mjs',
-      'runner',
+      'scripts/runner-receipt.mjs',
       directory,
       process.env['GEOROIDS_TEST_RUNNER_RECEIPT'] ?? '',
       'benchmark-loaded',

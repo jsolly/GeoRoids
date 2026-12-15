@@ -52,7 +52,7 @@ function scoutOffersBuild(host: AbilityChromeHost): boolean {
 }
 
 /** What E does with the equipped tool; the desktop dock shows it as the button text. */
-export function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
+function touchAbilityName(kitId: unknown, utilityId?: unknown): string {
   const kit = getShipKit(kitId);
   if (kit.id === 'scout') {
     return SCOUT_ABILITY_NAME[scoutUtilityOf({ kitId: kit.id, scoutUtility: utilityId })];

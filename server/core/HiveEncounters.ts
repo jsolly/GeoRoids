@@ -201,7 +201,7 @@ export class HiveEncounters {
       ),
     ]);
   }
-  shieldOpen(id: string, now: number): boolean {
+  private shieldOpen(id: string, now: number): boolean {
     return this.pinned.has(id) || now < (this.shieldUntil.get(id) ?? 0);
   }
   hit(id: string, owner: GameEntity, damage: number, now: number): boolean {

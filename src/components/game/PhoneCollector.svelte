@@ -114,21 +114,21 @@
   class:in-play={inPlay}
   class="phone-collector rounded-lg border border-border bg-background p-3 text-sm text-foreground shadow-lg"
 >
-  <span bind:this={statusNode} role="status" aria-live="polite" aria-atomic="true" tabindex="-1"
-    >{downloadError || view.status}</span
-  >
+  <span bind:this={statusNode} role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
+    {downloadError || view.status}
+  </span>
   <div class="mt-2 flex flex-wrap gap-2">
     {#if !recording}
-      <Button size="sm" disabled={!view.canStart} onclick={() => onstart(device, conditions)}
-        >Start</Button
-      >
+      <Button size="sm" disabled={!view.canStart} onclick={() => onstart(device, conditions)}>
+        Start
+      </Button>
     {/if}
     <Button size="sm" disabled={!view.canStop} onclick={onstop}>Stop</Button>
     {#if !recording}
       <Button size="sm" disabled={!view.canDownload || pending} onclick={download}>Download</Button>
-      <Button size="sm" variant="outline" disabled={!view.canRecover} onclick={onrecover}
-        >Recover last session</Button
-      >
+      <Button size="sm" variant="outline" disabled={!view.canRecover} onclick={onrecover}>
+        Recover last session
+      </Button>
     {/if}
   </div>
   {#if !recording}
@@ -162,8 +162,10 @@
     download={filename}
     hidden
     aria-hidden="true"
-    tabindex="-1">Download performance recording</a
+    tabindex="-1"
   >
+    Download performance recording
+  </a>
 </aside>
 
 <style>

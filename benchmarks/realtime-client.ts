@@ -508,7 +508,7 @@ assert(
   'Trusted simultaneous touch requires Chromium; use physical Safari for touch'
 );
 const sessionPath = process.env['GEOROIDS_BENCHMARK_SESSION'];
-assert(sessionPath, 'Run through scripts/test-runner.sh --benchmark-client');
+assert(sessionPath, 'Run through npm run benchmark:realtime');
 const ownedSessionPath = sessionPath;
 const fixtureScenario = workload;
 const socketUrl = process.env['GEOROIDS_BENCHMARK_WS_URL'];

@@ -56,8 +56,10 @@
       title={view.hudHidden ? 'Show diagnostics' : 'Hide diagnostics'}
       aria-controls="debug-hud"
       aria-expanded={!view.hudHidden}
-      onclick={ontoggle}><BugIcon aria-hidden="true" class="size-5" /></Button
+      onclick={ontoggle}
     >
+      <BugIcon aria-hidden="true" class="size-5" />
+    </Button>
     <section
       id="debug-hud"
       hidden={view.hudHidden}
@@ -80,9 +82,9 @@
           </div>
         {/each}
       </dl>
-      <Button variant="outline" class="mt-2 min-h-11 w-full" onclick={onreport}
-        >Report a problem</Button
-      >
+      <Button variant="outline" class="mt-2 min-h-11 w-full" onclick={onreport}>
+        Report a problem
+      </Button>
       <div class="mt-3">
         <CopyControl
           id="copy-debug-diagnostics"

@@ -394,7 +394,7 @@ export function registerSoundStopHook(stop: () => void): void {
   sfxStopHooks.add(stop);
 }
 
-export function muteAudio(): void {
+function muteAudio(): void {
   stopClockMonitor();
   stopSources();
   setSfxBusOpen(false);

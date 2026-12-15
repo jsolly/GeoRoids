@@ -1,0 +1,53 @@
+{
+  "note": "Reviewed every article these sources feed (asteroids, combat-survival, controls, field-manual, hauler, hud-network, loot-growth, satellites, scout, teamwork, terrain) and the scout demonstration. Production behavior is unchanged: the realtime loop still defers a save that finds the writer busy, keeps its 30 s writer stall watchdog, its 10 s debug-report request deadline and its Date.now inbound message budget. Only the test-only manual loop changes: a save there that finds the writer still committing throws instead of deferring to the disk's timing, it starts no stall watchdog, gives debug-report requests no deadline and counts the message budget on the stepped clock. src/rendering/worldRenderer.ts returns to its reviewed error-level fallback log with the bounded cause, and docs/diagnostics.md says so and names the restored /logs refusal and failed-save scenarios. No article text, rule or demonstration changes.",
+  "sources": {
+    "docs/diagnostics.md": {
+      "reviewed": "sha256:8b4193e1aab622d3914f31d213d9e259f10a584ab2f7b3cdc39b344b01dac427",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "server/core/GameEngine.ts": {
+      "reviewed": "sha256:8a999a73aa01ed9934f3d66e75891db833736d3bfbfdcf618475867e08bbc0eb",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "server/core/WorldCheckpointer.ts": {
+      "reviewed": "sha256:13cf458c474219c7d72c279b12094aad8a6323426926e77526253b95b513d439",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "server/createServer.ts": {
+      "reviewed": "sha256:262d53a2b513bc368a8341e4713d8d8bef0fb1cbbeb7e3a76f39060a4fdaccd2",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "server/world/WorkerWorldPersistence.ts": {
+      "reviewed": "sha256:c96498fdbe4452a558b1203e14562e5f35aa0c9cccbca84c26670dbb108789f1",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "server/world/openWorldPersistence.ts": {
+      "reviewed": "sha256:7d53c85f0eabe6711b4973a47249c7ed7ebac328d00c79e7c944efaa6e1c4e99",
+      "replaces": ["20261215T134456702Z-e27a5eccf6.json"]
+    },
+    "src/rendering/worldRenderer.ts": {
+      "reviewed": "sha256:e7708762b76a8be5de68c79d080b642b5737ac8c04c96ebb1849a4b31de20d7d",
+      "replaces": ["20261215T114639659Z-feca5a38bd.json"]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": ["scout"],
+  "owners": {
+    "server/world/WorkerWorldPersistence.ts": "hud-network",
+    "server/world/openWorldPersistence.ts": "hud-network",
+    "server/createServer.ts": "hud-network",
+    "src/rendering/worldRenderer.ts": "hud-network"
+  }
+}

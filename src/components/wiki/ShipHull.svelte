@@ -8,11 +8,6 @@
   );
 </script>
 
-<span aria-hidden="true"
-  ><img
-    src={`data:image/svg+xml,${encodeURIComponent(svg)}`}
-    width={size}
-    height={size}
-    alt=""
-  /></span
->
+<span aria-hidden="true">
+  <img src={`data:image/svg+xml,${encodeURIComponent(svg)}`} width={size} height={size} alt="" />
+</span>

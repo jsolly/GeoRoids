@@ -1,14 +1,9 @@
 import type { AsteroidMaterial } from '../shared-types';
 
 /** Neutral minerals retain the same ownership-independent asteroid ink. */
-export const ASTEROID_MATERIALS: readonly AsteroidMaterial[] = [
-  'ice',
-  'metal',
-  'rubble',
-  'crystal',
-];
+const ASTEROID_MATERIALS: readonly AsteroidMaterial[] = ['ice', 'metal', 'rubble', 'crystal'];
 
-/** Runtime guard for JSON snapshots; TypeScript types do not validate the wire. */
+/** Runtime guard for JSON events; TypeScript types do not validate the wire. */
 export function isAsteroidMaterial(value: unknown): value is AsteroidMaterial {
   return typeof value === 'string' && ASTEROID_MATERIALS.includes(value as AsteroidMaterial);
 }

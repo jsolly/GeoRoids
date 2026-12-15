@@ -28,7 +28,7 @@ interface Shake {
   phase: number;
 }
 
-export const CAMERA_TUNING = {
+const CAMERA_TUNING = {
   /** Follow spring time constant (critically damped). */
   followMs: 90,
   /** Lead along velocity at cruise, as a share of the short screen side. */
@@ -86,7 +86,7 @@ export class PresentationCamera {
   }
 
   /** Jump to the target with no lag, e.g. on spawn or teleport. */
-  snapTo(target: CameraTarget): void {
+  private snapTo(target: CameraTarget): void {
     this.followX = target.x;
     this.followY = target.y;
     this.followVx = 0;
@@ -194,10 +194,6 @@ export class PresentationCamera {
     this.frameState.effectsTime = this.effectsClock;
     this.offset.x = -frameX * zoom;
     this.offset.y = -frameY * zoom;
-    return this.frameState;
-  }
-
-  frame(): Readonly<CameraFrame> {
     return this.frameState;
   }
 

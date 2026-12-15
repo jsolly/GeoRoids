@@ -73,8 +73,8 @@ screenshot alone does not prove a gameplay change.
 | Rendering or performance | The changed scene and camera states on both world backends, console and network errors, matched-workload measurements |
 
 Two mocked players are not two connected browsers. For a multiplayer check
-without a local browser, use the hosted smoke's
-[`remote-motion` focus](../tests/AGENTS.md#hosted-browser-smoke).
+without a local browser, use the hosted sanity check's
+[`remote-motion` focus](../tests/AGENTS.md#hosted-browser-sanity).
 
 A coordinate difference between client and server logs does not prove a bug on
 its own. Correlate the client and server records by player, connection and

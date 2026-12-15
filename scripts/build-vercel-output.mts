@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-export function contentHash(bytes: string | NodeJS.ArrayBufferView): string {
+function contentHash(bytes: string | NodeJS.ArrayBufferView): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -22,7 +22,7 @@ interface BuildOutputOptions {
   root?: string;
 }
 
-export async function buildVercelOutput({
+async function buildVercelOutput({
   root = process.cwd(),
 }: BuildOutputOptions = {}): Promise<{ immutableFiles: number }> {
   const output = join(root, '.vercel/output');

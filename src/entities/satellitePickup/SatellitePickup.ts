@@ -17,7 +17,6 @@ export class SatellitePickup {
   radius: number;
   color: string;
   state: SatellitePickupState;
-  ownerId: string | null;
   health: number;
   maxHealth: number;
 
@@ -30,7 +29,6 @@ export class SatellitePickup {
     this.radius = data.radius;
     this.color = data.color;
     this.state = data.state;
-    this.ownerId = data.ownerId;
     this.health = data.health;
     this.maxHealth = data.maxHealth;
   }
@@ -50,7 +48,6 @@ export class SatellitePickup {
     this.radius = data.radius;
     this.color = data.color;
     this.state = data.state;
-    this.ownerId = data.ownerId;
     this.health = data.health;
     this.maxHealth = data.maxHealth;
   }

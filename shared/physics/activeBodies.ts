@@ -16,7 +16,7 @@ interface PairBody {
  * returns false for a row that takes no part in belt contacts this tick (a
  * self-propelled burn, cargo whose contacts its tow owner resolves).
  */
-export interface PairSource<B extends PairBody> {
+interface PairSource<B extends PairBody> {
   body(id: string): B | undefined;
   near(body: B, margin: number, visit: (other: B) => void): void;
   fill(out: ContactBody, body: B): boolean;

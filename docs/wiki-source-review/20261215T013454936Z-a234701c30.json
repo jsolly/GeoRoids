@@ -1,0 +1,12 @@
+{
+  "note": "Verification section only: replaced commands for deleted unit and integration tests with npm run test:server and named what the server scenarios cover. No protocol rule changed.",
+  "sources": {
+    "docs/protocol/snapshot-v3.md": {
+      "reviewed": "sha256:b7c359fe2b640cf6734c5867b0be1a37e833873ba8006017743f7b5427ab6712",
+      "replaces": ["20261215T003444457Z-854540bb31.json"]
+    }
+  },
+  "topics": ["hud-network"],
+  "media": [],
+  "owners": {}
+}

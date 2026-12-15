@@ -121,13 +121,13 @@ export function applyShipSpawnProtection(ship: ShipSpawnProtectionState): void {
 }
 
 /** Drop leftover blink so a finished server timer cannot restack invuln. */
-export function clearShipSpawnProtection(ship: ShipSpawnProtectionState): void {
+function clearShipSpawnProtection(ship: ShipSpawnProtectionState): void {
   ship.blinkCount = 0;
   ship.spawnProtectionTimer = 0;
 }
 
 /** Match client blink to the remaining server protection window — never a full restack. */
-export function applyShipSpawnProtectionForRemainingFrames(
+function applyShipSpawnProtectionForRemainingFrames(
   ship: ShipSpawnProtectionState,
   remainingFrames: number
 ): void {

@@ -383,6 +383,11 @@ export const actions = {
         continue;
       }
       if (target.health < landed.health) {
+        // `hitWhenLanded`: the `hit` frame waits for the first bolt's damage to reach the page,
+        // so it shows the struck rock's flash rather than the bolt in flight.
+        if (step.hitWhenLanded && landed.health === startHealth) {
+          await captureIf(ctx, captures.hit);
+        }
         landed = { health: target.health, shots };
         // Optional damage-state frames: `damageCaptures: [{ belowShare: 0.6, name }]` fire
         // once each when the rock first drops to that share of the health it started with.
@@ -431,7 +436,7 @@ export const actions = {
         lastShot = Date.now();
         await observer.fire(current, target);
         shots++;
-        if (shots === 1) {
+        if (shots === 1 && !step.hitWhenLanded) {
           // First bolt in flight / landing; later damage is visible in the clip.
           await sleep(step.hitDelayMs ?? 140);
           await captureIf(ctx, captures.hit);

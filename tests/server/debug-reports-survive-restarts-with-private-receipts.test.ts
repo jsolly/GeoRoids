@@ -4,15 +4,11 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createServerInstance } from '../../server/createServer';
 import type { DebugReportSubmission } from '../../shared-types';
+import { testWorld } from './server.helpers';
 
-const servers: ReturnType<typeof createServerInstance>[] = [];
 const directories: string[] = [];
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await server.close();
-  }
+afterEach(() => {
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -39,25 +35,26 @@ async function start(
   path: string,
   options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string } = {}
 ) {
-  const server = createServerInstance({
-    port: 0,
-    nodeEnv: options.nodeEnv ?? 'test',
-    loop: 'manual',
+  const world = await testWorld({
     seed: 43,
-    ...(options.serveClientFrom === undefined ? {} : { serveClientFrom: options.serveClientFrom }),
-    debugReports: {
-      path,
-      token: '',
-      projectId: 'project-one',
-      sectionId: 'section-one',
-      limits: { minimumFreeBytes: 0 },
+    server: {
+      nodeEnv: options.nodeEnv ?? 'test',
+      ...(options.serveClientFrom === undefined
+        ? {}
+        : { serveClientFrom: options.serveClientFrom }),
+      debugReports: {
+        path,
+        token: '',
+        projectId: 'project-one',
+        sectionId: 'section-one',
+        limits: { minimumFreeBytes: 0 },
+      },
     },
   });
-  servers.push(server);
-  return { server, origin: `http://127.0.0.1:${await server.listening}` };
+  return { world, origin: world.origin };
 }
 
-test('debug route variants remain excluded from indexing without static client serving', async () => {
+test('An operator can keep every debug route out of search indexes on a server that serves no client', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-report-noindex-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'));
@@ -69,7 +66,7 @@ test('debug route variants remain excluded from indexing without static client s
   expect((await fetch(`${origin}/health`)).headers.get('X-Robots-Tag')).toBeNull();
 });
 
-test('a disconnected browser saves through HTTP, then retries after server restart without losing its receipt', async () => {
+test('A pilot can save a debug report over HTTP while disconnected and retry it after a restart without losing the receipt', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-report-http-'));
   directories.push(directory);
   const path = join(directory, 'reports.sqlite');
@@ -82,7 +79,7 @@ test('a disconnected browser saves through HTTP, then retries after server resta
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
   expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
-  await first.server.close();
+  await first.world.shutdown();
   const second = await start(path);
   const duplicate = await fetch(`${second.origin}/debug-reports`, {
     method: 'POST',
@@ -108,7 +105,7 @@ test('a disconnected browser saves through HTTP, then retries after server resta
   });
 });
 
-test('invalid origins and malformed reports are refused without making the game unhealthy', async () => {
+test('An operator can see foreign origins and malformed reports refused while the game stays healthy', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-report-rejections-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'));
@@ -142,7 +139,7 @@ test('invalid origins and malformed reports are refused without making the game 
   expect((await fetch(`${origin}/health`)).status).toBe(200);
 });
 
-test('sixty-one rejected POST attempts keep their responses while other report routes stay outside observation', async () => {
+test('An operator can count sixty-one refused report posts without the health page naming who sent them', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-report-observation-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'));
@@ -186,7 +183,7 @@ function previewClient(directory: string): string {
   return root;
 }
 
-test('a preview browser saves a report from its own origin and keeps its receipt private', async () => {
+test('A pilot on a preview can save a debug report from the preview’s own origin and keep the receipt private', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-preview-report-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'), {
@@ -228,7 +225,7 @@ test('a preview browser saves a report from its own origin and keeps its receipt
   expect(await hidden.text()).not.toContain(report.description);
 });
 
-test('preview reporting refuses foreign and malformed origins even with a forged forwarded host', async () => {
+test('An operator can rely on a preview refusing reports from foreign or malformed origins, even with a forged forwarded host', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-preview-report-origins-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'), {
@@ -285,7 +282,7 @@ test('preview reporting refuses foreign and malformed origins even with a forged
   );
 });
 
-test('production reporting still requires an explicitly allowed origin when it serves no client', async () => {
+test('An operator can rely on production accepting reports only from an allowed origin when it serves no client', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-production-report-origins-'));
   directories.push(directory);
   const { origin } = await start(join(directory, 'reports.sqlite'), { nodeEnv: 'production' });

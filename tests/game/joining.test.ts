@@ -1,10 +1,14 @@
 import { expect } from 'vitest';
 import { startScreen } from '../../scripts/ci-browser-sanity-controls';
+import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame, pilotId } from './game.helpers';
+import { joinAs, openGame } from './game.helpers';
 
-test('A pilot on a desktop can enter the universe under their name, and leaving frees their place', async ({
+/** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
+const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
+
+test('A pilot on a desktop can enter the universe under their name, and leaving frees their place once the reconnect grace runs out', async ({
   game,
   browser,
 }) => {
@@ -14,18 +18,20 @@ test('A pilot on a desktop can enter the universe under their name, and leaving 
     expect((await game.health()).world.players).toBe(0);
 
     await joinAs(page, 'Ada');
-    expect(await pilotId(seen)).not.toBe('');
-    await expect.poll(async () => (await game.health()).world.players, { timeout: 15_000 }).toBe(1);
+    expect(await seen.pilotId).toMatch(/^pilot-\d+$/u);
+    // The server took the join before it answered the page, so /health already counts the pilot.
+    expect((await game.health()).world.players).toBe(1);
+    expect(seen.failures).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();
   }
-  // The server holds a closed pilot's place for its reconnect grace before freeing it.
-  await expect
-    .poll(async () => (await game.health()).world.players, {
-      timeout: PLAYER_MOTION.reconnectGraceMs + 15_000,
-    })
-    .toBe(0);
+  await game.pagesGone();
+  // The world holds the closed pilot's place through the grace and frees it on the next frame.
+  game.step(GRACE_FRAMES - 1);
+  expect((await game.health()).world.players).toBe(1);
+  game.step(2);
+  expect((await game.health()).world.players).toBe(0);
 });
 
 test('A pilot on a phone can enter the universe and gets the touch controls', async ({
@@ -40,7 +46,8 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
     await joinAs(page, 'Grace');
     await touchControls.waitFor();
     expect(await touchControls.getAttribute('class')).toContain('is-touch');
-    expect(await pilotId(seen)).not.toBe('');
+    expect(await seen.pilotId).toMatch(/^pilot-\d+$/u);
+    expect(seen.failures).toEqual([]);
     expect(errors).toEqual([]);
   } finally {
     await context.close();

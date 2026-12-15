@@ -4,13 +4,20 @@ import { createConnection, type Socket } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createConnectionAdmission } from '../../server/communication/connectionAdmission';
-import { createServerInstance } from '../../server/createServer';
+import type { createServerInstance } from '../../server/createServer';
 import { ClientLogger, createClientLogger } from '../../server/services/ClientLogger';
 import { logger } from '../../setup/serverLogger';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
 import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
+import { testWorld } from './server.helpers';
+
+/**
+ * The instant every log quota in these scenarios reads: the windows they count in never pass, so
+ * a slow machine cannot reopen a quota mid-scenario.
+ */
+const QUOTA_CLOCK = () => Date.UTC(2026, 0, 1);
 
 let server: ReturnType<typeof createServerInstance> | undefined;
 const clients = new Map<WebSocket, WireClient>();
@@ -56,7 +63,7 @@ afterEach(async () => {
           }
         },
       })),
-      server,
+      server: undefined,
     });
   } finally {
     clients.clear();
@@ -65,8 +72,8 @@ afterEach(async () => {
   }
 });
 
-test('public WebSockets reject inbound frames larger than 64 KiB', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 59 });
+test('An operator can rely on every public socket refusing a frame larger than 64 KiB', async () => {
+  server = (await testWorld({ seed: 59 })).server;
   const logs = await connect('/logs');
   negativeSockets.add(logs);
   const closed = once(logs, 'close', { signal: AbortSignal.timeout(15_000) });
@@ -101,8 +108,8 @@ function structuredLogFrame(): string {
   });
 }
 
-test('/logs accepts structured records through the real ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 59 });
+test('A pilot’s page can forward structured log records through /logs', async () => {
+  server = (await testWorld({ seed: 59 })).server;
   const before = ClientLogger.getDiagnostics();
   const valid = await connect('/logs');
   valid.send(structuredLogFrame());
@@ -114,8 +121,8 @@ test('/logs accepts structured records through the real ingress', async () => {
   expect(await ClientLogger.flushPending(15_000)).toBe(true);
 });
 
-test('the gameplay socket rejects log telemetry because /logs is the only log ingress', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 59 });
+test('An operator can rely on the game socket refusing log telemetry, since /logs is the only log ingress', async () => {
+  server = (await testWorld({ seed: 59 })).server;
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
@@ -137,8 +144,8 @@ test('the gameplay socket rejects log telemetry because /logs is the only log in
   }
 });
 
-test('the log route closes retired plaintext and invalid record schemas', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 59 });
+test('An operator can rely on /logs closing a socket that sends retired plaintext or an invalid record', async () => {
+  server = (await testWorld({ seed: 59 })).server;
   for (const data of [
     { level: 'info', message: 'retired plaintext' },
     { level: 'info', line: '{broken', sessionId: 'wire-session' },
@@ -153,8 +160,8 @@ test('the log route closes retired plaintext and invalid record schemas', async 
   }
 });
 
-test('a bad log frame ends the socket so a following frame is not parsed', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 59 });
+test('An operator can rely on a bad log frame ending its socket before the next frame is read', async () => {
+  server = (await testWorld({ seed: 59 })).server;
   const before = ClientLogger.getDiagnostics();
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
@@ -187,17 +194,18 @@ test('a bad log frame ends the socket so a following frame is not parsed', async
   }
 });
 
-test('a rate-limit closure counts the rejected record as lost and the frames that followed it as discarded frames', async () => {
+test('An operator can count a rate-limited log record as lost and the frames after it as discarded', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
-    const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2 });
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      loop: 'manual',
-      seed: 59,
-      clientLogger,
-    });
+    const clientLogger = createClientLogger({ perSocketMessagesPerWindow: 2, now: QUOTA_CLOCK });
+    server = (
+      await testWorld({
+        seed: 59,
+        server: {
+          clientLogger,
+        },
+      })
+    ).server;
     const port = await server.listening;
     const { socket, peer } = await connectLogPeer();
     negativeSockets.add(socket);
@@ -288,19 +296,20 @@ async function connectLogPeer(): Promise<{ socket: WebSocket; peer: WebSocket }>
   return { socket, peer };
 }
 
-test('/logs enforces concurrent socket and sliding-window limits while keeping /ws open', async () => {
+test('An operator can rely on /logs limiting concurrent and repeated sockets while the game socket stays open', async () => {
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   try {
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      loop: 'manual',
-      seed: 59,
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 3,
-        maxConcurrentLogSockets: 2,
-      }),
-    });
+    server = (
+      await testWorld({
+        seed: 59,
+        server: {
+          connectionAdmission: createConnectionAdmission(false, {
+            logConnectionsPerWindow: 3,
+            maxConcurrentLogSockets: 2,
+          }),
+        },
+      })
+    ).server;
     const port = await server.listening;
 
     const first = await connectLogPeer();
@@ -366,21 +375,22 @@ test('/logs enforces concurrent socket and sliding-window limits while keeping /
   }
 });
 
-test('a half-open /logs socket that triggers a WebSocket protocol error holds its concurrency slot until close', async () => {
+test('An operator can rely on a half-open /logs socket that breaks protocol holding its slot until it closes', async () => {
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   let rawClient: Socket | undefined;
   try {
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      loop: 'manual',
-      seed: 59,
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 10,
-        maxConcurrentLogSockets: 1,
-      }),
-    });
+    server = (
+      await testWorld({
+        seed: 59,
+        server: {
+          connectionAdmission: createConnectionAdmission(false, {
+            logConnectionsPerWindow: 10,
+            maxConcurrentLogSockets: 1,
+          }),
+        },
+      })
+    ).server;
     const port = await server.listening;
     const connected = once(server.wss, 'connection', { signal: AbortSignal.timeout(15_000) });
 
@@ -449,7 +459,7 @@ test('a half-open /logs socket that triggers a WebSocket protocol error holds it
   }
 });
 
-test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte budgets and surfaces bounded diagnostics', async () => {
+test('An operator can rely on fresh /logs sockets sharing one message and byte budget, with bounded diagnostics', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const clientLogger = createClientLogger({
@@ -457,18 +467,20 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
       aggregateBytesPerWindow: 4096,
       perSocketMessagesPerWindow: 120,
       perSocketBytesPerWindow: 256 * 1024,
+      now: QUOTA_CLOCK,
     });
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      loop: 'manual',
-      seed: 59,
-      clientLogger,
-      connectionAdmission: createConnectionAdmission(false, {
-        logConnectionsPerWindow: 10,
-        maxConcurrentLogSockets: 2,
-      }),
-    });
+    server = (
+      await testWorld({
+        seed: 59,
+        server: {
+          clientLogger,
+          connectionAdmission: createConnectionAdmission(false, {
+            logConnectionsPerWindow: 10,
+            maxConcurrentLogSockets: 2,
+          }),
+        },
+      })
+    ).server;
     const port = await server.listening;
 
     // Socket 1 sends two valid records, then closes cleanly on both client and server sides.
@@ -571,7 +583,7 @@ test('reconnecting on fresh /logs sockets cannot reset aggregate message or byte
   }
 });
 
-test('fresh /logs sockets share the aggregate byte cap across reconnects', async () => {
+test('An operator can rely on fresh /logs sockets sharing the byte cap across reconnects', async () => {
   const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
   try {
     const paddedFrame = JSON.stringify({
@@ -597,14 +609,16 @@ test('fresh /logs sockets share the aggregate byte cap across reconnects', async
       aggregateBytesPerWindow: frameBytes * 2 + 256,
       perSocketMessagesPerWindow: 120,
       perSocketBytesPerWindow: 256 * 1024,
+      now: QUOTA_CLOCK,
     });
-    server = createServerInstance({
-      port: 0,
-      nodeEnv: 'test',
-      loop: 'manual',
-      seed: 59,
-      clientLogger,
-    });
+    server = (
+      await testWorld({
+        seed: 59,
+        server: {
+          clientLogger,
+        },
+      })
+    ).server;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const socket = await connect('/logs');

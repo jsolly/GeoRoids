@@ -5,36 +5,28 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { createServerInstance } from '../../server/createServer';
 import * as serverLogging from '../../setup/serverLogger';
-import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
+import { testWorld } from './server.helpers';
 
-const servers: ReturnType<typeof createServerInstance>[] = [];
 const sockets: WebSocket[] = [];
-afterEach(async () => {
+afterEach(() => {
   for (const socket of sockets.splice(0)) {
     socket.terminate();
-  }
-  for (const server of servers.splice(0)) {
-    await server.close();
   }
   vi.restoreAllMocks();
 });
 
 async function start(nodeEnv = 'test') {
-  const server = createServerInstance({ port: 0, nodeEnv, loop: 'manual', seed: 37 });
-  servers.push(server);
-  const port = await server.listening;
-  return {
-    server,
-    origin: `http://127.0.0.1:${port}`,
-    socketUrl: `ws://127.0.0.1:${port}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`,
-  };
+  const world = await testWorld({ seed: 37, server: { nodeEnv } });
+  return { server: world.server, origin: world.origin, socketUrl: world.socketUrl() };
 }
 
-test.each([true, false])(
-  'the diagnostic route reflects the completed file write (%s)',
-  async (written) => {
+test.for([
+  { written: true, answer: 'it was written' },
+  { written: false, answer: 'it was not' },
+])(
+  'An operator can ask a test server for a diagnostic log write and learn that $answer',
+  async ({ written }) => {
     vi.spyOn(serverLogging, 'writeServerDiagnostic').mockResolvedValue(written);
     const { origin } = await start();
     const response = await fetch(`${origin}/test-server-log`, {
@@ -46,7 +38,7 @@ test.each([true, false])(
   }
 );
 
-test('repeated shutdown requests close live gameplay sockets and stop the game once', async () => {
+test('An operator can stop the server once however often a deploy asks, and every game socket closes', async () => {
   const { server, socketUrl } = await start();
   const socket = new WebSocket(socketUrl);
   sockets.push(socket);
@@ -63,7 +55,7 @@ test('repeated shutdown requests close live gameplay sockets and stop the game o
   expect(server.wss.clients.size).toBe(0);
 });
 
-test('production exposes health while rejecting diagnostic log writes', async () => {
+test('An operator can read a production server’s health while its diagnostic log route stays closed', async () => {
   const write = vi.spyOn(serverLogging, 'writeServerDiagnostic').mockResolvedValue(true);
   const { origin } = await start('production');
   const diagnostic = await fetch(`${origin}/test-server-log`, {
@@ -88,7 +80,7 @@ test('production exposes health while rejecting diagnostic log writes', async ()
   expect(body).not.toHaveProperty('players');
 });
 
-test('a network peer cannot trigger development log writes by claiming a forwarded loopback address', async () => {
+test('An operator can rely on a development server refusing a log write from a peer posing as loopback', async () => {
   const write = vi.spyOn(serverLogging, 'writeServerDiagnostic').mockResolvedValue(true);
   const { server } = await start('development');
   const peer = new Socket();
@@ -108,7 +100,7 @@ test('a network peer cannot trigger development log writes by claiming a forward
   }
 });
 
-test('status reports the actual connected log clients and bounded writer counters', async () => {
+test('An operator can read the connected log clients and the log writer’s counters from /status', async () => {
   const { origin } = await start();
   const logSocket = new WebSocket(`${origin.replace('http:', 'ws:')}/logs`);
   sockets.push(logSocket);

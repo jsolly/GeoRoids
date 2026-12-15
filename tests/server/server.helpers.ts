@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { onTestFinished } from 'vitest';
 import { WebSocket } from 'ws';
+import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
 import { SteppedServerClock } from '../../server/core/ServerClock';
 import { createServerInstance } from '../../server/createServer';
+import { AI_SHIPS } from '../../shared/aiShips';
+import { GAME, LASER } from '../../shared/constants/gameplay';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
@@ -16,20 +21,33 @@ import type {
   ServerEntityData,
   ServerGameSnapshot,
 } from '../../shared-types';
-import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
 
-// Helpers for the server scenarios. Each world runs on the manual loop: no timer moves it, its
-// clock is a stepped clock, and the world, its broadcasts and its saves advance only when a
-// scenario steps frames. Every fact a pilot reads comes from a frame the server stamped with the
-// tick it describes, and every window the server measures on its clock (the reconnect grace, a
-// stale pilot's departure, a pose's credit) spans the same frames on every run, however slow the
-// machine is.
+// Helpers for the server scenarios. Every scenario plays in a test world (`testWorld`): a real
+// game server on a loopback port, on the manual loop, with a seed the scenario names and a scene
+// set directly (pilots who joined over real sockets and were placed, rocks, loot, the AI Worker).
+// No timer moves it: its clock is a stepped clock, and the world, its broadcasts and its saves
+// advance only when a scenario steps frames. Every fact a pilot reads comes from a frame the server
+// stamped with the tick it describes, and every window the server measures on its clock (the
+// reconnect grace, a stale pilot's departure, a pose's credit) spans the same frames on every run,
+// however slow the machine is.
 
 /** A hang bound for one wait on the server; never a speed claim. */
 const WAIT_CEILING_MS = 15_000;
+/** More frames than any laser lives; reaching it means a shot never ended. */
+const SHOT_FRAME_CEILING = 200;
 
 type GameServer = ReturnType<typeof createServerInstance>;
+
+/**
+ * What a scenario may set on the server besides its loop, clock, seed and world file, which the
+ * test world owns: the environment it runs as (`test` unless named) and the services a scenario
+ * gives it explicitly.
+ */
+type ServerSettings = Pick<
+  NonNullable<Parameters<typeof createServerInstance>[0]>,
+  'nodeEnv' | 'debugReports' | 'connectionAdmission' | 'clientLogger' | 'serveClientFrom'
+>;
 
 /**
  * The world a scenario starts: the seed every rock, spawn and drop is drawn from, and, for a world
@@ -41,11 +59,51 @@ interface WorldSpec {
   readonly path?: string;
 }
 
+type Kit = 'scout' | 'hauler';
+
+/**
+ * A scene as plain data, so a saved replay can carry it: who joins and where they are put, which
+ * rocks are the only ones in the sky, what loot lies where, and whether the AI Worker has arrived.
+ */
+interface Scene {
+  /** Pilots who join over real sockets, in this order; each with `at` is placed there. */
+  readonly pilots?: ReadonlyArray<{
+    readonly name: string;
+    readonly kit: Kit;
+    readonly at?: Position;
+    /** The browser key a returning pilot's page saved. */
+    readonly key?: string;
+    /** A current game page's session, so an unknown key makes a new pilot under it. */
+    readonly page?: string;
+  }>;
+  /** When given, the sky around the placed pilots is cleared and holds only these round rocks. */
+  readonly rocks?: ReadonlyArray<{
+    readonly id: string;
+    readonly material: AsteroidMaterial;
+    readonly size: number;
+    readonly at: Position;
+    readonly velocity?: Position;
+  }>;
+  /** Point loot lying where a scenario wants it. */
+  readonly loot?: ReadonlyArray<{ readonly at: Position; readonly points: number }>;
+  /** Moves every satellite pickup here, out of the way of the scene's shots. */
+  readonly pickupsAt?: Position;
+  /** `false` lets every scene pilot's join protection run out, as it does after a few seconds. */
+  readonly joinProtection?: false;
+  /** The AI Worker arrives: the world plays the frames an inhabited world waits for it. */
+  readonly worker?: true;
+}
+
 /** A real game server on a loopback port, on the manual loop and the given stepped clock. */
-async function manualServer(clock: SteppedServerClock, world: WorldSpec): Promise<GameServer> {
+async function manualServer(
+  clock: SteppedServerClock,
+  world: WorldSpec,
+  settings: ServerSettings
+): Promise<GameServer> {
   const server = createServerInstance({
     port: 0,
     nodeEnv: 'test',
+    ...settings,
     loop: 'manual',
     clock,
     seed: world.seed,
@@ -88,6 +146,7 @@ class Pilot {
 
   /** `broadcast` sends every pilot the frame the server's periodic broadcast would send now. */
   constructor(
+    readonly name: string,
     ws: WebSocket,
     private readonly broadcast: () => void
   ) {
@@ -145,12 +204,7 @@ class Pilot {
    * the join comes from a current game page whose pilot pressed Play, so a saved key that names
    * no pilot in this world makes a new pilot under it instead of being expired.
    */
-  async join(
-    name: string,
-    kitId: 'scout' | 'hauler',
-    resumeToken?: string,
-    pageSession?: string
-  ): Promise<void> {
+  async join(name: string, kitId: Kit, resumeToken?: string, pageSession?: string): Promise<void> {
     const after = this.wire.mark();
     this.wire.send({
       type: 'join',
@@ -263,9 +317,10 @@ class Pilot {
   }
 }
 
-/** Opens a gameplay socket to `server` as a current client. */
-async function connectPilot(server: GameServer): Promise<Pilot> {
+/** Opens a gameplay socket to `server` as a current client, for the pilot who will join as `name`. */
+async function connectPilot(server: GameServer, name: string): Promise<Pilot> {
   const pilot = new Pilot(
+    name,
     new WebSocket(
       `ws://127.0.0.1:${server.getPort()}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
     ),
@@ -279,21 +334,108 @@ async function connectPilot(server: GameServer): Promise<Pilot> {
   return pilot;
 }
 
-/**
- * One scenario's server and the pilots who joined it. A scenario file makes one, starts it in
- * each test and closes it after each test. Each start begins a fresh stepped clock at the same
- * epoch, so a test reads the same times whichever tests ran before it.
- */
-export class Crew {
-  private server: GameServer | undefined;
-  private clock: SteppedServerClock | undefined;
-  private readonly pilots: Pilot[] = [];
+/** Waits, one turn of the event loop at a time, until `read` reports what the server did. */
+async function serverDid<T>(read: () => T | undefined, label: string): Promise<T> {
+  let hung = false;
+  const ceiling = setTimeout(() => {
+    hung = true;
+  }, WAIT_CEILING_MS);
+  try {
+    for (;;) {
+      const value = read();
+      if (value !== undefined) {
+        return value;
+      }
+      if (hung) {
+        throw new Error(`Timed out: ${label}`);
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  } finally {
+    clearTimeout(ceiling);
+  }
+}
 
-  /** Starts `world` on the manual loop, fresh or read from its saved file, and returns its engine. */
-  async start(world: WorldSpec): Promise<GameEngine> {
-    this.clock = new SteppedServerClock();
-    this.server = await manualServer(this.clock, world);
+/**
+ * One scenario's world: its server on the manual loop, the stepped clock it reads, and the pilots
+ * who joined it. `testWorld` makes one and closes it when the test finishes.
+ */
+class TestWorld {
+  private current: GameServer | undefined;
+  private readonly clock = new SteppedServerClock();
+  private readonly roster: Pilot[] = [];
+  private stopping: Promise<void> | undefined;
+
+  constructor(private readonly settings: ServerSettings) {}
+
+  async start(world: WorldSpec): Promise<void> {
+    this.current = await manualServer(this.clock, world, this.settings);
+  }
+
+  /** The running server: its sockets, HTTP routes and shutdown. */
+  get server(): GameServer {
+    if (this.current === undefined) {
+      throw new Error('The test world has no running server');
+    }
+    return this.current;
+  }
+
+  get engine(): GameEngine {
     return this.server.gameEngine;
+  }
+
+  /** The server's HTTP origin on loopback. */
+  get origin(): string {
+    return `http://127.0.0.1:${this.server.getPort()}`;
+  }
+
+  /** The address a current client opens for `path`: `/ws` with every capability it offers. */
+  socketUrl(path: '/ws' | '/logs' = '/ws'): string {
+    const base = `ws://127.0.0.1:${this.server.getPort()}${path}`;
+    return path === '/ws'
+      ? `${base}?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
+      : base;
+  }
+
+  /** The pilot who joined as `name`. */
+  pilot(name: string): Pilot {
+    const pilot = this.roster.find((candidate) => candidate.name === name);
+    if (!pilot) {
+      throw new Error(`No pilot joined as ${name}`);
+    }
+    return pilot;
+  }
+
+  /** Sets `scene`: pilots join and are placed, then rocks, pickups, loot and the AI Worker. */
+  async set(scene: Scene): Promise<void> {
+    for (const entry of scene.pilots ?? []) {
+      const pilot = await this.join(entry.name, entry.kit, entry.key, entry.page);
+      if (entry.at !== undefined) {
+        placePilots(this.engine, [[pilot, entry.at]]);
+      }
+    }
+    if (scene.worker === true) {
+      this.step(AI_SHIPS.spawnDelayFrames);
+    }
+    if (scene.rocks !== undefined) {
+      clearTheSky(this.engine);
+      for (const entry of scene.rocks) {
+        this.engine.asteroidLifecycle.insert(
+          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+        );
+      }
+    }
+    if (scene.pickupsAt !== undefined) {
+      parkSatellitePickups(this.engine.satellitePickupManager, scene.pickupsAt);
+    }
+    for (const drop of scene.loot ?? []) {
+      this.engine.lootManager.spawnPoints(drop.at, drop.points);
+    }
+    if (scene.joinProtection === false) {
+      for (const pilot of this.roster) {
+        this.engine.updatePlayer(pilot.id, { spawnProtectionTimer: 0 });
+      }
+    }
   }
 
   /**
@@ -301,13 +443,10 @@ export class Crew {
    * on `world` with the clock running on from where it stopped.
    */
   async restart(world: WorldSpec & { readonly path: string }): Promise<GameEngine> {
-    const clock = this.clock;
-    if (clock === undefined) {
-      throw new Error('Start the crew’s server before restarting it');
-    }
-    await this.closeServer();
-    this.server = await manualServer(clock, world);
-    return this.server.gameEngine;
+    await this.shutdown();
+    this.stopping = undefined;
+    await this.start(world);
+    return this.engine;
   }
 
   /**
@@ -315,47 +454,179 @@ export class Crew {
    * sends each pilot the frame the 30 Hz broadcast would.
    */
   step(frames: number): void {
-    if (this.server === undefined) {
-      throw new Error('Start the crew’s server before stepping it');
-    }
     this.server.step(frames);
   }
 
   /** A pilot who opens the game and joins as `name` flying `kit`. */
-  async join(
-    name: string,
-    kit: 'scout' | 'hauler',
-    resumeToken?: string,
-    pageSession?: string
-  ): Promise<Pilot> {
-    if (this.server === undefined) {
-      throw new Error('Start the crew’s server before anyone joins');
-    }
-    const pilot = await connectPilot(this.server);
-    this.pilots.push(pilot);
+  async join(name: string, kit: Kit, resumeToken?: string, pageSession?: string): Promise<Pilot> {
+    const pilot = await connectPilot(this.server, name);
+    this.roster.push(pilot);
     await pilot.join(name, kit, resumeToken, pageSession);
     return pilot;
   }
 
-  async close(): Promise<void> {
-    try {
-      await this.closeServer();
-    } finally {
-      this.clock = undefined;
-    }
+  /** Puts `pilot` at `at` with the named test hook, as a scene does. */
+  place(pilot: Pilot, at: Position): void {
+    placePilots(this.engine, [[pilot, at]]);
   }
 
-  private async closeServer(): Promise<void> {
-    try {
-      await closePlayerMotionScenario({
-        clients: this.pilots.map((pilot) => pilot.wire),
-        server: this.server,
-      });
-    } finally {
-      this.pilots.length = 0;
-      this.server = undefined;
+  /** `pilot` fires one laser at the rock `rockId` from just behind its ship; no frame passes. */
+  async fire(pilot: Pilot, rockId: string): Promise<void> {
+    const target = this.engine.asteroidManager.getAsteroid(rockId);
+    const shooter = this.engine.getPlayer(pilot.id);
+    if (!target || !shooter) {
+      throw new Error(`${pilot.name} has no rock ${rockId} to shoot`);
+    }
+    const dx = target.position.x - shooter.position.x;
+    const dy = target.position.y - shooter.position.y;
+    const length = Math.hypot(dx, dy);
+    const direction = length > 0 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
+    pilot.send('shoot', {
+      laserStart: {
+        x: shooter.position.x - direction.x * 10,
+        y: shooter.position.y - direction.y * 10,
+      },
+      laserDirection: {
+        x: direction.x * (LASER.SPEED / GAME.FPS),
+        y: direction.y * (LASER.SPEED / GAME.FPS),
+      },
+    });
+    await pilot.settle();
+  }
+
+  /**
+   * `pilot` fires one laser at the rock `rockId` from just behind its ship, and the world plays
+   * until the shot is spent. The shot's lifetime runs on stepped frames; the frame ceiling only
+   * bounds a shot that never lands.
+   */
+  async shoot(pilot: Pilot, rockId: string): Promise<void> {
+    await this.fire(pilot, rockId);
+    if (this.engine.laserCombat.shots().length !== 1) {
+      throw new Error(`${pilot.name}'s shot never left the ship`);
+    }
+    for (let frame = 0; frame < SHOT_FRAME_CEILING; frame++) {
+      if (this.engine.laserCombat.shots().length === 0) {
+        return;
+      }
+      this.step(1);
+    }
+    throw new Error(`${pilot.name}'s shot was still flying after ${SHOT_FRAME_CEILING} frames`);
+  }
+
+  /** Waits until the server has seen `pilot`'s connection close, its place still held. */
+  left(pilot: Pilot): Promise<true> {
+    return serverDid(
+      () => (this.engine.getPlayer(pilot.id)?.ws === undefined ? true : undefined),
+      `the server sees ${pilot.name} leave`
+    );
+  }
+
+  /** The server's /health status and body, read the way Railway's health check reads it. */
+  async health(): Promise<{ status: number; body: Record<string, unknown> }> {
+    const response = await fetch(`${this.origin}/health`);
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+  }
+
+  /**
+   * Closes every pilot's connection, then stops the server as a deploy does. A scenario that
+   * judges the shutdown's own outcome awaits this; the test world then leaves it to the scenario.
+   */
+  shutdown(): Promise<void> {
+    this.stopping ??= (async () => {
+      const closed = await Promise.allSettled(this.roster.splice(0).map((pilot) => pilot.close()));
+      // The server's own outcome comes first: a scenario that judges a shutdown reads its error.
+      await this.current?.close();
+      for (const result of closed) {
+        if (result.status === 'rejected') {
+          throw result.reason;
+        }
+      }
+    })();
+    return this.stopping;
+  }
+
+  /** Every pilot leaves and the server stops, unless the scenario already stopped it. */
+  async close(): Promise<void> {
+    if (this.stopping === undefined && this.current !== undefined) {
+      await this.shutdown();
     }
   }
+}
+
+/**
+ * Starts a test world: a real game server on loopback on the manual loop, seeded with `seed` and
+ * reading `path` when given, with `scene` set before the scenario plays. Nothing moves until the
+ * scenario steps frames. The world closes when the test finishes.
+ */
+export async function testWorld(
+  spec: WorldSpec & { readonly scene?: Scene; readonly server?: ServerSettings }
+): Promise<TestWorld> {
+  const world = new TestWorld(spec.server ?? {});
+  onTestFinished(() => world.close());
+  await world.start(spec);
+  await world.set(spec.scene ?? {});
+  return world;
+}
+
+/**
+ * Everything in the world that a rule changes, in the order the world keeps it: every ship,
+ * rock, loot drop, satellite pickup and live shot. Two runs of one replay agree on every frame.
+ */
+function worldState(engine: GameEngine) {
+  return {
+    tick: engine.getSimulationClock().gameTime,
+    serverTime: engine.getServerTime(),
+    ships: engine.getAllPlayers().map((ship) => ({
+      id: ship.id,
+      kit: ship.kitId,
+      position: ship.position,
+      velocity: ship.velocity,
+      angle: ship.angle,
+      health: ship.health,
+      score: ship.score,
+      cargo: ship.cargo,
+      thrusting: ship.thrusting,
+      exploding: ship.exploding,
+    })),
+    rocks: engine.asteroidManager.getAllAsteroids().map((row) => ({
+      id: row.id,
+      material: row.material,
+      position: row.position,
+      velocity: row.velocity,
+      size: row.size,
+      health: row.health,
+      rotation: row.rotation,
+    })),
+    loot: engine.lootManager.getAll().map((drop) => ({
+      id: drop.id,
+      kind: drop.kind,
+      position: drop.position,
+      points: drop.points,
+      mass: drop.mass,
+    })),
+    pickups: engine.satellitePickupManager.getAllPickups().map((pickup) => ({
+      id: pickup.id,
+      state: pickup.state,
+      ownerId: pickup.ownerId,
+      position: pickup.position,
+      velocity: pickup.velocity,
+      health: pickup.health,
+    })),
+    shots: engine.laserCombat.shots().map((shot) => ({
+      id: shot.id,
+      ownerId: shot.ownerId,
+      position: shot.position,
+      velocity: shot.velocity,
+      age: shot.age,
+    })),
+  };
+}
+
+/** One digest of `worldState`, so two runs compare frame by frame cheaply. */
+function worldHash(engine: GameEngine): string {
+  return createHash('sha256')
+    .update(JSON.stringify(worldState(engine)))
+    .digest('hex');
 }
 
 /** The row a frame shows for the ship `id`. */
@@ -377,7 +648,7 @@ export function rockIn(frame: AppliedFrame, id: string): AsteroidData {
 }
 
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
-export function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
+function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
     if (!engine.playerMotion.placeActorForTesting(pilot.id, spot, engine.getServerTime())) {
       throw new Error(`${pilot.id} could not be placed`);
@@ -389,22 +660,15 @@ export function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Pos
  * Wakes the sectors around the placed pilots now, then clears every rock, so the scene holds only
  * the rocks a scenario puts there: a rock regrows only out of every pilot's sight.
  */
-export function clearTheSky(engine: GameEngine): void {
+function clearTheSky(engine: GameEngine): void {
   engine.asteroidField.ensure();
   for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
 }
 
-/** Lets each pilot's join protection run out, as it does a few seconds after a join. */
-export function wearOffJoinProtection(engine: GameEngine, pilots: readonly Pilot[]): void {
-  for (const pilot of pilots) {
-    engine.updatePlayer(pilot.id, { spawnProtectionTimer: 0 });
-  }
-}
-
 /** A round rock with no spin; `size` is the radius ships and lasers meet. */
-export function rock(
+function rock(
   id: string,
   material: AsteroidMaterial,
   size: number,
@@ -470,4 +734,120 @@ export function snapshotV3World(veteranKey: string): { path: string; discard(): 
     db.close();
   }
   return { path, discard: () => rmSync(directory, { recursive: true, force: true }) };
+}
+
+/** One thing a replay's pilot does at the start of a frame, before that frame plays. */
+type ReplayInput = { readonly frame: number; readonly pilot: string } & (
+  | { readonly fly: { velocity: Position; angle: number; thrusting: boolean } }
+  | { readonly fire: string }
+  | { readonly send: { readonly type: string; readonly data?: Record<string, unknown> } }
+);
+
+/**
+ * A saved replay (`tests/server/replays/*.json`): a seed, a scene, what each pilot does on which
+ * frame, how many frames play, and what the world must show once they have. Every bug becomes one
+ * before it is fixed: its `expect` states the right outcome, so the replay fails until the fix.
+ */
+interface Replay {
+  readonly name: string;
+  readonly seed: number;
+  readonly scene: Scene;
+  readonly frames: number;
+  readonly inputs: readonly ReplayInput[];
+  /** Rows the last frame must show, by id; `null` means the row must be gone. */
+  readonly expect?: {
+    readonly ships?: Readonly<Record<string, Record<string, unknown> | null>>;
+    readonly rocks?: Readonly<Record<string, Record<string, unknown> | null>>;
+  };
+}
+
+const REPLAYS = new URL('./replays/', import.meta.url);
+
+/** Every saved replay, in file name order. */
+export async function savedReplays(): Promise<Replay[]> {
+  const files = (await readdir(REPLAYS)).filter((file) => file.endsWith('.json')).sort();
+  return Promise.all(
+    files.map(async (file) => JSON.parse(await readFile(new URL(file, REPLAYS), 'utf8')) as Replay)
+  );
+}
+
+/** One frame of a replay: the world's state after it played, and that state's digest. */
+interface ReplayFrame {
+  readonly hash: string;
+  readonly state: ReturnType<typeof worldState>;
+}
+
+/**
+ * Plays `replay` once in a fresh test world: sets its scene, then on each frame sends that
+ * frame's inputs (each handled by the server before the next) and plays the frame. Returns the
+ * world after every frame; the world is shut down before this returns.
+ */
+export async function playReplay(replay: Replay): Promise<ReplayFrame[]> {
+  const world = await testWorld({ seed: replay.seed, scene: replay.scene });
+  const frames: ReplayFrame[] = [];
+  try {
+    for (let frame = 0; frame < replay.frames; frame++) {
+      for (const input of replay.inputs.filter((entry) => entry.frame === frame)) {
+        const pilot = world.pilot(input.pilot);
+        if ('fly' in input) {
+          await pilot.fly(input.fly);
+        } else if ('fire' in input) {
+          await world.fire(pilot, input.fire);
+        } else {
+          pilot.send(input.send.type, input.send.data);
+          await pilot.settle();
+        }
+      }
+      world.step(1);
+      frames.push({ hash: worldHash(world.engine), state: worldState(world.engine) });
+    }
+  } finally {
+    await world.shutdown();
+  }
+  return frames;
+}
+
+/** The frame (counted from 1) on which two runs of one replay first disagree, or 0 if never. */
+export function firstDifference(a: readonly ReplayFrame[], b: readonly ReplayFrame[]): number {
+  const length = Math.max(a.length, b.length);
+  for (let frame = 0; frame < length; frame++) {
+    if (a[frame]?.hash !== b[frame]?.hash) {
+      return frame + 1;
+    }
+  }
+  return 0;
+}
+
+/** What the replay's `expect` asks of the last frame that the last frame does not show. */
+export function unmetExpectations(replay: Replay, last: ReplayFrame | undefined): string[] {
+  const unmet: string[] = [];
+  const check = (
+    kind: 'ships' | 'rocks',
+    rows: ReadonlyArray<{ readonly id: string }>,
+    wanted: Readonly<Record<string, Record<string, unknown> | null>> | undefined
+  ) => {
+    for (const [id, fields] of Object.entries(wanted ?? {})) {
+      const row: Record<string, unknown> | undefined = rows.find((entry) => entry.id === id);
+      if (fields === null) {
+        if (row !== undefined) {
+          unmet.push(`${kind} ${id} should be gone`);
+        }
+        continue;
+      }
+      if (row === undefined) {
+        unmet.push(`${kind} ${id} is missing`);
+        continue;
+      }
+      for (const [field, value] of Object.entries(fields)) {
+        if (JSON.stringify(row[field]) !== JSON.stringify(value)) {
+          unmet.push(
+            `${kind} ${id} ${field} is ${JSON.stringify(row[field])}, not ${JSON.stringify(value)}`
+          );
+        }
+      }
+    }
+  };
+  check('ships', last?.state.ships ?? [], replay.expect?.ships);
+  check('rocks', last?.state.rocks ?? [], replay.expect?.rocks);
+  return unmet;
 }

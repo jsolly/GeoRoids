@@ -123,7 +123,7 @@ async function health(origin: string): Promise<void> {
   expect(await head.text()).toBe('');
 }
 
-test('maintenance rejects public gameplay and commands, creates no world, and closes idle peers on shutdown', async () => {
+test('An operator can run maintenance, which refuses gameplay and commands, creates no world and closes idle peers on shutdown', async () => {
   const directory = fixtureDirectory();
   const worldPath = join(directory, 'must-not-exist.sqlite');
   const { child, port, origin } = await start(worldPath);
@@ -185,7 +185,7 @@ test('maintenance rejects public gameplay and commands, creates no world, and cl
   expect(readdirSync(directory)).toEqual([]);
 });
 
-test('an operator can inspect the existing world while maintenance retains byte-identical data', async () => {
+test('An operator can inspect the existing world while maintenance leaves it byte-identical', async () => {
   const directory = fixtureDirectory();
   const worldPath = join(directory, 'world.sqlite');
   const store = new WorldStore(worldPath);
@@ -226,7 +226,7 @@ test('an operator can inspect the existing world while maintenance retains byte-
 });
 
 test.each(['SIGTERM', 'SIGINT'])(
-  'maintenance has armed %s shutdown when it publishes readiness',
+  'An operator can stop maintenance with %s as soon as it reports ready',
   async (signal) => {
     const directory = fixtureDirectory();
     const worldPath = join(directory, 'must-not-exist.sqlite');

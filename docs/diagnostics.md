@@ -460,8 +460,10 @@ browser restores it, and in `npm run wiki:media`. Open
 `/?worldRenderer=canvas2d` to force the twin for a visit; there is no other
 renderer switch. Falling back to the twin is a supported path, so the console
 shows a `RENDER` warning, not an error, when WebGL2 cannot start or its context
-is lost. The browser scenarios run Chromium on its bundled SwiftShader WebGL2
-(`tests/helpers/browser.ts`), so every machine gives them the same renderer.
+is lost. The browser scenarios open the game as `/?worldRenderer=canvas2d`
+(`tests/game/game.helpers.ts`), so every machine draws them with the twin and no
+GPU or software rasterizer decides the result; no automated test drives the
+WebGL2 renderer in a browser.
 
 Copied diagnostics include `graphics.world`: the active `backend`, the
 governor's `renderScale` (phones start at most at DPR 2 and step 1.5, 1.25,

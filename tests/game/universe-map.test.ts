@@ -1,8 +1,7 @@
 import { expect } from 'vitest';
-import { closeUniverseMap, openUniverseMap } from '../../scripts/ci-browser-sanity-controls';
-import type { Device } from '../helpers/browser';
+import { type Device, Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame } from './game.helpers';
+import { closeMap, joinAs, openGame, openMap } from './game.helpers';
 
 test.for([
   { device: 'desktop', how: 'clicking the radar' },
@@ -11,11 +10,12 @@ test.for([
   'A pilot on a $device can open the universe map by $how and close it again',
   async ({ device }, { game, browser }) => {
     const { context, page, errors } = await openGame(browser, game, device);
+    const frames = new Frames([page], game);
     try {
       await joinAs(page, `Mapper ${device}`);
-      const map = await openUniverseMap(page, device === 'phone');
+      const map = await openMap(page, frames, device === 'phone');
       expect(await map.isVisible()).toBe(true);
-      await closeUniverseMap(page, device === 'phone');
+      await closeMap(page, frames, device === 'phone');
       expect(await map.isVisible()).toBe(false);
       expect(errors).toEqual([]);
     } finally {

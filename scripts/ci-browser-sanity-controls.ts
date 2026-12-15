@@ -31,8 +31,17 @@ export async function enterUniverse(page: Page): Promise<Locator> {
   return canvas;
 }
 
+/** The radar that opens the universe map, the map itself and its close button. */
+export function universeMapControls(page: Page) {
+  return {
+    radar: control(page, 'universe-map-toggle', 'button'),
+    map: control(page, 'universe-map-dialog', 'dialog'),
+    close: control(page, 'universe-map-close', 'button'),
+  };
+}
+
 function universeMap(page: Page): Locator {
-  return control(page, 'universe-map-dialog', 'dialog');
+  return universeMapControls(page).map;
 }
 
 /**
@@ -42,8 +51,7 @@ function universeMap(page: Page): Locator {
  * it ends in a cancel, so nothing taps the map that opened under the finger.
  */
 export async function openUniverseMap(page: Page, touch: boolean): Promise<Locator> {
-  const radar = control(page, 'universe-map-toggle', 'button');
-  const map = universeMap(page);
+  const { radar, map } = universeMapControls(page);
   if (!touch) {
     await radar.click();
     await map.waitFor({ state: 'visible' });
@@ -77,7 +85,7 @@ export async function openUniverseMap(page: Page, touch: boolean): Promise<Locat
 }
 
 export async function closeUniverseMap(page: Page, touch: boolean): Promise<void> {
-  const close = control(page, 'universe-map-close', 'button');
+  const { close } = universeMapControls(page);
   await (touch ? close.tap() : close.click());
   await universeMap(page).waitFor({ state: 'hidden' });
 }

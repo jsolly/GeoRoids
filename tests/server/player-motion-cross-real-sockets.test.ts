@@ -1,13 +1,14 @@
 /* @vitest-environment node */
 import { afterEach, describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
-import { createServerInstance } from '../../server/createServer';
+import type { createServerInstance } from '../../server/createServer';
 import { createPageSessionId } from '../../shared/pilotResume';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import { WORLD } from '../../shared/world';
 import type { ServerEntityData, ServerGameSnapshot } from '../../shared-types';
 import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
+import { testWorld } from './server.helpers';
 
 const RESUME_TOKEN_PATTERN = /^[a-f0-9]{64}$/u;
 
@@ -134,9 +135,9 @@ function entity(state: ServerGameSnapshot, id: string): ServerEntityData {
   return row;
 }
 
-async function world(observerX = -600) {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 31 });
-  await server.listening;
+/** A world with a pilot and an observer joined over real sockets, nothing else moving. */
+async function twoPilots(observerX = -600) {
+  server = (await testWorld({ seed: 31 })).server;
   const pilot = await connect();
   const joined = await pilot.join('pilot', 100);
   const observer = await connect();
@@ -146,17 +147,16 @@ async function world(observerX = -600) {
 
 afterEach(async () => {
   try {
-    await closePlayerMotionScenario({ clients, server });
+    await closePlayerMotionScenario({ clients, server: undefined });
   } finally {
     clients.length = 0;
     server = undefined;
   }
 });
 
-describe('Enhanced player motion cross real gameplay WebSockets', () => {
-  test('joining receives nearby asteroids before resync and retired initialization cannot interrupt play', async () => {
-    server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 31 });
-    await server.listening;
+describe('Pilot motion over real game sockets', () => {
+  test('A pilot can join and see the nearby rocks at once, and a retired initialization request cannot interrupt play', async () => {
+    server = (await testWorld({ seed: 31 })).server;
     const pilot = await connect();
     await pilot.join('baseline-pilot', 100);
     const initial = await pilot.waitFor(() => pilot.snapshots[0], 'unsolicited join baseline');
@@ -183,8 +183,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     );
   });
 
-  test('publishes a correction after rejected movement and accepts the recovered pilot', async () => {
-    const { pilot, observer } = await world();
+  test('A pilot whose impossible move is refused gets a correction, and flies on once it accepts it', async () => {
+    const { pilot, observer } = await twoPilots();
     const initial = entity(await pilot.state(), 'pilot');
     const epoch = initial.playerMotion?.epoch;
     const pose = {
@@ -212,8 +212,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     expect(entity(await observer.state(), 'pilot').playerMotion).toEqual(recovered.playerMotion);
   });
 
-  test('rejects a valid resume token on a socket already bound to another current pilot', async () => {
-    const { joined, engine } = await world();
+  test('A pilot already flying cannot take over another pilot with that pilot’s resume key on the same socket', async () => {
+    const { joined, engine } = await twoPilots();
     const other = await connect();
     await other.join('other', -900);
     const otherServerSocket = engine.getPlayer('other')?.ws;
@@ -241,8 +241,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     expect(engine.getPlayer('pilot')?.ws).toBe(pilotServerSocket);
   });
 
-  test('applies a valid pose only from the owning socket and acknowledges its sequence', async () => {
-    const { pilot, observer, engine } = await world();
+  test('A pilot can move only their own ship, and the server acknowledges each pose in order', async () => {
+    const { pilot, observer, engine } = await twoPilots();
     const initial = entity(await pilot.state(), 'pilot');
     const epoch = initial.playerMotion?.epoch;
     expect(epoch).toBe(1);
@@ -295,8 +295,8 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     });
   });
 
-  test('preserves a pilot after explicit leave, resumes it under the same key, lets another older page take it, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
-    const { pilot, observer, joined, engine } = await world();
+  test('A pilot can leave and come back under the same key, another page can take that pilot over, and a current page with an unknown key gets a new pilot', async () => {
+    const { pilot, observer, joined, engine } = await twoPilots();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
     pilot.send('leave');

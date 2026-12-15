@@ -364,7 +364,7 @@ export function createServerInstance(options: CreateServerOptions = {}) {
       const admissionDecision = admission.admit(
         clientIp,
         url.pathname,
-        performance.now(),
+        admissionTime(),
         reservedLogSockets.size
       );
       if (!admissionDecision.accepted) {
@@ -413,6 +413,13 @@ export function createServerInstance(options: CreateServerOptions = {}) {
   }
   const manualClock =
     options.loop === 'manual' ? (options.clock ?? new SteppedServerClock()) : undefined;
+  /**
+   * The time connection admission counts its windows in: the monotonic clock in production, and
+   * on the manual loop the stepped clock, so a window passes only as frames are stepped.
+   */
+  function admissionTime(): number {
+    return manualClock === undefined ? performance.now() : manualClock.now();
+  }
   // Housekeeping only: admission reads its windows on every upgrade, so the manual loop skips it.
   const cleanupInterval =
     manualClock === undefined

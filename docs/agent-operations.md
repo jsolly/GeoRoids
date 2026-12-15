@@ -481,7 +481,10 @@ drives the 60 Hz game loop and the 30 Hz broadcast with timers against the real 
 gives the engine a `SteppedServerClock`, optionally passed as `clock` so time runs on across
 a restart: the world moves only through the returned `step(frames)`, which lets one game tick
 of server time pass per frame, runs that frame (its once-a-second save included) and sends the
-30 Hz broadcast after every second frame. The server scenarios run on it
+30 Hz broadcast after every second frame. Connection admission reads the same stepped clock on
+that loop, so its per-address windows also span frames. The server scenarios run on it through
+`testWorld({ seed, scene })` in `tests/server/server.helpers.ts`, and the browser scenarios'
+world steps with the page's held clock
 ([tests/AGENTS.md](../tests/AGENTS.md#deterministic-scenarios-only)). Transport and I/O guards
 stay on real time on both loops: the shutdown deadlines, the world writer's stall watchdog and
 the snapshot acknowledgement timeout bound a hang and never judge game state.

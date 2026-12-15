@@ -1,15 +1,7 @@
 /* @vitest-environment node */
-import { afterEach, expect, it as test } from 'vitest';
+import { expect, it as test } from 'vitest';
 import { hullRadiusForKit } from '../../shared/shipKits';
-import {
-  actor,
-  Crew,
-  clearTheSky,
-  placePilots,
-  rock,
-  rockIn,
-  wearOffJoinProtection,
-} from './server.helpers';
+import { actor, rockIn, testWorld } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
@@ -17,29 +9,34 @@ const FIELD = { x: -9_000, y: 9_000 };
 const ACROSS_THE_WORLD = { x: 9_000, y: -9_000 };
 /** A Hauler's cruise, in world units per frame. */
 const CRUISE = 1.4;
-
-const crew = new Crew();
-afterEach(() => crew.close());
+/** A metal boulder's radius; placed just touching the Hauler's nose, a little to one side. */
+const BOULDER = 40;
+const REACH = hullRadiusForKit('hauler') + BOULDER - 0.5;
 
 test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees the rock where the Hauler does and feels the same impact', async () => {
-  const engine = await crew.start({ seed: 13 });
-  const hauler = await crew.join('Hauler', 'hauler');
-  const wingmate = await crew.join('Wingmate', 'scout');
-  placePilots(engine, [
-    [hauler, FIELD],
-    [wingmate, { x: FIELD.x, y: FIELD.y - 300 }],
-  ]);
-  clearTheSky(engine);
-  wearOffJoinProtection(engine, [hauler, wingmate]);
-  // A metal boulder just touching the Hauler's nose, its centre a little to one side.
-  const reach = hullRadiusForKit('hauler') + 40 - 0.5;
-  engine.asteroidLifecycle.insert(
-    rock('boulder', 'metal', 40, { x: FIELD.x + Math.sqrt(reach * reach - 144), y: FIELD.y + 12 })
-  );
+  const world = await testWorld({
+    seed: 13,
+    scene: {
+      pilots: [
+        { name: 'Hauler', kit: 'hauler', at: FIELD },
+        { name: 'Wingmate', kit: 'scout', at: { x: FIELD.x, y: FIELD.y - 300 } },
+      ],
+      rocks: [
+        {
+          id: 'boulder',
+          material: 'metal',
+          size: BOULDER,
+          at: { x: FIELD.x + Math.sqrt(REACH * REACH - 144), y: FIELD.y + 12 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const [hauler, wingmate] = [world.pilot('Hauler'), world.pilot('Wingmate')];
 
   // The Hauler reports flying straight at it, and the world moves one frame.
   await hauler.fly({ velocity: { x: CRUISE, y: 0 }, angle: 0, thrusting: true });
-  crew.step(1);
+  world.step(1);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);
@@ -56,22 +53,34 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
 });
 
 test('A pilot can watch two drifting rocks knock apart instead of passing through, and a pilot across the world feels nothing', async () => {
-  const engine = await crew.start({ seed: 13 });
-  const watcher = await crew.join('Watcher', 'scout');
-  const faraway = await crew.join('Faraway', 'scout');
-  placePilots(engine, [
-    [watcher, { x: FIELD.x, y: FIELD.y - 300 }],
-    [faraway, ACROSS_THE_WORLD],
-  ]);
-  clearTheSky(engine);
-  engine.asteroidLifecycle.insert(
-    rock('left', 'crystal', 25, { x: FIELD.x - 24, y: FIELD.y }, { x: 1.2, y: 0 })
-  );
-  engine.asteroidLifecycle.insert(
-    rock('right', 'crystal', 25, { x: FIELD.x + 24, y: FIELD.y }, { x: -1.2, y: 0 })
-  );
+  const world = await testWorld({
+    seed: 13,
+    scene: {
+      pilots: [
+        { name: 'Watcher', kit: 'scout', at: { x: FIELD.x, y: FIELD.y - 300 } },
+        { name: 'Faraway', kit: 'scout', at: ACROSS_THE_WORLD },
+      ],
+      rocks: [
+        {
+          id: 'left',
+          material: 'crystal',
+          size: 25,
+          at: { x: FIELD.x - 24, y: FIELD.y },
+          velocity: { x: 1.2, y: 0 },
+        },
+        {
+          id: 'right',
+          material: 'crystal',
+          size: 25,
+          at: { x: FIELD.x + 24, y: FIELD.y },
+          velocity: { x: -1.2, y: 0 },
+        },
+      ],
+    },
+  });
+  const [watcher, faraway] = [world.pilot('Watcher'), world.pilot('Faraway')];
 
-  crew.step(1);
+  world.step(1);
 
   const seen = await watcher.frame();
   expect(rockIn(seen, 'left').velocity.x).toBeLessThan(0);

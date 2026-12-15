@@ -2,12 +2,11 @@
 
 import { afterEach, expect, test } from 'vitest';
 import { WebSocket } from 'ws';
-import { createServerInstance } from '../../server/createServer';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
 import { WireClient } from '../helpers/wire-client';
+import { testWorld } from './server.helpers';
 
-let server: ReturnType<typeof createServerInstance> | undefined;
 const clients: WireClient[] = [];
 const rejected = new Set<WireClient>();
 function connect(port: number, path: string): WireClient {
@@ -34,18 +33,17 @@ afterEach(async () => {
           }
         },
       })),
-      server,
+      server: undefined,
     });
   } finally {
     clients.length = 0;
     rejected.clear();
-    server = undefined;
   }
 });
 
-test('the server rejects stale gameplay clients before open and accepts a refreshed pilot', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 47 });
-  const port = await server.listening;
+test('A pilot on an out-of-date page is told to refresh before a game socket opens, and plays once refreshed', async () => {
+  const world = await testWorld({ seed: 47 });
+  const port = world.server.getPort();
   for (const path of [
     '/ws',
     '/ws?asteroidInteractions=1&explorationVersion=1',
@@ -69,7 +67,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
     expect(stale.failures).toHaveLength(1);
     expect(stale.failures[0]?.message).toContain('426');
     expect(opened).toBe(false);
-    expect(server.gameEngine.getPlayerCount()).toBe(0);
+    expect(world.engine.getPlayerCount()).toBe(0);
   }
 
   const updated = connect(
@@ -78,7 +76,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
   );
   await updated.open();
   const joined = receive(updated, 'joined');
-  const world = updated.waitFor(
+  const firstFrame = updated.waitFor(
     () => updated.wireMessages.find(({ message }) => message.type === 'snapshot'),
     'first snapshot',
     15_000
@@ -104,7 +102,7 @@ test('the server rejects stale gameplay clients before open and accepts a refres
   });
   // The refreshed pilot plays: its first world is a v4 frame stamped with the server tick.
   const decoder = new SnapshotDecoder('live');
-  const first = (await world).raw;
+  const first = (await firstFrame).raw;
   expect(JSON.parse(first)).toMatchObject({ data: { version: 4, kind: 'keyframe' } });
   const applied = decoder.readMessage(first, { acceptSnapshots: true });
   if (applied.kind !== 'snapshot') {
@@ -117,9 +115,9 @@ test('the server rejects stale gameplay clients before open and accepts a refres
   expect(logs.ws.readyState).toBe(WebSocket.OPEN);
 });
 
-test('a current gameplay socket rejects missing, retired and future snapshot join offers', async () => {
-  server = createServerInstance({ port: 0, nodeEnv: 'test', loop: 'manual', seed: 47 });
-  const port = await server.listening;
+test('A pilot whose join offers a missing, retired or future snapshot version is told to refresh', async () => {
+  const world = await testWorld({ seed: 47 });
+  const port = world.server.getPort();
   for (const offer of [undefined, 1, 2, 3, SNAPSHOT_VERSION + 1, String(SNAPSHOT_VERSION)]) {
     const socket = connect(
       port,
@@ -142,6 +140,6 @@ test('a current gameplay socket rejects missing, retired and future snapshot joi
       type: 'error',
       data: 'Client update required; refresh GeoRoids',
     });
-    expect(server.gameEngine.getPlayerCount()).toBe(0);
+    expect(world.engine.getPlayerCount()).toBe(0);
   }
 });

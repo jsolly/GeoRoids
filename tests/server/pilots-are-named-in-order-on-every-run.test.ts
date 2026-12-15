@@ -1,7 +1,8 @@
+/* @vitest-environment node */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import {
   createGuestKey,
@@ -9,7 +10,7 @@ import {
   PILOT_HOLDER_MEMORY_MS,
 } from '../../shared/pilotResume';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
-import { Crew } from './server.helpers';
+import { testWorld } from './server.helpers';
 
 // The world names what it makes from counters, never UUIDs: the first pilot of a fresh world is
 // `pilot-1` on every run. The counters are saved with the world, so after a restart the next
@@ -23,40 +24,35 @@ import { Crew } from './server.helpers';
 const FORGET_UNSAVED_PILOT_FRAMES =
   Math.ceil((PLAYER_MOTION.reconnectGraceMs + PILOT_HOLDER_MEMORY_MS) / GAME_TICK_MS) + 1;
 
-describe('Pilot names in a saved world', () => {
-  const crew = new Crew();
-  const cleanups: Array<() => void> = [];
-  afterEach(async () => {
-    try {
-      await crew.close();
-    } finally {
-      for (const cleanup of cleanups.splice(0)) {
-        cleanup();
-      }
-    }
+test('A pilot can join a fresh world as pilot-1 and keep that name, while a newcomer after a restart takes a name no pilot has had', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'georoids-names-'));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'world.sqlite');
+  const firstKey = createGuestKey();
+
+  // A visitor who earns nothing and leaves is never saved, but its name is not given again.
+  const world = await testWorld({
+    seed: 67,
+    path,
+    scene: {
+      pilots: [
+        { name: 'First', kit: 'scout', key: firstKey, page: createPageSessionId() },
+        { name: 'Visitor', kit: 'hauler', key: createGuestKey(), page: createPageSessionId() },
+      ],
+    },
   });
+  const [first, visitor] = [world.pilot('First'), world.pilot('Visitor')];
+  expect([first.id, visitor.id]).toEqual(['pilot-1', 'pilot-2']);
+  expect(world.engine.pilotLedger.awardPoints(first.id, 10)).toBe(10);
+  await visitor.drop();
+  await world.left(visitor);
+  world.step(FORGET_UNSAVED_PILOT_FRAMES);
+  world.engine.checkpointer.checkpoint();
+  expect(await world.engine.checkpointer.whenIdle(15_000)).toBe(true);
 
-  test('A pilot can join a fresh world as pilot-1 and keep that name, while a newcomer after a restart takes a name no pilot has had', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'georoids-names-'));
-    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const path = join(directory, 'world.sqlite');
-    const firstKey = createGuestKey();
-
-    const engine = await crew.start({ seed: 67, path });
-    const first = await crew.join('First', 'scout', firstKey, createPageSessionId());
-    // A visitor who earns nothing and leaves is never saved, but its name is not given again.
-    const visitor = await crew.join('Visitor', 'hauler', createGuestKey(), createPageSessionId());
-    expect([first.id, visitor.id]).toEqual(['pilot-1', 'pilot-2']);
-    expect(engine.pilotLedger.awardPoints(first.id, 10)).toBe(10);
-    await visitor.drop();
-    crew.step(FORGET_UNSAVED_PILOT_FRAMES);
-    engine.checkpointer.checkpoint();
-    expect(await engine.checkpointer.whenIdle(15_000)).toBe(true);
-
-    await crew.restart({ seed: 67, path });
-    const newcomer = await crew.join('Newcomer', 'hauler', createGuestKey(), createPageSessionId());
-    const returning = await crew.join('First', 'scout', firstKey, createPageSessionId());
-    expect(newcomer.id).toBe('pilot-3');
-    expect(returning.id).toBe('pilot-1');
-  });
+  await world.restart({ seed: 67, path });
+  const newcomer = await world.join('Newcomer', 'hauler', createGuestKey(), createPageSessionId());
+  const returning = await world.join('First', 'scout', firstKey, createPageSessionId());
+  expect(newcomer.id).toBe('pilot-3');
+  expect(returning.id).toBe('pilot-1');
 });

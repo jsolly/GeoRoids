@@ -2,7 +2,7 @@ import { WebSocket } from 'ws';
 
 const WIRE_TIMEOUT_MS = 15_000;
 type WirePayload = Record<string, unknown>;
-export type WireMessage = { type: string; data?: unknown };
+type WireMessage = { type: string; data?: unknown };
 
 function isRecord(value: unknown): value is WirePayload {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,15 +1,16 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
+import { loadoutThrust } from '../../../shared/loadoutStats';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { terrainCruiseVelocity } from '../../../shared/terrainTravel';
 import type { Ship } from './Ship';
 
 /** Cruise follows the nose with a bidirectional bonus for following contours. */
 export function advanceCruiseVelocity(
-  ship: Pick<Ship, 'position' | 'velocity' | 'angle'>,
+  ship: Pick<Ship, 'position' | 'velocity' | 'angle' | 'kitId' | 'loadout'>,
   speedLimit: number
 ): void {
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
-  const acceleration = SHIP.THRUST / GAME.FPS;
+  const acceleration = loadoutThrust(ship) / GAME.FPS;
   const target = terrainCruiseVelocity(ship.position, ship.angle, speedLimit);
   const targetSpeed = Math.hypot(target.x, target.y);
   const propelledSpeed =

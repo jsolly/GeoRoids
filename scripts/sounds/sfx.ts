@@ -1177,6 +1177,110 @@ function uiHover(variant: number): Stereo {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Hangar refit (feel.md, "Hangar exploded view")
+// ---------------------------------------------------------------------------
+
+/** The hull opening: pneumatic release, then a wide rush of air as the modules fly out. */
+function hangarWhoosh(variant: number): Stereo {
+  const seed = 15000 + variant;
+  return oneShot(1.1, seed, HALL, (bus, rng) => {
+    const hiss = noise(0.35, rng);
+    filter(hiss, 'highpass', 2800, 0.7);
+    shape(hiss, strike(0.002, 0.07));
+    mixStereo(bus, widen(hiss, 1, seed), 0, 0.4);
+    const rush = noise(0.9, rng, 'pink');
+    filter(rush, 'bandpass', (t) => 260 + 2600 * Math.sin(Math.PI * Math.min(1, t / 0.75)), 1.6);
+    shape(
+      rush,
+      envelope([
+        [0, 0],
+        [0.12, 1],
+        [0.38, 0.7],
+        [0.8, 0],
+      ])
+    );
+    mixStereo(bus, widen(rush, 1, seed + 1), 0.02, 0.85);
+    const servo = oscillator(0.45, (t) => 420 + 520 * Math.min(1, t / 0.3), 'saw', rng.next());
+    filter(servo, 'lowpass', 1500, 2);
+    shape(
+      servo,
+      envelope([
+        [0, 0],
+        [0.03, 1],
+        [0.34, 0.4],
+        [0.42, 0],
+      ])
+    );
+    place(bus, servo, 0.01, 0.1, variant === 1 ? -0.2 : 0.2);
+  });
+}
+
+/** One mount letting go: a bright latch clank and a puff of venting gas. */
+function hangarUnlatch(variant: number): Stereo {
+  const seed = 15100 + variant;
+  return oneShot(0.6, seed, SMALL_ROOM, (bus, rng) => {
+    const pitch = [880, 760, 660][variant - 1] ?? 760;
+    place(bus, clampClank(rng, pitch), 0, 0.7, variant === 2 ? 0 : variant === 1 ? -0.35 : 0.35);
+    place(bus, crack(rng, 0.03, 0.002, 6500), 0, 0.35, 0);
+    const vent = noise(0.3, rng);
+    filter(vent, 'bandpass', 4200, 1.2);
+    shape(vent, strike(0.004, 0.06));
+    mixStereo(bus, widen(vent, 0.8, seed), 0.012, 0.28);
+  });
+}
+
+/** Reassembly: a servo whine pulling the modules home into one weighty, ringing thunk. */
+function hangarSeat(variant: number): Stereo {
+  const seed = 15200 + variant;
+  return oneShot(1.3, seed, HALL, (bus, rng) => {
+    const whine = oscillator(0.32, (t) => 380 + 1300 * (t / 0.3) ** 2, 'saw', rng.next());
+    filter(whine, 'bandpass', (t) => 900 + 2400 * (t / 0.3), 2.5);
+    shape(
+      whine,
+      envelope([
+        [0, 0],
+        [0.05, 0.6],
+        [0.27, 1],
+        [0.3, 0],
+      ])
+    );
+    place(bus, whine, 0, 0.16, 0);
+    const at = 0.29;
+    place(bus, thump(0.6, 150, 46, 0.14), at, 1.1, 0);
+    place(bus, clampClank(rng, variant === 1 ? 470 : 430), at, 0.8, -0.15);
+    place(bus, clampClank(rng, 610), at + 0.018, 0.5, 0.15);
+    place(bus, crack(rng, 0.05, 0.004, 5200), at, 0.55, 0);
+    const ring = modes(
+      0.9,
+      [
+        { frequency: 233, gain: 0.4, decay: 0.32 },
+        { frequency: 349, gain: 0.25, decay: 0.24 },
+        { frequency: 1046, gain: 0.08, decay: 0.12 },
+      ],
+      rng
+    );
+    mixStereo(bus, widen(ring, 0.6, seed), at, 0.35);
+  });
+}
+
+/** A new module locking into its mount: a clank under a rising two-note chime. */
+function hangarSwap(): Stereo {
+  return oneShot(1.2, 15300, HALL, (bus, rng) => {
+    place(bus, clampClank(rng, 700), 0, 0.6, 0);
+    place(bus, thump(0.4, 130, 55, 0.08), 0, 0.6, 0);
+    [76, 83].forEach((midi, k) => {
+      const bell = fm(0.9, midiHz(midi), 2, (t) => 1.3 * Math.exp(-t / 0.06) + 0.12);
+      shape(bell, strike(0.001, 0.3));
+      place(bus, bell, 0.05 + k * 0.08, 0.26, k === 0 ? -0.25 : 0.25);
+    });
+    const shine = noise(0.4, rng);
+    filter(shine, 'highpass', 7000, 0.7);
+    shape(shine, strike(0.01, 0.12));
+    mixStereo(bus, widen(shine, 1, 15301), 0.06, 0.12);
+  });
+}
+
 function warning(): Stereo {
   return oneShot(1.4, 13300, HALL, (bus) => {
     [74, 67].forEach((midi, k) => {
@@ -1347,6 +1451,40 @@ function furnaceRoarLoop(): Stereo {
   return crossfadeLoop(bus, seconds);
 }
 
+/**
+ * The hangar bay at rest: a low room tone, slow ventilation and the far-off
+ * tick and clank of other bays, so the refit screen sits in a place.
+ */
+function hangarHumLoop(): Stereo {
+  const seconds = 4;
+  const render = seconds + 0.4;
+  const rng = new Rng(15400);
+  const bus = stereo(render);
+  const room = noise(render, rng, 'brown');
+  filter(room, 'lowpass', 260, 0.7, 0, 2);
+  mixStereo(bus, widen(room, 1, 15401), 0, 1.2);
+  const vent = noise(render, rng, 'pink');
+  filter(vent, 'bandpass', (t) => 700 + 160 * Math.sin((2 * Math.PI * t) / 4), 0.9);
+  shape(vent, (t) => 0.75 + 0.25 * Math.sin((2 * Math.PI * t) / 2));
+  mixStereo(bus, widen(vent, 1, 15402), 0, 0.22);
+  // Mains hum: whole cycles in four seconds.
+  const hum = oscillator(render, 120, 'triangle', 0);
+  filter(hum, 'lowpass', 500, 0.8);
+  place(bus, hum, 0, 0.04, 0);
+  for (const [at, f, pan] of [
+    [0.6, 520, -0.6],
+    [2.3, 410, 0.5],
+    [3.4, 690, -0.2],
+  ] as const) {
+    const far = clampClank(rng, f);
+    filter(far, 'lowpass', 1800, 0.7);
+    place(bus, far, at, 0.08, pan);
+  }
+  filter(bus.left, 'highpass', 60, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 60, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
 /** Every effect asset, by id. `variant` is 1-based. */
 export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'laser-scout': (v) => laser(v, false),
@@ -1401,4 +1539,9 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-strain': () => towStrainLoop(),
   'tow-riser': () => towRiserLoop(),
   'furnace-roar': () => furnaceRoarLoop(),
+  'hangar-whoosh': (v) => hangarWhoosh(v),
+  'hangar-unlatch': (v) => hangarUnlatch(v),
+  'hangar-seat': (v) => hangarSeat(v),
+  'hangar-swap': () => hangarSwap(),
+  'hangar-hum': () => hangarHumLoop(),
 };

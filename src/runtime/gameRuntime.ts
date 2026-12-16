@@ -49,6 +49,15 @@ import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
 import { readCrewRescue, sendCrewAction } from './crewRescue';
 import { createDebugPresentation } from './debugPresentation';
+import {
+  closeHangar,
+  fitModule,
+  mountHangar,
+  openHangar,
+  readHangarView,
+  selectHangarTab,
+  subscribeHangar,
+} from './hangar';
 import { readHudReadout } from './hudReadout';
 import {
   closeGameOverlay,
@@ -249,6 +258,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         failureNotice,
         overlay: getOpenGameOverlay(),
         shipTools: isGameOverlayOpen('ship-tools') ? readShipToolsView() : null,
+        hangar: isGameOverlayOpen('hangar') ? readHangarView() : null,
         townStore,
         townTravel: townStore?.mode === 'travel' ? projectTravel() : null,
         debug: debug.read(isPlayViewOn()),
@@ -293,6 +303,8 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     );
     cleanup.push(subscribeTownStore(() => presentation.transition()));
     cleanup.push(mountTownStore());
+    cleanup.push(subscribeHangar(() => presentation.transition()));
+    cleanup.push(mountHangar());
     const events = new AbortController();
     cleanup.push(() => events.abort());
     let launchLeadMs = 0;
@@ -517,10 +529,36 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           closeGameOverlay('ship-tools');
         }
       },
+      openHangar() {
+        if (disposed || joining) {
+          return;
+        }
+        // From the title or the dock: the click is the gesture that unlocks audio.
+        activateAudio();
+        if (isGameOverlayOpen('town-store')) {
+          closeTownStore();
+        }
+        openHangar();
+      },
+      closeHangar() {
+        if (!disposed) {
+          closeHangar();
+        }
+      },
+      selectHangarTab(tab) {
+        if (!disposed) {
+          selectHangarTab(tab);
+        }
+      },
+      fitModule(id) {
+        if (!disposed) {
+          fitModule(id);
+        }
+      },
       equipShipTool(id) {
-        // From the tool picker, or from the phone equipment menu while flying.
+        // From the tool picker, the hangar, or the phone equipment menu while flying.
         const overlay = getOpenGameOverlay();
-        if (disposed || (overlay !== null && overlay !== 'ship-tools')) {
+        if (disposed || (overlay !== null && overlay !== 'ship-tools' && overlay !== 'hangar')) {
           return;
         }
         equipShipTool(id);

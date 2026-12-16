@@ -9,7 +9,8 @@ import { build, type Rolldown } from 'vite';
 // fails with the shader log on any error (`npm run check:shaders`). It does not copy the program
 // list: it bundles the renderer and calls `GlSceneRenderer.create`, the same entry the game calls,
 // with WebGL2's compile and link calls wrapped so every program's outcome is recorded, and then
-// builds the title stage's renderer (`GlStageRenderer`) the same way. A program
+// builds the title stage's renderer (`GlStageRenderer`) and the hangar's (`GlHangarRenderer`)
+// the same way. A program
 // the renderer adds is checked without touching this file. A new place that builds programs
 // outside the renderer fails the source scan below until it is added to ENTRY.
 // SwiftShader is forced so the verdict is the same with or without a GPU; ANGLE's GLSL ES
@@ -21,6 +22,7 @@ const PROGRAM_SOURCES = [
   'src/rendering/gpuResources.ts',
   'src/rendering/gl/glShaders.ts',
   'src/rendering/stage/glStageRenderer.ts',
+  'src/rendering/hangar/glHangarRenderer.ts',
 ];
 const ENTRY_ID = 'virtual:georoids-shader-check';
 const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
@@ -30,6 +32,8 @@ import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/gl
 import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders.ts'))};
 import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
 import * as stage from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
+import { GlHangarRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/glHangarRenderer.ts'))};
+import { HANGAR_LOOK } from ${JSON.stringify(join(ROOT, 'src/rendering/hangar/hangarFloor.ts'))};
 
 globalThis.georoidsShaderCheck = () => {
   const names = new Map();
@@ -81,6 +85,8 @@ globalThis.georoidsShaderCheck = () => {
       stage.stageGridLines(),
       stage.stageStars()
     ).dispose();
+    // So does the hangar's.
+    new GlHangarRenderer(document.createElement('canvas').getContext('webgl2'), HANGAR_LOOK).dispose();
   } catch (failure) {
     error = String(failure?.message ?? failure);
   } finally {

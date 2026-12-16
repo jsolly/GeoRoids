@@ -20,6 +20,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HangarScreen from './HangarScreen.svelte';
   import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
@@ -48,6 +49,7 @@
     failureNotice: null,
     overlay: null,
     shipTools: null,
+    hangar: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -266,6 +268,11 @@
       startup.runtime.commands.setPreference(kind, enabled);
     }
   }
+  function openHangar() {
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openHangar();
+    }
+  }
   function closeShipTools() {
     if (startup.kind === 'ready') {
       startup.runtime.commands.closeShipTools();
@@ -386,6 +393,7 @@
       onretry={() => retry()}
       onselectship={selectShip}
       onpreference={setPreference}
+      onhangar={openHangar}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -488,6 +496,7 @@
         travel={view.townTravel}
         ontravel={startup.runtime.commands.requestFurnaceTravel}
         onclose={() => closeTownStore(true)}
+        onhangar={openHangar}
       />
     {/if}
   </GameOverlay>
@@ -521,6 +530,18 @@
       onclose={startup.runtime.commands.closeUniverseMap}
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null && view.inPlay}
+    />
+    <HangarScreen
+      open={view.overlay === 'hangar'}
+      view={view.hangar}
+      touch={touchControls}
+      onclose={startup.runtime.commands.closeHangar}
+      ontab={startup.runtime.commands.selectHangarTab}
+      onfit={startup.runtime.commands.fitModule}
+      onequip={startup.runtime.commands.equipShipTool}
+      onselectship={selectShip}
+      fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
+      restoreFocus={view.overlay === null}
     />
     <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
     {#if view.phone}<div hidden={view.overlay !== null}>

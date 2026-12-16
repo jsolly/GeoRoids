@@ -407,6 +407,50 @@ export const CUES = {
     duck: [5, 0.5],
     priority: 6,
   },
+  /** The hangar opening the hull: modules fly out on a rush of air. */
+  'hangar-explode': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-whoosh',
+    gainDb: -7,
+    voices: 1,
+    pitchJitter: 0.4,
+    priority: 2,
+  },
+  /** One mount letting go, staggered with the explode. */
+  'hangar-unlatch': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-unlatch',
+    gainDb: -9,
+    voices: 4,
+    pitchJitter: 0.8,
+    gainJitterDb: 1.5,
+    minIntervalMs: 20,
+    priority: 2,
+  },
+  /** Reassembly: the servo pulls the modules home and the hull seats with a thunk. */
+  'hangar-seat': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-seat',
+    gainDb: -5,
+    voices: 1,
+    pitchJitter: 0.3,
+    duck: [3, 0.4],
+    priority: 4,
+  },
+  /** A module swapped in on the mount. */
+  'hangar-swap': {
+    ...base,
+    bus: 'ui',
+    asset: 'hangar-swap',
+    gainDb: -6,
+    voices: 1,
+    pitchJitter: 0,
+    duck: [3, 0.4],
+    priority: 5,
+  },
   /**
    * A hull or towed cargo striking a body: a knock whose weight follows
    * `intensity`. Breaks, smashes and hull damage arrive as their own events

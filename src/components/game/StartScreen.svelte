@@ -20,6 +20,7 @@
     onretry,
     onselectship,
     onpreference,
+    onhangar,
     children,
   }: {
     view: GameMenuView;
@@ -32,6 +33,7 @@
     onretry: () => void;
     onselectship: (kit: ShipKitId) => void;
     onpreference: (kind: GamePreference, enabled: boolean) => void;
+    onhangar: () => void;
     children?: Snippet;
   } = $props();
 
@@ -84,6 +86,17 @@
       </div>
 
       <ShipPicker selectedKit={view.selectedKit} disabled={joining} {onselectship} />
+      <Button
+        id="open-hangar"
+        type="button"
+        variant="outline"
+        class="h-11 w-full justify-between"
+        disabled={!ready || joining}
+        onclick={onhangar}
+      >
+        <span>Hangar</span>
+        <span class="text-xs text-muted-foreground">Refit modules · inspect your ship</span>
+      </Button>
       <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
 
       {#if initializationError}

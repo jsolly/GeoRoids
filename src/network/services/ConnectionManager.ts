@@ -1,4 +1,6 @@
 import { isAsteroidMaterial } from '../../../shared/asteroidMaterials';
+import { STOCK_LOADOUT, sameLoadout } from '../../../shared/loadout';
+import { loadoutShotCooldown } from '../../../shared/loadoutStats';
 import { readImpacts } from '../../../shared/physics/impact';
 import {
   createPageSessionId,
@@ -76,6 +78,7 @@ import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
 import { setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
 import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
+import { getPreferredLoadout } from '../../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
@@ -1444,6 +1447,9 @@ export class ConnectionManager {
       case 'townStoreResult':
         window.dispatchEvent(new CustomEvent('townStoreResult', { detail: data }));
         break;
+      case 'loadoutResult':
+        window.dispatchEvent(new CustomEvent('loadoutResult', { detail: data }));
+        break;
       case 'furnaceDelivery':
         this.handleFurnaceDelivery(data as FurnaceDelivery);
         break;
@@ -1890,6 +1896,14 @@ export class ConnectionManager {
           delete entity.ship.playerMotion;
         }
         entity.name = entityData.name;
+        const loadout = entityData.loadout ?? STOCK_LOADOUT;
+        if (!sameLoadout(entity.ship.loadout, loadout)) {
+          entity.ship.loadout = loadout;
+          entity.ship.shotCooldown = loadoutShotCooldown(entity.ship);
+          if (entity.type === 'local') {
+            window.dispatchEvent(new CustomEvent('loadoutChanged'));
+          }
+        }
         if (entityData.botRole) {
           entity.botRole = entityData.botRole;
         } else {
@@ -2225,6 +2239,11 @@ export class ConnectionManager {
           id: localPlayer.id,
           data: { utilityId: utility },
         });
+      }
+      // The title hangar's refit flies with the pilot inside the launch window.
+      const refit = getPreferredLoadout();
+      if (refit) {
+        this.sendMessage({ type: 'setLoadout', id: localPlayer.id, data: { loadout: refit } });
       }
     }
   }

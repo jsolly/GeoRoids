@@ -3,7 +3,7 @@ import type { Position } from '../../../shared-types';
 import type { Player } from '../../entities/player/Player';
 import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
-import { panelCovering } from './edgeMarkers';
+import { inMarkerView, panelCovering, partnerTagReach } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
 import { HULL_CRITICAL, HULL_WORN } from './hudModel';
 import { HUD_INK, type HudRect, valueFont } from './hudStyle';
@@ -112,7 +112,12 @@ export class ShipTags {
       ) {
         continue;
       }
-      if (!local && panelCovering(screen.x, screen.y, compact ? 16 : 20, panels)) {
+      // A partner at the screen's rim or under a panel wears an edge marker instead of the tag.
+      if (
+        !local &&
+        (!inMarkerView(screen.x, screen.y, viewport) ||
+          panelCovering(screen.x, screen.y, partnerTagReach(compact), panels))
+      ) {
         continue;
       }
       const callsign = crewCallsigns.colorOf(player.id, player.color);

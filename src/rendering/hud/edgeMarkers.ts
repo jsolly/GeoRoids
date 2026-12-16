@@ -30,6 +30,18 @@ interface EdgePoint {
   edge: 'top' | 'bottom' | 'left' | 'right';
 }
 
+/**
+ * True when a screen point is far enough inside the viewport to be drawn where it is. A partner
+ * outside it gets an edge marker instead of an in-world tag, never both.
+ */
+export function inMarkerView(
+  x: number,
+  y: number,
+  viewport: { width: number; height: number }
+): boolean {
+  return x >= EDGE && x <= viewport.width - EDGE && y >= EDGE && y <= viewport.height - EDGE;
+}
+
 /** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */
 function edgePoint(
   originX: number,
@@ -81,6 +93,16 @@ function edgePoint(
     y: Math.max(top, Math.min(bottom, originY + dy * t)),
     edge,
   };
+}
+
+const PARTNER_TAG_REACH = { phone: 36, desktop: 48 } as const;
+/**
+ * How far around a partner's screen point their in-world tag (hull ring, percentage, nameplate)
+ * reaches. Within this of a panel the tag would overlap the glass, so the partner gets a beacon at
+ * the panel's edge instead; the tags and the markers share it so a partner always has exactly one.
+ */
+export function partnerTagReach(compact: boolean): number {
+  return PARTNER_TAG_REACH[compact ? 'phone' : 'desktop'];
 }
 
 /**
@@ -229,15 +251,11 @@ export function drawEdgeMarkers(
       continue;
     }
     project(screen, marker.position);
-    const onScreen =
-      screen.x >= EDGE &&
-      screen.x <= viewport.width - EDGE &&
-      screen.y >= EDGE &&
-      screen.y <= viewport.height - EDGE;
+    const onScreen = inMarkerView(screen.x, screen.y, viewport);
     // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
     const covering =
       onScreen && marker.kind !== 'destination'
-        ? panelCovering(screen.x, screen.y, compact ? 16 : 20, panels)
+        ? panelCovering(screen.x, screen.y, partnerTagReach(compact), panels)
         : null;
     if (onScreen && !covering) {
       continue;

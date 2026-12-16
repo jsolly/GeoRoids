@@ -117,8 +117,9 @@ export const PROFILES = {
       hasTouch: true,
       userAgent: PHONE_UA,
     },
-    // 2x CSS pixels: crisp enough to judge, a third of native DPR-3 encode cost.
-    video: { width: 780, height: 1688 },
+    // The CSS viewport size: Playwright records the page at CSS pixels and never scales up, so
+    // a larger size only pads the picture (blank or top-left with grey around it).
+    video: { width: 390, height: 844 },
     // Two Haulers abreast stay clear of each other (hull radius up to about 48).
     followDistance: 125,
     standoff: 90,

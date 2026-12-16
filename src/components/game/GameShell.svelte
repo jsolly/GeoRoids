@@ -364,7 +364,7 @@
 <UpdateNotice activeGame={view.inPlay || view.joining} />
 
 <div id="safe-area-probe" aria-hidden="true"></div>
-<canvas id="title-terrain" bind:this={titleCanvas} aria-hidden="true"></canvas>
+<canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
   <div id="start-screen" hidden={view.inPlay}>
     <StartScreen

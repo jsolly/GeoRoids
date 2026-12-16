@@ -8,7 +8,8 @@ import { build, type Rolldown } from 'vite';
 // Compiles and links every WebGL2 program the world renderer builds, in headless Chromium, and
 // fails with the shader log on any error (`npm run check:shaders`). It does not copy the program
 // list: it bundles the renderer and calls `GlSceneRenderer.create`, the same entry the game calls,
-// with WebGL2's compile and link calls wrapped so every program's outcome is recorded. A program
+// with WebGL2's compile and link calls wrapped so every program's outcome is recorded, and then
+// builds the title stage's renderer (`GlStageRenderer`) the same way. A program
 // the renderer adds is checked without touching this file. A new place that builds programs
 // outside the renderer fails the source scan below until it is added to ENTRY.
 // SwiftShader is forced so the verdict is the same with or without a GPU; ANGLE's GLSL ES
@@ -16,13 +17,19 @@ import { build, type Rolldown } from 'vite';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The modules allowed to create programs or hold GLSL, each reached through ENTRY. */
-const PROGRAM_SOURCES = ['src/rendering/gpuResources.ts', 'src/rendering/gl/glShaders.ts'];
+const PROGRAM_SOURCES = [
+  'src/rendering/gpuResources.ts',
+  'src/rendering/gl/glShaders.ts',
+  'src/rendering/stage/glStageRenderer.ts',
+];
 const ENTRY_ID = 'virtual:georoids-shader-check';
 const RESOLVED_ENTRY_ID = '\0georoids-shader-check';
 // Runs in the page. Capacities only size buffers, so one row of each keeps the check small.
 const ENTRY = `
 import { GlSceneRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glSceneRenderer.ts'))};
 import * as shaders from ${JSON.stringify(join(ROOT, 'src/rendering/gl/glShaders.ts'))};
+import { GlStageRenderer } from ${JSON.stringify(join(ROOT, 'src/rendering/stage/glStageRenderer.ts'))};
+import * as stage from ${JSON.stringify(join(ROOT, 'src/rendering/stage/stageScene.ts'))};
 
 globalThis.georoidsShaderCheck = () => {
   const names = new Map();
@@ -58,6 +65,15 @@ globalThis.georoidsShaderCheck = () => {
   let error = null;
   try {
     GlSceneRenderer.create(canvas, { meshes: 1, rocks: 1, floorLines: 1, lines: 1, particles: 1 }).destroy();
+    // The title's menu stage builds its own programs on its own canvas.
+    const stageGl = document.createElement('canvas').getContext('webgl2');
+    new GlStageRenderer(
+      stageGl,
+      stage.stageMeshes(),
+      stage.stageFloorLines(),
+      stage.stageGridLines(),
+      stage.stageStars()
+    ).dispose();
   } catch (failure) {
     error = String(failure?.message ?? failure);
   } finally {

@@ -400,6 +400,70 @@ export const CUES = {
     priority: 6,
   },
   /**
+   * The HUD's credits counter taking a reward as its flying figure lands: a bright confirm over
+   * a glitter of coins, on the interface bus so it cuts through a busy fight.
+   */
+  'hud-credit': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'ui-confirm', gainDb: 0 },
+      { asset: 'reward-glitter', gainDb: -4, delayMs: 20 },
+    ],
+    gainDb: 0,
+    voices: 2,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 5,
+  },
+  /** The counter rolling up to its new balance: quick ticks climbing in pitch (`semitones`). */
+  'hud-count': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-tick',
+    gainDb: -3,
+    voices: 3,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 45,
+    priority: 3,
+  },
+  /** A mote of ore landing in the hold bar. */
+  'hud-ore': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-tick',
+    gainDb: -5,
+    voices: 3,
+    pitchJitter: 0.4,
+    minIntervalMs: 50,
+    priority: 3,
+  },
+  /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
+  'hud-hull-critical': {
+    ...base,
+    bus: 'focus',
+    asset: 'hull-alarm',
+    gainDb: -3,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 1500,
+    priority: 7,
+  },
+  /** A partner went down and needs a rescue. */
+  'hud-partner-down': {
+    ...base,
+    bus: 'ui',
+    asset: 'warning',
+    gainDb: -4,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 800,
+    priority: 7,
+  },
+  /**
    * A hull or towed cargo striking a body: a knock whose weight follows
    * `intensity`. Breaks, smashes and hull damage arrive as their own events
    * and layer over it; only those move the score.

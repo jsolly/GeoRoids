@@ -501,7 +501,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
       },
       equipShipTool(id) {
-        // From the tool picker, or from the phone equipment menu while flying.
+        // From the tool picker, or from the phone Tool chip while flying.
         const overlay = getOpenGameOverlay();
         if (disposed || (overlay !== null && overlay !== 'ship-tools')) {
           return;

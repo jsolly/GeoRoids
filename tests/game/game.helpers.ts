@@ -115,6 +115,8 @@ interface Pose {
   readonly angle: number;
   /** Where the frame shows the ship, in world units (y grows south). */
   readonly position: { readonly x: number; readonly y: number };
+  /** The share of its hull the frame shows the ship holding, 0 to 1. */
+  readonly hull: number;
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -239,6 +241,7 @@ class Seen {
         sequence: read.metadata.sequence,
         angle: entity.angle,
         position: { x: entity.position.x, y: entity.position.y },
+        hull: entity.health / Math.max(1, entity.maxHealth),
       });
     }
   }
@@ -385,10 +388,11 @@ export async function crewmateFrom(
   observer: { refresh(): Promise<void>; readonly poses: ReadonlyMap<string, Pose> },
   from: string,
   to: string
-): Promise<{ range: number; compass: string[] }> {
+): Promise<{ range: number; compass: string[]; hull: number }> {
   await observer.refresh();
   const a = observer.poses.get(from)?.position;
-  const b = observer.poses.get(to)?.position;
+  const target = observer.poses.get(to);
+  const b = target?.position;
   assert(a && b, `The observer's frames show no ship ${a ? to : from}`);
   const bearing = Math.atan2(b.y - a.y, b.x - a.x);
   const eighth = Math.PI / 4;
@@ -397,5 +401,9 @@ export async function crewmateFrom(
     const step = Math.round((bearing + lean) / eighth);
     compass.add(COMPASS[((step % 8) + 8) % 8] ?? 'east');
   }
-  return { range: Math.hypot(b.x - a.x, b.y - a.y), compass: [...compass] };
+  return {
+    range: Math.hypot(b.x - a.x, b.y - a.y),
+    compass: [...compass],
+    hull: target?.hull ?? 0,
+  };
 }

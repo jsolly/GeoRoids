@@ -8,6 +8,7 @@ import { hexToRgba } from '../utils/colorUtils';
 import { formatPoints } from '../utils/formatPoints';
 import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
+import { labelFont, valueFont } from './hud/hudStyle';
 
 const furnaceScreen = { x: 0, y: 0 };
 const trailEmber = { x: 0, y: 0 };
@@ -90,13 +91,13 @@ function drawFurnaceLabel(
   ctx.lineWidth = 3;
   ctx.lineJoin = 'round';
   ctx.fillStyle = hexToRgba(FURNACE_LABEL_COLOR, 0.82);
-  ctx.font = 'bold 11px monospace';
+  ctx.font = valueFont(12, 700);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.strokeText(name, x, y - radius - 7);
   ctx.fillText(name, x, y - radius - 7);
   ctx.fillStyle = hexToRgba(FURNACE_COLOR, 0.72);
-  ctx.font = '9px monospace';
+  ctx.font = labelFont(9.5);
   ctx.textBaseline = 'top';
   ctx.strokeText(subtitle, x, y + radius + 7);
   ctx.fillText(subtitle, x, y + radius + 7);

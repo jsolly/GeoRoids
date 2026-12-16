@@ -34,6 +34,7 @@ import {
 } from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
+import { crewCallsigns } from './crewCallsigns';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, lowHullPulse, resetHud } from './hud/hud';
@@ -248,12 +249,7 @@ function drawWorldLayers(
     const isLocal = player.id === localId;
     const ship = isLocal ? currShip : player.ship;
     if (shouldDrawShipHull(ship)) {
-      drawShipAtPosition(
-        ship,
-        currShip.position,
-        isLocal ? currPlayer.color : player.color,
-        isLocal ? currPlayer.name : player.name
-      );
+      drawShipAtPosition(ship, currShip.position);
     }
   }
 
@@ -279,6 +275,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
 
   const now = performance.now();
   const viewport = canvasManager.getViewportSize();
+  crewCallsigns.update(currPlayer.id, allPlayers);
   canvasManager.easeZoomToward(scanCameraZoom(currShip, viewport.width, viewport.height), now);
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();

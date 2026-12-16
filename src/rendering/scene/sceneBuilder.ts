@@ -30,6 +30,7 @@ import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
+import { crewCallsigns } from '../crewCallsigns';
 import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
@@ -577,7 +578,7 @@ export class SceneBuilder {
       }
       this.shipScene.emitHull(
         frame,
-        { id: player.id, ship, crew },
+        { id: player.id, ship, crew, callsign: crewCallsigns.rgbOf(player.id) },
         inputs.dtMs,
         inputs.nowMs,
         isStill

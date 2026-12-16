@@ -106,6 +106,11 @@ interface CrewHullInput {
   id: string;
   ship: Ship;
   crew: CrewRole;
+  /**
+   * The pilot's callsign color for the engine glow and exhaust trail; the hull keeps its crew
+   * look. Omitted for hulls that are not crew, which burn in their look's identity color.
+   */
+  callsign?: Readonly<Rgb> | null;
 }
 
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
@@ -199,7 +204,7 @@ export class ShipScene {
     } else if (!pose.assembled) {
       pose.assembled = true;
       if (Number.isFinite(ship.hullAssemblyStartedAt) && assembly < 2) {
-        this.assemblyFlare(frame, ship, look.identity);
+        this.assemblyFlare(frame, ship, input.callsign ?? look.identity);
       }
     }
     pushMesh(
@@ -221,7 +226,7 @@ export class ShipScene {
         spread,
       }
     );
-    this.exhaust(frame, ship, pose, look.identity, dt, ignition);
+    this.exhaust(frame, ship, pose, input.callsign ?? look.identity, dt, ignition);
   }
 
   private pose(id: string, ship: Ship): ShipPose {
@@ -267,7 +272,7 @@ export class ShipScene {
       (ENGINE_TRAIL.boostLife - ENGINE_TRAIL.maxLife) * boost;
     const width = ship.r * ENGINE_TRAIL.widthPerRadius * (0.45 + 0.55 * level) * (1 + boost * 0.3);
     const flame = this.flame;
-    // The heat never covers the crew hue: a teammate's tail stays sky blue at contour speed.
+    // The heat never covers the crew hue: a partner's tail keeps its callsign at contour speed.
     for (const c of CHANNELS) {
       flame[c] = identity[c] + (CONTOUR_BOOST_LIGHT[c] - identity[c]) * boost * BOOST_TINT_MAX;
     }

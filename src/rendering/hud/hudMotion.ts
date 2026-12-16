@@ -7,13 +7,12 @@ const TRAIL_DRAIN_PER_S = 0.9;
 const HIT_FLASH_MS = 220;
 /** Points roll up to a new balance over this long. */
 const ROLL_MS = 650;
-const POP_MS = 1400;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
 
 /**
- * The HUD's short-lived motion: the hull's damage trail and hit flash, the points roll and its
- * "+N" pop, and the slide-in of events and notices. It watches the model frame to frame and keeps
+ * The HUD's short-lived motion: the hull's damage trail and hit flash, the points roll, and the
+ * slide-in of events and notices. It watches the model frame to frame and keeps
  * only a few numbers, so it never allocates on a steady frame.
  */
 export class HudMotion {
@@ -25,15 +24,18 @@ export class HudMotion {
   private rollFrom = 0;
   private rollTo = 0;
   private rollAt = Number.NEGATIVE_INFINITY;
-  private popAmount = 0;
-  private popAt = Number.NEGATIVE_INFINITY;
   private eventId: string | null = null;
   private eventAt = Number.NEGATIVE_INFINITY;
   private toast: string | null = null;
   private toastAt = Number.NEGATIVE_INFINITY;
 
-  observe(model: HudModel, now: number): void {
+  /**
+   * `heldPoints` are rewards still flying toward the counter (`HudFx`): the counter rolls to the
+   * balance without them, and on to the full balance as each one lands.
+   */
+  observe(model: HudModel, now: number, heldPoints = 0): void {
     const { pilot } = model;
+    const balance = pilot.points - heldPoints;
     const ratio = pilot.health / pilot.maxHealth;
     const elapsed = Number.isNaN(this.lastNow) ? 0 : Math.max(0, now - this.lastNow);
     this.lastNow = now;
@@ -50,17 +52,12 @@ export class HudMotion {
     this.health = ratio;
 
     if (Number.isNaN(this.shownPoints)) {
-      this.shownPoints = pilot.points;
-      this.rollFrom = pilot.points;
-      this.rollTo = pilot.points;
-    } else if (pilot.points !== this.rollTo) {
-      if (pilot.points > this.rollTo) {
-        const sincePop = now - this.popAt;
-        this.popAmount = (sincePop < POP_MS ? this.popAmount : 0) + (pilot.points - this.rollTo);
-        this.popAt = now;
-      }
+      this.shownPoints = balance;
+      this.rollFrom = balance;
+      this.rollTo = balance;
+    } else if (balance !== this.rollTo) {
       this.rollFrom = this.shownPoints;
-      this.rollTo = pilot.points;
+      this.rollTo = balance;
       this.rollAt = now;
     }
     const t = Math.min(1, (now - this.rollAt) / ROLL_MS);
@@ -101,12 +98,6 @@ export class HudMotion {
     return Math.round(this.shownPoints);
   }
 
-  /** The recent gain and how far its "+N" pop has risen and faded, or null when idle. */
-  pop(now: number): { amount: number; t: number } | null {
-    const t = (now - this.popAt) / POP_MS;
-    return t >= 0 && t < 1 && this.popAmount > 0 ? { amount: this.popAmount, t } : null;
-  }
-
   /** 0..1 slide-in of the current top event. */
   eventIn(now: number): number {
     return Math.min(1, Math.max(0, (now - this.eventAt) / EVENT_IN_MS));
@@ -123,8 +114,6 @@ export class HudMotion {
     this.hitAt = Number.NEGATIVE_INFINITY;
     this.lastNow = Number.NaN;
     this.shownPoints = Number.NaN;
-    this.popAmount = 0;
-    this.popAt = Number.NEGATIVE_INFINITY;
     this.eventId = null;
     this.toast = null;
   }

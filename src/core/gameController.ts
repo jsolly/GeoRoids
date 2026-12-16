@@ -50,6 +50,7 @@ import {
   resetWorldScene,
 } from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
+import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
@@ -354,6 +355,7 @@ export class GameController {
       return;
     }
     this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
+    noteLocalDelivery(delivery.position);
     playDeliveryReward();
     playLocalHaptic(true, 'pickup');
   };

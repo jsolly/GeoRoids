@@ -77,7 +77,7 @@ export interface GameCommands {
   recoverPhoneCollection(): void;
   downloadPhoneCollection(): Promise<PhoneCollectorDownload | null>;
   closeShipTools(): void;
-  /** Equip a tool from the picker overlay or the phone equipment menu. */
+  /** Equip a tool from the picker overlay or the phone Tool chip. */
   equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }
 

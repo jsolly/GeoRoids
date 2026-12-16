@@ -93,7 +93,6 @@ export const VISUAL = {
   EXPLOSION_SPREAD_RATIO: 2.05,
   EXPLOSION_SPARKS: 8,
   EXPLOSION_RING_RATIO: 2.35,
-  EXPLOSION_HIT_TICKS: 4,
   LOOT_STROKE_WIDTH: 2,
   LOOT_GLOW: 2,
   /** Tap canister aura is slightly larger than its stroke. */
@@ -104,11 +103,8 @@ export const VISUAL = {
   LOOT_SHARD_DENSE_INNER: 0.68,
   /** Positive screen-space radius keeps tiny world drops visible at deep zoom. */
   LOOT_MIN_SCREEN_PX: 5,
-  MINIMAP_DOT: 6,
-  MINIMAP_LOCAL_SIZE: 8,
   HUD_INSET: 16,
-  NAME_LABEL_FONT: '11px Arial',
-  NAME_LABEL_ALPHA: 0.4,
+  NAME_LABEL_FONT: '600 12px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   // Thin gray contour lines; index lines are slightly stronger.
   CONTOUR_STROKE_WIDTH: 1,
   CONTOUR_ALPHA: 0.28,

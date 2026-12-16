@@ -6,19 +6,25 @@ import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePi
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { canvasManager } from '../canvasSurface';
+import { crewCallsigns } from '../crewCallsigns';
 import { crewRosterHeight, drawCrewRoster } from './crewRoster';
 import { drawEdgeMarkers } from './edgeMarkers';
 import { drawEventLine, drawToast } from './eventLine';
 import { type HudThreat, type HudThreatSet, PanelClearance } from './hudClearance';
+import { HudFx } from './hudFx';
 import type { HudLayout } from './hudLayout';
 import { HULL_CRITICAL, readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudRect } from './hudStyle';
 import { drawMiniMap } from './minimap';
 import { drawObjectiveCard } from './objectiveCard';
-import { drawPilotPanel } from './pilotPanel';
+import { drawPilotPanel, pilotPanelAnchors } from './pilotPanel';
+import { ShipTags } from './shipTags';
 
 const motion = new HudMotion();
+const fx = new HudFx();
+const tags = new ShipTags();
+const anchors = { points: { x: 0, y: 0 }, ore: { x: 0, y: 0 } };
 const clearance = new PanelClearance();
 const panels: HudRect[] = [];
 /** The panels whose glass clears over a threat, in `PanelClearance` order. */
@@ -39,7 +45,10 @@ const NO_METEORS: readonly HudThreat[] = [];
 /** Forget the HUD's rolling numbers and trails when a session ends. */
 export function resetHud(): void {
   motion.reset();
+  fx.reset();
+  tags.reset();
   clearance.reset();
+  crewCallsigns.reset();
 }
 
 /**
@@ -76,7 +85,8 @@ export function drawHud(
 ): void {
   const ship = local.ship;
   const model = readHudModel(local, players, roids, Date.now() + ship.furnaceClockOffsetMs);
-  motion.observe(model, now);
+  fx.observe(model, ship.position, now);
+  motion.observe(model, now, fx.heldPoints());
 
   // Every panel paints in HUD units; on large desktop screens one unit is more than a pixel.
   const { scale } = layout;
@@ -145,6 +155,7 @@ export function drawHud(
       layout.pilot,
       model.pilot,
       motion,
+      fx,
       layout.compact,
       now,
       clearance.level(PILOT_GLASS)
@@ -156,9 +167,23 @@ export function drawHud(
       layout.compact,
       clearance.level(OBJECTIVE_GLASS)
     );
-    drawCrewRoster(ctx, layout, model.crew, now, clearance.level(ROSTER_GLASS));
+    drawCrewRoster(ctx, layout, model.crew, now, motion.points(), clearance.level(ROSTER_GLASS));
     drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), now);
     drawToast(ctx, layout, model.toast, motion.toastIn(now), hudViewport.width);
+    // Crew tags and flying rewards ride above the panels: a partner under the build order keeps
+    // their name, and a reward visibly lands in the counter.
+    tags.draw(
+      ctx,
+      players,
+      local.id,
+      project,
+      canvasManager.presentedWorldScale() / scale,
+      hudViewport,
+      layout.compact,
+      now
+    );
+    pilotPanelAnchors(layout.pilot, layout.compact, anchors);
+    fx.draw(ctx, project, anchors.points, anchors.ore, layout.compact, now);
   } finally {
     ctx.restore();
   }

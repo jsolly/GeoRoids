@@ -93,6 +93,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Railpack's plans merge layers (BuildKit's mergeop), which Docker's built-in BuildKit runs
+      # only on the containerd image store; the runner's Docker ships with it off.
+      - name: Turn on Docker's containerd image store
+        run: |
+          sudo mkdir -p /etc/docker
+          config=$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+          jq '.features."containerd-snapshotter" = true' <<<"$config" | sudo tee /etc/docker/daemon.json >/dev/null
+          sudo systemctl restart docker
+          docker info --format '{{json .DriverStatus}}'
       # No Railway credential: this rebuilds what Railway builds, it deploys nothing.
       - name: Build the server with the pinned Railpack release
         run: bash scripts/railpack-build.sh

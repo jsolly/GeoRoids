@@ -54,7 +54,11 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   also holds a pilot against a rock for three seconds and steers away on one
   epoch); remote ships, their cargo and other rocks
   are drawn 100 ms behind the newest snapshot (`NetClock`,
-  `RemoteShipTimeline`). A rock that starts or stops being predicted keeps
+  `RemoteShipTimeline`); when the snapshots stall, a rock drawn from them
+  coasts on from the newest with the shared belt step, so a rock that meets
+  nothing is drawn where the server has it however long the stall lasts (the
+  same test's stalled crewmate), and only a contact the stalled pilot has not
+  heard of eases back once it hears. A rock that starts or stops being predicted keeps
   the tick it was drawn at and runs onto its new timeline within about 150 ms
   (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
   other pilot does at that tick, never an interpolated pose stamped as a

@@ -179,9 +179,18 @@ function checkUnusedTypescript(root = process.cwd(), configName = 'config/typesc
         ],
       })
     );
+    // ts-prune 0.10 has no -u; --ignore matches each whole report line, and an export only its
+    // own module uses ends in "(used in module)".
     return spawnSync(
       process.execPath,
-      [resolve('node_modules/.bin/ts-prune'), '--error', '--project', 'tsconfig.json'],
+      [
+        resolve('node_modules/.bin/ts-prune'),
+        '--error',
+        '--ignore',
+        'used in module',
+        '--project',
+        'tsconfig.json',
+      ],
       { cwd: temporary, encoding: 'utf8', timeout: 120000 }
     );
   } finally {

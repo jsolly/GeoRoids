@@ -10,7 +10,7 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | Where | Runs |
 | --- | --- |
 | `pre-commit` | staged Markdown, the Bash floor and Biome lint (`check:lint`) |
-| `npm run check:changed` | `check:ts`, `check:frontend`, `check:wiki` (the Wiki review against `origin/main`), `check:knip`, `check:ts-prune` and `check:members`; no tests |
+| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:wiki` (the Wiki review against `origin/main`), `check:knip`, `check:ts-prune` and `check:members`, every stage even after one fails; no tests |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the battery below |
 | `Browser sanity`, optional | the WebGL2 renderer in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |

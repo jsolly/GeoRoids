@@ -647,8 +647,59 @@ export const scenarios = {
   },
 };
 
+/**
+ * A one-pilot staged moment with the crew added, for judging co-op audio: each wingman holds
+ * a lane out from the observer's start and chips a tough rock of its own, so the clip carries
+ * teammates' lasers and hits (panned, a layer back) under the observer's own moment. These
+ * are opt-in by name (`--scenarios smash-crew`); `all` keeps the solo originals.
+ */
+function withCrew(name) {
+  const solo = scenarios[name];
+  return {
+    ...solo,
+    description: `${solo.description} The crew mines beside it.`,
+    pilots: 3,
+    crewVariant: true,
+    stage: (layout) => {
+      const scene = solo.stage(layout);
+      const lane = layout.profile.touch ? 150 : 260;
+      const back = -180;
+      const ahead = back + 26 + layout.profile.standoff + 20;
+      return {
+        ...scene,
+        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
+        rocks: [
+          ...scene.rocks,
+          {
+            name: 'left-wing',
+            material: 'ice',
+            size: 26,
+            health: 100_000,
+            at: layout.at(ahead, lane),
+          },
+          {
+            name: 'right-wing',
+            material: 'rubble',
+            size: 26,
+            look: 2,
+            health: 100_000,
+            at: layout.at(ahead, -lane),
+          },
+        ],
+      };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
+      ...solo.steps,
+    ],
+  };
+}
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
+  scenarios[`${name}-crew`] = withCrew(name);
+}
+
 /** Where each scenario's scene is laid out from, unless it lays itself out from Town Square. */
 export const STAGE_ORIGIN = OPEN;
 
-/** Default order for `capture.mjs --scenarios all`. */
-export const ALL_SCENARIOS = Object.keys(scenarios);
+/** Default order for `capture.mjs --scenarios all`; the crew variants run only by name. */
+export const ALL_SCENARIOS = Object.keys(scenarios).filter((name) => !scenarios[name].crewVariant);

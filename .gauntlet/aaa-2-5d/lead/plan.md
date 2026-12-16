@@ -91,7 +91,7 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 
 John follows progress on one link: the Railway preview of jsolly/GeoRoids#1088. There's no Vercel preview, no `preview/` branch, and no second PR.
 
-1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
+1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. The Wiki source-review gate is gone (2026-12-16): until a piece branch has merged `gauntlet/aaa-2-5d` back, delete any `docs/wiki-source-review/` records and any `src/wiki/articleSources.json` it brings in. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
 2. Check types, `check:shaders` and `build`, smoke-test in a browser, then push.
 3. Comment `/preview` on #1088, alone on the first line, followed by the Claude Code footer. Wait for the reply, confirm `/preview-release.txt` serves the pushed SHA, then play it in a browser. It runs the whole stack on a throwaway world.
 4. Send John the Railway link, the SHA, and which pieces are in it, judged or not.

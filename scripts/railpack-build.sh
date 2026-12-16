@@ -28,7 +28,10 @@ set -euo pipefail
 RAILPACK_VERSION=0.46.1
 RAILPACK_SHA256=3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60
 RAILPACK_FRONTEND=ghcr.io/railwayapp/railpack-frontend:v0.46.1@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef
-BUILDKIT_IMAGE=moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
+# BuildKit comes from mirror.gcr.io, Google's public Docker Hub mirror, not Docker Hub itself:
+# hosted runners send Docker Hub credentials it rejects, and anonymous pulls share a per-IP limit.
+# The digest is Docker Hub's moby/buildkit v0.34.1, so the pull verifies the same image.
+BUILDKIT_IMAGE=mirror.gcr.io/moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
 START_COMMAND='bash scripts/railway-start.sh'
 BOOTSTRAP_SECONDS=180
 

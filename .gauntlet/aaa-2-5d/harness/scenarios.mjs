@@ -304,7 +304,7 @@ export const scenarios = {
         flyInCaptures: [
           { name: 'spawn-fly-in', delayMs: 250 },
           { name: 'spawn-fly-in-late', delayMs: 700 },
-          // After the title launch fades into the dive's opening chart.
+          // Older builds: the dive's opening chart. Current builds: the launch's dive onto the floor.
           { name: 'spawn-fly-in-chart', delayMs: 900 },
         ],
       },

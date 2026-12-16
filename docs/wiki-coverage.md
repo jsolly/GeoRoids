@@ -68,9 +68,9 @@ while the surviving deterministic cases define the automated proof.
 - Keep article IDs and related IDs resolvable. The two kit IDs must remain
   scout and hauler; controls is the getting-started
   entry used by the home page.
-- Keep every article sources array as plain text paths that exist in the
-  checkout. Include the definition that owns an exact value and the test or
-  server path that proves important behavior.
+- Cite owning source paths in this inventory's tables as plain paths that
+  exist in the checkout: the definition that owns an exact value and the test
+  or server path that proves important behavior.
 - Prefer imports from client and shared definitions for values rendered in
   content. Server-only rules may stay in reviewed prose, but their server
   source must be cited.
@@ -328,8 +328,8 @@ The completion receipt for this baseline is maintained on
 [the Wiki audit task](https://app.todoist.com/app/task/6hgH24P48f2phQ7v).
 It must identify the merged PR, deployed release, full gate, desktop/touch Wiki
 observations, two-client delivery, genuine reconnect, SQLite restart evidence and
-media verification. This ledger does not prove those checks passed. Each future mechanic's feature PR owns its inventory row, source
-mapping, reference values, demonstrations and validation.
+media verification. This ledger does not prove those checks passed. Each future mechanic's feature PR owns its inventory row,
+reference values, demonstrations and validation.
 
 The natural-belt towing exception, healing resets and restart/offline delivery
 credit were proved by unit scenarios retired on December 15, 2026; no automated

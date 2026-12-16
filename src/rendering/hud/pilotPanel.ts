@@ -2,7 +2,7 @@ import { formatPoints } from '../../utils/formatPoints';
 import type { HudFx } from './hudFx';
 import { crateIcon, kitBadge, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot } from './hudModel';
-import { HULL_CRITICAL } from './hudModel';
+import { HULL_CRITICAL, HULL_WORN } from './hudModel';
 import type { HudMotion } from './hudMotion';
 import {
   drawLabel,
@@ -220,7 +220,8 @@ export function drawPilotPanel(
   const [hullY, oreY, statusY] = m.rowYs;
 
   // Hull, with the spawn shield wrapped around it while it lasts.
-  const hullInk = critical ? HUD_INK.danger : HUD_INK.health;
+  // The gauge changes color as it drains: green, amber below 55%, red and breathing below 30%.
+  const hullInk = critical ? HUD_INK.danger : hull < HULL_WORN ? HUD_INK.warning : HUD_INK.health;
   const shielded = pilot.shield > 0;
   drawLabel(
     ctx,

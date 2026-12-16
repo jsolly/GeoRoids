@@ -124,6 +124,8 @@ export interface HudModel {
 
 /** Below this share of the hull, the HUD calls the damage critical. */
 export const HULL_CRITICAL = 0.3;
+/** Below this share every hull gauge turns amber, and below `HULL_CRITICAL` red. */
+export const HULL_WORN = 0.55;
 
 const SPAWN_SHIELD_FRAMES = SHIP.INVINCIBILITY_DURATION_FRAMES;
 

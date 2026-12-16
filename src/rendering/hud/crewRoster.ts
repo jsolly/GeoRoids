@@ -1,7 +1,7 @@
 import { formatPoints } from '../../utils/formatPoints';
 import { kitGlyph, pointsIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import { HULL_CRITICAL, type HudCrewMember } from './hudModel';
+import { HULL_CRITICAL, HULL_WORN, type HudCrewMember } from './hudModel';
 import {
   chevron,
   drawLabel,
@@ -211,7 +211,11 @@ export function drawCrewRoster(
         barWidth,
         compact ? 3 : 4,
         member.health,
-        member.health < 0.3 ? HUD_INK.danger : HUD_INK.health,
+        member.health < HULL_CRITICAL
+          ? HUD_INK.danger
+          : member.health < HULL_WORN
+            ? HUD_INK.warning
+            : HUD_INK.health,
         { segments: compact ? 8 : 10, gap: 1.5 }
       );
     }

@@ -5,13 +5,11 @@ import { hexToRgba } from '../../utils/colorUtils';
 import { crewCallsigns } from '../crewCallsigns';
 import { panelCovering } from './edgeMarkers';
 import type { HudDamage } from './hudDamage';
-import { HULL_CRITICAL } from './hudModel';
+import { HULL_CRITICAL, HULL_WORN } from './hudModel';
 import { HUD_INK, type HudRect, valueFont } from './hudStyle';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-/** Below this share the hull arc turns amber, and below `HULL_CRITICAL` red. */
-const HULL_WORN = 0.55;
 /** The arc runs over the top of the ship from lower left to lower right, leaving room for the name. */
 const ARC_START = Math.PI * 0.8;
 const ARC_SPAN = Math.PI * 1.4;

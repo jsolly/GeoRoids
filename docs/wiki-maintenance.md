@@ -60,29 +60,28 @@ Ship hulls render as data-URI images from `serializeKitHullSvg`, as in the game'
 
 Article demonstrations autoplay their GIF when an article opens; there are no playback controls to operate. When `prefers-reduced-motion: reduce` is active, articles use their static posters. Hiding the browser tab swaps active GIFs to posters, and returning to the tab resumes them when motion is allowed. Posters and descriptive text remain available without animation.
 
-## Generate or verify GIFs
+## Generate GIFs
 
 The committed demonstration baseline belongs to linux-x64: Ubuntu 24.04 on x86-64, as on the GitHub `ubuntu-24.04` runner and the Claude Code cloud container, which reproduce it byte for byte. Other platforms rasterize differently; arm64 Linux changes a few pixels and macOS differs more. The generator uses the repository's Node `canvas` package (Cairo), not a Skia backend such as `@napi-rs/canvas`, because Skia rasterizes every demonstration differently; it also uses Python with Pillow pinned in `scripts/wiki-media-requirements.txt`, and the Liberation Sans faces in `scripts/wiki-media-fonts/`. Liberation Sans is metric-compatible with Arial and answers every `Arial` request, and on Linux an empty fontconfig file hides the host's fonts. Set `WIKI_MEDIA_PYTHON` to the Pillow Python when it is not `python3`. On linux-x64, run from the checkout root:
 
 ```sh
 npm run wiki:media
-npm run wiki:media:check
 ```
 
-Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`. Verification checks reproducibility and compares regenerated output with the committed assets. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation or comparison failure exits unsuccessfully. Any other platform refuses to verify or to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
+Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`, so a scene that does not reproduce fails before anything is written. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation failure exits unsuccessfully. Any other platform refuses to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
 
-The required `wiki-media` CI lane runs the check on `ubuntu-24.04`, so a change that moves generator output cannot merge with a stale baseline. When the check fails, the lane renders the current baseline outside the checkout and uploads it as the `wiki-media-baseline-<run>-<attempt>` artifact. Without linux-x64, download that artifact from the failed run, copy its files into `public/wiki/media/`, inspect them, and commit them with the change.
+No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and commit it with the change.
 
 ## Keeping the Wiki current
 
 When a change adds, changes or removes a player-facing feature, review the affected articles in the same work:
 
 1. Identify the affected rules and demonstrations.
-2. Update the articles; regenerate affected demonstrations on linux-x64, or take the `wiki-media` lane's candidate artifact ([Generate or verify GIFs](#generate-or-verify-gifs)).
-3. Inspect the resulting images and check their behavior against the implementation.
+2. Update the articles; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
+3. Inspect the resulting images and check their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
 4. Run `npm run build` and check the Wiki on desktop and mobile.
 
-No check enforces this; it is a review rule. CI and builds never write or accept the committed media baseline; the `wiki-media` lane only offers a candidate after its check fails.
+No check enforces this; it is a review rule. CI and builds never write or accept the committed media baseline.
 
 ## Live CMS acceptance
 

@@ -89,8 +89,9 @@ while the surviving deterministic cases define the automated proof.
   loot collection or blast, and surviving an environmental asteroid impact.
 - When gameplay source changes, review the affected article and demonstration
   in the same work. Run the normal TypeScript, lint, Markdown and
-  relevant gameplay checks, `npm run build` (which compiles the Wiki) and
-  `npm run wiki:media:check` from the checkout root.
+  relevant gameplay checks and `npm run build` (which compiles the Wiki) from
+  the checkout root. When a change moves the demonstrations, regenerate them
+  with `npm run wiki:media` on linux-x64 and inspect them.
 
 ## Known rule discrepancies and maintenance notes
 

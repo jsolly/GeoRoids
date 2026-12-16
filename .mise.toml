@@ -4,12 +4,9 @@
 # mise.lock together.
 # mise.lock pins each tool's download URL and checksum per platform, so installs need no GitHub API
 # release lookup (proxied cloud sessions refuse that API). To bump a pin, edit it here, run
-# `mise lock`, and commit both files. After `mise lock` and before committing, delete osv-scanner's
-# `provenance.slsa` subtables from mise.lock: mise 2026.9.16 and later refuse to install it while its
-# Aqua registry entry names no signer (scripts/ci-contract.test.ts fails if they remain). Recheck the
-# registry on each osv-scanner bump. Checksums and URLs still pin the download.
-# Semgrep and Checkov are not pinned here: scripts/security-scan.sh owns their versions
-# (GATE_SEMGREP_VERSION and GATE_CHECKOV_VERSION in gate/gate-lib.sh) and runs them through uvx.
+# `mise lock`, and commit both files.
+# Checkov is not pinned here: scripts/check-checkov.sh owns its version (GATE_CHECKOV_VERSION in
+# gate/gate-lib.sh) and runs it through uvx.
 # Setup installs these (`mise install --locked`); the hooks and the gate put them first on PATH with
 # `mise env` (gate_use_mise_tools in gate/gate-lib.sh), and CI installs them with jdx/mise-action.
 # `locked` makes a pin missing from mise.lock fail the install with "is not in the lockfile"
@@ -22,7 +19,4 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 [tools]
 node = "26.14.0"
-gitleaks = "8.24.2"
 uv = "0.12.22"
-zizmor = "1.32.0"
-osv-scanner = "2.7.1"

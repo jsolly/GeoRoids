@@ -140,7 +140,7 @@ export class AsteroidManager {
    */
   public refile(rocks: Iterable<AsteroidData>): void {
     for (const rock of rocks) {
-      this.index.move(rock);
+      this.index.refit(rock);
       this.noteArrival(rock);
     }
   }
@@ -153,7 +153,7 @@ export class AsteroidManager {
     if (asteroid) {
       Object.assign(asteroid, updates);
       // Position, size or outline may have changed the rock's cells.
-      this.index.move(asteroid);
+      this.index.refit(asteroid);
       this.noteArrival(asteroid);
       this.noteBoost(asteroidId);
       if (hostsBeltCrawlers(asteroid)) {
@@ -190,7 +190,7 @@ export class AsteroidManager {
    * live fragments, never the belt.
    */
   public advanceFragments(expire: (rock: AsteroidData) => void): void {
-    this.fragments.advance((rock) => this.index.move(rock), expire);
+    this.fragments.advance((rock) => this.index.refit(rock), expire);
   }
 
   /** Keep a rock in the pair tests: something touched it or is pulling it. */

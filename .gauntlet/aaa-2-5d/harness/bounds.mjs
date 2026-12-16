@@ -39,7 +39,10 @@ import {
   stamp,
 } from './util.mjs';
 
-/** Hit radii by kit (shared/shipKits.ts `hullRadiusForKit`). */
+/**
+ * Fallback hit radii by kit (shared/shipKits.ts `hullRadiusForKit`), used only when the page
+ * does not report the subject's own `ship.r`; a checkout that resizes its hulls reports it.
+ */
 const HIT_RADIUS = { scout: 15, hauler: 30 };
 const OPEN_GROUND = { x: 1800, y: -500 };
 const SUBJECT_OFFSET = 150;
@@ -260,7 +263,7 @@ async function measure({ browser, options, backend, kit, outDir }) {
       x: (state.screen.cx + (other.x - state.ship.x)) * dpr,
       y: (state.screen.cy + (other.y - state.ship.y)) * dpr,
     };
-    const hit = HIT_RADIUS[kit];
+    const hit = Number.isFinite(other?.r) && other.r > 0 ? other.r : HIT_RADIUS[kit];
     const result = await observer.page.evaluate(changedPixels, {
       withShip,
       without,

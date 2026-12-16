@@ -419,7 +419,7 @@ npm run dev:check          # status of dev servers
 npm run dev:kill           # stop only this checkout's owned dev session
 
 # Build / typecheck / lint
-npm run build              # Wiki checks + strict tsc + Astro build + built route/release/asset checks
+npm run build              # strict tsc + Astro build (compiles the Wiki) + built route/release/asset checks
 npm run check:ts           # strict client/server/shared TypeScript
 npm run check:frontend     # Astro and Svelte diagnostics; warnings fail
 npm run check:format       # pinned Prettier checks Astro/Svelte formats

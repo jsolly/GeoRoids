@@ -228,9 +228,12 @@ export function readWikiArticles(root = process.cwd()): WikiArticle[] {
       throw new Error(`Missing ship article or ability demonstration: ${kit.id}`);
     }
   }
-  for (const id of Object.keys(media)) {
+  for (const [id, item] of Object.entries(media)) {
     if (!drafts.some(({ article }) => article.media.includes(id))) {
       throw new Error(`Unplaced demonstration: ${id}`);
+    }
+    if (!item.alt.trim() || !item.caption.trim() || !item.sources.length) {
+      throw new Error(`Incomplete demonstration: ${id} needs alt text, a caption and sources`);
     }
   }
   for (const { article, tokens } of drafts) {

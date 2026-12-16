@@ -88,8 +88,9 @@ while the surviving deterministic cases define the automated proof.
   satellites, pickups, contour travel, a surge ring pushing a crew outward,
   loot collection or blast, and surviving an environmental asteroid impact.
 - When gameplay source changes, review the affected article and demonstration
-  in the same work. Run the normal TypeScript, lint, Markdown, wiki and
-  relevant gameplay checks from the checkout root.
+  in the same work. Run the normal TypeScript, lint, Markdown and
+  relevant gameplay checks, `npm run build` (which compiles the Wiki) and
+  `npm run wiki:media:check` from the checkout root.
 
 ## Known rule discrepancies and maintenance notes
 

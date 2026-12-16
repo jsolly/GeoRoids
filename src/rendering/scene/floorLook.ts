@@ -40,9 +40,9 @@ const CONTOUR_INDEX_EVERY = 5;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.024, 0.016, 0.062] as Rgb,
-  flank: [0.018, 0.046, 0.092] as Rgb,
-  high: [0.066, 0.142, 0.15] as Rgb,
+  deep: [0.036, 0.02, 0.084] as Rgb,
+  flank: [0.016, 0.042, 0.104] as Rgb,
+  high: [0.05, 0.122, 0.162] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
   /** How much of a terrace's tint follows its own level rather than the height under the point. */
@@ -53,9 +53,9 @@ const RELIEF = {
   ambient: 0.34,
   direct: 0.76,
   /** Warm lift on a slope facing the key light beyond a flat face's light, per unit of extra light. */
-  keyLift: [0.05, 0.04, 0.026] as Rgb,
+  keyLift: [0.046, 0.044, 0.05] as Rgb,
   /** Cool fill a slope turned away from the key picks up instead of going black. */
-  skyFill: [0.005, 0.014, 0.04] as Rgb,
+  skyFill: [0.008, 0.012, 0.046] as Rgb,
   /**
    * Terrace steps. Where a step faces away from the key light it casts a shadow
    * this wide (world units, when the light falls straight across it) onto the
@@ -65,7 +65,7 @@ const RELIEF = {
   stepShadow: 34,
   stepShadowShade: 0.62,
   lipWidth: 5,
-  lip: [0.11, 0.15, 0.15] as Rgb,
+  lip: [0.1, 0.14, 0.19] as Rgb,
   /** Below this slope (height per world unit) terraces are too far apart to cast steps. */
   stepSlope: 0.00015,
   /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
@@ -79,7 +79,7 @@ const RELIEF = {
   hazeScale: 2600,
   hazeFrom: 0.38,
   hazeTo: 0.8,
-  hazeStrength: 0.11,
+  hazeStrength: 0.15,
   /** Share of the haze that survives on the ridges; the rest pools in the basins. */
   hazeRidge: 0.25,
   /** World size over which the haze drifts between its two hues. */

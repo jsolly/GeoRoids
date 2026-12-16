@@ -32,10 +32,19 @@ const brake = (velocity: Velocity): void => {
   velocity.y = speed > 0 ? (velocity.y * next) / speed : 0;
 };
 
-/** Turn off the run: full thrust along +y, killing the westward speed. */
+/**
+ * Slide off the run: full thrust along +y while holding the westward speed, within the hull's
+ * top speed, so the hull stays ahead of the slung rock, one cable length behind it, until it is
+ * clear of the rock's line.
+ */
 const veerAway = (velocity: Velocity): void => {
   velocity.y = Math.min(CRUISE, velocity.y + THRUST);
-  velocity.x *= 0.9;
+  const speed = Math.hypot(velocity.x, velocity.y);
+  const top = 0.98 * SHIP.MAX_VELOCITY;
+  if (speed > top) {
+    velocity.x *= top / speed;
+    velocity.y *= top / speed;
+  }
 };
 
 /**
@@ -137,4 +146,6 @@ test('A rock slung off the cable short of the intake still drifts in on its own 
   for (const reward of delivery?.rewards ?? []) {
     expect(reward.points).toBe(points);
   }
+  // The pilot flew the slide off the rock's line itself: the server never took the hull back.
+  expect(client.epochs.size).toBe(1);
 });

@@ -6,7 +6,8 @@ import type {
   Velocity,
 } from '../../shared-types';
 import { ROID } from '../constants/gameplay';
-import { getShipKit } from '../shipKits';
+import type { ShipLoadout } from '../loadout';
+import { loadoutMass } from '../loadoutStats';
 
 /**
  * How each mineral answers a contact. Density is mass per square unit of hit
@@ -152,7 +153,7 @@ export function asteroidBodyInto(
 /** Fill `out` from a ship hull of `radius`. */
 export function shipBodyInto(
   out: ContactBody,
-  ship: { position: Position; velocity: Velocity },
+  ship: { position: Position; velocity: Velocity; loadout?: ShipLoadout | undefined },
   kitId: ShipKitId,
   radius: number
 ): ContactBody {
@@ -160,7 +161,7 @@ export function shipBodyInto(
   out.velocity = ship.velocity;
   out.spin = 0;
   out.radius = radius;
-  out.invMass = 1 / getShipKit(kitId).mass;
+  out.invMass = 1 / loadoutMass({ kitId, loadout: ship.loadout });
   out.invInertia = 0;
   out.restitution = HULL_RESPONSE.restitution;
   out.friction = HULL_RESPONSE.friction;

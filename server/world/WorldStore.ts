@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
+import type { ShipLoadout } from '../../shared/loadout';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
 import { isShipKitId } from '../../shared/shipKits';
 import { WORLD } from '../../shared/world';
@@ -32,6 +33,8 @@ import type { DiscardedWorld, LoadedWorld, WorldCheckpoint } from './worldPersis
 export interface PersistentPilot {
   silk?: number;
   equipment?: EquipmentId[];
+  /** Mounted ship modules; a missing loadout flies stock. */
+  loadout?: ShipLoadout;
   id: string;
   tokenHash: string;
   name: string;

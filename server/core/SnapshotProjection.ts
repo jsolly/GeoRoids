@@ -143,6 +143,7 @@ export class SnapshotProjection {
             equipment: [...(entity.equipment ?? [])],
             ...(entity.kitId === 'hauler' ? { haulerUtility: haulerUtilityOf(entity) } : {}),
             ...(entity.kitId === 'scout' ? { scoutUtility: scoutUtilityOf(entity) } : {}),
+            loadout: entity.loadout,
             ...(entity.playerMotion !== undefined ? { playerMotion: entity.playerMotion } : {}),
           }) satisfies ServerEntityData
       ),

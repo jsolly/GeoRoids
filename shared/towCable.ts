@@ -1,3 +1,5 @@
+import type { LoadoutHost } from './loadout';
+import { loadoutTowPull } from './loadoutStats';
 import type { AbilityBody, AbilityHost } from './shipAbilities';
 import { hullRadiusForKit } from './shipKits';
 
@@ -64,8 +66,13 @@ export function tickTowCable(
   rock.velocity.y += pull.ny * pull.impulse;
 }
 
-/** The most velocity a stretched cable adds to its cargo in one tick. */
-export const TOW_CABLE_MAX_PULL = 0.08;
+/** The most velocity a stock tow rig's stretched cable adds to its cargo in one tick. */
+const TOW_CABLE_MAX_PULL = 0.08;
+
+/** The most velocity this host's tow rig adds to its cargo in one tick. */
+export function towCableMaxPull(host: LoadoutHost): number {
+  return TOW_CABLE_MAX_PULL * loadoutTowPull(host);
+}
 
 interface Moving {
   position: { x: number; y: number };
@@ -75,10 +82,10 @@ interface Moving {
 /**
  * The pull a cable of `restLength` puts on its cargo this tick: none while
  * slack, then growing with stretch and with how fast hull and cargo separate,
- * up to TOW_CABLE_MAX_PULL along the direction toward the hull.
+ * up to `towCableMaxPull` along the direction toward the hull.
  */
 export function towCablePull(
-  host: Moving,
+  host: Moving & LoadoutHost,
   rock: Moving,
   restLength: number
 ): { nx: number; ny: number; impulse: number } | null {
@@ -92,9 +99,14 @@ export function towCablePull(
   const ny = dy / distance;
   const separatingSpeed =
     (host.velocity.x - rock.velocity.x) * nx + (host.velocity.y - rock.velocity.y) * ny;
+  // The tow rig scales both the pull and its ceiling (`shared/loadout.ts`).
+  const pull = loadoutTowPull(host);
   const impulse = Math.max(
     0,
-    Math.min(TOW_CABLE_MAX_PULL, (distance - restLength) * 0.015 + separatingSpeed * 0.12)
+    Math.min(
+      towCableMaxPull(host),
+      ((distance - restLength) * 0.015 + separatingSpeed * 0.12) * pull
+    )
   );
   return { nx, ny, impulse };
 }

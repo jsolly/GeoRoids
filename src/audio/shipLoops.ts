@@ -10,7 +10,7 @@
  * audible changes. A towed rock gaining speed also raises a tension riser.
  */
 import { SHIP } from '../../shared/constants/gameplay';
-import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
+import { towCableMaxPull, towCablePull } from '../../shared/towCable';
 import type { Position, ShipKitId, TowCable } from '../../shared-types';
 import { worldFurnaces } from '../network/worldExploration';
 import { setNearbyPilots, setTowMotion } from './musicIntensity';
@@ -188,7 +188,7 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
 /** The cable's own pull, as a share of the most it can give, over a slack floor. */
 function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
   const pull = towCablePull(ship, cargo, cable.restLength);
-  return SLACK_TENSION + (1 - SLACK_TENSION) * ((pull?.impulse ?? 0) / TOW_CABLE_MAX_PULL);
+  return SLACK_TENSION + (1 - SLACK_TENSION) * ((pull?.impulse ?? 0) / towCableMaxPull(ship));
 }
 
 interface EngineState {

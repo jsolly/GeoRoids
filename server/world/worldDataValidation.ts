@@ -4,6 +4,7 @@ import { epochField } from '../../shared/epochField';
 import { validEquipment } from '../../shared/equipment';
 import { validExploration } from '../../shared/exploration';
 import { validCivicModules } from '../../shared/furnaces';
+import { isShipLoadout } from '../../shared/loadout';
 import { finiteMotionVector } from '../../shared/playerMotion';
 import { releaseField } from '../../shared/releaseId';
 import { isShipKitId } from '../../shared/shipKits';
@@ -178,6 +179,10 @@ export function readSavedPilot(value: unknown): PersistentPilot | undefined {
   if (hullColor !== undefined && typeof hullColor !== 'string') {
     return undefined;
   }
+  const loadout = pilot['loadout'];
+  if (loadout !== undefined && !isShipLoadout(loadout)) {
+    return undefined;
+  }
   if (
     typeof id !== 'string' ||
     typeof name !== 'string' ||
@@ -194,6 +199,7 @@ export function readSavedPilot(value: unknown): PersistentPilot | undefined {
     name,
     score,
     ...(equipment !== undefined ? { equipment: [...equipment] } : {}),
+    ...(loadout !== undefined ? { loadout: { ...loadout } } : {}),
     cargo: typeof cargo === 'number' ? cargo : 0,
     purchases: Array.isArray(purchases) ? purchases : [],
     ...(typeof silk === 'number' ? { silk } : {}),

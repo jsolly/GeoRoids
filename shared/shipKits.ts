@@ -1,5 +1,6 @@
 import type { ShipKitId } from '../shared-types';
 import { GAME, SHIP } from './constants/gameplay';
+import { loadoutFactor, type ShipLoadout } from './loadout';
 
 export const SHIP_KIT_IDS = ['scout', 'hauler'] as const;
 
@@ -88,6 +89,8 @@ interface KitStatTarget {
   kitId: ShipKitId;
   maxHealth: number;
   health: number;
+  /** The mounted modules (`./loadout`); missing flies stock. */
+  loadout?: ShipLoadout | undefined;
 }
 
 interface KitShipTarget extends KitStatTarget {
@@ -100,18 +103,18 @@ export function hullRadiusForKit(kitId: unknown): number {
   return getShipKit(kitId).size / 2;
 }
 
-/** Shared kit application. Does not touch playfield colors. */
+/** Shared kit application with the target's loadout. Does not touch playfield colors. */
 export function applyShipKitStats(target: KitStatTarget, kitId: unknown): ShipKit {
   const kit = getShipKit(kitId);
   target.kitId = kit.id;
-  target.maxHealth = kit.maxHealth;
-  target.health = kit.maxHealth;
+  target.maxHealth = Math.round(kit.maxHealth * loadoutFactor(target, 'hull'));
+  target.health = target.maxHealth;
   return kit;
 }
 
 export function applyShipKitToShip(ship: KitShipTarget, kitId: unknown): ShipKit {
   const kit = applyShipKitStats(ship, kitId);
   ship.r = hullRadiusForKit(kit.id);
-  ship.shotCooldown = kit.shotCooldown;
+  ship.shotCooldown = Math.round(kit.shotCooldown * loadoutFactor(ship, 'fireInterval'));
   return kit;
 }

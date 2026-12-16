@@ -4,6 +4,7 @@ import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import {
   activateAbilityOnHost,
   clearHaulerLatch,
@@ -156,7 +157,7 @@ export class ShipAbilityManager {
       entity.navigationAssistFrames = Math.max(0, (entity.navigationAssistFrames ?? 0) - 1);
       const scanRange =
         entity.kitId === 'scout' && entity.abilityActiveFrames > 0
-          ? SHIP_ABILITY.SCAN_RANGE
+          ? loadoutScanReach(entity)
           : this.inputs.pickups.countOrbitingFor(entity.id) > 0
             ? SATELLITE_PICKUP.SCAN_RANGE
             : 0;
@@ -275,7 +276,7 @@ export class ShipAbilityManager {
           entity.id,
           entity.position,
           this.inputs.rocks.getAllAsteroids(),
-          SHIP_ABILITY.SCAN_RANGE
+          loadoutScanReach(entity)
         );
       }
       return activated;

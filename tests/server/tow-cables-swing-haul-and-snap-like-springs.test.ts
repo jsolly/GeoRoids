@@ -8,10 +8,14 @@ import { IMPACT } from '../../shared/physics/impact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { TERRAIN } from '../../shared/terrainConfig';
 import { ensureTerrain, getTerrainField, getTerrainSeed } from '../../shared/terrainField';
-import type { ContourLockState, Position, Velocity } from '../../shared-types';
+import type { ContourLockState, Position } from '../../shared-types';
 import {
   actor,
+  closeTo,
+  cruise,
+  face,
   flyTogether,
+  gap,
   hold,
   latestFrame,
   PredictedAgainstServer,
@@ -31,21 +35,9 @@ const TOW_LINE_FLIGHT_FRAMES = 90;
 /** How far a predicting pilot may draw a rock from where the server has it (`sync.mjs`). */
 const ROCK_AGREEMENT_PX = 8;
 const THRUST = SHIP.THRUST / GAME.FPS;
-const CRUISE = 0.8 * SHIP.MAX_VELOCITY;
 
-/** Full thrust along -y up to cruise, damping sideways drift: a hard 90° turn off an x run. */
-const turnDown = (velocity: Velocity): void => {
-  velocity.y = Math.max(-CRUISE, velocity.y - THRUST);
-  velocity.x *= 0.9;
-};
-
-/** Thrust along -x, held at `speed`. */
-function cruiseLeft(speed: number) {
-  return (velocity: Velocity): void => {
-    velocity.x = Math.max(-speed, velocity.x - THRUST);
-    velocity.y *= 0.9;
-  };
-}
+/** Full thrust along -y: a hard 90° turn off an x run. */
+const turnDown = cruise(Math.PI / 2);
 
 type TestWorld = Awaited<ReturnType<typeof testWorld>>;
 
@@ -225,7 +217,10 @@ test('Two Haulers crewing a colossal deposit both feel its weight, while an unla
  * A point on a contour rail near `near` whose rail runs west (-x), staying within about 15° of
  * it through the first two and a half seconds of a sprint from rest, and the rail itself.
  */
-function westboundRail(near: Position): { at: Position; rail: ContourLockState } {
+function westboundRail(near: Position): {
+  at: Position;
+  rail: ContourLockState;
+} {
   const field = getTerrainField();
   for (let dx = -400; dx <= 400; dx += 40) {
     for (let dy = -400; dy <= 400; dy += 40) {
@@ -271,15 +266,6 @@ function westboundRail(near: Position): { at: Position; rail: ContourLockState }
     }
   }
   throw new Error(`No westbound contour rail near ${near.x}, ${near.y}`);
-}
-
-/** Steers a predicting client's hull to `point` and holds it there. */
-function closeTo(client: PredictingClient, point: Position) {
-  return (velocity: Velocity): void => {
-    const hull = client.ship.position;
-    velocity.x = Math.max(-CRUISE, Math.min(CRUISE, (point.x - hull.x) * 0.05));
-    velocity.y = Math.max(-CRUISE, Math.min(CRUISE, (point.y - hull.y) * 0.05));
-  };
 }
 
 /** How far the line between `pilot`'s hull and `cargoId` runs short of its rest length. */
@@ -333,22 +319,39 @@ test('A slack line yanked at full thrust off a moored bumper holds in the open f
 
   // Both close 150 px on their bumpers, leaving well over 100 px of line slack.
   await flyTogether(world, [open, sprinter], 240, (client) =>
-    closeTo(client, client === open ? yankFrom.open : yankFrom.rail)
+    closeTo(client === open ? yankFrom.open : yankFrom.rail)
   );
   expect(slackOn(latestFrame(openPilot), openPilot.id, 'mooring')).toBeGreaterThan(100);
   expect(slackOn(latestFrame(sprinterPilot), sprinterPilot.id, 'bollard')).toBeGreaterThan(100);
 
+  // The sprinter turns its nose west on the spot and locks the rail under it.
+  await flyTogether(world, [open, sprinter], 30, (client) =>
+    client === open ? hold : face(Math.PI)
+  );
+  expect(sprinter.lockContour()).toEqual(rail);
   // Then both pull away at full power: the open-field Hauler on its own engines, the sprinter
-  // locked onto the westbound rail at rail speed. The open line takes the yank and holds the
-  // hull at the end of it; the rail runs the slack out faster than the cap can stop the hull,
-  // the bollard cannot give, and that line snaps.
-  sprinter.rail = rail;
-  await flyTogether(world, [open, sprinter], 150, (client) =>
-    client === open ? thrustX(-1) : hold
+  // on the westbound rail at rail speed. The open line takes the yank and holds the hull at the
+  // end of it; the rail runs the slack out faster than the cap can stop the hull, the bollard
+  // cannot give, and that line snaps.
+  let openStretch = 0;
+  await flyTogether(
+    world,
+    [open, sprinter],
+    150,
+    () => thrustX(-1),
+    () => {
+      openStretch = Math.max(
+        openStretch,
+        -slackOn(latestFrame(openPilot), openPilot.id, 'mooring')
+      );
+    }
   );
   const end = latestFrame(openPilot);
   expect(actor(end, openPilot.id).towCable?.targetId).toBe('mooring');
-  expect(-slackOn(end, openPilot.id, 'mooring')).toBeLessThan(TOW_SPRING.SNAP_STRETCH / 4);
+  // The open-field Hauler hit the end of its line at its top cruise along a contour, and the
+  // line stopped it well short of the stretch that snaps one.
+  expect(openStretch).toBeGreaterThan(TOW_SPRING.SNAP_STRETCH / 4);
+  expect(openStretch).toBeLessThan((3 * TOW_SPRING.SNAP_STRETCH) / 4);
   const sprinted = latestFrame(sprinterPilot);
   expect(actor(sprinted, sprinterPilot.id).towCable ?? null).toBeNull();
   expect(actor(sprinted, sprinterPilot.id).harpoonTargetId ?? null).toBeNull();
@@ -364,6 +367,63 @@ test('A slack line yanked at full thrust off a moored bumper holds in the open f
   // Both pilots flew it all themselves: the server never took a hull back.
   expect(open.epochs.size).toBe(1);
   expect(sprinter.epochs.size).toBe(1);
+});
+
+/** How far an unladen hull sprints along `rail` from rest at `at` in `frames` frames. */
+function unladenSprint(at: Position, rail: ContourLockState, frames: number): number {
+  let cursor = { ...at };
+  let speed = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    const velocity = acceleratedContourVelocity(cursor, rail, SHIP.MAX_VELOCITY, speed, THRUST);
+    if (!velocity) {
+      throw new Error('The rail ran out');
+    }
+    speed = Math.hypot(velocity.x, velocity.y);
+    cursor = { x: cursor.x + velocity.x, y: cursor.y + velocity.y };
+  }
+  return Math.hypot(cursor.x - at.x, cursor.y - at.y);
+}
+
+test('A Hauler sprinting a contour rail feels its cargo hold it back along the rail', async () => {
+  const seed = 43;
+  ensureTerrain(seed);
+  const { at: railAt, rail } = westboundRail({ x: -6200, y: 6000 });
+  const world = await testWorld({
+    seed,
+    scene: {
+      pilots: [{ name: 'Hauler', kit: 'hauler', at: railAt }],
+      rocks: [
+        {
+          id: 'cargo',
+          material: 'metal',
+          size: 70,
+          at: { x: railAt.x + 180, y: railAt.y },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const hauler = world.pilot('Hauler');
+  const client = new PredictingClient(hauler, await hauler.frame(), 0);
+  await latchAhead(world, [client]);
+  expect(actor(latestFrame(hauler), hauler.id).towCable?.targetId).toBe('cargo');
+
+  // The pilot turns west on the spot, locks the rail and sprints it with the cargo in tow.
+  await flyTogether(world, [client], 30, () => face(Math.PI));
+  expect(client.lockContour()).toEqual(rail);
+  const from = { ...client.ship.position };
+  const SPRINT_FRAMES = 90;
+  await flyTogether(world, [client], SPRINT_FRAMES, () => thrustX(-1));
+  // The cable slows the hull along its rail: it runs well short of where an unladen hull
+  // sprinting the same rail from rest would be, still on the rail and still towing.
+  const laden = gap(client.ship.position, from);
+  expect(laden).toBeGreaterThan(50);
+  expect(unladenSprint(from, rail, SPRINT_FRAMES) - laden).toBeGreaterThan(100);
+  expect(client.ship.contourLock).toEqual(rail);
+  const end = latestFrame(hauler);
+  expect(actor(end, hauler.id).contourLock).toEqual(rail);
+  expect(actor(end, hauler.id).towCable?.targetId).toBe('cargo');
+  expect(client.epochs.size).toBe(1);
 });
 
 /**
@@ -388,12 +448,12 @@ async function haulIntoLooseRock(seed: number, speed: number) {
   while (actor(latestFrame(hauler), hauler.id).position.x > loose.x - 60) {
     frames += 1;
     expect(frames).toBeLessThan(2_000);
-    await flyTogether(world, [client], 1, () => cruiseLeft(speed));
+    await flyTogether(world, [client], 1, () => cruise(Math.PI, speed));
   }
   const before = latestFrame(hauler);
   expect(rockIn(before, 'cargo').position.x).toBeGreaterThan(loose.x + 60);
   world.addRock({ id: 'loose', material: 'rubble', size: 20, at: loose });
-  await flyTogether(world, [client], 120, () => cruiseLeft(speed));
+  await flyTogether(world, [client], 120, () => cruise(Math.PI, speed));
   return {
     hauler,
     after: latestFrame(hauler),
@@ -402,7 +462,7 @@ async function haulIntoLooseRock(seed: number, speed: number) {
 }
 
 test('Cargo hauled fast into a loose rock smashes both with a big impact, and a slow nudge only bounces', async () => {
-  const fast = await haulIntoLooseRock(41, CRUISE);
+  const fast = await haulIntoLooseRock(41, Number.POSITIVE_INFINITY);
   expect(fast.hauledAt).toBeGreaterThan(1);
   const smash = fast.hauler.impacts.find((impact) => impact.kinds[0] === 'cargo');
   expect(smash?.smash).toBe(true);

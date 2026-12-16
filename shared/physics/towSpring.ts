@@ -45,9 +45,10 @@ export const TOW_SPRING = {
   /**
    * Past the cap a cable stretches instead of pulling harder, and one already
    * over its cap that has stretched this far past its rest length snaps. A
-   * slack line yanked at open-field cruise stops the hull in under a fifth of
-   * this, even on a moored bumper; one yanked by a hull sprinting a contour
-   * rail away from a moored bumper runs past it and snaps.
+   * slack line yanked at open-field cruise, even at the top speed of a run
+   * along the contours, stops the hull within three quarters of this on a
+   * moored bumper; one yanked by a hull sprinting a contour rail away from a
+   * moored bumper runs past it and snaps.
    * The same bound breaks a line whose hull is reported running on against
    * it, as a browser that drops its share of the load would.
    */

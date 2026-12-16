@@ -39,8 +39,8 @@ rock holds the hull back. Towed cargo sheds `CARGO_DRAG / (density × size)` of 
 speed a tick. A cable asked for more than its cap once stretched
 `TOW_SPRING.SNAP_STRETCH` past its rest length snaps. The cap sits above every
 steady pull a Hauler's engines make, so a full-thrust pull on a moored bumper
-holds, and a slack line yanked at open-field cruise stops the hull well short of
-the snap; a Hauler sprinting a contour rail away from a moored bumper runs the
+holds, and a slack line yanked at open-field cruise, even at the top speed of a
+run along the contours, stops the hull short of the snap; a Hauler sprinting a contour rail away from a moored bumper runs the
 slack out faster than the cap can stop it, and that line snaps.
 The server runs the spring
 in `ShipAbilityManager` before the belt step, against the hull its pilot's

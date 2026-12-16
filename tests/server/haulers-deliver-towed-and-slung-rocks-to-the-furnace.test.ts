@@ -1,51 +1,31 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
-import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { furnaceReward, TOWN_HEARTH } from '../../shared/furnaces';
-import type { Velocity } from '../../shared-types';
 import {
   actor,
+  cruise,
   flyTogether,
+  headingTo,
   hold,
   latestFrame,
   PredictingClient,
   rockIn,
   testWorld,
+  thrustX,
 } from './server.helpers';
 
 /** Frames a fired tow line needs to reach a rock just ahead, with room to spare. */
 const TOW_LINE_FLIGHT_FRAMES = 90;
-const THRUST = SHIP.THRUST / GAME.FPS;
-const CRUISE = 0.8 * SHIP.MAX_VELOCITY;
 
-/** Full thrust along -x up to cruise, damping sideways drift. */
-const haulLeft = (velocity: Velocity): void => {
-  velocity.x = Math.max(-CRUISE, velocity.x - THRUST);
-  velocity.y *= 0.9;
-};
-
-/** Brake to a stop. */
-const brake = (velocity: Velocity): void => {
-  const speed = Math.hypot(velocity.x, velocity.y);
-  const next = Math.max(0, speed - THRUST);
-  velocity.x = speed > 0 ? (velocity.x * next) / speed : 0;
-  velocity.y = speed > 0 ? (velocity.y * next) / speed : 0;
-};
+/** Full thrust west, across the square toward the hearth. */
+const haulLeft = thrustX(-1);
 
 /**
- * Slide off the run: full thrust along +y while holding the westward speed, within the hull's
- * top speed, so the hull stays ahead of the slung rock, one cable length behind it, until it is
- * clear of the rock's line.
+ * Slide off the run: the nose swings about 37° south of west under full thrust, so the hull
+ * stays ahead of the slung rock, one cable length in front of it, until it is clear of the
+ * rock's line.
  */
-const veerAway = (velocity: Velocity): void => {
-  velocity.y = Math.min(CRUISE, velocity.y + THRUST);
-  const speed = Math.hypot(velocity.x, velocity.y);
-  const top = 0.98 * SHIP.MAX_VELOCITY;
-  if (speed > top) {
-    velocity.x *= top / speed;
-    velocity.y *= top / speed;
-  }
-};
+const veerAway = cruise(headingTo({ x: 0, y: 0 }, { x: -0.8, y: 0.6 }));
 
 /**
  * A Hauler east of Town Square with a rubble rock ahead of its nose, and a Scout beside the rock
@@ -105,7 +85,7 @@ test('A Hauler that tows a rock into Town Square’s intake delivers it, and the
       expect(reward.points).toBe(points);
     }
   }
-  await flyTogether(world, [client], 2, () => brake);
+  await flyTogether(world, [client], 2, () => hold);
   const after = latestFrame(hauler);
   expect(after.state.asteroids.map((row) => row.id)).not.toContain('cargo');
   expect(actor(after, hauler.id).towCable ?? null).toBeNull();

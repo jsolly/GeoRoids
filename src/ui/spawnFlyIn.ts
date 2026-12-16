@@ -21,6 +21,8 @@ const RETICLE_TICKS: ReadonlyArray<readonly [number, number]> = [
 
 let frameRequest: number | null = null;
 let generation = 0;
+/** Start of the running dive on the animation clock; a lead-in moves it later. */
+let started = 0;
 let overlay: HTMLCanvasElement | null = null;
 let visibilityChanged: ((visible: boolean) => void) | undefined;
 
@@ -67,6 +69,16 @@ function skipSpawnFlyIn(): void {
   stopSpawnFlyIn();
 }
 
+/**
+ * Hold the running dive on its opening chart a little longer: the title stage's launch
+ * plays over it first and fades into that chart, so the dive starts once it is seen.
+ */
+export function delaySpawnFlyIn(ms: number): void {
+  if (frameRequest !== null) {
+    started += Math.max(0, ms);
+  }
+}
+
 /** Isonzo-style deploy camera: whole world → local ship. Any key or tap skips it. */
 export function playSpawnFlyIn(): void {
   stopSpawnFlyIn();
@@ -81,7 +93,7 @@ export function playSpawnFlyIn(): void {
   visibilityChanged?.(true);
   window.addEventListener('keydown', skipSpawnFlyIn, true);
   window.addEventListener('pointerdown', skipSpawnFlyIn, true);
-  const started = performance.now();
+  started = performance.now();
   const ticket = generation;
 
   const render = (now: number): void => {
@@ -90,7 +102,7 @@ export function playSpawnFlyIn(): void {
     }
     frameRequest = null;
     const ship = PlayerManager.getInstance().getLocalPlayer()?.ship;
-    const elapsed = now - started;
+    const elapsed = Math.max(0, now - started);
     if (!ship || elapsed >= HOLD_MS + DIVE_MS + FADE_MS) {
       ship?.beginHullAssembly();
       stopSpawnFlyIn();

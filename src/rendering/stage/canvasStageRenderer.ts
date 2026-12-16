@@ -1,0 +1,392 @@
+/**
+ * Canvas 2D twin of the menu stage. It projects the same facets through the
+ * same matrix as the WebGL2 stage, shades each with `shadeFacet`, and paints
+ * them back to front, so the title looks the same with or without WebGL2 (art
+ * canon, "Renderers").
+ */
+
+import {
+  type ResolvedSurface,
+  type Rgb,
+  resolveSurface,
+  shadeFacet,
+  tonemapShoulder,
+} from '../scene/shading';
+import { type Projected, projectPoint, type StageView } from './stageCamera';
+import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
+import {
+  CHANNELS,
+  FLOOR_INK,
+  floorInk,
+  GRID_COLOR,
+  type StageDecal,
+  type StageFrame,
+  type StageLines,
+  type StageMeshInstance,
+  type StageMeshKey,
+  type StageStreak,
+} from './stageScene';
+
+function channel(value: number): number {
+  return Math.round(Math.min(1, Math.max(0, tonemapShoulder(value))) * 255);
+}
+
+function rgba(color: Readonly<Rgb>, alpha: number): string {
+  return `rgba(${channel(color[0])},${channel(color[1])},${channel(color[2])},${Math.min(1, Math.max(0, alpha)).toFixed(3)})`;
+}
+
+interface Facet {
+  depth: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  style: string;
+}
+
+const ALPHA_STEPS = 14;
+const TINT_STEPS = 5;
+
+export class CanvasStageRenderer {
+  private readonly facets: Facet[] = [];
+  private facetCount = 0;
+  private readonly surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
+  private readonly shaded: Rgb = [0, 0, 0];
+  private readonly ink: Rgb = [0, 0, 0];
+  private readonly p0: Projected = { x: 0, y: 0, depth: 0 };
+  private readonly p1: Projected = { x: 0, y: 0, depth: 0 };
+  private readonly p2: Projected = { x: 0, y: 0, depth: 0 };
+  /** Floor segment endpoints per ink bucket, reused across frames. */
+  private readonly buckets: number[][] = [];
+
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly meshes: Readonly<Record<StageMeshKey, StageMesh>>,
+    private readonly floor: StageLines,
+    private readonly grid: StageLines,
+    private readonly stars: readonly StageStreak[]
+  ) {
+    for (let i = 0; i < ALPHA_STEPS * TINT_STEPS; i++) {
+      this.buckets.push([]);
+    }
+  }
+
+  draw(frame: StageFrame, dpr: number): void {
+    const ctx = this.ctx;
+    const { view } = frame;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, view.width, view.height);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const star of this.stars) {
+      this.streak(view, star);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    this.floorLines(frame);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const decal of frame.decals) {
+      if (decal.z < 1) {
+        this.decal(view, decal);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    this.paintMeshes(view, frame.base);
+    this.gridLines(frame);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const decal of frame.decals) {
+      if (decal.z >= 1) {
+        this.decal(view, decal);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    this.paintMeshes(view, frame.bodies);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const streak of frame.streaks) {
+      this.streak(view, streak);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private floorLines(frame: StageFrame): void {
+    const { view, ink } = frame;
+    const ctx = this.ctx;
+    const segments = this.floor.segments;
+    const p0 = this.p0;
+    const p1 = this.p1;
+    for (const bucket of this.buckets) {
+      bucket.length = 0;
+    }
+    const margin = 40;
+    for (let i = 0; i < this.floor.index.length; i++) {
+      const ax = segments[i * 4] as number;
+      const ay = segments[i * 4 + 1] as number;
+      const bx = segments[i * 4 + 2] as number;
+      const by = segments[i * 4 + 3] as number;
+      projectPoint(view, ax, ay, 0, p0);
+      projectPoint(view, bx, by, 0, p1);
+      if (p0.depth <= 1 || p1.depth <= 1) {
+        continue;
+      }
+      if (
+        (p0.x < -margin && p1.x < -margin) ||
+        (p0.y < -margin && p1.y < -margin) ||
+        (p0.x > view.width + margin && p1.x > view.width + margin) ||
+        (p0.y > view.height + margin && p1.y > view.height + margin)
+      ) {
+        continue;
+      }
+      const alpha = floorInk(
+        ink,
+        (ax + bx) / 2,
+        (ay + by) / 2,
+        this.floor.index[i] === 1,
+        this.ink
+      );
+      if (alpha < 0.01) {
+        continue;
+      }
+      // Tint is how far the color moved from plain ink toward the pool and ring colors.
+      const tint = Math.min(1, Math.abs(this.ink[1] - FLOOR_INK.color[1]) / 0.45);
+      const a = Math.min(ALPHA_STEPS - 1, Math.round(Math.min(1, alpha) * (ALPHA_STEPS - 1)));
+      const t = Math.min(TINT_STEPS - 1, Math.round(tint * (TINT_STEPS - 1)));
+      (this.buckets[t * ALPHA_STEPS + a] as number[]).push(p0.x, p0.y, p1.x, p1.y);
+    }
+    ctx.lineCap = 'round';
+    for (let t = 0; t < TINT_STEPS; t++) {
+      const tint = t / (TINT_STEPS - 1);
+      const color: Rgb = [0, 0, 0];
+      for (const c of CHANNELS) {
+        color[c] = FLOOR_INK.color[c] + (FLOOR_INK.poolColor[c] - FLOOR_INK.color[c]) * tint;
+      }
+      for (let a = 1; a < ALPHA_STEPS; a++) {
+        const points = this.buckets[t * ALPHA_STEPS + a] as number[];
+        if (points.length === 0) {
+          continue;
+        }
+        const alpha = a / (ALPHA_STEPS - 1);
+        ctx.beginPath();
+        for (let k = 0; k < points.length; k += 4) {
+          ctx.moveTo(points[k] as number, points[k + 1] as number);
+          ctx.lineTo(points[k + 2] as number, points[k + 3] as number);
+        }
+        ctx.strokeStyle = rgba(color, alpha * FLOOR_INK.glowAlpha);
+        ctx.lineWidth = FLOOR_INK.glow * 1.6;
+        ctx.stroke();
+        ctx.strokeStyle = rgba(color, alpha);
+        ctx.lineWidth = FLOOR_INK.halfWidth * 2;
+        ctx.stroke();
+      }
+    }
+  }
+
+  private gridLines(frame: StageFrame): void {
+    const { view, grid } = frame;
+    const ctx = this.ctx;
+    const segments = this.grid.segments;
+    const ca = Math.cos(grid.angle);
+    const sa = Math.sin(grid.angle);
+    const scale = grid.radius;
+    const p0 = this.p0;
+    const p1 = this.p1;
+    for (const heavy of [0, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i < this.grid.index.length; i++) {
+        if (this.grid.index[i] !== heavy) {
+          continue;
+        }
+        const ax = (segments[i * 4] as number) * scale;
+        const ay = (segments[i * 4 + 1] as number) * scale;
+        const bx = (segments[i * 4 + 2] as number) * scale;
+        const by = (segments[i * 4 + 3] as number) * scale;
+        projectPoint(view, grid.x + ca * ax - sa * ay, grid.y + sa * ax + ca * ay, grid.z, p0);
+        projectPoint(view, grid.x + ca * bx - sa * by, grid.y + sa * bx + ca * by, grid.z, p1);
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+      }
+      ctx.strokeStyle = rgba(GRID_COLOR, grid.alpha * (heavy ? 0.75 : 0.4));
+      ctx.lineWidth = heavy ? 1.1 : 0.8;
+      ctx.stroke();
+    }
+  }
+
+  private paintMeshes(view: StageView, instances: readonly StageMeshInstance[]): void {
+    this.facetCount = 0;
+    for (const instance of instances) {
+      this.collect(view, instance);
+    }
+    const list = this.facets;
+    const used = list.slice(0, this.facetCount).sort((a, b) => b.depth - a.depth);
+    const ctx = this.ctx;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 0.6;
+    for (const facet of used) {
+      ctx.fillStyle = facet.style;
+      ctx.strokeStyle = facet.style;
+      ctx.beginPath();
+      ctx.moveTo(facet.x0, facet.y0);
+      ctx.lineTo(facet.x1, facet.y1);
+      ctx.lineTo(facet.x2, facet.y2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  private collect(view: StageView, instance: StageMeshInstance): void {
+    const mesh = this.meshes[instance.mesh];
+    const v = mesh.vertices;
+    const m = instance.model;
+    const r = instance.normal;
+    const stride = STAGE_FLOATS_PER_VERTEX;
+    const points = [this.p0, this.p1, this.p2];
+    for (let i = 0; i < mesh.count; i += 3) {
+      let depth = 0;
+      let edge = 0;
+      for (let k = 0; k < 3; k++) {
+        const at = (i + k) * stride;
+        const x = v[at] as number;
+        const y = v[at + 1] as number;
+        const z = v[at + 2] as number;
+        const wx =
+          (m[0] as number) * x + (m[4] as number) * y + (m[8] as number) * z + (m[12] as number);
+        const wy =
+          (m[1] as number) * x + (m[5] as number) * y + (m[9] as number) * z + (m[13] as number);
+        const wz =
+          (m[2] as number) * x + (m[6] as number) * y + (m[10] as number) * z + (m[14] as number);
+        const p = projectPoint(view, wx, wy, wz, points[k] as Projected);
+        depth += p.depth;
+        edge += v[at + 7] as number;
+      }
+      if (this.p0.depth <= 1 || this.p1.depth <= 1 || this.p2.depth <= 1) {
+        continue;
+      }
+      const at = i * stride;
+      const nx = v[at + 3] as number;
+      const ny = v[at + 4] as number;
+      const nz = v[at + 5] as number;
+      const wnx = (r[0] as number) * nx + (r[3] as number) * ny + (r[6] as number) * nz;
+      const wny = (r[1] as number) * nx + (r[4] as number) * ny + (r[7] as number) * nz;
+      const wnz = (r[2] as number) * nx + (r[5] as number) * ny + (r[8] as number) * nz;
+      const tone = v[at + 6] as number;
+      const material = Math.floor(tone + 0.001);
+      resolveSurface(
+        material,
+        tone - material,
+        instance.identity,
+        instance.albedo,
+        instance.gloss,
+        instance.glow,
+        this.surface
+      );
+      shadeFacet(
+        {
+          nx: wnx,
+          ny: wny,
+          nz: wnz,
+          base: this.surface.base,
+          gloss: this.surface.gloss,
+          edge: edge / 3,
+          identity: instance.identity,
+          rimStrength: instance.rim,
+          flash: 0,
+          emissive: this.surface.emissive,
+        },
+        this.shaded
+      );
+      let facet = this.facets[this.facetCount];
+      if (!facet) {
+        facet = { depth: 0, x0: 0, y0: 0, x1: 0, y1: 0, x2: 0, y2: 0, style: '' };
+        this.facets.push(facet);
+      }
+      this.facetCount += 1;
+      facet.depth = depth;
+      facet.x0 = this.p0.x;
+      facet.y0 = this.p0.y;
+      facet.x1 = this.p1.x;
+      facet.y1 = this.p1.y;
+      facet.x2 = this.p2.x;
+      facet.y2 = this.p2.y;
+      facet.style = `rgb(${channel(this.shaded[0])},${channel(this.shaded[1])},${channel(this.shaded[2])})`;
+    }
+  }
+
+  /** A floor decal: the local affine of the perspective around its centre carries a radial fill. */
+  private decal(view: StageView, decal: StageDecal): void {
+    const ctx = this.ctx;
+    const reach = decal.ring + decal.width * 1.8;
+    const c = projectPoint(view, decal.x, decal.y, decal.z, this.p0);
+    if (c.depth <= 1) {
+      return;
+    }
+    const ex = projectPoint(view, decal.x + reach, decal.y, decal.z, this.p1);
+    const ax = ex.x - c.x;
+    const ay = ex.y - c.y;
+    const ey = projectPoint(view, decal.x, decal.y + reach, decal.z, this.p2);
+    const bx = ey.x - c.x;
+    const by = ey.y - c.y;
+    ctx.save();
+    ctx.transform(ax, ay, bx, by, c.x, c.y);
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    const color = decal.color;
+    const inner = decal.ring / reach;
+    const width = decal.width / reach;
+    if (decal.ring <= 0) {
+      gradient.addColorStop(0, rgba(color, decal.intensity));
+      gradient.addColorStop(Math.min(1, width * 0.5), rgba(color, decal.intensity * 0.55));
+      gradient.addColorStop(Math.min(1, width), rgba(color, decal.intensity * 0.14));
+      gradient.addColorStop(1, rgba(color, 0));
+    } else {
+      gradient.addColorStop(Math.max(0, inner - width), rgba(color, 0));
+      gradient.addColorStop(Math.max(0, Math.min(1, inner)), rgba(color, decal.intensity));
+      gradient.addColorStop(Math.min(1, inner + width), rgba(color, 0));
+      gradient.addColorStop(1, rgba(color, 0));
+    }
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private streak(view: StageView, streak: StageStreak): void {
+    const a = projectPoint(view, streak.a[0], streak.a[1], streak.a[2], this.p0);
+    const b = projectPoint(view, streak.b[0], streak.b[1], streak.b[2], this.p1);
+    if (a.depth <= 1 || b.depth <= 1) {
+      return;
+    }
+    const radius = (streak.radius * view.focalPx) / ((a.depth + b.depth) / 2);
+    if (radius < 0.3) {
+      return;
+    }
+    const ctx = this.ctx;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length < radius * 0.25) {
+      const gradient = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius * 2);
+      gradient.addColorStop(0, rgba(streak.color, streak.intensity));
+      gradient.addColorStop(0.3, rgba(streak.color, streak.intensity * 0.45));
+      gradient.addColorStop(1, rgba(streak.color, 0));
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, radius * 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.lineCap = 'round';
+    for (const [width, share] of STREAK_LAYERS) {
+      ctx.strokeStyle = rgba(streak.color, streak.intensity * share);
+      ctx.lineWidth = radius * width;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+  }
+}
+
+/** Width (in glow radii) and strength of the strokes that approximate a streak's falloff. */
+const STREAK_LAYERS: readonly (readonly [number, number])[] = [
+  [3.2, 0.12],
+  [1.7, 0.3],
+  [0.7, 0.75],
+];

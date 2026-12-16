@@ -164,6 +164,45 @@ function emitDangerRing(frame: SceneFrame, x: number, y: number, radius: number)
   }
 }
 
+/**
+ * The rail (connected line) of `level` passing nearest `center`, so the lock
+ * lights the line the ship rides and not every line of that height; -1 (light
+ * them all) when the level is not in view or carries no rails.
+ */
+function nearestRail(frame: SceneFrame, level: number, center: Position): number {
+  const layer = frame.contours.find((candidate) => candidate.index === level);
+  let nearest = Number.POSITIVE_INFINITY;
+  let rail = -1;
+  for (const segment of layer?.segments ?? []) {
+    if (segment.rail === undefined) {
+      continue;
+    }
+    const dx = segment.bx - segment.ax;
+    const dy = segment.by - segment.ay;
+    const length = dx * dx + dy * dy;
+    const t =
+      length > 0
+        ? Math.max(
+            0,
+            Math.min(1, ((center.x - segment.ax) * dx + (center.y - segment.ay) * dy) / length)
+          )
+        : 0;
+    const distance = (center.x - segment.ax - t * dx) ** 2 + (center.y - segment.ay - t * dy) ** 2;
+    if (distance < nearest) {
+      nearest = distance;
+      rail = segment.rail;
+    }
+  }
+  return rail;
+}
+
+/** How much of their full reach the ship light pools get in this frame's view. */
+function shipPoolShare(frame: SceneFrame): number {
+  const view = frame.view;
+  const shortSide = Math.min(view.width, view.height) / Math.max(view.zoom, 1e-6);
+  return Math.min(1, Math.max(FLOOR_LIGHT.minPoolShare, shortSide / FLOOR_LIGHT.poolView));
+}
+
 function hashId(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) {
@@ -356,6 +395,7 @@ export class SceneBuilder {
     out.strength = strength;
     out.x = center.x;
     out.y = center.y;
+    out.rail = nearestRail(frame, out.level, center);
     const crew = CREW_LOOK.local.identity;
     out.color[0] = crew[0];
     out.color[1] = crew[1];
@@ -586,7 +626,7 @@ export class SceneBuilder {
       const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
       pushFloorLight(frame, ship.position.x, ship.position.y, {
         color: CREW_LOOK[crew].identity,
-        reach: pool.reach,
+        reach: pool.reach * shipPoolShare(frame),
         intensity: pool.intensity,
         shadow: ship.r * pool.shadow,
       });

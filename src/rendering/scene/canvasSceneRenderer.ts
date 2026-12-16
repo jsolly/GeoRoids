@@ -451,6 +451,9 @@ export class CanvasSceneRenderer {
         ctx.strokeStyle = style;
         ctx.beginPath();
         for (const segment of target.segments) {
+          if (focus.rail >= 0 && segment.rail !== focus.rail) {
+            continue;
+          }
           const mx = (segment.ax + segment.bx) / 2 - focus.x;
           const my = (segment.ay + segment.by) / 2 - focus.y;
           if (near(mx * mx + my * my)) {

@@ -7,6 +7,7 @@
 import {
   CONTOUR_LOCK_GLSL,
   CONTOUR_LOCK_LOOK,
+  CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
   STAR_DUST_GLSL,
@@ -44,26 +45,29 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables.
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
- * Contour rows carry their level in `i_tail.w` (a hairline's is half-integer, so the lock
- * never matches it); the lock lights the level `u_focus.w`. With `u_floorLit` on (the
+ * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level
+ * is half-integer, so the lock never matches it); the lock lights the level `u_focus.w`,
+ * only along the rail `u_focusRail` when that is not -1. With `u_floorLit` on (the
  * contour pass) the floor lights lift the dim ink around every ship, rock and hearth.
  */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in vec4 i_style; // half width, glow, r, g
-layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level
+layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level and rail key
 uniform float u_pixel;      // world units per device pixel
 uniform float u_height;     // draw height for depth testing
 uniform float u_widthScale; // world units per row width unit
 uniform vec4 u_focus;       // x, y, strength (0 = off), contour level
 uniform vec2 u_pulse;       // engage pulse radius, strength
+uniform float u_focusRail;  // the lit rail of the focus level; -1: all of them
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out vec4 v_style;
 flat out vec4 v_tail;
 flat out float v_focused;
+${CONTOUR_RAIL_GLSL}
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -73,7 +77,10 @@ void main() {
   vec2 n = vec2(-t.y, t.x);
   float halfWidth = i_style.x * u_widthScale;
   float glow = i_style.y * u_widthScale;
-  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(i_tail.w - u_focus.w) < 0.25 ? 1.0 : 0.0;
+  vec2 levelRail = contourRowLevelRail(i_tail.w);
+  bool onRail = u_focusRail < 0.0 || abs(levelRail.y - u_focusRail) < 0.5;
+  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(levelRail.x - u_focus.w) < 0.25 && onRail
+    ? 1.0 : 0.0;
   float lockMax = focused * (u_focus.z + u_pulse.y);
   float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
     + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;

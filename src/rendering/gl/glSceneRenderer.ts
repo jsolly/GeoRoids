@@ -14,6 +14,7 @@ import {
   CONTOUR_INK,
   type ContourInkStyle,
   contourInk,
+  contourRowKey,
   FLOOR_LIGHT_ROW,
   type FloorTint,
 } from '../scene/floorLook';
@@ -124,6 +125,7 @@ export class GlSceneRenderer {
     | 'u_focus'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_focusRail'
     | 'u_floorLit'
     | 'u_lights'
     | 'u_lightCount'
@@ -218,6 +220,7 @@ export class GlSceneRenderer {
       'u_focus',
       'u_pulse',
       'u_focusColor',
+      'u_focusRail',
       'u_floorLit',
       'u_lights',
       'u_lightCount',
@@ -497,6 +500,7 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
+    gl.uniform1f(lu.u_focusRail as WebGLUniformLocation, focus.rail);
     gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseRadius, focus.pulseStrength);
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
@@ -805,7 +809,7 @@ export class GlSceneRenderer {
         data[o + 8] = ink.color[2];
         data[o + 9] = ink.alpha;
         data[o + 10] = 0;
-        data[o + 11] = layer.index;
+        data[o + 11] = contourRowKey(layer.index, segment.rail);
         o += LINE_ROW;
       }
     }

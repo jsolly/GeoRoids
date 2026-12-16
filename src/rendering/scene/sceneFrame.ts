@@ -87,6 +87,8 @@ export class SceneFrame {
     x: 0,
     y: 0,
     level: 0,
+    /** The connected line of `level` that lights; -1 lights every line of the level. */
+    rail: -1,
     strength: 0,
     color: [0, 0, 0] as Rgb,
     pulseRadius: 0,

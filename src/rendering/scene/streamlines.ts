@@ -52,6 +52,17 @@ const STREAMLINE = {
    * leaves no wake, never a fan of spokes.
    */
   minStep: 5,
+  /**
+   * Each sample's heading eases toward the motion by this share, so the ribbons'
+   * sideways offsets turn with the path instead of snapping at a sharp turn.
+   */
+  headingBlend: 0.45,
+  /**
+   * Where two neighbouring samples' headings differ by more than this (cosine),
+   * the ribbons skip that joint: offset ribbons across a hard corner would cut
+   * across the path as a comb of stubs.
+   */
+  cornerCos: 0.85,
   /** The wake starts this far toward white from the pilot's color. */
   whiteMix: 0.3,
   /** Ring capacity per pilot: enough samples for one life at 240 Hz. */
@@ -74,6 +85,8 @@ class Trail {
   seen = 0;
   private lastX = 0;
   private lastY = 0;
+  private headingX = 1;
+  private headingY = 0;
 
   push(time: number, strength: number, x: number, y: number, angle: number): void {
     const dx = x - this.lastX;
@@ -95,9 +108,25 @@ class Trail {
     d[o + 1] = this.joined ? strength : -strength;
     d[o + 2] = x;
     d[o + 3] = y;
-    // Along the motion once the wake has one; a fresh wake starts along the nose.
-    d[o + 4] = this.joined ? dx / step : Math.cos(angle);
-    d[o + 5] = this.joined ? dy / step : -Math.sin(angle);
+    // Along the (eased) motion once the wake has one; a fresh wake starts along the nose.
+    if (this.joined) {
+      const blend = STREAMLINE.headingBlend;
+      const hx = this.headingX + (dx / step - this.headingX) * blend;
+      const hy = this.headingY + (dy / step - this.headingY) * blend;
+      const length = Math.hypot(hx, hy);
+      if (length > 1e-6) {
+        this.headingX = hx / length;
+        this.headingY = hy / length;
+      } else {
+        this.headingX = dx / step;
+        this.headingY = dy / step;
+      }
+    } else {
+      this.headingX = Math.cos(angle);
+      this.headingY = -Math.sin(angle);
+    }
+    d[o + 4] = this.headingX;
+    d[o + 5] = this.headingY;
     this.head = (this.head + 1) % STREAMLINE.samples;
     this.count = Math.min(this.count + 1, STREAMLINE.samples);
     this.joined = true;
@@ -202,7 +231,9 @@ export class StreamlineTrails {
           }
         }
         const newerStrength = d[a + 1] as number;
-        if (newerStrength > 0) {
+        const turn =
+          (d[a + 4] as number) * (d[b + 4] as number) + (d[a + 5] as number) * (d[b + 5] as number);
+        if (newerStrength > 0 && turn >= STREAMLINE.cornerCos) {
           // Fade with the older end's age; the wake also thins as it dies.
           const fade = (1 - age / life) ** 1.6 * newerStrength;
           look.color = trail.color;

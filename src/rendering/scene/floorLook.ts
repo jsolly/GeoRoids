@@ -103,6 +103,13 @@ export const FLOOR_LIGHT = {
    * its radius); shadow is the contact shadow's radius in body radii.
    */
   localShip: { reach: 300, intensity: 1.2, shadow: 2.6 },
+  /**
+   * Ship pools are sized for a view whose short side spans this many world
+   * units (a desktop window); a narrower view (a phone) shrinks them in
+   * proportion, down to `minPoolShare`, so the pool stays a pool, not the screen.
+   */
+  poolView: 900,
+  minPoolShare: 0.5,
   crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
   rock: { reach: 90, reachPerRadius: 2.6, intensity: 0.85, shadow: 1.4 },
   hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
@@ -230,6 +237,24 @@ float litInk(vec2 world, inout vec3 color, inout float alpha) {
   }
   alpha *= lift;
   return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
+}`;
+
+/**
+ * GL contour rows carry their level and rail in one float, `rail × stride +
+ * level`, so the lock lights only the connected line the ship rides, not every
+ * line of the same height. Levels stay well inside ±stride / 2.
+ */
+const CONTOUR_RAIL_STRIDE = 1024;
+
+export function contourRowKey(level: number, rail: number | undefined): number {
+  return (rail ?? 0) * CONTOUR_RAIL_STRIDE + level;
+}
+
+/** GLSL: split a contour row key into (level, rail). */
+export const CONTOUR_RAIL_GLSL = `
+vec2 contourRowLevelRail(float key) {
+  float rail = floor((key + ${glslFloat(CONTOUR_RAIL_STRIDE / 2)}) / ${glslFloat(CONTOUR_RAIL_STRIDE)});
+  return vec2(key - rail * ${glslFloat(CONTOUR_RAIL_STRIDE)}, rail);
 }`;
 
 export const CONTOUR_LOCK_LOOK = {

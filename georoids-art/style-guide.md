@@ -172,7 +172,8 @@ reach solid, so the drawn extent stays the hit size.
   valleys, a lifted teal grey on ridges), a hillshade lit by the same key
   light that casts the objects' drop shadows, nebula haze and a vignette.
   Every ship, rock and hearth is a floor light: it lifts the lines within its
-  reach (about 300 px round the local ship) toward full in its own color
+  reach (about 300 px round the local ship on desktop, half that on a
+  phone) toward full in its own color
   (teal, sky blue, the mineral colors, gold), pools a soft ground glow, and
   sits in a contact shadow. Line widths are screen sized, so they stay crisp
   at every zoom. Lines brighten under a ship within one frame on contour lock:

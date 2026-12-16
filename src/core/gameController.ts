@@ -45,6 +45,7 @@ import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
 import {
   drawGame,
   presentRockBreak,
+  presentRockCreated,
   presentRockHit,
   presentRockImpacts,
   resetWorldScene,
@@ -269,6 +270,7 @@ export class GameController {
     const roid = new Roid(asteroid);
     this.currRoidBelt.add(roid);
     this.networkManager.rockMotion.receive(roid, asteroid, tick);
+    presentRockCreated(roid);
   };
 
   private applyServerAsteroidUpdated = (

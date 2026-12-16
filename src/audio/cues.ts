@@ -113,10 +113,13 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
 
 /**
  * The layers every physical impact is built from: a crack transient, the
- * struck body's pitched voice, a sub drop and a debris tail.
+ * struck body's pitched voice, a sub drop and a debris tail. A shot-apart
+ * rock also shatters (glass for ice and crystal, metal for gold and rubble),
+ * so the break's bright transient rides well above any chip that led to it.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 0 },
+  { asset: shatterOf, gainDb: 0 },
   { asset: mineral('body'), gainDb: 4, sizePitch: [3, -5] },
   { asset: 'impact-sub', gainDb: -8, sizePitch: [2, -3], sizeGainDb: [-8, 2] },
   { asset: mineral('debris'), gainDb: -2, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-4, 1] },

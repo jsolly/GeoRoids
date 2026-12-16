@@ -75,12 +75,17 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: particles now, plus a short camera kick and hit-stop. */
+/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   consumedByFurnace: boolean
 ): void {
-  sceneBuilder.queueRockBreak(roid, consumedByFurnace);
+  sceneBuilder.queueRockBreak(roid, consumedByFurnace, performance.now());
+}
+
+/** A rock entered the belt: a fragment of a fresh break is born from its burst. */
+export function presentRockCreated(roid: Parameters<SceneBuilder['noteRockCreated']>[0]): void {
+  sceneBuilder.noteRockCreated(roid, performance.now());
 }
 
 /** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */

@@ -355,6 +355,8 @@ export interface SavedPointLoot {
 
 export interface LootData {
   salvage?: AsteroidMaterial;
+  /** The mineral of the rock a break shard came from, so it keeps the rock's color. */
+  mineral?: AsteroidMaterial;
   points?: number;
   id: string;
   position: Position;

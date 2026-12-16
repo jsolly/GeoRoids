@@ -38,6 +38,7 @@ import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { mineralLook } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
 import { emitMineralRock } from './rockScene';
+import { RockShards, type ShatteredRock } from './rockShards';
 import { pushFloorLight, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
@@ -125,8 +126,27 @@ const BLAST_SEGMENTS = 40;
 const COURT_DASH = 10;
 const COURT_GAP = 5;
 
+/**
+ * A shot-apart rock: it is held frozen and white-hot for `holdMs` (a visual
+ * hit-stop, motion allowed), then bursts. Fragments the server spawned from it
+ * stay hidden through the hold and are born hot, cooling over `bornMs`. A rock
+ * created within `matchMs` of a break and touching it is one of its fragments.
+ */
+const ROCK_BREAK = { holdMs: 50, bornMs: 260, matchMs: 250, forgetMs: 600 } as const;
+/** Damaged rocks shed flakes above `flakeFrom` damage and vapour above `vapourFrom`, per second at full damage. */
+const ROCK_WEAR = { flakeFrom: 0.35, flakeRate: 9, vapourFrom: 0.62, vapourRate: 7 } as const;
+const WHITE_HOT: Rgb = [1.7, 1.65, 1.55];
+const VAPOUR: Rgb = [0.62, 0.72, 0.8];
+const MAX_CONTACT_SPARKS = 24;
+
 /** Shards of at least this mass are dense metal and carry a core diamond. */
 const DENSE_SHARD_MASS = 0.5;
+
+/** A break shard in its rock's mineral: the identity color, polished like a gem. */
+function shardLook(mineral: AsteroidMaterial): { identity: Rgb; gloss: number; albedo: number } {
+  const look = mineralLook(mineral);
+  return { identity: look.identity, gloss: Math.max(0.9, look.gloss), albedo: 0.9 };
+}
 
 function lootMesh(drop: LootData): MeshId {
   const kind = drop.kind;
@@ -226,6 +246,27 @@ export class SceneBuilder {
     material: AsteroidMaterial | undefined;
     furnace: boolean;
   }[] = [];
+  /** Shot-apart rocks frozen white-hot through the break's hold, then thrown apart. */
+  private readonly breaking: (ShatteredRock & {
+    startedMs: number;
+    offsets: readonly number[];
+    damage: number;
+  })[] = [];
+  /** Recent breaks, to tell a fragment the server spawned from a rock entering view. */
+  private readonly recentBreaks: { x: number; y: number; radius: number; startedMs: number }[] = [];
+  /** Rocks created in the last moments: whether each is a fragment, and when it appears. */
+  private readonly born = new Map<string, { createdMs: number; appearMs: number | null }>();
+  /** Rock-on-rock contacts this frame: a spark spray and a pop of light where they met. */
+  private readonly pendingContacts: {
+    x: number;
+    y: number;
+    nx: number;
+    ny: number;
+    strength: number;
+  }[] = [];
+  private readonly shards = new RockShards(() => this.random());
+  /** Breaks queued since the last build: the frame that draws them shakes the camera. */
+  private queuedBreaks = 0;
   /** Laser chips this frame: a few mineral sparks off the struck face. */
   private readonly pendingChips: {
     x: number;
@@ -235,7 +276,14 @@ export class SceneBuilder {
     material: AsteroidMaterial | undefined;
   }[] = [];
   private readonly rockPulses = new RockPulses();
-  private readonly rockPose: RockPose = { flash: 0, turn: 0, squash: 0, hitX: 1, hitY: 0 };
+  private readonly rockPose: RockPose = {
+    flash: 0,
+    turn: 0,
+    squash: 0,
+    punch: 0,
+    hitX: 1,
+    hitY: 0,
+  };
   private flameCarry = 0;
   private readonly streamlines = new StreamlineTrails();
   /** The lock the floor last showed: a new lock pulses, a released one fades. */
@@ -255,16 +303,73 @@ export class SceneBuilder {
     localExploded: false,
   };
 
-  /** A rock left the belt in front of the player (shot apart or fed to a furnace). */
-  queueRockBreak(roid: Pick<Roid, 'position' | 'r' | 'material'>, furnace: boolean): void {
-    if (this.pendingBreaks.length < 64) {
-      this.pendingBreaks.push({
-        x: roid.position.x,
-        y: roid.position.y,
-        radius: roid.r,
-        material: roid.material,
-        furnace,
-      });
+  /**
+   * A rock left the belt in front of the player. Fed to a furnace, it bursts in
+   * danger-red at once; shot apart, it is held white-hot through the break's
+   * hold and then shatters into shards of its mineral.
+   */
+  queueRockBreak(
+    roid: Pick<
+      Roid,
+      | 'id'
+      | 'position'
+      | 'r'
+      | 'material'
+      | 'angle'
+      | 'offsets'
+      | 'velocity'
+      | 'angularVelocity'
+      | 'health'
+      | 'maxHealth'
+    >,
+    furnace: boolean,
+    nowMs: number
+  ): void {
+    this.queuedBreaks += 1;
+    if (furnace) {
+      if (this.pendingBreaks.length < 64) {
+        this.pendingBreaks.push({
+          x: roid.position.x,
+          y: roid.position.y,
+          radius: roid.r,
+          material: roid.material,
+          furnace,
+        });
+      }
+      return;
+    }
+    if (this.breaking.length >= 32) {
+      return;
+    }
+    this.breaking.push({
+      x: roid.position.x,
+      y: roid.position.y,
+      vx: roid.velocity.x * GAME.FPS,
+      vy: roid.velocity.y * GAME.FPS,
+      spin: roid.angularVelocity * GAME.FPS,
+      angle: roid.angle,
+      size: roid.r,
+      material: roid.material,
+      seed: hashId(roid.id),
+      startedMs: nowMs,
+      offsets: roid.offsets,
+      damage: roid.maxHealth > 0 ? Math.min(1, Math.max(0, 1 - roid.health / roid.maxHealth)) : 0,
+    });
+    if (this.recentBreaks.length >= 32) {
+      this.recentBreaks.shift();
+    }
+    this.recentBreaks.push({
+      x: roid.position.x,
+      y: roid.position.y,
+      radius: roid.r,
+      startedMs: nowMs,
+    });
+  }
+
+  /** A rock entered the belt; if it is a fragment of a fresh break, it is born from the burst. */
+  noteRockCreated(roid: Pick<Roid, 'id'>, nowMs: number): void {
+    if (this.born.size < 256) {
+      this.born.set(roid.id, { createdMs: nowMs, appearMs: null });
     }
   }
 
@@ -292,14 +397,39 @@ export class SceneBuilder {
     }
   }
 
-  /** Physical contacts near this pilot: the rocks they touched flash a little and wobble. */
+  /**
+   * Physical contacts near this pilot: the rocks they touched flash a little
+   * and wobble, and where two rocks knock together sparks spray along the
+   * contact.
+   */
   queueRockImpacts(impacts: readonly ImpactEvent[]): void {
     this.rockPulses.noteImpacts(impacts);
+    for (const impact of impacts) {
+      if (this.pendingContacts.length >= MAX_CONTACT_SPARKS) {
+        break;
+      }
+      if (impact.kinds[0] !== 'rock' || impact.kinds[1] !== 'rock') {
+        continue;
+      }
+      this.pendingContacts.push({
+        x: impact.position.x,
+        y: impact.position.y,
+        nx: impact.normal.x,
+        ny: impact.normal.y,
+        strength: Math.min(1, Math.max(0.3, impact.speed / 0.9)),
+      });
+    }
   }
 
   reset(): void {
     this.rockPulses.clear();
     this.pendingChips.length = 0;
+    this.pendingContacts.length = 0;
+    this.breaking.length = 0;
+    this.recentBreaks.length = 0;
+    this.born.clear();
+    this.shards.clear();
+    this.queuedBreaks = 0;
     this.lastHealth.clear();
     this.exploding.clear();
     this.seenExploding.clear();
@@ -315,13 +445,14 @@ export class SceneBuilder {
   build(frame: SceneFrame, inputs: SceneInputs): SceneEvents {
     const events = this.events;
     events.localDamage = 0;
-    events.rockBreaks = 0;
+    events.rockBreaks = this.queuedBreaks;
+    this.queuedBreaks = 0;
     events.explosions = 0;
     events.localExploded = false;
     const local = inputs.localPlayer.ship;
     this.floor(frame, local.position, inputs.contourFocus);
     this.wakes(frame, inputs);
-    this.rocks(frame, inputs.roids, inputs.nowMs);
+    this.rocks(frame, inputs.roids, inputs.nowMs, inputs.dtMs);
     this.court(frame);
     this.flameCarry += (inputs.dtMs / 1000) * FLAME_RATE;
     const flames = Math.floor(this.flameCarry);
@@ -482,11 +613,13 @@ export class SceneBuilder {
     }
   }
 
-  private rocks(frame: SceneFrame, roids: readonly Roid[], nowMs: number): void {
+  private rocks(frame: SceneFrame, roids: readonly Roid[], nowMs: number, dtMs: number): void {
     const now = performance.now();
     this.rockPulses.beginFrame(roids, nowMs);
+    this.forgetBirths(nowMs);
     const pose = this.rockPose;
     let still: boolean | undefined;
+    const seconds = dtMs / 1000;
     for (const roid of roids) {
       // An unlit glow crystal stays hidden until it is charged.
       if (
@@ -494,6 +627,11 @@ export class SceneBuilder {
         !isAsteroidLit(roid) ||
         !frame.isVisible(roid.position.x, roid.position.y, roid.r)
       ) {
+        continue;
+      }
+      const heat = this.birthHeat(roid, nowMs);
+      if (heat < 0) {
+        // A fragment stays inside the burst until the break's hold ends.
         continue;
       }
       const damage =
@@ -508,20 +646,279 @@ export class SceneBuilder {
         intensity: rockLight.intensity,
         shadow: roid.r * rockLight.shadow,
       });
+      const seed = hashId(roid.id);
       emitMineralRock(frame, {
         x: roid.position.x + kick,
         y: roid.position.y + kick * 0.35,
         size: roid.r,
         angle: roid.angle + pose.turn,
         offsets: roid.offsets,
-        seed: hashId(roid.id),
+        seed,
         material: roid.material,
         damage,
         surge: roid.surge === true,
         nowMs,
         pose,
+        heat,
       });
+      if (damage > ROCK_WEAR.flakeFrom && seconds > 0) {
+        this.wear(frame, roid, seed, damage, seconds);
+      }
     }
+    this.holdBreaks(frame, nowMs);
+    this.shards.emit(frame);
+  }
+
+  /**
+   * A failing rock sheds: flakes chip off its rim, and past `vapourFrom` it
+   * smokes (ice steams pale).
+   */
+  private wear(frame: SceneFrame, roid: Roid, seed: number, damage: number, seconds: number): void {
+    const flakeChance =
+      ((damage - ROCK_WEAR.flakeFrom) / (1 - ROCK_WEAR.flakeFrom)) * ROCK_WEAR.flakeRate * seconds;
+    const rock: ShatteredRock = {
+      x: roid.position.x,
+      y: roid.position.y,
+      vx: roid.velocity.x * GAME.FPS,
+      vy: roid.velocity.y * GAME.FPS,
+      spin: roid.angularVelocity * GAME.FPS,
+      angle: roid.angle,
+      size: roid.r,
+      material: roid.material,
+      seed,
+    };
+    if (this.random() < flakeChance) {
+      this.shards.flake(rock, frame.time);
+    }
+    if (damage <= ROCK_WEAR.vapourFrom) {
+      return;
+    }
+    const vapourChance =
+      ((damage - ROCK_WEAR.vapourFrom) / (1 - ROCK_WEAR.vapourFrom)) *
+      ROCK_WEAR.vapourRate *
+      seconds;
+    if (this.random() < vapourChance) {
+      const angle = this.random() * Math.PI * 2;
+      const at = roid.r * (0.3 + 0.5 * this.random());
+      const icy = roid.material === 'ice';
+      const look = mineralLook(roid.material).identity;
+      const color: Rgb = icy
+        ? VAPOUR
+        : [
+            SMOKE[0] * 0.7 + look[0] * 0.15,
+            SMOKE[1] * 0.7 + look[1] * 0.15,
+            SMOKE[2] * 0.7 + look[2] * 0.15,
+          ];
+      this.particle(
+        frame,
+        PARTICLE_KIND.smoke,
+        roid.position.x + Math.cos(angle) * at,
+        roid.position.y + Math.sin(angle) * at,
+        rock.vx + Math.cos(angle) * 14,
+        rock.vy + Math.sin(angle) * 14 - 18,
+        0.9 + this.random() * 0.6,
+        roid.r * 0.18,
+        roid.r * 0.55,
+        color,
+        icy ? 0.32 : 0.42,
+        1.2
+      );
+    }
+  }
+
+  /** Born-hot heat of a rock this frame: 0 for an ordinary rock, -1 while a fragment waits in the burst. */
+  private birthHeat(roid: Roid, nowMs: number): number {
+    const birth = this.born.get(roid.id);
+    if (!birth) {
+      return 0;
+    }
+    if (birth.appearMs === null) {
+      const parent = this.recentBreaks.find(
+        (rock) =>
+          Math.abs(rock.startedMs - birth.createdMs) <= ROCK_BREAK.matchMs &&
+          Math.hypot(rock.x - roid.position.x, rock.y - roid.position.y) <= rock.radius + roid.r
+      );
+      if (!parent) {
+        this.born.delete(roid.id);
+        return 0;
+      }
+      birth.appearMs = parent.startedMs + ROCK_BREAK.holdMs;
+    }
+    const age = nowMs - birth.appearMs;
+    if (age < 0) {
+      return -1;
+    }
+    if (age >= ROCK_BREAK.bornMs) {
+      this.born.delete(roid.id);
+      return 0;
+    }
+    return 0.85 * (1 - age / ROCK_BREAK.bornMs) ** 2;
+  }
+
+  private forgetBirths(nowMs: number): void {
+    for (const [id, birth] of this.born) {
+      if (nowMs - birth.createdMs > ROCK_BREAK.forgetMs) {
+        this.born.delete(id);
+      }
+    }
+    while (
+      this.recentBreaks.length > 0 &&
+      nowMs - (this.recentBreaks[0]?.startedMs ?? nowMs) > ROCK_BREAK.forgetMs
+    ) {
+      this.recentBreaks.shift();
+    }
+  }
+
+  /**
+   * Each shot-apart rock is held where it broke, frozen and white-hot, for the
+   * break's hold; then it shatters: a white core flash, a burst of sparks in
+   * its mineral, a dust puff, a shockwave and its shards.
+   */
+  private holdBreaks(frame: SceneFrame, nowMs: number): void {
+    let kept = 0;
+    for (const rock of this.breaking) {
+      const age = nowMs - rock.startedMs;
+      if (age < ROCK_BREAK.holdMs) {
+        this.breaking[kept++] = rock;
+        if (frame.isVisible(rock.x, rock.y, rock.size)) {
+          emitMineralRock(frame, {
+            x: rock.x,
+            y: rock.y,
+            // The held rock tightens a little before it gives.
+            size: rock.size * (1 - 0.03 * (age / ROCK_BREAK.holdMs)),
+            angle: rock.angle,
+            offsets: rock.offsets,
+            seed: rock.seed,
+            material: rock.material,
+            damage: Math.max(rock.damage, 0.9),
+            surge: false,
+            nowMs,
+            heat: 0.35 + 0.4 * (age / ROCK_BREAK.holdMs),
+          });
+        }
+        continue;
+      }
+      if (frame.isVisible(rock.x, rock.y, rock.size * 3)) {
+        this.shatter(frame, rock);
+      }
+    }
+    this.breaking.length = kept;
+  }
+
+  private shatter(frame: SceneFrame, rock: ShatteredRock): void {
+    const look = mineralLook(rock.material);
+    const identity = look.identity;
+    const bright: Rgb = [
+      identity[0] + (1 - identity[0]) * 0.35,
+      identity[1] + (1 - identity[1]) * 0.35,
+      identity[2] + (1 - identity[2]) * 0.35,
+    ];
+    const r = rock.size;
+    this.shards.shatter(rock, frame.time);
+    // A one-frame white core flash, then the mineral's own light.
+    this.particle(
+      frame,
+      PARTICLE_KIND.flash,
+      rock.x,
+      rock.y,
+      0,
+      0,
+      0.05,
+      r * 2.2,
+      r * 1.6,
+      WHITE_HOT,
+      1,
+      0
+    );
+    this.particle(
+      frame,
+      PARTICLE_KIND.flash,
+      rock.x,
+      rock.y,
+      0,
+      0,
+      0.2,
+      r * 1.5,
+      r * 0.5,
+      bright,
+      1,
+      0
+    );
+    const sparks = Math.min(56, 22 + Math.round(r * 0.5));
+    for (let i = 0; i < sparks; i++) {
+      const angle = this.random() * Math.PI * 2;
+      const speed = 140 + this.random() * 300;
+      this.particle(
+        frame,
+        PARTICLE_KIND.spark,
+        rock.x + Math.cos(angle) * r * 0.3,
+        rock.y + Math.sin(angle) * r * 0.3,
+        rock.vx + Math.cos(angle) * speed,
+        rock.vy + Math.sin(angle) * speed,
+        0.22 + this.random() * 0.4,
+        i < sparks / 4 ? 2.6 : 1.8,
+        0.5,
+        i % 5 === 0 ? SPARK : bright,
+        1,
+        3.4
+      );
+    }
+    for (let i = 0; i < 8; i++) {
+      const angle = this.random() * Math.PI * 2;
+      const speed = 40 + this.random() * 90;
+      this.particle(
+        frame,
+        PARTICLE_KIND.glow,
+        rock.x,
+        rock.y,
+        rock.vx + Math.cos(angle) * speed,
+        rock.vy + Math.sin(angle) * speed,
+        0.5 + this.random() * 0.4,
+        r * 0.12 + 2,
+        1,
+        bright,
+        0.9,
+        2.2
+      );
+    }
+    // Dust in the mineral's own tint, spreading and settling.
+    const dust: Rgb = [
+      SMOKE[0] * 0.5 + identity[0] * 0.35,
+      SMOKE[1] * 0.5 + identity[1] * 0.35,
+      SMOKE[2] * 0.5 + identity[2] * 0.35,
+    ];
+    for (let i = 0; i < 10; i++) {
+      const angle = this.random() * Math.PI * 2;
+      const speed = 20 + this.random() * 60;
+      this.particle(
+        frame,
+        PARTICLE_KIND.smoke,
+        rock.x + Math.cos(angle) * r * 0.3,
+        rock.y + Math.sin(angle) * r * 0.3,
+        rock.vx * 0.5 + Math.cos(angle) * speed,
+        rock.vy * 0.5 + Math.sin(angle) * speed,
+        0.7 + this.random() * 0.6,
+        r * 0.35,
+        r * 1.05,
+        dust,
+        0.5,
+        1.6
+      );
+    }
+    this.particle(
+      frame,
+      PARTICLE_KIND.ring,
+      rock.x,
+      rock.y,
+      0,
+      0,
+      0.32,
+      r * 0.7,
+      r * 2.6,
+      bright,
+      1,
+      0
+    );
   }
 
   private loot(frame: SceneFrame, loot: readonly LootData[], nowMs: number): void {
@@ -547,7 +944,13 @@ export class SceneBuilder {
         y += lootBob(drop, nowMs, still);
         glow = lootPulse(nowMs, still);
       }
-      const look = prominent || drop.salvage ? SALVAGE_LOOK : LOOT_LOOK;
+      // A break's shard and points keep its rock's mineral, so the payoff reads as ice, gold, rubble or crystal.
+      const look =
+        prominent || drop.salvage
+          ? SALVAGE_LOOK
+          : drop.mineral
+            ? shardLook(drop.mineral)
+            : LOOT_LOOK;
       const spin = frame.time * (prominent ? 0.6 : 1.1) + hashId(drop.id) * 0.01;
       pushMesh(frame, atlas[lootMesh(drop)], drop.position.x, y, drop.radius, spin, {
         ...look,
@@ -759,11 +1162,51 @@ export class SceneBuilder {
       this.particle(frame, PARTICLE_KIND.flash, chip.x, chip.y, 0, 0, 0.09, 9, 3, SPARK, 1, 0);
     }
     this.pendingChips.length = 0;
+    for (const contact of this.pendingContacts) {
+      if (!frame.isVisible(contact.x, contact.y, 20)) {
+        continue;
+      }
+      // Sparks squeeze out sideways along the contact, a pop of light where the rocks met.
+      const count = 4 + Math.round(contact.strength * 6);
+      for (let i = 0; i < count; i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        const spread = (this.random() - 0.5) * 0.9;
+        const tx = -contact.ny * side;
+        const ty = contact.nx * side;
+        const speed = (60 + this.random() * 140) * contact.strength;
+        this.particle(
+          frame,
+          PARTICLE_KIND.spark,
+          contact.x,
+          contact.y,
+          (tx + contact.nx * spread) * speed,
+          (ty + contact.ny * spread) * speed,
+          0.16 + this.random() * 0.2,
+          1.6,
+          0.4,
+          SPARK,
+          1,
+          5
+        );
+      }
+      this.particle(
+        frame,
+        PARTICLE_KIND.flash,
+        contact.x,
+        contact.y,
+        0,
+        0,
+        0.08,
+        6 + 8 * contact.strength,
+        2,
+        SPARK,
+        contact.strength,
+        0
+      );
+    }
+    this.pendingContacts.length = 0;
+    // A furnace swallows a rock in danger-red with a smoke poof.
     for (const rock of this.pendingBreaks) {
-      this.events.rockBreaks += 1;
-      const look = mineralLook(rock.material);
-      // A furnace swallows the rock in danger-red with a smoke poof; a shot breaks it in its mineral colour.
-      const sparkColor = rock.furnace ? DANGER : look.identity;
       const count = Math.min(48, 14 + Math.round(rock.radius * 0.6));
       for (let i = 0; i < count; i++) {
         const angle = this.random() * Math.PI * 2;
@@ -778,13 +1221,12 @@ export class SceneBuilder {
           0.45 + this.random() * 0.4,
           2.2,
           0.6,
-          sparkColor,
+          DANGER,
           1,
           3.2
         );
       }
-      const smoke = rock.furnace ? 14 : 8;
-      for (let i = 0; i < smoke; i++) {
+      for (let i = 0; i < 14; i++) {
         const angle = this.random() * Math.PI * 2;
         const speed = 10 + this.random() * 40;
         // Smoke drifts upward on screen as it spreads.
@@ -801,36 +1243,6 @@ export class SceneBuilder {
           SMOKE,
           0.55,
           1.4
-        );
-      }
-      if (!rock.furnace) {
-        this.particle(
-          frame,
-          PARTICLE_KIND.ring,
-          rock.x,
-          rock.y,
-          0,
-          0,
-          0.42,
-          rock.radius * 0.5,
-          rock.radius * 1.9,
-          look.identity,
-          0.85,
-          0
-        );
-        this.particle(
-          frame,
-          PARTICLE_KIND.flash,
-          rock.x,
-          rock.y,
-          0,
-          0,
-          0.16,
-          rock.radius * 1.2,
-          rock.radius * 0.4,
-          SPARK,
-          1,
-          0
         );
       }
     }

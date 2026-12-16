@@ -159,7 +159,7 @@ function presentWorldScene(
   if (events.localDamage > 0) {
     // The crunch is voiced from the frame that draws the flash, so the two land together.
     if (ship.health > 0 && !ship.exploding) {
-      playHullDamage(ship.health / Math.max(1, ship.maxHealth));
+      playHullDamage(ship.health / Math.max(1, ship.maxHealth), now);
     }
     camera.shake(Math.min(14, 4 + events.localDamage * 0.4), 260);
     damagePulse.strength = Math.max(

@@ -825,6 +825,48 @@ export function limit(
   return bus;
 }
 
+export interface CompressorOptions {
+  /** Threshold below the bus's own peak, in dB (so the setting suits any level). */
+  belowPeakDb: number;
+  ratio: number;
+  attack: number;
+  release: number;
+  kneeDb: number;
+}
+
+/**
+ * Stereo-linked feed-forward compressor, threshold set relative to the bus's
+ * peak. A few milliseconds of attack let the transient through untouched,
+ * then the body and tail are held up against it, so a hit keeps its crack
+ * and gains the sustained weight a mix hears as density. Levelling runs
+ * afterwards, so no makeup gain is applied here.
+ */
+export function compress(bus: Stereo, options: CompressorOptions): Stereo {
+  const threshold = peakDb(bus) - options.belowPeakDb;
+  const knee = options.kneeDb;
+  const slope = 1 - 1 / options.ratio;
+  const attack = Math.exp(-1 / (options.attack * SR));
+  const release = Math.exp(-1 / (options.release * SR));
+  let reduction = 0;
+  for (let index = 0; index < bus.left.length; index++) {
+    const left = bus.left[index] ?? 0;
+    const right = bus.right[index] ?? 0;
+    const over = 20 * Math.log10(Math.max(1e-9, Math.abs(left), Math.abs(right))) - threshold;
+    const target =
+      over <= -knee / 2
+        ? 0
+        : over >= knee / 2
+          ? over * slope
+          : (slope * (over + knee / 2) ** 2) / (2 * knee);
+    const coefficient = target > reduction ? attack : release;
+    reduction = target + (reduction - target) * coefficient;
+    const gain = dbToGain(-reduction);
+    bus.left[index] = left * gain;
+    bus.right[index] = right * gain;
+  }
+  return bus;
+}
+
 export function peakDb(bus: Stereo): number {
   let peak = 0;
   for (let index = 0; index < bus.left.length; index++) {

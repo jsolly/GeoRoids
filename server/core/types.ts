@@ -315,6 +315,8 @@ export interface AppliedAsteroidHit {
   contact?: Position;
   /** Share of a surviving rock's health spent once this hit landed (0..1). */
   wear?: number;
+  /** Set on both rocks of a towed-cargo smash. */
+  smash?: true;
 }
 
 export type AsteroidMiningInputs = {

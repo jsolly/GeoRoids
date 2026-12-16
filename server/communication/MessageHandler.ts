@@ -840,10 +840,10 @@ export class MessageHandler {
         continue;
       }
 
-      this.broadcaster.broadcastAsteroidDestruction(
-        hit.asteroidId,
-        hit.origin !== undefined ? { origin: hit.origin } : undefined
-      );
+      this.broadcaster.broadcastAsteroidDestruction(hit.asteroidId, {
+        ...(hit.origin !== undefined ? { origin: hit.origin } : {}),
+        ...(hit.smash ? { cause: 'smash' as const } : {}),
+      });
 
       if (hit.newAsteroids.length > 0) {
         this.broadcaster.broadcastAsteroidCreation(hit.newAsteroids);

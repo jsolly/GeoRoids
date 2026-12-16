@@ -16,7 +16,7 @@ import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed, towRoleOf } from '../audio/worldSounds';
+import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -299,7 +299,8 @@ export class GameController {
         ...(roid.material ? { material: roid.material } : {}),
         size: roid.r,
         ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
-        ...towRoleOf(roid, this.towedRockIds(), (id) => this.currRoidBelt.getById(id)),
+        ...(event.cause === 'smash' ? { smash: true } : {}),
+        ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
       });
       presentRockBreak(roid, event.consumedBy === 'furnace');
     }

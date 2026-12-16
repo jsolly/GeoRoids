@@ -748,6 +748,56 @@ export const actions = {
     }
     return { achieved: true };
   },
+
+  /**
+   * The title hangar: hero model, refit opened, a slot chosen (its module cards carry the
+   * compare deltas), a module swapped in and the ship reseated. Each beat waits on the
+   * screen's own data attributes (data-backend, -exploded, -selected, -loadout, -snaps).
+   */
+  async hangar(ctx, step) {
+    const { observer } = ctx;
+    const { page } = observer;
+    const captures = step.captures ?? {};
+    const settle = step.settleMs ?? 900;
+    const slot = step.slot ?? 'engine';
+    const timeout = 20_000;
+    const root = page.locator('[data-hangar]');
+    if (step.sound !== undefined) {
+      await observer.setPreference(UI.soundToggle, step.sound);
+    }
+    await observer.press('#open-hangar');
+    await page.locator('[data-hangar]:not([data-backend=""])').waitFor({ timeout });
+    await sleep(step.heroMs ?? 2200);
+    await captureIf(ctx, captures.hero);
+    await observer.press('[data-hangar-action="explode"]');
+    await page.locator('[data-hangar][data-exploded="true"]').waitFor({ timeout });
+    await sleep(settle);
+    await captureIf(ctx, captures.exploded);
+    await observer.press(`[data-hangar-slot="${slot}"]`);
+    await page.locator(`[data-hangar][data-selected="${slot}"]`).waitFor({ timeout });
+    await sleep(settle);
+    await captureIf(ctx, captures.selected);
+    const before = await root.getAttribute('data-loadout');
+    await observer.press(`[data-hangar-module="${step.module ?? 'engine-torch'}"]`);
+    await page.waitForFunction(
+      (previous) => document.querySelector('[data-hangar]')?.dataset.loadout !== previous,
+      before,
+      { timeout }
+    );
+    await sleep(step.swapSettleMs ?? 600);
+    await captureIf(ctx, captures.swapped);
+    const snaps = Number(await root.getAttribute('data-snaps'));
+    await observer.press('[data-hangar-action="assemble"]');
+    await page.waitForFunction(
+      (count) => Number(document.querySelector('[data-hangar]')?.dataset.snaps) > count,
+      snaps,
+      { timeout }
+    );
+    await sleep(settle);
+    await captureIf(ctx, captures.reassembled);
+    await sleep(step.tailMs ?? 1200);
+    return { achieved: true };
+  },
 };
 
 export { UI };

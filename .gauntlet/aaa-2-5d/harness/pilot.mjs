@@ -117,10 +117,20 @@ export class Pilot {
   /** Skip the spawn fly-in the way a player can (Space), then wait for control. */
   async skipFlyIn() {
     await this.page.keyboard.press('Space');
-    await this.page
-      .locator(UI.flyIn)
-      .waitFor({ state: 'hidden', timeout: 20_000 })
-      .catch(() => undefined);
+    await this.waitForArrival();
+  }
+
+  /**
+   * Wait until the arrival presentation is over: the title stage's launch (which lands the
+   * ship in play on current builds), then the older spawn fly-in, where a build still has one.
+   */
+  async waitForArrival(timeout = 20_000) {
+    for (const selector of [UI.launch, UI.flyIn]) {
+      await this.page
+        .locator(selector)
+        .waitFor({ state: 'hidden', timeout })
+        .catch(() => undefined);
+    }
   }
 
   async state(rockRadius = 900) {

@@ -368,7 +368,14 @@ class CanvasManager {
    * scene. The ship's own pose is never smoothed: only the framing moves.
    */
   beginScene(
-    target: { x: number; y: number; vx: number; vy: number; cruiseSpeed: number },
+    target: {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      cruiseSpeed: number;
+      locked: boolean;
+    },
     now: number
   ): SceneFrame | null {
     const world = this.world;

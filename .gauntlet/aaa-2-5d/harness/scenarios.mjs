@@ -49,6 +49,12 @@ export function layoutFor(profile, origin) {
 }
 
 const MATERIALS = ['ice', 'rubble', 'metal', 'crystal'];
+/**
+ * A rock the sync run rams. A Hauler hitting it head on at 3.02 px a tick (the cruise cap with
+ * the full contour bonus) changes its speed by about 0.68 px a tick, against the 1.1 that
+ * breaks metal (`shared/physics/impact.ts`).
+ */
+const RAMMED_ROCK = { material: 'metal', size: 58 };
 
 /**
  * A ring of rocks for flight scenes, outside the band the crew flies in: `count` rocks evenly
@@ -89,12 +95,17 @@ function flightScene(layout, { ringRadius, count = 12 }) {
  * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
  * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
  * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
+ * Every rock in `rammed` is heavy metal (RAMMED_ROCK): a Hauler at the most a contour lets it
+ * fly changes its speed by under two thirds of what breaks metal (`IMPACT.ROCK_BREAK`), so a ram
+ * always knocks it and never shatters it, and it moves slowly enough to stay near the ring.
+ * The scene holds the field (`holdField`): the staged rocks are the only rocks all run.
  */
-export function syncScene(layout) {
+export function syncScene(layout, { rammed = [] } = {}) {
   const flight = flightScene(layout, { ringRadius: 480 });
   const cargo = { material: 'ice', size: 34 };
   const gap = HAULER_R + cargo.size + THROW_GAP;
   const { x, y } = flight.observer;
+  const heavy = new Set(rammed);
   return {
     ...flight,
     // Abreast of the hauler, well clear of its cargo.
@@ -103,7 +114,11 @@ export function syncScene(layout) {
       { x: x + 220, y: y + 40 },
     ],
     centre: { x, y: y + 260 },
-    rocks: [...flight.rocks, { name: 'cargo', ...cargo, at: { x, y: y - gap } }],
+    rocks: [
+      ...flight.rocks.map((rock) => (heavy.has(rock.name) ? { ...rock, ...RAMMED_ROCK } : rock)),
+      { name: 'cargo', ...cargo, at: { x, y: y - gap } },
+    ],
+    holdField: true,
   };
 }
 
@@ -289,12 +304,36 @@ export const scenarios = {
         flyInCaptures: [
           { name: 'spawn-fly-in', delayMs: 250 },
           { name: 'spawn-fly-in-late', delayMs: 700 },
-          // After the title launch fades into the dive's opening chart.
+          // Older builds: the dive's opening chart. Current builds: the launch's dive onto the floor.
           { name: 'spawn-fly-in-chart', delayMs: 900 },
         ],
       },
       { action: 'wait', ms: 1500 },
       { action: 'capture', name: 'spawned' },
+    ],
+  },
+
+  hangar: {
+    description:
+      'Title hangar: hero model, open refit, choose the engine, fit the Torch, reseat the ship.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      {
+        action: 'hangar',
+        sound: true,
+        slot: 'engine',
+        module: 'engine-torch',
+        captures: {
+          hero: 'hero',
+          exploded: 'exploded',
+          selected: 'selected',
+          swapped: 'swapped',
+          reassembled: 'reassembled',
+        },
+      },
     ],
   },
 

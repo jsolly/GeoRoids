@@ -22,8 +22,6 @@ export const PARTICLE_KIND = {
   ring: 4,
   /** Soft glow dot (engine wash, embers, muzzle glints). */
   glow: 5,
-  /** Engine exhaust puff: white-hot at the nozzle, cooling to the crew colour as it trails off. */
-  trail: 6,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 

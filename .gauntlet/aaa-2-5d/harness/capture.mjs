@@ -141,6 +141,7 @@ async function runScenario({ name, scenario, profile, options, outDir }) {
   report.audioCapture = {
     recordings: (closed?.audio?.results ?? []).map((recording) => ({
       startedEpoch: recording.startedEpoch,
+      requestedEpoch: recording.requestedEpoch,
       bytes: recording.bytes,
       mimeType: recording.mimeType,
     })),

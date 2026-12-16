@@ -51,8 +51,8 @@ content:
         options:
           collection: wiki
           multiple: true
-          value: '{path}'
-          label: '{title}'
+          value: "{path}"
+          label: "{title}"
       - name: media
         label: Demonstrations
         type: object
@@ -95,7 +95,7 @@ settings:
     merge: true
   commit:
     templates:
-      create: 'docs(wiki): create {path}'
-      update: 'docs(wiki): update {path}'
-      delete: 'docs(wiki): remove {path}'
-      rename: 'docs(wiki): rename {oldPath} to {newPath}'
+      create: "docs(wiki): create {path}"
+      update: "docs(wiki): update {path}"
+      delete: "docs(wiki): remove {path}"
+      rename: "docs(wiki): rename {oldPath} to {newPath}"

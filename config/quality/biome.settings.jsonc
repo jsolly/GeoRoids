@@ -388,7 +388,8 @@
   // HOLD: Biome 2.6 formats Markdown, which markdownlint-cli2 already owns. Reformatting the
   // tables in every doc collides with open work, so adopting it is its own change.
   "markdown": { "formatter": { "enabled": false } },
-  "yaml": { "formatter": { "quoteStyle": "single" } },
+  // yamllint owns YAML formatting: Biome puts one space before a comment, yamllint wants two.
+  "yaml": { "formatter": { "enabled": false } },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",

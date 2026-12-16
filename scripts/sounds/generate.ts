@@ -23,7 +23,18 @@ import {
   type SfxAssetId,
   variantCount,
 } from '../../src/audio/soundBank';
-import { dbToGain, filter, gainBus, limit, peakDb, SAMPLE_RATE, type Stereo, samples } from './dsp';
+import {
+  type CompressorOptions,
+  compress,
+  dbToGain,
+  filter,
+  gainBus,
+  limit,
+  peakDb,
+  SAMPLE_RATE,
+  type Stereo,
+  samples,
+} from './dsp';
 import { integratedLufs, momentaryMaxLufs } from './loudness';
 import { renderScoreStems, STINGER_RECIPES, TITLE_RECIPE } from './music';
 import { SFX_RECIPES } from './sfx';
@@ -102,6 +113,43 @@ function lowEndFloor(
     'tow-snap',
   ];
   return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
+}
+
+/**
+ * Weight layers are compressed before they are levelled: 4 ms of attack lets
+ * the hit's front through, then the body, blast and debris are held up for
+ * the next tenth of a second, which is what the reference games' explosions
+ * sound like next to a plain decay. The crack is the transient itself and the
+ * light one-shots are already short, so they are left alone.
+ */
+const WEIGHT_GLUE: CompressorOptions = {
+  belowPeakDb: 16,
+  ratio: 4,
+  attack: 0.004,
+  release: 0.12,
+  kneeDb: 6,
+};
+/** Stingers get a gentler glue that keeps their swell but thickens the chord. */
+const STINGER_GLUE: CompressorOptions = {
+  belowPeakDb: 10,
+  ratio: 3,
+  attack: 0.01,
+  release: 0.2,
+  kneeDb: 6,
+};
+
+function glued(id: SfxAssetId): boolean {
+  const families = ['body-', 'debris-', 'shatter-'];
+  const weights: readonly SfxAssetId[] = [
+    'boom',
+    'impact-sub',
+    'hull-plate',
+    'furnace-swallow',
+    'furnace-reward',
+    'tow-snap',
+    'tow-latch',
+  ];
+  return weights.includes(id) || families.some((family) => id.startsWith(family));
 }
 
 /** The score leaves the low end to impacts: below this it rolls off at 24 dB per octave. */
@@ -227,6 +275,9 @@ function* renderAll(options: Options): Generator<Rendered> {
       const raw = loop
         ? SFX_RECIPES[id](variant)
         : clearSubsonic(SFX_RECIPES[id](variant), lowEndFloor(id));
+      if (!loop && glued(id)) {
+        compress(raw, WEIGHT_GLUE);
+      }
       const level = loop ? integratedLufs(raw) : momentaryMaxLufs(raw);
       const mastered = master(raw, level, loop ? LOOP_TARGET_LUFS : ONE_SHOT_TARGET_LUFS, loop);
       yield { id, variant, bus: loop ? padLoop(mastered) : mastered };
@@ -263,7 +314,7 @@ function* renderAll(options: Options): Generator<Rendered> {
       continue;
     }
     for (let variant = 1; variant <= variantCount(id); variant++) {
-      const raw = clearSubsonic(STINGER_RECIPES[id](variant));
+      const raw = compress(clearSubsonic(STINGER_RECIPES[id](variant)), STINGER_GLUE);
       yield {
         id,
         variant,

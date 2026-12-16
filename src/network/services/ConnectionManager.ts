@@ -2260,6 +2260,7 @@ export class ConnectionManager {
       asteroidId: data.asteroidId,
       ...(data.origin !== undefined ? { origin: data.origin } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
+      ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
     });
   }
 

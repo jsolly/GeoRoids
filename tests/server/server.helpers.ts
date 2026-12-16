@@ -1557,6 +1557,8 @@ export class PredictingClient {
   private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
   private heard = 0;
   private played = 0;
+  /** No frame heard before this client has played this frame arrives until then (`stall`). */
+  private heldUntil = 0;
   private sequence: number;
   private epoch: number;
   private kickCount = 0;
@@ -1631,11 +1633,19 @@ export class PredictingClient {
     await this.pilot.wire.barrier();
   }
 
+  /**
+   * The connection stalls for `frames` frames, as TCP does behind a lost segment: every frame
+   * the server sends meanwhile waits, then they all arrive together when the stall ends.
+   */
+  stall(frames: number): void {
+    this.heldUntil = this.played + this.latency + frames;
+  }
+
   /** After the world played a frame: whatever the socket received starts its trip. */
   hear(): void {
     for (const frame of this.pilot.frames.slice(this.heard)) {
       this.inbox.push({
-        due: this.played + this.latency,
+        due: Math.max(this.played + this.latency, this.heldUntil),
         tick: frame.tick,
         state: structuredClone(frame.state),
       });

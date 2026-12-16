@@ -13,7 +13,12 @@ import {
   contourInk,
   type DustStar,
   dustStarAt,
+  FLOOR_LIGHT,
+  FLOOR_LIGHT_ROW,
+  type FloorLightSample,
   type FloorTint,
+  floorLightAt,
+  litInk,
   lockedInk,
   STAR_DUST,
 } from './floorLook';
@@ -49,6 +54,9 @@ import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  RIBBON_LOOK,
+  RIBBON_SEGMENT_VERTICES,
+  RIBBON_VERTEX,
   ROCK_OFFSETS,
   ROCK_ROW,
   readRockForm,
@@ -141,6 +149,23 @@ const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
+const floorSample: FloorLightSample = {
+  gain: 0,
+  tint: [0, 0, 0],
+  ground: [0, 0, 0],
+  shade: 0,
+};
+const lightInk: ContourInkStyle = {
+  color: [0, 0, 0],
+  alpha: 0,
+  halfWidth: 0,
+  glow: 0,
+};
+/** Per-segment core and glow styles of the layer being painted, reused across frames. */
+const coreStyles: string[] = [];
+const glowStyles: string[] = [];
+/** (1 - u)² sampled for the ground glow's (1 - d²/R²)⁴ falloff, by radius share. */
+const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
 const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
 const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
@@ -189,9 +214,13 @@ export class CanvasSceneRenderer {
       ctx.lineJoin = 'round';
       this.paintFloor(ctx, frame);
       this.paintStarDust(ctx, frame, scale);
+      this.paintGroundGlow(ctx, frame);
       this.paintContours(ctx, frame, pixel);
+      this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
+      // Ribbons sit at effect height, under every body as the GL depth test puts them.
+      this.paintRibbons(ctx, frame);
       this.paintRocks(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
@@ -272,49 +301,128 @@ export class CanvasSceneRenderer {
     }
   }
 
+  /** Each floor light pools its color on the void, as the GL composite adds its ground glow. */
+  private paintGroundGlow(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const rows = frame.floorLights;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < frame.floorLightCount; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const x = rows[o] as number;
+      const y = rows[o + 1] as number;
+      const reach = rows[o + 2] as number;
+      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
+      for (const [at, share] of GROUND_FALLOFF) {
+        glow.addColorStop(
+          at,
+          colorStyle(
+            (rows[o + 4] as number) * strength * share,
+            (rows[o + 5] as number) * strength * share,
+            (rows[o + 6] as number) * strength * share
+          )
+        );
+      }
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
+  private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const rows = frame.floorLights;
+    for (let i = 0; i < frame.floorLightCount; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const radius = rows[o + 7] as number;
+      if (radius <= 0) {
+        continue;
+      }
+      const x = rows[o] as number;
+      const y = rows[o + 1] as number;
+      const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      for (const [at, share] of GROUND_FALLOFF) {
+        // (1 - d²/R²)² is the square root of the ground falloff.
+        shadow.addColorStop(
+          at,
+          `rgba(0,0,0,${(FLOOR_LIGHT.shadow * Math.sqrt(share)).toFixed(3)})`
+        );
+      }
+      ctx.fillStyle = shadow;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+  }
+
+  /**
+   * Contour ink, lit per segment by the floor lights with the same `litInk` as
+   * the GL line shader. Runs of segments sharing a style stroke as one path, so
+   * the unlit floor still costs a handful of strokes per level.
+   */
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
     const widthScale = 1 / frame.view.zoom;
+    const lights = frame.floorLights;
+    const lightCount = frame.floorLightCount;
     ctx.globalCompositeOperation = 'lighter';
     for (const layer of frame.contours) {
-      if (layer.segments.length === 0) {
+      const segments = layer.segments;
+      if (segments.length === 0) {
         continue;
       }
       contourInk(layer.index, ink);
-      const [r, g, b] = ink.color;
+      for (let i = 0; i < segments.length; i++) {
+        const segment = segments[i] as (typeof segments)[number];
+        floorLightAt(
+          lights,
+          lightCount,
+          (segment.ax + segment.bx) / 2,
+          (segment.ay + segment.by) / 2,
+          floorSample
+        );
+        litInk(ink, floorSample, lightInk);
+        const [r, g, b] = lightInk.color;
+        coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
+        glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+      }
       if (ink.glow > 0) {
-        this.strokeLayer(
+        this.strokeRuns(
           ctx,
-          layer.segments,
+          segments,
           Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-          colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
+          glowStyles
         );
       }
-      this.strokeLayer(
-        ctx,
-        layer.segments,
-        Math.max(ink.halfWidth * 2 * widthScale, pixel),
-        colorStyle(r, g, b, ink.alpha)
-      );
+      this.strokeRuns(ctx, segments, Math.max(ink.halfWidth * 2 * widthScale, pixel), coreStyles);
     }
     this.paintContourLock(ctx, frame, widthScale, pixel);
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private strokeLayer(
+  /** Stroke `segments` in runs of equal style from `styles` (one per segment). */
+  private strokeRuns(
     ctx: SceneCanvasContext,
     segments: SceneFrame['contours'][number]['segments'],
     width: number,
-    style: string
+    styles: readonly string[]
   ): void {
     ctx.lineWidth = width;
-    ctx.strokeStyle = style;
-    ctx.beginPath();
-    for (const segment of segments) {
+    let style = '';
+    for (let i = 0; i < segments.length; i++) {
+      const next = styles[i] as string;
+      if (next !== style) {
+        if (style !== '') {
+          ctx.stroke();
+        }
+        style = next;
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+      }
+      const segment = segments[i] as (typeof segments)[number];
       ctx.moveTo(segment.ax, segment.ay);
       ctx.lineTo(segment.bx, segment.by);
     }
-    ctx.stroke();
+    if (style !== '') {
+      ctx.stroke();
+    }
   }
 
   /**
@@ -348,6 +456,9 @@ export class CanvasSceneRenderer {
         ctx.strokeStyle = style;
         ctx.beginPath();
         for (const segment of target.segments) {
+          if (focus.rail >= 0 && segment.rail !== focus.rail) {
+            continue;
+          }
           const mx = (segment.ax + segment.bx) / 2 - focus.x;
           const my = (segment.ay + segment.by) / 2 - focus.y;
           if (near(mx * mx + my * my)) {
@@ -442,6 +553,73 @@ export class CanvasSceneRenderer {
       ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Exhaust ribbons, segment by segment: a full-width haze quad, then a half-width
+   * core quad, both additive, approximating the GL falloff across the width.
+   */
+  private paintRibbons(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const d = frame.ribbons;
+    const stride = RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < frame.ribbonSegmentCount; i++) {
+      const o = i * stride;
+      // Corners: a right (0), a left (1), b left (2), b right (5).
+      const ar = o;
+      const al = o + RIBBON_VERTEX;
+      const bl = o + RIBBON_VERTEX * 2;
+      const br = o + RIBBON_VERTEX * 5;
+      const alpha = ((d[ar + 7] as number) + (d[br + 7] as number)) / 2;
+      if (alpha <= 0.004) {
+        continue;
+      }
+      const heat = ((d[ar + 3] as number) + (d[br + 3] as number)) / 2;
+      const r = ((d[ar + 4] as number) + (d[br + 4] as number)) / 2;
+      const g = ((d[ar + 5] as number) + (d[br + 5] as number)) / 2;
+      const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
+      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
+      ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
+      const hot = alpha * heat * RIBBON_LOOK.coreGain;
+      const c = RIBBON_LOOK.core;
+      ctx.fillStyle = colorStyle(
+        r * core + c[0] * hot,
+        g * core + c[1] * hot,
+        b * core + c[2] * hot
+      );
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Fill the quad of one ribbon segment, narrowed to `width` of its span about the centre. */
+  private ribbonQuad(
+    ctx: SceneCanvasContext,
+    d: Float32Array,
+    ar: number,
+    al: number,
+    bl: number,
+    br: number,
+    width: number
+  ): void {
+    const inset = (1 - width) / 2;
+    const ax = d[ar] as number;
+    const ay = d[ar + 1] as number;
+    const aLx = d[al] as number;
+    const aLy = d[al + 1] as number;
+    const bx = d[br] as number;
+    const by = d[br + 1] as number;
+    const bLx = d[bl] as number;
+    const bLy = d[bl + 1] as number;
+    ctx.beginPath();
+    ctx.moveTo(ax + (aLx - ax) * inset, ay + (aLy - ay) * inset);
+    ctx.lineTo(aLx + (ax - aLx) * inset, aLy + (ay - aLy) * inset);
+    ctx.lineTo(bLx + (bx - bLx) * inset, bLy + (by - bLy) * inset);
+    ctx.lineTo(bx + (bLx - bx) * inset, by + (bLy - by) * inset);
+    ctx.closePath();
+    ctx.fill();
   }
 
   private paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
@@ -725,6 +903,7 @@ export class CanvasSceneRenderer {
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
+      const rim = d[o + 18] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
@@ -743,7 +922,7 @@ export class CanvasSceneRenderer {
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, scale, surface, flash, alpha);
+        this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }
     }
   }
@@ -756,7 +935,8 @@ export class CanvasSceneRenderer {
     scale: number,
     look: ResolvedSurface,
     flash: number,
-    alpha: number
+    alpha: number,
+    rim: number
   ): void {
     const edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
     shadeFacet(
@@ -768,7 +948,7 @@ export class CanvasSceneRenderer {
         gloss: look.gloss,
         edge,
         identity,
-        rimStrength: 1,
+        rimStrength: rim,
         flash,
         emissive: look.emissive,
         metal: 0,
@@ -848,25 +1028,6 @@ export class CanvasSceneRenderer {
         ctx.beginPath();
         ctx.arc(x, y, size * 0.85, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (kind === PARTICLE_KIND.trail) {
-        // Crew-coloured haze with a hot core that cools within the first fifth of its life.
-        const fadeTail = fade * (1 - 0.35 * progress) * a;
-        ctx.fillStyle = colorStyle(
-          r * 1.25 * fadeTail,
-          g * 1.25 * fadeTail,
-          b * 1.25 * fadeTail,
-          0.6
-        );
-        ctx.beginPath();
-        ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-        const core = (1 - Math.min(1, progress / 0.22)) * 0.55 * fadeTail;
-        if (core > 0) {
-          ctx.fillStyle = colorStyle(0.92 * core, 0.98 * core, core, 0.6);
-          ctx.beginPath();
-          ctx.arc(x, y, size * 0.25, 0, Math.PI * 2);
-          ctx.fill();
-        }
       } else {
         const heat = kind === PARTICLE_KIND.fire ? 1 + (1 - Math.min(1, progress / 0.3)) * 1.2 : 1;
         ctx.fillStyle = colorStyle(r * heat, g * heat, b * heat, a * fade * 0.8);

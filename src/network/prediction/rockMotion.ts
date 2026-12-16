@@ -28,12 +28,7 @@ import type {
 import type { Roid } from '../../entities/roid/Roid';
 import { worldFurnaces } from '../worldExploration';
 import type { MotionDiagnostics } from './motionDiagnostics';
-import {
-  emptySampledPose,
-  MotionSamples,
-  ROCK_EXTRAPOLATION_TICKS,
-  type SampledPose,
-} from './motionSamples';
+import { emptySampledPose, MotionSamples, type SampledPose } from './motionSamples';
 import type { NetClock } from './netClock';
 
 /** A rock whose edge comes this close to the local hull is predicted. */
@@ -46,6 +41,13 @@ const PREDICT_EXIT_PX = 420;
  * retransmit stall, after which every snapshot behind it arrives at once.
  */
 const MAX_FORWARD_TICKS = 60;
+/**
+ * The most ticks an interpolated rock coasts past its newest snapshot, five seconds: a rock
+ * drifts on its own momentum, so the shared belt step carries it exactly where the server has
+ * it through any snapshot stall it meets nothing in. Past this the connection is gone and the
+ * rock holds rather than drift on forever.
+ */
+const ROCK_COAST_TICKS = 300;
 /** A drawn rock further than this from its corrected pose jumps there instead of easing. */
 const ROCK_SNAP_PX = 160;
 /** Per-frame retention of a rock's drawn error: a 150 ms time constant. */
@@ -164,7 +166,8 @@ interface RockShape {
 }
 
 class RockTrack implements PredictedRock {
-  readonly samples = new MotionSamples(ROCK_EXTRAPOLATION_TICKS);
+  /** Snapshot poses; past the newest the rock coasts with the belt step (`RockMotion.sampleAt`). */
+  readonly samples = new MotionSamples(0);
   /** The newest server row's pose, at `serverTick`. */
   readonly server = emptyBody();
   serverTick = -1;
@@ -177,6 +180,11 @@ class RockTrack implements PredictedRock {
   readonly forward = emptyBody();
   /** The tick `forward` stands at while it is carried. */
   forwardTick = 0;
+  /** An interpolated rock carried past its newest snapshot with the belt step, at `coastTick`. */
+  readonly coast = emptyBody();
+  coastTick = Number.NaN;
+  /** The snapshot tick `coast` was carried from; a newer snapshot starts it again. */
+  coastFrom = Number.NaN;
   /** The next sent pose whose contact `forward` has yet to meet. */
   nextPose: number | undefined;
   errorX = 0;
@@ -371,8 +379,9 @@ class HullHistory {
  * `ROCK_SNAP_PX` it jumps.
  *
  * Every other rock is **interpolated**: drawn about 100 ms behind the newest
- * snapshot, between two real samples (`MotionSamples`), like remote ships.
- * Crossing between the two modes eases the same way.
+ * snapshot, between two real samples (`MotionSamples`), like remote ships;
+ * when the snapshots stall it coasts on from the newest with the shared belt
+ * step (`sampleAt`). Crossing between the two modes eases the same way.
  */
 export class RockMotion {
   private readonly tracks = new Map<string, RockTrack>();
@@ -436,12 +445,9 @@ export class RockMotion {
       !fresh &&
       !track.predicted &&
       drawnTick !== undefined &&
-      track.samples.evaluate(drawnTick, this.before);
+      this.sampleAt(track, drawnTick, this.before);
     if (!track.samples.push(tick, pose)) {
       return;
-    }
-    if (blend && drawnTick !== undefined && track.samples.evaluate(drawnTick, this.after)) {
-      this.blendInterpolated(track, this.before, this.after);
     }
     const server = track.server;
     server.position.x = row.position.x;
@@ -453,6 +459,9 @@ export class RockMotion {
     server.contourRider = row.contourRider ? { ...row.contourRider } : null;
     track.serverTick = tick;
     track.unreconciled = true;
+    if (blend && drawnTick !== undefined && this.sampleAt(track, drawnTick, this.after)) {
+      this.blendInterpolated(track, this.before, this.after);
+    }
     if (fresh) {
       // Until the first frame places it, a new rock stands where the server put it.
       this.place(track, row.position.x, row.position.y, row.rotation);
@@ -605,7 +614,7 @@ export class RockMotion {
     const base = renderTick ?? track.samples.newestTick() ?? drawnTick;
     track.shift = clampShift(drawnTick - base);
     // The pose drawn last frame stood a tick before this frame's; this frame's step follows.
-    track.samples.evaluate((this.interpolatedTick(track, base) ?? base) - 1, this.drawn);
+    this.sampleAt(track, (this.interpolatedTick(track, base) ?? base) - 1, this.drawn);
     track.body.position.x = this.drawn.x;
     track.body.position.y = this.drawn.y;
     track.body.velocity.x = this.drawn.vx;
@@ -617,7 +626,7 @@ export class RockMotion {
 
   /**
    * The tick an interpolated rock is drawn at: `renderTick` plus its shift,
-   * never past the last tick its samples coast to, where they hold.
+   * never past the last tick it coasts to, where it holds.
    */
   private interpolatedTick(track: RockTrack, renderTick: number | undefined): number | undefined {
     const newest = track.samples.newestTick();
@@ -626,7 +635,7 @@ export class RockMotion {
       return undefined;
     }
     const tick = base + track.shift;
-    return newest === undefined ? tick : Math.min(tick, newest + ROCK_EXTRAPOLATION_TICKS);
+    return newest === undefined ? tick : Math.min(tick, newest + ROCK_COAST_TICKS);
   }
 
   /**
@@ -654,9 +663,53 @@ export class RockMotion {
     track.shift = Math.min(0, shift + step);
   }
 
+  /**
+   * An interpolated rock's pose at fractional `tick`: between its snapshots, the samples'
+   * curve; past the newest, the newest server row carried on tick by tick with the shared belt
+   * step the server moves it with (`stepRockMotion`), so a rock that meets nothing during a
+   * snapshot stall is drawn exactly where the server has it however long the stall lasts, and
+   * every pilot coasting it draws it in one place. A carried rock keeps its place between
+   * frames; a newer snapshot, or a tick before the carry, starts it again from the newest row.
+   */
+  private sampleAt(track: RockTrack, tick: number, out: SampledPose): boolean {
+    const newest = track.samples.newestTick();
+    if (newest === undefined || tick <= newest) {
+      return track.samples.evaluate(tick, out);
+    }
+    const target = Math.min(tick, newest + ROCK_COAST_TICKS);
+    const whole = Math.floor(target);
+    const coast = track.coast;
+    if (track.coastFrom !== newest || !(track.coastTick <= whole)) {
+      const server = track.server;
+      coast.position.x = server.position.x;
+      coast.position.y = server.position.y;
+      coast.velocity.x = server.velocity.x;
+      coast.velocity.y = server.velocity.y;
+      coast.angle = server.angle;
+      coast.angularVelocity = server.angularVelocity;
+      coast.contourRider = server.contourRider ? { ...server.contourRider } : null;
+      coast.boost = track.roid.boost ? { ...track.roid.boost } : null;
+      track.coastFrom = newest;
+      track.coastTick = newest;
+    }
+    while (track.coastTick < whole) {
+      stepRockMotion(coast, track.roid.r, worldFurnaces);
+      coast.angle = wrapAngle(coast.angle + coast.angularVelocity);
+      track.coastTick += 1;
+    }
+    const part = target - track.coastTick;
+    out.x = coast.position.x + coast.velocity.x * part;
+    out.y = coast.position.y + coast.velocity.y * part;
+    out.vx = coast.velocity.x;
+    out.vy = coast.velocity.y;
+    out.angle = wrapAngle(coast.angle + coast.angularVelocity * part);
+    out.spin = coast.angularVelocity;
+    return true;
+  }
+
   private stepInterpolated(track: RockTrack, renderTick: number | undefined): void {
     const tick = this.interpolatedTick(track, renderTick);
-    if (tick === undefined || !track.samples.evaluate(tick, this.drawn)) {
+    if (tick === undefined || !this.sampleAt(track, tick, this.drawn)) {
       return;
     }
     if (track.shift > 0 && renderTick !== undefined) {

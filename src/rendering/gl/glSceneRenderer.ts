@@ -1,7 +1,8 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 12 draw calls: contours, floor lines, two shadow passes, rocks, models,
- * air lines, particles, then bright pass, two blur passes and one composite.
+ * most 13 draw calls: contours, floor lines, two shadow passes, rocks, models,
+ * air lines, exhaust ribbons, particles, then bright pass, two blur passes and
+ * one composite.
  * The scene target starts transparent; the composite lays the baked contour
  * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
  * the floor costs no draw call of its own. It never reads pixels back and never
@@ -10,7 +11,14 @@
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
-import { CONTOUR_INK, type ContourInkStyle, contourInk, type FloorTint } from '../scene/floorLook';
+import {
+  CONTOUR_INK,
+  type ContourInkStyle,
+  contourInk,
+  contourRowKey,
+  FLOOR_LIGHT_ROW,
+  type FloorTint,
+} from '../scene/floorLook';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
@@ -20,6 +28,8 @@ import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  RIBBON_SEGMENT_VERTICES,
+  RIBBON_VERTEX,
   ROCK_MAX_VERTICES,
   ROCK_ROW,
   type SceneFrame,
@@ -38,6 +48,8 @@ import {
   MESH_VERTEX,
   PARTICLE_FRAGMENT,
   PARTICLE_VERTEX,
+  RIBBON_FRAGMENT,
+  RIBBON_VERTEX_SHADER,
   ROCK_FRAGMENT,
   ROCK_VERTEX,
 } from './glShaders';
@@ -118,10 +130,15 @@ export class GlSceneRenderer {
     | 'u_focus'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_focusRail'
+    | 'u_floorLit'
+    | 'u_lights'
+    | 'u_lightCount'
   >;
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
   private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
+  private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
   private readonly composite: Program<
@@ -136,6 +153,8 @@ export class GlSceneRenderer {
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
+    | 'u_lights'
+    | 'u_lightCount'
   >;
   private readonly atlas: WebGLTexture;
   private readonly contourArray: WebGLVertexArrayObject;
@@ -156,6 +175,8 @@ export class GlSceneRenderer {
   private readonly meshBuffer: WebGLBuffer;
   private readonly rockArray: WebGLVertexArrayObject;
   private readonly rockBuffer: WebGLBuffer;
+  private readonly ribbonArray: WebGLVertexArrayObject;
+  private readonly ribbonBuffer: WebGLBuffer;
   private readonly particleArray: WebGLVertexArrayObject;
   private readonly particleBuffer: WebGLBuffer;
   private readonly particleCapacity: number;
@@ -207,6 +228,10 @@ export class GlSceneRenderer {
       'u_focus',
       'u_pulse',
       'u_focusColor',
+      'u_focusRail',
+      'u_floorLit',
+      'u_lights',
+      'u_lightCount',
     ]);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
@@ -221,6 +246,7 @@ export class GlSceneRenderer {
       'u_pixel',
     ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
+    this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
       'u_texel',
@@ -240,6 +266,8 @@ export class GlSceneRenderer {
       'u_floorMap',
       'u_void',
       'u_dustScale',
+      'u_lights',
+      'u_lightCount',
     ]);
 
     const atlasData = meshAtlas();
@@ -285,6 +313,21 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
     this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, ROCK_ROW / 4, 0, null);
+
+    this.ribbonBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX * 4,
+      gl.DYNAMIC_DRAW
+    );
+    this.ribbonArray = owner.vertexArray();
+    gl.bindVertexArray(this.ribbonArray);
+    for (let i = 0; i < 2; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
+    }
+    gl.bindVertexArray(null);
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -481,6 +524,7 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
+    gl.uniform1f(lu.u_focusRail as WebGLUniformLocation, focus.rail);
     gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseRadius, focus.pulseStrength);
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
@@ -491,6 +535,12 @@ export class GlSceneRenderer {
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
+    gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 1);
+    this.setLights(
+      lu.u_lights as WebGLUniformLocation,
+      lu.u_lightCount as WebGLUniformLocation,
+      frame
+    );
     if (this.contourCount > 0) {
       // MAX, not additive: neighbouring capsules overlap at every joint, and summing
       // their glow would bead each line with bright dots. Contours draw first, so
@@ -503,6 +553,7 @@ export class GlSceneRenderer {
     }
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
     gl.uniform2f(lu.u_pulse as WebGLUniformLocation, 0, 0);
+    gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
     if (frame.floorLineCount > 0) {
@@ -565,6 +616,20 @@ export class GlSceneRenderer {
       gl.uniform1f(lu.u_height as WebGLUniformLocation, EFFECT_HEIGHT);
       gl.bindVertexArray(this.airArray);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.lineCount);
+      stats.drawCalls += 1;
+    }
+    if (frame.ribbonSegmentCount > 0) {
+      gl.useProgram(this.ribbon.program);
+      const ribbonUniforms = this.ribbon.uniforms;
+      gl.uniform4f(
+        ribbonUniforms.u_view as WebGLUniformLocation,
+        view.centerX,
+        view.centerY,
+        viewX,
+        viewY
+      );
+      gl.bindVertexArray(this.ribbonArray);
+      gl.drawArrays(gl.TRIANGLES, 0, frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES);
       stats.drawCalls += 1;
     }
     if (frame.particles.spawned > 0) {
@@ -670,10 +735,28 @@ export class GlSceneRenderer {
     } else {
       gl.uniform4f(cu.u_floorMap as WebGLUniformLocation, 0, 0, 0, 0);
     }
+    this.setLights(
+      cu.u_lights as WebGLUniformLocation,
+      cu.u_lightCount as WebGLUniformLocation,
+      frame
+    );
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
     gl.bindVertexArray(null);
+  }
+
+  /** Upload this frame's floor lights to the bound program. */
+  private setLights(
+    lights: WebGLUniformLocation,
+    count: WebGLUniformLocation,
+    frame: SceneFrame
+  ): void {
+    const gl = this.gl;
+    gl.uniform1i(count, frame.floorLightCount);
+    if (frame.floorLightCount > 0) {
+      gl.uniform4fv(lights, frame.floorLights, 0, frame.floorLightCount * FLOOR_LIGHT_ROW);
+    }
   }
 
   destroy(): void {
@@ -709,6 +792,12 @@ export class GlSceneRenderer {
         );
       }
       stats.uploadedBytes += (frame.floorLineCount + frame.lineCount) * LINE_ROW * 4;
+    }
+    if (frame.ribbonSegmentCount > 0) {
+      const floats = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.ribbons, 0, floats);
+      stats.uploadedBytes += floats * 4;
     }
     const dirty = frame.particles.takeDirty(this.dirty);
     if (dirty.to > dirty.from) {
@@ -764,7 +853,7 @@ export class GlSceneRenderer {
         data[o + 8] = ink.color[2];
         data[o + 9] = ink.alpha;
         data[o + 10] = 0;
-        data[o + 11] = layer.index;
+        data[o + 11] = contourRowKey(layer.index, segment.rail);
         o += LINE_ROW;
       }
     }

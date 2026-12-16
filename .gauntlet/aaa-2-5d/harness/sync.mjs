@@ -6,7 +6,9 @@
 //                 [--world-renderer canvas2d|webgl2] [--settle-ms 1000]
 //
 // The run follows a fixed plan (PLAN) on a staged world (`syncScene`: a ring of rocks round
-// an open middle, the hauler's cargo one throw north of its start): six rams, each into a
+// an open middle, the hauler's cargo one throw north of its start, the field held so the
+// staged rocks are the only rocks all run, and every rammed rock heavy metal that a ram knocks
+// but can never break, so no ram's target vanishes before the page sees the touch): six rams, each into a
 // staged ring rock by name from a run-up on the line from the ring's centre, two laps of the
 // ring's middle passing its rocks, the tow of the staged cargo from the hauler's start, and a
 // last lap until the run has played `--seconds` of server ticks. Every phase ends on what
@@ -41,10 +43,12 @@
 // ROCK_AGREEMENT_PX, the same tolerance
 // `tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts` holds
 // the client model to; the run exits 2 if any rock exceeds it. Judged ticks are split, both
-// held to the tolerance: **settled**, and **stalled**, drawn while some pilot's snapshots
-// had stalled (its newest snapshot more than STALL_TICKS staler than its usual age, plus
-// RECOVER_MS of easing back; under 2% loss a lost TCP segment holds every snapshot behind it
-// for a retransmit). Ticks drawn while a contact is still in flight, which no pilot can see
+// held to the tolerance: **settled**, and **stalled**, drawn while some pilot drew the rock
+// on what it had not heard yet (a predicted rock from a newest snapshot more than STALL_TICKS
+// staler than its usual age, or a rock drawn from snapshots coasting past its newest one),
+// plus RECOVER_MS of easing back; under 2% loss a lost TCP segment holds every snapshot behind
+// it for a retransmit, and a coasting rock carries on with the server's own belt step, so a
+// stalled tick is held to the same tolerance. Ticks drawn while a contact is still in flight, which no pilot can see
 // before it reaches them, are reported beside the verdict with their own worst spread.
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -293,15 +297,19 @@ function usualSnapshotAge(history) {
 }
 
 /**
- * The wall-time windows in which a pilot drew a predicted rock from a snapshot more than
- * `STALL_TICKS` older than its usual age (a lost TCP segment holds every snapshot behind it,
- * so the rock coasts on what the pilot last heard), each carried `RECOVER_MS` past its last
- * stale frame while the rock eases back onto what it missed.
+ * The wall-time windows in which a pilot drew a rock on what it had not heard yet: a predicted
+ * rock from a snapshot more than `STALL_TICKS` older than its usual age, or a rock drawn from
+ * snapshots at a tick past its newest snapshot, which it coasts to (a lost TCP segment holds
+ * every snapshot behind it, so the rock carries on from what the pilot last heard). Each is
+ * carried `RECOVER_MS` past its last such frame while the rock eases back onto what it missed.
  */
 function stallWindows(track, usualAge) {
   const windows = [];
   for (const sample of track) {
-    if (!sample.predicted || sample.lead - sample.newest <= usualAge + STALL_TICKS) {
+    const stale = sample.predicted
+      ? sample.lead - sample.newest > usualAge + STALL_TICKS
+      : sample.tick > sample.newest;
+    if (!stale) {
       continue;
     }
     const last = windows.at(-1);
@@ -690,7 +698,9 @@ async function main() {
     await session.open();
     ctx.observer = session.observer;
     await session.joinAll({ startWingmen: false });
-    const scene = syncScene(layoutFor(PROFILES[profile], STAGE_ORIGIN));
+    const scene = syncScene(layoutFor(PROFILES[profile], STAGE_ORIGIN), {
+      rammed: PLAN.filter((step) => step.kind === 'ram').map((step) => step.rock),
+    });
     ctx.stage = await session.stage(scene, serverOrigin);
     ctx.centre = scene.centre;
     ctx.start = scene.observer;

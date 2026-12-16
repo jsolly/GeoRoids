@@ -31,7 +31,7 @@ it too.
 
 | Body | Hit radius |
 | --- | --- |
-| Scout, Hauler | `hullRadiusForKit(kitId)` (15, 30) |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (34, 48) |
 | Rock | `asteroid.size` |
 | Shot | `LASER.HIT_RADIUS` (4) |
 | EO satellite, pickup | `pickup.radius` |
@@ -104,7 +104,7 @@ be able to tell owner, teammate and mineral from color alone.
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
 | Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
-| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter; faint hairlines between levels |
+| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -163,16 +163,26 @@ reach solid, so the drawn extent stays the hit size.
 
 ## Kept forms
 
-- **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
-  with a faint glowless hairline halfway between each pair of levels (drawn,
-  never caught). The void beneath carries a faint elevation tint, a hillshade
-  lit by the same key light that casts the objects' drop shadows, and nebula
-  haze, all quieter than the lines. Line widths are screen sized, so
-  they stay crisp at every zoom. Lines brighten under a ship within one frame on
-  contour lock: the ridden line turns the pilot's color with a hot spot under
-  the hull, a pulse runs out along it, and it fades over a quarter second on
-  release. Streamlines fan off a riding ship's wings and fade within half a
-  second.
+- **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
+  (splined through the marched points, never cell-kinked) with a faint
+  glowless hairline halfway between each pair of levels (drawn, never caught)
+  and every fifth (index) line half again as heavy. The lines sit about two
+  value steps under the actors: away from any light they show about 30% of
+  their lit ink. The void beneath carries an elevation gradient (deep navy in
+  valleys, a lifted teal grey on ridges), a hillshade lit by the same key
+  light that casts the objects' drop shadows, nebula haze and a vignette.
+  Every ship, rock and hearth is a floor light: it lifts the lines within its
+  reach (about 300 px round the local ship on desktop, half that on a
+  phone) toward full in its own color
+  (teal, sky blue, the mineral colors, gold), pools a soft ground glow, and
+  sits in a contact shadow. Line widths are screen sized, so they stay crisp
+  at every zoom. Lines brighten under a ship within one frame on contour lock:
+  the ridden line turns the pilot's color at full brightness, a pulse runs out
+  along it both ways, the camera eases out a little, and it fades over a
+  quarter second on release; the hot spot under the hull stays low so the
+  hull's silhouette and rim read on top of the rail. Streamlines are three
+  tapered ribbons a side along the path flown that fade in a little over half
+  a second and briefly light the contours they pass.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
@@ -201,12 +211,18 @@ ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
-Engines leave an exhaust trail in the crew color (teal for you, sky blue for
-teammates) that grows with thrust, fades over 200 to 500 ms and is laid along
-the nozzle's own path, so it curls around a turn. Banking, engine glow and
-trails read the ship's heading and motion but never change them. No automated
-test guards the bank or the trails: check them in the manual browser sanity
-check at desktop and phone widths on both renderers.
+Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
+color (teal for you, sky blue for teammates), white-hot at the bell. It grows
+with thrust, fades over 200 to 500 ms and is sampled from the bells' drawn
+positions between frames, so it stays on the bells and curls around a turn
+without kinks. A hull banks up to 25 degrees into a turn, and its key light and
+crew-colored rim slide across the facets as it rolls; your own ship carries the
+brightest rim and a crew-colored underglow. A shot flares at the gun
+hardpoints for about 70 ms, lights the nose and nudges the drawn hull back.
+Banking, recoil, engine glow and trails read the ship's heading and motion but
+never change them. No automated test guards the bank, recoil or the trails:
+check them in the manual browser sanity check at desktop and phone widths on
+both renderers.
 
 ## HUD and screens
 

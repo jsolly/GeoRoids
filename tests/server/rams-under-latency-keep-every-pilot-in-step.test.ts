@@ -339,3 +339,64 @@ test('A rock drifting past a pilot is drawn where a distant crewmate draws it, a
   expect(farPredicted).toBe(false);
   expect(spread).toBeLessThan(ROCK_AGREEMENT_PX);
 });
+
+test('A crewmate whose frames stall for a second draws a drifting rock where everyone else does, through the stall and after it', async () => {
+  // Neither pilot comes near the rock, so both draw it from frames, 100 ms behind the newest.
+  const world = await testWorld({
+    seed: 25,
+    scene: {
+      pilots: [
+        { name: 'Alice', kit: 'scout', at: FIELD },
+        { name: 'Bob', kit: 'scout', at: { x: FIELD.x + 1_300, y: FIELD.y } },
+      ],
+      rocks: [
+        {
+          id: 'drifter',
+          material: 'ice',
+          size: 30,
+          at: { x: FIELD.x + 650, y: FIELD.y - 300 },
+          velocity: { x: 0, y: 1.2 },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  const [alice, bob] = ['Alice', 'Bob'].map((name) => world.pilot(name));
+  if (!(alice && bob)) {
+    throw new Error('A pilot did not join');
+  }
+  const clients = [
+    new PredictingClient(alice, await alice.frame(), ONE_WAY_FRAMES),
+    new PredictingClient(bob, await bob.frame(), ONE_WAY_FRAMES),
+  ];
+  const [steady, stalled] = clients;
+  if (!(steady && stalled)) {
+    throw new Error('A client did not start');
+  }
+  await flyTogether(world, clients, 4 * ONE_WAY_FRAMES, () => hold);
+  // Bob's connection holds every frame for a second, as a lost segment's retransmit does at
+  // 150 ms each way, so he draws the rock well past the newest frame he has; then the held
+  // frames arrive together and he plays on.
+  const STALL_FRAMES = 60;
+  stalled.stall(STALL_FRAMES);
+  let spread = 0;
+  let coasted = 0;
+  await flyTogether(
+    world,
+    clients,
+    STALL_FRAMES + 4 * ONE_WAY_FRAMES,
+    () => hold,
+    () => {
+      const roid = stalled.roid('drifter');
+      if (!roid) {
+        throw new Error('Bob never heard of the rock');
+      }
+      expect(stalled.predicts(roid)).toBe(false);
+      coasted = Math.max(coasted, stalled.drawnTick(roid) - stalled.clock.newestSnapshotTick());
+      spread = Math.max(spread, rockSpread(clients, 'drifter'));
+    }
+  );
+  expect(spread).toBeLessThan(1);
+  expect(coasted).toBeGreaterThan(STALL_FRAMES - 2 * ONE_WAY_FRAMES);
+  expect(stalled.diagnostics.report().rockSnaps).toBe(0);
+});

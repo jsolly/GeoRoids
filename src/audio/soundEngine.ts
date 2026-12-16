@@ -186,7 +186,8 @@ class SoundEngine {
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
     const gain = context.createGain();
-    gain.gain.value = dbToGain(spec.gainDb + jitter) * plan.volumeScale * intensity;
+    gain.gain.value =
+      dbToGain(spec.gainDb + (options.levelDb ?? 0) + jitter) * plan.volumeScale * intensity;
     const nodes: AudioNode[] = [gain];
     let tail: AudioNode = gain;
     if (plan.distance > 0.3) {

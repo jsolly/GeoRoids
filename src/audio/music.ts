@@ -72,8 +72,8 @@ const STEM_TRIM: Record<StemId, number> = {
  */
 const CRUISE_DRIVE = 0.55;
 /** The title theme and the score's accents play over the bus's bed level, which sits under the effects. */
-const TITLE_LEVEL = 1.7;
-const STINGER_LEVEL = 1.6;
+const TITLE_LEVEL = 2.27;
+const STINGER_LEVEL = 2.13;
 /** Intensity at which the score reaches its full level. */
 const FULL_DRIVE_AT = 0.8;
 

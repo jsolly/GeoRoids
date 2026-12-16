@@ -103,7 +103,7 @@ be able to tell owner, teammate and mineral from color alone.
 | Role | Hex | Use |
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Stars | `#8BA3C7` | Faint star dust deep under the floor (slight parallax), a few warm |
 | Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
@@ -168,21 +168,33 @@ reach solid, so the drawn extent stays the hit size.
   glowless hairline halfway between each pair of levels (drawn, never caught)
   and every fifth (index) line half again as heavy. The lines sit about two
   value steps under the actors: away from any light they show about 30% of
-  their lit ink. The void beneath carries an elevation gradient (deep navy in
-  valleys, a lifted teal grey on ridges), a hillshade lit by the same key
-  light that casts the objects' drop shadows, nebula haze and a vignette.
-  Every ship, rock and hearth is a floor light: it lifts the lines within its
-  reach (about 300 px round the local ship on desktop, half that on a
-  phone) toward full in its own color
-  (teal, sky blue, the mineral colors, gold), pools a soft ground glow, and
-  sits in a contact shadow. Line widths are screen sized, so they stay crisp
-  at every zoom. Lines brighten under a ship within one frame on contour lock:
-  the ridden line turns the pilot's color at full brightness, a pulse runs out
-  along it both ways, the camera eases out a little, and it fades over a
-  quarter second on release; the hot spot under the hull stays low so the
-  hull's silhouette and rim read on top of the rail. Streamlines are three
-  tapered ribbons a side along the path flown that fade in a little over half
-  a second and briefly light the contours they pass.
+  their lit ink. Beneath them the floor is lit terrain, shaded per pixel from
+  the same heights: terraces cut at the contour levels, like a layered
+  topographic model, tinted by height (indigo basins, navy flanks, a lifted
+  teal grey on ridges) and lit by the key light that casts the objects' drop
+  shadows. A step facing away from the light shadows the terrace below it, a
+  step facing the light catches a thin lip of light, broad slopes facing the
+  key warm a little while their far sides take a cool fill, hollows sit in
+  soft occlusion, and violet-blue haze pools in the basins under a vignette.
+  Line ink on a slope facing the key reads brighter than on its shadowed
+  side. Every ship, rock and hearth is a floor light: it lifts the lines
+  within its reach (about 300 px round the local ship on desktop, half that
+  on a phone) toward full in its own color (teal, sky blue, the mineral
+  colors, gold), pools a ground glow that rakes across the relief (slopes
+  facing the light catch it, their backs stay dark), and sits in a contact
+  shadow. Line widths are screen sized, so they stay crisp at every zoom.
+  Lines brighten under a ship within one frame on contour lock: the ridden
+  line turns the pilot's color at full brightness, a flash, a ring and
+  sparks thrown both ways along the rail mark the landing under the hull, a
+  pulse runs out along the rail both ways, the camera eases out a little,
+  and it fades over a quarter second on release behind a softer ring; the
+  hot spot under the hull stays low so the hull's silhouette and rim read on
+  top of the rail. Streamlines are three light ribbons a side, bent along
+  the path flown: hot and narrow at the hull, fullest a moment later, then
+  tapering and fading in a little over half a second; faster flight lays
+  longer, brighter ribbons, and they briefly light the contours they pass.
+  Star dust lies deep under the floor and drifts at about 0.86 of the
+  camera's motion, so fast and slow flight read differently.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and

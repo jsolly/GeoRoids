@@ -10,6 +10,7 @@ import {
   CONTOUR_RAIL_GLSL,
   FLOOR_LIGHT,
   FLOOR_LIGHT_GLSL,
+  RELIEF_GLSL,
   STAR_DUST_GLSL,
 } from '../scene/floorLook';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
@@ -56,7 +57,9 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * Contour rows carry their level and rail in `i_tail.w` (`contourRowKey`; a hairline's level
  * is half-integer, so the lock never matches it); the lock lights the level `u_focus.w`,
  * only along the rail `u_focusRail` when that is not -1. With `u_floorLit` on (the
- * contour pass) the floor lights lift the dim ink around every ship, rock and hearth.
+ * contour pass) the floor lights lift the dim ink around every ship, rock and hearth,
+ * and the relief under each fragment (`u_floor`) shades it: ink on a slope facing the
+ * key light or a floor light reads brighter than ink on its far side.
  */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
@@ -117,9 +120,12 @@ uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
 uniform vec2 u_pulse;      // engage pulse radius, strength
 uniform vec3 u_focusColor;
 uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
+uniform sampler2D u_floor;
+uniform vec4 u_floorMap;   // relief origin x, y, samples per world unit, 1 / samples per side (0: none)
 out vec4 outColor;
 ${CONTOUR_LOCK_GLSL}
 ${FLOOR_LIGHT_GLSL}
+${RELIEF_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
@@ -127,7 +133,10 @@ void main() {
   float alpha = v_tail.y;
   float pocket = 1.0;
   if (u_floorLit > 0.5) {
-    pocket = litInk(v_world, color, alpha);
+    vec3 n = u_floorMap.w > 0.0
+      ? reliefSampleNormal(sampleReliefFast(u_floor, v_world, u_floorMap))
+      : vec3(0.0, 0.0, 1.0);
+    pocket = litInkOn(v_world, n, color, alpha);
   }
   float halfWidth = v_style.x;
   float glowRadius = max(v_style.y, 1e-4);
@@ -553,10 +562,11 @@ void main() {
 }`;
 
 /**
- * One composite: the contour floor (elevation tint, haze, star dust, floor-light pools and
- * contact shadows) under the scene, bloom, tonemap shoulder,
- * vignette, damage pulse, dither. The scene target starts transparent and every
- * pass blends premultiplied, so its alpha is how much of the floor is covered.
+ * One composite: the contour floor (the relief shaded per pixel, deep star dust,
+ * floor-light pools raking across the relief and contact shadows) under the scene,
+ * bloom, tonemap shoulder, vignette, damage pulse, dither. The scene target starts
+ * transparent and every pass blends premultiplied, so its alpha is how much of the
+ * floor is covered.
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
@@ -568,31 +578,37 @@ uniform float u_aspect;
 uniform float u_damage;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
-uniform vec4 u_floorMap; // floor origin x, y, cells per world unit, 1 / samples per side (0: no floor)
+uniform vec4 u_floorMap; // relief origin x, y, samples per world unit, 1 / samples per side (0: no floor)
 uniform vec3 u_void;
 uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
+uniform vec2 u_dustStreak; // the dust's speed streak, half-length vector in world units
 out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
+${RELIEF_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
   vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
   vec3 floorColor = u_void;
-  if (u_floorMap.w > 0.0) {
-    vec2 cell = (world - u_floorMap.xy) * u_floorMap.z;
-    floorColor = texture(u_floor, (cell + 0.5) * u_floorMap.w).rgb;
-  }
-  floorColor += starDust(world, u_dustScale.x, u_dustScale.y);
-  if (u_lightCount > 0) {
-    // Floor lights pool their color on the ground; bodies sit in a soft contact shadow.
-    float gain;
-    vec3 tint;
-    vec3 ground;
-    float shade;
-    floorLight(world, gain, tint, ground, shade);
-    floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  if (scene.a < 0.999) {
+    if (u_floorMap.w > 0.0) {
+      vec4 relief = sampleRelief(u_floor, world, u_floorMap);
+      n = reliefSampleNormal(relief);
+      floorColor = shadeRelief(relief, world, u_dustScale.x);
+    }
+    floorColor += starDust(world, u_world.xy, u_dustStreak, u_dustScale.x, u_dustScale.y);
+    if (u_lightCount > 0) {
+      // Floor lights pool their color on the relief; bodies sit in a soft contact shadow.
+      float gain;
+      vec3 tint;
+      vec3 ground;
+      float shade;
+      floorLightOn(world, n, gain, tint, ground, shade);
+      floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+    }
   }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));

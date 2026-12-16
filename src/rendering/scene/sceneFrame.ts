@@ -5,7 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorTint } from './floorLook';
+import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorRelief } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -81,8 +81,10 @@ export class SceneFrame {
   /** Effects-clock seconds; particles are evaluated at this time. */
   time = 0;
   contours: readonly ContourLayer[] = [];
-  /** The void's elevation tint and haze under the visible contours, or plain void when null. */
-  floor: FloorTint | null = null;
+  /** The relief under the visible contours (shaded by `shadeRelief`), or plain void when null. */
+  floor: FloorRelief | null = null;
+  /** Half-length vector (world units) of the star dust's speed streak (`dustStreak`). */
+  readonly dustStreak: [number, number] = [0, 0];
   /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
   readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
   floorLightCount = 0;

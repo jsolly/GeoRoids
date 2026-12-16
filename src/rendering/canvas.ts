@@ -203,7 +203,8 @@ function drawWorldLayers(
 
   drawShipHeadlights(
     currShip.position,
-    allPlayers.map((player) => player.ship)
+    allPlayers.map((player) => player.ship),
+    currShip
   );
   drawRouteWaypoints(currShip.position);
   drawContourBridges(currShip.position);

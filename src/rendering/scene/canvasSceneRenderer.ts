@@ -12,15 +12,22 @@ import {
   type ContourInkStyle,
   contourInk,
   type DustStar,
+  dustShift,
   dustStarAt,
   FLOOR_LIGHT,
   FLOOR_LIGHT_ROW,
   type FloorLightSample,
-  type FloorTint,
   floorLightAt,
+  inkKeyShade,
   litInk,
   lockedInk,
+  type ReliefNormal,
+  type ReliefSample,
+  reliefAt,
+  reliefNormal,
+  type ShadedRelief,
   STAR_DUST,
+  shadedReliefFor,
 } from './floorLook';
 import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
@@ -168,19 +175,21 @@ const glowStyles: string[] = [];
 const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
 const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
-const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
+const floorStyles = new WeakMap<ShadedRelief, (string | undefined)[]>();
+const segmentRelief: ReliefSample = { height: 0, slopeX: 0, slopeY: 0, cavity: 0 };
+const segmentNormal: ReliefNormal = [0, 0, 1];
 
-/** The CSS color of one floor sample, cached per baked patch. */
-function floorStyle(tint: FloorTint, k: number): string {
-  let styles = floorStyles.get(tint);
+/** The CSS color of one shaded floor sample, cached per patch. */
+function floorStyle(relief: ShadedRelief, k: number): string {
+  let styles = floorStyles.get(relief);
   if (!styles) {
     styles = [];
-    floorStyles.set(tint, styles);
+    floorStyles.set(relief, styles);
   }
   let style = styles[k];
   if (style === undefined) {
-    const c = tint.colors;
-    style = `rgb(${c[k * 4]},${c[k * 4 + 1]},${c[k * 4 + 2]})`;
+    const c = relief.colors;
+    style = `rgb(${c[k * 3]},${c[k * 3 + 1]},${c[k * 3 + 2]})`;
     styles[k] = style;
   }
   return style;
@@ -235,18 +244,19 @@ export class CanvasSceneRenderer {
   }
 
   /**
-   * The baked floor: one rectangle per height sample centred on it, merged into
-   * runs of equal color. The GL composite filters the same samples bilinearly.
+   * The shaded relief: one rectangle per sample of `shadedReliefFor` centred on
+   * it, merged into runs of equal color, where the GL composite shades the same
+   * relief per pixel.
    */
   private paintFloor(ctx: SceneCanvasContext, frame: SceneFrame): void {
-    const tint = frame.floor;
-    if (!tint) {
+    if (!frame.floor) {
       return;
     }
+    const relief = shadedReliefFor(frame.floor);
     const view = frame.view;
     const halfWidth = view.width / (2 * view.zoom);
     const halfHeight = view.height / (2 * view.zoom);
-    const { cell, dim, originX, originY } = tint;
+    const { cell, dim, originX, originY } = relief;
     const clampIndex = (value: number) => Math.min(dim - 1, Math.max(0, value));
     const i0 = clampIndex(Math.floor((view.centerX - halfWidth - originX) / cell + 0.5));
     const i1 = clampIndex(Math.ceil((view.centerX + halfWidth - originX) / cell + 0.5));
@@ -255,9 +265,9 @@ export class CanvasSceneRenderer {
     for (let j = j0; j <= j1; j++) {
       const y = originY + (j - 0.5) * cell;
       let runStart = i0;
-      let runStyle = floorStyle(tint, j * dim + i0);
+      let runStyle = floorStyle(relief, j * dim + i0);
       for (let i = i0 + 1; i <= i1 + 1; i++) {
-        const style = i <= i1 ? floorStyle(tint, j * dim + i) : '';
+        const style = i <= i1 ? floorStyle(relief, j * dim + i) : '';
         if (style !== runStyle) {
           ctx.fillStyle = runStyle;
           // A hair of overlap hides antialiased seams between rows and runs.
@@ -274,7 +284,7 @@ export class CanvasSceneRenderer {
     }
   }
 
-  /** The star dust the GL composite lays per pixel, painted per visible lattice cell. */
+  /** The deep star dust the GL composite lays per pixel, painted per visible lattice cell. */
   private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
     const view = frame.view;
     const cell = STAR_DUST.cell;
@@ -282,10 +292,14 @@ export class CanvasSceneRenderer {
     const halfHeight = view.height / (2 * view.zoom);
     const cssWorld = 1 / view.zoom;
     const devicePixel = 1 / scale;
-    const x0 = Math.floor((view.centerX - halfWidth) / cell);
-    const x1 = Math.floor((view.centerX + halfWidth) / cell);
-    const y0 = Math.floor((view.centerY - halfHeight) / cell);
-    const y1 = Math.floor((view.centerY + halfHeight) / cell);
+    const shiftX = dustShift(view.centerX);
+    const shiftY = dustShift(view.centerY);
+    const [streakX, streakY] = frame.dustStreak;
+    const streak = Math.hypot(streakX, streakY);
+    const x0 = Math.floor((view.centerX - shiftX - halfWidth) / cell);
+    const x1 = Math.floor((view.centerX - shiftX + halfWidth) / cell);
+    const y0 = Math.floor((view.centerY - shiftY - halfHeight) / cell);
+    const y1 = Math.floor((view.centerY - shiftY + halfHeight) / cell);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         if (!dustStarAt(cx, cy, dust)) {
@@ -293,10 +307,23 @@ export class CanvasSceneRenderer {
         }
         const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
         const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
-        // Sub-pixel stars keep their light as coverage, like the GL core.
+        // Sub-pixel stars keep their light as coverage, like the GL core; a streak spreads it.
         const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
-        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
-        ctx.fillRect(dust.x - size / 2, dust.y - size / 2, size, size);
+        const spread = size / (size + 2 * streak);
+        const style = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage * spread));
+        const x = dust.x + shiftX;
+        const y = dust.y + shiftY;
+        if (streak > 0) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = size;
+          ctx.beginPath();
+          ctx.moveTo(x - streakX, y - streakY);
+          ctx.lineTo(x + streakX, y + streakY);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = style;
+          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
       }
     }
   }
@@ -371,14 +398,17 @@ export class CanvasSceneRenderer {
       contourInk(layer.index, ink);
       for (let i = 0; i < segments.length; i++) {
         const segment = segments[i] as (typeof segments)[number];
-        floorLightAt(
-          lights,
-          lightCount,
-          (segment.ax + segment.bx) / 2,
-          (segment.ay + segment.by) / 2,
-          floorSample
-        );
-        litInk(ink, floorSample, lightInk);
+        const x = (segment.ax + segment.bx) / 2;
+        const y = (segment.ay + segment.by) / 2;
+        if (frame.floor) {
+          reliefNormal(reliefAt(frame.floor, x, y, segmentRelief), segmentNormal);
+        } else {
+          segmentNormal[0] = 0;
+          segmentNormal[1] = 0;
+          segmentNormal[2] = 1;
+        }
+        floorLightAt(lights, lightCount, x, y, floorSample, segmentNormal);
+        litInk(ink, floorSample, lightInk, inkKeyShade(segmentNormal));
         const [r, g, b] = lightInk.color;
         coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
         glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);

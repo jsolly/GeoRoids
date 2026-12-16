@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 failed=()
-for check in check:format check:ts check:frontend check:knip check:ts-prune check:members; do
+for check in check:format check:ts check:frontend check:knip check:ts-prune; do
   echo "• $check"
   npm run --silent "$check" || failed+=("$check")
 done

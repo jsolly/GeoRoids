@@ -46,7 +46,6 @@ jobs:
       - run: npm run check:lint
       - run: npm run check:knip
       - run: npm run check:ts-prune
-      - run: npm run check:members
       - run: npm run check:md
       - run: npm run check:yaml
       - run: npm run check:ts

@@ -11,7 +11,7 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | --- | --- |
 | `pre-commit` | staged Markdown and the Bash floor; then Biome and, for Astro/Svelte components, Prettier fix each fully staged file and restage it, and Biome lint (`check:lint`) and `check:format` fail on what remains. Merge, rebase and cherry-pick commits run it too |
 | `pre-merge-commit` | the pre-commit checks, without fixing, on a clean `git merge` result (Git has already written the merge's tree); when it refuses the merge, `git commit` completes it with pre-commit's fixes |
-| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune` and `check:members`, every stage even after one fails; no tests |
+| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip` and `check:ts-prune`, every stage even after one fails; no tests |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the battery below |
 | `Browser sanity`, optional | the WebGL2 renderer in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
@@ -69,7 +69,7 @@ Merging follows [Ship](../AGENTS.md#ship).
 
 Testing commands and suite rules live in [tests/AGENTS.md](../tests/AGENTS.md).
 `npm run gate` (`gate/run.sh`) runs Checkov, then the battery. `scripts/gate-receipt.mjs`
-`STAGES` is the source of truth for the battery after Checkov: Python types, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
+`STAGES` is the source of truth for the battery after Checkov: Python types, lint, Knip, ts-prune, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
 
 ## Production verification
 

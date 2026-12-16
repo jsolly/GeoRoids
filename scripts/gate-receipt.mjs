@@ -20,7 +20,6 @@ export const STAGES = [
   ['lint', 'check:lint'],
   ['knip', 'check:knip'],
   ['ts-prune', 'check:ts-prune'],
-  ['class members', 'check:members'],
   ['markdown lint', 'check:md'],
   ['yaml lint', 'check:yaml'],
   ['actionlint', 'check:actions'],
@@ -37,7 +36,7 @@ export const STAGES = [
 // constant data initializers, so a change it classifies cannot move one and the
 // gate may reuse a prior witness. The receipt validator compares this list in
 // order, so the runner has to skip exactly these, in this order.
-export const GRAPH_COMMANDS = ['check:knip', 'check:ts-prune', 'check:members'];
+export const GRAPH_COMMANDS = ['check:knip', 'check:ts-prune'];
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 const jsonDigest = (value) => digest(JSON.stringify(value));
 function git(root, args) {

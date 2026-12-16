@@ -21,7 +21,7 @@ const componentExtension = /\.(?:svelte|astro)$/u;
 const nonTypescriptExtension = /\.(?:svelte|astro|css)$/u;
 
 /** Component files, enumerated once for both unused-code gates. */
-export function components(directory: string): string[] {
+function components(directory: string): string[] {
   if (!existsSync(directory)) {
     return [];
   }

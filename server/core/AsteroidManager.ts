@@ -9,11 +9,13 @@ import { FurnaceField } from '../../shared/furnaceField';
 import { ActiveBodySet } from '../../shared/physics/activeBodies';
 import { asteroidBodyInto, PHYSICS } from '../../shared/physics/body';
 import type { ContactResult } from '../../shared/physics/contact';
+import { FRAGMENT, isRockFragment } from '../../shared/physics/fragments';
 import { stepRockMotion } from '../../shared/physics/rockStep';
 import { WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
+import type { RockFragments } from './RockFragments';
 import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
@@ -79,6 +81,8 @@ export class AsteroidManager {
     rngService: RNGService,
     /** Names every rock this manager makes; the world's counters never give a name twice. */
     private readonly ids: Pick<WorldIds, 'next'>,
+    /** The live break fragments, thrown by every break big enough and never saved. */
+    private readonly fragments: RockFragments,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -115,6 +119,7 @@ export class AsteroidManager {
       this.boosted.delete(asteroidId);
       this.crawlerHosts.delete(asteroidId);
       this.awake.forget(asteroidId);
+      this.fragments.forget(asteroidId);
     }
     return asteroid;
   }
@@ -135,7 +140,7 @@ export class AsteroidManager {
    */
   public refile(rocks: Iterable<AsteroidData>): void {
     for (const rock of rocks) {
-      this.index.move(rock);
+      this.index.refit(rock);
       this.noteArrival(rock);
     }
   }
@@ -148,7 +153,7 @@ export class AsteroidManager {
     if (asteroid) {
       Object.assign(asteroid, updates);
       // Position, size or outline may have changed the rock's cells.
-      this.index.move(asteroid);
+      this.index.refit(asteroid);
       this.noteArrival(asteroid);
       this.noteBoost(asteroidId);
       if (hostsBeltCrawlers(asteroid)) {
@@ -176,6 +181,16 @@ export class AsteroidManager {
     this.boosted.clear();
     this.crawlerHosts.clear();
     this.awake.clear();
+    this.fragments.clear();
+  }
+
+  /**
+   * One frame of the break fragments' lifetimes: fading ones shrink and are
+   * re-filed, and `expire` removes each whose time is up. Reaches only the
+   * live fragments, never the belt.
+   */
+  public advanceFragments(expire: (rock: AsteroidData) => void): void {
+    this.fragments.advance((rock) => this.index.refit(rock), expire);
   }
 
   /** Keep a rock in the pair tests: something touched it or is pulling it. */
@@ -477,7 +492,7 @@ export class AsteroidManager {
   /** Retain the mining history of durable deposits. */
   public recordMiningHit(asteroidId: string, minerId: string): void {
     const asteroid = this.asteroids.get(asteroidId);
-    if (!asteroid || asteroid.boost?.phase === 'burning') {
+    if (!asteroid || asteroid.boost?.phase === 'burning' || isRockFragment(asteroid)) {
       return;
     }
     const contributors = asteroid.miningContributors ?? [];
@@ -501,9 +516,11 @@ export class AsteroidManager {
     this.removeAsteroid(asteroidId);
 
     const colossal = isColossalAsteroid(destroyed.size);
-    const fragmentCount = colossal ? 2 : 3;
+    const childCount = colossal ? 2 : 3;
+    // A break fragment is debris: it never splits into new deposits.
     const canSplit =
-      colossal || (destroyed.material === 'rubble' && destroyed.size > this.minAsteroidSize * 2);
+      !isRockFragment(destroyed) &&
+      (colossal || (destroyed.material === 'rubble' && destroyed.size > this.minAsteroidSize * 2));
     const nearbyCount = this.spatialIndex()
       .query({
         minX: destroyed.position.x - WORLD.sectorSize,
@@ -518,15 +535,17 @@ export class AsteroidManager {
             rock.position.y - destroyed.position.y
           ) <= WORLD.sectorSize
       ).length;
-    const newAsteroids =
-      split && canSplit && nearbyCount + fragmentCount <= ROID.SPLIT_NEARBY_LIMIT
-        ? this.createSplitFragments(destroyed)
-        : [];
+    const newAsteroids = [
+      ...(split && canSplit && nearbyCount + childCount <= ROID.SPLIT_NEARBY_LIMIT
+        ? this.createSplitChildren(destroyed)
+        : []),
+      ...this.fragments.spawn(destroyed),
+    ];
 
-    for (const fragment of newAsteroids) {
-      this.addAsteroid(fragment);
-      // Fragments fly out of the break into whatever is near.
-      this.awake.wake(fragment);
+    for (const piece of newAsteroids) {
+      this.addAsteroid(piece);
+      // Children and fragments fly out of the break into whatever is near.
+      this.awake.wake(piece);
     }
 
     this.onDestroyed?.(destroyed);
@@ -537,19 +556,30 @@ export class AsteroidManager {
     };
   }
 
-  private createSplitFragments(destroyed: AsteroidData): AsteroidData[] {
+  /**
+   * The smaller deposits a split leaves: three rubble pieces, or two halves of
+   * a colossal rock. They are saved deposits with the parent's ore. Like its
+   * fragments (`shared/physics/fragments.ts`) each keeps the velocity its point
+   * on the spinning parent had and the parent's spin, plus an outward push.
+   */
+  private createSplitChildren(destroyed: AsteroidData): AsteroidData[] {
     const newAsteroids: AsteroidData[] = [];
 
     const colossal = isColossalAsteroid(destroyed.size);
     const rubble = !colossal;
-    const fragmentCount = rubble ? 3 : 2;
-    for (let i = 0; i < fragmentCount; i++) {
+    const childCount = rubble ? 3 : 2;
+    const step = (Math.PI * 2) / childCount;
+    const spin = destroyed.angularVelocity;
+    for (let i = 0; i < childCount; i++) {
       const ratio = colossal ? this.COLOSSAL_SPLIT_SIZE_RATIO : 0.3 + i * 0.07;
       const newSize = Math.max(this.minAsteroidSize, destroyed.size * ratio);
       const offsetDistance = rubble ? newSize * 1.4 : newSize * 0.3;
-      const angle = (i * Math.PI * 2) / fragmentCount + (rubble ? this.rng.random() * 0.5 : 0);
-      const offsetX = Math.cos(angle) * offsetDistance;
-      const offsetY = Math.sin(angle) * offsetDistance;
+      const angle = destroyed.rotation + i * step;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const offsetX = cos * offsetDistance;
+      const offsetY = sin * offsetDistance;
+      const burst = offsetDistance * 0.1 * GAME.MOTION_SCALE;
 
       const newJaggedness = Math.max(0.3, destroyed.jaggedness * 0.8);
       const newOffsets = destroyed.material
@@ -569,17 +599,13 @@ export class AsteroidManager {
           destroyed.position.y + offsetY
         ),
         velocity: {
-          x:
-            destroyed.velocity.x +
-            ((this.rng.random() - 0.5) * 3 + offsetX * 0.1) * GAME.MOTION_SCALE,
-          y:
-            destroyed.velocity.y +
-            ((this.rng.random() - 0.5) * 3 + offsetY * 0.1) * GAME.MOTION_SCALE,
+          x: destroyed.velocity.x - spin * offsetY + cos * burst,
+          y: destroyed.velocity.y + spin * offsetX + sin * burst,
         },
         size: newSize,
         jaggedness: newJaggedness,
         rotation: this.rng.random() * Math.PI * 2,
-        angularVelocity: this.randomSpin(),
+        angularVelocity: spin + FRAGMENT.TUMBLE * Math.sin((i + 0.5) * step),
         health: Math.floor(newSize * 0.8),
         maxHealth: Math.floor(newSize * 0.8),
         vertices: newVertices,

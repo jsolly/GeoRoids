@@ -103,3 +103,30 @@ test('A pilot who watches the whole launch is held still and out of harm until t
     await pilot.context.close();
   }
 });
+
+/** Frames the debug HUD may take to show the pilot id the join answer named. */
+const DEBUG_HUD_FRAMES = 30;
+
+test('A tester on the debug page can enter the universe and read the pilot id the server gave them', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', 4, '/debug');
+  const frames = new Frames([page], game);
+  try {
+    await page.locator('#debug-identity').waitFor();
+    expect(await page.locator('#debug-session-id').inputValue()).not.toBe('');
+
+    await joinAs(page, 'Linus');
+    const id = await seen.pilotId();
+    expect(id).toBe('pilot-1');
+    await frames.until(
+      async () => (await page.locator('#debug-hud-player-id').textContent()) === id,
+      'the debug HUD shows the pilot id the server gave',
+      DEBUG_HUD_FRAMES
+    );
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

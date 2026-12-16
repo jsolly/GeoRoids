@@ -3,14 +3,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { type Browser, chromium, type Page } from 'playwright';
 import {
-  closeUniverseMap,
-  enterUniverse,
-  openUniverseMap,
-  startScreen,
-} from './ci-browser-sanity-controls';
-import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-sanity-focus';
+  type Controls,
+  expectWebgl2,
+  runPhoneDiagnostics,
+  runRemoteMotion,
+  webgl2GamePath,
+} from './ci-browser-sanity-focus';
 import {
   type CandidateProtocol,
   frameForStepLog,
@@ -33,6 +34,8 @@ assert(
 );
 const artifacts: string = artifactSetting;
 assert(candidateSha && /^[0-9a-f]{40}$/u.test(candidateSha), 'An exact candidate SHA is required');
+const candidateRoot = process.env['BROWSER_SANITY_CANDIDATE_ROOT'];
+assert(candidateRoot && isAbsolute(candidateRoot), 'An absolute candidate checkout is required');
 await mkdir(artifacts, { recursive: true });
 
 const errors: string[] = [];
@@ -71,10 +74,16 @@ function monitor(page: Page, name: string): void {
 }
 
 try {
+  // The controls that find what to drive come from the candidate, like the page they drive, so a
+  // candidate that renames a control id carries the matching locator in the same change.
+  const controls: Controls = await import(
+    pathToFileURL(join(candidateRoot, 'scripts/ci-browser-sanity-controls.ts')).href
+  );
+  const { closeUniverseMap, enterUniverse, openUniverseMap, startScreen } = controls;
   if (focus === 'remote-motion') {
     candidateProtocol = await loadCandidateProtocol({
       workspaceRoot: process.env['GITHUB_WORKSPACE'],
-      candidateRoot: process.env['BROWSER_SANITY_CANDIDATE_ROOT'],
+      candidateRoot,
       requestedSha: candidateSha,
     });
   }
@@ -116,7 +125,7 @@ try {
       const page = await context.newPage();
       monitor(page, name);
       try {
-        const response = await page.goto(origin);
+        const response = await page.goto(`${origin}${webgl2GamePath}`);
         assert(response?.ok(), 'Game document failed');
         const start = startScreen(page);
         await start.title.waitFor();
@@ -135,8 +144,9 @@ try {
           await canvas.click({ position: { x: 150, y: 150 } });
         }
         await page.keyboard.press('Space');
+        await expectWebgl2(page);
         await capture(page, `${profile.name}-flight`);
-        completed.push(`${profile.name}: join and playfield input sent`);
+        completed.push(`${profile.name}: join, WebGL2 frames and playfield input sent`);
 
         await openUniverseMap(page, profile.hasTouch);
         await capture(page, `${profile.name}-map`);
@@ -158,14 +168,18 @@ try {
       }
     }
   }
-  const exercise = { browser, artifacts, origin, capture, monitor };
+  const exercise = { browser, artifacts, origin, capture, monitor, controls };
   if (focus === 'remote-motion') {
     assert(candidateProtocol, 'Candidate protocol was not loaded');
     await runRemoteMotion({ ...exercise, protocol: candidateProtocol });
-    completed.push('Two identified pilots joined; observer received subject motion during steer');
+    completed.push(
+      'Two identified pilots joined with WebGL2 frames; observer received subject motion during steer'
+    );
   } else if (focus === 'phone-diagnostics') {
     await runPhoneDiagnostics(exercise);
-    completed.push('Same runtime recorded flight and map; raw download checksum verified');
+    completed.push(
+      'Same runtime drew WebGL2 frames and recorded flight and map; raw download checksum verified'
+    );
   }
   assert.deepEqual(errors, [], 'Browser errors occurred');
   succeeded = true;

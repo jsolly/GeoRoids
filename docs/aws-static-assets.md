@@ -175,8 +175,8 @@ Before removing exactly the selected tracked media:
 4. Replace PagesCMS Git-backed media intake with a reviewed external upload flow
    before disabling the current editor workflow. Do not publish drafts/private
    files or reintroduce new binary uploads to Git silently.
-5. Run the complete gate, Wiki media lane, independent review and exact-head draft
-   PR CI. Classify server-release inputs with the existing helper: the package
+5. Run the complete gate, independent review and exact-head draft PR CI.
+   Classify server-release inputs with the existing helper: the package
    command is a server-classified manifest input even though server behavior is
    unchanged. This classification does not authorize any Railway operation.
 

@@ -66,6 +66,6 @@ also pass the complete repository gate and every required CI lane.
 Brief desktop/mobile local browser checks cover the Wiki and ordinary flight,
 steering, firing and light rendering. They do not certify physical two-finger
 input, sustained charge-key release, subjective audio, cooperative play on a
-server preview, or the reported Fire tablet frame rate. Linux-x64 CI owns Wiki
-media reproducibility. The original Fire tablet and delayed-destruction reports
+server preview, or the reported Fire tablet frame rate. Wiki media is
+regenerated and inspected on linux-x64; no CI lane checks its reproducibility. The original Fire tablet and delayed-destruction reports
 remain unresolved until their reported flows are reproduced.

@@ -127,9 +127,6 @@ export function clientViteConfig() {
   // Do not define it here — vite `define` overrides env and breaks production builds.
 
   return {
-    ...(process.env['GEOROIDS_TEST_SESSION_DIR']
-      ? { cacheDir: `${process.env['GEOROIDS_TEST_SESSION_DIR']}/cache/vite` }
-      : {}),
     envPrefix: ['PUBLIC_', 'VITE_WEBSOCKET_URL'],
     plugins: [refreshWikiFacts(), publishClientRelease(commitHash.toLowerCase()), clientAssets()],
     preview: { strictPort: true },

@@ -24,6 +24,7 @@ import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
+import { RockFragments } from '../server/core/RockFragments';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -132,7 +133,7 @@ const FPS = 10;
 const FRAME_COUNT = 48;
 const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
-const ENCODER_VERSION = 'Pillow 12.3.0';
+const ENCODER_VERSION = 'Pillow 13.0.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
 // a few pixels differently. Regenerate the baseline here.
@@ -1559,6 +1560,7 @@ function makeSurgeDemo(): Demo {
   const field = new AsteroidManager(
     new RNGService(0x5e4e),
     new WorldIds(),
+    new RockFragments(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );

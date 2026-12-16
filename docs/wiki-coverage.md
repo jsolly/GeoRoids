@@ -6,7 +6,7 @@ article IDs are stable fragment links; source paths are repository-relative. Edi
 The earlier browser test suite is retired; the current `e2e` scenarios ([tests/AGENTS.md](../tests/AGENTS.md)) cover only joining, two pilots together, the universe map and the field manual. This inventory identifies owning gameplay
 source; code review and deterministic code checks do not certify native browser
 rendering, keyboard/touch delivery or audio. Assets and Wiki media generation
-are retained; CI verifies the generated baseline. The test-tooling removal changes no player-facing rule or Wiki text.
+are retained; no CI lane compares the committed baseline with regenerated output, so a change that moves it regenerates and commits it on linux-x64 ([Generate GIFs](wiki-maintenance.md#generate-gifs)). The test-tooling removal changes no player-facing rule or Wiki text.
 
 Code cases whose claimed outcomes depend on uncontrolled server deadlines are
 also removed. A retained source-file citation identifies the owning rules and

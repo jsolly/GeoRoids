@@ -37,7 +37,10 @@ from startup.
 The regrown rock is the slot's original deposit: same ID, position, size, and
 material. A world saved under an older layout keeps its surviving rocks and
 fills missing slots the same way, so layout changes need no migration or reset.
-Split fragments are not slots and never regrow.
+Split fragments are not slots and never regrow. Tumbling break fragments
+(`fragment-N` rows) are never saved at all: checkpoints skip them, a sector
+going to sleep drops them, and loading a saved sector that holds one fails
+([break fragments](asteroid-interactions.md#break-fragments)).
 
 Checkpoints send an awake sector every second when its set of rock IDs
 changed (mined, regrown, or carried across an edge). Other asteroid state in

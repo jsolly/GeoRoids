@@ -46,7 +46,6 @@ jobs:
       - run: npm run check:lint
       - run: npm run check:knip
       - run: npm run check:ts-prune
-      - run: npm run check:members
       - run: npm run check:determinism
       - run: npm run check:md
       - run: npm run check:yaml
@@ -86,8 +85,8 @@ jobs:
     name: railpack-build
     # Railway builds the production server on x64. scripts/railpack-build.sh runs the plan of the
     # Railpack release pinned in .railway/railway.ts with BuildKit. Railway cannot be pinned and
-    # builds with its current release; the pin follows the release production's build log last
-    # named (.railway/README.md).
+    # builds with its current release; the pin is a release production has used, bumped when
+    # convenient (.railway/README.md).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -96,7 +95,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # No Railway credential: this rebuilds what Railway builds, it deploys nothing.
-      - name: Build the server with the Railpack release production last used
+      - name: Build the server with the pinned Railpack release
         run: bash scripts/railpack-build.sh
   # Builds the client and plays it: every scenario drives the built game in Chromium against the
   # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too,

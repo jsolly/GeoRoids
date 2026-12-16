@@ -5,14 +5,11 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, Page } from 'playwright';
 import { summarizePhoneRecording } from '../src/diagnostics/phoneRecordingSummary';
-import {
-  closeUniverseMap,
-  enterUniverse,
-  openUniverseMap,
-  playfield,
-  startScreen,
-} from './ci-browser-sanity-controls';
+import type * as ControlsModule from './ci-browser-sanity-controls';
 import { CandidatePoseObserver, type CandidateProtocol } from './ci-browser-sanity-protocol';
+
+/** The candidate checkout's `scripts/ci-browser-sanity-controls.ts`, loaded by the entry script. */
+export type Controls = typeof ControlsModule;
 
 type Exercise = {
   browser: Browser;
@@ -20,6 +17,7 @@ type Exercise = {
   origin: string;
   capture: (page: Page, name: string) => Promise<void>;
   monitor: (page: Page, name: string) => void;
+  controls: Controls;
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -35,9 +33,46 @@ async function until(condition: () => boolean, description: string): Promise<voi
   }
 }
 
-async function enter(page: Page, pilot: string): Promise<void> {
-  await startScreen(page).pilotName.fill(pilot);
-  await enterUniverse(page);
+/**
+ * The game document every hosted exercise opens. WebGL2 is the game's default world renderer (the
+ * `e2e` scenarios force the Canvas 2D twin with `worldRenderer=canvas2d`); `performance=1` changes
+ * no rendering default and exposes `window.georoidsPerformance`, where the canvas surface reports
+ * the backend that actually drew.
+ */
+export const webgl2GamePath = '/?performance=1';
+
+type RendererReport = {
+  requested: string;
+  backend: string;
+  frames: { canvas: number; webgl2: number };
+};
+
+/**
+ * Fails unless the page composes frames with the WebGL2 renderer. The canvas surface falls back
+ * to Canvas 2D silently when WebGL2 cannot start or fails, so a request alone proves nothing.
+ */
+export async function expectWebgl2(page: Page): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const report = await page.evaluate(() => {
+      const metrics = (window as { georoidsPerformance?: { read(): { renderer: RendererReport } } })
+        .georoidsPerformance;
+      return metrics ? metrics.read().renderer : null;
+    });
+    if (report?.requested === 'webgl2' && report.backend === 'webgl2' && report.frames.webgl2 > 0) {
+      return;
+    }
+    assert(
+      Date.now() < deadline,
+      `WebGL2 renderer was requested but is not drawing: ${JSON.stringify(report)}`
+    );
+    await delay(100);
+  }
+}
+
+async function enter(controls: Controls, page: Page, pilot: string): Promise<void> {
+  await controls.startScreen(page).pilotName.fill(pilot);
+  await controls.enterUniverse(page);
 }
 
 // Passive protocol observations identify only the two owned pilots. No socket is replaced,
@@ -60,7 +95,7 @@ function observe(page: Page, target: () => string | null, protocol: CandidatePro
 export async function runRemoteMotion(
   exercise: Exercise & { protocol: CandidateProtocol }
 ): Promise<void> {
-  const { browser, artifacts, origin, capture, monitor, protocol } = exercise;
+  const { browser, artifacts, origin, capture, monitor, protocol, controls } = exercise;
   const options = {
     viewport: { width: 1280, height: 800 },
     recordVideo: { dir: join(artifacts, 'video'), size: { width: 1280, height: 800 } },
@@ -74,10 +109,12 @@ export async function runRemoteMotion(
   const subjectWire = observe(subject, () => subjectWire.state.id, protocol);
   const observerWire = observe(observer, () => subjectWire.state.id, protocol);
   try {
-    assert((await observer.goto(origin))?.ok());
-    await enter(observer, 'CI observer');
-    assert((await subject.goto(origin))?.ok());
-    await enter(subject, 'CI subject');
+    assert((await observer.goto(`${origin}${webgl2GamePath}`))?.ok());
+    await enter(controls, observer, 'CI observer');
+    await expectWebgl2(observer);
+    assert((await subject.goto(`${origin}${webgl2GamePath}`))?.ok());
+    await enter(controls, subject, 'CI subject');
+    await expectWebgl2(subject);
     await until(
       () => observerWire.state.ownPose !== null && observerWire.state.pose !== null,
       'Observer did not receive the identified subject'
@@ -91,7 +128,7 @@ export async function runRemoteMotion(
     assert(before);
     await capture(observer, 'remote-observer-before');
     await capture(subject, 'remote-subject-before');
-    await playfield(subject).focus();
+    await controls.playfield(subject).focus();
     await subject.keyboard.down('ArrowRight');
     try {
       // Thrust is automatic; a short held turn supplies visual material and the received pose proves movement.
@@ -138,7 +175,7 @@ export async function runRemoteMotion(
 }
 
 export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
-  const { browser, artifacts, origin, capture, monitor } = exercise;
+  const { browser, artifacts, origin, capture, monitor, controls } = exercise;
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -151,7 +188,8 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
   monitor(page, 'phone-diagnostics');
   try {
     assert((await page.goto(`${origin}/?performance=collect`))?.ok());
-    await enter(page, 'CI diagnostics');
+    await enter(controls, page, 'CI diagnostics');
+    await expectWebgl2(page);
     const collector = page.getByRole('complementary', {
       name: 'Performance collection',
       exact: true,
@@ -168,14 +206,14 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
     await metadataToggle.click();
     await collector.getByRole('button', { name: 'Start', exact: true }).click();
     await collector.getByRole('status').filter({ hasText: 'Performance: recording' }).waitFor();
-    await playfield(page).tap({ position: { x: 200, y: 150 } });
+    await controls.playfield(page).tap({ position: { x: 200, y: 150 } });
     // Explicit bounded collection windows, not frame-rate or speed assertions.
     await delay(1400);
     await capture(page, 'phone-recording-flight');
-    await openUniverseMap(page, true);
+    await controls.openUniverseMap(page, true);
     await capture(page, 'phone-recording-map');
     await delay(1100);
-    await closeUniverseMap(page, true);
+    await controls.closeUniverseMap(page, true);
     await collector.getByRole('button', { name: 'Stop', exact: true }).click();
     await capture(page, 'phone-recording-stopped');
     const pendingDownload = page.waitForEvent('download');

@@ -50,6 +50,7 @@ import { PilotLedger } from './PilotLedger';
 import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
 import { RNGService } from './RNGService';
+import { RockFragments } from './RockFragments';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
@@ -166,6 +167,7 @@ export class GameEngine {
     },
     () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
     () => this.beltPhysics.advance(),
+    () => this.asteroidManager.advanceFragments((rock) => this.asteroidLifecycle.remove(rock.id)),
     (frame, now) => this.hives.advance(frame, now),
     (frame) => this.rolyPolys.advance(frame),
     (frame) => this.glowtoys.advance(frame),
@@ -338,6 +340,7 @@ export class GameEngine {
     this.asteroidManager = new AsteroidManager(
       this.rngService,
       this.entityIds,
+      new RockFragments(() => this.gameTime),
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);

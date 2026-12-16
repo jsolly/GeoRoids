@@ -4,7 +4,7 @@ GeoRoids has one cooperative world with a 60,000-unit radius. It survives empty 
 
 ## Active regions
 
-The server generates deterministic ore deposits in 2,000-unit sectors. It activates sectors around connected pilots and pauses distant sectors. Each client receives asteroids inside its minimap radar plus a small margin (`WORLD.asteroidInterestRadius`), nearby loot and projectile rows, the shared crew roster, and exploration changes. Harvested deposits regrow out of sight (see below). Saved worlds store a generation number; a mismatch resets the database instead of loading stale progress.
+The server generates deterministic ore deposits in 2,000-unit sectors. It activates sectors around connected pilots and pauses distant sectors. Each client receives asteroids inside its minimap radar plus a small margin (`WORLD.asteroidInterestRadius`), nearby loot and projectile rows, the shared crew roster, and exploration changes. Harvested deposits regrow out of sight (see below). Saved worlds store a generation number; a mismatch resets the database instead of loading stale progress. `WorldStore` reads only the world row's generation before it resets, so an earlier generation's rows that no longer validate cannot stop the boot, and it logs `Saved world generation does not match; reset world`. A world row it cannot read a generation from still refuses to start; no automated test guards that refusal now, because a corrupt file is fault injection. Generation 2 is the snapshot-v4 world ([protocol](protocol/snapshot-v4.md#deployment)); `tests/server/veterans-return-to-a-fresh-v4-world.test.ts` starts a real server on a version-3 world file and checks that a returning pilot finds a fresh world and keeps points earned there through the next restart.
 
 The local radar spans 3,600 units. Its 125-unit survey cells are permanent shared discoveries. Town Square is the only hearth that starts lit. Dark furnace foundations stay on the universe map, and on the local radar while they are inside it. Lit hearths appear on the local radar after the crew reveals them. Built furnaces keep the Scout's name and the public id of the pilot who paid. They survive death, reconnects, and server restarts; changing `WORLD.generation` clears them on the next start. Scouts pay for a furnace with their own score. Every delivery contributor receives the same size-scaled material reward. The Town Square store sells placeholder receipts for banked points, gated by shared settlement level. Scouts passively explore farther and can scan a larger area. Scanned cargo records its Scout contributors until consumption.
 
@@ -37,7 +37,10 @@ from startup.
 The regrown rock is the slot's original deposit: same ID, position, size, and
 material. A world saved under an older layout keeps its surviving rocks and
 fills missing slots the same way, so layout changes need no migration or reset.
-Split fragments are not slots and never regrow.
+Split fragments are not slots and never regrow. Tumbling break fragments
+(`fragment-N` rows) are never saved at all: checkpoints skip them, a sector
+going to sleep drops them, and loading a saved sector that holds one fails
+([break fragments](asteroid-interactions.md#break-fragments)).
 
 Checkpoints send an awake sector every second when its set of rock IDs
 changed (mined, regrown, or carried across an edge). Other asteroid state in
@@ -59,6 +62,25 @@ The full-screen universe map shows shared exploration and revealed landmarks acr
 Asteroid boost couplings are stored with their deposit. Ignited couplings retain their original owner and resume guidance to the nearest furnace after restart. Their sectors stay awake until delivery. Guidance pauses when the world has no players. Legacy saved finite burns had no owner ID; the storage loader cancels only that propulsion, preserving the deposit and its momentum. Before retiring this legacy normalizer, John must record a read-only production scan with zero owner-less burns and confirm that the oldest retained Railway volume backup postdates the scan. After retirement, restoring a backup older than that scan requires the prior server release that still normalizes owner-less burns; the current loader keeps accepting those backups. New snapshots require an owner ID for ignited cargo, so deploy the server and client together and refresh older clients. Armed couplings lose their owner when the live attachment ends and clear before the next motion step; disconnect and removal clear them immediately.
 
 Local development writes `.data/world.sqlite` by default. This directory and its journals are ignored by Git. `GEOROIDS_WORLD_PATH` overrides the location. Tests never open it: server instances they create are in-memory unless given a `worldPath`.
+
+## Entity names
+
+The world names what it makes from counters, never UUIDs, so a world started from one seed with
+the same inputs names the same entities on every run. Rocks, saved point loot, AI Workers and
+pilots take the next number of their kind from `server/core/WorldIds.ts` (`rock-17`, `points-4`,
+`bot-2`, `pilot-3`; an AI Worker's saved hold is `bot-cargo-bot-2`). Those counters are saved
+in the economy row, in the same transaction as the sectors, point loot and pilots that carry the
+names, so a restart continues each counter and never gives a saved name twice; the row is
+rewritten only when a name was given since the last checkpoint, and the world row with its
+exploration grid is not resent for it. A row from before the counters has none, and starts them
+at zero: its names are UUID-shaped and cannot meet a counted one. Generated deposits keep their
+seed-derived `deposit-…` and belt rows their `belt-…` ids. Short-lived entities (lasers, probes,
+satellite pickups, loot shards, spiders) are named by their manager's counter and start again
+with the process, since none is saved and a reconnecting client resets its snapshot session.
+A name is unique within the committed world and one process, not across a crash: when a process
+stops before its last batch commits (a failed checkpoint stops the server), the next one continues
+from the last committed counters and can give again a name only that lost batch carried. Nothing
+saved holds such a name, and every client rejoins on a fresh keyframe.
 
 ## Pilot identity
 
@@ -162,14 +184,16 @@ adds one saved row per pilot. Being online, or having left in the last two
 minutes, when the server shuts down saves a pilot too, at most the live seats
 plus the joins of the last 124 seconds per shutdown.
 
-The server assigns every new pilot's public id (`pilot-<uuid>`), so a browser
+The server assigns every new pilot's public id from the world's pilot counter
+(`pilot-1`, `pilot-2`, ...; see [entity names](#entity-names)), so a browser
 cannot choose another pilot's id. The one exception keeps cached older clients
 working: their join's own id (`client-<uuid>`) is kept when no live or saved
 pilot has it, because those clients accept only that id in `joined`; a keyless
 older join whose id is taken is refused with "This pilot id is taken; refresh
-GeoRoids", and one that asks for an id in the shape only the server mints
-(`pilot-` and a UUID) is refused as "Player ID or name is missing or invalid",
-so it cannot take the id of a pilot the server made and forgot.
+GeoRoids", and one that asks for an id in a shape only the server mints
+(`pilot-` and a number, or the `pilot-` and a UUID earlier servers saved) is
+refused as "Player ID or name is missing or invalid", so it cannot take the id
+of a pilot the server made and forgot.
 A new pilot may not take a name another live pilot flies under.
 
 A pilot flies on one connection at a time, and the last tab to press Play
@@ -319,7 +343,7 @@ read or written. Unknown legacy JSON fields are harmless and no data is purged.
 
 Production requires `GEOROIDS_WORLD_PATH=/data/world.sqlite` and the `world-data` volume mounted at `/data`. The tracked Railway definition records the 1 GB `iad` volume and one server replica; production settings are changed by hand, not by applying it. Before opening the database, `server.ts` requires Railway's `RAILWAY_VOLUME_MOUNT_PATH` and checks that the absolute database path belongs directly in that directory. It rejects a missing mount, a different directory, or an in-memory database.
 
-Keep the database and its `-wal` and `-shm` files on that mounted volume. For a manual copy, stop the service cleanly first or use SQLite's backup API; copying only the live database file can omit committed WAL transactions. Restore to the same path before starting the server. Invalid saved data stops startup instead of regenerating progress silently. A failed commit, reported back from the worker, blocks new gameplay, makes `/health` return 503, and reaches the fatal shutdown path on the next simulation tick, even when the world is paused. Shutdown closes resources without retrying the unacknowledged world mutation; the restart loads the last committed state. `/health` also reports `world.loop` (discarded simulation debt, longest stall, stall count) and `world.persistence` (pending and committed batches, last commit time); a clock step blocked for 250 ms or more logs `game_loop_stalled`.
+Keep the database and its `-wal` and `-shm` files on that mounted volume. For a manual copy, stop the service cleanly first or use SQLite's backup API; copying only the live database file can omit committed WAL transactions. Restore to the same path before starting the server. Invalid saved data stops startup instead of regenerating progress silently. A failed commit, reported back from the worker, blocks new gameplay, makes `/health` return 503, and reaches the fatal shutdown path on the next simulation tick, even when the world is paused. Shutdown closes resources without retrying the unacknowledged world mutation; the restart loads the last committed state. `tests/server/a-failed-checkpoint-stops-the-server-without-changing-saved-world.test.ts` makes one save fail on a manual-loop world and checks that the saved rows are unchanged, `/health` and `/status` report the outage, a new join is refused and the next frame stops the server. `/health` also reports `world.loop` (discarded simulation debt, longest stall, stall count) and `world.persistence` (pending and committed batches, last commit time); a clock step blocked for 250 ms or more logs `game_loop_stalled`.
 
 Do not run multiple server replicas against the same world. The game loop has one authoritative writer; changing replica count requires a different world ownership design.
 
@@ -377,7 +401,8 @@ pose is dropped, which was already past its 30-second return window. Client tool
 
 ## Economy persistence
 
-An additive `economy` row stores settlement balances and expiring mined cargo pickups.
+An additive `economy` row stores settlement balances, expiring mined cargo pickups and the
+[entity name counters](#entity-names).
 It commits atomically with pilots and consumed asteroid sectors in the existing
 worker transaction. Cargo deposits and mined pickups therefore cannot be half
 committed. Point-drop updates do not resend the explored world. Absolute expiry

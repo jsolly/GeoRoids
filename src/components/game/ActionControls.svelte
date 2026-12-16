@@ -24,13 +24,23 @@
     }
     return undefined;
   });
-  let equipped = $derived(view.tools.find((tool) => tool.selected)?.id ?? '');
-  function equip(event: Event & { currentTarget: HTMLSelectElement }): void {
-    const choice = view.tools.find((tool) => tool.id === event.currentTarget.value);
-    // The select keeps showing the equipped tool until the ship confirms the switch.
-    event.currentTarget.value = equipped;
-    if (choice?.available) {
-      onequip(choice.id);
+  let equippedIndex = $derived(view.tools.findIndex((tool) => tool.selected));
+  let equipped = $derived(view.tools[equippedIndex] ?? view.tools[0]);
+  /** The next owned tool after the equipped one, wrapping; null when there is nothing to switch to. */
+  let nextTool = $derived.by(() => {
+    const count = view.tools.length;
+    for (let step = 1; step < count; step++) {
+      const tool = view.tools[(Math.max(0, equippedIndex) + step) % count];
+      if (tool?.available && !tool.selected) {
+        return tool;
+      }
+    }
+    return null;
+  });
+  function cycleTool(): void {
+    // The chip keeps naming the equipped tool until the ship confirms the switch.
+    if (nextTool) {
+      onequip(nextTool.id);
     }
   }
 </script>
@@ -41,23 +51,22 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  {#if view.touchMode && view.tools.length > 0}
-    <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this menu picks the tool. -->
-    <label class="equipment-menu">
-      <span class="equipment-label">Equipment</span>
-      <select
-        id="equipment-select"
-        value={equipped}
-        onchange={equip}
-        disabled={view.ability.unavailable}
-      >
-        {#each view.tools as tool (tool.id)}
-          <option value={tool.id} disabled={!tool.available && !tool.selected}>
-            {tool.name}{tool.owned ? '' : ' (locked)'}
-          </option>
-        {/each}
-      </select>
-    </label>
+  {#if view.touchMode && equipped}
+    <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this chip names the tool and a tap switches to the next owned one. -->
+    <Button
+      id="equipment-chip"
+      variant="outline"
+      class="equipment-chip"
+      onclick={cycleTool}
+      disabled={view.ability.unavailable || nextTool === null}
+      aria-label={nextTool
+        ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
+        : `Equipment: ${equipped.name}.`}
+    >
+      <span class="equipment-label">Tool</span>
+      <span class="equipment-name">{equipped.name}</span>
+      {#if nextTool}<span class="equipment-cycle" aria-hidden="true"></span>{/if}
+    </Button>
   {/if}
   <div class="action-dock">
     <Button
@@ -131,7 +140,13 @@
   .is-touch .action-dock {
     display: contents;
   }
+  /*
+   * The desktop dock is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts): navy glass
+   * with the top-left and bottom-right corners cut, a pale bevel on the lit upper-left edges and
+   * a crew-teal rim on the shaded lower-right ones.
+   */
   .is-desktop .action-dock {
+    --hud-cut: 11px;
     position: absolute;
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -140,11 +155,21 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 6px 10px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
+    padding: 7px 12px;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 88%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
     pointer-events: auto;
     flex-wrap: nowrap;
   }
@@ -218,6 +243,43 @@
     font-size: 0.62rem;
     z-index: 1;
   }
+  /* On phones the brake and contour-lock pads wear the same lit slab as the desktop dock. */
+  .is-touch :global(.touch-brake),
+  .is-touch :global(.touch-contour-lock) {
+    --hud-cut: 10px;
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 82%), rgb(6 10 22 / 82%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
+    color: #e2e8f0;
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  .is-touch :global(.touch-brake.is-pressed),
+  .is-touch :global(.touch-contour-lock.is-pressed),
+  .is-touch :global(.touch-contour-lock.is-active) {
+    background:
+      linear-gradient(180deg, rgb(204 251 241 / 22%), rgb(204 251 241 / 0%) 60%),
+      linear-gradient(160deg, rgb(20 120 112 / 92%), rgb(8 52 56 / 92%));
+    box-shadow:
+      inset 1px 1px 0 rgb(204 251 241 / 45%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 90%);
+    color: #f0fdfa;
+  }
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-brake) {
     position: static;
@@ -227,21 +289,33 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: 6px;
     font-family: var(--font-sans, system-ui, sans-serif);
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.1em;
     white-space: nowrap;
-    color: var(--foreground);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    border: 1px solid var(--border);
+    color: #e2e8f0;
+    background: linear-gradient(180deg, rgb(30 45 70 / 85%), rgb(10 16 32 / 85%));
+    border: 1px solid rgb(148 163 184 / 22%);
+    box-shadow: inset 0 1px 0 rgb(226 232 240 / 14%);
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
     min-width: 10.5rem;
     justify-content: center;
+  }
+  @media (min-width: 1360px) and (min-height: 860px) {
+    .is-desktop .action-dock {
+      padding: 8px 14px;
+      gap: 10px;
+    }
+    .is-desktop :global(.touch-ability),
+    .is-desktop :global(.touch-brake) {
+      height: 46px;
+      font-size: 0.8rem;
+    }
   }
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
@@ -334,37 +408,77 @@
       font-size: 0.5rem;
     }
   }
-  /* The phone equipment menu sits where the old ability button did, under the leaderboard. */
-  .equipment-menu {
+  /*
+   * The phone tool chip sits above Brake, under the thumb, and wears the HUD's lit slab: cut
+   * corners, navy glass, a bevel on the lit edges and a crew-teal rim. A tap switches tools.
+   */
+  .is-touch :global(.equipment-chip) {
+    --hud-cut: 8px;
     position: absolute;
-    top: var(--mobile-controls-top);
-    right: max(16px, env(safe-area-inset-right, 0px));
+    left: 16px;
+    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 68px);
     display: grid;
-    gap: 2px;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    column-gap: 10px;
+    align-items: center;
+    justify-items: start;
+    height: auto;
+    min-height: 44px;
+    max-width: 46vw;
+    padding: 5px 12px 6px;
+    border: 0;
+    border-radius: 0;
     pointer-events: auto;
+    touch-action: manipulation;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 86%), rgb(6 10 22 / 86%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 60%);
+    color: #e2e8f0;
     font-family: var(--font-sans, system-ui, sans-serif);
+    text-align: left;
   }
   .equipment-label {
-    font-size: 10px;
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 9px;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: var(--muted-foreground);
+    color: #5eead4;
   }
-  .equipment-menu select {
-    min-height: 44px;
-    max-width: 44vw;
-    padding: 0 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    color: var(--foreground);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
+  .equipment-name {
+    grid-column: 1;
+    grid-row: 2;
+    overflow: hidden;
+    max-width: 100%;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .equipment-menu select:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
+  /* Two stacked chevrons say a tap moves on to the next tool. */
+  .equipment-cycle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: 9px;
+    height: 14px;
+    background: #5eead4;
+    clip-path: polygon(0 0, 100% 50%, 0 100%, 0 72%, 55% 50%, 0 28%);
+  }
+  .is-touch :global(.equipment-chip:disabled) {
+    opacity: 0.6;
   }
 </style>

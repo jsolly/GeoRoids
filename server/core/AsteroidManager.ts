@@ -1,18 +1,22 @@
-import { randomUUID } from 'node:crypto';
-import { tickAsteroidBoost } from '../../shared/asteroidBoost';
 import { asteroidMaterialAt, MATERIAL_OUTLINES } from '../../shared/asteroidMaterials';
-import { containAsteroidPosition, stepAsteroidMotionInto } from '../../shared/asteroidMotion';
+import { containAsteroidPosition } from '../../shared/asteroidMotion';
 import { isColossalAsteroid } from '../../shared/asteroidScale';
 import { hostsBeltCrawlers } from '../../shared/beltCrawler';
 import { DAMAGE, GAME, ROID } from '../../shared/constants/gameplay';
-import { stepContourAsteroid } from '../../shared/contourAsteroid';
 
 import { oreResource } from '../../shared/economy';
 import { FurnaceField } from '../../shared/furnaceField';
+import { ActiveBodySet } from '../../shared/physics/activeBodies';
+import { asteroidBodyInto, PHYSICS } from '../../shared/physics/body';
+import type { ContactResult } from '../../shared/physics/contact';
+import { FRAGMENT, isRockFragment } from '../../shared/physics/fragments';
+import { stepRockMotion } from '../../shared/physics/rockStep';
 import { WORLD } from '../../shared/world';
-import type { AsteroidData } from '../../shared-types';
+import type { AsteroidData, Position } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { RNGService } from './RNGService';
+import type { RockFragments } from './RockFragments';
+import type { WorldIds } from './WorldIds';
 
 export type AsteroidHitCause = 'laser' | 'collision';
 
@@ -44,11 +48,25 @@ export class AsteroidManager {
    * removed row can leave a stale id behind.
    */
   private readonly crawlerHosts = new Set<string>();
+  /**
+   * Rocks that take part in pair tests this frame (`shared/physics/activeBodies.ts`):
+   * rocks near a hull, rocks something touched, and new fragments. Every other
+   * rock drifts in the belt pass and skips pair tests until something wakes
+   * it, so the pair work grows with pilots, not with the belt. Self-pruning:
+   * a body falls asleep `PHYSICS.SLEEP_FRAMES` after its last wake.
+   */
+  private readonly awake = new ActiveBodySet<AsteroidData>();
+  /** Rocks a contact moved this frame, re-filed once the pair pass is done. */
+  private readonly pushed: AsteroidData[] = [];
+  /** Scratch bounds for the pair pass's neighbourhood queries. */
+  private readonly reach = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  /**
+   * The fastest any rock moved in the last belt pass, px per tick: the most
+   * any neighbour can close a gap by, which lets an awake rock with known
+   * clearance skip its neighbour search (`ActiveBodySet`).
+   */
+  private fastest = 0;
   private rng: RNGService;
-  /** Per-manager identity prevents delayed reports surviving a server restart. */
-  private readonly managerNonce = randomUUID();
-  /** Monotonic field generation; never reused after a clear in this manager. */
-  private fieldGeneration = 0;
 
   // Asteroid splitting constants.
   private readonly MIN_ASTEROID_SIZE = 10;
@@ -61,6 +79,10 @@ export class AsteroidManager {
 
   constructor(
     rngService: RNGService,
+    /** Names every rock this manager makes; the world's counters never give a name twice. */
+    private readonly ids: Pick<WorldIds, 'next'>,
+    /** The live break fragments, thrown by every break big enough and never saved. */
+    private readonly fragments: RockFragments,
     private readonly furnaces = new FurnaceField(),
     private readonly onDestroyed?: (rock: AsteroidData) => void,
     /** A rock's saved mining history newly names this pilot. */
@@ -86,6 +108,7 @@ export class AsteroidManager {
     if (hostsBeltCrawlers(asteroid)) {
       this.crawlerHosts.add(asteroid.id);
     }
+    this.noteArrival(asteroid);
   }
 
   public removeAsteroid(asteroidId: string): AsteroidData | undefined {
@@ -95,6 +118,8 @@ export class AsteroidManager {
       this.index.remove(asteroidId);
       this.boosted.delete(asteroidId);
       this.crawlerHosts.delete(asteroidId);
+      this.awake.forget(asteroidId);
+      this.fragments.forget(asteroidId);
     }
     return asteroid;
   }
@@ -115,7 +140,8 @@ export class AsteroidManager {
    */
   public refile(rocks: Iterable<AsteroidData>): void {
     for (const rock of rocks) {
-      this.index.move(rock);
+      this.index.refit(rock);
+      this.noteArrival(rock);
     }
   }
 
@@ -127,7 +153,8 @@ export class AsteroidManager {
     if (asteroid) {
       Object.assign(asteroid, updates);
       // Position, size or outline may have changed the rock's cells.
-      this.index.move(asteroid);
+      this.index.refit(asteroid);
+      this.noteArrival(asteroid);
       this.noteBoost(asteroidId);
       if (hostsBeltCrawlers(asteroid)) {
         this.crawlerHosts.add(asteroidId);
@@ -153,6 +180,133 @@ export class AsteroidManager {
     this.index.clear();
     this.boosted.clear();
     this.crawlerHosts.clear();
+    this.awake.clear();
+    this.fragments.clear();
+  }
+
+  /**
+   * One frame of the break fragments' lifetimes: fading ones shrink and are
+   * re-filed, and `expire` removes each whose time is up. Reaches only the
+   * live fragments, never the belt.
+   */
+  public advanceFragments(expire: (rock: AsteroidData) => void): void {
+    this.fragments.advance((rock) => this.index.refit(rock), expire);
+  }
+
+  /** Keep a rock in the pair tests: something touched it or is pulling it. */
+  public wake(asteroidId: string): void {
+    const rock = this.asteroids.get(asteroidId);
+    if (rock) {
+      this.awake.wake(rock);
+    }
+  }
+
+  /**
+   * A rock placed or moved outside the belt pass must not slip past an awake
+   * neighbour that is skipping its search on a known gap. It searches itself
+   * when it is awake or lands near an awake rock; anywhere else (a sector
+   * waking beyond every pilot's reach) it stays asleep until a hull comes near.
+   */
+  private noteArrival(rock: AsteroidData): void {
+    if (this.awake.has(rock.id)) {
+      this.awake.wake(rock);
+      return;
+    }
+    if (this.awake.size === 0) {
+      return;
+    }
+    let nearAwake = false;
+    this.index.visitNear(this.reachOf(rock, PHYSICS.SCAN_MARGIN), (other) => {
+      nearAwake ||= other !== rock && this.awake.has(other.id);
+    });
+    if (nearAwake) {
+      this.awake.wake(rock);
+    }
+  }
+
+  /** The square `margin` beyond `rock`'s circle, in a reused bounds object. */
+  private reachOf(rock: AsteroidData, margin: number): typeof this.reach {
+    const extent = rock.size + margin;
+    this.reach.minX = rock.position.x - extent;
+    this.reach.minY = rock.position.y - extent;
+    this.reach.maxX = rock.position.x + extent;
+    this.reach.maxY = rock.position.y + extent;
+    return this.reach;
+  }
+
+  /**
+   * Wake every rock whose circle comes within `radius` of `position`: a
+   * hull's neighbourhood. A rock already awake keeps the gap it knows.
+   */
+  public wakeAround(position: Position, radius: number): void {
+    this.reach.minX = position.x - radius;
+    this.reach.minY = position.y - radius;
+    this.reach.maxX = position.x + radius;
+    this.reach.maxY = position.y + radius;
+    this.index.visitNear(this.reach, (rock) => {
+      const reach = radius + rock.size;
+      const dx = rock.position.x - position.x;
+      const dy = rock.position.y - position.y;
+      if (dx * dx + dy * dy <= reach * reach) {
+        this.awake.wake(rock, 0);
+      }
+    });
+  }
+
+  /**
+   * Rock-rock contacts for the awake set, after the belt pass moved every
+   * rock. A burning rock flies itself and `excluded` rocks (towed cargo) have
+   * their contacts resolved by their owner, so neither takes part here. A
+   * pinball bumper is anchored. A contact knocks a contour rider off its rail.
+   */
+  public collideAwake(
+    excluded: ReadonlySet<string>,
+    onContact: (a: AsteroidData, b: AsteroidData, contact: ContactResult) => void
+  ): void {
+    this.awake.collide(
+      {
+        body: (id) => this.asteroids.get(id),
+        near: (rock, margin, visit) => this.index.visitNear(this.reachOf(rock, margin), visit),
+        fill: (out, rock) => {
+          if (rock.boost?.phase === 'burning' || excluded.has(rock.id)) {
+            return false;
+          }
+          asteroidBodyInto(out, rock, rock.phenomenon?.kind === 'reflective');
+          return true;
+        },
+      },
+      this.fastest,
+      (a, b, contact) => {
+        for (const rock of [a, b]) {
+          if (rock.phenomenon?.kind !== 'reflective') {
+            if (rock.contourRider) {
+              rock.contourRider = null;
+            }
+            if (contact.correction > 0) {
+              this.pushed.push(rock);
+            }
+          }
+        }
+        onContact(a, b, contact);
+      }
+    );
+    this.settlePushed();
+  }
+
+  /**
+   * Re-file rocks a contact moved outside the belt pass, keeping the swept
+   * pose the pass recorded so tool flights still see where they came from.
+   */
+  public refileContact(rock: AsteroidData): void {
+    this.pushed.push(rock);
+    this.settlePushed();
+  }
+
+  private settlePushed(): void {
+    for (const rock of this.pushed) {
+      this.index.move(rock, this.index.previousPose(rock.id));
+    }
+    this.pushed.length = 0;
   }
 
   /**
@@ -206,17 +360,19 @@ export class AsteroidManager {
   }
 
   /**
-   * Advance every asteroid one simulation frame (same units as client `moveRoids`:
-   * velocity is pixels per 60 FPS tick).
+   * Advance every asteroid one simulation frame with the step the browser
+   * predicts nearby rocks with (`shared/physics/rockStep.ts`): velocity is
+   * pixels per 60 FPS tick.
    */
   public updateMotion(captureMotion = false): void {
     this.index.beginMotion(captureMotion);
+    let fastestSq = 0;
 
     for (const asteroid of this.asteroids.values()) {
       const previous = captureMotion
         ? { ...asteroid.position, rotation: asteroid.rotation }
         : undefined;
-      tickAsteroidBoost(asteroid, asteroid.size, this.furnaces);
+      fastestSq = Math.max(fastestSq, stepRockMotion(asteroid, asteroid.size, this.furnaces));
       // The pass already touches every boost, so it backstops the set for
       // free: a row armed in place is tracked within one frame of play.
       if (asteroid.boost) {
@@ -231,18 +387,10 @@ export class AsteroidManager {
       if (asteroid.beltCrawlerIds !== undefined) {
         this.crawlerHosts.add(asteroid.id);
       }
-      if (!stepContourAsteroid(asteroid)) {
-        stepAsteroidMotionInto(
-          asteroid.position,
-          asteroid.velocity,
-          1,
-          asteroid.position,
-          asteroid.velocity
-        );
-      }
       asteroid.rotation += asteroid.angularVelocity;
       this.index.move(asteroid, previous);
     }
+    this.fastest = Math.sqrt(fastestSq);
   }
 
   public createAsteroids(
@@ -258,15 +406,13 @@ export class AsteroidManager {
 
     // Reset RNG for deterministic asteroid generation
     this.rng.reset();
-    this.fieldGeneration += 1;
-    const generation = this.fieldGeneration;
 
     const newAsteroids: AsteroidData[] = [];
 
-    // Scope deterministic slot IDs to this field generation. A delayed
-    // destroy/hit from a prior depleted field must never address a new rock.
+    // The world's counter never gives a name twice, so a delayed destroy or hit
+    // from a prior depleted field never addresses a new rock.
     for (let i = 0; i < count; i++) {
-      const asteroidId = `server-asteroid-${this.managerNonce}-${generation}-${i}`;
+      const asteroidId = this.ids.next('rock');
 
       const position = this.rng.randomPosition(bounds);
       const velocity = this.rng.randomVelocity(ROID.SERVER_VELOCITY_MAX);
@@ -346,7 +492,7 @@ export class AsteroidManager {
   /** Retain the mining history of durable deposits. */
   public recordMiningHit(asteroidId: string, minerId: string): void {
     const asteroid = this.asteroids.get(asteroidId);
-    if (!asteroid || asteroid.boost?.phase === 'burning') {
+    if (!asteroid || asteroid.boost?.phase === 'burning' || isRockFragment(asteroid)) {
       return;
     }
     const contributors = asteroid.miningContributors ?? [];
@@ -370,9 +516,11 @@ export class AsteroidManager {
     this.removeAsteroid(asteroidId);
 
     const colossal = isColossalAsteroid(destroyed.size);
-    const fragmentCount = colossal ? 2 : 3;
+    const childCount = colossal ? 2 : 3;
+    // A break fragment is debris: it never splits into new deposits.
     const canSplit =
-      colossal || (destroyed.material === 'rubble' && destroyed.size > this.minAsteroidSize * 2);
+      !isRockFragment(destroyed) &&
+      (colossal || (destroyed.material === 'rubble' && destroyed.size > this.minAsteroidSize * 2));
     const nearbyCount = this.spatialIndex()
       .query({
         minX: destroyed.position.x - WORLD.sectorSize,
@@ -387,13 +535,17 @@ export class AsteroidManager {
             rock.position.y - destroyed.position.y
           ) <= WORLD.sectorSize
       ).length;
-    const newAsteroids =
-      split && canSplit && nearbyCount + fragmentCount <= ROID.SPLIT_NEARBY_LIMIT
-        ? this.createSplitFragments(destroyed)
-        : [];
+    const newAsteroids = [
+      ...(split && canSplit && nearbyCount + childCount <= ROID.SPLIT_NEARBY_LIMIT
+        ? this.createSplitChildren(destroyed)
+        : []),
+      ...this.fragments.spawn(destroyed),
+    ];
 
-    for (const fragment of newAsteroids) {
-      this.addAsteroid(fragment);
+    for (const piece of newAsteroids) {
+      this.addAsteroid(piece);
+      // Children and fragments fly out of the break into whatever is near.
+      this.awake.wake(piece);
     }
 
     this.onDestroyed?.(destroyed);
@@ -404,19 +556,30 @@ export class AsteroidManager {
     };
   }
 
-  private createSplitFragments(destroyed: AsteroidData): AsteroidData[] {
+  /**
+   * The smaller deposits a split leaves: three rubble pieces, or two halves of
+   * a colossal rock. They are saved deposits with the parent's ore. Like its
+   * fragments (`shared/physics/fragments.ts`) each keeps the velocity its point
+   * on the spinning parent had and the parent's spin, plus an outward push.
+   */
+  private createSplitChildren(destroyed: AsteroidData): AsteroidData[] {
     const newAsteroids: AsteroidData[] = [];
 
     const colossal = isColossalAsteroid(destroyed.size);
     const rubble = !colossal;
-    const fragmentCount = rubble ? 3 : 2;
-    for (let i = 0; i < fragmentCount; i++) {
+    const childCount = rubble ? 3 : 2;
+    const step = (Math.PI * 2) / childCount;
+    const spin = destroyed.angularVelocity;
+    for (let i = 0; i < childCount; i++) {
       const ratio = colossal ? this.COLOSSAL_SPLIT_SIZE_RATIO : 0.3 + i * 0.07;
       const newSize = Math.max(this.minAsteroidSize, destroyed.size * ratio);
       const offsetDistance = rubble ? newSize * 1.4 : newSize * 0.3;
-      const angle = (i * Math.PI * 2) / fragmentCount + (rubble ? this.rng.random() * 0.5 : 0);
-      const offsetX = Math.cos(angle) * offsetDistance;
-      const offsetY = Math.sin(angle) * offsetDistance;
+      const angle = destroyed.rotation + i * step;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const offsetX = cos * offsetDistance;
+      const offsetY = sin * offsetDistance;
+      const burst = offsetDistance * 0.1 * GAME.MOTION_SCALE;
 
       const newJaggedness = Math.max(0.3, destroyed.jaggedness * 0.8);
       const newOffsets = destroyed.material
@@ -430,23 +593,19 @@ export class AsteroidManager {
       const newVertices = newOffsets.length;
 
       newAsteroids.push({
-        id: `server-asteroid-${this.managerNonce}-${this.fieldGeneration}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        id: this.ids.next('rock'),
         position: containAsteroidPosition(
           destroyed.position.x + offsetX,
           destroyed.position.y + offsetY
         ),
         velocity: {
-          x:
-            destroyed.velocity.x +
-            ((this.rng.random() - 0.5) * 3 + offsetX * 0.1) * GAME.MOTION_SCALE,
-          y:
-            destroyed.velocity.y +
-            ((this.rng.random() - 0.5) * 3 + offsetY * 0.1) * GAME.MOTION_SCALE,
+          x: destroyed.velocity.x - spin * offsetY + cos * burst,
+          y: destroyed.velocity.y + spin * offsetX + sin * burst,
         },
         size: newSize,
         jaggedness: newJaggedness,
         rotation: this.rng.random() * Math.PI * 2,
-        angularVelocity: this.randomSpin(),
+        angularVelocity: spin + FRAGMENT.TUMBLE * Math.sin((i + 0.5) * step),
         health: Math.floor(newSize * 0.8),
         maxHealth: Math.floor(newSize * 0.8),
         vertices: newVertices,

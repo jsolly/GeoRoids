@@ -31,7 +31,7 @@ The Svelte shell imports the browser runtime after mounting and sends commands t
 
 The companion player manual is built at `/wiki/` on the same client origin. It covers ship abilities and game mechanics with searchable articles, a ship comparison, and playable GIF demonstrations. The game title screen links to it.
 
-See [manual maintenance](docs/wiki-maintenance.md) for content and media generation, and [coverage](docs/wiki-coverage.md) for the mechanic inventory.
+See [manual maintenance](docs/wiki-maintenance.md) for content and reproducible media generation, and [coverage](docs/wiki-coverage.md) for the mechanic inventory.
 
 ## Verification
 
@@ -61,7 +61,7 @@ Successful production Git deployments establish the release; metadata is diagnos
 
 ## Art and contributions
 
-The recovered reference sheets, canonical vector assets, palette and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG assets.
+The art canon (lit, faceted objects over the contour floor, identity colors and the shared shading model), silhouette assets and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG silhouettes.
 
 Contributions use topic branches and pull requests that merge on green `CI / ci`. [AGENTS.md](AGENTS.md#ship) owns merging. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
 

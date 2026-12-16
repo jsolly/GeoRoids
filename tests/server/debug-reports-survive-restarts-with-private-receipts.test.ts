@@ -1,22 +1,12 @@
 /* @vitest-environment node */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
-import { createServerInstance } from '../../server/createServer';
+import { expect, test } from 'vitest';
 import type { DebugReportSubmission } from '../../shared-types';
+import { previewClient, reportServer, scratchDirectory } from './server.helpers';
 
-const servers: ReturnType<typeof createServerInstance>[] = [];
-const directories: string[] = [];
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    await server.close();
-  }
-  for (const directory of directories.splice(0)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
+// Each scenario's report store lives in a scratch directory made before its server starts, so the
+// directory is removed only after every server the scenario started has closed its store.
 
 const report: DebugReportSubmission = {
   version: 1,
@@ -35,30 +25,9 @@ const report: DebugReportSubmission = {
   },
 };
 
-async function start(
-  path: string,
-  options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string } = {}
-) {
-  const server = createServerInstance({
-    port: 0,
-    nodeEnv: options.nodeEnv ?? 'test',
-    ...(options.serveClientFrom === undefined ? {} : { serveClientFrom: options.serveClientFrom }),
-    debugReports: {
-      path,
-      token: '',
-      projectId: 'project-one',
-      sectionId: 'section-one',
-      limits: { minimumFreeBytes: 0 },
-    },
-  });
-  servers.push(server);
-  return { server, origin: `http://127.0.0.1:${await server.listening}` };
-}
-
-test('debug route variants remain excluded from indexing without static client serving', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-report-noindex-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'));
+test('An operator can keep every debug route out of search indexes on a server that serves no client', async () => {
+  const directory = scratchDirectory('report-noindex');
+  const { origin } = await reportServer(join(directory, 'reports.sqlite'));
   for (const route of ['/debug', '/debug/', '/debug/?incident=test', '/debug/index.html']) {
     const response = await fetch(`${origin}${route}`);
     expect(response.status).toBe(404);
@@ -67,11 +36,10 @@ test('debug route variants remain excluded from indexing without static client s
   expect((await fetch(`${origin}/health`)).headers.get('X-Robots-Tag')).toBeNull();
 });
 
-test('a disconnected browser saves through HTTP, then retries after server restart without losing its receipt', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-report-http-'));
-  directories.push(directory);
+test('A pilot can save a debug report over HTTP while disconnected and retry it after a restart without losing the receipt', async () => {
+  const directory = scratchDirectory('report-http');
   const path = join(directory, 'reports.sqlite');
-  const first = await start(path);
+  const first = await reportServer(path);
   const saved = await fetch(`${first.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://www.georoids.com' },
@@ -80,8 +48,8 @@ test('a disconnected browser saves through HTTP, then retries after server resta
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
   expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
-  await first.server.close();
-  const second = await start(path);
+  await first.shutdown();
+  const second = await reportServer(path);
   const duplicate = await fetch(`${second.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -106,10 +74,9 @@ test('a disconnected browser saves through HTTP, then retries after server resta
   });
 });
 
-test('invalid origins and malformed reports are refused without making the game unhealthy', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-report-rejections-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'));
+test('An operator can see foreign origins and malformed reports refused while the game stays healthy', async () => {
+  const directory = scratchDirectory('report-rejections');
+  const { origin } = await reportServer(join(directory, 'reports.sqlite'));
   const forbidden = await fetch(`${origin}/debug-reports`, {
     method: 'POST',
     headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
@@ -140,10 +107,9 @@ test('invalid origins and malformed reports are refused without making the game 
   expect((await fetch(`${origin}/health`)).status).toBe(200);
 });
 
-test('sixty-one rejected POST attempts keep their responses while other report routes stay outside observation', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-report-observation-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'));
+test('An operator can count sixty-one refused report posts without the health page naming who sent them', async () => {
+  const directory = scratchDirectory('report-observation');
+  const { origin } = await reportServer(join(directory, 'reports.sqlite'));
   for (let index = 0; index < 61; index++) {
     const response = await fetch(`${origin}/debug-reports?ignored=private`, {
       method: 'POST',
@@ -177,17 +143,9 @@ test('sixty-one rejected POST attempts keep their responses while other report r
   expect(data).not.toContain(report.receiptToken);
 });
 
-function previewClient(directory: string): string {
-  const root = join(directory, 'client');
-  mkdirSync(root);
-  writeFileSync(join(root, 'index.html'), '<title>Owned preview client</title>');
-  return root;
-}
-
-test('a preview browser saves a report from its own origin and keeps its receipt private', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-preview-report-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'), {
+test('A pilot on a preview can save a debug report from the preview’s own origin and keep the receipt private', async () => {
+  const directory = scratchDirectory('preview-report');
+  const { origin } = await reportServer(join(directory, 'reports.sqlite'), {
     nodeEnv: 'production',
     serveClientFrom: previewClient(directory),
   });
@@ -226,13 +184,13 @@ test('a preview browser saves a report from its own origin and keeps its receipt
   expect(await hidden.text()).not.toContain(report.description);
 });
 
-test('preview reporting refuses foreign and malformed origins even with a forged forwarded host', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-preview-report-origins-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'), {
+test('An operator can rely on a preview refusing reports from foreign or malformed origins, even with a forged forwarded host', async () => {
+  const directory = scratchDirectory('preview-report-origins');
+  const world = await reportServer(join(directory, 'reports.sqlite'), {
     nodeEnv: 'production',
     serveClientFrom: previewClient(directory),
   });
+  const { origin } = world;
   const host = new URL(origin).host;
   for (const refusedOrigin of [
     'https://attacker.example',
@@ -264,29 +222,24 @@ test('preview reporting refuses foreign and malformed origins even with a forged
   });
   expect(forbiddenUpload.status).toBe(403);
   expect(forbiddenUpload.headers.get('Access-Control-Allow-Origin')).toBeNull();
-  // The worker loads `tsx` on its own thread, so a /health read taken straight
-  // after startup can land before the queue has ever been counted. Wait for a
-  // measured depth, then assert it is empty. Asserting zero against an
-  // unmeasured queue proves nothing -- it is what a fabricated zero used to
-  // hide. The deadline bounds a failure; it is not a speed assertion.
-  await vi.waitFor(
-    async () => {
-      const health = await fetch(`${origin}/health`);
-      expect(health.status).toBe(200);
-      const body = (await health.json()) as {
-        debugReports?: { pending: number | null; blocked: number | null };
-      };
-      expect(body.debugReports?.pending).toBe(0);
-      expect(body.debugReports?.blocked).toBe(0);
-    },
-    { timeout: 20_000, interval: 100 }
-  );
+  // The worker loads `tsx` on its own thread, so a /health read taken straight after startup can
+  // land before the queue has ever been counted. Wait for the worker's first measured depth, then
+  // assert it is empty: zero against an unmeasured queue proves nothing.
+  const worker = world.server.reportWorker;
+  if (worker === undefined) {
+    throw new Error('This server has no debug report worker');
+  }
+  await worker.measuredForTesting();
+  const health = await fetch(`${origin}/health`);
+  expect(health.status).toBe(200);
+  expect(await health.json()).toMatchObject({ debugReports: { pending: 0, blocked: 0 } });
 });
 
-test('production reporting still requires an explicitly allowed origin when it serves no client', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'georoids-production-report-origins-'));
-  directories.push(directory);
-  const { origin } = await start(join(directory, 'reports.sqlite'), { nodeEnv: 'production' });
+test('An operator can rely on production accepting reports only from an allowed origin when it serves no client', async () => {
+  const directory = scratchDirectory('production-report-origins');
+  const { origin } = await reportServer(join(directory, 'reports.sqlite'), {
+    nodeEnv: 'production',
+  });
   const forbidden = await fetch(`${origin}/debug-reports`, {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },

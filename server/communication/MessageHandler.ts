@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { logger } from '../../setup/serverLogger';
 import { withinDarkFurnaceReach } from '../../shared/furnaceField';
@@ -29,10 +28,12 @@ import { SERVER_RELEASE_ID } from '../release';
 import type { GameStateBroadcaster } from '../services/GameStateBroadcaster';
 import { type ClientCommand, decodeClientCommand } from './clientCommandDecoder';
 
-/** The prefix of every pilot id the server mints. */
-const SERVER_PILOT_ID_PREFIX = 'pilot-';
-/** An id in the shape the server mints, `pilot-<uuid>`; no client chooses one. */
-const SERVER_PILOT_ID = /^pilot-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/**
+ * An id in a shape the server mints, `pilot-<n>` from the world's counter or the `pilot-<uuid>`
+ * earlier servers saved; no client chooses one.
+ */
+const SERVER_PILOT_ID =
+  /^pilot-(?:[1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
 
 type CommandOf<Type extends ClientCommand['type']> = Extract<ClientCommand, { type: Type }>;
 
@@ -117,7 +118,7 @@ export class MessageHandler {
 
         case 'snapshotResync':
           if (this.gameEngine.getPlayerBySocket(ws)) {
-            this.logSnapshotResync(ws, Date.now(), this.gameEngine.getServerTime());
+            this.logSnapshotResync(ws, this.gameEngine.getServerTime());
             this.broadcaster.requestSnapshotKeyframe(ws, {
               recovery: true,
               atlasReset: command.atlasReset,
@@ -219,7 +220,7 @@ export class MessageHandler {
    * not, neither runs nor logs per message.
    */
   private admitJoinAttempt(ws: WebSocket): boolean {
-    const now = Date.now();
+    const now = this.gameEngine.getServerTime();
     let attempts = this.joinAttempts.get(ws);
     if (!attempts || now - attempts.startedAt >= 10_000) {
       attempts = { startedAt: now, count: 0 };
@@ -378,12 +379,12 @@ export class MessageHandler {
         ...unsaved,
         ...provenance,
       } satisfies PlayerJoin,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     logger.info('STATE', 'player_joined', {
       releaseId: SERVER_RELEASE_ID,
       playerId: id,
-      joinedAt: Date.now(),
+      joinedAt: this.gameEngine.getServerTime(),
       gameTime: this.gameEngine.getDiagnostics().gameTime,
       resumed: resumedSession,
       snapshotVersion,
@@ -412,7 +413,7 @@ export class MessageHandler {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'resumeRefused',
       data: { reason: refusal } satisfies ResumeRefused,
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
   }
 
@@ -444,7 +445,10 @@ export class MessageHandler {
       releaseId: SERVER_RELEASE_ID,
       refusal: 'unmatched',
     });
-    this.broadcaster.sendToWebSocket(ws, { type: 'sessionExpired', timestamp: Date.now() });
+    this.broadcaster.sendToWebSocket(ws, {
+      type: 'sessionExpired',
+      timestamp: this.gameEngine.getServerTime(),
+    });
   }
 
   /**
@@ -452,10 +456,11 @@ export class MessageHandler {
    * cached older client checks that `joined` names the id it sent for a new
    * pilot, and only its keyless join makes one, so that join keeps its id
    * when no pilot, live or saved, has it and is refused when one does, since
-   * any other id would fail on that client. It is also refused an id in the
-   * shape only the server mints (`pilot-<uuid>`): a forgotten unsaved
-   * pilot's id is not in the ledger, and no client may take it. A socket carries one pilot, and
-   * a new pilot may not take a name another live pilot flies under.
+   * any other id would fail on that client. It is also refused an id in a
+   * shape only the server mints (`pilot-<n>`, or an earlier server's
+   * `pilot-<uuid>`): a forgotten unsaved pilot's id is not in the ledger, and
+   * no client may take it. A socket carries one pilot, and a new pilot may not
+   * take a name another live pilot flies under.
    */
   private newPilotId(
     ws: WebSocket,
@@ -486,9 +491,9 @@ export class MessageHandler {
         ? { ok: false, error: 'Player ID or name is missing or invalid' }
         : { ok: true, id: requested };
     }
-    let id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+    let id = this.gameEngine.entityIds.next('pilot');
     while (taken(id)) {
-      id = `${SERVER_PILOT_ID_PREFIX}${randomUUID()}`;
+      id = this.gameEngine.entityIds.next('pilot');
     }
     return { ok: true, id };
   }
@@ -539,13 +544,13 @@ export class MessageHandler {
       return;
     }
     const beforeMode = socketPlayer.playerMotion?.mode;
-    const receivedAt = Date.now();
     const motionNow = this.gameEngine.getServerTime();
     const outcome = this.gameEngine.playerMotion.acceptFreePose(
       ws,
       {
         epoch: command.motionEpoch,
         sequence: command.motionSequence,
+        ...(command.motionTick !== undefined ? { tick: command.motionTick } : {}),
         position: update.position,
         velocity: update.velocity,
         angle: update.angle,
@@ -566,7 +571,7 @@ export class MessageHandler {
         ws,
         'update',
         outcome,
-        receivedAt,
+        motionNow,
         command.motionEpoch,
         command.motionSequence,
         motionNow
@@ -576,7 +581,7 @@ export class MessageHandler {
       this.logMotionTransition(
         ws,
         'motion_handoff_acknowledged',
-        receivedAt,
+        motionNow,
         command.motionSequence
       );
     }
@@ -587,7 +592,7 @@ export class MessageHandler {
       logger.warn('STATE', 'motion_blocked_time_credited', {
         releaseId: SERVER_RELEASE_ID,
         playerId: socketPlayer.id,
-        receivedAt,
+        receivedAt: motionNow,
         gameTime: this.gameEngine.getDiagnostics().gameTime,
         receivedSequence: command.motionSequence,
         blockedMs: outcome.blockedMs,
@@ -612,7 +617,7 @@ export class MessageHandler {
       this.broadcaster.sendToWebSocket(ws, {
         type: 'shotAcknowledged',
         data: acknowledgement,
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!laser) {
@@ -735,7 +740,7 @@ export class MessageHandler {
               score: pilot?.score,
               purchases: pilot?.purchases,
             },
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
     });
     if (issue == null || issue === '') {
       this.broadcaster.broadcastGameState();
@@ -774,7 +779,7 @@ export class MessageHandler {
         data: activated
           ? this.gameEngine.civicTransactions.buildNotice()
           : (this.gameEngine.civicTransactions.buildIssue(playerId) ?? 'Furnace builder not ready'),
-        timestamp: Date.now(),
+        timestamp: this.gameEngine.getServerTime(),
       });
     }
     if (!activated) {
@@ -784,7 +789,7 @@ export class MessageHandler {
     if (!entity) {
       return;
     }
-    const sentAt = Date.now();
+    const sentAt = this.gameEngine.getServerTime();
     this.broadcaster.broadcastToAll({
       type: 'abilityUsed',
       data: {
@@ -817,11 +822,17 @@ export class MessageHandler {
 
       // A durable deposit survived the chip, so only its hit is audible; a
       // shatter is already audible as a destruction, and 'missing' and
-      // 'ignored' never applied, so both stay silent.
-      if (hit.outcome === 'damaged' && hit.origin !== undefined) {
+      // 'ignored' never applied, so both stay silent. A laser names the point
+      // on the rim it struck, so the crew sees the struck face flash.
+      const struck = hit.contact ?? hit.origin;
+      if (hit.outcome === 'damaged' && struck !== undefined) {
+        const rock = this.gameEngine.asteroidManager.getAsteroid(hit.asteroidId);
         this.broadcaster.broadcastAsteroidHit({
           asteroidId: hit.asteroidId,
-          position: hit.origin,
+          position: struck,
+          ...(rock?.material ? { material: rock.material } : {}),
+          ...(hit.wear === undefined ? {} : { wear: hit.wear }),
+          shooterId: hit.playerId,
         });
       }
 
@@ -829,10 +840,11 @@ export class MessageHandler {
         continue;
       }
 
-      this.broadcaster.broadcastAsteroidDestruction(
-        hit.asteroidId,
-        hit.origin !== undefined ? { origin: hit.origin } : undefined
-      );
+      this.broadcaster.broadcastAsteroidDestruction(hit.asteroidId, {
+        ...(hit.origin !== undefined ? { origin: hit.origin } : {}),
+        ...(hit.smash ? { cause: 'smash' as const } : {}),
+        ...(hit.debris !== undefined ? { debris: hit.debris } : {}),
+      });
 
       if (hit.newAsteroids.length > 0) {
         this.broadcaster.broadcastAsteroidCreation(hit.newAsteroids);
@@ -843,7 +855,7 @@ export class MessageHandler {
   private handlePing(ws: WebSocket, probeId: number | undefined): void {
     this.broadcaster.sendToWebSocket(ws, {
       type: 'pong',
-      timestamp: Date.now(),
+      timestamp: this.gameEngine.getServerTime(),
       ...(probeId === undefined ? {} : { probeId }),
     });
   }
@@ -890,9 +902,9 @@ export class MessageHandler {
     this.motionRejections.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
   }
 
-  private logSnapshotResync(ws: WebSocket, receivedAt: number, throttleAt: number): void {
+  private logSnapshotResync(ws: WebSocket, receivedAt: number): void {
     const previous = this.snapshotResyncLogs.get(ws);
-    if (previous && throttleAt - previous.lastThrottleAt < 5000) {
+    if (previous && receivedAt - previous.lastThrottleAt < 5000) {
       previous.suppressed += 1;
       return;
     }
@@ -908,7 +920,7 @@ export class MessageHandler {
         ? { suppressed: previous.suppressed }
         : {}),
     });
-    this.snapshotResyncLogs.set(ws, { lastThrottleAt: throttleAt, suppressed: 0 });
+    this.snapshotResyncLogs.set(ws, { lastThrottleAt: receivedAt, suppressed: 0 });
   }
 
   private logMotionTransition(

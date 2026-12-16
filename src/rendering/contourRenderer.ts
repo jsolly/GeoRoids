@@ -1,7 +1,7 @@
 import type { Position } from '../../shared-types';
 import { PALETTE, VISUAL } from '../constants';
 import type { ContourLevel } from '../physics/terrain/contours';
-import { getTerrainContours } from '../physics/terrain/terrainSession';
+import { currentTerrainFloor, getTerrainContours } from '../physics/terrain/terrainSession';
 import { hexToRgba } from '../utils/colorUtils';
 import { createContourQuery } from './contourSpatialIndex';
 import type { PlayfieldSize } from './playfieldCamera';
@@ -11,7 +11,10 @@ type ContourSegment = ContourLevel['segments'][number];
 const contourPathCache = new WeakMap<readonly ContourSegment[], Path2D>();
 const playfieldCandidates = createContourQuery();
 
-/** The same local candidate sequence feeds the Canvas and GPU rear layers. */
+/**
+ * The same local candidate sequence feeds the Canvas and GPU rear layers: the
+ * patch's hairlines (half-integer indices, never lockable) first, then its contours.
+ */
 export function visibleContourLayers(
   shipPosition: Position,
   viewport: Readonly<PlayfieldSize>,
@@ -22,6 +25,7 @@ export function visibleContourLayers(
     Math.hypot(viewport.width / 2, viewport.height / 2) / Math.max(scale, Number.EPSILON) +
     pad / Math.max(scale, Number.EPSILON);
   const levels = getTerrainContours(shipPosition, viewRadius);
+  const hairlines = currentTerrainFloor()?.hairlines ?? [];
   const view = {
     ...shipPosition,
     width: viewport.width,
@@ -29,29 +33,12 @@ export function visibleContourLayers(
     scale,
     pad,
   };
-  return levels.map((level, ordinal) => ({
-    index: level.index,
-    segments: playfieldCandidates(levels, ordinal, view),
-  }));
-}
-
-/**
- * Neutral contour currents in world space. Keep alpha low so
- * ships, lasers, and roids stay readable on top.
- */
-export function drawIsoContours(
-  ctx: CanvasRenderingContext2D,
-  shipPosition: Position,
-  viewport: Readonly<PlayfieldSize>,
-  scale: number
-): number {
-  return drawContourLayers(
-    ctx,
-    shipPosition,
-    viewport,
-    scale,
-    visibleContourLayers(shipPosition, viewport, scale)
-  );
+  const visible = (set: readonly ContourLevel[]) =>
+    set.map((level, ordinal) => ({
+      index: level.index,
+      segments: playfieldCandidates(set, ordinal, view),
+    }));
+  return [...visible(hairlines), ...visible(levels)];
 }
 
 /** Shared native painter for ordinary Canvas frames and subpixel GPU-frame contours. */
@@ -71,7 +58,6 @@ export function drawContourLayers(
   try {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.shadowBlur = 0;
 
     for (const level of levels) {
       const isIndex = level.index % VISUAL.CONTOUR_INDEX_EVERY === 0;

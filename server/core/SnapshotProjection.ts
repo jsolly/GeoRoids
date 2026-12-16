@@ -139,6 +139,7 @@ export class SnapshotProjection {
             ...(entity.harpoonLatchPos !== undefined
               ? { harpoonLatchPos: entity.harpoonLatchPos }
               : {}),
+            towCable: entity.towCable === null ? null : { ...entity.towCable },
             equipment: [...(entity.equipment ?? [])],
             ...(entity.kitId === 'hauler' ? { haulerUtility: haulerUtilityOf(entity) } : {}),
             ...(entity.kitId === 'scout' ? { scoutUtility: scoutUtilityOf(entity) } : {}),

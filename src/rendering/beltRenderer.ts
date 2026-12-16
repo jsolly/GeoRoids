@@ -4,7 +4,7 @@ import type { Position, TerrainSpider } from '../../shared-types';
 import type { Roid } from '../entities/roid/Roid';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { canvasManager } from './canvasSurface';
-import { resolveGlow } from './renderQuality';
+import { labelFont } from './hud/hudStyle';
 
 let recovery: readonly BeltRecoveryWarning[] = [];
 
@@ -101,11 +101,8 @@ function drawCrawler(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = hidden ? ink : '#e34b5e';
-  ctx.shadowColor = '#c91e39';
-  ctx.shadowBlur = hidden ? 0 : resolveGlow(5 / scale);
   ctx.fillRect(11, -4, 3, 2);
   ctx.fillRect(11, 2, 3, 2);
-  ctx.shadowBlur = 0;
   ctx.fillStyle = '#a64554';
   if (winding && !hidden) {
     ctx.beginPath();
@@ -154,7 +151,7 @@ export function drawBeltEncounters(pilot: Position, roids: readonly Roid[]): voi
     ctx.arc(0, 0, warning.size + 18 * (1 - progress), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.font = `${12 / scale}px monospace`;
+    ctx.font = labelFont(12 / scale);
     ctx.textAlign = 'center';
     ctx.fillText('REFORMING · KEEP CLEAR', 0, -warning.size - 16 / scale);
     ctx.restore();

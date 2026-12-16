@@ -14,11 +14,16 @@ interface ShipKit {
   abilityName: string;
   maxHealth: number;
   size: number;
+  /** Contact mass (`shared/physics/body.ts`): the barge frame outweighs a Scout four to one. */
+  mass: number;
   shotCooldown: number;
 }
 
-/** Linear playfield size vs Scout (`SHIP.SIZE`). Product bar: ~2× barge. */
-const HAULER_TO_SCOUT_SIZE = 2;
+/**
+ * Hauler hull length in world units (hit radius 48): about 1.4 times the Scout's `SHIP.SIZE`,
+ * so the barge reads larger without dwarfing the Scout.
+ */
+const HAULER_SIZE = 96;
 
 export const SHIP_ABILITY = {
   HARPOON_RANGE: 280,
@@ -48,6 +53,7 @@ const KITS: Record<ShipKitId, ShipKit> = {
     abilityName: 'Mineral scan',
     maxHealth: SHIP.MAX_HEALTH,
     size: SHIP.SIZE,
+    mass: 260,
     shotCooldown: 250,
   },
   hauler: {
@@ -56,7 +62,8 @@ const KITS: Record<ShipKitId, ShipKit> = {
     abilityId: 'harpoon',
     abilityName: 'Harpoon',
     maxHealth: 140,
-    size: SHIP.SIZE * HAULER_TO_SCOUT_SIZE,
+    size: HAULER_SIZE,
+    mass: 1_100,
     shotCooldown: 280,
   },
 };

@@ -9,6 +9,7 @@ import type {
   LootData,
   LootKind,
   MapAsset,
+  MotionKick,
   PlayerMotionState,
   PlayerProjectileState,
   SatellitePickupData,
@@ -20,6 +21,7 @@ import type {
   ShipKitId,
   SpiderFieldState,
   TerrainSpider,
+  TowCable,
   UtilityFlight,
 } from '../shared-types';
 import type { BeltRecoveryWarning } from './asteroidBelt';
@@ -116,11 +118,17 @@ const material = enumeration<AsteroidMaterial>({
   rubble: true,
   crystal: true,
 });
+const kick = shape<MotionKick>({
+  count: (value) => counter(value) && (value as number) > 0,
+  x: number,
+  y: number,
+});
 const motion = shape<PlayerMotionState>({
   epoch: counter,
   mode: choice('free', 'handoff'),
   ack: counter,
   anchor: optional(position),
+  kick: optional(kick),
 });
 const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({
   kind: choice('reflective'),
@@ -141,7 +149,11 @@ const transit = shape<FurnaceTransit>({
     value >= FURNACE_TRAVEL.MIN_DURATION_MS &&
     value <= FURNACE_TRAVEL.MAX_DURATION_MS,
 });
-const entity = shape<ServerEntityData>({
+const towCable = shape<TowCable>({
+  targetId: string,
+  restLength: (value) => number(value) && (value as number) > 0,
+});
+const entityRow = shape<ServerEntityData>({
   botRole: optional(choice('worker')),
   // Additive marker, exactly `true`: readers that predate it ignore the key.
   unsaved: optional((value) => value === true),
@@ -190,11 +202,17 @@ const entity = shape<ServerEntityData>({
 
   harpoonTargetId: optional((value) => value === null || string(value)),
   harpoonLatchPos: optional(position),
+  towCable: optional((value) => value === null || towCable(value)),
   utilityFlight: optional((value) => value === null || utilityFlight(value)),
   haulerUtility: optional(isHaulerUtilityId),
   scoutUtility: optional(isScoutUtilityId),
   playerMotion: optional(motion),
 });
+/** A cable always holds the row's own latch target. */
+const entity: Rule = (value) =>
+  entityRow(value) &&
+  ((value as ServerEntityData).towCable == null ||
+    (value as ServerEntityData).towCable?.targetId === (value as ServerEntityData).harpoonTargetId);
 const armedBoost = shape<Extract<AsteroidBoost, { phase: 'armed' }>>({
   phase: choice('armed'),
   ownerId: string,
@@ -260,6 +278,12 @@ const asteroidShape = shape<AsteroidData>({
   // so a surge row never fails an older validator in either deploy order.
   surge: optional((value) => value === true),
   contourRider: optional((value) => value === null || isContourLockState(value)),
+  fragment: optional(
+    shape({
+      expiresAt: counter,
+      size: (value) => number(value) && (value as number) > 0,
+    })
+  ),
   glowtoy: optional(
     shape({
       charge: (value) => number(value) && (value as number) >= 0 && (value as number) <= 1,
@@ -287,6 +311,7 @@ const asteroid: Rule = (value) => {
 };
 const loot = shape<LootData>({
   salvage: optional(material),
+  mineral: optional(material),
   points: optional(counter),
   id: string,
   position,
@@ -476,7 +501,8 @@ const worldRules = {
   asteroids: array(asteroid),
   loot: array(loot),
   satellitePickups: array(pickup),
-  gameTime: number,
+  // The authoritative simulation tick: a whole frame count, never a clock reading.
+  gameTime: counter,
   isPaused: boolean,
   terrainSeed: number,
 } satisfies Shape<ServerGameState>;

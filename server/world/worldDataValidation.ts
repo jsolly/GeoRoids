@@ -17,7 +17,7 @@ import type {
   SavedPointLoot,
   SettlementState,
 } from '../../shared-types';
-
+import { SAVED_ENTITY_KINDS, type SavedEntityIds } from '../core/WorldIds';
 import type { PersistentPilot, SavedEconomy, SavedWorld } from './WorldStore';
 
 const PILOT_TOKEN_HASH_PATTERN = /^[a-f0-9]{64}$/u;
@@ -246,6 +246,11 @@ export function readSavedSector(id: string, value: unknown): AsteroidData[] {
         cause: error,
       });
     }
+    if (candidate.fragment !== undefined) {
+      throw new Error(
+        `Saved sector ${id} holds break fragment ${candidate.id}, which is never saved`
+      );
+    }
     if (
       candidate.id.length === 0 ||
       ids.has(candidate.id) ||
@@ -311,7 +316,35 @@ export function readSavedEconomy(saved: unknown): SavedEconomy {
   if (saved === null || typeof saved !== 'object') {
     throw new Error('Invalid saved economy');
   }
-  return { settlement: readSettlement(saved), pointLoot: readPointLoot(saved) };
+  const entityIds = readEntityIds(saved);
+  return {
+    settlement: readSettlement(saved),
+    pointLoot: readPointLoot(saved),
+    ...(entityIds ? { entityIds } : {}),
+  };
+}
+
+/** The saved entity counters; a row from before they were saved has none. */
+function readEntityIds(value: object): SavedEntityIds | undefined {
+  if (!('entityIds' in value)) {
+    return undefined;
+  }
+  const saved = value.entityIds;
+  if (saved === null || typeof saved !== 'object') {
+    throw new Error('Invalid saved entity counters');
+  }
+  const entityIds: SavedEntityIds = {};
+  for (const kind of SAVED_ENTITY_KINDS) {
+    const last: unknown = Reflect.get(saved, kind);
+    if (last === undefined) {
+      continue;
+    }
+    if (typeof last !== 'number' || !Number.isSafeInteger(last) || last < 0) {
+      throw new Error('Invalid saved entity counters');
+    }
+    entityIds[kind] = last;
+  }
+  return entityIds;
 }
 
 /**
@@ -341,18 +374,27 @@ export function readSavedWorld(value: unknown): SavedWorld {
     ...(asteroidBelt ? { asteroidBelt } : {}),
     civicModules,
     startedAt: value.startedAt,
-    generation:
-      'generation' in value &&
-      typeof value.generation === 'number' &&
-      Number.isSafeInteger(value.generation)
-        ? value.generation
-        : 0,
+    generation: currentGeneration(value),
     ...releaseField(
       'writtenReleaseId',
       'writtenReleaseId' in value ? value.writtenReleaseId : undefined
     ),
     exploration: value.exploration,
   };
+}
+
+/**
+ * `WorldStore` discards a world from another generation when it opens, before
+ * reading it; a row that still names one here got past that, so refuse it.
+ */
+function currentGeneration(value: object): number {
+  const generation = 'generation' in value ? value.generation : undefined;
+  if (generation !== WORLD.generation) {
+    throw new Error(
+      `Saved world is generation ${String(generation)}, not ${WORLD.generation}; refusing to read it`
+    );
+  }
+  return generation;
 }
 
 function readCivicModules(value: object): CivicModule[] {

@@ -7,7 +7,6 @@ export function paintOpaqueBackground(context: CanvasRenderingContext2D): void {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalAlpha = 1;
     context.globalCompositeOperation = 'source-over';
-    context.shadowColor = 'transparent';
     context.filter = 'none';
     context.fillStyle = PALETTE.BG;
     context.fillRect(0, 0, context.canvas.width, context.canvas.height);

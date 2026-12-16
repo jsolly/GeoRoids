@@ -34,11 +34,11 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'Hauler tow cable and furnace delivery',
     alt: 'A Hauler tows a spinning asteroid behind its hull toward a furnace while a Scout watches the shared delivery score.',
     caption:
-      'Controlled demonstration: aim and E shoot a line that attaches on contact with a moving asteroid, the rock trails behind normal Hauler movement, and the crew brings it to a furnace for equal Hauler and Scout credit.',
+      'Controlled demonstration: aim and E shoot a line that attaches on contact with a moving asteroid, the springy cable hauls the rock behind the Hauler while its weight holds the hull back, and the crew brings it into a furnace intake for equal Hauler and Scout credit.',
     sources: [
       'shared/shipAbilities.ts',
       'src/entities/ship/harpoonField.ts',
-      'shared/towCable.ts',
+      'shared/physics/towSpring.ts',
       'shared/shipKits.ts',
       'src/entities/ship/shipRenderer.ts',
       'src/entities/ship/hullOutlines.ts',
@@ -76,7 +76,7 @@ export const media: Record<string, WikiMediaEntry> = {
     sources: [
       'shared/heightfield.ts',
       'src/physics/terrain/contours.ts',
-      'src/rendering/contourSpeedLines.ts',
+      'src/rendering/scene/streamlines.ts',
       'shared/terrainConfig.ts',
       'shared/terrainTravel.ts',
       'src/entities/ship/cruiseMotion.ts',
@@ -121,7 +121,7 @@ export const media: Record<string, WikiMediaEntry> = {
     sources: [
       'shared/asteroidReflection.ts',
       'shared/asteroidPhenomena.ts',
-      'src/entities/roid/materialArt.ts',
+      'src/rendering/scene/meshes.ts',
     ],
   },
   surge: {

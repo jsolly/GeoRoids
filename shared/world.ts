@@ -5,17 +5,21 @@ export const WORLD = {
   radius: 60_000,
   sectorSize: 2_000,
   interestRadius: 2_800,
-  minimapRadius: 1_800,
+  minimapRadius: 1_000,
   /**
-   * Snapshots carry asteroids only inside this circle: the minimap radar plus
-   * a margin for rocks crossing its edge. A scanning pilot's zoomed-out camera
+   * Snapshots carry asteroids only inside this circle: the minimap radar's
+   * reach with a wide margin, so rocks are already known as they cross into it. A scanning pilot's zoomed-out camera
    * gets the interestRadius square; sectors always wake at interestRadius.
    */
   asteroidInterestRadius: 1_950,
   /** Awake sectors whose rock set is unchanged persist drift every Nth checkpoint. */
   driftFlushCheckpoints: 5,
-  /** Saved worlds with a different generation reset instead of loading stale progress. */
-  generation: 1,
+  /**
+   * Saved worlds with a different generation reset, pilots included, instead
+   * of loading stale progress. Generation 2 is the snapshot-v4 world; every
+   * generation-1 save predates it.
+   */
+  generation: 2,
   spawnClusterRadius: 150,
   spawnInset: 220,
 } as const;

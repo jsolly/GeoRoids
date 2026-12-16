@@ -16,9 +16,9 @@ media:
 
 ## Contour travel
 
-Follow the neutral gray contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Curved streamlines trail behind your ship as the terrain bonus builds, then fade as you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
+Follow the glowing blue contours in either direction for extra speed, most where lines are packed tightly and little where they are widely spaced; every fifth line is heavier and a faint hairline runs between each pair to help you read the slope, though only the full lines can be caught. The lines glow brightest near ships, rocks and furnaces, which light the ground around them. Diagonal travel earns less, while perpendicular crossings and empty space keep normal cruise. Glowing streamlines trail behind your wings along your path as the terrain bonus builds, in sky blue behind teammates, lighting the lines they pass, and fade within about half a second once you turn across the grain. Ordinary terrain travel causes no damage, sideways pull, or shot deflection.
 
-Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
+Tap Contour Lock near a visible line to catch it and follow its curves at stronger speed, including shallow bends where the ordinary terrain bonus fades. The caught line lights up in your crew color the moment the lock lands, with a pulse running out along it and the view easing out a little, and fades when you let go. Steering is ignored until you tap the control again, take damage, hit the wall or an asteroid (even while protected), are shoved hard, or open a menu; see [Controls](/wiki/#controls) for the full list. Lasers pass through invulnerable hulls. Locking has no charge or cooldown. [Flick, scroll, or press A/D/S to catch an adjacent line or reverse](/wiki/#controls) when it is within reach.
 
 ## Cooperative hops
 
@@ -76,8 +76,8 @@ Look for pale green segmented wildlife near the contours. Roly-polys curl when a
 
 ## Light and wreck shadows
 
-Your headlights illuminate the route ahead, while your engine casts blue light that turns violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
+Your headlights illuminate the route ahead, while your engines glow and trail in your crew color, warming toward violet at contour speed. Recent wrecks interrupt those beams with ghostly shadows; their broken hull marks fade with the temporary wreck record. The light is shared by nearby pilots and can charge [glowtoys](/wiki/#asteroids).
 
 ## Ride the music
 
-Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage gradually brings forward a richer mix of the same track, at the same point in the song. Leaving the route fades back to the quiet mix; threat music still takes priority.
+Follow the paired stone-like arches through the narrow passages between contour districts. With Music enabled, traveling along a passage brings in the score's bass pulse on the next beat. Leaving the route lets it fade back to the calm pad; mining, towing and danger still push the music further.

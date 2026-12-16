@@ -1,99 +1,348 @@
-# GeoRoids Style Guide
+# GeoRoids art canon
 
 ## Thesis
 
-**Beautiful retro** Atari Asteroids for Canvas 2D multiplayer — not brutal, not ugly, not “programmer CRT.” Stark elegant void, crisp hairline vectors with soft luminous phosphor, calm sparse stars, almost no chrome. Ownership colors keep local and remote players readable at a glance. Polish bar stays “Matt would blush”: authored, premium, and pretty — never glossy UI fills, never harsh raw arcade grit, never a 3D remake.
+GeoRoids is a cooperative mining game played on a flat plane seen from straight
+above. Ships, rocks, stations and pickups are lit, faceted, slightly dimensional
+objects with subtle shading and rim light, about the depth of Starblast.io and
+Sky Force Reloaded. They float over a crisp, glowing topographic contour floor.
+The bar is premium indie craft: clean forms, readable color identity, layered
+effects with weight. Play is never a tilted 3D scene; only the menu stage
+(below) shows true 3D.
 
-## Pillars
+## Camera and space
 
-1. **Vector first** — Objects are stroked polylines only. No solid fills, no gradients on playfield entities, no glossy panels. Hairline strokes; soft phosphor glow ≤ stroke width.
-2. **Stark field** — Playfield is near-black (`#000011`). Sparse cool star *points* (`#8BA3C7`), not a photo starfield. Atmosphere comes from line quality, not nebula washes.
-3. **Crew colors, classic bones** — Ship silhouettes stay Asteroids-triangle DNA. Local / remote use locked outline colors; roids stay cool slate outlines. HUD is tiny monospace-feel chrome in corners.
+- In play, the projection is orthographic, straight down and north up. The camera may
+  follow, lead, zoom and shake within the plane. It never tilts, rolls or uses
+  perspective, and nothing uses depth-of-field blur.
+- Objects have shallow relief: a model's height is at most 30% of its radius.
+  Height feeds shading, shadows and draw order only; it never changes where an
+  object is.
+- A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
+  hull lighting follows the bank. Nothing else rotates out of the plane. The
+  bank is drawn only: it never changes where the hull is or how it steers.
 
-## Beauty bar (not brutal)
+## One shape per body
 
-Retro means **elegance**: luminous thin lines, quiet negative space, intentional color. It does **not** mean muddy CRT noise, thick chunky strokes, harsh pure-white glare, scanline sludge, or deliberately ugly “authentic arcade” grit. If a frame looks cheap or punishing, soften glow, thin the stroke, and kill chrome before you add effects.
+Drawn bounds match hit sizes. Each body has exactly one hit shape, a circle,
+and every collision path uses that same circle: ship and rock rams, rock on
+rock, towed impacts, lasers, tools, pickups and the broad phase. Drawing uses
+it too.
 
-## Cooperative ships
+| Body | Hit radius |
+| --- | --- |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (34, 48) |
+| Rock | `asteroid.size` |
+| Shot | `LASER.HIT_RADIUS` (4) |
+| EO satellite, pickup | `pickup.radius` |
+| Spider | `spiderHitRadius(id)` |
+| Belt crawler | `BELT_CRAWLER.HIT_RADIUS` (12) |
+| Roly-poly | `ROLY_POLY.radius` (16) |
 
-Also: collectible **EO satellite** pickups (six distinct hardware silhouettes, lilac `#C4B5FD`). See `cooperative-ships.md`.
+- **Solid extent.** A body's farthest solid point, rim included, lies between
+  0.95 and 1.0 times its hit radius. Glow, bloom, shadows, trails, particles
+  and thin line parts (legs, cables) may extend beyond it; solid geometry may
+  not.
+- **Rocks.** Vertex offsets are normalized so the largest is 1.0 and the
+  smallest is at least 0.85, so the faceted rock lies between `0.85 × size`
+  and `size`. Lasers and tools stop at the `size` circle, the same circle a ram
+  uses. Today offsets reach about 1.32 and lasers and tools trace the offset
+  polygon; the change that normalizes the offsets also moves those paths to the
+  circle.
+- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
+  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
+  at the hit radius. A bank only rolls a hull about its forward axis, which
+  narrows its sideways reach, so a level hull is the widest a ship is drawn.
+- **Shots.** The solid core of a bolt is the hit radius; the rest of today's
+  14 px ball becomes glow.
+- **No automated test guards this.** Every mesh class's drawn extent (the
+  extent function the renderers use) must stay inside the band above around the
+  radius the server collides with; review a mesh or offset change against these
+  bands by hand.
 
-Ship classes and collaborative roles are detailed in [`cooperative-ships.md`](cooperative-ships.md). Beauty bar and locked playfield palette above still rule.
+## Light
 
-**Current roster:** Scout (nimble mineral scanner) and Hauler (asteroid towing, delivery, and mining).
+One shading model lights every object. Its constants live in one TypeScript
+module; nothing else hard-codes them. The values below are the starting tune.
 
-**Crew rule:** Every scoreboard pilot is an ally. Keep ownership colors distinct and show shared delivery rewards clearly.
+- **Key light.** One light, fixed to the world, from the upper left of the
+  screen, about 35 degrees above the plane. In screen axes (x right, y down,
+  z toward the viewer) the direction toward it is `normalize(-0.55, -0.62, 0.58)`.
+  It never follows the ship or the camera.
+- **Facets.** Faces are flat-shaded: one normal per face, so facet edges read as
+  crisp changes of tone rather than smooth blends.
+- **Ambient.** A hemisphere term: faces turned sideways get deep navy
+  `#080A14`, faces turned toward the viewer get cool slate `#1F2438`.
+- **Diffuse.** Lambert from the key light, scaled by 1.15, times the face's base
+  color.
+- **Specular.** Blinn-Phong in warm white (`1, 0.96, 0.9`). Exponent
+  `18 + 40 × gloss`, strength `0.12 + 0.75 × gloss`. Gloss is per material:
+  metal and hulls are glossy, rubble is matte.
+- **Rim.** Silhouette-edge faces get a rim, strongest on edges facing the lower
+  right (away from the key, direction `0.62, 0.78`). Its color is the object's
+  identity color mixed 35% toward white. The rim separates the object from the
+  floor.
+- **Emissive.** Engines, furnace flames, shots, charge cues and lit crystal add
+  their identity color unlit; emissive light is what feeds bloom.
+- **Hit flash.** A struck face flashes additively toward hot orange
+  (`1, 0.42, 0.1`) for 50–100 ms.
+- **Drop shadow.** Each solid object casts a soft shadow onto the floor, offset
+  down and right, away from the light, by about its relief height. Shadow
+  opacity stays at or below 0.35, so contour lines remain readable beneath it.
+- **Post.** A bright pass blooms emissive and specular peaks only; its threshold
+  sits above the contour ink, so the floor never washes out. One composite
+  applies a tonemap shoulder, a light vignette and dither.
 
-## Perspective
+## Identity colors
 
-Top-down 2D Canvas orthographic playfield. Emulate vector-monitor language on a raster canvas: crisp polylines, intensity via stroke + tiny glow, wraparound space. Code-drawn triangles and polygons are first-class.
-
-## Palette (locked — multiplayer ownership)
+These hexes carry identity and are kept. On a lit object the identity color is
+the base color of lit faces; shadowed faces fall toward the ambient, and rims
+and emissive parts use the color at full strength. At phone scale a player must
+be able to tell owner, teammate and mineral from color alone.
 
 | Role | Hex | Use |
-| ------ | ----- | ----- |
-| bg | `#000011` | Stark playfield void |
-| stars | `#8BA3C7` | Sparse star *points* (not soft blobs) |
-| local | `#5EEAD4` | Local ship outline + thruster |
-| remote | `#7DD3FC` | Remote player ship outline |
-| roid | `#94A3B8` | Roid outlines (subordinate to ships) |
-| laser_local | `#FDE68A` | All crew shots — short segments / dots, not beams |
-| hud | `#E2E8F0` | Primary HUD (phosphor near-white) |
-| hud_muted | `#64748B` | Secondary HUD / radar ring |
-| danger | `#F43F5E` | Low health / kill flash only |
-| health | `#4ADE80` | Thin health tick / bar |
-| accent_ui | `#A78BFA` | Title / menu only (never in play) |
+| --- | --- | --- |
+| Void | `#000011` | Playfield background |
+| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Contour ink | `#29458A` to `#6BA8CC` | Floor lines, steel blue in valleys to pale teal on ridges, dim until a ship, rock or hearth lights them; every fifth (index) line half again as heavy; faint hairlines between levels |
+| Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
+| Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
+| Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
+| Metal | `#FDE68A` | Metal rocks, shards and ore marks (gold) |
+| Rubble | `#FDBA74` | Rubble rocks, shards and ore marks (orange) |
+| Crystal | `#D8B4FE` | Crystal rocks, shards and ore marks (violet) |
+| Plain rock | `#94A3B8` | A rock with no material |
+| Shots | `#FDE68A`, core `#FFF8E1` | Crew lasers, emissive |
+| Furnace flame | `#FDE68A` over `#E8D5A3` | Golden flame tongues, emissive |
+| Furnace ring | `#C4B5FD` | Intake ring around the hearth |
+| Conduits | `#F43F5E` under `#FDE68A`, core `#E8D5A3` | Orange fire conduits from a lit furnace to Town Square |
+| Town Square | `#91A7C0` on `#111C2B` | Docking station, spokes and docking arms |
+| EO satellites | `#C4B5FD` | The six lilac Earth-observation pickups |
+| Tow cable | `#E8D5A3`, tip `#FDE68A` | Hauler tow cable and latch |
+| Loot | `#E8D5A3` | Shard and salvage pickups |
+| Surge | `#7DD3FC` | Surge rock halo and its released ring |
+| HUD | `#E2E8F0`, muted `#64748B` | HUD text and secondary marks |
+| Danger | `#F43F5E` | Damage, warnings and kill flashes only |
+| Health | `#4ADE80` | Health bar |
+| Title accent | `#A78BFA` | Title and menus, never in play |
 
-## Line & light (Atari DNA)
+A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
+the survey marks; it never recolors a rock the pilot has not surveyed.
 
-- Hairline, even stroke weight; ships and roids share the same vector language.
-- Phosphor glow is a soft outer aura ≤ stroke width — never a bloom wash.
-- No solid fills on ships, roids, or lasers. Ever.
-- Lasers are short bright segments or points (classic shot dots), not huge beams.
-- Thruster: tiny tapered trail in the pilot’s ownership color.
-- Roids: irregular closed polylines; three sizes = three scales of the same outline language (stroke weight may tick up slightly with size).
-- Do **not** use `#FFFFFF` fills or white bloom that washes the field. Phosphor HUD `#E2E8F0` and hairline vectors are the “white” of this look; ships retain their local or remote ownership colors.
+Each mineral also has its own surface and relief, so it reads at a glance in a
+busy frame without a fresh rock leaving the 0.85–1.0 outline band. No rock
+carries an outline stroke on its faces; what changes across a face is drawn per
+pixel:
 
-## Detail budget
+- **Ice** is glassy and translucent: a deep blue-cyan body that leans blue
+  (never the local pilot's teal), lit from its heart, lifting toward white at
+  the silhouette, a sharp pinpoint glint and faint frosted fractures inside.
+- **Metal** is a gold nugget: broad polished plates with a hard, brushed streak
+  of light across them in its own color and bright seams between some plates.
+- **Rubble** is rough and matte: a grainy speckle, coarse tone jitter, a lumpy,
+  chunky crown and deep creases between some of the chunks.
+- **Crystal** is a cut violet gem: a tall ridged point, violet veins glowing
+  through it, a breathing emissive heart and a violet glow round it.
+- **Plain rock** is slate, matte, with dark creases.
 
-In play: almost nothing but lines and points. Title / enter-game may add a quiet wordmark and `accent_ui` — still outline DNA, no glassmorphism.
+Creases fall on a seeded share of inner facet edges, never all of them, so a
+rock reads as chunks and plates rather than a mesh. Every silhouette carries a
+crisp rim in its mineral's color that fades inward over a few pixels, full on
+the side away from the key light and faint on the lit side. Rocks are domed, so
+the key light rakes across them from upper left to lower right, and each sits
+on a soft contact shadow under its foot as well as its cast shadow. Bigger
+rocks rise higher off the floor and big plain rocks cut twice as many facets,
+so size reads as mass.
 
-## Readability rule
+A laser chip reports the point on the rim it struck, so a white-hot spot with a
+soft bloom burns there within a frame, holds about a third of its life and
+fades within 90 ms; the facets facing the blow glow with it, a burst of light
+blooms on the floor round the rock, sparks fly from that point, and the rock is
+punched a few percent smaller, pressed flatter along the blow and rocked about
+its spin, settling within about 150 ms. A knock from another rock does the
+same, lighter, with sparks at the contact. Damage spreads glowing fissures in
+the mineral's color from a fault on the rim across the rock's seeded fracture
+network, dims the surface, chips outline corners inward so the silhouette
+breaks up, and sheds flakes; a failing rock trails vapour. The silhouette only
+ever pulls inward, and glows are light on the floor that never reach solid, so
+the drawn extent stays inside the hit size.
 
-At a glance: local cyan-mint vs remote sky. Roids quieter. HUD never larger than the smallest ship glyph. If a frame looks busy, kill chrome before you kill vectors.
+A shot-apart rock holds white-hot for 50 ms (the hit-stop), then shatters: a
+one-frame white core flash, 10–20 faceted shards in its own mineral thrown with
+its velocity and spin plus a radial kick, tumbling, cooling from white and
+fading over 0.4–1.2 s, a spark burst in its color, a tinted dust puff and a
+shockwave ring. Rocks the server splits off are born hot and cool to their
+mineral. What the break leaves behind, its shard and its points, keeps the
+rock's mineral color. Its sound carries a bright glass or metal shatter well
+above any chip.
+`src/rendering/scene/rockMinerals.ts` owns the tables.
+
+## Kept forms
+
+- **Contour floor.** A lit stage under the action: crisp, thin, smooth lines
+  (splined through the marched points, never cell-kinked) with a faint
+  glowless hairline halfway between each pair of levels (drawn, never caught)
+  and every fifth (index) line half again as heavy. The lines sit about two
+  value steps under the actors: away from any light they show about 30% of
+  their lit ink. The void beneath carries an elevation gradient (deep navy in
+  valleys, a lifted teal grey on ridges), a hillshade lit by the same key
+  light that casts the objects' drop shadows, nebula haze and a vignette.
+  Every ship, rock and hearth is a floor light: it lifts the lines within its
+  reach (about 300 px round the local ship on desktop, half that on a
+  phone) toward full in its own color
+  (teal, sky blue, the mineral colors, gold), pools a soft ground glow, and
+  sits in a contact shadow. Line widths are screen sized, so they stay crisp
+  at every zoom. Lines brighten under a ship within one frame on contour lock:
+  the ridden line turns the pilot's color at full brightness, a pulse runs out
+  along it both ways, the camera eases out a little, and it fades over a
+  quarter second on release; the hot spot under the hull stays low so the
+  hull's silhouette and rim read on top of the rail. Streamlines are three
+  tapered ribbons a side along the path flown that fade in a little over half
+  a second and briefly light the contours they pass.
+- **Vector structures.** Town Square spokes and docking arms, orange conduits,
+  the furnace intake ring, tow cables, scan rings, surge rings and the fiery
+  boundary wall stay line-drawn with glow. They may gain an emissive core and
+  bloom.
+- **Remains.** Wrecks and nest ruins stay unfilled broken ribs: a ghost of what
+  died, drawn in line with no lit hull, so they never read as a live body.
+- **Silhouettes.** The Scout is the delta wing with a forward dish; the Hauler
+  is the U-shaped cargo yoke with twin towers and two engine bells
+  (`src/entities/ship/hullOutlines.ts`). The six EO hulls follow
+  `src/entities/satellite/eoOutlines.ts`. Rock outlines follow the normalized
+  vertex offsets. Lit models are raised and faceted from these outlines, so a
+  silhouette stays recognizable at a glance.
+- **Creatures.** Spiders, belt crawlers and roly-polys are lit, faceted bodies.
+  Spider and roly-poly legs stay thin lines, crawler eyes are red emissive
+  points, and a curled roly-poly is a lit, ridged shell.
+
+See [cooperative ships](cooperative-ships.md) for kit roles and
+[EO satellites](eo-satellites/roster-and-briefs.md) for the hardware briefs.
+
+## Effects
+
+Hits, breaks, explosions, towing, deliveries and deaths land with layered
+effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
+faceted debris, plus camera shake where it helps. Effects never cover the local
+ship or hide an incoming rock, ricochet, spider or the boundary wall. With
+reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
+hit flashes stay.
+
+Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
+color (teal for you, sky blue for teammates), white-hot at the bell. It grows
+with thrust, fades over 200 to 500 ms and is sampled from the bells' drawn
+positions between frames, so it stays on the bells and curls around a turn
+without kinks. A hull banks up to 25 degrees into a turn, and its key light and
+crew-colored rim slide across the facets as it rolls; your own ship carries the
+brightest rim and a crew-colored underglow. A shot flares at the gun
+hardpoints for about 70 ms, lights the nose and nudges the drawn hull back.
+Banking, recoil, engine glow and trails read the ship's heading and motion but
+never change them. No automated test guards the bank, recoil or the trails:
+check them in the manual browser sanity check at desktop and phone widths on
+both renderers.
+
+## HUD and screens
+
+The HUD, title, hangar and menus share the in-world language and its upper-left
+light: panels may be filled, shaded and rim-lit. The in-play HUD stays
+corner-anchored and quieter than the ships; there is no giant centered score.
+Radar marks keep their meaning: a scanned mineral is one rock mark in its
+mineral color, and a furnace is a three-tongue campfire in fire colors.
+
+## Menu stage
+
+The title screen's hero shot and the hangar and inventory previews (the ship,
+its modules and equipment items) are the menu stage. They may show true 3D, the
+way Starfield's ship and inventory screens do (John, 2026-12-15). Nothing in
+play uses it.
+
+- **Camera.** A perspective camera with a 30 to 45 degree field of view, looking
+  down at the model from 20 to 70 degrees of elevation. In the hangar the
+  player turns the model freely around its vertical axis and tilts it within
+  that elevation range; the title drifts slowly on its own. The title's
+  transition into the fly-in may sweep the camera from the stage view down to
+  the play camera, and it ends exactly on the play camera before the pilot has
+  control.
+- **Models.** The same faceted ships, modules and items as play, from the same
+  mesh source, so the hero model is visibly the ship you fly. A stage model may
+  have full height and extra facets; in play the same ship keeps the 30% relief
+  cap. The exploded view moves modules along their mount axes in 3D.
+- **Stage.** The model sits on a measured grid with fore and port axis labels,
+  in GeoRoids' colors, over the contour floor or the dark backdrop.
+- **Light.** The same light rig and shading functions as play: upper-left key,
+  fill, rim light, emissive trims in the identity colors. Still no
+  depth-of-field blur, photoreal textures or physically based material sets.
+
+## Renderers
+
+- **One shading model.** The lighting terms above are pure TypeScript functions
+  and constants. The GLSL is string-built from those constants, and the Canvas
+  2D twin calls the same functions, so both backends agree on every color.
+- **WebGL2 world renderer.** Hand-written raw WebGL2, with no three.js or
+  engine. Instanced, vertex-pulled, flat-shaded meshes; instanced particles in
+  preallocated rings with closed-form motion; contour lines as SDF capsules from
+  the existing terrain patches; a drop-shadow pass; and the post pass. At most
+  12 draw calls per frame.
+- **Post budget.** Bright pass at half resolution on desktop and quarter
+  resolution on phones, at most two blur mips, one composite. Use RGBA16F only
+  when a float color-buffer extension exists, else RGBA8.
+- **Canvas 2D twin.** The same draw list, painted per facet with the same
+  shading functions. It draws the Wiki media under node-canvas and Cairo,
+  deterministically (no `Math.random` and no time outside the scene clock),
+  starts the game when WebGL2 is missing, and takes over on
+  `webglcontextlost` without starting a second animation loop.
+- **Menu stage in both backends.** WebGL2 draws the stage with a perspective
+  matrix and a depth buffer. The Canvas 2D twin projects the same facets with
+  the same matrix and paints them back to front with the same shading
+  functions, so the stage matches with or without WebGL2.
+- **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
+  Svelte DOM above the GL canvas. Never call `readPixels`, and never
+  `drawImage` the GL canvas into a 2D canvas.
+- **Resolution.** Phones render at DPR `min(dpr, 2)` with a frame-time governor
+  that steps render scale 1.5, 1.25, 1.0, and no MSAA. Desktop uses MSAA only
+  when the effective DPR is below 1.5.
+- **Particles.** About 3000 live particles on desktop and 1800 on phones.
+- **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
+  under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per
+  frame (update plus render submission) stays at or below 8 ms p95 at 390×844
+  under 4× throttle.
 
 ## Out of bounds
 
-- Photo / painted starfield or nebula dominating the void
-- Solid-filled ships, glossy panels, drop shadows, 3D shading
-- Giant centered score; DEBUG yellow aesthetic
-- Laser bloom / huge bright beams
-- Same color for local and remote pilots
-- Dense opaque leaderboard; “Game Server” under radar
-- Modern UI kits, frosted glass, thick strokes, anti-aliased mushy edges pretending to be vectors
+- In play, a tilted camera, perspective distortion or camera roll; anywhere,
+  depth-of-field blur
+- Bloom that washes out the contour floor or covers the local ship
+- The same color for the local pilot and teammates, or crew colors on rocks
+- Photoreal textures, or a painted nebula that competes with the floor
+- Placeholder art, copied reference assets, or a look that copies a reference
+- Mixed visual languages: a screen left in the retired outline look after its
+  piece lands
 
-## HUD do / don't
+## Moving from the outline look
 
-**Kill:** giant top-center score; yellow DEBUG MODE; laser bloom; “Game Server” under radar; dense opaque leaderboard; any filled HUD panel.
+The renderer that draws today's thin outlines is replaced piece by piece; each
+piece below is drawn lit or as a line. No automated test guards how any piece
+draws: the scenario suites read what the canvas draws from the frames the server
+sends, never from pixels or the renderer's draw list, because what a GPU, driver
+or the Canvas 2D twin rasterizes differs by machine. Check a changed piece in the
+manual browser sanity check ([tests/AGENTS.md](../tests/AGENTS.md)) at desktop
+and phone widths, on the WebGL2 renderer and on the Canvas 2D twin.
 
-**Keep / rework:** lives as tiny outline ship glyphs (local color); score as small phosphor text top-left; leaderboard as sparse translucent list (player sky names); radar as a hairline muted ring with pin-dot contacts; health as a thin tick or 2px capsule — show `100/100` only on damage or settings.
-
-## Collectible EO satellites
-
-Six recognizable Earth-observation satellites in `#C4B5FD`. Their hardware follows `eo-satellites/roster-and-briefs.md`;
-the former UFO artwork is historical only. Runtime uses these hulls as
-collectible orbiting pickups.
-
-## Harpoon (ability)
-
-Cream tether `#E8D5A3` + latch tip `#FDE68A`. Ability VFX; Hauler only; no sixth player class. See `cooperative-ships.md`.
-
-## References
-
-Direction only — never copy, trace, or ship someone else's art. Never lift a character design.
-
-1. **Atari Asteroids — phosphor vector glow** — [Arcade Blogger](https://arcadeblogger.com/2018/10/24/atari-asteroids-creating-a-vector-arcade-classic/) — Take: thin vectors + soft phosphor, not filled shapes. Apply: ship/roid stroke language.
-2. **Vector vs raster Asteroids look** — [Retro Game Deconstruction Zone](https://www.retrogamedeconstructionzone.com/2020/01/graphics-in-early-arcade-games-vector.html) — Take: outlines only; bright points for shots; afterglow, not bloom wash. Apply: laser as dots/segments.
-3. **Geometry Wars — silhouette + color ownership** — [Game Developer](https://www.gamedeveloper.com/game-platforms/the-color-and-the-shape-bizarre-creations-on-i-geowars-i-sensible-aesthetic) — Take: distinct pilot colors under chaos. Apply: locked multiplayer tints.
-4. **Blastemoids — wireframe with capped glow** — [itch.io](https://thetavernarcade.itch.io/blastemoids-html5-game-template) — Take: configurable glow restraint. Apply: glow ≤ stroke.
-5. **Top-down combat VFX readability** — [gamineai](https://gamineai.com/blog/top-down-combat-vfx-readability-2026-color-timing-system-busy-screens) — Take: reserve danger hue; cap high-luma coverage. Apply: danger `#F43F5E` sparingly; kill bloom.
+| Piece | Lit or line |
+| --- | --- |
+| Render seam and quality tiers | — |
+| Mineral Scan view | Lit (the same scene, wider zoom) |
+| WebGL2 backend and context loss | — |
+| Drawn bounds | — |
+| Contour floor | Line |
+| Scout and Hauler models | Lit |
+| Rocks by mineral | Lit |
+| Weapons | Lit core, glow |
+| Ship death | Lit debris |
+| Tow cable | Line |
+| Furnace and Town Square | Lit hearth, line spokes and conduits |
+| Pickups and EO satellites | Lit |
+| Tools, scan and surge rings | Line, emissive |
+| Creatures | Lit bodies, line legs |
+| Remains | Line |
+| Boundary wall | Line, emissive |
+| HUD and radar | Lit panels, line marks |

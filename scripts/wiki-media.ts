@@ -24,8 +24,10 @@ import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
+import { RockFragments } from '../server/core/RockFragments';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
+import { WorldIds } from '../server/core/WorldIds';
 import { GameStateBroadcaster } from '../server/services/GameStateBroadcaster';
 import { stepAsteroidMotion } from '../shared/asteroidMotion';
 import {
@@ -48,6 +50,7 @@ import {
   isSmallRoid,
   LOOT_BLAST,
 } from '../shared/lootBlast';
+import { TOW_SPRING } from '../shared/physics/towSpring';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -67,32 +70,30 @@ import { getTerrainField, getTerrainSeed } from '../shared/terrainField';
 import type { AsteroidData, Position, SatellitePickupTypeId, Velocity } from '../shared-types';
 import { PALETTE, TITLE, VISUAL } from '../src/constants';
 import { lootScreenRadius } from '../src/entities/loot/lootRenderer';
-import { drawAsteroidMaterialDetails } from '../src/entities/roid/materialArt';
 import { drawRoidInteractionCues } from '../src/entities/roid/roidRenderer';
-import { drawEoSatelliteOutline } from '../src/entities/satellite/eoOutlines';
 import { advanceCruiseVelocity } from '../src/entities/ship/cruiseMotion';
 import { getKitHullOutline, projectHullPoint } from '../src/entities/ship/hullOutlines';
 import { Ship } from '../src/entities/ship/Ship';
-import {
-  drawScoutScanFx,
-  strokeKitHullOutline,
-  strokePhosphorSegment,
-} from '../src/entities/ship/shipRenderer';
+import { drawScoutScanFx } from '../src/entities/ship/shipRenderer';
 import { applyShipImpactFlash, tickShipImpactFlash } from '../src/entities/ship/shipUtils';
 import { steeringTurn } from '../src/input/pointerSteering';
 import { extractIsoContours } from '../src/physics/terrain/contours';
 import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
-import { drawContourSpeedLines } from '../src/rendering/contourSpeedLines';
 import type { DrawingContext } from '../src/rendering/drawingContext';
-import { drawFurnaceArtwork } from '../src/rendering/furnaceRenderer';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
-import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
 import {
-  polygonPoints,
-  strokePhosphorPolyline,
-  thrusterFlameGeometry,
-} from '../src/rendering/vectorJuice';
+  CanvasSceneRenderer,
+  type SceneCanvasContext,
+} from '../src/rendering/scene/canvasSceneRenderer';
+import { emitHearth } from '../src/rendering/scene/furnaceScene';
+import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
+import { emitMineralRock } from '../src/rendering/scene/rockScene';
+import { pushLine, pushMesh, SceneFrame } from '../src/rendering/scene/sceneFrame';
+import { CREW_LOOK, hexToRgb } from '../src/rendering/scene/shading';
+import { StreamlineTrails } from '../src/rendering/scene/streamlines';
+import { drawSurgeRingArtwork } from '../src/rendering/surgeRingRenderer';
+import { thrusterFlameGeometry } from '../src/rendering/vectorJuice';
 import { media } from '../src/wiki/media';
 import { RecordingSocket } from './harness/recordingSocket';
 import { parkSatellitePickups } from './harness/satellitePickups';
@@ -134,12 +135,68 @@ const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
 const ENCODER_VERSION = 'Pillow 13.0.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
-const STAR_SEED = 0x9e3779b9;
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
 // a few pixels differently. Regenerate the baseline here.
 const BASELINE_PLATFORM = 'linux-x64';
 const HOST_PLATFORM = `${process.platform}-${process.arch}`;
 const COMMITTED_OUTPUT = resolve('public/wiki/media');
+
+/**
+ * World subjects are lit scene rows painted by the game's Canvas 2D twin, the
+ * same renderer the client falls back to without WebGL2. Each frame collects
+ * its rows here (screen coordinates double as world coordinates), then
+ * `composeFrame` paints the twin under the chrome, tags and HUD cues.
+ */
+let world = createWorldFrame();
+const twin = new CanvasSceneRenderer();
+
+function createWorldFrame(): SceneFrame {
+  return new SceneFrame({
+    meshes: 512,
+    rocks: 256,
+    floorLines: 4096,
+    lines: 4096,
+    ribbonSegments: 1024,
+    particles: 2000,
+  });
+}
+
+function beginWorldFrame(frame: number): void {
+  world.begin(
+    { centerX: WIDTH / 2, centerY: HEIGHT / 2, zoom: 1, width: WIDTH, height: HEIGHT },
+    frame / FPS
+  );
+}
+
+/** Deterministic flame jitter: media frames must hash identically on every run. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(state ^ (state >>> 15), state | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let flameRandom = seededRandom(SEED);
+
+/** A rock's facet seed follows its outline, so a moving rock keeps its shading. */
+function rockSeed(offsets: readonly number[]): number {
+  let seed = 0x811c9dc5;
+  for (const offset of offsets) {
+    seed = Math.imul(seed ^ Math.round(offset * 4096), 0x01000193) >>> 0;
+  }
+  return seed;
+}
+
+function composeFrame(overlay: ReturnType<typeof createCanvas>): ReturnType<typeof createCanvas> {
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext('2d');
+  twin.render(ctx as unknown as SceneCanvasContext, world, 1);
+  ctx.drawImage(overlay, 0, 0);
+  return canvas;
+}
 
 function renderHull(
   ctx: RenderContext,
@@ -150,7 +207,13 @@ function renderHull(
   color: string,
   kitId: ShipKitId
 ): void {
-  strokeKitHullOutline(ctx, x, y, radius, angle, color, kitId);
+  pushMesh(world, meshAtlas().entries[shipMeshId(kitId, null)], x, y, radius, -angle, {
+    identity: hexToRgb(color),
+    gloss: 0.95,
+    albedo: 0.8,
+    alpha: ctx.globalAlpha,
+    lift: 0.35,
+  });
 }
 
 function renderSegment(
@@ -163,7 +226,13 @@ function renderSegment(
   width: number,
   glow: number
 ): void {
-  strokePhosphorSegment(ctx, x1, y1, x2, y2, color, width, glow);
+  pushLine(world, 'air', x1, y1, x2, y2, {
+    color: hexToRgb(color),
+    halfWidth: width / 2,
+    glow: glow * 1.2,
+    alpha: ctx.globalAlpha,
+    occlusion: 1,
+  });
 }
 
 function renderPolyline(
@@ -172,22 +241,16 @@ function renderPolyline(
   color: string,
   width: number,
   glow: number,
-  closed: boolean,
-  alpha?: number
+  closed: boolean
 ): void {
-  strokePhosphorPolyline(ctx, points, color, width, glow, closed, alpha);
-}
-
-function renderMaterial(
-  ctx: RenderContext,
-  material: 'ice' | 'metal' | 'rubble' | 'crystal',
-  x: number,
-  y: number,
-  radius: number,
-  rotation: number,
-  healthFraction: number
-): void {
-  drawAsteroidMaterialDetails(ctx, material, x, y, radius, rotation, healthFraction);
+  const count = closed ? points.length : points.length - 1;
+  for (let index = 0; index < count; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    if (a && b) {
+      renderSegment(ctx, a.x, a.y, b.x, b.y, color, width, glow);
+    }
+  }
 }
 
 function renderRoidCue(
@@ -202,12 +265,41 @@ function renderRoidCue(
 
 function renderSatellite(
   ctx: RenderContext,
-  typeId: Parameters<typeof drawEoSatelliteOutline>[1],
+  typeId: SatellitePickupTypeId,
+  x: number,
+  y: number,
   radius: number,
   angle: number,
   color: string
 ): void {
-  drawEoSatelliteOutline(ctx, typeId, radius, angle, color);
+  pushMesh(world, meshAtlas().entries[eoMeshId(typeId)], x, y, radius, -angle, {
+    identity: hexToRgb(color),
+    gloss: 0.8,
+    albedo: 0.78,
+    alpha: ctx.globalAlpha,
+    lift: 0.45,
+  });
+}
+
+function renderFurnace(x: number, y: number, radius: number, now: number): void {
+  emitHearth(world, x, y, radius, now, 2, flameRandom);
+}
+
+function renderLoot(
+  mesh: MeshId,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha: number
+): void {
+  pushMesh(world, meshAtlas().entries[mesh], x, y, radius, 0.4, {
+    identity: hexToRgb(color),
+    gloss: 0.9,
+    albedo: 0.85,
+    alpha,
+    lift: 0.35,
+  });
 }
 
 interface Demo {
@@ -288,23 +380,6 @@ function drawFrameChrome(
   accent: string = TITLE.ACCENT
 ): void {
   ctx.save();
-  ctx.fillStyle = PALETTE.BG;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  let state = STAR_SEED;
-  for (let index = 0; index < 90; index += 1) {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), state | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    const x = (((value ^ (value >>> 14)) >>> 0) / 4294967296) * WIDTH;
-    state = (state + 0x6d2b79f5) >>> 0;
-    value = Math.imul(state ^ (state >>> 15), state | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    const y = (((value ^ (value >>> 14)) >>> 0) / 4294967296) * HEIGHT;
-    ctx.fillStyle = `rgba(139,163,199,${0.18 + ((index % 5) * 0.08).toFixed(2)})`;
-    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
-  }
-
   ctx.fillStyle = PALETTE.HUD;
   ctx.font = '700 22px Arial';
   ctx.fillText(title, 22, 30);
@@ -392,28 +467,21 @@ function drawRoid(
   const screen = screenPoint(rock.position, scale);
   const radius = rock.size * scale;
   assertSubjectBounds(`${rock.material} asteroid`, screen, radius);
-  const points = polygonPoints(
-    screen.x,
-    screen.y,
-    radius,
-    rock.rotation,
-    rock.vertices,
-    rock.offsets
-  );
+  const health = rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1;
+  emitMineralRock(world, {
+    x: screen.x,
+    y: screen.y,
+    size: radius,
+    angle: rock.rotation,
+    offsets: rock.offsets,
+    seed: rockSeed(rock.offsets),
+    material: rock.material,
+    damage: 1 - health,
+    surge: rock.surge === true,
+    nowMs: 0,
+    alpha,
+  });
   ctx.save();
-  ctx.globalAlpha = alpha;
-  renderPolyline(ctx, points, PALETTE.ROID, Math.max(1, radius * 0.045), VISUAL.ROID_GLOW, true);
-  if (rock.material) {
-    renderMaterial(
-      ctx,
-      rock.material,
-      screen.x,
-      screen.y,
-      radius,
-      rock.rotation,
-      rock.maxHealth > 0 ? rock.health / rock.maxHealth : 1
-    );
-  }
   const cues: Pick<AsteroidData, 'phenomenon' | 'surge'> = {};
   if (rock.phenomenon !== undefined) {
     cues.phenomenon = rock.phenomenon;
@@ -482,23 +550,34 @@ function drawArrow(
 }
 
 function drawRing(
-  ctx: RenderContext,
+  _ctx: RenderContext,
   position: Position,
   radius: number,
   color: string,
   alpha = 0.8
 ): void {
   const screen = screenPoint(position);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = VISUAL.LASER_GLOW;
-  ctx.lineWidth = VISUAL.LASER_STROKE_WIDTH;
-  ctx.beginPath();
-  ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  const look = {
+    color: hexToRgb(color),
+    halfWidth: VISUAL.LASER_STROKE_WIDTH / 2,
+    glow: 6,
+    alpha,
+    occlusion: 0,
+  };
+  const segments = Math.max(12, Math.min(64, Math.round(radius / 2)));
+  for (let index = 0; index < segments; index += 1) {
+    const a = (index / segments) * Math.PI * 2;
+    const b = ((index + 1) / segments) * Math.PI * 2;
+    pushLine(
+      world,
+      'air',
+      screen.x + Math.cos(a) * radius,
+      screen.y + Math.sin(a) * radius,
+      screen.x + Math.cos(b) * radius,
+      screen.y + Math.sin(b) * radius,
+      look
+    );
+  }
 }
 
 function drawCable(
@@ -510,13 +589,13 @@ function drawCable(
   const start = screenPoint(from);
   const end = screenPoint(to);
   renderSegment(ctx, start.x, start.y, end.x, end.y, color, 1.5, 2.5);
-  ctx.save();
-  ctx.strokeStyle = PALETTE.LASER_LOCAL;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(end.x, end.y, 3.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  pushLine(world, 'air', end.x, end.y, end.x, end.y, {
+    color: hexToRgb(PALETTE.LASER_LOCAL),
+    halfWidth: 3.5,
+    glow: 5,
+    alpha: 1,
+    occlusion: 1,
+  });
 }
 
 function makeAbilityHost(kitId: ShipKitId, position: Position, angle = 0): AbilityHost {
@@ -695,7 +774,7 @@ function makeCargoDemo(): Demo {
         frame,
         PALETTE.LOOT
       );
-      drawFurnaceArtwork(ctx, 350, 210, 55, now);
+      renderFurnace(350, 210, 55, now);
       renderHull(
         ctx,
         shipScreen.x,
@@ -746,9 +825,14 @@ function makeHaulerDemo(): Demo {
     throw new Error('wiki-media verification failed: no furnace destination');
   }
   const anchor = furnace.position;
-  const host = makeAbilityHost('hauler', { x: anchor.x - 140, y: anchor.y }, Math.PI);
+  const rockRadius = 34;
+  const rockX = anchor.x - 190;
+  // Stage the Hauler exactly one fresh cable length ahead of the rock, so the cable is taut on
+  // contact and the hull never overlaps its cargo, whatever the hull's size.
+  const cableLength = hullRadiusForKit('hauler') + rockRadius + TOW_SPRING.HULL_GAP;
+  const host = makeAbilityHost('hauler', { x: rockX + cableLength, y: anchor.y }, Math.PI);
   const target = {
-    ...makeAsteroid('demo-rock', { x: anchor.x - 220, y: anchor.y }, 34, 'metal'),
+    ...makeAsteroid('demo-rock', { x: rockX, y: anchor.y }, rockRadius, 'metal'),
     kind: 'asteroid' as const,
     surveyedBy: ['scout-demo'],
   };
@@ -756,18 +840,19 @@ function makeHaulerDemo(): Demo {
   const scan = predictAbilityOnHost(scout, []);
   invariant(scan.activated && scan.abilityId === 'surveyScan', 'Scout scan did not tag the haul');
   invariant(scannedMaterial(scout, target) === 'metal', 'Scout scan missed the hauled metal');
-  const world: AbilityWorld = {
+  const abilityWorld: AbilityWorld = {
     asteroids: [target],
   };
-  const bodies = world.asteroids;
-  const result = activateAbilityOnHost(host, world);
+  const bodies = abilityWorld.asteroids;
+  const result = activateAbilityOnHost(host, abilityWorld);
   invariant(
     result.activated && result.abilityId === 'harpoon',
     'Hauler E did not latch a nearby rock'
   );
   invariant(host.utilityFlight?.phase === 'outbound', 'Hauler did not shoot a tow line');
   let attachedTicks = 0;
-  let sawMomentumPreserved = false;
+  let sawHullHeldBack = false;
+  let sawCargoHauled = false;
   let delivered = false;
   let releasedFrame: number | undefined;
   let targetRotation = 0;
@@ -780,7 +865,8 @@ function makeHaulerDemo(): Demo {
     posterFrame: 4,
     verify: () => {
       invariant(attachedTicks > 0, 'Hauler tow cable did not stay attached');
-      invariant(sawMomentumPreserved, 'towed asteroid did not preserve its momentum');
+      invariant(sawCargoHauled, 'the taut cable did not haul the rock');
+      invariant(sawHullHeldBack, 'the towed rock did not hold its Hauler back');
       invariant(delivered, 'towed asteroid did not reach a furnace');
       invariant(
         releasedFrame !== undefined && host.harpoonTargetId === null,
@@ -801,9 +887,13 @@ function makeHaulerDemo(): Demo {
         runSimulationTicks(SIM_TICKS_PER_FRAME, () => {
           if (!delivered) {
             tickTowLine(host, bodies);
-            pullHarpoonTarget(host, bodies);
+            // The pilot holds the Hauler at cruise; the spring then takes its share of the
+            // load off the hull and hands the rest to the rock.
+            host.velocity.x = targetSpeed;
+            const step = pullHarpoonTarget(host, bodies);
             attachedTicks += host.harpoonTargetId === target.id ? 1 : 0;
-            sawMomentumPreserved ||= Math.abs(target.velocity.x - targetSpeed) < 0.02;
+            sawCargoHauled ||= step?.state === 'taut' && step.tension > 0;
+            sawHullHeldBack ||= host.velocity.x < targetSpeed - 1e-6;
             host.position.x += host.velocity.x;
             target.position.x += target.velocity.x;
             if (
@@ -813,7 +903,7 @@ function makeHaulerDemo(): Demo {
               ) <= furnace.radius
             ) {
               delivered = true;
-              const released = activateAbilityOnHost(host, world);
+              const released = activateAbilityOnHost(host, abilityWorld);
               invariant(
                 released.activated && host.harpoonTargetId === null,
                 'E did not release the tow cable'
@@ -863,8 +953,7 @@ function makeHaulerDemo(): Demo {
         hullRadiusForKit('scout') * displayScale
       );
       const furnaceScreen = screenPoint({ x: 0, y: 0 });
-      drawFurnaceArtwork(
-        ctx,
+      renderFurnace(
         furnaceScreen.x,
         furnaceScreen.y,
         furnace.radius * displayScale,
@@ -1033,6 +1122,7 @@ function makeTerrainDemo(): Demo {
   let sawRailGuidance = false;
   let maxRailSpeed = 0;
   let maxContourSpeed = 0;
+  const terrainWakes = new StreamlineTrails();
   return {
     id: 'terrain',
     posterFrame: 24,
@@ -1160,23 +1250,30 @@ function makeTerrainDemo(): Demo {
         getShipKit('scout').size / 2,
         true
       );
+      // The world scrolls under the fixed ship at the contour scale; its wakes scroll with it.
+      const wakeX = state.position.x * contourScale;
+      const wakeY = state.position.y * contourScale;
       const screen = screenPoint({ x: 0, y: 0 });
-      drawContourSpeedLines(
-        ctx,
-        screen.x,
-        screen.y,
+      terrainWakes.record(
+        'scout',
+        frame / FPS,
+        state.contourLock
+          ? 1
+          : Math.max(
+              0,
+              Math.min(
+                1,
+                (Math.hypot(state.velocity.x, state.velocity.y) / cruise - 1) /
+                  TERRAIN.CONTOUR_SPEED_BONUS
+              )
+            ),
+        wakeX,
+        wakeY,
         state.angle,
         getShipKit('scout').size / 2,
-        Math.max(
-          0,
-          Math.min(
-            1,
-            (Math.hypot(state.velocity.x, state.velocity.y) / cruise - 1) /
-              TERRAIN.CONTOUR_SPEED_BONUS
-          )
-        ),
-        (frame * 1000) / FPS
+        CREW_LOOK.local.identity
       );
+      terrainWakes.emit(world, screen.x - wakeX, screen.y - wakeY);
       drawTag(
         ctx,
         `speed ${(Math.hypot(state.velocity.x, state.velocity.y) / cruise).toFixed(2)}×`,
@@ -1200,7 +1297,7 @@ function makeTerrainDemo(): Demo {
 }
 
 function drawLootDiamond(
-  ctx: RenderContext,
+  _ctx: RenderContext,
   position: Position,
   radius: number,
   color: string,
@@ -1212,29 +1309,18 @@ function drawLootDiamond(
   if (screenRadius === null) {
     return;
   }
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = VISUAL.LOOT_GLOW;
-  ctx.lineWidth = VISUAL.LOOT_STROKE_WIDTH;
-  ctx.beginPath();
-  ctx.moveTo(screen.x, screen.y - screenRadius);
-  ctx.lineTo(screen.x + screenRadius, screen.y);
-  ctx.lineTo(screen.x, screen.y + screenRadius);
-  ctx.lineTo(screen.x - screenRadius, screen.y);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.restore();
+  renderLoot('loot-gem', screen.x, screen.y, screenRadius, color, alpha);
 }
 
 function makeLootDemo(): Demo {
   const displayScale = 0.28;
-  const lootManager = new LootManager(new RNGService(0x55aa1122), () => 0);
+  const lootManager = new LootManager(new RNGService(0x55aa1122), new WorldIds(), () => 0);
   const firstDrop = lootManager.spawnShard({ x: 0, y: 0 }, 0, 0.4);
   const secondDrop = lootManager.spawnShard({ x: 60, y: 0 }, 0, 0.25);
   const rock = makeAsteroid('loot-rock', { x: 44, y: 0 }, 22, 'rubble');
-  const shooterStart = { x: -1000, y: 0 };
+  // Start just outside the arm range, far enough in that the Scout hull stays on screen.
+  const shooterStart = { x: -940, y: 0 };
+  const approachLength = -400 - shooterStart.x;
   let armed = false;
   let detonated = false;
   let collected = false;
@@ -1256,7 +1342,7 @@ function makeLootDemo(): Demo {
   const parkedCollector = { x: -20, y: 0 };
   const shipPositionAt = (frame: number): Position => {
     if (frame <= 12) {
-      return { x: shooterStart.x + frame * 50, y: 0 };
+      return { x: shooterStart.x + (frame * approachLength) / 12, y: 0 };
     }
     if (frame >= 24) {
       return parkedCollector;
@@ -1430,7 +1516,7 @@ function makeSurgeDemo(): Demo {
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
     // Up and left of the rock, so its push never carries it under the caption.
-    { id: 'wing', kitId: 'scout', start: { x: -50, y: -65 }, angle: -Math.PI / 2 },
+    { id: 'wing', kitId: 'scout', start: { x: -50, y: -58 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',
@@ -1456,11 +1542,14 @@ function makeSurgeDemo(): Demo {
   const rings = new SurgeRings({
     actors: { getHumanPlayers: () => crew.map((member) => member.actor) },
     motion: {
-      // The client adopts the new epoch's velocity as its knockback allowance.
-      applyExternalImpulse: (actorId, _now, velocity) => {
+      // The client adds the kick and adopts its speed as the knockback allowance.
+      kick: (actorId, _now, delta) => {
         const member = crew.find((candidate) => candidate.id === actorId);
         invariant(member !== undefined, `surge pushed an unknown ship ${actorId}`);
-        invariant(velocity !== undefined, `surge pushed ${actorId} without a velocity`);
+        const velocity = {
+          x: member.actor.velocity.x + delta.x,
+          y: member.actor.velocity.y + delta.y,
+        };
         member.actor.velocity = { ...velocity };
         member.ship.velocity = { ...velocity };
         member.ship.knockbackVelocityLimit = Math.hypot(velocity.x, velocity.y);
@@ -1468,8 +1557,12 @@ function makeSurgeDemo(): Demo {
       },
     },
   });
-  const field = new AsteroidManager(new RNGService(0x5e4e), undefined, (destroyed) =>
-    rings.ignite(destroyed)
+  const field = new AsteroidManager(
+    new RNGService(0x5e4e),
+    new WorldIds(),
+    new RockFragments(() => surgeTick),
+    undefined,
+    (destroyed) => rings.ignite(destroyed)
   );
   field.addAsteroid(rock);
   const shotStart = { x: -105, y: 13 };
@@ -1792,10 +1885,7 @@ function makeSatellitesDemo(): Demo {
         };
         const screen = screenPoint(position);
         drawSatellitePickupGlow(ctx, pickup, screen, 17);
-        ctx.save();
-        ctx.translate(screen.x, screen.y);
-        renderSatellite(ctx, pickup.typeId, 17, pickup.angle, pickup.color);
-        ctx.restore();
+        renderSatellite(ctx, pickup.typeId, screen.x, screen.y, 17, pickup.angle, pickup.color);
         ctx.save();
         ctx.fillStyle = PALETTE.HUD;
         ctx.font = '700 18px Arial';
@@ -1822,12 +1912,7 @@ function drawPickup(ctx: RenderContext, pickup: PickupView, scale = 1): void {
   const screen = screenPoint(pickup.position, scale);
   const radius = Math.max(6, pickup.radius * scale);
   drawSatellitePickupGlow(ctx, pickup, screen, radius);
-  ctx.save();
-  ctx.translate(screen.x, screen.y);
-  ctx.shadowColor = pickup.color;
-  ctx.shadowBlur = pickup.state === 'loose' ? 3 : 0;
-  renderSatellite(ctx, pickup.typeId, radius, pickup.angle, pickup.color);
-  ctx.restore();
+  renderSatellite(ctx, pickup.typeId, screen.x, screen.y, radius, pickup.angle, pickup.color);
   drawSatelliteHealth(ctx, pickup, screen, radius);
 }
 
@@ -2192,10 +2277,13 @@ function renderRun(root: string): RenderedRun {
     const directory = join(root, demo.id);
     mkdirSync(directory, { recursive: true });
     const hashes: string[] = [];
+    world = createWorldFrame();
+    flameRandom = seededRandom(SEED);
     for (let frame = 0; frame < FRAME_COUNT; frame += 1) {
-      const canvas = createCanvas(WIDTH, HEIGHT);
-      const ctx = canvas.getContext('2d');
-      demo.render(ctx, frame);
+      beginWorldFrame(frame);
+      const overlay = createCanvas(WIDTH, HEIGHT);
+      demo.render(overlay.getContext('2d'), frame);
+      const canvas = composeFrame(overlay);
       const png = canvas.toBuffer('image/png');
       const path = join(directory, `frame-${String(frame).padStart(2, '0')}.png`);
       writeFileSync(path, png);

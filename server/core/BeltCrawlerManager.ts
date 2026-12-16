@@ -5,6 +5,7 @@ import {
   REFLECTION_LIMITS,
 } from '../../shared/asteroidReflection';
 import { BELT_CRAWLER, hostsBeltCrawlers, isNativeCrawlerSlot } from '../../shared/beltCrawler';
+import { isRockFragment } from '../../shared/physics/fragments';
 import type { AsteroidData, Position, TerrainSpider } from '../../shared-types';
 import { AsteroidSpatialIndex } from '../world/AsteroidSpatialIndex';
 import type { SpiderAttack } from './TerrainSpiderManager';
@@ -462,7 +463,8 @@ export class BeltCrawlerManager {
       });
       let destination: (Landing & { distance: number }) | undefined;
       for (const host of candidates) {
-        if (host.id === destroyed.id) {
+        // A break fragment is gone in seconds: no crawler escapes onto one.
+        if (host.id === destroyed.id || isRockFragment(host)) {
           continue;
         }
         const landing = this.landing(host, from);

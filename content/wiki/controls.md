@@ -16,7 +16,7 @@ media:
 
 ## North-up view
 
-The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view.
+The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines blow an exhaust trail that grows with thrust and curls through the turn, teal for you and sky blue for teammates; each shot flares at your guns. The roll and the shot's kick are only drawn, so steering stays instant.
 
 ## Keyboard
 
@@ -34,11 +34,11 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
-Pick a tool from the Equipment menu in the top corner; locked tools stay greyed out. You can also hold a finger still on your own ship for half a second to open the tool picker, which shows where to find locked tools.
+Tap the Tool chip above Brake to switch to your next owned tool. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
 
 ## Contour Lock
 
-Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
+Near a visible contour, press Shift, right-click, or tap Contour Lock on a phone to catch it and follow its curves at extra speed. The line you would catch glows softly in your crew color near your ship; once locked it lights up brightly at once and a pulse runs out along it. The lock follows the direction your nose points, with distinct chimes when it engages or releases. Use the same control again to release; ordinary steering is ignored while locked. Damage, a hard shove, the world wall, asteroid contact (even while protected), opening a menu or map, death, and furnace travel also release it, and you cannot lock during knockback or while a menu is open. Lasers pass through invulnerable hulls. There is no charge or cooldown, but locking needs a nearby contour. A connection interruption releases the lock; reacquire it after reconnecting.
 
 ## Contour hopping
 
@@ -46,11 +46,11 @@ While settled in Contour Lock, hop to an adjacent contour or reverse direction a
 
 ## Contour travel
 
-Follow the gray lines for extra speed in either direction; crossing them keeps normal cruise. Contour Lock follows a nearby line for stronger speed. See [Contour travel](/wiki/#terrain).
+Follow the glowing contour lines for extra speed in either direction; crossing them keeps normal cruise. Contour Lock follows a nearby line for stronger speed. See [Contour travel](/wiki/#terrain).
 
 ## Tools and menus
 
-Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Equipment menu or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Tool chip or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 
@@ -70,7 +70,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 Tab reaches menu controls and the action bar buttons (your tool and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
-Your device's reduced-motion setting skips the opening camera dive, steadies prominent loot and travel flames, and replaces Wiki animations with still images. The game still moves in real time. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
+The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, hold the title hangar still, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 
 ## Campaign controls
 

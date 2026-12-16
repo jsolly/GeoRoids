@@ -15,7 +15,7 @@ import type { DebugView } from './debugPresentation';
 import type { GameOverlayId } from './overlayState';
 import type { TownStoreView, TownView } from './townStore';
 
-export type GamePreference = 'sound' | 'music' | 'haptics';
+export type GamePreference = 'sound' | 'music' | 'haptics' | 'motion';
 
 export interface GameMenuView {
   readonly initialName: string;
@@ -25,13 +25,17 @@ export interface GameMenuView {
     readonly sound: boolean;
     readonly music: boolean;
     readonly haptics: boolean;
+    readonly motion: boolean;
     readonly hapticsAvailable: boolean;
   };
-  readonly buildInfo: string;
+  /** Lit renders of each hull from the menu stage, as image URLs; empty until they exist. */
+  readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
 }
 
 export interface GamePresentation {
   readonly crew?: import('./crewRescue').CrewRescueView;
+  /** The HUD's crew roster and event line in words; null outside play. */
+  readonly hud: import('./hudReadout').HudReadoutView | null;
   readonly menu: GameMenuView;
   readonly inPlay: boolean;
   readonly joining: boolean;
@@ -45,7 +49,6 @@ export interface GamePresentation {
   readonly network: NetworkStatusView | null;
   readonly hints: readonly FieldHintView[];
   readonly controls: ActionControlsView;
-  readonly spawnActive: boolean;
   readonly phone: PhoneCollectorView | null;
 }
 
@@ -74,7 +77,7 @@ export interface GameCommands {
   recoverPhoneCollection(): void;
   downloadPhoneCollection(): Promise<PhoneCollectorDownload | null>;
   closeShipTools(): void;
-  /** Equip a tool from the picker overlay or the phone equipment menu. */
+  /** Equip a tool from the picker overlay or the phone Tool chip. */
   equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }
 

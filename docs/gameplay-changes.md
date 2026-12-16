@@ -12,9 +12,15 @@ client and server, follow one input through client prediction, server
 acceptance, the snapshot and rendering. Trace every changed shared field from
 its producer through the wire format to its consumer.
 
-Build on the existing TypeScript, Canvas 2D and WebSocket stack, the
-`getInstance()` managers and the tuning constants. Do not add a second renderer,
-physics engine, network layer or game loop.
+Build on the existing TypeScript and WebSocket stack, the `getInstance()`
+managers and the tuning constants. Do not add a second physics engine, network
+layer or game loop. The world renderer follows the
+[art canon](../georoids-art/style-guide.md#renderers): one shading model shared
+by a hand-written WebGL2 world renderer and its Canvas 2D twin, which draws Wiki
+media, browsers without WebGL2 and context loss. Add no rendering library,
+engine or third backend. The HUD stays on its own 2D canvas or Svelte DOM above
+the world. Each body has one hit circle that every collision path and the
+drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per-body)).
 
 ## Authority and timing
 
@@ -27,6 +33,45 @@ physics engine, network layer or game loop.
 - Change client collision prediction and server resolution together. Exercise
   fast projectiles, simultaneous contacts and sector or world boundaries for the
   mechanic you touched.
+- Keep the motion model whole (`src/network/prediction/`). The local hull is
+  flown at once and resolves its own rock contacts with the shared core; the
+  server repeats them from the poses (`ContactCombat.poseContact`) and widens
+  the pose envelope only from contacts and tows it computes itself; a held
+  contact never opens an epoch, so a pilot pressed against a rock steers away
+  as soon as the server reads the turn. The local
+  hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
+  frame, so a snapshot that corrects a rock onto it never throws it. Server
+  corrections of the local hull are a render-only offset that fades in about
+  150 ms (`LocalCorrection`); heading and input are never smoothed
+  (`tests/game/flight.test.ts`). Rocks near
+  the hull are predicted at its tick and eased onto each snapshot carried
+  forward to that tick, all together, through rock-on-rock contact and the
+  contacts of every pose the snapshot has not read (`RockMotion`,
+  `resolvePoseContact`), so a shoved rock, and the rocks it knocks, never wait
+  on a hold and every pilot draws them in one place once the shove has reached
+  them, within 8 px at one tick
+  (`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`, which
+  also holds a pilot against a rock for three seconds and steers away on one
+  epoch); remote ships, their cargo and other rocks
+  are drawn 100 ms behind the newest snapshot (`NetClock`,
+  `RemoteShipTimeline`); when the snapshots stall, a rock drawn from them
+  coasts on from the newest with the shared belt step, so a rock that meets
+  nothing is drawn where the server has it however long the stall lasts (the
+  same test's stalled crewmate), and only a contact the stalled pilot has not
+  heard of eases back once it hears. A rock that starts or stops being predicted keeps
+  the tick it was drawn at and runs onto its new timeline within about 150 ms
+  (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
+  other pilot does at that tick, never an interpolated pose stamped as a
+  predicted one (the same test's drifting rock). The local tow cable is flown
+  the same way: the hull takes its share of the shared spring on its next step
+  (`RockMotion.takeHullPull`) and the server pulls only the cargo from the
+  flown pose. Cargo other pilots also hold, such as a colossal deposit two
+  Haulers crew, is drawn from snapshots, yet each crew hull still takes its
+  share live against that cargo carried on from its newest snapshot
+  (`RockMotion.towHeldCargo`), so every Hauler on a cable feels the load
+  (`tests/server/tow-cables-swing-haul-and-snap-like-springs.test.ts`).
+  Epochs are only for teleports and refused poses.
+  `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.
 - Keep world, camera, logical viewport and backing-store coordinates separate.
@@ -64,7 +109,7 @@ screenshot alone does not prove a gameplay change.
 | Input or HUD | Current bindings, focus/blur and resize at the affected desktop and touch widths |
 | Multiplayer or snapshots | Two independent clients see each other's actions and the same authoritative result; disconnect and rejoin leave no duplicate entities |
 | Saved world or pilot state | An isolated database: change state, disconnect, restart, return and read it back |
-| Rendering or performance | The changed scene and camera states, console and network errors, matched-workload measurements |
+| Rendering or performance | The changed scene and camera states on both world backends, console and network errors, matched-workload measurements |
 
 Two mocked players are not two connected browsers. For a multiplayer check
 without a local browser, use the hosted sanity check's

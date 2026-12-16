@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ASTEROID_INTERACTIONS,
   advanceReflectionEnergy,
@@ -18,6 +17,7 @@ import {
   isSmallRoid,
   LOOT_BLAST,
 } from '../../shared/lootBlast';
+import { breakDebris } from '../../shared/physics/fragments';
 import { getShipKit, hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
@@ -67,8 +67,8 @@ const PLAYER_LASER_MAX_LIFETIME_MS = Math.ceil(5000 / GAME.MOTION_SCALE);
 /** Authoritative shot admission, flight, contacts and delivery state. */
 export class LaserCombat {
   private lasers: ServerLaser[] = [];
+  /** Names each shot `laser-N` in the order this world fired them. */
   private laserSeq = 0;
-  private readonly laserNonce = randomUUID();
   private pendingLootBlasts: Array<{
     lootId: string;
     position: Position;
@@ -198,7 +198,7 @@ export class LaserCombat {
 
     this.laserSeq += 1;
     const laser: ServerLaser = {
-      id: `server-laser-${this.laserNonce}-${ownerId}-${this.laserSeq}`,
+      id: `laser-${this.laserSeq}`,
       ownerId,
       miningDamage: this.inputs.mining.damageFor(ownerId),
       position: { x: position.x, y: position.y },
@@ -485,6 +485,7 @@ export class LaserCombat {
             points: pointsForRoidSize(rock.size),
             newAsteroids: result.newAsteroids,
             origin: { ...rock.position },
+            ...(result.outcome === 'destroyed' ? { debris: breakDebris(rock) } : {}),
           };
         }
         laser.velocity = reflectVector(laser.velocity, impact.normal);
@@ -514,7 +515,7 @@ export class LaserCombat {
       ) {
         hit = this.inputs.mining.apply(rock.id, laser.ownerId, 'laser', laser.miningDamage);
       }
-      return hit.applied ? hit : null;
+      return hit.applied ? { ...hit, contact: { ...impact.point } } : null;
     }
     laser.hasExploded = true;
     return null;

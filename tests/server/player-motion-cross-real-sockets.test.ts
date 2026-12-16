@@ -1,160 +1,37 @@
 /* @vitest-environment node */
-import { afterEach, describe, expect, it as test } from 'vitest';
+import { describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
-import { createServerInstance } from '../../server/createServer';
+import { SHIP } from '../../shared/constants/gameplay';
 import { createPageSessionId } from '../../shared/pilotResume';
-import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
+import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
+import { TERRAIN } from '../../shared/terrainConfig';
 import { WORLD } from '../../shared/world';
-import type { ServerEntityData, ServerGameSnapshot } from '../../shared-types';
-import { closePlayerMotionScenario } from '../helpers/scenario-cleanup';
-import { WireClient } from '../helpers/wire-client';
+import {
+  actor,
+  flyThroughLostPoses,
+  isRecord,
+  latestFrame,
+  pilotAndObserver,
+  pilotSocket,
+  shipIn,
+  testWorld,
+} from './server.helpers';
 
 const RESUME_TOKEN_PATTERN = /^[a-f0-9]{64}$/u;
+/** Open field far from Town Square's furnace intake and the landmark belt. */
+const FIELD = { x: -9_000, y: 9_000 };
+/** The fastest a hull travels, riding a contour current at full speed. */
+const TRAVEL = SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS);
+/** A lost segment holds every pose behind it for a retransmit: 400 ms at 150 ms one way. */
+const HOLD_FRAMES = 24;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-class PilotSocket {
-  readonly messages: WireClient['messages'];
-  private readonly wire: WireClient;
-  readonly snapshots: ServerGameSnapshot[] = [];
-  private readonly decoder = new SnapshotDecoder('live');
-
-  constructor(readonly ws: WebSocket) {
-    this.wire = new WireClient(ws);
-    this.messages = this.wire.messages;
-    ws.on('message', (raw) => {
-      try {
-        const text = String(raw);
-        const result = this.decoder.readMessage(text, { acceptSnapshots: true });
-        if (result.kind === 'snapshot-rejected') {
-          throw result.error;
-        }
-        if (result.kind === 'snapshot') {
-          this.snapshots.push(result.state);
-          if (this.ws.readyState === WebSocket.OPEN) {
-            this.send('snapshotAck', { sequence: result.metadata.sequence });
-          }
-          return;
-        }
-        if (!isRecord(result.message) || typeof result.message['type'] !== 'string') {
-          throw new Error('Server packet is missing its type');
-        }
-        if (result.message['type'] === 'joined') {
-          this.decoder.reset();
-        }
-      } catch (error) {
-        this.wire.failures.push(
-          error instanceof Error
-            ? error
-            : new Error(typeof error === 'string' ? error : JSON.stringify(error), { cause: error })
-        );
-      }
-    });
-  }
-
-  send(type: string, data: Record<string, unknown> = {}): void {
-    this.wire.send({ type, data });
-  }
-
-  waitFor<T>(read: () => T | undefined, label: string, timeout = 2500): Promise<T> {
-    return this.wire.waitFor(read, label, timeout);
-  }
-
-  async barrier(): Promise<void> {
-    await this.wire.barrier();
-  }
-
-  async state(): Promise<ServerGameSnapshot> {
-    await this.barrier();
-    const after = this.snapshots.length;
-    this.send('snapshotResync');
-    return this.waitFor(() => this.snapshots[after], 'post-command decoded snapshot');
-  }
-
-  join(id: string, x: number, resumeToken?: string): Promise<Record<string, unknown>> {
-    const after = this.messages.length;
-    this.send('join', {
-      id,
-      name: id,
-      position: { x, y: 0 },
-      kitId: 'hauler',
-      snapshotVersion: SNAPSHOT_VERSION,
-      asteroidInteractions: 1,
-      explorationVersion: 1,
-      ...(resumeToken != null && resumeToken !== '' ? { resumeToken } : {}),
-    });
-    return this.waitFor(() => {
-      const data = this.messages.slice(after).find((message) => message.type === 'joined')?.data;
-      return isRecord(data) ? data : undefined;
-    }, `join ${id}`);
-  }
-
-  async open(): Promise<void> {
-    await this.wire.open();
-  }
-
-  async close(): Promise<void> {
-    await this.wire.close();
-    this.wire.assertHealthy();
-  }
-}
-
-let server: ReturnType<typeof createServerInstance> | undefined;
-const clients: PilotSocket[] = [];
-
-async function connect(): Promise<PilotSocket> {
-  if (!server) {
-    throw new Error('Server missing');
-  }
-  const client = new PilotSocket(
-    new WebSocket(
-      `ws://127.0.0.1:${await server.listening}/ws?snapshotVersion=${SNAPSHOT_VERSION}&asteroidInteractions=1&explorationVersion=1`
-    )
-  );
-  clients.push(client);
-  await client.open();
-  return client;
-}
-
-function entity(state: ServerGameSnapshot, id: string): ServerEntityData {
-  const row = state.entities.find((item) => item.id === id);
-  if (!row) {
-    throw new Error(`Missing ${id} in decoded entities`);
-  }
-  return row;
-}
-
-async function world(observerX = -600) {
-  server = createServerInstance({ port: 0, nodeEnv: 'test' });
-  await server.listening;
-  server.gameEngine.stopGameLoop();
-  const pilot = await connect();
-  const joined = await pilot.join('pilot', 100);
-  const observer = await connect();
-  await observer.join('observer', observerX);
-  return { pilot, observer, joined, engine: server.gameEngine };
-}
-
-afterEach(async () => {
-  try {
-    await closePlayerMotionScenario({ clients, server });
-  } finally {
-    clients.length = 0;
-    server = undefined;
-  }
-});
-
-describe('Enhanced player motion cross real gameplay WebSockets', () => {
-  test('joining receives nearby asteroids before resync and retired initialization cannot interrupt play', async () => {
-    server = createServerInstance({ port: 0, nodeEnv: 'test' });
-    await server.listening;
-    server.gameEngine.stopGameLoop();
-    const pilot = await connect();
+describe('Pilot motion over real game sockets', () => {
+  test('A pilot can join and see the nearby rocks at once, and a retired initialization request cannot interrupt play', async () => {
+    const world = await testWorld({ seed: 31 });
+    const pilot = await pilotSocket(world);
     await pilot.join('baseline-pilot', 100);
     const initial = await pilot.waitFor(() => pilot.snapshots[0], 'unsolicited join baseline');
-    const ship = entity(initial, 'baseline-pilot');
+    const ship = shipIn(initial, 'baseline-pilot');
     expect(initial.asteroids.length).toBeGreaterThan(0);
     for (const rock of initial.asteroids) {
       expect(
@@ -171,15 +48,15 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     );
     expect(pilot.ws.readyState).toBe(WebSocket.OPEN);
     const recovered = await pilot.state();
-    expect(entity(recovered, 'baseline-pilot').id).toBe('baseline-pilot');
+    expect(shipIn(recovered, 'baseline-pilot').id).toBe('baseline-pilot');
     expect(recovered.asteroids.map((rock) => rock.id)).toEqual(
       initial.asteroids.map((rock) => rock.id)
     );
   });
 
-  test('publishes a correction after rejected movement and accepts the recovered pilot', async () => {
-    const { pilot, observer } = await world();
-    const initial = entity(await pilot.state(), 'pilot');
+  test('A pilot can accept the correction an impossible move earns and fly on', async () => {
+    const { pilot, observer } = await pilotAndObserver();
+    const initial = shipIn(await pilot.state(), 'pilot');
     const epoch = initial.playerMotion?.epoch;
     const pose = {
       id: 'pilot',
@@ -191,24 +68,77 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       thrusting: false,
     };
     pilot.send('update', pose);
-    const correction = entity(await pilot.state(), 'pilot');
+    const correction = shipIn(await pilot.state(), 'pilot');
     expect(correction.position).toEqual(initial.position);
     expect(correction.playerMotion).toMatchObject({ mode: 'handoff', epoch: (epoch ?? 0) + 1 });
     pilot.send('update', { ...pose, motionSequence: 2 });
-    expect(entity(await pilot.state(), 'pilot').playerMotion).toEqual(correction.playerMotion);
+    expect(shipIn(await pilot.state(), 'pilot').playerMotion).toEqual(correction.playerMotion);
     pilot.send('update', {
       ...pose,
       motionEpoch: correction.playerMotion?.epoch,
       position: correction.position,
     });
-    const recovered = entity(await pilot.state(), 'pilot');
+    const recovered = shipIn(await pilot.state(), 'pilot');
     expect(recovered.playerMotion).toMatchObject({ mode: 'free', ack: 1 });
-    expect(entity(await observer.state(), 'pilot').playerMotion).toEqual(recovered.playerMotion);
+    expect(shipIn(await observer.state(), 'pilot').playerMotion).toEqual(recovered.playerMotion);
   });
 
-  test('rejects a valid resume token on a socket already bound to another current pilot', async () => {
-    const { joined, engine } = await world();
-    const other = await connect();
+  test('A pilot riding a current keeps their flight through lost segments, even several in a row', async () => {
+    const world = await testWorld({
+      seed: 32,
+      scene: { pilots: [{ name: 'Rider', kit: 'scout', at: FIELD }], rocks: [] },
+    });
+    const rider = world.pilot('Rider');
+    // Two holds 170 ms apart, the second releasing poses flown during the first gap after its
+    // credit's window, then four lost within a quarter second, each releasing only a few poses.
+    const epochs = await flyThroughLostPoses(world, rider, {
+      frames: 300,
+      step: 0.975 * TRAVEL,
+      velocity: 0.95 * SHIP.MAX_VELOCITY,
+      lost: new Set([60, 70, 200, 203, 208, 213]),
+      holdFrames: HOLD_FRAMES,
+    });
+    expect(epochs.size).toBe(1);
+    const flown = actor(await rider.frame(), rider.id);
+    expect(flown.playerMotion?.mode).toBe('free');
+    expect(flown.position.x).toBeCloseTo(FIELD.x + 300 * 0.975 * TRAVEL, 6);
+  });
+
+  test('A pilot who hovers for a second cannot spend it on a jump', async () => {
+    const world = await testWorld({
+      seed: 33,
+      scene: { pilots: [{ name: 'Hover', kit: 'scout', at: FIELD }], rocks: [] },
+    });
+    const hover = world.pilot('Hover');
+    const motion = actor(await hover.frame(), hover.id).playerMotion;
+    const pose = (sequence: number, x: number) => ({
+      id: hover.id,
+      motionEpoch: motion?.epoch,
+      motionSequence: (motion?.ack ?? 0) + sequence,
+      position: { x, y: FIELD.y },
+      velocity: { x: 0, y: 0 },
+      angle: 0,
+      thrusting: false,
+    });
+    // A pose every frame for a second, each where the last one was.
+    for (let sequence = 1; sequence <= 60; sequence++) {
+      hover.send('update', pose(sequence, FIELD.x));
+      await world.step(1);
+    }
+    expect(actor(latestFrame(hover), hover.id).playerMotion?.epoch).toBe(motion?.epoch);
+    // Then half a second of the fastest travel in one frame: the server puts the hull back.
+    hover.send('update', pose(61, FIELD.x + 30 * TRAVEL));
+    const refused = actor(await hover.frame(), hover.id);
+    expect(refused.position).toEqual(FIELD);
+    expect(refused.playerMotion).toMatchObject({
+      mode: 'handoff',
+      epoch: (motion?.epoch ?? 0) + 1,
+    });
+  });
+
+  test('A pilot can keep flying while another pilot’s socket offers that pilot’s resume key, which takes nothing over', async () => {
+    const { world, joined, engine } = await pilotAndObserver();
+    const other = await pilotSocket(world);
     await other.join('other', -900);
     const otherServerSocket = engine.getPlayer('other')?.ws;
     const pilotServerSocket = engine.getPlayer('pilot')?.ws;
@@ -235,9 +165,9 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
     expect(engine.getPlayer('pilot')?.ws).toBe(pilotServerSocket);
   });
 
-  test('applies a valid pose only from the owning socket and acknowledges its sequence', async () => {
-    const { pilot, observer, engine } = await world();
-    const initial = entity(await pilot.state(), 'pilot');
+  test('A pilot can move only their own ship, and the server acknowledges each pose in order', async () => {
+    const { pilot, observer, engine } = await pilotAndObserver();
+    const initial = shipIn(await pilot.state(), 'pilot');
     const epoch = initial.playerMotion?.epoch;
     expect(epoch).toBe(1);
     const initialPosition = { ...initial.position };
@@ -252,7 +182,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       thrusting: false,
     });
     await observer.barrier();
-    expect(entity(await pilot.state(), 'pilot').position).toEqual(initialPosition);
+    expect(shipIn(await pilot.state(), 'pilot').position).toEqual(initialPosition);
 
     pilot.send('update', {
       id: 'pilot',
@@ -263,7 +193,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       angle: 0,
       thrusting: false,
     });
-    expect(entity(await pilot.state(), 'pilot').playerMotion).toMatchObject({
+    expect(shipIn(await pilot.state(), 'pilot').playerMotion).toMatchObject({
       mode: 'free',
       epoch,
       ack: 1,
@@ -283,28 +213,30 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
       thrusting: false,
     });
     await pilot.barrier();
-    expect(entity(await pilot.state(), 'pilot').position).toEqual({
+    expect(shipIn(await pilot.state(), 'pilot').position).toEqual({
       x: initialPosition.x + 1,
       y: initialPosition.y,
     });
   });
 
-  test('preserves a pilot after explicit leave, resumes it under the same key, lets another older page take it, expires an older client’s unknown key, and makes a pilot for a current client’s', async () => {
-    const { pilot, observer, joined, engine } = await world();
+  test('A pilot can leave and come back under the same key, another page can take that pilot over, and a current page with an unknown key gets a new pilot', async () => {
+    const { world, pilot, observer, joined, engine } = await pilotAndObserver();
     const token = String(joined['resumeToken']);
     expect(token).toMatch(RESUME_TOKEN_PATTERN);
     pilot.send('leave');
+    // The leave travels on the pilot's own socket; the server has read it before this returns.
+    await pilot.barrier();
     expect((await observer.state()).entities.some((row) => row.id === 'pilot')).toBe(false);
     expect(engine.getPlayerCount()).toBe(1);
 
-    const replacement = await connect();
+    const replacement = await pilotSocket(world);
     const resumed = await replacement.join('pilot', 100, token);
     expect(resumed).toMatchObject({ id: 'pilot', resumeToken: token });
     expect(engine.getPlayerCount()).toBe(2);
 
     // Another older page presenting the same key while this older one is still
     // connected takes the pilot, as on main: an older holder never blocks it.
-    const elsewhere = await connect();
+    const elsewhere = await pilotSocket(world);
     elsewhere.send('join', {
       id: 'elsewhere',
       name: 'elsewhere',
@@ -325,7 +257,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
 
     // From a cached older client, a key that names nothing is expired, as
     // that client's own server did, and makes no pilot.
-    const stale = await connect();
+    const stale = await pilotSocket(world);
     stale.send('join', {
       id: 'stale',
       name: 'stale',
@@ -345,7 +277,7 @@ describe('Enhanced player motion cross real gameplay WebSockets', () => {
 
     // From a current client, a well-formed key that names nothing makes a pilot under it.
     const unknownKey = 'c'.repeat(64);
-    const fresh = await connect();
+    const fresh = await pilotSocket(world);
     fresh.send('join', {
       id: createPageSessionId(),
       name: 'fresh',

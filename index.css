@@ -1,3 +1,20 @@
+/* Chakra Petch (SIL Open Font License 1.1, licence in /fonts/chakra-petch-OFL.txt): title and menu display type. */
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/chakra-petch-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/chakra-petch-latin-700-normal.woff2") format("woff2");
+}
+
 @layer georoids {
   :root {
     --palette-bg: #000011;
@@ -40,15 +57,27 @@
     padding-left: env(safe-area-inset-left, 0px);
   }
 
-  #title-terrain {
-    opacity: 0.45;
+  /* The title's menu stage: a transparent canvas over a deep-space backdrop. */
+  #title-stage {
     position: fixed;
     inset: 0;
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     z-index: 0;
     pointer-events: none;
-    background-color: var(--palette-bg, #000011);
+    background:
+      radial-gradient(ellipse 70% 60% at 62% 42%, rgb(30 58 95 / 38%), transparent 70%),
+      radial-gradient(ellipse 50% 40% at 18% 90%, rgb(76 29 149 / 16%), transparent 70%),
+      var(--palette-bg, #000011);
+  }
+
+  /* After play starts, the stage stays up only to finish the launch and fade over the dive. */
+  #title-stage[data-launching] {
+    z-index: 2;
+  }
+
+  #title-stage[hidden] {
+    display: none;
   }
 
   /* Ensure the game wrapper doesn't create black areas */
@@ -78,8 +107,21 @@
     overflow: hidden;
   }
 
-  #gameCanvas {
+  /* WebGL2 world under the transparent HUD/input canvas. */
+  #worldCanvas {
     background: #000011;
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  #gameCanvas {
+    background: transparent;
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
@@ -279,7 +321,7 @@
     text-decoration: none;
   }
 
-  body.in-play #title-terrain {
+  body.in-play #title-stage:not([data-launching]) {
     display: none;
   }
 

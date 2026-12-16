@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "assets": "node --use-env-proxy --import tsx scripts/assets/cli.ts",
-    "sounds:generate": "tsx scripts/generate-sounds.ts",
+    "sounds:generate": "tsx scripts/sounds/generate.ts",
     "worktree:init": "bash scripts/worktree-init.sh && bash scripts/setup-agent-environment.sh",
     "prune": "npm run check:knip && npm run check:ts-prune",
     "logs": "tsx scripts/read-game-logs.ts",
@@ -33,6 +33,8 @@
     "gate": "bash gate/run.sh",
     "check:knip": "JITI_FS_CACHE=false knip --config config/quality/knip.ts --treat-config-hints-as-errors --treat-tag-hints-as-errors",
     "check:ts-prune": "node scripts/check-unused-typescript.ts",
+    "check:determinism": "node scripts/check-determinism.ts",
+    "check:shaders": "node scripts/check-shaders.ts",
     "wiki:media": "tsx scripts/wiki-media.ts",
     "benchmark:realtime": "bash scripts/benchmark-runner.sh --benchmark-client",
     "benchmark:load": "bash scripts/benchmark-runner.sh --benchmark-load",
@@ -67,7 +69,6 @@
     "@vercel/speed-insights": "^2.0.0",
     "astro": "7.4.7",
     "echarts": "^6.1.0",
-    "howler": "^2.2.4",
     "svelte": "5.57.3",
     "tailwindcss": "4.3.5",
     "tsx": "^4.23.15",
@@ -82,7 +83,6 @@
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.71.0",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
-    "@types/howler": "^2.2.13",
     "@types/jsdom": "^30.0.0",
     "@vercel/config": "0.15.1",
     "axe-core": "^4.14.1",
@@ -105,6 +105,7 @@
     "tailwind-variants": "4.0.1",
     "ts-prune": "0.10.3",
     "vitest": "^5.1.0",
+    "wasm-media-encoders": "0.7.0",
     "yaml": "^2.9.1"
   },
   "overrides": {

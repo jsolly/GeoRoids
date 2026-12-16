@@ -34,12 +34,12 @@ async function until(condition: () => boolean, description: string): Promise<voi
 }
 
 /**
- * The game document every hosted exercise opens. `renderer=webgl2` turns on the WebGL2 renderer,
- * which ordinary pages and the `e2e` scenarios never use; `performance=1` changes no rendering
- * default and exposes `window.georoidsPerformance`, where the canvas surface reports the backend
- * that actually drew.
+ * The game document every hosted exercise opens. WebGL2 is the game's default world renderer (the
+ * `e2e` scenarios force the Canvas 2D twin with `worldRenderer=canvas2d`); `performance=1` changes
+ * no rendering default and exposes `window.georoidsPerformance`, where the canvas surface reports
+ * the backend that actually drew.
  */
-export const webgl2GamePath = '/?performance=1&renderer=webgl2';
+export const webgl2GamePath = '/?performance=1';
 
 type RendererReport = {
   requested: string;
@@ -187,7 +187,7 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
   const page = await context.newPage();
   monitor(page, 'phone-diagnostics');
   try {
-    assert((await page.goto(`${origin}/?performance=collect&renderer=webgl2`))?.ok());
+    assert((await page.goto(`${origin}/?performance=collect`))?.ok());
     await enter(controls, page, 'CI diagnostics');
     await expectWebgl2(page);
     const collector = page.getByRole('complementary', {

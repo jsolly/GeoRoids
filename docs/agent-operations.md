@@ -58,7 +58,8 @@ separate release proof; the notice is a product feature.
 Astro emits content-addressed JS/CSS and atomically published static documents at
 `dist/index.html`, `dist/debug/index.html` and `dist/wiki/index.html`. The game
 imports its runtime immediately on mount; the Wiki's chart code is in its initial
-module graph. Audio (`howler`) and client log forwarding still import chunks on
+module graph. Audio is part of the game runtime (no third-party audio library);
+client log forwarding still imports its chunk on
 demand. Generated JS/CSS now uses `/_vercel/immutable/<salt-digest>/` URLs.
 `scripts/build-vercel-output.mjs` emits Vercel's Build Output API static tree and
 full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and
@@ -132,7 +133,7 @@ Two separate production deploy targets — client and server do not share a host
 | --- | --- |
 | `VITE_WEBSOCKET_URL` | WebSocket endpoint baked into the client at build time. Currently `wss://georoids-production-2403.up.railway.app/ws`. Must match the live Railway public URL + `/ws`. A separate Preview-scoped copy with the same value lets `preview/**` Previews join the production server. |
 
-`VITE_BUILD_TIME` and full `VITE_COMMIT_SHA` are injected by `scripts/client-build.ts` through `config/app/astro.ts` at build time — do not set them on Vercel. Only those metadata values and the required `VITE_WEBSOCKET_URL` are exposed to client code. The commit is the first valid 40-character SHA from `VERCEL_GIT_COMMIT_SHA`, then `RAILWAY_GIT_COMMIT_SHA`, then local Git. Empty hosted values do not block the later fallbacks. When host and local Git metadata are unavailable or invalid, the build generates one opaque 40-character hexadecimal token shared by the client and `release.json`. Version metadata never blocks a build. The visible build label takes its first seven characters from that same validated identity.
+The full `VITE_COMMIT_SHA` is injected by `scripts/client-build.ts` through `config/app/astro.ts` at build time — do not set it on Vercel. Only that metadata value and the required `VITE_WEBSOCKET_URL` are exposed to client code. The commit is the first valid 40-character SHA from `VERCEL_GIT_COMMIT_SHA`, then `RAILWAY_GIT_COMMIT_SHA`, then local Git. Empty hosted values do not block the later fallbacks. When host and local Git metadata are unavailable or invalid, the build generates one opaque 40-character hexadecimal token shared by the client and `release.json`. Version metadata never blocks a build. Players see no build label; diagnostics and `release.json` carry the identity.
 
 Local dev: `npm run dev` sets an empty `VITE_WEBSOCKET_URL` so `ConnectionManager` uses same-origin `/ws`. Astro's Vite configuration proxies `/ws`, `/logs` and `/debug-reports` to the configured local game-server port. Direct `astro dev --config config/app/astro.ts` runs can override the endpoint in `.env.local` (see `config/app/.env.example`). Report submissions allow the documented local origins; other tunnel origins are rejected; use a documented loopback origin or the configured Railway public domain for reporting.
 
@@ -228,7 +229,10 @@ Automated tests use explicit temporary stores, never the developer's queue.
 
 Only the report worker parses, redacts and persists report bodies or contacts
 Todoist. The main server accepts at most two concurrent uploads and eight
-worker requests, with a ten-second request deadline. New reports are limited
+worker requests, with a ten-second request deadline; shutdown waits two
+seconds for the worker to stop. A server on the manual loop (the test scenarios)
+has neither deadline, nor the handover deadline for a replacement worker, so no
+report outcome depends on the machine's speed. New reports are limited
 to 2 MiB. Each new attempt that reaches redaction durably spends one of three
 per client address per hour and 30 globally per UTC day. Redaction failures and
 later storage refusals still spend that attempt. An exact retry of an already
@@ -398,8 +402,8 @@ infrastructure.
 ## Commands
 
 `Browser sanity` is an optional hosted look at the WebGL2 renderer in real
-Chromium; it opens the game with `?renderer=webgl2` and fails unless WebGL2
-draws. Dispatch it from main with a full commit SHA when a renderer change
+Chromium; it opens the game on its default WebGL2 renderer and fails unless
+WebGL2 draws. Dispatch it from main with a full commit SHA when a renderer change
 needs one ([Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)).
 The workflow starts only an ephemeral local world; it does not deploy a preview
 or operate on production data.
@@ -413,13 +417,14 @@ npm run dev:check          # status of dev servers
 npm run dev:kill           # stop only this checkout's owned dev session
 
 # Build / typecheck / lint
-npm run build              # Wiki checks + strict tsc + Astro build + built route/release/asset checks
+npm run build              # strict tsc + Astro build (compiles the Wiki) + built route/release/asset checks
 npm run check:ts           # strict client/server/shared TypeScript
 npm run check:frontend     # Astro and Svelte diagnostics; warnings fail
 npm run check:format       # pinned Prettier checks Astro/Svelte formats
 npm run check:lint         # Biome with config/quality/biome.settings.jsonc
 npm run check:knip         # fail on unused files/exports/dependencies and config hints
 npm run check:ts-prune     # fail on unconsumed TypeScript exports
+npm run check:determinism  # fail on hidden randomness, wall-clock reads or timers in game rules
 npm run check:md           # markdownlint-cli2
 npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
@@ -453,18 +458,80 @@ The Svelte shell owns the start screen, preferences, phone tool picker, store, f
 
 Astro's Vite development server proxies `/ws`, `/logs` and `/debug-reports` to the owned local game-server port, normally `3001`, so the client connects through the Astro origin. The Wiki route is a separate Svelte-enhanced static manual and does not initialize the game; see [Wiki maintenance](wiki-maintenance.md).
 
-Gameplay requires snapshot v3 and asteroid interactions. The client adds
-`snapshotVersion=3` and `asteroidInteractions=1` to the WebSocket URL and sends both capabilities at join.
+Gameplay requires snapshot v4 and asteroid interactions. The client adds
+`snapshotVersion=4` and `asteroidInteractions=1` to the WebSocket URL and sends both capabilities at join.
 Unsupported clients receive HTTP 426 or an explicit join error; there are no
 protocol opt-out flags or older-version bridge. Client and server deploy independently;
 joining can be unavailable until both hosts publish matching versions. A browser
 keeps one pilot through one private guest key that never rotates; see
 [pilot identity](persistent-world.md#pilot-identity) and
-[snapshot deployment](protocol/snapshot-v3.md#deployment).
+[snapshot deployment](protocol/snapshot-v4.md#deployment).
 
 ### Server-authoritative model
 
 Asteroids live on the server; clients render snapshots. Clients still simulate their local ship for responsiveness. `GameController` owns the wall-clock 60 Hz pose timer; `network/services/ConnectionManager.ts` owns outbound commands and inbound state. Shared message/payload types live in `shared-types.ts` (top level, imported by both client and server).
+
+The server reads time for its rules from one clock, `GameEngine.getServerTime()` (a
+`ServerClock` in `server/core/ServerClock.ts`): join throttles, reconnect grace, laser
+lifetimes, belt recovery, motion credit, loop-stall health and message timestamps all read it.
+On the realtime loop that clock is the wall time at startup plus monotonic elapsed time, so a
+message's `timestamp`, a `pong` and a log stamp agree with the snapshots but do not follow a
+wall-clock step the host takes while the process runs. Short-lived ids that are never saved
+(`laser-N`, `probe-N`, `pickup-N`, `collection-N`) count from 1 again in each process.
+`createServerInstance` runs on one of two loops. `loop: 'realtime'`, the production default,
+drives the 60 Hz game loop and the 30 Hz broadcast with timers against the real clock.
+`loop: 'manual'` starts neither timer (nor the connection-admission housekeeping timer) and
+gives the engine a `SteppedServerClock`, optionally passed as `clock` so time runs on across
+a restart: the world moves only through the returned `step(frames)`, which lets one game tick
+of server time pass per frame, runs that frame (its once-a-second save included) and sends the
+30 Hz broadcast after every second frame. Connection admission reads the same stepped clock on
+that loop, so its per-address windows also span frames. The server scenarios run on it through
+`testWorld({ seed, scene })` in `tests/server/server.helpers.ts`, and the browser scenarios'
+world steps with the page's held clock
+([tests/AGENTS.md](../tests/AGENTS.md#deterministic-scenarios-only)). On that loop the
+broadcaster ages snapshot acknowledgements on the stepped clock too, so whether a pilot who has
+not acknowledged is skipped or closed depends on frames stepped, never on how long stepping took;
+and shutdown waits for its sockets, the world writer and the client log without a deadline,
+leaving the test runner's hook timeout to bound a hang. Production keeps its realtime bounds (two
+seconds for the transports, 1.5 for the writer to drain, 3.5 for it to close). The manual loop
+also starts no world-writer stall watchdog and gives debug-report requests no deadline, and its
+inbound message budget counts on the stepped clock (off on test servers anyway). A save on that
+loop never waits on the disk's own timing: a once-a-second save that finds the writer still
+committing throws instead of deferring to whenever the commit finishes, so the stepping side
+(`TestWorld.step`) awaits `checkpointer.whenIdle()` around every frame and a file-backed world
+saves on the same frames on every run.
+
+Nothing else in the rules is hidden either. A world's random draws come from its seeded
+`RNGService` (`createServerInstance({ seed })`; the manual loop throws without an integer seed,
+and a saved world keeps the seed it was made with). The entities it makes are named by counters, never UUIDs:
+rocks, saved point loot, bots and pilots by the world's `WorldIds` (`server/core/WorldIds.ts`:
+`rock-17`, `points-4`, `bot-2`, `pilot-3`), whose counters ride in the economy row so a restart
+continues them and never gives a saved name twice, and short-lived entities by their manager
+(`laser-N`, `probe-N`, `pickup-N`, `collection-N`, `loot-N`, `spider-N`), which start again with
+the process because a reconnecting client resets its snapshot session. Guest keys and page
+sessions are the only random ids, and the browser makes them. The determinism check's rule set is
+frozen (John, 2026-12-16): deliberate evasion of a static check is out of scope for review, and the
+same-seed replay scenarios guard behavior; close a real gap with a scenario, not a new rule. `npm run check:determinism`
+(`scripts/check-determinism.ts`) fails when `server/core`, `server/world`, `server/services`,
+`server/communication`, `shared/` or `server/createServer.ts` (which owns the manual loop) reach `Math.random`, `Date.now`, `new Date`, `Date()`,
+`performance.now` or `performance.timeOrigin`, `process.hrtime`, a value that differs between
+processes or machines (`process.pid`, `os.hostname` and their kin), `randomUUID` or another
+`crypto` random source, or a timer (`setTimeout`, `setInterval`, `setImmediate`), except the
+counted uses on its allow-list: the realtime loop and clock themselves, the disk writer and
+shutdown bounds, private resume keys, and reads that only feed metrics and logs. Each allowance
+names the declaration its uses sit in (`GameEngine.advanceOneFrame`, `createServerInstance.admissionTime`),
+so a metric's read moved into a rule, or a new read beside an allowed one, fails even when the
+file's count is unchanged. It asks the
+TypeScript checker what each call and property read resolves to, so an alias, a destructured
+name, a bracket read or a `.js` file is caught like the plain spelling. It reads only those files,
+so a value they import from any other module must be on its import allow-list (the logger,
+metrics, `SERVER_RELEASE_ID`, the environment's configuration, debug reports and the HTTP routes
+`createServer.ts` mounts); a helper elsewhere that read the clock would otherwise launder it into
+a rule, and an import it cannot resolve is reported too. Casting `Math`, `Date`, `performance`, `crypto` or `globalThis`, or handing one to an
+`any` or `unknown` value, fails too, since the checker then cannot see which member is read. The
+check runs itself on an in-memory fixture that launders `Date.now` through an outside helper,
+imports a module that does not exist, hides `Date` and `Math` behind casts and reads the process
+id, and fails if any of those goes unreported.
 
 `shared/` holds the gameplay rules both sides must agree on (ship flight, combat, asteroid materials/reflection, furnaces, economy, exploration, world interest radii in `shared/world.ts`). Client prediction and the server simulation import the same module, so change a rule there once rather than mirroring it in `src/` and `server/`.
 

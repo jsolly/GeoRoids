@@ -1,6 +1,7 @@
 import { TOUCH, VISUAL } from '../../constants';
 import { queryViewport, shouldUseTouchControls } from '../../ui/viewportChrome';
 import type { PlayfieldSize } from '../playfieldCamera';
+import type { HudRect } from './hudStyle';
 
 export type SafeAreaInsets = {
   top: number;
@@ -11,23 +12,89 @@ export type SafeAreaInsets = {
 
 export type HudLayout = {
   compact: boolean;
+  /**
+   * Screen pixels per HUD unit. Every other field is in HUD units: the HUD paints under
+   * `ctx.scale(scale, scale)`, so large desktop screens get a proportionally larger HUD while
+   * its panels keep one set of metrics. Phones paint at 1.
+   */
+  scale: number;
   padRight: number;
+  /** The HUD's top-left anchor: the pilot panel's corner. */
   balance: { x: number; y: number };
-  notificationY: number;
-  leaderboard: {
+  /** Hull, shield, cargo, points and tool or tow state. */
+  pilot: HudRect;
+  /** The pair's shared build order, under the pilot panel. */
+  objective: HudRect;
+  /** The crew roster, top right. */
+  roster: {
     x: number;
     y: number;
     width: number;
+    headerHeight: number;
     rowHeight: number;
     maxRows: number;
   };
+  /** The timed-event line, centred near the top. */
+  event: { centerX: number; y: number; maxWidth: number };
+  /** Notices such as deliveries and pickups, centred below the event line. */
+  notificationY: number;
   miniMap: { x: number; y: number; size: number };
-  settlementY: number;
+  /** Where the DOM action controls sit at the bottom, so edge markers keep clear of them. */
+  controls: HudRect;
+  /** The lowest edge of the top-left column, for DOM chrome placed under it. */
   economyBottomY: number;
+  /** The lowest edge of every top panel, for DOM chrome placed under the HUD. */
+  topClusterBottom: number;
 };
 
 const ZERO_SAFE: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** The desktop HUD is drawn at 1:1 up to this screen and grows with larger ones. */
+const DESKTOP_REFERENCE = { width: 1200, height: 760 } as const;
+const DESKTOP_MAX_SCALE = 1.4;
+
+/** Screen pixels per HUD unit on a desktop screen of this size. */
+function desktopHudScale(viewport: PlayfieldSize): number {
+  const fit = Math.min(
+    viewport.width / DESKTOP_REFERENCE.width,
+    viewport.height / DESKTOP_REFERENCE.height
+  );
+  return Math.round(Math.max(1, Math.min(DESKTOP_MAX_SCALE, fit)) * 100) / 100;
+}
 const DESKTOP_EDGE = VISUAL.HUD_INSET;
+
+/** Desktop panel sizes. The roster grows a row per pilot up to its cap. */
+const DESKTOP = {
+  pilotWidth: 304,
+  pilotHeight: 112,
+  objectiveHeight: 62,
+  rosterWidth: 244,
+  rosterHeader: 24,
+  rosterRow: 30,
+  rosterRows: 6,
+  radar: 184,
+  gap: 10,
+  eventMinWidth: 300,
+  /** The bottom action dock (Equipment and Brake), with room for longer tool names. */
+  dockHalfWidth: 190,
+  dockHeight: 60,
+} as const;
+
+/** Phone panel sizes, sized for a 390-point-wide portrait screen. */
+const PHONE = {
+  pilotMaxWidth: 200,
+  pilotHeight: 84,
+  objectiveHeight: 26,
+  rosterHeader: 18,
+  rosterRow: 24,
+  rosterRows: 3,
+  radar: 104,
+  radarShort: 72,
+  gap: 6,
+} as const;
+
+/** Notices start this far under the phone's top cluster. */
+const PHONE_NOTICE_GAP = 14;
 
 function safeAreaProbe(): HTMLElement | null {
   return typeof document === 'undefined'
@@ -64,30 +131,61 @@ export function computeHudLayout(
       height: viewport.height,
     });
 
-  const hudTypeScale = touch ? (viewport.width < 480 ? 1.18 : 1.1) : 1;
-
   if (!touch) {
-    const balance = { x: VISUAL.HUD_INSET, y: VISUAL.HUD_INSET };
-    const settlementY = balance.y;
+    const scale = desktopHudScale(viewport);
+    const units = { width: viewport.width / scale, height: viewport.height / scale };
+    const edge = DESKTOP_EDGE;
+    const pilot = { x: edge, y: edge, width: DESKTOP.pilotWidth, height: DESKTOP.pilotHeight };
+    const objective = {
+      x: edge,
+      y: pilot.y + pilot.height + DESKTOP.gap,
+      width: DESKTOP.pilotWidth,
+      height: DESKTOP.objectiveHeight,
+    };
+    const roster = {
+      x: units.width - DESKTOP.rosterWidth - edge,
+      y: edge,
+      width: DESKTOP.rosterWidth,
+      headerHeight: DESKTOP.rosterHeader,
+      rowHeight: DESKTOP.rosterRow,
+      maxRows: DESKTOP.rosterRows,
+    };
+    const leftColumnBottom = objective.y + objective.height;
+    const rosterBottom = roster.y + roster.headerHeight + roster.rowHeight * roster.maxRows;
+    // The event line takes the top centre when it fits between the corner panels.
+    const between = roster.x - (pilot.x + pilot.width) - 2 * DESKTOP.gap;
+    const eventFitsBetween = between >= DESKTOP.eventMinWidth;
+    const event = eventFitsBetween
+      ? { centerX: units.width / 2, y: edge + 18, maxWidth: Math.min(460, between) }
+      : {
+          centerX: units.width / 2,
+          y: Math.max(leftColumnBottom, rosterBottom) + 24,
+          maxWidth: units.width - 2 * edge,
+        };
+    const size = Math.min(DESKTOP.radar, Math.round(units.height * 0.3));
     return {
       compact: false,
+      scale,
       padRight: 0,
-      balance,
-      notificationY: 12,
-      leaderboard: {
-        x: viewport.width - 180 - DESKTOP_EDGE,
-        y: DESKTOP_EDGE,
-        width: 180,
-        rowHeight: 16,
-        maxRows: 10,
-      },
+      balance: { x: pilot.x, y: pilot.y },
+      pilot,
+      objective,
+      roster,
+      event,
+      notificationY: event.y + 34,
       miniMap: {
-        x: viewport.width - DESKTOP_EDGE - VISUAL.MINIMAP_SIZE,
-        y: viewport.height - DESKTOP_EDGE - VISUAL.MINIMAP_SIZE,
-        size: VISUAL.MINIMAP_SIZE,
+        x: units.width - edge - size,
+        y: units.height - edge - size,
+        size,
       },
-      settlementY,
-      economyBottomY: settlementY + 68,
+      controls: {
+        x: units.width / 2 - DESKTOP.dockHalfWidth,
+        y: units.height - edge - DESKTOP.dockHeight,
+        width: DESKTOP.dockHalfWidth * 2,
+        height: DESKTOP.dockHeight + edge,
+      },
+      economyBottomY: leftColumnBottom,
+      topClusterBottom: Math.max(leftColumnBottom, rosterBottom),
     };
   }
 
@@ -96,13 +194,28 @@ export function computeHudLayout(
   const padTop = Math.max(12, safe.top + 8);
   const padBottom = Math.max(12, safe.bottom + 8);
   const compactHeight = viewport.height < 500;
-  const boardWidth = Math.min(168, Math.round(viewport.width * 0.3));
-  const rowHeight = compactHeight ? 16 : 18;
-  const maxRows = 3;
-  const miniMapSize = compactHeight ? 64 : 80;
-  const balance = { x: padLeft, y: padTop };
-  const settlementY = balance.y;
-  const clusterClear = settlementY + Math.round(18 * hudTypeScale);
+  const pilotWidth = Math.min(PHONE.pilotMaxWidth, Math.round(viewport.width * 0.5) - padLeft);
+  const pilot = { x: padLeft, y: padTop, width: pilotWidth, height: PHONE.pilotHeight };
+  const objective = {
+    x: padLeft,
+    y: pilot.y + pilot.height + PHONE.gap,
+    width: pilotWidth,
+    height: PHONE.objectiveHeight,
+  };
+  const rosterX = pilot.x + pilot.width + PHONE.gap + 2;
+  const rosterWidth = Math.min(236, viewport.width - padRight - rosterX);
+  const roster = {
+    x: viewport.width - padRight - rosterWidth,
+    y: padTop,
+    width: rosterWidth,
+    headerHeight: PHONE.rosterHeader,
+    rowHeight: PHONE.rosterRow,
+    maxRows: PHONE.rosterRows,
+  };
+  const leftColumnBottom = objective.y + objective.height;
+  const rosterBottom = roster.y + roster.headerHeight + roster.rowHeight * roster.maxRows;
+  const topClusterBottom = Math.max(leftColumnBottom, rosterBottom);
+  const miniMapSize = compactHeight ? PHONE.radarShort : PHONE.radar;
   const miniMap = compactHeight
     ? {
         x: viewport.width - padRight - miniMapSize,
@@ -114,22 +227,29 @@ export function computeHudLayout(
         y: viewport.height - padBottom - TOUCH.ACTION_RESERVE - miniMapSize,
         size: miniMapSize,
       };
+  // The event line takes the left column under the build order; notices sit under the roster.
+  const eventY = leftColumnBottom + 18;
 
   return {
     compact: true,
+    scale: 1,
     padRight,
-    balance,
-    notificationY: Math.max(clusterClear, padTop + rowHeight * maxRows) + 64,
-    leaderboard: {
-      x: viewport.width - boardWidth - padRight,
-      y: padTop,
-      width: boardWidth,
-      rowHeight,
-      maxRows,
-    },
+    balance: { x: pilot.x, y: pilot.y },
+    pilot,
+    objective,
+    roster,
+    event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
+    notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
-    settlementY,
-    economyBottomY: settlementY + 18,
+    // Brake, Contour Lock and the fire stick share the band above the bottom safe area.
+    controls: {
+      x: 0,
+      y: viewport.height - padBottom - TOUCH.ACTION_RESERVE + 24,
+      width: viewport.width,
+      height: TOUCH.ACTION_RESERVE - 24 + padBottom,
+    },
+    economyBottomY: leftColumnBottom,
+    topClusterBottom,
   };
 }
 
@@ -141,12 +261,12 @@ const COLLECTOR_RADAR_GAP = 12;
  * the radar, so a phone pilot recording diagnostics can still press and hold the radar for the
  * map. The panel's own 24rem cap stays in CSS; a screen too narrow for any room gets none.
  */
-export function performanceCollectorSpan(hud: Pick<HudLayout, 'balance' | 'miniMap'>): {
+export function performanceCollectorSpan(hud: Pick<HudLayout, 'balance' | 'miniMap' | 'scale'>): {
   left: number;
   room: number;
 } {
-  const left = hud.balance.x;
-  return { left, room: Math.max(0, hud.miniMap.x - COLLECTOR_RADAR_GAP - left) };
+  const left = hud.balance.x * hud.scale;
+  return { left, room: Math.max(0, hud.miniMap.x * hud.scale - COLLECTOR_RADAR_GAP - left) };
 }
 
 let cachedLayout:

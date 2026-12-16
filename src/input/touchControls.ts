@@ -1,7 +1,8 @@
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
+import { canvasManager } from '../rendering/canvasSurface';
 import { PLAYFIELD_CLOSE_SCALE } from '../rendering/playfieldCamera';
 import { getOpenGameOverlay, subscribeGameOverlay } from '../runtime/overlayState';
 import { readShipToolsView } from '../runtime/shipTools';
@@ -45,7 +46,7 @@ export type ActionControlsView = {
   braking: boolean;
   /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
   toolCycle: { count: number; changed: boolean };
-  /** The kit's tools for the phone equipment menu. */
+  /** The kit's tools for the phone Tool chip. */
   tools: ShipToolsView['tools'];
 };
 type TouchControlDiagnostics = {
@@ -228,8 +229,10 @@ function steerToward(p: Player, clientX: number, clientY: number): void {
   }
   const rect = host.canvas.getBoundingClientRect();
   // CSS pixels keep the resting zone the same physical size at every device DPR.
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   setTouchHeading(p, pointerHeadingFromCenter(dx, dy, p.ship.r));
 }
 /** A second finger on the playfield charges the beam; lifting either finger fires it. */
@@ -275,14 +278,16 @@ function down(ev: PointerEvent): void {
   armShipLongPress(p, ev);
   notify();
 }
-/** The local ship sits at the playfield's centre, as steering already assumes. */
+/** The local ship sits at the playfield's centre plus the camera's framing offset. */
 function onOwnShip(p: Player, clientX: number, clientY: number): boolean {
   if (!host) {
     return false;
   }
   const rect = host.canvas.getBoundingClientRect();
-  const dx = clientX - rect.left - rect.width / 2;
-  const dy = clientY - rect.top - rect.height / 2;
+  // The camera may frame the ship off-centre; steering is measured from the ship.
+  const offset = canvasManager.shipScreenOffset();
+  const dx = clientX - rect.left - rect.width / 2 - offset.x;
+  const dy = clientY - rect.top - rect.height / 2 - offset.y;
   const restZone = Math.max(STEERING.DEAD_ZONE_PX, p.ship.r * PLAYFIELD_CLOSE_SCALE);
   return Math.hypot(dx, dy) <= restZone + SHIP_LONG_PRESS_MARGIN_PX;
 }
@@ -383,7 +388,7 @@ function up(ev: PointerEvent): void {
   if (flicked && p.ship.contourLocked) {
     if (p.ship.contourLockInputVersion === g.lockVersion) {
       const hopped = p.ship.hopContour({ x: dx, y: dy });
-      playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+      playCue(hopped ? 'contour-flick' : 'contour-blocked');
     }
   } else if (!flicked && duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
     if (g.onShip) {

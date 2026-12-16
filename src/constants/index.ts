@@ -48,8 +48,8 @@ export const TITLE = {
   ACCENT: '#A78BFA',
 } as const;
 
-// Wave 2 feel: classic Asteroids silhouettes + Geometry Wars juice, still matt-blush.
-// Ships stay hairline. Lasers / thrust / hits may bloom a little past stroke.
+// Stroke and glow tuning for today's outline renderer. The art canon in
+// georoids-art/style-guide.md replaces it with lit, faceted models piece by piece.
 export const VISUAL = {
   SHIP_STROKE_WIDTH: 1.25,
   SHIP_GLOW: 1.25,
@@ -88,20 +88,14 @@ export const VISUAL = {
   FURNACE_GLOW: 1.4,
   FURNACE_FLAME_STROKE_WIDTH: 2,
   FURNACE_FLAME_GLOW: 3.75,
-  // Hull edges pop, then drift; ring + ticks, no filled fireball.
+  // Today's break-up: hull edges pop, then drift, with a ring and ticks.
   EXPLOSION_STROKE_WIDTH: 1.25,
   EXPLOSION_SPREAD_RATIO: 2.05,
   EXPLOSION_SPARKS: 8,
   EXPLOSION_RING_RATIO: 2.35,
-  EXPLOSION_HIT_TICKS: 4,
-  // Sparse world-anchored star points seeded deterministically so they never twinkle or shift.
-  STAR_SIZE: 1,
-  STAR_SEED: 0x9e3779b9,
-  STAR_ALPHA_MIN: 0.3,
-  STAR_ALPHA_MAX: 0.8,
   LOOT_STROKE_WIDTH: 2,
   LOOT_GLOW: 2,
-  /** Tap canister aura is slightly larger than stroke, still hairline-adjacent. */
+  /** Tap canister aura is slightly larger than its stroke. */
   TAP_LOOT_GLOW: 2.5,
   TAP_LOOT_PULSE_MS: 1200,
   LOOT_UNDERSTROKE: 3.5,
@@ -109,27 +103,13 @@ export const VISUAL = {
   LOOT_SHARD_DENSE_INNER: 0.68,
   /** Positive screen-space radius keeps tiny world drops visible at deep zoom. */
   LOOT_MIN_SCREEN_PX: 5,
-  MINIMAP_SIZE: 96,
-  MINIMAP_DOT: 5,
-  MINIMAP_LOCAL_SIZE: 6,
-  MINIMAP_VOID_ALPHA: 0.5,
-  MINIMAP_RING_ALPHA: 0.85,
   HUD_INSET: 16,
-  NAME_LABEL_FONT: '11px Arial',
-  NAME_LABEL_ALPHA: 0.4,
-  // Hairline gray contours with no glow; index lines are slightly stronger.
+  NAME_LABEL_FONT: '600 12px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  // Thin gray contour lines; index lines are slightly stronger.
   CONTOUR_STROKE_WIDTH: 1,
   CONTOUR_ALPHA: 0.28,
   CONTOUR_INDEX_ALPHA: 0.42,
   CONTOUR_INDEX_EVERY: 3,
-  // Static title map: crop and line weights.
-  TITLE_TERRAIN_GRID_SIZE: 320,
-  TITLE_TERRAIN_VIEW_SPAN: 3000,
-  TITLE_CONTOUR_ALPHA: 0.28,
-  TITLE_CONTOUR_INDEX_ALPHA: 0.52,
-  TITLE_CONTOUR_WIDTH: 0.65,
-  TITLE_CONTOUR_INDEX_WIDTH: 1.1,
-  TITLE_TERRAIN_INTERVAL: 0.05,
   // Neutral iso-tangent under each live shot. Terrain answers; shots stay amber on top.
   CONTOUR_LASER_LENGTH: 20,
   CONTOUR_LASER_STROKE_WIDTH: 2,
@@ -140,39 +120,6 @@ export const VISUAL = {
 // AUDIO CONFIGURATION
 // ============================================================================
 export const AUDIO = {
-  CONTOUR_LOCK_ACQUIRED: ['/sounds/contour-lock-acquired.m4a', 2, 0.045],
-  CONTOUR_LOCK_RELEASED: ['/sounds/contour-lock-released.m4a', 2, 0.035],
-  CONTOUR_FLICK_SUCCESS: ['/sounds/contour-flick-success.m4a', 2, 0.045],
-  CONTOUR_FLICK_BLOCKED: ['/sounds/contour-flick-blocked.m4a', 2, 0.035],
-  CONNECTION_LOST: ['/sounds/connection-lost.m4a', 1, 0.055],
-  BOOST_IGNITE: ['/sounds/boost-ignite.m4a', 3, 0.05],
-  HULL_DAMAGE: ['/sounds/hull-damage.m4a', 2, 0.065],
-  DELIVERY: ['/sounds/delivery.m4a', 2, 0.075],
-  INTERFACE: ['/sounds/interface.m4a', 2, 0.025],
-  SATELLITE_EQUIP: ['/sounds/satellite-equip.m4a', 2, 0.05],
-  HARPOON_LAUNCH: ['/sounds/harpoon-launch.m4a', 4, 0.04],
-  HARPOON_LATCH: ['/sounds/harpoon-latch.m4a', 4, 0.045],
-  HARPOON_RELEASE: ['/sounds/harpoon-release.m4a', 3, 0.035],
-  ORBITAL_PICKUP: ['/sounds/orbital-pickup.m4a', 4, 0.04],
-  TAP_EJECT: ['/sounds/tap-eject.m4a', 4, 0.055],
-  LOOT_PICKUP: ['/sounds/loot-pickup.m4a', 8, 0.065],
-  SURVEY_SCAN: ['/sounds/survey-scan.m4a', 3, 0.035],
-  RESPAWN: ['/sounds/respawn.m4a', 3, 0.035],
-  ASTEROID_EXPLODE: ['/sounds/asteroid-explode.m4a', 5, 0.045],
-  SATELLITE_EXPLODE: ['/sounds/satellite-explode.m4a', 4, 0.045],
-  LOOT_EXPLODE: ['/sounds/loot-explode.m4a', 4, 0.04],
-  // Quiet effects keep repeated combat cues comfortable.
-  EXPLOSION: ['/sounds/explode.m4a', 5, 0.055],
-  LASER: ['/sounds/laser.m4a', 5, 0.04],
-  HIT: ['/sounds/hit.m4a', 5, 0.035],
-  // Soft looping beds sit under cues; never drown crystalline SFX.
-  MENU_BED_VOLUME: 0.014,
-  IN_GAME_BED_VOLUME: 0.012,
-  DANGER_BED_VOLUME: 0.016,
-  // Missing danger-bed files keep Playfield Drift, slightly more present.
-  DANGER_FALLBACK_VOLUME: 0.018,
-  DANGER_FALLBACK_RATE: 1.07,
-  BED_CROSSFADE_MS: 1600,
   // Audible radius used when the viewport size is unknown.
   FALLBACK_MAX_DISTANCE: 1200,
   // Floor so an on-screen source at the viewport edge stays a soft blush, not silent.

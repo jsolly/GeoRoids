@@ -1,0 +1,320 @@
+// The harness's game server: the checkout's own createServerInstance on the realtime loop,
+// started from a fixed seed, plus two loopback-only routes that stage a scenario's world.
+//
+//   node --import tsx stage-server.mjs --checkout DIR --seed N
+//   (cwd = the checkout; PORT, NODE_ENV, GEOROIDS_* as server.ts reads them)
+//
+//   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
+//   POST /harness/stage  { pilots, rocks, holdField }
+//                                              after the crew joined: place everything, now
+//
+// A stage runs between two frames (the HTTP handler and the game loop share one thread), so
+// every pilot, rock and pickup moves at once. It uses the engine's test hooks only:
+// placeActorForTesting puts a pilot down at rest with a new motion epoch (the page snaps to
+// it), the asteroid field wakes the sectors around the placed pilots and every awake rock is
+// removed, then the scene's rocks are inserted. A removed rock regrows only beyond
+// REGROWTH_HIDDEN_DISTANCE (2,800) of every pilot; a scene that must hold only its own rocks
+// for its whole run (`holdField`) also holds the field's once-a-second step, so no sector wakes,
+// regrows or recovers a belt slot after the stage and nothing the harness did not place enters
+// the action however far the crew flies or however long it plays. Loot is cleared and satellite pickups are parked far away, as the server
+// scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
+// the harness (on loopback) reaches these routes.
+
+import { join } from 'node:path';
+import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from './util.mjs';
+
+const args = parseArgs(process.argv.slice(2));
+const checkout = String(args.checkout);
+const seed = Number(args.seed);
+if (!Number.isSafeInteger(seed)) {
+  throw new Error('--seed must be an integer');
+}
+
+const fromCheckout = (path) => import(pathToFileURL(join(checkout, path)).href);
+const { readServerConfiguration } = await fromCheckout('server/configuration.ts');
+const { createServerInstance } = await fromCheckout('server/createServer.ts');
+const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
+const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
+const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
+  'server/world/cooperativeSchema.ts'
+);
+
+const configuration = readServerConfiguration();
+const server = createServerInstance({
+  port: configuration.port,
+  nodeEnv: configuration.nodeEnv,
+  localPlayground: configuration.localPlayground,
+  worldPath: process.env.GEOROIDS_WORLD_PATH,
+  seed,
+});
+const engine = server.gameEngine;
+
+/** Where parked satellite pickups wait: far outside every staged scene. */
+const PICKUP_PARKING = { x: 20_000, y: 20_000 };
+
+/** The fields of a plain deposit; a row with any other (a phenomenon, rider, glowtoy) is special. */
+const PLAIN_FIELDS = new Set([
+  'id',
+  'position',
+  'velocity',
+  'size',
+  'material',
+  'health',
+  'maxHealth',
+  'rotation',
+  'angularVelocity',
+  'jaggedness',
+  'vertices',
+  'offsets',
+]);
+
+/**
+ * Natural outlines for staged rocks, by material: the plain deposits of this seed's sectors
+ * around the origin, in a fixed order, so a staged rock looks like the field's own rocks and
+ * the same on every run.
+ */
+function outlines() {
+  const byMaterial = new Map();
+  for (let y = -2; y <= 2; y++) {
+    for (let x = -2; x <= 2; x++) {
+      for (const row of sectorDeposits(seed, x, y)) {
+        if (!Object.keys(row).every((key) => PLAIN_FIELDS.has(key))) {
+          continue;
+        }
+        const list = byMaterial.get(row.material) ?? [];
+        list.push(row);
+        byMaterial.set(row.material, list);
+      }
+    }
+  }
+  return byMaterial;
+}
+const OUTLINES = outlines();
+
+/**
+ * A rock of the scene: a natural outline of its material at the size and place asked, at rest
+ * unless the entry gives it a `velocity` or `spin`.
+ */
+function stagedRock(entry) {
+  const choices = OUTLINES.get(entry.material);
+  if (!choices?.length) {
+    throw new Error(`No natural ${entry.material} outline in seed ${seed}`);
+  }
+  const look = choices[(entry.look ?? 0) % choices.length];
+  const maxHealth = entry.health ?? look.health;
+  // Optional `damage` (0 to 1): the share of its health the rock has already lost.
+  const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
+  return {
+    id: `stage-${entry.name}`,
+    position: { x: entry.at.x, y: entry.at.y },
+    // Optional drift (world units a frame) and spin (radians a frame); absent, it rests.
+    velocity: { x: entry.velocity?.x ?? 0, y: entry.velocity?.y ?? 0 },
+    size: entry.size,
+    material: look.material,
+    health,
+    maxHealth,
+    rotation: look.rotation,
+    angularVelocity: entry.spin ?? 0,
+    jaggedness: look.jaggedness,
+    vertices: look.vertices,
+    offsets: [...look.offsets],
+  };
+}
+
+function humanByName(name) {
+  const matches = engine.getAllPlayers().filter((actor) => actor.name === name && actor.ws);
+  if (matches.length !== 1) {
+    throw new Error(`Expected one connected pilot named ${name}, found ${matches.length}`);
+  }
+  return matches[0];
+}
+
+/** Replace one frame step of the engine with nothing, loudly if the engine has changed shape. */
+function holdFrameStep(owner, label) {
+  if (typeof owner?.advance !== 'function') {
+    throw new Error(`The engine has no ${label} frame step to hold; update stage-server.mjs`);
+  }
+  owner.advance = () => undefined;
+}
+
+/**
+ * The world's standing rules, set before the first pilot joins. Unless the scene asks for
+ * them, it has no AI Worker (it arrives five seconds into an inhabited world and flies among
+ * the rocks) and no spiders (nest guards wake around rocks near a pilot and bite hulls and tow
+ * lines; roamers and belt crawlers follow). Each is held at its one frame step, BotFleet.advance
+ * and SpiderField.advance, so neither is ever made; with `holdFieldStep` below, these are the
+ * only engine internals the harness reaches.
+ */
+const HALF_HOUR_MS = 30 * 60_000;
+const HAZARD_ACTIVE_MS = 3 * 60_000;
+
+/**
+ * Optional `hazard {kind: 'meteors'|'swarm', endsInMs}`: turn the cooperative campaign on and
+ * move the server clock (`ServerClock.wallOriginMs`, a private field) into that kind's next
+ * active window, `endsInMs` before it ends, so the HUD's event line counts it down and meteors
+ * fall. Windows alternate by UTC half hour (shared/worldHazards.ts); pages follow the server's
+ * clock through the time every frame carries. Only before anyone joins.
+ */
+function startHazard(hazard) {
+  if (hazard.kind !== 'meteors' && hazard.kind !== 'swarm') {
+    throw new Error(`Unknown hazard ${hazard.kind}`);
+  }
+  const clock = engine.serverClock;
+  if (typeof clock?.wallOriginMs !== 'number' || engine.cooperative?.activated === undefined) {
+    throw new Error(
+      'The engine has no server clock or campaign to stage a hazard; update stage-server.mjs'
+    );
+  }
+  const now = engine.getServerTime();
+  let start = Math.ceil(now / HALF_HOUR_MS) * HALF_HOUR_MS;
+  if ((Math.floor(start / HALF_HOUR_MS) % 2 === 0) !== (hazard.kind === 'swarm')) {
+    start += HALF_HOUR_MS;
+  }
+  // The campaign saves into its own tables: migrate and activate the disposable world file the
+  // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
+  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH);
+  try {
+    migrateCooperativeWorld(db, legacyWorldDigest(db));
+    db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');
+  } finally {
+    db.close();
+  }
+  clock.wallOriginMs += start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000) - now;
+  engine.cooperative.enabled = true;
+  return { kind: hazard.kind, serverTime: engine.getServerTime() };
+}
+
+function applyScene(scene) {
+  if (scene.worker !== true) {
+    holdFrameStep(engine.bots, 'AI fleet');
+  }
+  if (scene.spiders !== true) {
+    holdFrameStep(engine.spiderField, 'spider field');
+    engine.spiderField.clear();
+  }
+  const hazard = scene.hazard ? startHazard(scene.hazard) : null;
+  return { worker: scene.worker === true, spiders: scene.spiders === true, hazard };
+}
+
+/**
+ * Hold the asteroid field's once-a-second step (`AsteroidField.advanceRegions`: wake sectors
+ * round the pilots, regrow mined deposits out of sight, recover belt slots), so the staged
+ * rocks are the only rocks for the rest of the run. The sectors the stage woke stay awake, so
+ * a checkpoint never puts a staged rock to sleep while it stays within 2,800 of where the crew
+ * was placed.
+ */
+function holdFieldStep() {
+  const field = engine.asteroidField;
+  if (typeof field?.advanceRegions !== 'function') {
+    throw new Error('The engine has no asteroid field step to hold; update stage-server.mjs');
+  }
+  field.advanceRegions = () => undefined;
+}
+
+/** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
+function applyStage(stage) {
+  const now = engine.getServerTime();
+  const pilots = {};
+  for (const [name, at] of Object.entries(stage.pilots ?? {})) {
+    const actor = humanByName(name);
+    if (!engine.playerMotion.placeActorForTesting(actor.id, at, now)) {
+      throw new Error(`${name} could not be placed`);
+    }
+    if (stage.joinProtection === false) {
+      engine.updatePlayer(actor.id, { spawnProtectionTimer: 0 });
+    }
+    pilots[name] = { id: actor.id, x: at.x, y: at.y };
+  }
+  engine.asteroidField.ensure();
+  for (const existing of engine.asteroidManager.getAllAsteroids()) {
+    engine.asteroidLifecycle.remove(existing.id);
+  }
+  if (stage.holdField === true) {
+    holdFieldStep();
+  }
+  const rocks = {};
+  for (const entry of stage.rocks ?? []) {
+    const row = stagedRock(entry);
+    engine.asteroidLifecycle.insert(row);
+    rocks[entry.name] = {
+      id: row.id,
+      x: row.position.x,
+      y: row.position.y,
+      r: row.size,
+      material: row.material,
+      health: row.health,
+    };
+  }
+  engine.lootManager.clear();
+  parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
+  return {
+    seed,
+    gameTime: engine.getDiagnostics().gameTime,
+    pilots,
+    rocks,
+    holdField: stage.holdField === true,
+  };
+}
+
+const ROUTES = { '/harness/scene': applyScene, '/harness/stage': applyStage };
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const [gameRoutes] = server.httpServer.listeners('request');
+server.httpServer.removeAllListeners('request');
+server.httpServer.on('request', (req, res) => {
+  const route = ROUTES[req.url ?? ''];
+  if (!route) {
+    gameRoutes(req, res);
+    return;
+  }
+  if (req.method !== 'POST' || !['127.0.0.1', '::1'].includes(req.socket.remoteAddress ?? '')) {
+    res.writeHead(403).end();
+    return;
+  }
+  readJson(req)
+    .then((body) => {
+      const result = route(body);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result));
+    })
+    .catch((error) => {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+    });
+});
+
+let stopping = false;
+function stop() {
+  if (stopping) {
+    return;
+  }
+  stopping = true;
+  server.close().then(
+    () => process.exit(0),
+    (error) => {
+      process.stderr.write(`${error?.stack ?? error}\n`);
+      process.exit(1);
+    }
+  );
+}
+process.once('SIGTERM', stop);
+process.once('SIGINT', stop);
+await server.listening;
+process.stdout.write(`stage server on ${server.getPort()} (seed ${seed})\n`);

@@ -20,6 +20,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
   import StartScreen from './StartScreen.svelte';
@@ -31,10 +32,17 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
-      preferences: { sound: false, music: false, haptics: false, hapticsAvailable: false },
-      buildInfo: '',
+      preferences: {
+        sound: false,
+        music: false,
+        haptics: false,
+        motion: true,
+        hapticsAvailable: false,
+      },
+      portraits: {},
     },
     inPlay: false,
+    hud: null,
     joining: false,
     joinError: null,
     failureNotice: null,
@@ -46,7 +54,6 @@
     network: null,
     hints: [],
     phone: null,
-    spawnActive: false,
     controls: {
       inPlay: false,
       touchMode: false,
@@ -236,10 +243,10 @@
   });
   let returnToFlight = false;
   let canvas: HTMLCanvasElement;
+  let worldCanvas: HTMLCanvasElement;
   let titleCanvas: HTMLCanvasElement;
   let wrapper: HTMLElement;
   let gameArea: HTMLDivElement;
-  let spawnCanvas: HTMLCanvasElement;
   let retry = () => {};
 
   function join(name: string) {
@@ -295,8 +302,8 @@
         return createGameRuntime(
           {
             canvas,
+            worldCanvas,
             titleCanvas,
-            spawnCanvas,
             placeChrome(geometry: PlayfieldGeometry) {
               if (!live) {
                 return;
@@ -356,7 +363,7 @@
 <UpdateNotice activeGame={view.inPlay || view.joining} />
 
 <div id="safe-area-probe" aria-hidden="true"></div>
-<canvas id="title-terrain" bind:this={titleCanvas} aria-hidden="true"></canvas>
+<canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
   <div id="start-screen" hidden={view.inPlay}>
     <StartScreen
@@ -389,11 +396,11 @@
     </StartScreen>
   </div>
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
+    <canvas id="worldCanvas" bind:this={worldCanvas} aria-hidden="true"></canvas>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
     ></canvas>
-    <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
-    ></canvas>
     {#if startup.kind === 'ready'}
+      {#if view.inPlay && view.hud}<HudReadout view={view.hud} />{/if}
       {#if view.inPlay && view.overlay === null && view.crew?.active}
         <CrewControls view={view.crew} act={startup.runtime.commands.crewAction} />
       {/if}
@@ -549,17 +556,6 @@
         2
     );
   }
-  #spawn-fly-in {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 5;
-  }
-  #spawn-fly-in[hidden] {
-    display: none;
-  }
   .radar-map-toggle {
     position: fixed;
     z-index: 24;
@@ -619,7 +615,7 @@
        run under to its left. */
     z-index: 10001;
     left: calc(var(--map-toggle-x) + var(--radar-size));
-    top: calc(var(--radar-y) - 40px);
+    top: calc(var(--radar-y) - 60px);
     transform: translate(-100%, 6px);
     margin: 0;
     padding: 6px 12px;

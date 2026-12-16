@@ -118,9 +118,6 @@ export function clientViteConfig() {
   const testVitePort = Number(process.env['GEOROIDS_TEST_VITE_PORT'] ?? 5173);
   const testServerPort = process.env['GEOROIDS_TEST_SERVER_PORT'] ?? '3001';
 
-  // Inject build time
-  define['import.meta.env.VITE_BUILD_TIME'] = JSON.stringify(new Date().toISOString());
-
   // Hosted builds may omit .git; release polling still needs the deployed identity.
   const commitHash = clientReleaseSha();
   define['import.meta.env.VITE_COMMIT_SHA'] = JSON.stringify(commitHash.toLowerCase());

@@ -3,6 +3,7 @@ import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
 import type {
   AsteroidData,
+  BreakDebris,
   CooperativeRecord,
   CrewAction,
   Position,
@@ -31,6 +32,7 @@ import type { FurnaceDeliveryManager } from './FurnaceDeliveryManager';
 import type { FurnaceTravelManager } from './FurnaceTravelManager';
 import type { GlowtoyManager } from './GlowtoyManager';
 import type { HiveEncounters } from './HiveEncounters';
+import type { ImpactFeed } from './ImpactFeed';
 import type { ServerLaser } from './LaserCombat';
 import type { LootManager } from './LootManager';
 import type { PilotLedger } from './PilotLedger';
@@ -59,27 +61,33 @@ export interface CombatBroadcast {
 
   isDestroyed: boolean;
   targetType: 'player';
-  destroyedAsteroidId?: string;
-  newAsteroids?: AsteroidData[];
-  origin?: { x: number; y: number };
 }
 
 export type CombatSink = (result: CombatBroadcast) => void;
 
 export type ContactCombatInputs = {
   readonly actors: Pick<EntityManager, 'getEntity' | 'getAllEntities'>;
-  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'applyExternalImpulse'>;
-  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid'>;
-  readonly mining: Pick<AsteroidMining, 'hit' | 'apply'>;
+  readonly motion: Pick<PlayerMotionService, 'releaseContourLock' | 'kick' | 'clientFlies'>;
+  readonly rocks: Pick<AsteroidManager, 'spatialIndex' | 'getAsteroid' | 'wake' | 'refileContact'>;
+  readonly mining: Pick<AsteroidMining, 'apply'>;
   readonly damage: Pick<ShipDamage, 'apply'>;
   readonly pickups: Pick<SatellitePickupManager, 'getAllPickups' | 'damage'>;
   readonly collisions: Pick<
     CollisionAuthority,
-    'collectAsteroidPickupHits' | 'collectShipAsteroidHits' | 'collectTowedAsteroidHits'
+    'collectAsteroidPickupHits' | 'collectShipAsteroidHits'
   >;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
   readonly spiders: Pick<SpiderField, 'drainAttacks' | 'isAttackActive'>;
   readonly serverNow: () => number;
+  /** The current simulation tick, which pose ticks are measured against. */
+  readonly frame: () => number;
   readonly asteroidHits: Pick<AsteroidHitFeedback, 'emit'>;
+};
+
+export type BeltPhysicsInputs = {
+  readonly actors: Pick<EntityManager, 'getAllEntities'>;
+  readonly rocks: Pick<AsteroidManager, 'wakeAround' | 'collideAwake'>;
+  readonly impacts: Pick<ImpactFeed, 'record'>;
 };
 
 export type ShipDamageOutcome =
@@ -304,6 +312,14 @@ export interface AppliedAsteroidHit {
   points: number;
   newAsteroids: AsteroidData[];
   origin?: Position;
+  /** Where on the rock's rim a laser struck; absent for blows with no single contact point. */
+  contact?: Position;
+  /** Share of a surviving rock's health spent once this hit landed (0..1). */
+  wear?: number;
+  /** Set on both rocks of a towed-cargo smash. */
+  smash?: true;
+  /** A destroyed rock's motion and stuff, for the browsers' cosmetic debris. */
+  debris?: BreakDebris;
 }
 
 export type AsteroidMiningInputs = {

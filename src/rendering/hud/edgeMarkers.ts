@@ -1,0 +1,259 @@
+import { COOPERATIVE } from '../../../shared/cooperativeRules';
+import type { Position } from '../../../shared-types';
+import { hexToRgba } from '../../utils/colorUtils';
+import type { HudMarker } from './hudModel';
+import {
+  chevron,
+  drawFloatingValue,
+  formatRange,
+  HUD_INK,
+  type HudRect,
+  valueFont,
+} from './hudStyle';
+
+const RESCUE_INK = '#FFBD69';
+const EDGE = 30;
+// Room for the halo and the two-line label beside it, so neither touches a panel.
+const OBSTACLE_MARGIN = 22;
+
+/** Two edge markers closer than this along the edge stack instead of overprinting. */
+const MARKER_SPACING = 38;
+
+const screen = { x: 0, y: 0 };
+const placed: EdgePoint[] = [];
+
+type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
+
+interface EdgePoint {
+  x: number;
+  y: number;
+  edge: 'top' | 'bottom' | 'left' | 'right';
+}
+
+/** Where the ray from the ship toward an off-screen point leaves the inset screen rectangle. */
+function edgePoint(
+  originX: number,
+  originY: number,
+  targetX: number,
+  targetY: number,
+  width: number,
+  height: number
+): EdgePoint {
+  const dx = targetX - originX;
+  const dy = targetY - originY;
+  const left = EDGE;
+  const right = width - EDGE;
+  const top = EDGE;
+  const bottom = height - EDGE;
+  let t = Number.POSITIVE_INFINITY;
+  let edge: EdgePoint['edge'] = 'right';
+  if (dx > 1e-6) {
+    const tx = (right - originX) / dx;
+    if (tx < t) {
+      t = tx;
+      edge = 'right';
+    }
+  } else if (dx < -1e-6) {
+    const tx = (left - originX) / dx;
+    if (tx < t) {
+      t = tx;
+      edge = 'left';
+    }
+  }
+  if (dy > 1e-6) {
+    const ty = (bottom - originY) / dy;
+    if (ty < t) {
+      t = ty;
+      edge = 'bottom';
+    }
+  } else if (dy < -1e-6) {
+    const ty = (top - originY) / dy;
+    if (ty < t) {
+      t = ty;
+      edge = 'top';
+    }
+  }
+  if (!Number.isFinite(t)) {
+    return { x: right, y: originY, edge: 'right' };
+  }
+  return {
+    x: Math.max(left, Math.min(right, originX + dx * t)),
+    y: Math.max(top, Math.min(bottom, originY + dy * t)),
+    edge,
+  };
+}
+
+/** Slide a marker along its edge until it clears every HUD panel. */
+function clearOfPanels(
+  point: EdgePoint,
+  panels: readonly HudRect[],
+  width: number,
+  height: number
+) {
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const panel of panels) {
+      const x0 = panel.x - OBSTACLE_MARGIN;
+      const x1 = panel.x + panel.width + OBSTACLE_MARGIN;
+      const y0 = panel.y - OBSTACLE_MARGIN;
+      const y1 = panel.y + panel.height + OBSTACLE_MARGIN;
+      if (point.x < x0 || point.x > x1 || point.y < y0 || point.y > y1) {
+        continue;
+      }
+      if (point.edge === 'top' || point.edge === 'bottom') {
+        const leftFree = x0 > EDGE;
+        const rightFree = x1 < width - EDGE;
+        if (!(leftFree || rightFree)) {
+          // A band as wide as the screen (the phone's control row): rise above it or drop below.
+          point.y = point.edge === 'bottom' ? y0 : y1;
+        } else {
+          const toLeft = point.x - x0;
+          const toRight = x1 - point.x;
+          point.x = leftFree && (toLeft < toRight || !rightFree) ? x0 : x1;
+        }
+      } else {
+        const toTop = point.y - y0;
+        const toBottom = y1 - point.y;
+        point.y = toTop < toBottom && y0 > EDGE ? y0 : y1 < height - EDGE ? y1 : y0;
+      }
+      moved = true;
+    }
+    if (!moved) {
+      return;
+    }
+  }
+}
+
+/**
+ * Slide a marker along its edge past any marker already placed there, so two partners flying
+ * together get two readable markers rather than one overprinted blur.
+ */
+function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
+  for (let pass = 0; pass < placed.length + 1; pass++) {
+    const blocker = placed.find(
+      (other) =>
+        Math.abs(other.x - point.x) < MARKER_SPACING && Math.abs(other.y - point.y) < MARKER_SPACING
+    );
+    if (!blocker) {
+      return;
+    }
+    if (point.edge === 'top' || point.edge === 'bottom') {
+      const toward = point.x >= width / 2 ? -1 : 1;
+      point.x = blocker.x + toward * MARKER_SPACING;
+    } else {
+      const toward = point.y >= height / 2 ? -1 : 1;
+      point.y = blocker.y + toward * MARKER_SPACING;
+    }
+  }
+}
+
+/**
+ * Off-screen markers: a lit chevron at the screen edge pointing at each partner (and at the
+ * furnace a tow is headed for), with a name and range, so the pair always knows where the other
+ * one is. Markers slide along the edge to stay clear of the HUD panels.
+ */
+export function drawEdgeMarkers(
+  ctx: CanvasRenderingContext2D,
+  markers: readonly HudMarker[],
+  project: WorldToScreen,
+  origin: Position,
+  viewport: { width: number; height: number },
+  panels: readonly HudRect[],
+  compact: boolean,
+  now: number
+): void {
+  if (markers.length === 0) {
+    return;
+  }
+  project(screen, origin);
+  const originX = screen.x;
+  const originY = screen.y;
+  const px = compact ? 10 : 11;
+  placed.length = 0;
+  ctx.save();
+  for (const marker of markers) {
+    // Nearby downed crew already wear a rescue beacon at the edge.
+    if (marker.kind === 'downed-partner' && marker.distance <= COOPERATIVE.rescueBeaconRadius) {
+      continue;
+    }
+    project(screen, marker.position);
+    const onScreen =
+      screen.x >= EDGE &&
+      screen.x <= viewport.width - EDGE &&
+      screen.y >= EDGE &&
+      screen.y <= viewport.height - EDGE;
+    if (onScreen) {
+      continue;
+    }
+    const point = edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height);
+    clearOfPanels(point, panels, viewport.width, viewport.height);
+    clearOfMarkers(point, viewport.width, viewport.height);
+    placed.push(point);
+    const bearing = Math.atan2(screen.y - originY, screen.x - originX);
+    const ink = marker.kind === 'downed-partner' ? RESCUE_INK : marker.color;
+    const pulse = marker.kind === 'downed-partner' ? 0.5 + 0.5 * Math.sin(now / 150) : 0;
+    const size = (compact ? 8 : 9) * (1 + pulse * 0.25);
+
+    // Halo disc, then the chevron with a lit edge.
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, size + 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(4, 8, 20, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(ink, 0.55 + 0.4 * pulse);
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    if (marker.kind === 'destination') {
+      // A furnace destination wears a small flame-gold diamond instead of a crew chevron.
+      ctx.beginPath();
+      ctx.moveTo(point.x + Math.cos(bearing) * size, point.y + Math.sin(bearing) * size);
+      ctx.lineTo(
+        point.x + Math.cos(bearing + 2.3) * size * 0.7,
+        point.y + Math.sin(bearing + 2.3) * size * 0.7
+      );
+      ctx.lineTo(
+        point.x - Math.cos(bearing) * size * 0.25,
+        point.y - Math.sin(bearing) * size * 0.25
+      );
+      ctx.lineTo(
+        point.x + Math.cos(bearing - 2.3) * size * 0.7,
+        point.y + Math.sin(bearing - 2.3) * size * 0.7
+      );
+      ctx.closePath();
+      ctx.fillStyle = ink;
+      ctx.fill();
+    } else {
+      chevron(ctx, point.x, point.y, size, bearing, ink);
+    }
+
+    // Label inward from the edge: name, then range.
+    const label = marker.kind === 'downed-partner' ? `${marker.label} · rescue` : marker.label;
+    const range = formatRange(marker.distance);
+    ctx.font = valueFont(px, 600);
+    const labelWidth = Math.min(ctx.measureText(label).width, compact ? 96 : 140);
+    ctx.font = valueFont(px - 1, 500);
+    const rangeWidth = ctx.measureText(range).width;
+    const blockWidth = Math.max(labelWidth, rangeWidth);
+    let lx = point.x;
+    let ly = point.y;
+    let align: CanvasTextAlign = 'center';
+    const gap = size + 9;
+    if (point.edge === 'left') {
+      lx = point.x + gap;
+      align = 'left';
+    } else if (point.edge === 'right') {
+      lx = point.x - gap;
+      align = 'right';
+    } else if (point.edge === 'top') {
+      ly = point.y + gap + 4;
+    } else {
+      ly = point.y - gap - 14;
+    }
+    if (align === 'center') {
+      lx = Math.max(blockWidth / 2 + 6, Math.min(viewport.width - blockWidth / 2 - 6, lx));
+    }
+    const topLine = align === 'center' ? ly : ly - 6;
+    drawFloatingValue(ctx, label, lx, topLine, px, ink, align, 600, labelWidth);
+    drawFloatingValue(ctx, range, lx, topLine + px + 1, px - 1, HUD_INK.label, align, 500);
+  }
+  ctx.restore();
+}

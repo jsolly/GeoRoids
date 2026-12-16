@@ -25,6 +25,7 @@ import { AsteroidLifecycle } from './AsteroidLifecycle';
 import { AsteroidManager } from './AsteroidManager.ts';
 import { AsteroidMining } from './AsteroidMining';
 import { BeltCrawlerManager } from './BeltCrawlerManager';
+import { BeltPhysics } from './BeltPhysics';
 import { BotFleet } from './BotFleet';
 import { CargoOffloadManager } from './CargoOffloadManager';
 import { ChargedWeaponManager } from './ChargedWeaponManager';
@@ -40,6 +41,7 @@ import { FurnaceTravelManager } from './FurnaceTravelManager';
 import { GameLoopHealth, type GameLoopHealthSnapshot } from './GameLoopHealth';
 import { GlowtoyManager } from './GlowtoyManager';
 import { HiveEncounters } from './HiveEncounters';
+import { ImpactFeed } from './ImpactFeed';
 
 import { LaserCombat, type ServerLaser } from './LaserCombat';
 import { LootCollectionManager } from './LootCollectionManager';
@@ -48,10 +50,11 @@ import { PilotLedger } from './PilotLedger';
 import { PilotSessionLifecycle } from './PilotSessionLifecycle';
 import { PlayerMotionService } from './PlayerMotionService';
 import { RNGService } from './RNGService';
+import { RockFragments } from './RockFragments';
 import { RolyPolyManager } from './RolyPolyManager';
 import { SatellitePickupField } from './SatellitePickupField';
 import { SatellitePickupManager } from './SatellitePickupManager';
-import { ServerClock } from './ServerClock';
+import { ServerClock, SteppedServerClock } from './ServerClock';
 import { SettlementLedger } from './SettlementLedger';
 import { ShipAbilityManager } from './ShipAbilityManager';
 import { ShipDamage } from './ShipDamage';
@@ -71,6 +74,7 @@ import type {
 import { WorldCheckpointer } from './WorldCheckpointer';
 import { WorldDiscovery } from './WorldDiscovery';
 import { WorldHazards } from './WorldHazards';
+import { WorldIds } from './WorldIds';
 import { WorldPause } from './WorldPause';
 
 const MAX_PENDING_LOOT_COLLECTIONS = 256;
@@ -96,7 +100,7 @@ export class GameEngine {
   public readonly pilotSessions: PilotSessionLifecycle;
   public readonly asteroidField: AsteroidField;
   public readonly furnaceDeliveries: FurnaceDeliveryManager;
-  public readonly asteroidMining: AsteroidMining;
+  private readonly asteroidMining: AsteroidMining;
   public readonly contactCombat: ContactCombat;
   public readonly civicTransactions: CivicTransactions;
   private readonly entityManager: EntityManager;
@@ -111,6 +115,8 @@ export class GameEngine {
     this.asteroidManager.getAsteroid(id)
   );
   private rngService: RNGService;
+  /** Names the world's saved kinds of entity: rocks, point loot, bots and pilots. */
+  public readonly entityIds: WorldIds;
   private collisionAuthority = new CollisionAuthority();
   private gameTime = 0;
   private gameLoopInterval: NodeJS.Timeout | null = null;
@@ -160,6 +166,8 @@ export class GameEngine {
       this.toolStarts = this.toolFlights.captureStartPositions();
     },
     () => this.asteroidManager.updateMotion(this.toolFlights.hasOutboundFlight()),
+    () => this.beltPhysics.advance(),
+    () => this.asteroidManager.advanceFragments((rock) => this.asteroidLifecycle.remove(rock.id)),
     (frame, now) => this.hives.advance(frame, now),
     (frame) => this.rolyPolys.advance(frame),
     (frame) => this.glowtoys.advance(frame),
@@ -254,12 +262,24 @@ export class GameEngine {
   public readonly chargedWeapons: ChargedWeaponManager<ServerLaser>;
   private readonly surveyProbeManager = new SurveyProbeManager();
   private readonly contourBridges: CooperativeContourBridges;
-  public readonly playerMotion = new PlayerMotionService((id, from, source, target, count) =>
-    this.contourBridges.noteHop(id, from, source, target, count, this.gameTime)
+  public readonly playerMotion = new PlayerMotionService(
+    (id, from, source, target, count) =>
+      this.contourBridges.noteHop(id, from, source, target, count, this.gameTime),
+    {
+      probe: (actor, pose, incoming, tick) =>
+        this.contactCombat.poseContact(actor, pose, incoming, tick, false),
+      frame: () => this.gameTime,
+      commit: (actor, pose, incoming, tick) => {
+        this.contactCombat.poseContact(actor, pose, incoming, tick, true);
+      },
+    }
   );
   public readonly furnaceTravel: FurnaceTravelManager;
   private departedPlayers: string[] = [];
   public readonly asteroidHitFeedback = new AsteroidHitFeedback();
+  /** Physical contacts waiting for the next broadcast. */
+  public readonly impacts = new ImpactFeed();
+  private readonly beltPhysics: BeltPhysics;
   public readonly surgeRings: SurgeRings;
 
   private readonly bots: BotFleet;
@@ -282,6 +302,7 @@ export class GameEngine {
     this.worldSeed = loaded?.world?.seed ?? rngSeed ?? TERRAIN.DEFAULT_SEED;
     this.worldStartedAt = loaded?.world?.startedAt ?? this.serverClock.now();
     this.rngService = new RNGService(this.worldSeed);
+    this.entityIds = new WorldIds(loaded?.economy?.entityIds);
     this.regionalField = new RegionalAsteroidField(
       this.worldSeed,
       loaded?.sectors,
@@ -318,6 +339,8 @@ export class GameEngine {
     this.surgeRings = new SurgeRings({ actors: this.entityManager, motion: this.playerMotion });
     this.asteroidManager = new AsteroidManager(
       this.rngService,
+      this.entityIds,
+      new RockFragments(() => this.gameTime),
       this.furnaces,
       (rock) => {
         this.asteroidLifecycle.afterDestruction(rock);
@@ -340,7 +363,12 @@ export class GameEngine {
       isPaused: () => this.pause.paused(),
       now: () => this.getServerTime(),
     });
-    this.lootManager = new LootManager(this.rngService, () => this.getServerTime(), this.mapAssets);
+    this.lootManager = new LootManager(
+      this.rngService,
+      this.entityIds,
+      () => this.getServerTime(),
+      this.mapAssets
+    );
     this.discovery = new WorldDiscovery({
       exploration: this.exploration,
       loot: this.lootManager,
@@ -363,6 +391,7 @@ export class GameEngine {
       loot: this.lootManager,
       rocks: this.asteroidManager,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       removePlayer: (id) => this.depart(id),
     });
     this.lootManager.restorePoints(loaded?.economy?.pointLoot ?? []);
@@ -427,6 +456,8 @@ export class GameEngine {
       probes: this.surveyProbeManager,
       ledger: this.pilotLedger,
       canTarget: (entity, asteroid, cargo) => this.toolFlights.canTarget(entity, asteroid, cargo),
+      flownHull: (actorId, frame, out) => this.playerMotion.flownHullInto(actorId, frame, out),
+      motionClientFlies: (actorId) => this.playerMotion.clientFlies(actorId),
       frame: () => this.gameTime,
       now: () => this.getServerTime(),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
@@ -523,7 +554,14 @@ export class GameEngine {
       collisions: this.collisionAuthority,
       spiders: this.spiderField,
       serverNow: () => this.getServerTime(),
+      frame: () => this.gameTime,
       asteroidHits: this.asteroidHitFeedback,
+      impacts: this.impacts,
+    });
+    this.beltPhysics = new BeltPhysics({
+      actors: this.entityManager,
+      rocks: this.asteroidManager,
+      impacts: this.impacts,
     });
 
     this.pilotSessions = new PilotSessionLifecycle({
@@ -557,10 +595,12 @@ export class GameEngine {
       campaign: this.cooperative,
       exploration: this.exploration,
       furnaces: this.furnaces,
+      ids: this.entityIds,
       seed: this.worldSeed,
       startedAt: this.worldStartedAt,
       now: () => this.getServerTime(),
       frame: () => this.gameTime,
+      stepped: this.serverClock instanceof SteppedServerClock,
     });
 
     this.snapshots = new SnapshotProjection({
@@ -835,6 +875,14 @@ export class GameEngine {
     return this.worldSeed;
   }
 
+  /**
+   * Where the world's seeded random stream stands, for the determinism scenario: two runs that
+   * agree on every row but drew a different number of times would still disagree here.
+   */
+  public randomStateForTesting(): number {
+    return this.rngService.state();
+  }
+
   public getDiagnostics(): {
     isPaused: boolean;
     gameTime: number;
@@ -897,12 +945,14 @@ export class GameEngine {
     this.satelliteField.clearPendingFeedback();
     this.furnaceDeliveries.clearPendingFeedback();
     this.surgeRings.clear();
+    this.impacts.clear();
   }
 
   // Clear ambient entities and pending combat without replacing player sessions.
   private clearWorldObjects(): void {
     // Clear the asteroid field
     this.asteroidManager.clearAsteroids();
+    this.furnaceDeliveries.reset();
     this.lootManager.clear();
     this.remains.clear();
     this.rolyPolys.clear();

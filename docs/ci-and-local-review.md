@@ -11,10 +11,10 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | --- | --- |
 | `pre-commit` | staged Markdown and the Bash floor; then Biome and, for Astro/Svelte components, Prettier fix each fully staged file and restage it, and Biome lint (`check:lint`) and `check:format` fail on what remains. Merge, rebase and cherry-pick commits run it too |
 | `pre-merge-commit` | the pre-commit checks, without fixing, on a clean `git merge` result (Git has already written the merge's tree); when it refuses the merge, `git commit` completes it with pre-commit's fixes |
-| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip` and `check:ts-prune`, every stage even after one fails; no tests |
+| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune` and `check:determinism`, every stage even after one fails; no tests and no shader check |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | the Bash floor and Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the steps of CI's `static-checks`, `actions-contracts` and `scenario-tests` lanes in CI's order; every stage runs and the run ends with one list of the failures |
-| `Browser sanity`, optional | the WebGL2 renderer (`?renderer=webgl2`, failing unless it draws) in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
+| `Browser sanity`, optional | the default WebGL2 world renderer (failing unless it draws) in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
 | `Production sanity`, after a production deployment | the release check below |
 
 No hook, gate or CI lane runs a security scanner. GitHub secret scanning with
@@ -27,11 +27,11 @@ stays excluded (CVE-2026-33634).
 
 `static-checks`, `actions-contracts`, `scenario-tests` and `railpack-build`
 start concurrently.
-Static checks cover Python types, lint, formatting, unused code, Markdown, YAML,
-TypeScript, Astro/Svelte diagnostics and benchmark types.
+Static checks cover Python types, lint, formatting, unused code, the game rules'
+determinism, Markdown, YAML, TypeScript, Astro/Svelte diagnostics and benchmark types.
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
-Scenario tests run `npm run build` (which compiles and validates the Wiki),
-install Chromium and run `npm test`, both suites. Railpack build
+Scenario tests install Chromium, run `npm run check:shaders` and `npm run build`
+(which compiles and validates the Wiki), then run `npm test`, both suites. Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
 then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
@@ -71,8 +71,10 @@ Merging follows [Ship](../AGENTS.md#ship).
 Testing commands and suite rules live in [tests/AGENTS.md](../tests/AGENTS.md).
 `npm run gate` (`gate/run.sh`) is a plain sequential runner that streams each
 stage's output: the Bash floor and Checkov, then Python types, lint, Knip,
-ts-prune, Markdown, YAML, TypeScript, Astro/Svelte diagnostics, frontend
-formatting, benchmark types, Actions, build and both scenario suites. It reuses
+ts-prune, determinism, Markdown, YAML, TypeScript, Astro/Svelte diagnostics,
+frontend formatting, benchmark types, Actions, the WebGL2 shader check
+(`check:shaders`, which compiles and links every program the renderer builds in
+headless Chromium), build and both scenario suites. It reuses
 nothing from an earlier run. It does not run the `railpack-build` lane; run
 `scripts/railpack-build.sh` to reproduce that. There is no coverage reporting.
 

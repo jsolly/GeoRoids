@@ -14,7 +14,6 @@ export interface CrewRescueView {
   shipmentValue: number;
   supplyValue: number;
   canWithdraw: boolean;
-  hazard: string | null;
 }
 export function readCrewRescue(): CrewRescueView {
   const manager = PlayerManager.getInstance();
@@ -23,7 +22,6 @@ export function readCrewRescue(): CrewRescueView {
   const source = pilot ? worldFurnaces.intakeAt(pilot.ship.position) : undefined;
   const supplyValue = campaign?.supplies.find((s) => s.id === source?.id)?.value ?? 0;
   const now = Date.now() + (pilot?.ship.furnaceClockOffsetMs ?? 0);
-  const phase = campaign?.hazard;
   const common = {
     active: cooperativeActive(),
     supplyValue,
@@ -35,10 +33,6 @@ export function readCrewRescue(): CrewRescueView {
         (pilot.ship.harpoonTargetId == null || pilot.ship.harpoonTargetId === '') &&
         supplyValue > 0
     ),
-    hazard:
-      phase && phase.phase !== 'quiet'
-        ? `${phase.kind === 'swarm' ? 'Spider swarm' : 'Meteor shower'} ${phase.phase === 'warning' ? 'in' : 'ends in'} ${Math.max(0, Math.ceil(((phase.phase === 'warning' ? phase.startsAt : phase.endsAt) - now) / 1000))}s`
-        : null,
   };
   if (!pilot) {
     return { ...common, downedSeconds: null, target: null, reviveSeconds: null };

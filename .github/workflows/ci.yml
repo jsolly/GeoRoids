@@ -46,6 +46,7 @@ jobs:
       - run: npm run check:lint
       - run: npm run check:knip
       - run: npm run check:ts-prune
+      - run: npm run check:determinism
       - run: npm run check:md
       - run: npm run check:yaml
       - run: npm run check:ts
@@ -97,7 +98,8 @@ jobs:
       - name: Build the server with the pinned Railpack release
         run: bash scripts/railpack-build.sh
   # Builds the client and plays it: every scenario drives the built game in Chromium against the
-  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too.
+  # real server, as a pilot would. The build's own checks (wiki, types, built client) run here too,
+  # and so does the WebGL2 shader check, which needs the same Chromium.
   scenario-tests:
     name: scenario-tests
     runs-on: ubuntu-24.04-arm
@@ -124,6 +126,8 @@ jobs:
         run: echo "MISE_GITHUB_TOKEN=" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm run browser:install
+      # Compiles and links every WebGL2 program the renderer builds, in this lane's Chromium.
+      - run: npm run check:shaders
       - run: npm run build
       - run: npm test
   # Every PR, Dependabot's included, runs every job; labels start no runs.

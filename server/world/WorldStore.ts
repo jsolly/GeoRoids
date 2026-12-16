@@ -5,7 +5,7 @@ import type { BeltSlotState } from '../../shared/asteroidBelt';
 import { validCooperativeRecord } from '../../shared/cooperativeWorld';
 import { flightReturnWindowOpen } from '../../shared/playerMotion';
 import { isShipKitId } from '../../shared/shipKits';
-import { parseSectorId } from '../../shared/world';
+import { WORLD } from '../../shared/world';
 import type {
   AsteroidData,
   CivicModule,
@@ -17,7 +17,8 @@ import type {
   ShipKitId,
   Velocity,
 } from '../../shared-types';
-import { readCooperativeWorld } from './cooperativeSchema';
+import type { SavedEntityIds } from '../core/WorldIds';
+import { hasCooperativeSchema, readCooperativeWorld } from './cooperativeSchema';
 import {
   readSavedEconomy,
   readSavedPilot,
@@ -25,7 +26,7 @@ import {
   readSavedWorld,
   validHullFlight,
 } from './worldDataValidation';
-import type { LoadedWorld, WorldCheckpoint } from './worldPersistence';
+import type { DiscardedWorld, LoadedWorld, WorldCheckpoint } from './worldPersistence';
 
 /** Browser credential plus the saved score and optional recent flight. */
 export interface PersistentPilot {
@@ -77,6 +78,11 @@ export interface RestorableFlight extends PersistentPilot {
 export interface SavedEconomy {
   settlement: SettlementState;
   pointLoot: SavedPointLoot[];
+  /**
+   * The last number the world gave each saved kind of entity (`server/core/WorldIds.ts`).
+   * Absent on older rows, whose names are UUID-shaped and cannot meet a counted one.
+   */
+  entityIds?: SavedEntityIds;
 }
 
 /** The world row: its metadata plus the shared exploration atlas, which every row requires. */
@@ -134,10 +140,40 @@ export function restorableFlight(
 }
 
 /**
+ * The generation a saved world row names, read without validating anything
+ * else in it, so a world from an earlier generation can be discarded before
+ * rows shaped for that generation reach today's validators. A row without a
+ * generation predates generations and reads as 0. A row that is not a JSON
+ * object is corrupt, not old, and is refused.
+ */
+function savedWorldGeneration(json: string): number {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch (error) {
+    throw new Error('Saved world is not valid JSON; refusing to replace player progress', {
+      cause: error,
+    });
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Saved world is invalid; refusing to replace player progress');
+  }
+  if (!('generation' in value)) {
+    return 0;
+  }
+  const generation = value.generation;
+  if (typeof generation !== 'number' || !Number.isSafeInteger(generation)) {
+    throw new Error('Saved world generation is invalid; refusing to replace player progress');
+  }
+  return generation;
+}
+
+/**
  * Single-writer SQLite transactions keep cargo consumption, shared scores and
  * discoveries together.
  *
- * Opening the database parses and validates every saved sector once so the
+ * Opening the database first discards a world saved under another
+ * `WORLD.generation`, then parses and validates every saved sector once so the
  * write path can refuse duplicate asteroids across sectors. The store itself
  * is synchronous; a `WorldPersistence` adapter decides which thread it runs on.
  */
@@ -151,6 +187,8 @@ export class WorldStore {
   /** Rows parsed while opening, handed over once by `loadSectors` and then released. */
   private openedSectors: Map<string, AsteroidData[]> | undefined;
   private worldJson: string | undefined;
+  /** The world this store erased for its generation, reported once by `load`. */
+  private discarded: DiscardedWorld | undefined;
 
   constructor(path: string) {
     if (path !== ':memory:') {
@@ -164,11 +202,30 @@ export class WorldStore {
         CREATE TABLE IF NOT EXISTS sectors (id TEXT PRIMARY KEY, json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS economy (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS pilots (id TEXT PRIMARY KEY, json TEXT NOT NULL);`);
+      this.discardEarlierGeneration();
       this.openedSectors = this.indexPersistedSectors();
     } catch (error) {
       this.db.close();
       throw error;
     }
+  }
+
+  /**
+   * Erase a world saved under another generation before any of its rows is
+   * validated: its sectors, pilots and economy were shaped for that
+   * generation, and the current validators may refuse them.
+   */
+  private discardEarlierGeneration(): void {
+    const row = this.db.prepare('SELECT json FROM world WHERE id=1').get();
+    if (!row) {
+      return;
+    }
+    const generation = savedWorldGeneration(String(row['json']));
+    if (generation === WORLD.generation) {
+      return;
+    }
+    this.reset();
+    this.discarded = { generation };
   }
 
   /** Record a sector row in the duplicate-deposit index; the caller has checked for conflicts. */
@@ -278,35 +335,21 @@ export class WorldStore {
   }
 
   load(): LoadedWorld {
+    this.discardEarlierGeneration();
+    const discarded = this.discarded;
+    this.discarded = undefined;
     const row = this.db.prepare('SELECT json FROM economy WHERE id=1').get();
     const saved: unknown = row ? JSON.parse(String(row['json'])) : {};
     const cooperative = readCooperativeWorld(this.db);
     const economy = readSavedEconomy(saved);
     return {
+      ...(discarded ? { discarded } : {}),
       ...(cooperative ? { cooperative } : {}),
       economy,
       world: this.loadWorld(),
       pilots: this.loadPilots(),
       sectors: this.loadSectors(),
     };
-  }
-
-  /** One saved row, for tests and tooling; the server reads the world once through `load`. */
-  loadSector(id: string): AsteroidData[] | undefined {
-    if (parseSectorId(id) === null) {
-      throw new Error(`Invalid sector identity ${id}`);
-    }
-    const row = this.db.prepare('SELECT json FROM sectors WHERE id=?').get(id);
-    if (!row) {
-      return undefined;
-    }
-    let value: unknown;
-    try {
-      value = JSON.parse(String(row['json']));
-    } catch (error) {
-      throw new Error(`Saved sector ${id} is not valid JSON`, { cause: error });
-    }
-    return readSavedSector(id, value);
   }
 
   /**
@@ -398,7 +441,8 @@ export class WorldStore {
   reset(): void {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      if (readCooperativeWorld(this.db)) {
+      // Only the schema marker is read: the records belong to the world being erased.
+      if (hasCooperativeSchema(this.db)) {
         this.db.exec('DELETE FROM cooperative_records; UPDATE cooperative_schema SET activated=0;');
       }
       this.db.exec(

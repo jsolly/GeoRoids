@@ -7,8 +7,93 @@ flight. There is no asteroid selection or tool mode.
 A Hauler presses **E** to attach to a nearby asteroid and tows it at the cable's
 original length. Press **E** again to release it. Attached cargo cannot damage its
 Hauler or be destroyed by crew lasers. Other asteroids remain dangerous; crew
-ships can overlap safely. Tow surveyed cargo into a furnace to award the Hauler
-and each contributing Scout. Construction attribution does not change personal payouts.
+hulls bump gently off each other without damage. Tow surveyed cargo into a
+furnace to award the Hauler and each contributing Scout. Construction
+attribution does not change personal payouts.
+
+## Contacts
+
+Every contact between a ship, a rock and towed cargo is a physical one, solved
+by the shared core in `shared/physics/`: circle bodies whose hit radius is the
+drawn size, mass from material density × size² (`MATERIAL_BODIES`) or the ship
+kit (`ShipKit.mass`, a Hauler outweighs a Scout), restitution and friction per
+material, and an impulse with Coulomb friction, so a glancing knock spins both
+bodies (`resolveContact`). Speed and spin above the belt's natural ceilings bleed
+off each tick on both sides (`shedExcessMotion`).
+
+What a blow does is read from the speed change each body felt
+(`shared/physics/impact.ts`): a hull takes `DAMAGE.ASTEROID_COLLISION` past
+`IMPACT.HULL_HARM` and twice that past `IMPACT.HULL_CRUSH`; a rammed rock
+shatters past its material's `IMPACT.ROCK_BREAK`; and towed cargo smashes itself
+and what it hit when the blow carries `IMPACT.CARGO_SMASH_IMPULSE`, scored to the
+towing Hauler, with a `smash` impact event. Impulse, not speed change, decides a
+smash, so a heavy rock flung on its cable breaks what a light one only bounces
+off. A colossal deposit never shatters from a blow.
+
+The tow cable is a damped spring (`shared/physics/towSpring.ts`): past its rest
+length it pulls `TOW_SPRING.STIFFNESS` per px of stretch plus
+`TOW_SPRING.DAMPING` per px per tick of separating speed, on the pair's effective
+mass, capped at `TOW_SPRING.TENSION_CAP`. The impulse is equal and opposite,
+split by inverse mass, so cargo swings and settles behind its Hauler and a heavy
+rock holds the hull back. Towed cargo sheds `CARGO_DRAG / (density × size)` of its
+speed a tick. A cable asked for more than its cap once stretched
+`TOW_SPRING.SNAP_STRETCH` past its rest length snaps. The cap sits above every
+steady pull a Hauler's engines make, so a full-thrust pull on a moored bumper
+holds, and a slack line yanked at open-field cruise, even at the top speed of a
+run along the contours, stops the hull short of the snap; a Hauler sprinting a contour rail away from a moored bumper runs the
+slack out faster than the cap can stop it, and that line snaps.
+The server runs the spring
+in `ShipAbilityManager` before the belt step, against the hull its pilot's
+browser flew on that tick (`PlayerMotionService.flownHullInto`), so only the
+cargo moves there; the browser runs the same step for its own cable
+(`RockMotion.tow`) and flies the hull's share on its next step (`Ship.towPull`),
+or drops it on a frame the server carries the hull, so a handoff never banks pull
+that lands all at once when the pilot flies again.
+A fresh cable and a snap each reach nearby pilots as a
+[`towEvent`](protocol/snapshot-v4.md#wire-contract). Furnace delivery keys off
+the cargo: towed cargo that enters an intake is delivered, and cargo a cable let
+go of while moving faster than `TOW_SPRING.SLING_MIN_SPEED` stays its crew's for
+`TOW_SPRING.SLING_FRAMES` (`FurnaceDeliveryManager`). `ContactCombat` resolves hull,
+cargo and hull-to-hull contacts; `BeltPhysics` resolves rock-on-rock contacts
+right after the belt pass. Every contact hard enough to see becomes an
+[`impacts` event](protocol/snapshot-v4.md#wire-contract).
+
+Rock-on-rock pairs run over a bounded active set, not the belt
+([belt passes per frame](performance/belt-passes-per-frame.md#the-active-body-set)):
+rocks within `PHYSICS.WAKE_RADIUS` of a hull, rocks something touched or moved,
+and new fragments. A rock nothing has woken for `PHYSICS.SLEEP_FRAMES` falls
+asleep and drifts through other sleepers until something wakes it. Each awake
+rock tests only the neighbours it listed within `PHYSICS.SCAN_MARGIN` of its
+circle, and lists again once drift could have used up that margin.
+
+## Break fragments
+
+A rock of radius `FRAGMENT.MIN_PARENT_SIZE` or more throws a ring of tumbling
+fragments when it breaks (`shared/physics/fragments.ts`). Each starts on the
+parent's rim at its own heading with the velocity that point of the spinning
+parent had (drift plus spin × lever arm), the parent's spin, an outward
+`FRAGMENT.BURST_SPEED` and a signed `FRAGMENT.TUMBLE`; the ring is even, so the
+pieces carry exactly the parent's drift and spin between them. No random draw
+is involved, and the server names them from its own counter (`fragment-N`).
+Fragments are ordinary rock rows with a `fragment` marker, so they collide
+with rocks, ships and each other through the same contact solver and reach
+every pilot within `WORLD.asteroidInterestRadius` in the snapshot like any
+rock. Both sides bleed `FRAGMENT.LINEAR_DRAG` of their speed and
+`FRAGMENT.ANGULAR_DRAG` of their spin a tick after the belt step
+(`stepRockMotion`), so a fragment settles; over its last `FRAGMENT.FADE_FRAMES`
+it shrinks to `FRAGMENT.FADE_FLOOR`, and the server removes it on the
+`expiresAt` frame its marker names, `FRAGMENT.LIFETIME_FRAMES` after the break.
+
+`server/core/RockFragments.ts` owns the live set: at most
+`FRAGMENT.SECTOR_CAP` in the broken rock's sector and `FRAGMENT.WORLD_CAP` in
+the world, so a burst of breaks throws fewer pieces, then none. A fragment
+holds no ore and pays no points or loot when shot or rammed, never breaks into
+more, cannot be harpooned, coupled, probed, crawled onto or claimed by a
+spider, and is never saved: a checkpoint skips it, a sleeping sector drops it,
+and a saved sector holding one is rejected at load. Smaller debris, dust and
+sparks are the browser's own: every `asteroidDestroy` carries `debris` (the
+broken rock's drift, spin, size and material), and the break burst drifts with
+the rock.
 
 ## Reflective clusters
 
@@ -30,14 +115,14 @@ undecorated slot in one sector of `SURGE.sectorPeriod` with the additive
 `surge: true` key, using a pure sector hash and no random draws,
 so other slots keep their seeded properties; the marker saves with the sector's
 rows and a regrown slot is a surge rock again, while split fragments never
-inherit it ([release skew](protocol/snapshot-v3.md#coordinated-code-release)).
+inherit it ([release skew](protocol/snapshot-v4.md#coordinated-code-release)).
 Breaking one (laser, ram, towed impact) reaches `AsteroidLifecycle.afterDestruction`, which ignites a ring in
 `server/core/SurgeRings.ts`; furnace intake is consumption and releases none.
 Each frame the front grows `SURGE.ringSpeed` up to `SURGE.maxRadius` and pushes
 every human pilot whose hull it crosses outward once, capped at
-`SURGE.maxShipSpeed`, through `PlayerMotionService.applyExternalImpulse` — the
-same new-epoch knockback a ram uses, so the client adopts it without
-prediction. Only `getHumanPlayers` is read, so bots are never considered, and
+`SURGE.maxShipSpeed`, through `PlayerMotionService.kick` — the same motion
+kick a hull bump uses: the pilot's browser adds the velocity change from the
+next snapshot and keeps flying, with no new epoch and no snap. Only `getHumanPlayers` is read, so bots are never considered, and
 the motion service refuses dead, exploding or respawning ships. Pilots in an
 overlay hold (map or tool picker open, and every furnace ride, which holds the
 overlay until it ends), on a contour-bridge glide (`contourTransit`), or
@@ -60,7 +145,7 @@ friendly fire, bounce limits, and shot expiration still apply.
 
 ## Multiplayer protocol
 
-Every pilot uses snapshot v3 with `asteroidInteractions:1`, acknowledged by the
+Every pilot uses snapshot v4 with `asteroidInteractions:1`, acknowledged by the
 server with a private resume token. Unsupported clients cannot join. The server
 owns projectile collisions, and clients render keyed projectile snapshots.
 Reflective phenomena are generated with each world sector and persist with its
@@ -69,7 +154,7 @@ browser's bank, cargo and purchase receipts across disconnects and server restar
 Tokens appear only on the joined socket, not in the common public world. Join
 records the client and server Git identities that issued the token and last
 wrote the bank, plus the server times of those writes. Server-only bank writes
-omit a client identity. Those stamps do not replace the snapshot-v3 join gate.
+omit a client identity. Those stamps do not replace the snapshot-v4 join gate.
 A brief reconnect keeps the current pose; carrying cargo preserves that field
 position even after a longer absence. Death discards carried points and always schedules a respawn. Banked points survive. Bank balances and
 the shared world stay until `WORLD.generation` changes.

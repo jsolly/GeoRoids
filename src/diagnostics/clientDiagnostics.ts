@@ -2,7 +2,8 @@ import { formatDebugDiagnostics, sanitizeDebugDiagnostics } from '../../shared/d
 import { getTerrainSeed } from '../../shared/terrainField';
 import type { DebugDiagnosticSnapshot } from '../../shared-types';
 import { readAudioDiagnostics } from '../audio/audioRuntime';
-import { readMusicDiagnostics } from '../audio/musicBeds';
+import { readMusicDiagnostics } from '../audio/music';
+import { readSampleBankDiagnostics } from '../audio/sampleBank';
 import { GameController } from '../core/gameController';
 import { readTouchControlDiagnostics } from '../input/touchControls';
 import { readStoredResumeName } from '../network/services/resumeCredential';
@@ -49,11 +50,8 @@ export function captureClientDiagnostics(): DebugDiagnosticSnapshot {
     graphics: {
       bitmapBudget: readBitmapBudget(),
       maxDpr: graphics['maxDpr'],
-      glow: graphics['glow'],
       source: graphics['source'],
-      scanScenery: graphics['scanScenery'],
-      scanSceneryMaxPixels: graphics['scanSceneryMaxPixels'],
-      sceneryCache: { scope: 'canvas-lifetime', ...canvasManager.getScanSceneryStats() },
+      world: canvasManager.readWorldDiagnostics(),
       scanDetail: graphics['scanDetail'],
       deviceCategory: graphics['deviceCategory'],
       scanDetailReason: graphics['scanDetailReason'],
@@ -68,8 +66,13 @@ export function captureClientDiagnostics(): DebugDiagnosticSnapshot {
       flightBackingHeight: graphics['flightBackingHeight'],
       simplifiedScan: canvasManager.readSimpleScanDiagnostics(),
     },
-    audio: { ...readAudioDiagnostics(), ...readMusicDiagnostics() },
+    audio: {
+      ...readAudioDiagnostics(),
+      ...readMusicDiagnostics(),
+      samples: readSampleBankDiagnostics(),
+    },
     metrics: readDebugHudMetrics(performance.now()),
+    motion: game.motionReport(),
     connected: network.isConnected,
     running: game.getIsGameRunning(),
     ship: ship

@@ -443,6 +443,24 @@ class CanvasManager {
     paintOpaqueBackground(ctx);
   }
 
+  /**
+   * Where play draws the local ship, in client CSS pixels, and how many CSS pixels one world
+   * unit spans there: the title's launch lands its ship on this. Null before the playfield
+   * has a laid-out canvas.
+   */
+  localShipView(): { x: number; y: number; scale: number } | null {
+    const rect = this.canvas?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return null;
+    }
+    const scale = PLAYFIELD_CLOSE_SCALE * this.presentationZoom;
+    return {
+      x: rect.left + rect.width / 2 + this.cameraOffset.x * scale,
+      y: rect.top + rect.height / 2 + this.cameraOffset.y * scale,
+      scale,
+    };
+  }
+
   requireCanvas(): HTMLCanvasElement {
     if (!this.canvas) {
       throw new Error('Canvas not initialized');

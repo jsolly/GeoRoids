@@ -13,7 +13,7 @@ related:
 ---
 ## Start flying
 
-Choose Scout to explore with Mineral Scan, or Hauler to deliver ore with Tow Cable; each card compares hull, cargo, mass and fire rate, and the turntable swings your pick forward. Then select Enter Universe (a blank callsign gets a random one, your last is remembered, and names must be unique among online pilots). Your ship lifts off its pedestal, the camera rises overhead, and it dives from the whole world to your ship at Town Square (any key or tap skips it; turning off Motion skips the lift-off, and your device's reduced-motion setting skips both). Other tools must be salvaged before you can equip them. Your ship flies forward on its own: steer it, and hold the brake to stop. Learn [steering and firing](/wiki/#controls) before heading out.
+Choose Scout to explore with Mineral Scan, or Hauler to deliver ore with Tow Cable; the turntable swings your pick forward, and the plate beside it compares its hull, cargo, agility and fire rate with the other ship's. Then select Enter Universe (a blank callsign gets a random one, your last is remembered, and names must be unique among online pilots). Your ship lifts off its pad, ignites with a white flash, and the camera follows it down onto the contour floor at your spawn (any key or tap skips the rest of the flight; turning off Motion, or your device's reduced-motion setting, skips it). Other tools must be salvaged before you can equip them. Your ship flies forward on its own: steer it, and hold the brake to stop. Learn [steering and firing](/wiki/#controls) before heading out.
 
 ![A Scout cruises forward on automatic thrust, turns while steered, and stops while the brake is held.](/wiki/uploads/georoids-first-flight.png)
 

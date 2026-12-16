@@ -13,7 +13,6 @@ import type {
 } from '../../shared-types';
 import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
 import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
@@ -53,7 +52,6 @@ import { canvasManager } from '../rendering/canvasSurface';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { playSpawnFlyIn } from '../ui/spawnFlyIn';
 import { setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
@@ -242,8 +240,8 @@ export class GameController {
       // Begin sending continuous local player updates to server
       this.startPoseUpdates();
 
-      playCue('respawn');
-      playSpawnFlyIn();
+      // The title's launch voices the arrival (its ignition and the launch stinger), so the
+      // first spawn plays no respawn tone of its own.
       window.dispatchEvent(new CustomEvent('gameStart'));
       return true;
     } catch (error) {

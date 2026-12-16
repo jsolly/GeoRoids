@@ -29,6 +29,7 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
+import type { StageArrival } from '../rendering/stage/stageScene';
 import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
 import {
@@ -39,11 +40,9 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { delaySpawnFlyIn, mountSpawnFlyIn, stopSpawnFlyIn } from '../ui/spawnFlyIn';
 import { isPlayViewOn, resetPlayView } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
-import { getBuildInfoString } from '../utils/buildInfo';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
 import { logger } from '../utils/Logger';
 import { generatePilotNickname } from '../utils/pilotNickname';
@@ -82,11 +81,27 @@ interface GameRuntimeHosts {
   /** WebGL2 world canvas under the HUD canvas; absent, the 2D twin paints the world. */
   readonly worldCanvas?: HTMLCanvasElement;
   readonly titleCanvas: HTMLCanvasElement;
-  readonly spawnCanvas: HTMLCanvasElement;
   readonly placeChrome: (geometry: PlayfieldGeometry) => void;
 }
 
 let activeRuntime: (() => void) | undefined;
+
+/** Where play draws the local pilot, for the title launch to land on; null before it exists. */
+function readLaunchArrival(): StageArrival | null {
+  const ship = PlayerManager.getInstance().getLocalPlayer()?.ship;
+  const view = canvasManager.localShipView();
+  if (!ship || !view || window.innerWidth <= 0 || window.innerHeight <= 0) {
+    return null;
+  }
+  return {
+    x: ship.position.x,
+    y: ship.position.y,
+    heading: -ship.angle,
+    scale: view.scale,
+    anchorX: view.x / window.innerWidth,
+    anchorY: view.y / window.innerHeight,
+  };
+}
 
 /** Import only after the shell mounts. Production managers retain one object graph. */
 // ts-prune-ignore-next GameShell.svelte imports this lazily, and ts-prune cannot read Svelte.
@@ -99,7 +114,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
   const cleanup: (() => void)[] = [resetPlayView];
   const mapControllers = new Set<UniverseMapController>();
   const actionBindings = new Set<() => void>();
-  let spawnActive = false;
   let notifyPresentation = () => {};
   cleanup.push(() => {
     for (const map of mapControllers) {
@@ -144,14 +158,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => signal.removeEventListener('abort', dispose));
     cleanup.push(logger.attachForwarding());
     cleanup.push(hideFieldHints, resetCargoFullHint);
-    cleanup.push(
-      mountSpawnFlyIn(hosts.spawnCanvas, (visible) => {
-        spawnActive = visible;
-        if (!disposed) {
-          notifyPresentation();
-        }
-      })
-    );
     cleanup.push(installGlobalErrorLogging());
     cleanup.push(disposeAudioRuntime, disposeMusic);
     mountMusic();
@@ -170,10 +176,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       cameraMotionAllowed()
     );
     cleanup.push(() => titleStage.dispose());
+    // The ship cards show each hull lit by the stage's own meshes and shading.
+    const portraits = Object.freeze(titleStage.portraits());
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
-    cleanup.push(() => controller.detachRuntime(), stopSpawnFlyIn);
+    cleanup.push(() => controller.detachRuntime());
     controller.attachRuntime();
 
     const fallbackName = generatePilotNickname();
@@ -238,7 +246,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
             motion: motionIsOn(),
             hapticsAvailable: hapticsApiAvailable(),
           }),
-          buildInfo: getBuildInfoString(),
+          portraits,
         }),
         inPlay: isPlayViewOn(),
         crew: readCrewRescue(),
@@ -261,7 +269,6 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           toolCycle: Object.freeze(controls.toolCycle),
           tools: Object.freeze(controls.tools),
         }),
-        spawnActive,
         phone: phone?.read() ?? null,
       });
     };
@@ -295,21 +302,18 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(mountTownStore());
     const events = new AbortController();
     cleanup.push(() => events.abort());
-    let launchLeadMs = 0;
     window.addEventListener(
       'playViewOn',
       () => {
-        launchLeadMs = titleStage.handoff();
         presentation.transition();
       },
       { signal: events.signal }
     );
-    // The spawn dive starts in the same task as play: hold it while the launch finishes over it.
+    // Play has the pilot: the title's launch lands where play draws the ship.
     window.addEventListener(
       'gameStart',
       () => {
-        delaySpawnFlyIn(launchLeadMs);
-        launchLeadMs = 0;
+        titleStage.arrive(readLaunchArrival);
       },
       { signal: events.signal }
     );
@@ -534,7 +538,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         }
         // No await or import before this call: preserve the accepted user gesture.
         activateAudio();
-        playCue('ui-confirm');
+        playCue('launch-ignition');
         playStinger('launch');
         joining = true;
         joinError = null;
@@ -582,7 +586,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         setSelectedShipKitId(kit);
         titleStage.select(kit);
         if (changed) {
-          playCue('ui-select');
+          playCue(kit === 'scout' ? 'select-scout' : 'select-hauler');
         }
         presentation.transition();
       },

@@ -1,58 +1,27 @@
 <script lang="ts">
-  import { cargoCapacity } from '../../../shared/economy';
-  import { getShipKit, SHIP_KIT_IDS } from '../../../shared/shipKits';
+  import { SHIP_KIT_IDS } from '../../../shared/shipKits';
   import type { ShipKitId } from '../../../shared-types';
   import { kitHullPickerSvg } from '../../entities/ship/hullOutlines';
   import RadioGroup from '../ui/radio-group/radio-group.svelte';
   import RadioGroupItem from '../ui/radio-group/radio-group-item.svelte';
+  import { SHIP_ROSTER } from './shipRoster';
 
   let {
     selectedKit,
+    portraits,
     disabled = false,
     onselectship,
   }: {
     selectedKit: ShipKitId;
+    /** Lit renders of each hull from the menu stage; the line silhouette stands in until then. */
+    portraits: Readonly<Partial<Record<ShipKitId, string>>>;
     disabled?: boolean;
     onselectship: (kit: ShipKitId) => void;
   } = $props();
 
-  const roles: Record<ShipKitId, { role: string; description: string }> = {
-    scout: {
-      role: 'The strategist',
-      description: 'Reads the field and picks where the crew strikes next.',
-    },
-    hauler: {
-      role: 'The muscle',
-      description: 'Drags the heaviest rock home to the furnace.',
-    },
-  };
-
-  /** Each bar is the kit's own figure from the shared rules, against the larger of the two. */
-  const stats = [
-    {
-      label: 'Hull',
-      of: (kit: ShipKitId) => getShipKit(kit).maxHealth,
-      show: (v: number) => `${v}`,
-    },
-    { label: 'Cargo', of: (kit: ShipKitId) => cargoCapacity(kit), show: (v: number) => `${v}` },
-    { label: 'Mass', of: (kit: ShipKitId) => getShipKit(kit).mass, show: (v: number) => `${v}` },
-    {
-      label: 'Fire rate',
-      of: (kit: ShipKitId) => 1000 / getShipKit(kit).shotCooldown,
-      show: (v: number) => `${v.toFixed(1)}/s`,
-    },
-  ];
-
   const ships = SHIP_KIT_IDS.map((id) => ({
-    id,
-    name: getShipKit(id).name,
-    ability: getShipKit(id).abilityName,
-    ...roles[id],
-    stats: stats.map((stat) => {
-      const value = stat.of(id);
-      const most = Math.max(...SHIP_KIT_IDS.map(stat.of));
-      return { label: stat.label, text: stat.show(value), share: value / most };
-    }),
+    ...SHIP_ROSTER[id],
+    silhouette: `data:image/svg+xml,${encodeURIComponent(kitHullPickerSvg(id))}`,
   }));
 
   function select(value: string) {
@@ -78,14 +47,18 @@
         class:selected={selectedKit === ship.id}
         class:disabled
       >
-        <span class="card-head">
-          <span aria-hidden="true" class="silhouette">
-            <img
-              src={`data:image/svg+xml,${encodeURIComponent(kitHullPickerSvg(ship.id))}`}
-              width="72"
-              height="54"
-              alt=""
-            />
+        <span class="portrait" aria-hidden="true">
+          <span class="pad"></span>
+          {#if portraits[ship.id]}
+            <img class="render" src={portraits[ship.id]} alt="" />
+          {:else}
+            <img class="line" src={ship.silhouette} alt="" />
+          {/if}
+        </span>
+        <span class="card-foot">
+          <span class="ship-text">
+            <span class="ship-name">{ship.name}</span>
+            <span class="ship-role">{ship.role}</span>
           </span>
           <RadioGroupItem
             id={`ship-${ship.id}`}
@@ -94,21 +67,6 @@
             class="ship-radio after:hidden"
           />
         </span>
-        <span class="ship-name">{ship.name}</span>
-        <span class="ship-role">{ship.role}</span>
-        <span class="ship-copy">{ship.description}</span>
-        <span class="stats">
-          {#each ship.stats as stat (stat.label)}
-            <span class="stat">
-              <span class="stat-label">{stat.label}</span>
-              <span class="stat-bar" aria-hidden="true">
-                <span class="stat-fill" style:width={`${Math.round(stat.share * 100)}%`}></span>
-              </span>
-              <span class="stat-value">{stat.text}</span>
-            </span>
-          {/each}
-        </span>
-        <span class="ability"><span class="stat-label">Ability</span> {ship.ability}</span>
       </label>
     {/each}
   </RadioGroup>
@@ -133,41 +91,45 @@
   .ship-picker :global(.ship-grid) {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .ship-card {
-    --rim: rgb(148 163 184 / 30%);
+    --rim: rgb(94 234 212 / 28%);
+    --cut: 12px;
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 10px 11px 11px;
+    padding: 6px 10px 10px;
     clip-path: polygon(
-      10px 0,
+      var(--cut) 0,
       100% 0,
-      100% calc(100% - 10px),
-      calc(100% - 10px) 100%,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
       0 100%,
-      0 10px
+      0 var(--cut)
     );
     border: 1px solid transparent;
     background:
-      linear-gradient(180deg, rgb(15 26 44 / 92%), rgb(5 9 20 / 94%)) padding-box,
-      linear-gradient(135deg, rgb(148 197 255 / 30%), var(--rim)) border-box;
+      radial-gradient(90% 60% at 50% 46%, rgb(45 212 191 / 10%), transparent 70%) padding-box,
+      linear-gradient(rgb(94 234 212 / 7%) 1px, transparent 1px) 0 0 / 100% 14px padding-box,
+      linear-gradient(90deg, rgb(94 234 212 / 7%) 1px, transparent 1px) 0 0 / 14px 100% padding-box,
+      linear-gradient(180deg, rgb(12 26 42 / 94%), rgb(4 9 19 / 96%)) padding-box,
+      linear-gradient(135deg, rgb(148 197 255 / 34%), var(--rim)) border-box;
     cursor: pointer;
-    transition:
-      background 180ms ease,
-      transform 180ms ease;
+    transition: background 180ms ease;
   }
   .ship-card:hover:not(.disabled) {
-    --rim: rgb(94 234 212 / 55%);
+    --rim: rgb(94 234 212 / 65%);
   }
   .ship-card.selected {
     --rim: rgb(252 211 77 / 95%);
     background:
-      radial-gradient(120% 70% at 50% 0%, rgb(94 234 212 / 16%), transparent 70%) padding-box,
-      linear-gradient(180deg, rgb(19 36 58 / 94%), rgb(6 12 24 / 95%)) padding-box,
-      linear-gradient(135deg, rgb(254 243 199 / 80%), var(--rim)) border-box;
+      radial-gradient(90% 60% at 50% 46%, rgb(252 211 77 / 16%), transparent 72%) padding-box,
+      linear-gradient(rgb(252 211 77 / 8%) 1px, transparent 1px) 0 0 / 100% 14px padding-box,
+      linear-gradient(90deg, rgb(252 211 77 / 8%) 1px, transparent 1px) 0 0 / 14px 100% padding-box,
+      linear-gradient(180deg, rgb(24 36 52 / 94%), rgb(8 12 22 / 96%)) padding-box,
+      linear-gradient(135deg, rgb(254 243 199 / 90%), var(--rim)) border-box;
   }
   .ship-card.disabled {
     cursor: not-allowed;
@@ -177,30 +139,79 @@
     outline: 2px solid #5eead4;
     outline-offset: -4px;
   }
-  .card-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
+  .portrait {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 118px;
   }
-  .silhouette {
-    display: block;
-    width: 72px;
-    height: 54px;
-    opacity: 0.7;
-    filter: drop-shadow(0 0 6px rgb(94 234 212 / 35%));
-    transition:
-      opacity 180ms ease,
-      filter 180ms ease;
+  .pad {
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    width: 72%;
+    height: 22px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(94 234 212 / 45%), rgb(94 234 212 / 0%));
+    transform: translateX(-50%);
+    opacity: 0.55;
+    transition: opacity 180ms ease;
   }
-  .silhouette img {
-    width: 100%;
-    height: 100%;
-  }
-  .selected .silhouette {
+  .selected .pad {
+    background: radial-gradient(closest-side, rgb(252 211 77 / 55%), rgb(252 211 77 / 0%));
     opacity: 1;
-    filter: drop-shadow(0 0 10px rgb(94 234 212 / 75%)) brightness(1.2);
+  }
+  .portrait img {
+    position: relative;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transition:
+      filter 180ms ease,
+      transform 220ms ease;
+  }
+  .render {
+    filter: brightness(0.75) saturate(0.75);
+  }
+  .selected .render {
+    filter: brightness(1.08) drop-shadow(0 0 12px rgb(94 234 212 / 40%));
+    transform: translateY(-3px);
+  }
+  .line {
+    width: 70%;
+    transform: rotate(-90deg);
+    opacity: 0.75;
+  }
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ship-text {
+    display: grid;
+    min-width: 0;
+  }
+  .ship-name {
+    color: #f8fafc;
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  .selected .ship-name {
+    color: #fde68a;
+    text-shadow: 0 0 14px rgb(252 211 77 / 45%);
+  }
+  .ship-role {
+    color: #94a3b8;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
   .ship-card :global(.ship-radio) {
+    flex: none;
     width: 26px;
     height: 26px;
     border-color: rgb(148 163 184 / 55%);
@@ -215,79 +226,18 @@
     width: 100%;
     height: 100%;
   }
-  .ship-name {
-    margin-top: 6px;
-    color: #f8fafc;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.2rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .selected .ship-name {
-    color: #5eead4;
-  }
-  .ship-role {
-    color: #fcd34d;
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .ship-copy {
-    margin-top: 2px;
-    color: #94a3b8;
-    font-size: 0.72rem;
-    line-height: 1.4;
-  }
-  .stats {
-    display: grid;
-    gap: 3px;
-    margin-top: 8px;
-  }
-  .stat {
-    display: grid;
-    grid-template-columns: 3.9rem 1fr 2.6rem;
-    align-items: center;
-    gap: 6px;
-  }
-  .stat-label {
-    color: #94a3b8;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 0.66rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-  .stat-bar {
-    height: 5px;
-    background: repeating-linear-gradient(90deg, rgb(148 163 184 / 22%) 0 9%, transparent 9% 10%);
-  }
-  .stat-fill {
-    display: block;
-    height: 100%;
-    background: repeating-linear-gradient(90deg, #5eead4 0 9%, transparent 9% 10%);
-    box-shadow: 0 0 6px rgb(94 234 212 / 45%);
-  }
-  .selected .stat-fill {
-    background: repeating-linear-gradient(90deg, #fcd34d 0 9%, transparent 9% 10%);
-    box-shadow: 0 0 6px rgb(252 211 77 / 45%);
-  }
-  .stat-value {
-    color: #e2e8f0;
-    font-size: 0.7rem;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-  .ability {
-    margin-top: 6px;
-    color: #e2e8f0;
-    font-size: 0.75rem;
-  }
-  @media (max-width: 380px) {
-    .stat {
-      grid-template-columns: 3.4rem 1fr 2.4rem;
+  @media (max-width: 760px) {
+    .ship-picker :global(.ship-grid) {
+      gap: 8px;
     }
-    .ship-copy {
-      display: none;
+    .ship-card {
+      padding: 4px 8px 8px;
+    }
+    .portrait {
+      height: 70px;
+    }
+    .ship-name {
+      font-size: 1.05rem;
     }
   }
 </style>

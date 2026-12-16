@@ -772,6 +772,13 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/launch-ignition-1.mp3",
+      "sha256": "44478cd4fd9254854c99479eda54292e7685924b13aa8b5f6c8ad4954a9bbed5",
+      "bytes": 73416,
+      "key": "sha256/44478cd4fd9254854c99479eda54292e7685924b13aa8b5f6c8ad4954a9bbed5/audio/sfx/launch-ignition-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/loot-break-1.mp3",
       "sha256": "ef60ea6b1f320cefd4eecbe74b267a487afe23008a838f3cd9abe80012d496c3",
       "bytes": 13152,
@@ -839,6 +846,20 @@
       "sha256": "4fb24d94f42bd1c3a49688a223c58d4f7f25c3de96e14e99472968045fe087a6",
       "bytes": 47064,
       "key": "sha256/4fb24d94f42bd1c3a49688a223c58d4f7f25c3de96e14e99472968045fe087a6/audio/sfx/scan-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/select-hauler-1.mp3",
+      "sha256": "4b64a88674b5ac3938f13500d438bbf93767d4072d192519d27377e83197b589",
+      "bytes": 32832,
+      "key": "sha256/4b64a88674b5ac3938f13500d438bbf93767d4072d192519d27377e83197b589/audio/sfx/select-hauler-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/select-scout-1.mp3",
+      "sha256": "4a1e90f7906912aff38052897ecd49370601cf410a1bd0a2ca2c88ccb5c5dcc5",
+      "bytes": 18600,
+      "key": "sha256/4a1e90f7906912aff38052897ecd49370601cf410a1bd0a2ca2c88ccb5c5dcc5/audio/sfx/select-scout-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -954,13 +975,6 @@
       "contentType": "audio/mpeg"
     },
     {
-      "path": "/audio/sfx/ui-confirm-1.mp3",
-      "sha256": "e8f45600140166813e903cdd75d10d4e47433fcd98e69d0699f59203cca7a0a0",
-      "bytes": 31152,
-      "key": "sha256/e8f45600140166813e903cdd75d10d4e47433fcd98e69d0699f59203cca7a0a0/audio/sfx/ui-confirm-1.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
       "path": "/audio/sfx/ui-hover-1.mp3",
       "sha256": "00d79e6b8868750831fe1bb2321db790f4503462db6523d9ff7581c1ae33fc87",
       "bytes": 7920,
@@ -979,13 +993,6 @@
       "sha256": "1f87a5aa29b618461a096fa6a0deb335006cc148593ce95b15de7e3d8e2dd8c7",
       "bytes": 7776,
       "key": "sha256/1f87a5aa29b618461a096fa6a0deb335006cc148593ce95b15de7e3d8e2dd8c7/audio/sfx/ui-hover-3.mp3",
-      "contentType": "audio/mpeg"
-    },
-    {
-      "path": "/audio/sfx/ui-select-1.mp3",
-      "sha256": "9101b529f2fb20dc5750dee4bfbf6f0b449b260bd8d30369056d7a6f076ec143",
-      "bytes": 16416,
-      "key": "sha256/9101b529f2fb20dc5750dee4bfbf6f0b449b260bd8d30369056d7a6f076ec143/audio/sfx/ui-select-1.mp3",
       "contentType": "audio/mpeg"
     },
     {

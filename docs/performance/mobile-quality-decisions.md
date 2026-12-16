@@ -120,8 +120,8 @@ with it. The record below is kept as history.
   for flight. The spawn fly-in chart and universe map joined the preset in the
   next change to `src/ui/universeMap.ts`, which routed their blur through
   `resolveGlow`; `git log -- src/ui/universeMap.ts` identifies its release.
-- **Setting and rule:** glow off for flight, the spawn fly-in chart and the
-  universe map on devices `classifyDevice` reports as `low-end` — the measured
+- **Setting and rule:** glow off for flight and the universe map (and, until
+  the title launch replaced it on 2026-12-16, the spawn fly-in chart) on devices `classifyDevice` reports as `low-end` — the measured
   Fire model `KFTUWI`, or a coarse pointer with valid hints of at most 4 GB memory
   and four logical cores. Owned by `src/rendering/renderQuality.ts`, wired in
   `src/rendering/canvasSurface.ts`; the overlays' blur sites in

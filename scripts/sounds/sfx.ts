@@ -3,7 +3,7 @@
  * onto), a body (the pitch and material), sub weight and a tail, then places
  * the layers in a stereo field with a short generated room.
  */
-import type { SfxAssetId } from '../../src/audio/soundBank';
+import { LAUNCH_SWELL_SECONDS, type SfxAssetId } from '../../src/audio/soundBank';
 import {
   crackle,
   crush,
@@ -1124,42 +1124,125 @@ function uiTick(variant: number): Stereo {
   });
 }
 
-function uiSelect(): Stereo {
-  return oneShot(0.9, 13100, SMALL_ROOM, (bus, rng) => {
-    const servo = oscillator(0.28, (t) => 260 + 700 * Math.min(1, t / 0.2), 'saw', rng.next());
-    filter(servo, 'lowpass', 1800, 2);
+/** Picking the Scout: a light latch and a bright two-note chirp as its turbine flicks up. */
+function selectScout(): Stereo {
+  return oneShot(0.9, 13110, SMALL_ROOM, (bus, rng) => {
+    place(bus, clampClank(rng, 1500), 0, 0.28, 0);
+    [76, 83].forEach((midi, k) => {
+      const chirp = fm(
+        0.25,
+        (t) => midiHz(midi) * (1 + 0.06 * Math.min(1, t / 0.03)),
+        1.5,
+        (t) => 1.4 * Math.exp(-t / 0.04) + 0.2
+      );
+      shape(chirp, strike(0.002, 0.09));
+      place(bus, chirp, 0.03 + k * 0.07, 0.3, k === 0 ? -0.25 : 0.25);
+    });
+    const rev = supersaw(0.36, (t) => 220 * (1 + 0.9 * Math.min(1, t / 0.12)), 3, 9, rng);
+    filter(rev, 'lowpass', (t) => 1200 + 2600 * Math.min(1, t / 0.12), 1.4);
+    shape(
+      rev,
+      envelope([
+        [0, 0],
+        [0.03, 1],
+        [0.18, 0.4],
+        [0.34, 0],
+      ])
+    );
+    mixStereo(bus, widen(rev, 0.6, 13111), 0.03, 0.14);
+    const air = noise(0.26, rng);
+    filter(air, 'bandpass', (t) => 2000 + 6000 * Math.min(1, t / 0.15), 1.2);
+    shape(
+      air,
+      envelope([
+        [0, 0],
+        [0.1, 1],
+        [0.25, 0],
+      ])
+    );
+    mixStereo(bus, widen(air, 1, 13112), 0.02, 0.2);
+  });
+}
+
+/** Picking the Hauler: heavy servos drive the clamps home, then its engines rev once, deep. */
+function selectHauler(): Stereo {
+  return oneShot(1.5, 13120, HALL, (bus, rng) => {
+    const servo = oscillator(0.34, (t) => 110 + 260 * Math.min(1, t / 0.26), 'saw', rng.next());
+    filter(servo, 'lowpass', 900, 2.2);
     shape(
       servo,
       envelope([
         [0, 0],
         [0.03, 1],
-        [0.22, 0.5],
-        [0.27, 0],
+        [0.28, 0.6],
+        [0.33, 0],
       ])
     );
-    place(bus, servo, 0, 0.15, 0);
-    place(bus, clampClank(rng, 820), 0.22, 0.45, 0);
-    place(bus, subDrop(0.4, 120, 45, 0.02, 0.09), 0.22, 0.75, 0);
-    const shine = fm(0.6, midiHz(79), 2, (t) => 1.3 * Math.exp(-t / 0.05) + 0.1);
-    shape(shine, strike(0.001, 0.2));
-    place(bus, shine, 0.24, 0.18, 0.3);
+    place(bus, servo, 0, 0.22, -0.2);
+    place(bus, clampClank(rng, 520), 0.3, 0.55, 0);
+    place(bus, thump(0.6, 120, 40, 0.16), 0.3, 1, 0);
+    const rev = supersaw(
+      1,
+      (t) => 55 * (1 + 0.7 * Math.sin(Math.PI * Math.min(1, t / 0.9))),
+      5,
+      12,
+      rng
+    );
+    filter(rev, 'lowpass', (t) => 300 + 1500 * Math.sin(Math.PI * Math.min(1, t / 0.9)), 1.2);
+    shape(
+      rev,
+      envelope([
+        [0, 0],
+        [0.12, 1],
+        [0.6, 0.6],
+        [0.95, 0],
+      ])
+    );
+    mixStereo(bus, widen(saturate(rev, 1.8), 0.8, 13121), 0.36, 0.4);
+    const roar = noise(1, rng, 'brown');
+    filter(roar, 'lowpass', (t) => 250 + 700 * Math.sin(Math.PI * Math.min(1, t / 0.9)), 0.8);
+    shape(roar, strike(0.08, 0.35));
+    mixStereo(bus, widen(roar, 1, 13122), 0.36, 0.5);
   });
 }
 
-/** Enter Universe: a hard click and a rising whoosh; the score lands the swell. */
-function uiConfirm(): Stereo {
-  return oneShot(1.4, 13200, HALL, (bus, rng) => {
-    place(bus, crack(rng, 0.04, 0.004, 6000), 0, 0.5, 0);
-    place(bus, thump(0.5, 140, 50, 0.1), 0, 0.9, 0);
-    const whoosh = noise(0.8, rng, 'pink');
-    filter(whoosh, 'bandpass', (t) => 300 * 25 ** Math.min(1, t / 0.7), 1.4);
-    shape(whoosh, (t) => Math.min(1, t / 0.7) ** 2 * (t > 0.7 ? Math.exp(-(t - 0.7) / 0.04) : 1));
-    mixStereo(bus, widen(whoosh, 1, 13201), 0, 0.45);
-    [81, 88].forEach((midi, k) => {
-      const bell = fm(0.8, midiHz(midi), 2, (t) => 1.4 * Math.exp(-t / 0.05) + 0.15);
-      shape(bell, strike(0.001, 0.25));
-      place(bus, bell, k * 0.05, 0.25, k === 0 ? -0.3 : 0.3);
-    });
+/**
+ * Enter Universe: the engines spool up under a rising whoosh of air and ignite with a
+ * full-band impact (crack, crunch, sub, shockwave, roaring burn) exactly at
+ * `LAUNCH_SWELL_SECONDS`, the instant the title's launch flashes white and the score lands.
+ */
+function launchIgnition(): Stereo {
+  const hitAt = LAUNCH_SWELL_SECONDS;
+  return oneShot(hitAt + 2.8, 13200, HALL, (bus, rng) => {
+    place(bus, crack(rng, 0.04, 0.004, 6000), 0, 0.3, 0);
+    const rising = (t: number) => Math.min(1, t / hitAt);
+    const spool = supersaw(hitAt + 0.1, (t) => 70 * 2.6 ** rising(t), 5, 12, rng);
+    filter(spool, 'lowpass', (t) => 300 + 3600 * rising(t) ** 2, 1.6);
+    shape(spool, (t) =>
+      t < hitAt
+        ? Math.min(1, t / 0.12) * (0.3 + 0.7 * rising(t) ** 2)
+        : Math.exp(-(t - hitAt) / 0.03)
+    );
+    mixStereo(bus, widen(spool, 0.7, 13201), 0, 0.3);
+    const whine = oscillator(hitAt + 0.1, (t) => 620 * 3.2 ** rising(t), 'sine', 0);
+    shape(whine, (t) => (t < hitAt ? rising(t) ** 3 : Math.exp(-(t - hitAt) / 0.02)));
+    place(bus, whine, 0, 0.07, 0);
+    const whoosh = noise(hitAt + 0.05, rng, 'pink');
+    filter(whoosh, 'bandpass', (t) => 250 * 30 ** rising(t), 1.2);
+    shape(whoosh, (t) => (t < hitAt ? rising(t) ** 2.5 : Math.exp(-(t - hitAt) / 0.015)));
+    mixStereo(bus, widen(whoosh, 1, 13202), 0, 0.55);
+    place(bus, crack(rng, 0.08, 0.01, 5200), hitAt, 0.8, 0);
+    mixStereo(bus, widen(crunch(rng, 0.6, 0.09, 3600), 1, 13203), hitAt, 0.45);
+    place(bus, thump(1.4, 150, 38, 0.45), hitAt, 1.25, 0);
+    mixStereo(bus, widen(shockwave(rng, 1.6, 4200, 180), 1, 13204), hitAt, 0.6);
+    const burn = noise(2.4, rng, 'pink');
+    filter(burn, 'lowpass', (t) => 900 + 5200 * Math.exp(-t / 0.35), 0.8);
+    shape(burn, strike(0.004, 0.9));
+    mixStereo(bus, widen(saturate(burn, 2.2), 1, 13205), hitAt, 0.55);
+    const air = noise(0.9, rng);
+    filter(air, 'highpass', 7000, 0.7);
+    shape(air, strike(0.002, 0.2));
+    mixStereo(bus, widen(air, 1, 13206), hitAt, 0.28);
   });
 }
 
@@ -1392,8 +1475,9 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   scan: () => scan(),
   'ui-tick': (v) => uiTick(v),
   'ui-hover': (v) => uiHover(v),
-  'ui-select': () => uiSelect(),
-  'ui-confirm': () => uiConfirm(),
+  'select-scout': () => selectScout(),
+  'select-hauler': () => selectHauler(),
+  'launch-ignition': () => launchIgnition(),
   warning: () => warning(),
   'trap-warning': () => trapWarning(),
   'engine-scout': () => engineLoop(false),

@@ -7,6 +7,7 @@
   import CopyControl from './CopyControl.svelte';
   import Preferences from './Preferences.svelte';
   import ShipPicker from './ShipPicker.svelte';
+  import ShipSpec from './ShipSpec.svelte';
   import TitleWordmark from './TitleWordmark.svelte';
 
   let {
@@ -54,20 +55,24 @@
   data-motion={view.preferences.motion ? 'on' : 'off'}
   aria-labelledby="game-title"
 >
-  <header class="brand">
-    <h1 id="game-title"><TitleWordmark /></h1>
-    <p class="tagline">
-      <span class="tagline-rule" aria-hidden="true"></span>
-      A cooperative spaceship game
-      <span class="tagline-rule flip" aria-hidden="true"></span>
-    </p>
-  </header>
+  <form onsubmit={submit} class="layout" aria-busy={joining}>
+    <div class="console">
+      <span class="console-corner tl" aria-hidden="true"></span>
+      <span class="console-corner tr" aria-hidden="true"></span>
+      <span class="console-corner bl" aria-hidden="true"></span>
+      <span class="console-corner br" aria-hidden="true"></span>
+      <header class="brand">
+        <div class="logo-frame">
+          <h1 id="game-title"><TitleWordmark /></h1>
+        </div>
+        <p class="tagline">
+          <span class="tagline-rule" aria-hidden="true"></span>
+          A cooperative spaceship game
+          <span class="tagline-rule flip" aria-hidden="true"></span>
+        </p>
+      </header>
 
-  <div class="stage-window" aria-hidden="true"></div>
-
-  <div class="menu-rail">
-    <form onsubmit={submit} class="menu-form" aria-busy={joining}>
-      <div class="field">
+      <div class="field pilot">
         <label for="playerNameInput" class="eyebrow">Pilot name</label>
         <Input
           id="playerNameInput"
@@ -83,8 +88,17 @@
         />
       </div>
 
-      <ShipPicker selectedKit={view.selectedKit} disabled={joining} {onselectship} />
-      <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+      <div class="picker">
+        <ShipPicker
+          selectedKit={view.selectedKit}
+          portraits={view.portraits}
+          disabled={joining}
+          {onselectship}
+        />
+      </div>
+      <div class="settings">
+        <Preferences preferences={view.preferences} disabled={joining} {onpreference} />
+      </div>
 
       {#if initializationError}
         <div role="alert" class="notice">
@@ -96,6 +110,36 @@
         <p id="join-error" role="alert" class="join-error">{joinError}</p>
       {/if}
 
+      <section class="crew-call" aria-labelledby="crew-call-title">
+        <h2 id="crew-call-title" class="eyebrow">
+          <span class="live-dot" aria-hidden="true"></span>Online co-op
+        </h2>
+        <p class="crew-call-copy">
+          <strong>Two pilots against the world.</strong> One scans the belt, one hauls the rock home.
+        </p>
+        <div class="invite">
+          <CopyControl
+            id="invite-link"
+            name="invite link"
+            label="Copy invite link"
+            value={inviteLink}
+          />
+        </div>
+      </section>
+
+      <a href="/wiki/" class="manual-link">
+        Field manual <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+
+    <!-- The hero shot frames itself in this window (`title-stage-window`, read by the title stage). -->
+    <div id="title-stage-window" class="stage-window" aria-hidden="true"></div>
+
+    <div class="spec">
+      <ShipSpec kit={view.selectedKit} />
+    </div>
+
+    <div class="launch">
       <button id="start-game" type="submit" class="enter" disabled={!ready || joining}>
         <span class="enter-chevrons" aria-hidden="true">
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
@@ -107,35 +151,11 @@
           <svg viewBox="0 0 24 16"><path d="M2 2l6 6-6 6M9 2l6 6-6 6M16 2l6 6-6 6" /></svg>
         </span>
       </button>
-    </form>
-
-    {@render children?.()}
-  </div>
-
-  <section class="crew-call" aria-labelledby="crew-call-title">
-    <h2 id="crew-call-title" class="eyebrow">
-      <span class="live-dot" aria-hidden="true"></span>Online co-op
-    </h2>
-    <p class="crew-call-copy">
-      <strong>Two pilots against the world.</strong> One scans the belt, one hauls the rock home. Send
-      a partner the link and fly together.
-    </p>
-    <div class="invite">
-      <CopyControl
-        id="invite-link"
-        name="invite link"
-        label="Copy invite link"
-        value={inviteLink}
-      />
     </div>
-  </section>
-
-  <footer class="menu-footer">
-    <a href="/wiki/" class="manual-link">
-      Field manual <span aria-hidden="true">↗</span>
-    </a>
-    <span class="build" role="group" aria-label="Game version">{view.buildInfo}</span>
-  </footer>
+  </form>
+  {#if children}
+    <div class="extra">{@render children()}</div>
+  {/if}
 </section>
 
 <style>
@@ -146,37 +166,165 @@
     --title-teal: #5eead4;
     --title-ink: #e6edf7;
     --title-muted: #94a3b8;
-    --title-slab: linear-gradient(180deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 92%));
-    --title-cut: 14px;
+    --title-cut: 16px;
     position: fixed;
     z-index: 100;
     inset: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    display: grid;
-    grid-template-columns: minmax(340px, 29rem) 1fr;
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas:
-      'brand stage'
-      'rail stage'
-      'foot crew';
-    padding: max(28px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom))
-      max(40px, env(safe-area-inset-left));
-    background: linear-gradient(
-      90deg,
-      rgb(3 7 18 / 82%) 0,
-      rgb(3 7 18 / 62%) 26rem,
-      rgb(3 7 18 / 0%) 42rem
-    );
     color: var(--title-ink);
     font-family: var(--font-sans);
   }
 
+  /* Desktop: one framed console on the left, the hero shot in the middle with the launch
+     button under it, and the chosen hull's spec plate on the right. */
+  .layout {
+    display: grid;
+    min-height: 100%;
+    grid-template-columns: minmax(360px, 30rem) minmax(0, 1fr) minmax(250px, 19rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'console stage spec'
+      'console launch spec';
+    gap: 0 28px;
+    padding: max(24px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left));
+    background:
+      radial-gradient(120% 90% at 58% 46%, rgb(3 7 18 / 0%) 40%, rgb(3 7 18 / 55%) 100%),
+      linear-gradient(90deg, rgb(3 7 18 / 70%) 0, rgb(3 7 18 / 20%) 34rem, rgb(3 7 18 / 0%) 46rem);
+  }
+
+  .console {
+    grid-area: console;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: 18px 20px 14px;
+    clip-path: polygon(
+      var(--title-cut) 0,
+      calc(100% - var(--title-cut)) 0,
+      100% var(--title-cut),
+      100% calc(100% - var(--title-cut)),
+      calc(100% - var(--title-cut)) 100%,
+      var(--title-cut) 100%,
+      0 calc(100% - var(--title-cut)),
+      0 var(--title-cut)
+    );
+    border: 1px solid transparent;
+    background:
+      linear-gradient(180deg, rgb(16 30 50 / 90%), rgb(5 10 22 / 94%) 60%, rgb(4 8 18 / 96%))
+        padding-box,
+      linear-gradient(
+          160deg,
+          rgb(254 243 199 / 85%),
+          rgb(252 211 77 / 30%) 22%,
+          rgb(94 234 212 / 35%) 55%,
+          rgb(252 211 77 / 70%)
+        )
+        border-box;
+    box-shadow: inset 0 0 0 1px rgb(94 234 212 / 8%);
+  }
+  /* Gold corner brackets on the console frame. */
+  .console-corner {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border: 0 solid var(--title-gold);
+    filter: drop-shadow(0 0 6px rgb(252 211 77 / 60%));
+    pointer-events: none;
+  }
+  .console-corner.tl {
+    top: 6px;
+    left: 6px;
+    border-width: 2px 0 0 2px;
+  }
+  .console-corner.tr {
+    top: 6px;
+    right: 6px;
+    border-width: 2px 2px 0 0;
+  }
+  .console-corner.bl {
+    bottom: 6px;
+    left: 6px;
+    border-width: 0 0 2px 2px;
+  }
+  .console-corner.br {
+    right: 6px;
+    bottom: 6px;
+    border-width: 0 2px 2px 0;
+  }
+
   .brand {
-    grid-area: brand;
-    padding: 0 0 16px;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+  }
+  /* The wordmark sits in its own lit plaque: a gold bevel with a light sweeping its rim. */
+  .logo-frame {
+    position: relative;
+    width: 100%;
+    padding: 14px 22px 10px;
+    clip-path: polygon(
+      22px 0,
+      calc(100% - 22px) 0,
+      100% 50%,
+      calc(100% - 22px) 100%,
+      22px 100%,
+      0 50%
+    );
+    background:
+      radial-gradient(70% 120% at 50% 0%, rgb(252 211 77 / 22%), transparent 70%),
+      linear-gradient(180deg, rgb(30 22 6 / 85%), rgb(8 8 14 / 92%));
+  }
+  .logo-frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      22px 0,
+      calc(100% - 22px) 0,
+      100% 50%,
+      calc(100% - 22px) 100%,
+      22px 100%,
+      0 50%,
+      22px 0,
+      23px 2px,
+      1.5px 50%,
+      23px calc(100% - 2px),
+      calc(100% - 23px) calc(100% - 2px),
+      calc(100% - 1.5px) 50%,
+      calc(100% - 23px) 2px,
+      23px 2px
+    );
+    background: linear-gradient(
+      100deg,
+      #b45309 0%,
+      #fde68a 30%,
+      #fffbeb 38%,
+      #fcd34d 46%,
+      #92400e 70%,
+      #fcd34d 100%
+    );
+    background-size: 240% 100%;
+    background-position: 100% 0;
+  }
+  .start-screen[data-motion='on'] .logo-frame::before {
+    animation: frame-sweep 6s ease-in-out infinite;
+  }
+  @keyframes frame-sweep {
+    0%,
+    15% {
+      background-position: 100% 0;
+    }
+    55%,
+    100% {
+      background-position: 0% 0;
+    }
   }
   .brand h1 {
+    position: relative;
     margin: 0;
     line-height: 0;
   }
@@ -184,10 +332,10 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: 6px 0 0;
+    margin: 0;
     color: var(--title-gold-hi);
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 600;
     letter-spacing: 0.02em;
   }
@@ -206,38 +354,13 @@
 
   .stage-window {
     grid-area: stage;
+    min-height: 0;
   }
 
-  .menu-rail {
-    grid-area: rail;
-    display: grid;
-    align-content: start;
-    gap: 14px;
+  .spec {
+    grid-area: spec;
+    align-self: center;
     min-width: 0;
-  }
-
-  .menu-form {
-    display: grid;
-    gap: 16px;
-    padding: 20px 20px 22px;
-    clip-path: polygon(
-      var(--title-cut) 0,
-      100% 0,
-      100% calc(100% - var(--title-cut)),
-      calc(100% - var(--title-cut)) 100%,
-      0 100%,
-      0 var(--title-cut)
-    );
-    border: 1px solid transparent;
-    background:
-      var(--title-slab) padding-box,
-      linear-gradient(
-          135deg,
-          rgb(148 197 255 / 55%),
-          rgb(94 234 212 / 18%) 45%,
-          rgb(94 234 212 / 60%)
-        )
-        border-box;
   }
 
   .field {
@@ -256,16 +379,16 @@
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
-  .menu-form :global(.pilot-input) {
-    height: 46px;
-    border-color: rgb(252 211 77 / 40%);
+  .console :global(.pilot-input) {
+    height: 44px;
+    border-color: rgb(94 234 212 / 35%);
     border-radius: 2px;
-    background: rgb(2 6 16 / 70%);
+    background: rgb(2 6 16 / 75%);
     font-family: 'Chakra Petch', var(--font-sans);
     font-size: 1.05rem;
     letter-spacing: 0.04em;
   }
-  .menu-form :global(.pilot-input:focus-visible) {
+  .console :global(.pilot-input:focus-visible) {
     border-color: var(--title-gold);
     box-shadow: 0 0 0 3px rgb(252 211 77 / 22%);
   }
@@ -282,26 +405,91 @@
     font-size: 0.875rem;
   }
 
+  .crew-call {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    padding: 12px 0 0;
+    border-top: 1px solid rgb(94 234 212 / 20%);
+  }
+  .crew-call .eyebrow {
+    color: var(--title-teal);
+  }
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 10px #34d399;
+  }
+  .crew-call-copy {
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+  .crew-call-copy strong {
+    color: var(--title-ink);
+    font-weight: 600;
+  }
+  .invite :global(button) {
+    border-color: rgb(94 234 212 / 45%);
+    border-radius: 2px;
+    background: rgb(20 184 166 / 10%);
+    color: #ccfbf1;
+    font-family: 'Chakra Petch', var(--font-sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .manual-link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    color: #e2e8f0;
+    font-family: 'Chakra Petch', var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+  .manual-link:hover {
+    color: var(--title-gold);
+  }
+  .manual-link:focus-visible {
+    outline: 2px solid var(--title-teal);
+    outline-offset: 4px;
+  }
+
+  /* The primary action: a lit gold slab anchored under the hero. */
+  .launch {
+    grid-area: launch;
+    display: grid;
+    justify-items: center;
+    padding-top: 12px;
+  }
   .enter {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
-    min-height: 58px;
-    margin-top: 2px;
-    padding: 0 18px;
+    gap: 16px;
+    width: min(100%, 27rem);
+    min-height: 64px;
+    padding: 0 22px;
     border: 0;
     clip-path: polygon(
-      18px 0,
-      100% 0,
-      100% calc(100% - 18px),
-      calc(100% - 18px) 100%,
-      0 100%,
-      0 18px
+      22px 0,
+      calc(100% - 22px) 0,
+      100% 50%,
+      calc(100% - 22px) 100%,
+      22px 100%,
+      0 50%
     );
     background:
-      linear-gradient(180deg, rgb(255 255 255 / 45%), rgb(255 255 255 / 0%) 46%),
+      linear-gradient(180deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%) 46%),
       linear-gradient(
         180deg,
         var(--title-gold-hi),
@@ -311,29 +499,38 @@
       );
     color: #1c1204;
     font-family: 'Chakra Petch', var(--font-sans);
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     text-shadow: 0 1px 0 rgb(255 255 255 / 45%);
     cursor: pointer;
+    filter: drop-shadow(0 0 18px rgb(252 211 77 / 45%));
     transition:
       filter 160ms ease,
       transform 160ms ease;
   }
   .enter:hover:not(:disabled) {
-    filter: brightness(1.08) saturate(1.1);
+    filter: brightness(1.08) saturate(1.1) drop-shadow(0 0 26px rgb(252 211 77 / 65%));
   }
   .enter:active:not(:disabled) {
     transform: translateY(1px);
   }
   .enter:focus-visible {
     outline: 3px solid var(--title-teal);
-    outline-offset: -6px;
+    outline-offset: -8px;
   }
   .enter:disabled {
     cursor: not-allowed;
     filter: saturate(0.4) brightness(0.75);
+  }
+  .start-screen[data-motion='on'] .enter:not(:disabled) {
+    animation: enter-glow 2.4s ease-in-out infinite;
+  }
+  @keyframes enter-glow {
+    50% {
+      filter: drop-shadow(0 0 28px rgb(252 211 77 / 70%));
+    }
   }
   .enter-chevrons {
     display: inline-flex;
@@ -373,182 +570,126 @@
     }
   }
 
-  .crew-call {
-    grid-area: crew;
-    align-self: end;
-    justify-self: end;
-    width: min(100%, 25rem);
-    margin-right: max(32px, env(safe-area-inset-right));
-    display: grid;
-    gap: 8px;
-    padding: 14px 18px 16px;
-    clip-path: polygon(
-      var(--title-cut) 0,
-      100% 0,
-      100% calc(100% - var(--title-cut)),
-      calc(100% - var(--title-cut)) 100%,
-      0 100%,
-      0 var(--title-cut)
-    );
-    background: linear-gradient(180deg, rgb(15 30 48 / 78%), rgb(4 10 20 / 82%));
-  }
-  .crew-call .eyebrow {
-    color: var(--title-teal);
-  }
-  .live-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #34d399;
-    box-shadow: 0 0 10px #34d399;
-  }
-  .crew-call-copy {
-    margin: 0;
-    color: #cbd5e1;
-    font-size: 0.875rem;
-    line-height: 1.5;
-  }
-  .crew-call-copy strong {
-    color: var(--title-ink);
-    font-weight: 600;
-  }
-  .invite :global(button) {
-    border-color: rgb(94 234 212 / 45%);
-    border-radius: 2px;
-    background: rgb(20 184 166 / 10%);
-    color: #ccfbf1;
-    font-family: 'Chakra Petch', var(--font-sans);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .menu-footer {
-    grid-area: foot;
-    align-self: end;
-    margin-top: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
-    padding: 0 4px;
-    color: var(--title-muted);
-    font-size: 0.78rem;
-  }
-  .manual-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    color: #e2e8f0;
-    font-family: 'Chakra Petch', var(--font-sans);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-decoration: none;
-    text-transform: uppercase;
-  }
-  .manual-link:hover {
-    color: var(--title-gold);
-  }
-  .manual-link:focus-visible {
-    outline: 2px solid var(--title-teal);
-    outline-offset: 4px;
-  }
-  .build {
-    max-width: 100%;
-    overflow-wrap: anywhere;
+  .extra {
+    padding: 0 32px 24px;
   }
 
   /* Enter Universe: the menu peels away while the stage launches the chosen ship. */
-  .start-screen.launching {
+  .start-screen.launching .layout {
     background: transparent;
   }
-  .start-screen[data-motion='on'].launching .menu-rail,
-  .start-screen[data-motion='on'].launching .menu-footer,
-  .start-screen[data-motion='on'].launching .brand {
-    animation: rail-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+  .start-screen[data-motion='on'].launching .console {
+    animation: console-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
-  .start-screen[data-motion='on'].launching .crew-call {
-    animation: crew-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+  .start-screen[data-motion='on'].launching .spec {
+    animation: spec-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
   }
-  @keyframes crew-out {
+  .start-screen[data-motion='on'].launching .launch {
+    animation: launch-out 300ms ease-in forwards;
+  }
+  @keyframes console-out {
     to {
       opacity: 0;
-      transform: translateY(32px);
+      transform: translateX(-56px);
     }
   }
-  @keyframes rail-out {
+  @keyframes spec-out {
     to {
       opacity: 0;
-      transform: translateX(-48px);
+      transform: translateX(56px);
+    }
+  }
+  @keyframes launch-out {
+    to {
+      opacity: 0;
+      transform: translateY(24px) scale(0.96);
     }
   }
 
-  /* Phones: the stage holds the top of the screen and the menu rises from the bottom as a sheet. */
+  /* Phones: logo, then the hero shot, the chosen hull's figures, the menu and the launch
+     button in the flow under the settings, never floating over them. */
   @media (max-width: 760px) {
-    .start-screen {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(28dvh, 1fr) auto auto auto;
-      grid-template-areas:
-        'brand'
-        'stage'
-        'rail'
-        'crew'
-        'foot';
-      padding: max(14px, env(safe-area-inset-top)) 0 0;
-      background: linear-gradient(180deg, rgb(3 7 18 / 55%), rgb(3 7 18 / 0%) 22%);
+    .layout {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
+      background: linear-gradient(
+        180deg,
+        rgb(3 7 18 / 40%) 0,
+        rgb(3 7 18 / 0%) 14%,
+        rgb(3 7 18 / 0%) 42%,
+        rgb(3 7 18 / 82%) 56%
+      );
+    }
+    .console {
+      display: contents;
+    }
+    .console-corner {
+      display: none;
     }
     .brand {
-      padding: 0 16px;
-      text-align: center;
+      order: 0;
+    }
+    .logo-frame {
+      width: min(100%, 21rem);
+      padding: 8px 20px 4px;
     }
     .tagline {
-      justify-content: center;
-      font-size: 0.92rem;
+      font-size: 0.85rem;
     }
-    .menu-rail {
-      gap: 12px;
-      padding: 24px 12px max(14px, env(safe-area-inset-bottom));
-      background: linear-gradient(180deg, rgb(3 7 18 / 0%), rgb(3 7 18 / 88%) 48px);
+    .stage-window {
+      order: 1;
+      flex: 1 0 30dvh;
     }
-    .menu-form {
-      padding: 16px 14px 18px;
+    .spec {
+      order: 2;
+      align-self: stretch;
     }
-    /* The primary action stays in reach while the sheet scrolls. */
+    .pilot {
+      order: 3;
+    }
+    .picker {
+      order: 4;
+    }
+    .settings {
+      order: 5;
+    }
+    .notice,
+    .join-error {
+      order: 6;
+    }
+    .launch {
+      order: 7;
+      padding-top: 2px;
+    }
     .enter {
-      position: sticky;
-      bottom: max(10px, env(safe-area-inset-bottom));
-      z-index: 2;
+      width: 100%;
+      min-height: 58px;
+      font-size: 1.2rem;
     }
     .crew-call {
-      justify-self: stretch;
-      width: auto;
-      margin: 0 12px;
+      order: 8;
+      margin-top: 6px;
     }
-    .menu-footer {
-      margin: 0;
-      padding: 4px 16px max(14px, env(safe-area-inset-bottom));
-      background: rgb(3 7 18 / 88%);
+    .manual-link {
+      order: 9;
     }
-    .start-screen[data-motion='on'].launching .menu-rail,
-    .start-screen[data-motion='on'].launching .crew-call,
-    .start-screen[data-motion='on'].launching .menu-footer {
-      animation-name: sheet-out;
+    .start-screen[data-motion='on'].launching .console > *,
+    .start-screen[data-motion='on'].launching .spec {
+      animation: sheet-out 420ms cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
     }
     @keyframes sheet-out {
       to {
         opacity: 0;
-        transform: translateY(64px);
+        transform: translateY(48px);
       }
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .start-screen .enter-chevrons,
-    .start-screen.launching .menu-rail,
-    .start-screen.launching .crew-call,
-    .start-screen.launching .menu-footer,
-    .start-screen.launching .brand {
+    .start-screen *,
+    .start-screen *::before {
       animation: none !important;
     }
   }

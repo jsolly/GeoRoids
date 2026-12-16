@@ -47,10 +47,11 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
 }
 
 /**
- * Types a pilot name on the start screen and flies in, skipping the spawn fly-in. Any key skips
- * the fly-in; Alt is one no flight control reads, so the skip neither fires (Space fires on its
- * release) nor steers. The playfield shows only once the server has answered the join, and the
- * fly-in starts in the same task, so the skip always finds it.
+ * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
+ * the launch once play has started under it; Alt is one no flight control reads, so the skip
+ * neither fires (Space fires on its release) nor steers. The playfield shows only once the server
+ * has answered the join, and play hands the launch its landing in the same task, so the skip
+ * always finds it.
  */
 export async function joinAs(page: Page, pilot: string): Promise<void> {
   const start = startScreen(page);
@@ -58,7 +59,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
   await page.keyboard.press('Alt');
-  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+  await page.locator('#title-stage').waitFor({ state: 'hidden' });
 }
 
 /**

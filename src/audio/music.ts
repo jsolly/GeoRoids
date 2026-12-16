@@ -192,6 +192,8 @@ let intensity = 0;
 let tick: ReturnType<typeof setInterval> | undefined;
 let wanted: 'title' | 'score' | null = null;
 const lastStinger = new Map<StingerId, number>();
+/** Context time the last launch stinger's downbeat lands: the score comes in on it, never before. */
+let launchDownbeat = 0;
 
 /** Assets this module is already waiting on, for the context that requested them. */
 let awaiting: { context: BaseAudioContext; ids: Set<MusicAssetId> } | null = null;
@@ -397,8 +399,9 @@ function startScore(mixer: Mixer): void {
     whenDecoded(STEMS);
     return;
   }
-  // One start time for every stem keeps them locked to the same grid forever.
-  const when = mixer.context.currentTime + 0.05;
+  // One start time for every stem keeps them locked to the same grid forever. A launch in
+  // flight holds the band for its downbeat, so the score enters on the ignition's hit.
+  const when = Math.max(mixer.context.currentTime + 0.05, launchDownbeat);
   scoreOrigin = when;
   intensity = readMusicIntensity();
   stemTargets = stemLevels(intensity);
@@ -522,6 +525,9 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
   source.start(when, asset.starts[variant] ?? 0);
   if (spec.duck[0] > 0) {
     mixer.duckLayers(spec.duck[0], spec.duck[1], when);
+  }
+  if (kind === 'launch') {
+    launchDownbeat = when + LAUNCH_SWELL_SECONDS - (asset.starts[variant] ?? 0);
   }
   if (kind === 'launch' && title) {
     // The title swells away into the launch hit.

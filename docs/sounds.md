@@ -76,7 +76,7 @@ import { playCue } from '../audio/soundEngine';
 
 playCue('rock-break', { at: rock.position, material: rock.material });
 playCue('shot', { at: laser.position, kit: ship.kitId });
-playCue('ui-confirm');
+playCue('launch-ignition');
 ```
 
 `src/audio/cues.ts` maps each cue to its asset or its `layers` (either may
@@ -188,7 +188,9 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Scout scan | `scan` | Sweeping sonar ping |
 | Engine | loop | One loop per hull class; level, pitch and brightness follow thrust and speed |
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
-| Interface | `ui-hover`, `ui-tick`, `ui-select`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, ship selection, Enter Universe (click, thump, rising whoosh and bell dyad, then the `launch` stinger) |
+| Interface | `ui-hover`, `ui-tick` | Title-screen hover glints (once per control), overlay toggles |
+| Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
+| Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust, steering, regeneration, map pan/zoom, ordinary snapshot updates
@@ -295,7 +297,9 @@ say) gets its audio context at once and starts it the moment its policy
 permits, at load where autoplay is allowed or on the first touch otherwise,
 and WebKit, which unlocks audio only for a context created inside a gesture,
 waits for that touch. Enter Universe plays the `launch`
-swell, fades the title over 1.2 seconds and starts the flight score.
+swell, fades the title over 1.2 seconds and starts the flight score on the
+swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
+the click), never before it.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

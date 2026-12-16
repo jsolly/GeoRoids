@@ -21,13 +21,13 @@ export function playfield(page: Page): Locator {
   return page.locator('#gameCanvas');
 }
 
-/** Joins from the filled start screen and waits out the spawn fly-in. */
+/** Joins from the filled start screen and skips the title's launch into play. */
 export async function enterUniverse(page: Page): Promise<Locator> {
   await startScreen(page).join.click();
   const canvas = playfield(page);
   await canvas.waitFor({ state: 'visible' });
   await page.keyboard.press('Space');
-  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+  await page.locator('#title-stage').waitFor({ state: 'hidden' });
   return canvas;
 }
 

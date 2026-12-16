@@ -39,7 +39,7 @@
         motion: true,
         hapticsAvailable: false,
       },
-      buildInfo: '',
+      portraits: {},
     },
     inPlay: false,
     hud: null,
@@ -54,7 +54,6 @@
     network: null,
     hints: [],
     phone: null,
-    spawnActive: false,
     controls: {
       inPlay: false,
       touchMode: false,
@@ -248,7 +247,6 @@
   let titleCanvas: HTMLCanvasElement;
   let wrapper: HTMLElement;
   let gameArea: HTMLDivElement;
-  let spawnCanvas: HTMLCanvasElement;
   let retry = () => {};
 
   function join(name: string) {
@@ -306,7 +304,6 @@
             canvas,
             worldCanvas,
             titleCanvas,
-            spawnCanvas,
             placeChrome(geometry: PlayfieldGeometry) {
               if (!live) {
                 return;
@@ -401,8 +398,6 @@
   <div id="gameArea" bind:this={gameArea} hidden={!view.inPlay}>
     <canvas id="worldCanvas" bind:this={worldCanvas} aria-hidden="true"></canvas>
     <canvas id="gameCanvas" bind:this={canvas} tabindex="-1" aria-label="GeoRoids playfield"
-    ></canvas>
-    <canvas id="spawn-fly-in" bind:this={spawnCanvas} hidden={!view.spawnActive} aria-hidden="true"
     ></canvas>
     {#if startup.kind === 'ready'}
       {#if view.inPlay && view.hud}<HudReadout view={view.hud} />{/if}
@@ -560,17 +555,6 @@
         ) /
         2
     );
-  }
-  #spawn-fly-in {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 5;
-  }
-  #spawn-fly-in[hidden] {
-    display: none;
   }
   .radar-map-toggle {
     position: fixed;

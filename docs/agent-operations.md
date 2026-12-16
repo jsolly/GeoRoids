@@ -513,7 +513,9 @@ rocks, saved point loot, bots and pilots by the world's `WorldIds` (`server/core
 continues them and never gives a saved name twice, and short-lived entities by their manager
 (`laser-N`, `probe-N`, `pickup-N`, `collection-N`, `loot-N`, `spider-N`), which start again with
 the process because a reconnecting client resets its snapshot session. Guest keys and page
-sessions are the only random ids, and the browser makes them. `npm run check:determinism`
+sessions are the only random ids, and the browser makes them. The determinism check's rule set is
+frozen (John, 2026-12-16): deliberate evasion of a static check is out of scope for review, and the
+same-seed replay scenarios guard behavior; close a real gap with a scenario, not a new rule. `npm run check:determinism`
 (`scripts/check-determinism.ts`) fails when `server/core`, `server/world`, `server/services`,
 `server/communication`, `shared/` or `server/createServer.ts` (which owns the manual loop) reach `Math.random`, `Date.now`, `new Date`, `Date()`,
 `performance.now` or `performance.timeOrigin`, `process.hrtime`, a value that differs between

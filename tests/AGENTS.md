@@ -68,7 +68,8 @@ npm test -- tests/game/joining.test.ts     # one area
 ```
 
 CI's `scenario-tests` lane builds and runs both suites; `npm run check:changed` runs only the static
-checks before a push, and `npm run gate` runs the complete battery locally.
+checks before a push, and `npm run gate` runs CI's static, Actions and scenario lanes locally
+([CI and local review](../docs/ci-and-local-review.md)).
 
 ## Basic manual browser sanity check
 

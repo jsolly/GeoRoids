@@ -3,7 +3,7 @@
 # Static checks for a branch before publication: component formatting, types, Astro/Svelte
 # diagnostics and unused code. Every stage runs, so one run reports every failure. The player
 # scenarios need a build and Chromium, so CI's scenario-tests lane runs them; `npm run gate` runs
-# the complete battery locally when CI is unavailable or a lane needs reproducing.
+# CI's static, Actions and scenario lanes locally (docs/ci-and-local-review.md).
 set -euo pipefail
 cd "$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 failed=()

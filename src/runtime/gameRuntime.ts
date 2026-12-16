@@ -29,7 +29,7 @@ import { ConnectionManager } from '../network/services/ConnectionManager';
 
 import { readStoredResumeName } from '../network/services/resumeCredential';
 import { canvasManager, type PlayfieldGeometry } from '../rendering/canvasSurface';
-import { initTitleTerrain } from '../rendering/titleTerrain';
+import { mountTitleStage } from '../rendering/stage/titleStage';
 import { resetCargoFullHint } from '../ui/cargoFullHint';
 import {
   activateFieldHint,
@@ -39,7 +39,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { mountSpawnFlyIn, stopSpawnFlyIn } from '../ui/spawnFlyIn';
+import { delaySpawnFlyIn, mountSpawnFlyIn, stopSpawnFlyIn } from '../ui/spawnFlyIn';
 import { isPlayViewOn, resetPlayView } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
@@ -164,7 +164,12 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(() => clientPerformance.observeServerRelease(undefined));
     cleanup.push(mountPerformanceMetrics());
     cleanup.push(mountNetworkStatus());
-    cleanup.push(initTitleTerrain(hosts.titleCanvas));
+    const titleStage = mountTitleStage(
+      hosts.titleCanvas,
+      getSelectedShipKitId(),
+      cameraMotionAllowed()
+    );
+    cleanup.push(() => titleStage.dispose());
     cleanup.push(() => canvasManager.destroy());
     canvasManager.initialize(hosts.canvas, hosts.placeChrome, hosts.worldCanvas ?? null);
     const controller = GameController.getInstance();
@@ -290,10 +295,21 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
     cleanup.push(mountTownStore());
     const events = new AbortController();
     cleanup.push(() => events.abort());
+    let launchLeadMs = 0;
     window.addEventListener(
       'playViewOn',
       () => {
+        launchLeadMs = titleStage.handoff();
         presentation.transition();
+      },
+      { signal: events.signal }
+    );
+    // The spawn dive starts in the same task as play: hold it while the launch finishes over it.
+    window.addEventListener(
+      'gameStart',
+      () => {
+        delaySpawnFlyIn(launchLeadMs);
+        launchLeadMs = 0;
       },
       { signal: events.signal }
     );
@@ -304,6 +320,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         if (overlay !== null) {
           closeGameOverlay(overlay);
         }
+        titleStage.resume(getSelectedShipKitId());
         presentation.transition();
       },
       { signal: events.signal }
@@ -523,6 +540,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         joinError = null;
         failureNotice = null;
         presentation.transition();
+        titleStage.launch();
         const pilotName = sanitizePlayerName(name.trim()) || fallbackName;
         void controller
           .startGame(pilotName, getSelectedShipKitId())
@@ -548,6 +566,9 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
           .finally(() => {
             if (!disposed) {
               joining = false;
+              if (!controller.getIsGameRunning()) {
+                titleStage.resetLaunch();
+              }
               presentation.transition();
             }
           });
@@ -559,6 +580,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         activateAudio();
         const changed = getSelectedShipKitId() !== kit;
         setSelectedShipKitId(kit);
+        titleStage.select(kit);
         if (changed) {
           playCue('ui-select');
         }
@@ -575,6 +597,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
         } else if (kind === 'motion') {
           setMotionPreference(enabled);
           canvasManager.camera.setMotionAllowed(cameraMotionAllowed());
+          titleStage.setMotion(cameraMotionAllowed());
         } else {
           setHaptics(enabled);
         }

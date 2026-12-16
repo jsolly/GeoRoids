@@ -23,11 +23,12 @@
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
- * whose curve never exceeds -2 dBFS, oversampled so inter-sample peaks stay
+ * whose curve never exceeds -2.5 dBFS, oversampled so inter-sample peaks stay
  * under it too: the limiter catches what it can, the clipper guarantees the
- * ceiling, so the biggest smash can never clip the output. The extra decibel
- * under the usual -1 dBTP is for lossy re-encoding: a recording or stream of
- * the game (Opus, AAC) overshoots a hard-held ceiling by about a decibel.
+ * ceiling, so the biggest smash can never clip the output. The decibel and a
+ * half under the usual -1 dBTP is for lossy re-encoding: a recording of the
+ * game in Opus overshoots a hard-held ceiling by 1.5 dB or more on a sharp hit,
+ * so effects keep their clicks at a millisecond or more of attack.
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
  * gain, which lifted the quiet cruise bed by several dB and squeezed the
@@ -35,16 +36,16 @@
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a busy co-op scene lands near -13 LUFS, a cruise near -17. */
-const MASTER_GAIN = 2.35;
+/** Overall level into the limiter: a hit-heavy scene lands near -13 LUFS, mining near -14, a cruise near -16. */
+const MASTER_GAIN = 2.8;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
- * The score is a bed, not the lead: at full intensity it sits about 12 dB
+ * The score is a bed, not the lead: at full intensity it sits about 14 dB
  * under a smash's loudest moment, so every big event has room to rise out of
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
-const MUSIC_GAIN = 0.4;
+const MUSIC_GAIN = 0.3;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 250 ms. */
@@ -64,10 +65,10 @@ const WEIGHT_DB = 4;
 /** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
-/** Output ceiling of the final clipper, linear (-2 dBFS). */
-const TRUE_PEAK_CEILING = 10 ** (-2 / 20);
-/** Below this the clipper is a straight wire (-5 dBFS). */
-const CLIP_KNEE = 10 ** (-5 / 20);
+/** Output ceiling of the final clipper, linear (-2.5 dBFS). */
+const TRUE_PEAK_CEILING = 10 ** (-2.5 / 20);
+/** Below this the clipper is a straight wire (-5.5 dBFS). */
+const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
 const LIMITER_THRESHOLD_DB = -4;
 const LIMITER_RATIO = 20;

@@ -19,8 +19,11 @@ interface ShipKit {
   shotCooldown: number;
 }
 
-/** Linear playfield size vs Scout (`SHIP.SIZE`). Product bar: ~2× barge. */
-const HAULER_TO_SCOUT_SIZE = 2;
+/**
+ * Hauler hull length in world units (hit radius 48): about 1.4 times the Scout's `SHIP.SIZE`,
+ * so the barge reads larger without dwarfing the Scout.
+ */
+const HAULER_SIZE = 96;
 
 export const SHIP_ABILITY = {
   HARPOON_RANGE: 280,
@@ -59,7 +62,7 @@ const KITS: Record<ShipKitId, ShipKit> = {
     abilityId: 'harpoon',
     abilityName: 'Harpoon',
     maxHealth: 140,
-    size: SHIP.SIZE * HAULER_TO_SCOUT_SIZE,
+    size: HAULER_SIZE,
     mass: 1_100,
     shotCooldown: 280,
   },

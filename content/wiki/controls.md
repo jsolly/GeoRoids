@@ -16,7 +16,7 @@ media:
 
 ## North-up view
 
-The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines leave a trail that grows with speed, teal for you and sky blue for teammates; the roll is only drawn, so steering stays instant.
+The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines blow an exhaust trail that grows with thrust and curls through the turn, teal for you and sky blue for teammates; each shot flares at your guns. The roll and the shot's kick are only drawn, so steering stays instant.
 
 ## Keyboard
 
@@ -70,7 +70,7 @@ M opens the shared universe chart centred on your ship; on desktop you can also 
 
 Tab reaches menu controls and the action bar buttons (your tool and Brake on desktop); Enter or Space activates a focused button, except Brake, which you hold with the pointer or the S key. Focus the universe chart itself for arrow-key panning and +/− zoom, because a focused button keeps its normal keyboard behavior. On the furnace destination map, Tab selects a lit stop and Enter chooses it.
 
-The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
+The camera shakes on hits and breaks, pulls back as you speed up, and briefly freezes effects on heavy impacts; turn off **Motion** on the title screen, or set your device to reduce motion, to stop all three, hold the title hangar still, steady prominent loot, keep struck rocks from wobbling (their hit flash stays), and show a deploying hull already assembled. Your device's reduced-motion setting also skips the opening camera dive, steadies travel flames, and replaces Wiki animations with still images. The game still moves in real time, and your ship is always drawn exactly where it flies. The universe chart also exposes a text list of revealed landmarks and crew coordinates for assistive technology.
 
 ## Campaign controls
 

@@ -767,7 +767,7 @@ export class GameStateBroadcaster {
 
   public broadcastAsteroidDestruction(
     asteroidId: string,
-    extras?: { origin?: { x: number; y: number }; consumedBy?: 'furnace' }
+    extras?: { origin?: { x: number; y: number }; consumedBy?: 'furnace'; cause?: 'smash' }
   ): void {
     const message = {
       type: 'asteroidDestroy',
@@ -775,6 +775,7 @@ export class GameStateBroadcaster {
         asteroidId,
         ...(extras?.origin !== undefined ? { origin: extras.origin } : {}),
         ...(extras?.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
+        ...(extras?.cause === 'smash' ? { cause: 'smash' as const } : {}),
       },
       timestamp: this.gameEngine.getServerTime(),
     };

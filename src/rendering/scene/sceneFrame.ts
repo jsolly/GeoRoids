@@ -5,7 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import type { FloorTint } from './floorLook';
+import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorTint } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -17,7 +17,7 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, 0, 0
+ * depth bias, assembly spread, rim strength, 0
  */
 export const MESH_ROW = 20;
 /**
@@ -30,6 +30,10 @@ export const ROCK_OFFSETS = 20;
 export const ROCK_MAX_VERTICES = 16;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
+/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
+export const RIBBON_VERTEX = 8;
+/** A ribbon segment is two triangles. */
+export const RIBBON_SEGMENT_VERTICES = 6;
 
 export interface SceneCapacity {
   meshes: number;
@@ -38,6 +42,8 @@ export interface SceneCapacity {
   floorLines: number;
   /** Air lines (shots, cables) draw over bodies at effect height. */
   lines: number;
+  /** Additive light ribbons (engine exhaust) at effect height, in segments. */
+  ribbonSegments: number;
   particles: number;
 }
 
@@ -56,6 +62,7 @@ export interface SceneDroppedRows {
   meshes: number;
   rocks: number;
   lines: number;
+  ribbons: number;
 }
 
 export class SceneFrame {
@@ -63,10 +70,12 @@ export class SceneFrame {
   readonly rocks: Float32Array;
   readonly floorLines: Float32Array;
   readonly lines: Float32Array;
+  readonly ribbons: Float32Array;
   meshCount = 0;
   rockCount = 0;
   floorLineCount = 0;
   lineCount = 0;
+  ribbonSegmentCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -74,6 +83,9 @@ export class SceneFrame {
   contours: readonly ContourLayer[] = [];
   /** The void's elevation tint and haze under the visible contours, or plain void when null. */
   floor: FloorTint | null = null;
+  /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
+  readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
+  floorLightCount = 0;
   /**
    * Contour lock: the contour level `level` brightens around this point, in
    * `color`, which is how the catchable track reads. Strength 0 turns it off.
@@ -84,6 +96,8 @@ export class SceneFrame {
     x: 0,
     y: 0,
     level: 0,
+    /** The connected line of `level` that lights; -1 lights every line of the level. */
+    rail: -1,
     strength: 0,
     color: [0, 0, 0] as Rgb,
     pulseRadius: 0,
@@ -94,12 +108,16 @@ export class SceneFrame {
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
+  droppedRibbons = 0;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
     this.rocks = new Float32Array(capacity.rocks * ROCK_ROW);
     this.floorLines = new Float32Array(capacity.floorLines * LINE_ROW);
     this.lines = new Float32Array(capacity.lines * LINE_ROW);
+    this.ribbons = new Float32Array(
+      capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
+    );
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -108,9 +126,12 @@ export class SceneFrame {
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
+    this.floorLightCount = 0;
+    this.ribbonSegmentCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
+    this.droppedRibbons = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -150,6 +171,8 @@ interface MeshLook {
    * centroid direction and converges as the spread falls to 0.
    */
   spread?: number;
+  /** Rim light strength (1 for props; crew hulls carry a stronger crew-colored rim). */
+  rim?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -187,7 +210,7 @@ export function pushMesh(
   d[o + 15] = look.alpha ?? 1;
   d[o + 16] = look.depthBias ?? 0;
   d[o + 17] = look.spread ?? 0;
-  d[o + 18] = 0;
+  d[o + 18] = look.rim ?? 1;
   d[o + 19] = 0;
   frame.meshCount += 1;
 }
@@ -364,5 +387,118 @@ export function pushLine(
   }
 }
 
+interface FloorLightLook {
+  color: Readonly<Rgb>;
+  /** World radius the light reaches on the floor. */
+  reach: number;
+  intensity: number;
+  /** World radius of the body's contact shadow; 0 for pure light. */
+  shadow?: number;
+}
+
+/**
+ * Add one floor light at (x, y). Lights out of view are skipped; when the frame
+ * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ */
+export function pushFloorLight(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  look: FloorLightLook
+): void {
+  if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
+    return;
+  }
+  const rows = frame.floorLights;
+  const weight = look.intensity * look.reach * look.reach;
+  let slot = frame.floorLightCount;
+  if (slot >= FLOOR_LIGHT.capacity) {
+    let weakest = weight;
+    slot = -1;
+    for (let i = 0; i < FLOOR_LIGHT.capacity; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const reach = rows[o + 2] as number;
+      const other = (rows[o + 3] as number) * reach * reach;
+      if (other < weakest) {
+        weakest = other;
+        slot = i;
+      }
+    }
+    if (slot < 0) {
+      return;
+    }
+  } else {
+    frame.floorLightCount += 1;
+  }
+  const o = slot * FLOOR_LIGHT_ROW;
+  rows[o] = x;
+  rows[o + 1] = y;
+  rows[o + 2] = look.reach;
+  rows[o + 3] = look.intensity;
+  rows[o + 4] = look.color[0];
+  rows[o + 5] = look.color[1];
+  rows[o + 6] = look.color[2];
+  rows[o + 7] = look.shadow ?? 0;
+}
+
 /** Glow strength relative to the core for every line but the contours. */
 export const LINE_GLOW_ALPHA = 0.22;
+
+/**
+ * How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
+ * twin both read it. The core is a hot white-blue streak down the middle.
+ */
+export const RIBBON_LOOK = {
+  hazeFalloff: 2.6,
+  hazeGain: 1.25,
+  coreFalloff: 9,
+  coreGain: 0.85,
+  core: [0.9, 0.98, 1] as Rgb,
+} as const;
+
+/** One cross-section of a light ribbon. */
+export interface RibbonKnot {
+  x: number;
+  y: number;
+  /** Unit left normal of the ribbon's path here; neighbouring segments share it, so joints close. */
+  nx: number;
+  ny: number;
+  halfWidth: number;
+  /** 0..1: how much of the white-hot core shows at the centre. */
+  heat: number;
+  r: number;
+  g: number;
+  b: number;
+  alpha: number;
+}
+
+function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: number): void {
+  d[o] = k.x + k.nx * k.halfWidth * side;
+  d[o + 1] = k.y + k.ny * k.halfWidth * side;
+  d[o + 2] = side;
+  d[o + 3] = k.heat;
+  d[o + 4] = k.r;
+  d[o + 5] = k.g;
+  d[o + 6] = k.b;
+  d[o + 7] = k.alpha;
+}
+
+/**
+ * Add one additive ribbon segment between two knots. A ribbon is a run of
+ * segments that share their knots, so it is continuous however hard its path bends.
+ */
+export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
+  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
+    frame.droppedRibbons += 1;
+    return;
+  }
+  const d = frame.ribbons;
+  const o = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+  writeRibbonVertex(d, o, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX, a, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, -1);
+  frame.ribbonSegmentCount += 1;
+}

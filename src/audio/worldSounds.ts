@@ -12,40 +12,10 @@ interface RockDestruction {
   material?: AsteroidMaterial;
   size: number;
   consumedBy?: 'furnace';
-  /** `cargo`: it was on a tow line, which snaps; `struck`: a towed rock was swung into it. */
-  tow?: 'cargo' | 'struck';
-}
-
-interface Body {
-  id: string;
-  position: Position;
-  r: number;
-}
-
-/** How close a towed rock must pass a breaking one, beyond touching, to have smashed it. */
-const SMASH_REACH = 30;
-
-/**
- * Whether a breaking rock was a pilot's tow cargo (its cable snaps) or was
- * struck by a towed rock swinging into it (the heavy smash).
- */
-export function towRoleOf(
-  rock: Body,
-  towedIds: readonly string[],
-  findRock: (id: string) => Body | undefined
-): Pick<RockDestruction, 'tow'> {
-  if (towedIds.includes(rock.id)) {
-    return { tow: 'cargo' };
-  }
-  const struck = towedIds.some((id) => {
-    const towed = findRock(id);
-    return (
-      towed !== undefined &&
-      Math.hypot(towed.position.x - rock.position.x, towed.position.y - rock.position.y) <=
-        towed.r + rock.r + SMASH_REACH
-    );
-  });
-  return struck ? { tow: 'struck' } : {};
+  /** The server broke it in a towed-cargo smash (`AsteroidDestroyEvent.cause`). */
+  smash?: boolean;
+  /** It was on some pilot's tow line, which parts with it. */
+  towed?: boolean;
 }
 
 export function playRockDestroyed(event: RockDestruction): void {
@@ -54,14 +24,16 @@ export function playRockDestroyed(event: RockDestruction): void {
     playCue('furnace-swallow', { at });
     return;
   }
-  const intensity = Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE);
-  // A smash carries every layer of a break, heavier, so it replaces it.
-  playCue(event.tow === 'struck' ? 'tow-smash' : 'rock-break', {
+  // Square root, so an ordinary mining break still lands with most of a big one's weight.
+  const intensity = Math.sqrt(Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE));
+  // A smash carries every layer of a break, heavier, so it replaces it. Both
+  // rocks of a smash arrive in one broadcast; the cue's flam guard voices the pair once.
+  playCue(event.smash === true ? 'tow-smash' : 'rock-break', {
     at,
     ...(material ? { material } : {}),
     intensity,
   });
-  if (event.tow === 'cargo') {
+  if (event.towed === true) {
     playCue('tow-snap', { at });
   }
   // The band answers a break near the pilot on the next eighth note.
@@ -75,17 +47,30 @@ const HULL_ALARM_LINES = [0.4, 0.2] as const;
  * the first; a hit on a repaired or respawned hull re-arms every line.
  */
 let alarmedBelow = 1;
+/**
+ * A hull ground against a rock takes a hit on every contact; after the first
+ * blow, the next ones within this long crunch a layer back, so the pilot hears
+ * one heavy hit and then the scrape, not a wall of equal blows.
+ */
+const HULL_REPEAT_MS = 900;
+const HULL_REPEAT_DB = -9;
+let lastHullHitAt = Number.NEGATIVE_INFINITY;
 
 /**
  * The local hull took a hit; `remaining` is the share of health left. Called
  * on the frame the hit is drawn, so the crunch lands with the red flash.
  */
-export function playHullDamage(remaining: number): void {
+export function playHullDamage(remaining: number, now: number): void {
   const left = Math.min(1, Math.max(0, remaining));
   if (left >= (HULL_ALARM_LINES[0] ?? 1)) {
     alarmedBelow = 1;
   }
-  playCue('hull-damage', { intensity: 1 - left * 0.5 });
+  const repeat = now - lastHullHitAt < HULL_REPEAT_MS;
+  lastHullHitAt = now;
+  playCue('hull-damage', {
+    intensity: 1 - left * 0.5,
+    ...(repeat ? { levelDb: HULL_REPEAT_DB } : {}),
+  });
   const crossed = HULL_ALARM_LINES.filter((line) => left > 0 && left < line && line < alarmedBelow);
   const lowest = crossed.at(-1);
   if (lowest !== undefined) {

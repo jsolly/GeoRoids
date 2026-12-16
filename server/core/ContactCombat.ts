@@ -418,7 +418,7 @@ export class ContactCombat {
     for (const smash of smashes) {
       for (const asteroidId of [smash.cargoId, smash.otherId]) {
         if (!destroyed.has(asteroidId)) {
-          this.breakRock(asteroidId, smash.scorerId, breaks, destroyed);
+          this.breakRock(asteroidId, smash.scorerId, breaks, destroyed, true);
         }
       }
     }
@@ -518,12 +518,13 @@ export class ContactCombat {
     asteroidId: string,
     scorerId: string,
     breaks: AppliedAsteroidHit[],
-    destroyed: Set<string>
+    destroyed: Set<string>,
+    smash = false
   ): void {
     const applied = this.inputs.mining.apply(asteroidId, scorerId, 'collision');
     if (applied.applied && applied.outcome === 'destroyed') {
       destroyed.add(asteroidId);
-      breaks.push(applied);
+      breaks.push(smash ? { ...applied, smash: true } : applied);
     }
   }
 

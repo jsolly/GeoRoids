@@ -6,6 +6,12 @@ interface ContourSegment {
   ay: number;
   bx: number;
   by: number;
+  /**
+   * Which connected line (rail) of its level the segment belongs to, once
+   * `smoothContourLevels` has chained the level; a level can cross a patch as
+   * several separate lines.
+   */
+  rail?: number;
 }
 
 export interface ContourLevel {
@@ -201,5 +207,217 @@ function marchCell(
       break;
     default:
       break;
+  }
+}
+
+/**
+ * Quantized endpoint key: neighbouring cells compute a shared edge point to within
+ * float noise. A number (x and y at 1/64 world unit, packed), so chaining a patch
+ * builds no strings.
+ */
+const KEY_OFFSET = 2 ** 24;
+const KEY_SPAN = 2 ** 25;
+function pointKey(x: number, y: number): number {
+  return (Math.round(x * 64) + KEY_OFFSET) * KEY_SPAN + (Math.round(y * 64) + KEY_OFFSET);
+}
+
+function endX(segment: ContourSegment, end: number): number {
+  return end === 0 ? segment.ax : segment.bx;
+}
+
+function endY(segment: ContourSegment, end: number): number {
+  return end === 0 ? segment.ay : segment.by;
+}
+
+/**
+ * Chain one level's unordered marching-squares segments into polylines (x, y
+ * pairs). Segment ends (`2 × segment + 0` for a, `+ 1` for b) sharing a point
+ * are linked in a list per point key.
+ */
+function chainSegments(segments: readonly ContourSegment[]): number[][] {
+  const count = segments.length;
+  const firstAt = new Map<number, number>();
+  const nextEnd = new Int32Array(count * 2).fill(-1);
+  for (let end = 0; end < count * 2; end++) {
+    const segment = segments[end >> 1] as ContourSegment;
+    const key = pointKey(endX(segment, end & 1), endY(segment, end & 1));
+    const head = firstAt.get(key);
+    if (head !== undefined) {
+      nextEnd[end] = head;
+    }
+    firstAt.set(key, end);
+  }
+  const used = new Uint8Array(count);
+  // From the point at segment end `end`, step onto each next unused segment sharing it.
+  const walk = (end: number, out: number[]) => {
+    let at = end;
+    for (;;) {
+      const segment = segments[at >> 1] as ContourSegment;
+      let other = firstAt.get(pointKey(endX(segment, at & 1), endY(segment, at & 1))) ?? -1;
+      while (other >= 0 && used[other >> 1]) {
+        other = nextEnd[other] as number;
+      }
+      if (other < 0) {
+        return;
+      }
+      used[other >> 1] = 1;
+      // Leave the joined segment by its far end.
+      at = other ^ 1;
+      const next = segments[at >> 1] as ContourSegment;
+      out.push(endX(next, at & 1), endY(next, at & 1));
+    }
+  };
+  const chains: number[][] = [];
+  const behind: number[] = [];
+  for (let index = 0; index < count; index++) {
+    if (used[index]) {
+      continue;
+    }
+    used[index] = 1;
+    const segment = segments[index] as ContourSegment;
+    const chain: number[] = [];
+    behind.length = 0;
+    walk(index * 2, behind);
+    for (let k = behind.length - 2; k >= 0; k -= 2) {
+      chain.push(behind[k] as number, behind[k + 1] as number);
+    }
+    chain.push(segment.ax, segment.ay, segment.bx, segment.by);
+    walk(index * 2 + 1, chain);
+    chains.push(chain);
+  }
+  return chains;
+}
+
+/**
+ * A smoothed span is cut into pieces at most this long (world units), and into
+ * at least one piece per `SMOOTH_TURN` radians the line turns across it, up to
+ * `SMOOTH_MAX_CUTS`: long straight spans stay cheap, tight bends stay round.
+ */
+const SMOOTH_STEP = 9;
+const SMOOTH_TURN = 0.2;
+const SMOOTH_MAX_CUTS = 8;
+
+function knot(ax: number, ay: number, bx: number, by: number): number {
+  return Math.max(Math.hypot(bx - ax, by - ay) ** 0.5, 1e-4);
+}
+
+function lerpKnot(a: number, b: number, ta: number, tb: number, t: number): number {
+  return (a * (tb - t) + b * (t - ta)) / (tb - ta);
+}
+
+/**
+ * One centripetal Catmull-Rom point between p1 and p2 at share `u` (Barry-Goldman form).
+ * Centripetal knots never loop or cusp on the uneven spacing marching squares leaves.
+ */
+function catmullRom(
+  chain: readonly number[],
+  i0: number,
+  i1: number,
+  i2: number,
+  i3: number,
+  u: number,
+  out: number[]
+): void {
+  const x0 = chain[i0] as number;
+  const y0 = chain[i0 + 1] as number;
+  const x1 = chain[i1] as number;
+  const y1 = chain[i1 + 1] as number;
+  const x2 = chain[i2] as number;
+  const y2 = chain[i2 + 1] as number;
+  const x3 = chain[i3] as number;
+  const y3 = chain[i3 + 1] as number;
+  const t1 = knot(x0, y0, x1, y1);
+  const t2 = t1 + knot(x1, y1, x2, y2);
+  const t3 = t2 + knot(x2, y2, x3, y3);
+  const t = t1 + (t2 - t1) * u;
+  const a1x = lerpKnot(x0, x1, 0, t1, t);
+  const a1y = lerpKnot(y0, y1, 0, t1, t);
+  const a2x = lerpKnot(x1, x2, t1, t2, t);
+  const a2y = lerpKnot(y1, y2, t1, t2, t);
+  const a3x = lerpKnot(x2, x3, t2, t3, t);
+  const a3y = lerpKnot(y2, y3, t2, t3, t);
+  const b1x = lerpKnot(a1x, a2x, 0, t2, t);
+  const b1y = lerpKnot(a1y, a2y, 0, t2, t);
+  const b2x = lerpKnot(a2x, a3x, t1, t3, t);
+  const b2y = lerpKnot(a2y, a3y, t1, t3, t);
+  out[0] = lerpKnot(b1x, b2x, t1, t2, t);
+  out[1] = lerpKnot(b1y, b2y, t1, t2, t);
+}
+
+/** The angle (radians) between the directions a→b and c→d; 0 when either is degenerate. */
+function turnBetween(chain: readonly number[], a: number, b: number, c: number, d: number): number {
+  const ux = (chain[b] as number) - (chain[a] as number);
+  const uy = (chain[b + 1] as number) - (chain[a + 1] as number);
+  const vx = (chain[d] as number) - (chain[c] as number);
+  const vy = (chain[d + 1] as number) - (chain[c + 1] as number);
+  const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  if (lengths < 1e-9) {
+    return 0;
+  }
+  return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / lengths)));
+}
+
+const curvePoint = [0, 0];
+
+/**
+ * Smooth every level's lines in place: chain the cell segments into polylines and
+ * run a centripetal Catmull-Rom spline through their points. The spline passes
+ * through every marched point (each lies on the true iso-line), so the drawn rail
+ * stays on the level the ship rides while the cell-sized kinks between them vanish.
+ */
+export function smoothContourLevels(levels: readonly ContourLevel[]): void {
+  for (const level of levels) {
+    const smoothed: ContourSegment[] = [];
+    const chains = chainSegments(level.segments);
+    for (let rail = 0; rail < chains.length; rail++) {
+      const chain = chains[rail] as number[];
+      const points = chain.length / 2;
+      const closed =
+        points > 3 &&
+        pointKey(chain[0] as number, chain[1] as number) ===
+          pointKey(chain[chain.length - 2] as number, chain[chain.length - 1] as number);
+      // A closed loop repeats its first point last; its neighbours wrap around.
+      const last = closed ? points - 2 : points - 1;
+      const wrap = last + 1;
+      const at = (k: number) =>
+        (closed ? ((k % wrap) + wrap) % wrap : Math.min(last, Math.max(0, k))) * 2;
+      const spans = closed ? wrap : last;
+      for (let k = 0; k < spans; k++) {
+        const i0 = at(k - 1);
+        const i1 = at(k);
+        const i2 = at(k + 1);
+        const i3 = at(k + 2);
+        const ax = chain[i1] as number;
+        const ay = chain[i1 + 1] as number;
+        const bx = chain[i2] as number;
+        const by = chain[i2 + 1] as number;
+        // The line turns across this span by about the bend between its neighbours' chords.
+        const turn = turnBetween(chain, i0, i1, i2, i3);
+        const cuts = Math.min(
+          SMOOTH_MAX_CUTS,
+          Math.max(
+            Math.ceil(Math.hypot(bx - ax, by - ay) / SMOOTH_STEP),
+            Math.ceil(turn / SMOOTH_TURN),
+            1
+          )
+        );
+        let px = ax;
+        let py = ay;
+        for (let c = 1; c <= cuts; c++) {
+          if (c === cuts) {
+            curvePoint[0] = bx;
+            curvePoint[1] = by;
+          } else {
+            catmullRom(chain, i0, i1, i2, i3, c / cuts, curvePoint);
+          }
+          const qx = curvePoint[0] as number;
+          const qy = curvePoint[1] as number;
+          smoothed.push({ ax: px, ay: py, bx: qx, by: qy, rail });
+          px = qx;
+          py = qy;
+        }
+      }
+    }
+    level.segments = smoothed;
   }
 }

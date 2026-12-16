@@ -415,6 +415,8 @@ export interface AsteroidDestroyEvent {
   origin?: Position;
   /** Furnace intake; clients shatter the outline in danger-red with a smoke poof. */
   consumedBy?: 'furnace';
+  /** A towed rock and the rock it was swung into broke together; both carry it. */
+  cause?: 'smash';
 }
 
 /** What took part in a physical contact (`shared/physics/impact.ts`). */

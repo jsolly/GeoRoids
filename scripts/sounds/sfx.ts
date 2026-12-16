@@ -407,15 +407,24 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
   const seed = 9300 + variant * 11 + MINERALS.indexOf(mineral) * 59;
   return oneShot(1.4, seed, SMALL_ROOM, (bus, rng) => {
     const length = 0.75 + variant * 0.05;
-    const fall = (t: number) => Math.min(1, t / 0.015) * Math.exp(-t / (length * 0.38));
+    // Every noise bed is `span` long; its decay alone only reaches about -29 dB
+    // by then, so a raised cosine over the last 40% carries it to silence
+    // rather than cutting a wall across the spectrum.
+    const span = length + 0.2;
+    const fall = (t: number) =>
+      Math.min(1, t / 0.015) *
+      Math.exp(-t / (length * 0.38)) *
+      (t < span * 0.6
+        ? 1
+        : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, (t - span * 0.6) / (span * 0.4))));
     if (mineral === 'rubble') {
-      const gravel = crackle(length + 0.2, 1500, rng);
+      const gravel = crackle(span, 1500, rng);
       filter(gravel, 'bandpass', 1800, 0.55);
       mixStereo(bus, widen(shape(gravel, fall), 1, seed), 0, 1);
-      const pebbles = crackle(length + 0.2, 90, rng);
+      const pebbles = crackle(span, 90, rng);
       filter(pebbles, 'bandpass', 1100, 1.5);
       mixStereo(bus, widen(shape(pebbles, fall), 1, seed + 1), 0.02, 1.2);
-      const dust = noise(length + 0.2, rng, 'pink');
+      const dust = noise(span, rng, 'pink');
       filter(dust, 'lowpass', (t) => 300 + 2400 * Math.exp(-t * 3), 0.7);
       mixStereo(bus, widen(shape(dust, fall), 1, seed + 2), 0, 0.35);
     } else if (mineral === 'metal') {
@@ -433,7 +442,7 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
         const at = length * (k / 8) ** 1.6 + rng.range(0, 0.02);
         place(bus, clink, at, 0.5 * Math.exp(-at / (length * 0.4)), rng.range(-0.85, 0.85));
       }
-      const grit = crackle(length, 700, rng);
+      const grit = crackle(span, 700, rng);
       filter(grit, 'bandpass', 3000, 0.7);
       mixStereo(bus, widen(shape(grit, fall), 1, seed + 3), 0, 0.6);
     } else if (mineral === 'ice') {
@@ -443,7 +452,7 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
         const at = length * (k / 14) ** 1.5 + rng.range(0, 0.015);
         place(bus, tick, at, 0.4 * Math.exp(-at / (length * 0.4)), rng.range(-0.9, 0.9));
       }
-      const fizz = noise(length + 0.2, rng);
+      const fizz = noise(span, rng);
       filter(fizz, 'highpass', 5000, 0.7);
       mixStereo(bus, widen(shape(fizz, fall), 1, seed + 4), 0, 0.3);
     } else {
@@ -456,7 +465,7 @@ function impactDebris(mineral: Mineral, variant: number): Stereo {
         ]);
         place(bus, chime, 0.02 + k * length * 0.085, 0.3 * (1 - k / 14), (k % 2 ? 1 : -1) * 0.6);
       }
-      const shimmer = noise(length + 0.2, rng);
+      const shimmer = noise(span, rng);
       filter(shimmer, 'bandpass', 7000, 1.2);
       mixStereo(bus, widen(shape(shimmer, fall), 1, seed + 5), 0, 0.2);
     }
@@ -687,20 +696,13 @@ function towSnap(): Stereo {
 // ---------------------------------------------------------------------------
 
 /**
- * A furnace taking a rock: an intake whoosh that sucks upward for a third of a
- * second, then the flame flares with a roaring, crackling body over a sub drop.
+ * A furnace taking a rock: the flame flares on the first sample with a
+ * roaring, crackling body over a sub drop, then an updraft sweeps up the stack.
  */
 function furnaceSwallow(variant: number): Stereo {
   const seed = 11000 + variant;
-  const intake = 0.34;
   return oneShot(2.4, seed, HALL, (bus, rng) => {
-    const suck = noise(intake + 0.05, rng, 'pink');
-    filter(suck, 'bandpass', (t) => 250 * 24 ** Math.min(1, t / intake), 1.6);
-    shape(
-      suck,
-      (t) => Math.min(1, t / intake) ** 2.4 * (t > intake ? Math.exp(-(t - intake) / 0.02) : 1)
-    );
-    mixStereo(bus, widen(suck, 1, seed + 2), 0, 0.75);
+    // The gulp lands on the frame the rock vanishes: crunch, thump and roar at once.
     const roar = noise(1.8, rng, 'brown');
     filter(roar, 'lowpass', (t) => 500 + 2600 * Math.exp(-t / 0.5), 0.9, 0, 2);
     shape(
@@ -708,20 +710,32 @@ function furnaceSwallow(variant: number): Stereo {
       envelope(
         [
           [0, 0],
-          [0.04, 1],
+          [0.012, 1],
           [0.5, 0.75],
           [1.7, 0],
         ],
         1.4
       )
     );
-    mixStereo(bus, widen(saturate(roar, 1.8), 1, seed), intake, 1.1);
+    mixStereo(bus, widen(saturate(roar, 1.8), 1, seed), 0, 1.1);
     const flare = crackle(1.5, 2200, rng);
     filter(flare, 'bandpass', 3500, 0.6);
-    shape(flare, (t) => Math.min(1, t / 0.03) * Math.exp(-t / 0.45));
-    mixStereo(bus, widen(flare, 1, seed + 1), intake, 0.5);
-    place(bus, crunch(rng, 0.3, 0.04, 2400), intake, 0.45, 0);
-    place(bus, thump(1, 120, 48, 0.3), intake, 1, 0);
+    shape(flare, (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.45));
+    mixStereo(bus, widen(flare, 1, seed + 1), 0, 0.5);
+    place(bus, crunch(rng, 0.3, 0.04, 2400), 0, 0.45, 0);
+    place(bus, thump(1, 120, 48, 0.3), 0, 1, 0);
+    // Then the updraft: flame sucked up the stack, sweeping from a low rush to a bright hiss.
+    const updraft = noise(0.6, rng, 'pink');
+    filter(updraft, 'bandpass', (t) => 400 * 15 ** Math.min(1, t / 0.45), 1.4);
+    shape(
+      updraft,
+      envelope([
+        [0, 0],
+        [0.3, 1],
+        [0.6, 0],
+      ])
+    );
+    mixStereo(bus, widen(updraft, 1, seed + 2), 0.03, 0.55);
   });
 }
 
@@ -744,9 +758,10 @@ function furnaceReward(): Stereo {
       ],
       rng
     );
-    shape(clack, strike(0.0004, 0.035));
+    // A 1.5 ms attack: a sharper click overshot an Opus recording of the game by 3 dB.
+    shape(clack, strike(0.0015, 0.035));
     place(bus, clack, 0, 0.55, -0.15);
-    place(bus, crack(rng, 0.03, 0.002, 7500), 0, 0.35, -0.15);
+    place(bus, crack(rng, 0.03, 0.002, 7500), 0, 0.2, -0.15);
     // Ching: a bright coin chord that rings, 90 ms later.
     const ching = modes(
       1.2,

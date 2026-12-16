@@ -21,6 +21,8 @@ export interface CueOptions {
   semitones?: number;
   /** 0..1 how close the struck body is to breaking; cues with `rise` climb in pitch with it. */
   progress?: number;
+  /** Level offset for this one play, dB (a repeat of a blow that has already landed sits back). */
+  levelDb?: number;
 }
 
 type AssetChoice = SfxAssetId | ((options: CueOptions) => SfxAssetId);
@@ -84,10 +86,10 @@ export type CueSpec = (
  * the delivery rung.
  */
 const LOUDNESS_LADDER = {
-  damage: { gainDb: 6, duck: [7, 0.25], reach: 1, priority: 9 },
-  smash: { gainDb: 4, duck: [8, 0.4], reach: 2.2, priority: 8 },
-  break: { gainDb: 2, duck: [6, 0.2], reach: 1.8, priority: 6 },
-  delivery: { gainDb: 0, duck: [6, 0.45], reach: 2, priority: 5 },
+  damage: { gainDb: 8, duck: [7, 0.25], reach: 1, priority: 9 },
+  smash: { gainDb: 6, duck: [8, 0.4], reach: 2.2, priority: 8 },
+  break: { gainDb: 4, duck: [6, 0.2], reach: 1.8, priority: 6 },
+  delivery: { gainDb: 2, duck: [6, 0.45], reach: 2, priority: 5 },
   attach: { gainDb: -6, reach: 1.2, priority: 4 },
   chip: { gainDb: -8, reach: 1, priority: 3 },
   shot: { gainDb: -10, reach: 1, priority: 2 },
@@ -106,8 +108,8 @@ const shatterOf = (options: CueOptions): SfxAssetId =>
 
 /** Rocks at least this big (world units) also throw the blast when they break. */
 const BIG_ROCK_SIZE = 80;
-/** Break cues carry a rock's size as `intensity`: its share of a colossal rock. */
-const BIG_BREAK_INTENSITY = BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE;
+/** Break cues carry a rock's size as `intensity`: the square root of its share of a colossal rock. */
+const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
 
 /**
  * The layers every physical impact is built from: a crack transient, the
@@ -115,36 +117,36 @@ const BIG_BREAK_INTENSITY = BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE;
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 0 },
-  { asset: mineral('body'), gainDb: 0, sizePitch: [3, -5] },
-  { asset: 'impact-sub', gainDb: -1, sizePitch: [2, -3], sizeGainDb: [-8, 2] },
-  { asset: mineral('debris'), gainDb: -3, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-4, 1] },
-  { asset: 'boom', gainDb: -5, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-6, 0] },
+  { asset: mineral('body'), gainDb: 4, sizePitch: [3, -5] },
+  { asset: 'impact-sub', gainDb: -8, sizePitch: [2, -3], sizeGainDb: [-8, 2] },
+  { asset: mineral('debris'), gainDb: -2, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-4, 1] },
+  { asset: 'boom', gainDb: -7, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-6, 0] },
 ];
 
 /** A towed rock swung into another: every break layer heavier, plus a shatter and the blast. */
 const SMASH_LAYERS: readonly CueLayer[] = [
-  { asset: 'impact-crack', gainDb: 1 },
-  { asset: mineral('body'), gainDb: 0, sizePitch: [-3, -7] },
-  { asset: 'impact-sub', gainDb: 1, sizePitch: [-2, -5] },
-  { asset: shatterOf, gainDb: -1, delayMs: 8 },
-  { asset: mineral('debris'), gainDb: -2, delayMs: 15, sizePitch: [-1, -5] },
-  { asset: 'boom', gainDb: -3 },
+  { asset: 'impact-crack', gainDb: 2 },
+  { asset: mineral('body'), gainDb: 6, sizePitch: [-3, -7] },
+  { asset: 'impact-sub', gainDb: -8, sizePitch: [-2, -5] },
+  { asset: shatterOf, gainDb: 0, delayMs: 8 },
+  { asset: mineral('debris'), gainDb: 0, delayMs: 15, sizePitch: [-1, -5] },
+  { asset: 'boom', gainDb: -6 },
 ];
 
 /** The pilot's own hull: a crack, the plate denting, the sub and a little metal scattering. */
 const HULL_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: -2 },
-  { asset: 'hull-plate', gainDb: 0, sizePitch: [1, -2] },
-  { asset: 'impact-sub', gainDb: -2, sizeGainDb: [-4, 0] },
+  { asset: 'hull-plate', gainDb: 3, sizePitch: [1, -2] },
+  { asset: 'impact-sub', gainDb: -7, sizeGainDb: [-4, 0] },
   { asset: 'debris-metal', gainDb: -9, delayMs: 10 },
 ];
 
 const SHIP_DEATH_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 1 },
-  { asset: 'hull-plate', gainDb: 0, sizePitch: [-5, -5] },
-  { asset: 'impact-sub', gainDb: 2, sizePitch: [-3, -3] },
+  { asset: 'hull-plate', gainDb: 3, sizePitch: [-5, -5] },
+  { asset: 'impact-sub', gainDb: -3, sizePitch: [-3, -3] },
   { asset: 'shatter-metal', gainDb: -2, delayMs: 10 },
-  { asset: 'boom', gainDb: 0 },
+  { asset: 'boom', gainDb: -3 },
   { asset: 'debris-metal', gainDb: -4, delayMs: 25 },
 ];
 
@@ -215,12 +217,14 @@ export const CUES = {
     pitchJitter: 1.6,
     gainJitterDb: 1.5,
   },
+  /** Both rocks of a smash break on one frame; the guard voices the pair as one blow. */
   'tow-smash': {
     ...base,
     ...rung('smash'),
     layers: SMASH_LAYERS,
     voices: 2,
     pitchJitter: 1.2,
+    minIntervalMs: 150,
   },
   'ship-death': {
     ...base,
@@ -259,11 +263,15 @@ export const CUES = {
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -8, voices: 2 },
   /** A tow line parting as its cargo breaks: it rides on the break, a rung under it. */
   'tow-snap': { ...base, ...rung('delivery'), asset: 'tow-snap', voices: 2, duck: [6, 0.3] },
-  /** The furnace's intake: a whoosh sucked upward into a roaring flare. */
+  /** The furnace taking cargo: a roaring flare on the frame the rock vanishes, the sub and a fireball under it. */
   'furnace-swallow': {
     ...base,
     ...rung('delivery'),
-    asset: 'furnace-swallow',
+    layers: [
+      { asset: 'furnace-swallow', gainDb: 0 },
+      { asset: 'impact-sub', gainDb: -7 },
+      { asset: 'boom', gainDb: -9 },
+    ],
     voices: 2,
   },
   /** The bright payoff when the delivery is credited, about 0.7 s after the swallow: a chord and a glitter of coins. */

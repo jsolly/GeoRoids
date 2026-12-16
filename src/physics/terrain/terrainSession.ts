@@ -4,7 +4,12 @@ import { getTerrainField } from '../../../shared/terrainField';
 import type { Position } from '../../../shared-types';
 import { warmContourSpatialIndex } from '../../rendering/contourSpatialIndex';
 import { floorTintFor } from '../../rendering/scene/floorLook';
-import { type ContourBounds, type ContourLevel, marchHeightGrid } from './contours';
+import {
+  type ContourBounds,
+  type ContourLevel,
+  marchHeightGrid,
+  smoothContourLevels,
+} from './contours';
 
 // Contour drawings derived from the shared room heightfield. They belong to
 // the field they were marched from: a new field (applyTerrainSeed on reconnect)
@@ -125,6 +130,8 @@ function marchRegion(
   const interval = TERRAIN.CONTOUR_INTERVAL;
   const levels = marchHeightGrid(field, grid, region.gridSize, interval, region);
   const hairlines = marchHeightGrid(field, grid, region.gridSize, interval, region, 0.5);
+  smoothContourLevels(levels);
+  smoothContourLevels(hairlines);
   warmContourSpatialIndex(levels);
   warmContourSpatialIndex(hairlines);
   const heights: TerrainHeights = {

@@ -65,6 +65,7 @@ import { SnapshotDecoder } from '../shared/snapshotProtocol';
 import { SURGE, SURGE_LIFETIME_FRAMES, surgeRingRadius } from '../shared/surgeRock';
 import { TERRAIN } from '../shared/terrainConfig';
 import { getTerrainField, getTerrainSeed } from '../shared/terrainField';
+import { TOW_HULL_GAP } from '../shared/towCable';
 import type { AsteroidData, Position, SatellitePickupTypeId, Velocity } from '../shared-types';
 import { PALETTE, TITLE, VISUAL } from '../src/constants';
 import { lootScreenRadius } from '../src/entities/loot/lootRenderer';
@@ -823,9 +824,14 @@ function makeHaulerDemo(): Demo {
     throw new Error('wiki-media verification failed: no furnace destination');
   }
   const anchor = furnace.position;
-  const host = makeAbilityHost('hauler', { x: anchor.x - 140, y: anchor.y }, Math.PI);
+  const rockRadius = 34;
+  const rockX = anchor.x - 220;
+  // Stage the Hauler exactly one fresh cable length ahead of the rock, so the cable is taut on
+  // contact and the hull never overlaps its cargo, whatever the hull's size.
+  const cableLength = hullRadiusForKit('hauler') + rockRadius + TOW_HULL_GAP;
+  const host = makeAbilityHost('hauler', { x: rockX + cableLength, y: anchor.y }, Math.PI);
   const target = {
-    ...makeAsteroid('demo-rock', { x: anchor.x - 220, y: anchor.y }, 34, 'metal'),
+    ...makeAsteroid('demo-rock', { x: rockX, y: anchor.y }, rockRadius, 'metal'),
     kind: 'asteroid' as const,
     surveyedBy: ['scout-demo'],
   };
@@ -1305,7 +1311,9 @@ function makeLootDemo(): Demo {
   const firstDrop = lootManager.spawnShard({ x: 0, y: 0 }, 0, 0.4);
   const secondDrop = lootManager.spawnShard({ x: 60, y: 0 }, 0, 0.25);
   const rock = makeAsteroid('loot-rock', { x: 44, y: 0 }, 22, 'rubble');
-  const shooterStart = { x: -1000, y: 0 };
+  // Start just outside the arm range, far enough in that the Scout hull stays on screen.
+  const shooterStart = { x: -940, y: 0 };
+  const approachLength = -400 - shooterStart.x;
   let armed = false;
   let detonated = false;
   let collected = false;
@@ -1327,7 +1335,7 @@ function makeLootDemo(): Demo {
   const parkedCollector = { x: -20, y: 0 };
   const shipPositionAt = (frame: number): Position => {
     if (frame <= 12) {
-      return { x: shooterStart.x + frame * 50, y: 0 };
+      return { x: shooterStart.x + (frame * approachLength) / 12, y: 0 };
     }
     if (frame >= 24) {
       return parkedCollector;
@@ -1501,7 +1509,7 @@ function makeSurgeDemo(): Demo {
     { id: 'shooter', kitId: 'scout', start: { x: -125, y: 15 }, angle: 0 },
     { id: 'hauler', kitId: 'hauler', start: { x: 115, y: -45 }, angle: Math.PI },
     // Up and left of the rock, so its push never carries it under the caption.
-    { id: 'wing', kitId: 'scout', start: { x: -50, y: -65 }, angle: -Math.PI / 2 },
+    { id: 'wing', kitId: 'scout', start: { x: -50, y: -58 }, angle: -Math.PI / 2 },
     {
       id: 'outside',
       kitId: 'scout',

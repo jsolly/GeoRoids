@@ -1,7 +1,8 @@
 import type { AbilityBody, AbilityHost } from './shipAbilities';
 import { hullRadiusForKit } from './shipKits';
 
-const TOW_HULL_GAP = 16;
+/** Clearance a fresh cable keeps between the hull and its cargo's edge. */
+export const TOW_HULL_GAP = 16;
 
 function cargoRadius(rock: AbilityBody): number {
   const value = rock.r ?? rock.size;

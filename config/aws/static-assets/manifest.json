@@ -1031,6 +1031,13 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/ui-confirm-1.mp3",
+      "sha256": "e8f45600140166813e903cdd75d10d4e47433fcd98e69d0699f59203cca7a0a0",
+      "bytes": 31152,
+      "key": "sha256/e8f45600140166813e903cdd75d10d4e47433fcd98e69d0699f59203cca7a0a0/audio/sfx/ui-confirm-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/ui-hover-1.mp3",
       "sha256": "00d79e6b8868750831fe1bb2321db790f4503462db6523d9ff7581c1ae33fc87",
       "bytes": 7920,

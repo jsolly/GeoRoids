@@ -86,7 +86,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | Rung | Cues | Level | Score duck | Reach |
 | --- | --- | --- | --- | --- |
 | `smash` | `tow-smash` | -12 dB | 10 dB for 0.4 s | 2.2x |
-| `delivery` | `furnace-swallow` (`furnace-reward` -15 dB, 0.7 s later) | -10.5 dB | 8 dB for 0.4 s | 2x |
+| `delivery` | `furnace-swallow` (`furnace-reward` -17 dB, 0.35 s later) | -12.5 dB | 8 dB for 0.4 s | 2x |
 | `break` | `rock-break` (a rock someone else broke 7 dB down) | -11.5 dB | 8 dB for 0.3 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -13 dB | 7 dB for 0.3 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
@@ -268,9 +268,12 @@ every bed by their rung's depth, the whole score and the world's loops on
 holds, then opens with a 130 ms time constant (about 400 ms back to full). The
 same side-chain cuts the score's `lows` shelf (under 280 Hz) twice as deep, up
 to 18 dB, so the impact's sub drop and body own the low end for their moment
-without the whole score pumping. A break's and a delivery's stinger sound on
-the frame of the event too, as the musical tail of the hit; only milestones,
-builds and discoveries wait for the score's grid.
+without the whole score pumping. A break's stinger sounds on
+the frame of the event too, as the musical tail of the hit; a delivery's waits
+0.35 s and a death's 0.7 s (the respawn delay is 0.3 s, so the death's
+explosion, the respawn swell 3 dB under it and the stinger arrive one after
+another rather than as one plateau); only milestones, builds and discoveries
+wait for the score's grid.
 Stingers duck the stems (`layers`) by their own depth from the moment they
 land; overlapping ducks keep the deepest depth and the latest release.
 
@@ -323,7 +326,7 @@ over a pad, then bass, drums and the lead melody, and a breakdown back to the
 bells. It opens on bar 1, a soft pad with the hook stated on bells, builds
 through bars 3-4 as the bass, hats and a tom fill join, and drops into the full
 kit and lead with a crash on bar 5, about 10 seconds in. It plays at about
--16 LUFS, a little under a busy flight scene, so Enter Universe's `launch`
+-19 LUFS, about 2 dB under a flight scene, so Enter Universe's `launch`
 swell (played 10 dB hotter than the theme) is the loudest moment of the
 session's start. It also opens with the
 page wherever the browser allows: a browser that reports its policy
@@ -380,12 +383,12 @@ Stingers are voiced in the chord sounding when they land. A break's (at most
 one every 0.9 seconds, and only for breaks heard at half level or more) and a
 delivery's sound with the event, as the musical tail of its impact (the
 delivery's 0.35 s after the swallow's hit, with the reward chord), because a
-payoff that waits for the beat lands after the flash has faded; a milestone or build waits for the next beat, and a discovery for
-the next bar. Breaks,
-deliveries and discoveries have one rendering per chord. Stingers and the stems
-are preloaded on entering flight so the first delivery is heard. Music off
-stops every stem and stinger without muting effects. The diagnostics panel
-reports the current intensity and stem levels.
+payoff that waits for the beat lands after the flash has faded. A death's
+waits 0.7 s, past the explosion and the respawn swell. A milestone or build
+waits for the next beat, and a discovery for the next bar. Breaks, deliveries
+and discoveries have one rendering per chord. Stingers and the stems are
+preloaded on entering flight so the first delivery is heard. Music off stops
+every stem and stinger without muting effects. The diagnostics panel reports the current intensity and stem levels.
 
 ## Terrain spiders
 

@@ -86,11 +86,11 @@ const BUILD_CUT: Record<StemId, number> = {
   'score-lead': 0.9,
 };
 /**
- * The title theme plays over the bus's bed level, a little under the score in
- * flight (about -16 LUFS against play's -15 to -20), so Enter Universe's
- * launch swell is the loudest moment of the session's start.
+ * The title theme plays over the bus's bed level, about 2 dB under flight
+ * (about -19 LUFS against play's -16 to -18), so Enter Universe's launch swell
+ * is the loudest moment of the session's start.
  */
-const TITLE_LEVEL = 0.68;
+const TITLE_LEVEL = 0.55;
 
 const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
 type Grid = 'none' | 'eighth' | 'beat' | 'bar';
@@ -158,7 +158,9 @@ const STINGERS = {
   },
   death: {
     asset: 'stinger-death',
-    level: 1.1,
+    level: 0.7,
+    // After the explosion's hit has fallen away, alongside the respawn swell.
+    delaySeconds: 2 * REWARD_DELAY_SECONDS,
     grid: 'none',
     duck: [12, 2.5],
     perChord: false,

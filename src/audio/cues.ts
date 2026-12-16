@@ -91,7 +91,7 @@ export type CueSpec = (
  */
 const LOUDNESS_LADDER = {
   smash: { gainDb: -12, duck: [10, 0.4], reach: 2.2, priority: 9 },
-  delivery: { gainDb: -10.5, duck: [8, 0.4], reach: 2, priority: 8 },
+  delivery: { gainDb: -12.5, duck: [8, 0.4], reach: 2, priority: 8 },
   break: { gainDb: -11.5, duck: [8, 0.3], reach: 1.8, priority: 7 },
   damage: { gainDb: -13, duck: [7, 0.3], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
@@ -269,7 +269,7 @@ export const CUES = {
     minIntervalMs: 1500,
     priority: 7,
   },
-  respawn: { ...base, asset: 'respawn', gainDb: -12, voices: 2, pitchJitter: 0, priority: 6 },
+  respawn: { ...base, asset: 'respawn', gainDb: -16, voices: 2, pitchJitter: 0, priority: 6 },
   'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -20, voices: 3 },
   'tow-latch': { ...base, ...rung('attach'), asset: 'tow-latch', voices: 3 },
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -22, voices: 2 },
@@ -306,7 +306,7 @@ export const CUES = {
   'furnace-reward': {
     ...base,
     ...rung('delivery'),
-    gainDb: -15,
+    gainDb: -17,
     layers: [
       { asset: 'furnace-reward', gainDb: 0, delayMs: REWARD_DELAY_MS },
       { asset: 'reward-glitter', gainDb: -2, delayMs: REWARD_DELAY_MS + 30 },

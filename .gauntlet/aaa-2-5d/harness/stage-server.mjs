@@ -5,15 +5,18 @@
 //   (cwd = the checkout; PORT, NODE_ENV, GEOROIDS_* as server.ts reads them)
 //
 //   POST /harness/scene  { worker, spiders }   before anyone joins: the world's standing rules
-//   POST /harness/stage  { pilots, rocks }     after the crew joined: place everything, now
+//   POST /harness/stage  { pilots, rocks, holdField }
+//                                              after the crew joined: place everything, now
 //
 // A stage runs between two frames (the HTTP handler and the game loop share one thread), so
 // every pilot, rock and pickup moves at once. It uses the engine's test hooks only:
 // placeActorForTesting puts a pilot down at rest with a new motion epoch (the page snaps to
 // it), the asteroid field wakes the sectors around the placed pilots and every awake rock is
 // removed, then the scene's rocks are inserted. A removed rock regrows only beyond
-// REGROWTH_HIDDEN_DISTANCE (2,800) of every pilot, so nothing the harness did not place enters
-// the action. Loot is cleared and satellite pickups are parked far away, as the server
+// REGROWTH_HIDDEN_DISTANCE (2,800) of every pilot; a scene that must hold only its own rocks
+// for its whole run (`holdField`) also holds the field's once-a-second step, so no sector wakes,
+// regrows or recovers a belt slot after the stage and nothing the harness did not place enters
+// the action however far the crew flies or however long it plays. Loot is cleared and satellite pickups are parked far away, as the server
 // scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
 // the harness (on loopback) reaches these routes.
 import { join } from 'node:path';
@@ -131,8 +134,8 @@ function holdFrameStep(owner, label) {
  * them, it has no AI Worker (it arrives five seconds into an inhabited world and flies among
  * the rocks) and no spiders (nest guards wake around rocks near a pilot and bite hulls and tow
  * lines; roamers and belt crawlers follow). Each is held at its one frame step, BotFleet.advance
- * and SpiderField.advance, so neither is ever made; these are the only engine internals the
- * harness reaches, both private fields.
+ * and SpiderField.advance, so neither is ever made; with `holdFieldStep` below, these are the
+ * only engine internals the harness reaches.
  */
 function applyScene(scene) {
   if (scene.worker !== true) {
@@ -143,6 +146,21 @@ function applyScene(scene) {
     engine.spiderField.clear();
   }
   return { worker: scene.worker === true, spiders: scene.spiders === true };
+}
+
+/**
+ * Hold the asteroid field's once-a-second step (`AsteroidField.advanceRegions`: wake sectors
+ * round the pilots, regrow mined deposits out of sight, recover belt slots), so the staged
+ * rocks are the only rocks for the rest of the run. The sectors the stage woke stay awake, so
+ * a checkpoint never puts a staged rock to sleep while it stays within 2,800 of where the crew
+ * was placed.
+ */
+function holdFieldStep() {
+  const field = engine.asteroidField;
+  if (typeof field?.advanceRegions !== 'function') {
+    throw new Error('The engine has no asteroid field step to hold; update stage-server.mjs');
+  }
+  field.advanceRegions = () => undefined;
 }
 
 /** Place the crew, clear the sky, insert the scene's rocks; all between two frames. */
@@ -163,6 +181,9 @@ function applyStage(stage) {
   for (const existing of engine.asteroidManager.getAllAsteroids()) {
     engine.asteroidLifecycle.remove(existing.id);
   }
+  if (stage.holdField === true) {
+    holdFieldStep();
+  }
   const rocks = {};
   for (const entry of stage.rocks ?? []) {
     const row = stagedRock(entry);
@@ -178,7 +199,13 @@ function applyStage(stage) {
   }
   engine.lootManager.clear();
   parkSatellitePickups(engine.satellitePickupManager, PICKUP_PARKING);
-  return { seed, gameTime: engine.getDiagnostics().gameTime, pilots, rocks };
+  return {
+    seed,
+    gameTime: engine.getDiagnostics().gameTime,
+    pilots,
+    rocks,
+    holdField: stage.holdField === true,
+  };
 }
 
 const ROUTES = { '/harness/scene': applyScene, '/harness/stage': applyStage };

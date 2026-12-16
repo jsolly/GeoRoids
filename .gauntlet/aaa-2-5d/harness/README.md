@@ -82,12 +82,16 @@ node stack.mjs stop --client-port 4310
     Worker fleet and the spider field (nest guards, roamers) unless the
     scenario asks for them, by replacing each one's per-frame `advance` with a
     no-op; it fails if either owner is missing;
-  - `/harness/stage {pilots, rocks}`, once the crew has joined, puts each
+  - `/harness/stage {pilots, rocks, holdField}`, once the crew has joined, puts each
     pilot down at rest by name (`placeActorForTesting`, a new motion epoch the
     page snaps to), removes every awake rock, inserts the scene's rocks (still,
     with natural outlines from the seed's own deposits), clears loot and parks
     satellite pickups far away, all between two frames. A removed rock regrows
-    only beyond 2,800 of every pilot, so nothing unplaced enters the action.
+    only beyond 2,800 of every pilot; a drifting deposit regrown there can
+    still reach the action on a long run, so a scene that must hold only its
+    own rocks all run (the sync run's) sets `holdField`, which also replaces
+    the asteroid field's once-a-second `advanceRegions` with a no-op: no
+    sector wakes, regrows or recovers a belt slot after the stage.
 - `restartServer` in `stack.mjs` stops only the recorded server group and
   starts it again on a new world from the same seed; `capture.mjs` calls it
   before every scenario.

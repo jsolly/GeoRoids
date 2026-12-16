@@ -135,6 +135,7 @@ export class Session {
         pilots,
         rocks: scene.rocks ?? [],
         ...(scene.joinProtection === false ? { joinProtection: false } : {}),
+        ...(scene.holdField === true ? { holdField: true } : {}),
       }),
     });
     const placed = await response.json();

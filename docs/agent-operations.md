@@ -425,7 +425,6 @@ npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + prettier write + tsc + benchmark tsc
-npm run check:wiki         # flag gameplay changes that need a Wiki review (runs in build)
 npm run check:changed      # static checks before publication
 npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 

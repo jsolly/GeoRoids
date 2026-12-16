@@ -55,7 +55,7 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
 
 ## Project conventions
 
-- **Keep the Wiki current when features change.** When adding, changing, or removing a feature, review the in-game Wiki at `/wiki/` and update affected controls, behavior, setup, and troubleshooting pages in the same work. Follow [manual maintenance](docs/wiki-maintenance.md), including its source-review gate. Remove obsolete instructions and verify links. If no Wiki page is affected, record that explicitly in the change verification. Demonstration media belong to linux-x64; when a change moves them, regenerate the baseline there and commit it after inspection and review ([Generate GIFs](docs/wiki-maintenance.md#generate-gifs)).
+- **Keep the Wiki current when features change.** When adding, changing, or removing a feature, review the in-game Wiki at `/wiki/` and update affected controls, behavior, setup, and troubleshooting pages in the same work. Follow [manual maintenance](docs/wiki-maintenance.md); no check enforces this, so review must. Remove obsolete instructions and verify links. If no Wiki page is affected, record that explicitly in the change verification. Demonstration media belong to linux-x64; when a change moves them, regenerate the baseline there and commit it after inspection ([Generate GIFs](docs/wiki-maintenance.md#generate-gifs)).
 
 - **Keep the Wiki brief.** Write two or three short sentences per feature: what to do, what happens, and the essential limitation. Put useful gameplay GIFs beside the explanation. Link to the owning topic instead of repeating instructions; keep exact values and detailed rules in the expandable reference. Preserve this field-guide format when adding features.
 

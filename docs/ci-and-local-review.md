@@ -11,7 +11,7 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | --- | --- |
 | `pre-commit` | staged Markdown and the Bash floor; then Biome and, for Astro/Svelte components, Prettier fix each fully staged file and restage it, and Biome lint (`check:lint`) and `check:format` fail on what remains. Merge, rebase and cherry-pick commits run it too |
 | `pre-merge-commit` | the pre-commit checks, without fixing, on a clean `git merge` result (Git has already written the merge's tree); when it refuses the merge, `git commit` completes it with pre-commit's fixes |
-| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:wiki` (the Wiki review against `origin/main`), `check:knip`, `check:ts-prune` and `check:members`, every stage even after one fails; no tests |
+| `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune` and `check:members`, every stage even after one fails; no tests |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the battery below |
 | `Browser sanity`, optional | the WebGL2 renderer in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
@@ -30,7 +30,7 @@ start concurrently.
 Static checks cover Python types, lint, formatting, unused code, Markdown, YAML,
 TypeScript, Astro/Svelte diagnostics and benchmark types.
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
-Scenario tests run `npm run build` (which includes the Wiki source review),
+Scenario tests run `npm run build` (which compiles and validates the Wiki),
 install Chromium and run `npm test`, both suites. Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script

@@ -121,8 +121,8 @@ using pinned mypy 2.4.1 in strict mode
 with implicit `Any` expressions rejected. It checks the complete Wiki GIF
 encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
 argument namespace describes the same parser conversions and defaults. This
-is not complete repository Python coverage. Production builds and `check:wiki` do not require
-uv or mypy. No Wiki behavior or media baseline changes.
+is not complete repository Python coverage. Production builds do not require uv or
+mypy. No Wiki behavior or media baseline changes.
 
 ## Git hooks
 

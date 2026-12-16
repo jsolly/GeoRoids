@@ -31,7 +31,7 @@ The Svelte shell imports the browser runtime after mounting and sends commands t
 
 The companion player manual is built at `/wiki/` on the same client origin. It covers ship abilities and game mechanics with searchable articles, a ship comparison, and playable GIF demonstrations. The game title screen links to it.
 
-See [manual maintenance](docs/wiki-maintenance.md) for content, reproducible media generation, and the source-review gate, and [coverage](docs/wiki-coverage.md) for the mechanic inventory. `npm run check:wiki` is part of the production build and flags gameplay changes that need a documentation review.
+See [manual maintenance](docs/wiki-maintenance.md) for content and media generation, and [coverage](docs/wiki-coverage.md) for the mechanic inventory.
 
 ## Verification
 

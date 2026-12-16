@@ -8,7 +8,7 @@ never starts gameplay or opens a game WebSocket.
 
 `src/content.config.ts` registers the custom loader in
 `src/wiki/contentLoader.ts`. It calls the same validated compiler,
-`scripts/wiki-content.ts`, used by the maintenance check. Astro does not apply a
+`scripts/wiki-content.ts`. Astro does not apply a
 second Markdown renderer, and the collection does not use MDX. This loader is the build-time content entrypoint. Development
 refreshes article additions, edits and deletions; changes to generated reference
 inputs rebuild Astro's content module graph.
@@ -34,15 +34,15 @@ For edits, select a working branch containing that configuration, then save and
 ship through a PR. Saving uses GitHub's branch permissions; the CMS does not bypass
 the required PR and CI on `main`. Article filenames are stable URLs, so renaming
 and deletion are disabled in the editor. New articles still need developer review
-of coverage and source references. Upload PNG, JPEG, or WebP images through the
+of coverage. Upload PNG, JPEG, or WebP images through the
 media library; the editor writes `/wiki/uploads/` URLs. Generated demonstrations
 and exact gameplay values remain maintained in their owning source files.
 
 Edit `content/wiki/*.md` directly and ship the change through a PR. Each Markdown file contains title, category, summary, navigation order, related article paths, demonstration placements, and a rich-text body. Each placement selects a demonstration and its matching Heading 2, so the illustration stays beside the relevant text. Update the placement heading when renaming a section. Body images go in `public/wiki/uploads/` as PNG, JPEG, or WebP and are referenced as `/wiki/uploads/<name>` with alternative text. Filenames are stable article IDs; title edits do not change URLs. Avoid renaming published articles because their filename is their URL. When a published topic is replaced, migrate every related link and source-reference key to the replacement article and remove the obsolete page; do not leave an alias that keeps the old ID alive. Validation prevents breaking internal links.
 
-`src/wiki/articleSources.json` keeps developer source references separate from editorial content. `src/wiki/gameReference.ts` generates exact values from game definitions in a collapsed reference below the editable body. Keep each feature to two or three short sentences; explain its action, result, and essential limitation. Link to the owning topic instead of repeating its instructions. Use the existing demonstrations where motion explains the rule. Keep imported tuning values out of the narrative so balance changes do not leave stale copies. Some mechanics use private implementation literals, such as the touch flick threshold; those details remain in the editable prose and are checked during gameplay-source review. Do not create duplicate wiki constants for them. New articles need no TypeScript edits; gameplay changes still require developers to maintain coverage and source references. Explain player-visible behavior, including failure conditions and exceptions. Keep strategy separate from confirmed rules and avoid declaring a best tactic without gameplay evidence.
+`src/wiki/gameReference.ts` generates exact values from game definitions in a collapsed reference below the editable body. Keep each feature to two or three short sentences; explain its action, result, and essential limitation. Link to the owning topic instead of repeating its instructions. Use the existing demonstrations where motion explains the rule. Keep imported tuning values out of the narrative so balance changes do not leave stale copies. Some mechanics use private implementation literals, such as the touch flick threshold; those details remain in the editable prose and are checked during code review. Do not create duplicate wiki constants for them. New articles need no TypeScript edits; gameplay changes still require developers to maintain coverage. Explain player-visible behavior, including failure conditions and exceptions. Keep strategy separate from confirmed rules and avoid declaring a best tactic without gameplay evidence.
 
-Use `docs/wiki-coverage.md` as the inventory. A new ship or player-facing mechanic needs an entry or a documented section within an existing entry, plus cross-links. New important interactions need the same treatment. Do not interpret a passing hash check as proof that editorial coverage is complete.
+Use `docs/wiki-coverage.md` as the inventory. A new ship or player-facing mechanic needs an entry or a documented section within an existing entry, plus cross-links. New important interactions need the same treatment. A passing build proves the Wiki compiles, not that its coverage is complete.
 
 Back and Forward return to the scroll position of that visit, including after a reload. A new visit opens at the top.
 
@@ -70,37 +70,18 @@ npm run wiki:media
 
 Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`, so a scene that does not reproduce fails before anything is written. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation failure exits unsuccessfully. Any other platform refuses to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
 
-No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and record the review below.
+No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and commit it with the change.
 
-## Source review gate
+## Wiki content checks
 
-Run commands from `/Users/johnsolly/code/GeoRoids` or the root of its checkout.
-
-`npm run check:wiki` validates frontmatter, stable article IDs, related and body links, image alternative text and local upload paths, source paths, demonstrations, and the accepted source digest. Markdown renders with HTML disabled; executable HTML is never inserted into the page. Gameplay source additions, removals, and changes invalidate the review, including files not cited in an existing article. The blocking inventory includes gameplay trees, game and Wiki components, published Astro pages, the content loader, generated demonstrations and their scripts. Declared article and media sources always require review, including a cited diagnostics or CSS file. Uncited diagnostics, release helpers, shared interface primitives, styles and frontend configuration are advisory: additions, edits and deletions appear in check output but do not block a build or require a review note. This classification does not excuse reviewing a maintenance change that actually changes a documented rule; update its source references when that happens. Gameplay trees still catch new, uncited rules, and deleting a published entrypoint still blocks. `package.json` remains blocking, but its digest (`scripts/wiki-source-digest.ts`) ignores version strings inside `dependencies`, `devDependencies`, `optionalDependencies`, `peerDependencies` and `overrides`, so a dependency-only version bump and its lockfile change need no review. Adding, removing or moving a package, and any change to scripts, engines or other manifest fields, still invalidates it. Editorial Markdown and uploaded screenshots are validated on every build but do not invalidate the gameplay review. They cannot change the generated facts or accepted source digest. The build runs this check so stale documentation cannot quietly pass the normal release path.
-
-When a check fails:
+The build compiles the Wiki through `scripts/wiki-content.ts`, which validates frontmatter, stable article IDs, related and body links, image alternative text and local upload paths, each ship kit's article and ability demonstration, and each demonstration's placement, text, cited sources, GIF and poster. Markdown renders with HTML disabled; executable HTML is never inserted into the page. No check notices a gameplay change that the Wiki should describe, so review must:
 
 1. Inspect changed source files and identify affected rules and illustrations.
-2. Update relevant articles and source references; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
+2. Update relevant articles; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
 3. Inspect the resulting images and verify their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
 4. Run lint, types, relevant gameplay tests, and desktop/mobile wiki checks.
-5. Record only the completed scope with `npm run wiki:review`: repeat `--source` for each reviewed changed path, `--topic` for every affected article, and `--media` for every affected demonstration, with a nonempty `--note`. Unmapped or deleted sources also need an explicit `--owner source/path=topic-id` using a selected real topic. Then run `npm run test` and `npm run build`, including the review-invalidation contract test. Commit the new batch file it writes under `docs/wiki-source-review/` with the change.
 
-CI and builds never write or accept the committed baseline. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks.
-
-Each `npm run wiki:review` writes one new file, `docs/wiki-source-review/<UTC time>-<content id>.json`, formatted with the pinned Biome installation, and never edits another. It records the note, topics, media, owners and, for each selected source, the digest it reviewed (`null` for a deletion) and `replaces`: the earlier batch files of that source's reviews that no later review had replaced. Like a commit's parents, that list says which reviews this one saw. Every batch it names sorts first, because a new batch's time is bumped past the newest batch it found. A formatter failure writes nothing. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
-
-`npm run check:wiki` reads every batch in file-name order, which is time order. A source's open reviews are those no later review replaced; when they all recorded one digest, that is its accepted digest. A malformed name, invalid JSON, a missing or unknown field, an invalid digest, or a `replaces` entry that is not an earlier review of the same source fails the check. Never edit or delete a batch file; record a new review instead. A revert or cherry-pick must keep every batch file too: if it drops one that a later review replaces, both commands name the missing file until you restore it with `git checkout <commit> -- docs/wiki-source-review/<name>`. The `legacy` files carry the single-file ledger forward: numbered files keep its review batches in order, and `legacy-digests` holds its note and every digest it had accepted.
-
-For a change confined to the Wiki checker, a review command from `/Users/johnsolly/code/GeoRoids` or its absolute worktree root is:
-
-```sh
-npm run wiki:review -- --source scripts/wiki-check.ts --topic field-manual --owner scripts/wiki-check.ts=field-manual --note "Reviewed scoped maintenance checks; player rules and demonstrations are unchanged."
-```
-
-## Concurrent reviews
-
-Two branches that record reviews add different files, so they merge without a ledger conflict and need no merge tool. When both reviewed the same source, neither review replaced the other, so the source has two open reviews. That holds however many times either branch re-reviewed it, because each later review replaces only the reviews its own branch saw. The check reports the source as `recorded by concurrent reviews` until one new review of the merged bytes replaces them all, even if those bytes match one side. Open reviews that recorded the same digest need nothing more. The check follows only `replaces`, so it stays cautious: if both branches reviewed identical bytes and one then reviewed the source again, the merge still asks for one more review.
+CI and builds never write or accept the committed baseline.
 
 ## Live CMS acceptance
 

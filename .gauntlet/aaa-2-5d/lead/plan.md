@@ -86,6 +86,7 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
 5. Ours wins every pair: the piece is done. Its builds already reach `gauntlet/aaa-2-5d` every round (see Progress previews).
+6. Reviewers never plant deliberate evasions of `check:determinism`; its rule set is frozen (John, 2026-12-16). Same-seed replay scenarios guard behavior.
 
 ## Progress previews (John, 2026-12-15 and 2026-12-16)
 

@@ -119,7 +119,8 @@ export const PROFILES = {
     },
     // 2x CSS pixels: crisp enough to judge, a third of native DPR-3 encode cost.
     video: { width: 780, height: 1688 },
-    followDistance: 100,
+    // Two Haulers abreast stay clear of each other (hull radius up to about 48).
+    followDistance: 125,
     standoff: 90,
     // Rock and hauler both stay inside the 390 px-wide view.
     towStandoff: 130,

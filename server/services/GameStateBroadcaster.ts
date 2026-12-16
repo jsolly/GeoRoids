@@ -20,7 +20,12 @@ import {
   nearbyAsteroidRows,
   nearbyWorldRows,
 } from '../../shared/world';
-import type { AsteroidData, AsteroidHitEvent, SatellitePickupCollected } from '../../shared-types';
+import type {
+  AsteroidData,
+  AsteroidHitEvent,
+  BreakDebris,
+  SatellitePickupCollected,
+} from '../../shared-types';
 import type { GameEntity } from '../core/EntityManager';
 import type { GameEngine } from '../core/GameEngine';
 import type { LaserCombat } from '../core/LaserCombat';
@@ -767,13 +772,19 @@ export class GameStateBroadcaster {
 
   public broadcastAsteroidDestruction(
     asteroidId: string,
-    extras?: { origin?: { x: number; y: number }; consumedBy?: 'furnace'; cause?: 'smash' }
+    extras?: {
+      origin?: { x: number; y: number };
+      consumedBy?: 'furnace';
+      cause?: 'smash';
+      debris?: BreakDebris;
+    }
   ): void {
     const message = {
       type: 'asteroidDestroy',
       data: {
         asteroidId,
         ...(extras?.origin !== undefined ? { origin: extras.origin } : {}),
+        ...(extras?.debris !== undefined ? { debris: extras.debris } : {}),
         ...(extras?.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
         ...(extras?.cause === 'smash' ? { cause: 'smash' as const } : {}),
       },

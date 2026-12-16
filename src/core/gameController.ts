@@ -303,7 +303,12 @@ export class GameController {
         ...(event.cause === 'smash' ? { smash: true } : {}),
         ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
       });
-      presentRockBreak(roid, event.consumedBy === 'furnace');
+      // The break's own report of the rock's drift, so its debris flies where the crew saw it go.
+      presentRockBreak(
+        roid,
+        event.debris?.velocity ?? roid.velocity,
+        event.consumedBy === 'furnace'
+      );
     }
     this.currRoidBelt.remove(roid);
   };

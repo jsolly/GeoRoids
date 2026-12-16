@@ -3,6 +3,7 @@ import type { ExplorationMap } from '../../shared/exploration';
 import type { FurnaceField } from '../../shared/furnaceField';
 import type {
   AsteroidData,
+  BreakDebris,
   CooperativeRecord,
   CrewAction,
   Position,
@@ -317,6 +318,8 @@ export interface AppliedAsteroidHit {
   wear?: number;
   /** Set on both rocks of a towed-cargo smash. */
   smash?: true;
+  /** A destroyed rock's motion and stuff, for the browsers' cosmetic debris. */
+  debris?: BreakDebris;
 }
 
 export type AsteroidMiningInputs = {

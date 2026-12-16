@@ -5,6 +5,7 @@ import type {
   AsteroidPhenomenon,
   AsteroidProbe,
   Position,
+  RockFragment,
   Velocity,
 } from '../../../shared-types';
 
@@ -32,6 +33,8 @@ class Roid {
   contourRider?: AsteroidData['contourRider'];
   boost?: AsteroidBoost | null;
   probe?: AsteroidProbe | null;
+  /** Present on a transient break fragment: it settles, never takes a tow line, and expires. */
+  fragment?: RockFragment;
   /** Shared multi-pilot HP rock. Lasers chip; do not pending-lock. */
   jaggedness: number;
 
@@ -90,6 +93,11 @@ class Roid {
       this.surge = true;
     } else {
       delete this.surge;
+    }
+    if (row.fragment) {
+      this.fragment = { ...row.fragment };
+    } else {
+      delete this.fragment;
     }
   }
 }

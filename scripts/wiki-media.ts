@@ -24,6 +24,7 @@ import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
+import { RockFragments } from '../server/core/RockFragments';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -1559,6 +1560,7 @@ function makeSurgeDemo(): Demo {
   const field = new AsteroidManager(
     new RNGService(0x5e4e),
     new WorldIds(),
+    new RockFragments(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );

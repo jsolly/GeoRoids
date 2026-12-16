@@ -2,6 +2,7 @@ import { asteroidShardMass } from '../../shared/asteroidMaterials';
 import { pointsForRoidSize } from '../../shared/asteroidScale';
 import { DAMAGE } from '../../shared/constants/gameplay';
 import { EQUIPMENT_DROPS, EQUIPMENT_IDS } from '../../shared/equipment';
+import { breakDebris, isRockFragment } from '../../shared/physics/fragments';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import type { AsteroidHitCause, AsteroidHitOutcome } from './AsteroidManager';
 import type { AppliedAsteroidHit, AsteroidMiningInputs } from './types';
@@ -26,7 +27,8 @@ export class AsteroidMining {
         ? this.inputs.rocks.destroyFromCollision(asteroidId)
         : this.inputs.rocks.registerLaserHit(asteroidId, playerId, miningDamage);
 
-    if (result.outcome === 'destroyed') {
+    // A break fragment is debris: shattering it pays nothing and drops nothing.
+    if (result.outcome === 'destroyed' && !isRockFragment(result.destroyed)) {
       this.inputs.deliveries.releaseTowsAttachedTo(asteroidId);
       if (cause === 'laser' && result.destroyed.contourRider) {
         this.inputs.loot.spawnTap(
@@ -94,10 +96,14 @@ export class AsteroidMining {
       outcome: result.outcome,
       asteroidId,
       playerId,
-      points: result.outcome === 'destroyed' ? pointsForRoidSize(result.destroyed.size) : 0,
+      points:
+        result.outcome === 'destroyed' && !isRockFragment(result.destroyed)
+          ? pointsForRoidSize(result.destroyed.size)
+          : 0,
       newAsteroids: result.newAsteroids,
       origin,
       ...(wear === undefined ? {} : { wear }),
+      ...(result.outcome === 'destroyed' ? { debris: breakDebris(result.destroyed) } : {}),
     };
   }
 }

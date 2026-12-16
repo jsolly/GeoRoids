@@ -226,6 +226,9 @@ export class SceneBuilder {
     radius: number;
     material: AsteroidMaterial | undefined;
     furnace: boolean;
+    /** The broken rock's drift in px per second, which its sparks, smoke and ring carry on. */
+    vx: number;
+    vy: number;
   }[] = [];
   /** Laser chips this frame: a few mineral sparks off the struck face. */
   private readonly pendingChips: {
@@ -256,8 +259,15 @@ export class SceneBuilder {
     localExploded: false,
   };
 
-  /** A rock left the belt in front of the player (shot apart or fed to a furnace). */
-  queueRockBreak(roid: Pick<Roid, 'position' | 'r' | 'material'>, furnace: boolean): void {
+  /**
+   * A rock left the belt in front of the player (shot apart or fed to a
+   * furnace); `velocity` is its drift in px per tick, which the debris inherits.
+   */
+  queueRockBreak(
+    roid: Pick<Roid, 'position' | 'r' | 'material'>,
+    velocity: Position,
+    furnace: boolean
+  ): void {
     if (this.pendingBreaks.length < 64) {
       this.pendingBreaks.push({
         x: roid.position.x,
@@ -265,6 +275,8 @@ export class SceneBuilder {
         radius: roid.r,
         material: roid.material,
         furnace,
+        vx: velocity.x * GAME.FPS,
+        vy: velocity.y * GAME.FPS,
       });
     }
   }
@@ -777,8 +789,8 @@ export class SceneBuilder {
           PARTICLE_KIND.spark,
           rock.x,
           rock.y,
-          Math.cos(angle) * speed,
-          Math.sin(angle) * speed,
+          rock.vx + Math.cos(angle) * speed,
+          rock.vy + Math.sin(angle) * speed,
           0.45 + this.random() * 0.4,
           2.2,
           0.6,
@@ -797,8 +809,8 @@ export class SceneBuilder {
           PARTICLE_KIND.smoke,
           rock.x,
           rock.y,
-          Math.cos(angle) * speed,
-          Math.sin(angle) * speed - 30,
+          rock.vx + Math.cos(angle) * speed,
+          rock.vy + Math.sin(angle) * speed - 30,
           0.9 + this.random() * 0.5,
           rock.radius * 0.35,
           rock.radius * 0.9,
@@ -813,8 +825,8 @@ export class SceneBuilder {
           PARTICLE_KIND.ring,
           rock.x,
           rock.y,
-          0,
-          0,
+          rock.vx,
+          rock.vy,
           0.42,
           rock.radius * 0.5,
           rock.radius * 1.9,

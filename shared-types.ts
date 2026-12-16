@@ -284,6 +284,18 @@ export type AsteroidBoost =
   | { phase: 'armed'; ownerId: string; angle: number; couplings?: string[] }
   | { phase: 'burning'; ownerId: string; angle: number; couplings?: string[] };
 
+/**
+ * A tumbling piece a break threw out (`shared/physics/fragments.ts`): a real
+ * body that collides, settles and is gone at `expiresAt`. The server never
+ * saves one, mines nothing from it, and no tool latches onto it.
+ */
+export interface RockFragment {
+  /** Server tick on which the fragment is removed. */
+  expiresAt: number;
+  /** The radius it was thrown at; it shrinks from this over its last frames. */
+  size: number;
+}
+
 /** Transient Scout hardware attached to one asteroid face. */
 export interface AsteroidProbe {
   id: string;
@@ -331,6 +343,8 @@ export interface AsteroidData {
    */
   surge?: true;
   contourRider?: ContourLockState | null;
+  /** Present only on a transient break fragment; never on a saved deposit. */
+  fragment?: RockFragment;
   /** Server-owned phosphorescent charge and one-time nearby hidden cache. */
   glowtoy?: { charge: number; cachePosition: Position; cacheRevealed: boolean };
   boost?: AsteroidBoost | null;
@@ -410,9 +424,26 @@ export interface SatellitePickupCollected {
 }
 
 /** Authoritative destruction and its world position. */
+/**
+ * The motion and stuff of a rock that just broke, so each browser throws its
+ * own dust, sparks and small shards with the rock's drift and spin, whether or
+ * not it held the rock's row. Only fragments big enough to hit things are server
+ * bodies (`RockFragment`); this debris is cosmetic.
+ */
+export interface BreakDebris {
+  /** The rock's drift, px per tick. */
+  velocity: Velocity;
+  /** Its spin, rad per tick. */
+  spin: number;
+  /** Its radius. */
+  size: number;
+  material?: AsteroidMaterial;
+}
+
 export interface AsteroidDestroyEvent {
   asteroidId: string;
   origin?: Position;
+  debris?: BreakDebris;
   /** Furnace intake; clients shatter the outline in danger-red with a smoke poof. */
   consumedBy?: 'furnace';
   /** A towed rock and the rock it was swung into broke together; both carry it. */

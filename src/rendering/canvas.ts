@@ -77,9 +77,10 @@ let lastSceneAt: number | null = null;
 /** A rock broke in view: particles now, plus a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
+  velocity: Position,
   consumedByFurnace: boolean
 ): void {
-  sceneBuilder.queueRockBreak(roid, consumedByFurnace);
+  sceneBuilder.queueRockBreak(roid, velocity, consumedByFurnace);
 }
 
 /** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */

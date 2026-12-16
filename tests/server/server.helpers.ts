@@ -111,6 +111,8 @@ interface Scene {
     readonly size: number;
     readonly at: Position;
     readonly velocity?: Position;
+    /** Spin in radians per tick; a scene rock otherwise starts still. */
+    readonly spin?: number;
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -480,7 +482,7 @@ class TestWorld {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
         this.engine.asteroidLifecycle.insert(
-          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin)
         );
       }
     }
@@ -719,6 +721,60 @@ export function rockIn(frame: AppliedFrame, id: string): AsteroidData {
   return row;
 }
 
+/** The break fragments a frame shows, in the order the server named them. */
+export function fragmentsIn(frame: AppliedFrame): AsteroidData[] {
+  return frame.state.asteroids
+    .filter((row) => row.fragment !== undefined)
+    .sort((a, b) => fragmentNumber(a.id) - fragmentNumber(b.id));
+}
+
+function fragmentNumber(id: string): number {
+  const number = Number(/^fragment-(\d+)$/u.exec(id)?.[1]);
+  if (!Number.isSafeInteger(number)) {
+    throw new Error(`A fragment is named ${id}, not fragment-N`);
+  }
+  return number;
+}
+
+/** The deposits a frame shows: every rock that is not a break fragment. */
+export function depositsIn(frame: AppliedFrame): AsteroidData[] {
+  return frame.state.asteroids.filter((row) => row.fragment === undefined);
+}
+
+/** The mean of `points`: a ring of fragments' shared drift, or the middle of their spread. */
+export function centroid(points: readonly Position[]): Position {
+  if (points.length === 0) {
+    throw new Error('No points to average');
+  }
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+  };
+}
+
+/** `count` spots evenly around `center` at `distance`, starting at angle 0; `skip` leaves gaps by index. */
+export function ringAround(
+  center: Position,
+  count: number,
+  distance: number,
+  skip: readonly number[] = []
+): Position[] {
+  return Array.from({ length: count }, (_, index) => index)
+    .filter((index) => !skip.includes(index))
+    .map((index) => {
+      const angle = (index * Math.PI * 2) / count;
+      return {
+        x: center.x + Math.cos(angle) * distance,
+        y: center.y + Math.sin(angle) * distance,
+      };
+    });
+}
+
+/** The frames `pilot` applied after `afterTick`, oldest first. */
+export function framesAfter(pilot: Pilot, afterTick: number): AppliedFrame[] {
+  return pilot.frames.filter((frame) => frame.tick > afterTick);
+}
+
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
 function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
@@ -739,13 +795,14 @@ function clearTheSky(engine: GameEngine): void {
   }
 }
 
-/** A round rock with no spin; `size` is the radius ships and lasers meet. */
+/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
 function rock(
   id: string,
   material: AsteroidMaterial,
   size: number,
   position: Position,
-  velocity: Position = { x: 0, y: 0 }
+  velocity: Position = { x: 0, y: 0 },
+  spin = 0
 ): AsteroidData {
   return {
     id,
@@ -756,7 +813,7 @@ function rock(
     ore: material,
     jaggedness: 0,
     rotation: 0,
-    angularVelocity: 0,
+    angularVelocity: spin,
     health: 400,
     maxHealth: 400,
     vertices: 8,

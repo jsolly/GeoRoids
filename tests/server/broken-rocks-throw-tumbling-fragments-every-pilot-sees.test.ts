@@ -223,6 +223,62 @@ test('A crew restarting the server while fragments fly finds the deposits it sav
   expect(seen.state.asteroids.some((row) => row.id === 'shattered')).toBe(false);
 });
 
+test('A pilot who breaks a rock and flies off before its fragments settle comes back to a sector that slept and saved without them', async () => {
+  const path = join(scratchDirectory('fragments-sleep'), 'world.sqlite');
+  const keeper = { x: FIELD.x, y: FIELD.y - 400 };
+  // Far enough that the field's sector leaves the pilot's wake range on the next once-a-second pass.
+  const away = { x: FIELD.x, y: FIELD.y - 10_000 };
+  expect(Math.abs(sectorAt(away).y - sectorAt(FIELD).y) * WORLD.sectorSize).toBeGreaterThan(
+    WORLD.interestRadius + WORLD.sectorSize
+  );
+  const world = await testWorld({
+    seed: 107,
+    path,
+    scene: {
+      pilots: [{ name: 'Miner', kit: 'scout', at: FIELD }],
+      rocks: [
+        { id: 'shattered', material: 'ice', size: LARGE, at: { x: FIELD.x + 140, y: FIELD.y } },
+        { id: 'keeper', material: 'ice', size: 20, at: keeper },
+      ],
+      pickupsAt: PICKUPS,
+    },
+  });
+  const miner = world.pilot('Miner');
+  await world.shoot(miner, 'shattered');
+  const thrown = fragmentsIn(await miner.frame());
+  const expiresAt = thrown[0]?.fragment?.expiresAt;
+  if (expiresAt === undefined) {
+    throw new Error('The break threw no fragment');
+  }
+  expect(thrown.every((piece) => sectorAt(piece.position).id === sectorAt(FIELD).id)).toBe(true);
+
+  // The pilot is gone (a respawn, a contour hop) while the fragments still fly: the field's sector
+  // goes to sleep on the next once-a-second pass, and the once-a-second save writes it.
+  world.place(miner, away);
+  await world.step(GAME.FPS + 2);
+  // Back before the fragments' scheduled end: the sector wakes with its saved rocks and no fragment.
+  world.place(miner, FIELD);
+  await world.step(GAME.FPS + 2);
+  const returned = await miner.frame();
+  expect(returned.tick).toBeLessThan(expiresAt);
+  expect(fragmentsIn(returned)).toEqual([]);
+  expect(returned.state.asteroids.some((row) => row.id === 'keeper')).toBe(true);
+  // Every save went through: the world is still healthy.
+  await world.save();
+  expect((await world.health()).status).toBe(200);
+
+  // And after a deploy the saved world holds the rocks and no fragment either.
+  await world.restart({ seed: 107, path });
+  const back = await world.join('Miner', 'scout', createGuestKey(), createPageSessionId());
+  world.place(back, FIELD);
+  await world.step(GAME.FPS + 10);
+  const seen = await back.frame();
+
+  expect(fragmentsIn(seen)).toEqual([]);
+  expect(seen.state.asteroids.some((row) => row.id === 'keeper')).toBe(true);
+  expect(seen.state.asteroids.some((row) => row.id === 'shattered')).toBe(false);
+});
+
 test('Pilots who break a crowd of rocks at once never see more fragments in one sector than its cap, and every break still shatters', async () => {
   const left = { x: FIELD.x - 300, y: FIELD.y };
   const right = { x: FIELD.x + 300, y: FIELD.y };

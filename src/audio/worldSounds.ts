@@ -8,6 +8,7 @@ import { playStinger } from './music';
 import { playCue } from './soundEngine';
 
 interface RockDestruction {
+  asteroidId: string;
   at: Position;
   material?: AsteroidMaterial;
   size: number;
@@ -18,7 +19,65 @@ interface RockDestruction {
   towed?: boolean;
 }
 
-export function playRockDestroyed(event: RockDestruction): void {
+/**
+ * A break the pilot did not land plays this far under the pilot's own (dB),
+ * a little over the attach rung, and earns no stinger: in a crew of three the
+ * pilot's own breaks stay in front and a wingman's read as company.
+ */
+const WING_BREAK_DB = -7;
+/** Rocks remembered by who chipped them last; past this the oldest is forgotten. */
+const SHOOTER_MEMORY = 256;
+/** Whether the local pilot landed the last chip on each rock still in the field. */
+const chippedByPilot = new Map<string, boolean>();
+
+/** A chip landed on a rock: remember whether it was the pilot's, so its break sounds in front or behind. */
+export function noteRockChip(asteroidId: string, own: boolean): void {
+  chippedByPilot.delete(asteroidId);
+  chippedByPilot.set(asteroidId, own);
+  if (chippedByPilot.size > SHOOTER_MEMORY) {
+    const oldest = chippedByPilot.keys().next().value;
+    if (oldest !== undefined) {
+      chippedByPilot.delete(oldest);
+    }
+  }
+}
+
+/**
+ * Sounds waiting for the frame that draws their event. A break reaches the
+ * client between frames; the shatter is drawn on the next presented scene,
+ * so its sound is held for that frame rather than leading the picture.
+ */
+const frameSounds: Array<{ queuedAt: number; play: () => void }> = [];
+/** A held sound older than this (ms) when its frame comes is dropped: the tab was hidden or the scene stalled. */
+const FRAME_SOUND_MAX_WAIT_MS = 250;
+
+/** Voice every sound held for this frame; called once the frame's scene is built. */
+export function flushFrameSounds(now: number): void {
+  const due = frameSounds.splice(0);
+  for (const sound of due) {
+    if (now - sound.queuedAt <= FRAME_SOUND_MAX_WAIT_MS) {
+      sound.play();
+    }
+  }
+}
+
+/** Forget chip owners and held sounds when a game session starts or ends. */
+export function resetWorldSounds(): void {
+  chippedByPilot.clear();
+  frameSounds.length = 0;
+}
+
+/** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
+export function playRockDestroyed(event: RockDestruction, now: number): void {
+  const own = chippedByPilot.get(event.asteroidId) === true;
+  chippedByPilot.delete(event.asteroidId);
+  frameSounds.push({
+    queuedAt: now,
+    play: () => voiceRockDestroyed(event, own),
+  });
+}
+
+function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   const { at, material } = event;
   if (event.consumedBy === 'furnace') {
     playCue('furnace-swallow', { at });
@@ -28,16 +87,21 @@ export function playRockDestroyed(event: RockDestruction): void {
   const intensity = Math.sqrt(Math.min(1, event.size / ROID.COLOSSAL_MIN_SIZE));
   // A smash carries every layer of a break, heavier, so it replaces it. Both
   // rocks of a smash arrive in one broadcast; the cue's flam guard voices the pair once.
+  // A smash is everyone's moment; a mining break is loudest for whoever landed it.
+  const front = event.smash === true || own;
   playCue(event.smash === true ? 'tow-smash' : 'rock-break', {
     at,
     ...(material ? { material } : {}),
     intensity,
+    ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
     playCue('tow-snap', { at });
   }
-  // The band answers a break near the pilot on the next eighth note.
-  playStinger('break', { at });
+  if (front) {
+    // The band answers on the hit, as the tail under it.
+    playStinger('break', { at });
+  }
 }
 
 /** Shares of health at which the hull alarm sounds once, as the hull falls past them. */

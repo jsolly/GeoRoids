@@ -21,6 +21,7 @@ export class LootField {
       radius: drop.radius,
       kind: drop.kind,
       ...(drop.salvage ? { salvage: drop.salvage } : {}),
+      ...(drop.mineral ? { mineral: drop.mineral } : {}),
       ...(drop.points !== undefined ? { points: drop.points } : {}),
     }));
   }

@@ -272,7 +272,7 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
     {
       heading: 'Display and HUD values',
       paragraphs: [
-        `The shared simulation runs at ${GAME.FPS} frames per second. The local minimap uses a ${WORLD.minimapRadius}-unit radar radius. Lit hearths appear there after the crew reveals them; dark furnace foundations inside that radar stay marked. Fire trails appear on that radar and on the full-screen universe map only after a furnace is lit, and they turn at right angles back to ${TOWN_HEARTH.name}. The universe map also shows the shared exploration chart and other discovered assets across the ${WORLD.radius.toLocaleString('en-US')}-unit world. M or the on-screen Map button opens the overview; M, Escape, or Close returns to flight. Touch chrome hides those keyboard badges. Ships on the local minimap and universe map use each pilot's hull silhouette.`,
+        `The shared simulation runs at ${GAME.FPS} frames per second. The local minimap uses a ${WORLD.minimapRadius}-unit radar radius. Lit hearths appear there after the crew reveals them; dark furnace foundations inside that radar stay marked. Fire trails appear on that radar and on the full-screen universe map only after a furnace is lit, and they turn at right angles back to ${TOWN_HEARTH.name}. The universe map also shows the shared exploration chart and other discovered assets across the ${WORLD.radius.toLocaleString('en-US')}-unit world. M or the on-screen Map button opens the overview; M, Escape, or Close returns to flight. Touch chrome hides those keyboard badges. The local minimap shows each pilot as an arrow in their crew color (teal for you); the universe map uses each pilot's hull silhouette.`,
       ],
     },
     {

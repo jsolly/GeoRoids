@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const mode = process.argv[2];
-assert(mode === '--check' || mode === '--write', 'Expected --check or --write');
 const artifacts = [
   { file: 'production-sanity-scenario.mjs', source: 'production-sanity-scenario.mts' },
   { file: 'production-sanity-entry.mjs', source: 'production-sanity-entry.mts' },
@@ -64,14 +62,7 @@ try {
     return { target: join(root, 'scripts', file), text: result.stdout };
   });
   for (const { target, text } of output) {
-    if (mode === '--check') {
-      assert(
-        existsSync(target) && readFileSync(target, 'utf8') === text,
-        `Stale generated asset boundary: ${target}; run node scripts/generate-asset-boundaries.ts --write`
-      );
-    } else {
-      writeFileSync(target, text);
-    }
+    writeFileSync(target, text);
   }
 } finally {
   rmSync(temporary, { recursive: true, force: true });

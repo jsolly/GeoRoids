@@ -4,6 +4,7 @@ import type { Position } from '../../shared-types';
 import { PALETTE } from '../constants';
 import { hexToRgba } from '../utils/colorUtils';
 import { canvasManager } from './canvasSurface';
+import { labelFont, valueFont } from './hud/hudStyle';
 import { PLAYFIELD_CLOSE_SCALE } from './playfieldCamera';
 
 const courtScreen = { x: 0, y: 0 };
@@ -61,10 +62,10 @@ export function drawRicochetCourtLabels(viewer: Position): void {
     ctx.scale(PLAYFIELD_CLOSE_SCALE, PLAYFIELD_CLOSE_SCALE);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '12px "Courier New", monospace';
+    ctx.font = valueFont(12.5, 700);
     ctx.fillStyle = hexToRgba(WIRE_PALETTE.REMOTE, 0.55);
     ctx.fillText(RICOCHET_COURT.name.toUpperCase(), 0, -100);
-    ctx.font = '10px "Courier New", monospace';
+    ctx.font = labelFont(10);
     ctx.fillStyle = hexToRgba(PALETTE.HUD, 0.4);
     ctx.fillText('BANK SHOTS • FLY THROUGH', 0, -80);
   } finally {

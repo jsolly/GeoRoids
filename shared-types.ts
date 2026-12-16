@@ -130,7 +130,7 @@ export interface PlayerUpdate {
   angle: number;
   thrusting: boolean;
   contourLock?: ContourLockState | null;
-  /** True while the local map or tool picker holds this hull still. */
+  /** True while the local map or tool picker, or the title's launch, holds this hull still. */
   overlayHold?: boolean;
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
@@ -384,6 +384,8 @@ export interface SavedPointLoot {
 
 export interface LootData {
   salvage?: AsteroidMaterial;
+  /** The mineral of the rock a break shard came from, so it keeps the rock's color. */
+  mineral?: AsteroidMaterial;
   points?: number;
   id: string;
   position: Position;

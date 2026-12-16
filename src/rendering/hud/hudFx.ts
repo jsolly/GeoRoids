@@ -15,6 +15,11 @@ type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 const GATHER_HOLD_MS = 520;
 /** A payout never waits at its source longer than this, however long the offload runs. */
 const GATHER_MAX_MS = 3200;
+/**
+ * While the pilot still tows a rock toward the furnace the payout is waiting at, it keeps waiting
+ * up to this long, so banked cargo and the rock trailing behind it land as one figure.
+ */
+const GATHER_RUN_UP_MAX_MS = 6500;
 /** The figure's pop-in at the source, and the punch each later installment gives it. */
 const POP_MS = 260;
 const BUMP_MS = 200;
@@ -50,6 +55,8 @@ interface Payout {
   /** True when a furnace paid it; a furnace payout is the big beat with the reward stinger. */
   furnace: boolean;
   material: AsteroidMaterial | null;
+  /** True when it includes cargo banked at the intake, not only a delivered rock. */
+  banked: boolean;
   born: number;
   lastRise: number;
   /** When it left for the counter; NaN while it gathers at its source. */
@@ -122,7 +129,8 @@ export interface HudFxShip {
 }
 
 /**
- * The HUD stages its events where they happen. Each delivery or offload is ONE beat: a large
+ * The HUD stages its events where they happen. Each delivery or offload is ONE beat (cargo banked
+ * while the pilot still tows a rock in waits for that rock and joins it): a large
  * gold figure bursts at the furnace intake and counts up while the payout arrives, flies on an
  * arc into the credits counter and lands on the frame the counter starts rolling by exactly that
  * amount; the counter punches, the build order's chips glow in the delivered mineral, and one
@@ -166,10 +174,11 @@ export class HudFx {
     this.claimDelivery(now);
 
     const beat = this.gathering;
-    if (
-      beat &&
-      ((now - beat.lastRise >= GATHER_HOLD_MS && !offloading) || now - beat.born >= GATHER_MAX_MS)
-    ) {
+    // A rock still on its way in joins the cargo already banked, so the pair is one payout.
+    const runUp = pilot.tow !== null && pilot.tow.distance < RUN_UP_RANGE;
+    const settled = now - (beat?.lastRise ?? now) >= GATHER_HOLD_MS && !offloading && !runUp;
+    const overdue = now - (beat?.born ?? now) >= (runUp ? GATHER_RUN_UP_MAX_MS : GATHER_MAX_MS);
+    if (beat && (settled || overdue)) {
       beat.flyAt = now;
       beat.from.x = Number.NaN;
       this.flying.push(beat);
@@ -246,6 +255,7 @@ export class HudFx {
       origin: { x: source.x, y: source.y },
       furnace: claim !== null || ship.intake !== null,
       material: claim?.material ?? null,
+      banked: claim === null && ship.intake !== null,
       born: now,
       lastRise: now,
       flyAt: Number.NaN,
@@ -384,7 +394,9 @@ export class HudFx {
     }
     this.figure(ctx, `+${formatPoints(beat.amount)}`, p0.x, p0.y, big * (pop + bump), 1);
     if (beat.furnace) {
-      const caption = beat.material ? `${beat.material} delivered` : 'cargo banked';
+      const caption = beat.material
+        ? `${beat.banked ? 'cargo + ' : ''}${beat.material} delivered`
+        : 'cargo banked';
       ctx.globalAlpha = Math.min(1, age / POP_MS);
       ctx.font = valueFont(compact ? 11 : 13, 800);
       ctx.textAlign = 'center';
@@ -418,13 +430,16 @@ export class HudFx {
       flyer.from.y = p0.y;
     }
     const t = Math.min(1, (now - flyer.flyAt) / FLY_MS);
-    // Ease in hard so the throw accelerates into the counter and lands with weight.
-    const eased = t * t * (2.2 - 1.2 * t);
+    // Lift off gently, then speed into the counter so it lands with weight, without a jump
+    // between frames on a slow device.
+    const eased = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
     const ax = flyer.from.x;
     const ay = flyer.from.y;
-    // Arc up and over toward the counter so the path reads as a throw, not a slide.
-    const cx = ax + (anchor.x - ax) * 0.25;
-    const cy = Math.min(ay, anchor.y) - (compact ? 40 : 90);
+    // The throw rises first and swings across into the counter: the control point sits above
+    // the source and level with the counter's row, never above it, so the arc reads as aimed
+    // at the counter rather than at the top of the screen.
+    const cx = ax + (anchor.x - ax) * 0.15;
+    const cy = Math.max(anchor.y + (compact ? 24 : 36), ay + (anchor.y - ay) * 0.85);
     for (let ghost = 6; ghost >= 1; ghost--) {
       const back = Math.max(0, eased - ghost * 0.04);
       bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, back);
@@ -435,10 +450,10 @@ export class HudFx {
       ctx.fill();
     }
     bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, eased);
-    // It shrinks to the counter's own size and melts into it over the last stretch.
-    const size = big + (counterPx * 1.2 - big) * eased;
-    const alpha = t < 0.82 ? 1 : 1 - (t - 0.82) / 0.18;
-    this.figure(ctx, `+${formatPoints(flyer.amount)}`, along.x, along.y, size, alpha);
+    // It shrinks toward the counter's own size and stays solid until it lands: the counter's
+    // punch on the next frame takes over from it.
+    const size = big + (counterPx * 1.4 - big) * eased;
+    this.figure(ctx, `+${formatPoints(flyer.amount)}`, along.x, along.y, size, 1);
   }
 
   /** A soft gold glow behind the figure, so it reads over fire and bright rock. */

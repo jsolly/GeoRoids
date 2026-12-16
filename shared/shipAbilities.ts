@@ -75,7 +75,7 @@ export interface AbilityHost {
 
 /** Asteroid geometry shared by offline ability simulation and authoritative towing. */
 export interface AbilityBody
-  extends Partial<Pick<AsteroidData, 'rotation' | 'vertices' | 'offsets'>> {
+  extends Partial<Pick<AsteroidData, 'rotation' | 'vertices' | 'offsets' | 'fragment'>> {
   kind?: 'spider' | 'asteroid';
   boost?: AsteroidBoost | null;
   id: string;
@@ -178,8 +178,13 @@ export function setScoutUtilityOnHost(
   return true;
 }
 
+/** A break fragment is debris on its way out: no tow line or coupling takes hold of it. */
 function isHarpoonableBody(body: AbilityBody): boolean {
-  return body.exploding !== true && (body.health === undefined || body.health > 0);
+  return (
+    body.exploding !== true &&
+    (body.health === undefined || body.health > 0) &&
+    body.fragment === undefined
+  );
 }
 
 export function tickAbilityHost(host: AbilityHost): void {

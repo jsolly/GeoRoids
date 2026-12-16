@@ -120,6 +120,8 @@ interface RockBody {
   angle: number;
   boost?: AsteroidBoost | null;
   contourRider?: AsteroidData['contourRider'];
+  /** A break fragment settles as it flies (`shared/physics/fragments.ts`). */
+  fragment?: AsteroidData['fragment'];
 }
 
 function emptyBody(): RockBody {
@@ -601,6 +603,7 @@ export class RockMotion {
       this.closeShift(track);
       const body = track.body;
       body.boost = track.roid.boost ?? null;
+      body.fragment = track.roid.fragment;
       // The server pulls cargo before the belt step moves it (`ShipAbilityManager`, then
       // `AsteroidManager.updateMotion`), with the pose flown for this tick.
       if (hull) {
@@ -741,6 +744,7 @@ export class RockMotion {
       coast.angularVelocity = server.angularVelocity;
       coast.contourRider = server.contourRider ? { ...server.contourRider } : null;
       coast.boost = track.roid.boost ? { ...track.roid.boost } : null;
+      coast.fragment = track.roid.fragment;
       track.coastFrom = newest;
       track.coastTick = newest;
     }
@@ -855,6 +859,7 @@ export class RockMotion {
     forward.angularVelocity = server.angularVelocity;
     forward.contourRider = server.contourRider ? { ...server.contourRider } : null;
     forward.boost = track.roid.boost ? { ...track.roid.boost } : null;
+    forward.fragment = track.roid.fragment;
     track.unreconciled = false;
     const serverTick = track.serverTick;
     track.forwardTick = Math.min(targetTick, Math.max(serverTick, targetTick - MAX_FORWARD_TICKS));

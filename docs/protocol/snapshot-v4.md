@@ -226,6 +226,18 @@ client on an old server never receives the marker or the event. Keep the marker
 out of `phenomenon`: that validator rejects an unknown `kind`, so an old reader
 would refuse the whole frame and the saved sector.
 
+Break fragments need no coordinated release either. A fragment is an ordinary
+`asteroids` row named `fragment-N` with an additive `fragment` key
+(`{ expiresAt, size }`: the server tick it vanishes on and its full radius),
+and `asteroidDestroy` gains an additive `debris` object (the broken rock's
+`velocity`, `spin`, `size` and optional `material`) that the new client
+validates and an old one ignores. An old client draws a fragment as a small
+barren rock that drifts without settling until the server removes it, and
+draws its break burst still; a new client on an old server never receives
+either key. No save ever holds a fragment, so neither deploy order touches
+saved worlds; a saved sector that holds one is rejected
+([asteroid interactions](../asteroid-interactions.md#break-fragments)).
+
 Every complete world includes finite `serverTime`, `civicModules`, `spiderField`,
 and `beltRecovery`. Empty collections are explicit; deleting one of these fields
 with a delta `clear` rejects that frame and requests a complete keyframe. Current

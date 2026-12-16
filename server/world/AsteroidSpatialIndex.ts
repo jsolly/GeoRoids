@@ -14,6 +14,11 @@ interface Entry {
   motionFrame?: number;
   /** The `visitNear` call that last reached this entry, so a multi-cell hull is visited once. */
   visit: number;
+  /**
+   * The hull's reach from its centre, measured when the rock is filed or
+   * refitted: the belt pass re-files every rock each frame and only moves it.
+   */
+  radius: number;
   /** Inclusive cell range the rock's hull covers. */
   x0: number;
   x1: number;
@@ -66,6 +71,7 @@ export class AsteroidSpatialIndex {
     if (existing) {
       this.unplace(existing);
       existing.rock = rock;
+      existing.radius = hullRadius(rock);
       this.place(existing);
       return;
     }
@@ -73,6 +79,7 @@ export class AsteroidSpatialIndex {
       rock,
       order: this.nextOrder++,
       visit: 0,
+      radius: hullRadius(rock),
       x0: 0,
       x1: -1,
       y0: 0,
@@ -106,13 +113,26 @@ export class AsteroidSpatialIndex {
       : undefined;
   }
 
+  /**
+   * Re-measure a rock whose size or outline changed, then re-file it. Every
+   * edit to either goes through here; `move` keeps the radius it has.
+   */
+  refit(rock: AsteroidData): void {
+    const entry = this.entries.get(rock.id);
+    if (!entry) {
+      return;
+    }
+    entry.radius = hullRadius(rock);
+    this.move(rock);
+  }
+
   /** Re-file a rock whose position changed; most drift stays inside its cells. */
   move(rock: AsteroidData, previous?: ToolTargetPose): void {
     const entry = this.entries.get(rock.id);
     if (!entry) {
       return;
     }
-    const radius = hullRadius(rock);
+    const radius = entry.radius;
     entry.previous = previous;
     entry.motionFrame = this.motionFrame;
     if (this.capturingMotion && previous) {
@@ -163,8 +183,7 @@ export class AsteroidSpatialIndex {
   }
 
   private place(entry: Entry): void {
-    const { rock } = entry;
-    const radius = hullRadius(rock);
+    const { rock, radius } = entry;
     entry.x0 = Math.floor((rock.position.x - radius) / CELL_SIZE);
     entry.x1 = Math.floor((rock.position.x + radius) / CELL_SIZE);
     entry.y0 = Math.floor((rock.position.y - radius) / CELL_SIZE);

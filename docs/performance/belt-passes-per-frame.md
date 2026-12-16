@@ -243,6 +243,30 @@ Appending cannot change which crawlers get created at
 the population limit only gates creating one. No automated test covers that
 limit now.
 
+## What changed: break fragments
+
+Break fragments ([asteroid interactions](../asteroid-interactions.md#break-fragments))
+are rock rows in the belt, so they drift in the one motion pass and collide
+through the active set like any rock; they add no belt walk. Their lifetimes
+run from a third tracked set, `RockFragments` on `AsteroidManager`: each frame
+`advanceFragments` visits only the live fragments, returns at once when there
+are none, and re-files a fragment in the index only on the frames it shrinks.
+The set is bounded by `FRAGMENT.WORLD_CAP`, and a break counts its sector's
+share by walking that set, never the belt, so the work is at most a hundred
+rows however large the belt grows.
+
+The motion pass re-files every rock each frame, so `AsteroidSpatialIndex`
+keeps each rock's hull radius on its entry instead of re-measuring the outline
+on every move: `move` only re-files a rock whose position changed, and `refit`
+re-measures one whose size or outline changed (`AsteroidManager.refile`,
+`updateAsteroid` and a fading fragment). Code that edits a live row's size or
+outline in place must go through one of those.
+
+The once-a-second frame keeps its 7 copies: `sleepDistantSectors` and
+`RegionalAsteroidField.checkpoint` set fragments aside inside the walks they
+already make, dropping a sleeping sector's fragments and saving none. No
+automated test counts this either, so review must.
+
 ## Still open
 
 The once-a-second frame's 7 copies hold the remaining duplication.

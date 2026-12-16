@@ -31,7 +31,7 @@ it too.
 
 | Body | Hit radius |
 | --- | --- |
-| Scout, Hauler | `hullRadiusForKit(kitId)` (34, 48) |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (38, 48) |
 | Rock | `asteroid.size` |
 | Shot | `LASER.HIT_RADIUS` (4) |
 | EO satellite, pickup | `pickup.radius` |
@@ -212,13 +212,18 @@ reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
 Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
-color (teal for you, sky blue for teammates), white-hot at the bell. It grows
-with thrust, fades over 200 to 500 ms and is sampled from the bells' drawn
-positions between frames, so it stays on the bells and curls around a turn
-without kinks. A hull banks up to 25 degrees into a turn, and its key light and
-crew-colored rim slide across the facets as it rolls; your own ship carries the
-brightest rim and a crew-colored underglow. A shot flares at the gun
-hardpoints for about 70 ms, lights the nose and nudges the drawn hull back.
+color (green-teal for you, blue for teammates, both deepened so a wingman's
+exhaust alone tells the crews apart), with a narrow white-hot core at the bell.
+It grows with thrust, flickers in width, weaves as its tail cools, fades over
+200 to 500 ms and is sampled from the bells' drawn positions between frames, so
+it stays on the bells and curls around a turn without kinks; a hard turn
+shortens it, so a pivot leaves a thin hook rather than a ring. A spool-up
+throws a hot puff and sparks out of the bells. A hull banks up to 25 degrees
+into a turn, and its key light and crew-colored rim slide across the facets as
+it rolls; your own ship carries the brightest rim and a crew-colored underglow.
+Crew-colored beacons on the wingtips, shoulders and tail strobe in turn. A
+shot flares just ahead of the guns for about 75 ms, lights the nose and nudges
+the drawn hull back.
 Banking, recoil, engine glow and trails read the ship's heading and motion but
 never change them. No automated test guards the bank, recoil or the trails:
 check them in the manual browser sanity check at desktop and phone widths on
@@ -265,7 +270,7 @@ play uses it.
   engine. Instanced, vertex-pulled, flat-shaded meshes; instanced particles in
   preallocated rings with closed-form motion; contour lines as SDF capsules from
   the existing terrain patches; a drop-shadow pass; and the post pass. At most
-  12 draw calls per frame.
+  13 draw calls per frame, plus one per hero hull.
 - **Post budget.** Bright pass at half resolution on desktop and quarter
   resolution on phones, at most two blur mips, one composite. Use RGBA16F only
   when a float color-buffer extension exists, else RGBA8.
@@ -284,6 +289,15 @@ play uses it.
 - **Resolution.** Phones render at DPR `min(dpr, 2)` with a frame-time governor
   that steps render scale 1.5, 1.25, 1.0, and no MSAA. Desktop uses MSAA only
   when the effective DPR is below 1.5.
+- **Hero hulls.** The crew's ships never take the governed scale. Each (up to
+  four, your own first) is drawn with 4× MSAA into its own tile at the canvas's
+  full backing resolution, aligned pixel for pixel with the canvas, and the
+  composite lays it over the scene with a thin dark keyline that cuts it out of
+  the contour lines. The scene keeps only its drop shadow and emissive light,
+  which feed the bloom. The Canvas 2D twin already paints at full resolution
+  and has no keyline. Glass canopies, gun barrels and pipes are shaded
+  smoothly so their highlight slides as the hull turns; every other face stays
+  flat.
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.
 - **Frame budget.** A busy co-op scene holds 60 fps at a 390×844 phone viewport
   under 4× CPU throttle and at 1440×900 unthrottled. Main-thread JavaScript per

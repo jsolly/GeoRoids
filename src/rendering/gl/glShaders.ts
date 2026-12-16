@@ -18,8 +18,9 @@ import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_FACETS_PER_VERTEX, ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
 import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
 import { ROCK_LIGHT } from '../scene/rockMinerals';
-import { RIBBON_LOOK } from '../scene/sceneFrame';
+import { HERO_SLOTS, RIBBON_LOOK } from '../scene/sceneFrame';
 import {
+  BEACON_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -35,6 +36,11 @@ precision highp int;
 
 /** Width of the vertex atlas texture, in texels (two texels per vertex). */
 export const ATLAS_WIDTH = 1024;
+/** Side of one hero tile, in canvas pixels; the hero atlas holds `HERO_SLOTS` of them in a square. */
+export const HERO_TILE = 256;
+/** Width in canvas pixels, and darkness, of the keyline round each hero hull. */
+const HERO_KEYLINE = 2;
+const HERO_KEYLINE_ALPHA = 0.72;
 /** World height at which effects and air lines draw; bodies taller than this hide them. */
 export const EFFECT_HEIGHT = 12;
 const DEPTH_PER_UNIT = 0.002;
@@ -154,14 +160,19 @@ void main() {
 const MESH_VERTEX_BODY = `
 uniform float u_shadow;
 uniform vec2 u_shadowDir;
-flat out vec3 v_normal;
+uniform float u_heroPass; // 1: drawing hero tiles; 0: the scene, where heroes leave only their light
+uniform float u_time;     // effects-clock seconds, for the beacon strobe
+out vec3 v_normal;
+flat out float v_glowOnly;
+flat out float v_strobe;
 flat out float v_material;
 flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
 flat out float v_rim;
-${PLACEMENT_GLSL}`;
+${PLACEMENT_GLSL}
+${BEACON_GLSL}`;
 
 /** Vertex-pulled static meshes: every model in one instanced draw. */
 export const MESH_VERTEX = `${HEADER}${VIEW}
@@ -170,7 +181,7 @@ layout(location = 0) in vec4 i_a; // x, y, scale, angle
 layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
-layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
 ${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
@@ -197,6 +208,9 @@ void main() {
   v_identity = i_c;
   v_look = i_d;
   v_rim = i_e.z;
+  // A hero hull is drawn whole in its own full-resolution tile; the scene keeps only its light for the bloom.
+  v_glowOnly = u_heroPass < 0.5 && i_e.w > 0.5 ? 1.0 : 0.0;
+  v_strobe = beaconStrobe(u_time, beaconPhase(local));
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
@@ -350,7 +364,9 @@ void main() {
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
-flat in vec3 v_normal;
+in vec3 v_normal;
+flat in float v_glowOnly;
+flat in float v_strobe;
 flat in float v_material;
 flat in float v_jitter;
 in float v_edge;
@@ -372,6 +388,13 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
+  if (v_material == ${MESH_MATERIAL.beacon}.0) {
+    emissive *= v_strobe;
+  }
+  if (v_glowOnly > 0.5) {
+    outColor = vec4(emissive * v_look.w, 0.0);
+    return;
+  }
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
                           v_look.y, emissive, 0.0);
   outColor = vec4(color * v_look.w, v_look.w);
@@ -561,6 +584,9 @@ void main() {
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 uniform sampler2D u_scene;
+uniform sampler2D u_hero;
+uniform vec4 u_heroTiles[${HERO_SLOTS}]; // canvas pixel of the tile's lower-left corner, its atlas texel
+uniform int u_heroCount;
 uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
 uniform float u_bloomGain;
@@ -576,8 +602,46 @@ ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
 ${STAR_DUST_GLSL}
 ${FLOOR_LIGHT_GLSL}
+float heroCover(ivec2 corner, ivec2 local) {
+  return texelFetch(u_hero, corner + clamp(local, ivec2(0), ivec2(${HERO_TILE - 1})), 0).a;
+}
+/**
+ * The hero hulls over this canvas pixel, composited lowest priority first so
+ * the local hull (tile 0) lands on top. Tiles map 1:1 onto canvas pixels.
+ * The keyline is how much of a thin dark outline round the hulls falls here: it
+ * cuts each hull out of the contour lines behind it.
+ */
+vec4 heroes(out float keyline) {
+  vec4 hero = vec4(0.0);
+  keyline = 0.0;
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  for (int i = ${HERO_SLOTS - 1}; i >= 0; i--) {
+    if (i >= u_heroCount) {
+      continue;
+    }
+    vec4 tile = u_heroTiles[i];
+    ivec2 corner = ivec2(tile.zw);
+    ivec2 local = pixel - ivec2(tile.xy);
+    if (local.x >= 0 && local.y >= 0 && local.x < ${HERO_TILE} && local.y < ${HERO_TILE}) {
+      vec4 h = texelFetch(u_hero, corner + local, 0);
+      float around = max(
+        max(heroCover(corner, local + ivec2(${HERO_KEYLINE}, 0)), heroCover(corner, local - ivec2(${HERO_KEYLINE}, 0))),
+        max(heroCover(corner, local + ivec2(0, ${HERO_KEYLINE})), heroCover(corner, local - ivec2(0, ${HERO_KEYLINE}))));
+      keyline = max(keyline, clamp(around - h.a, 0.0, 1.0));
+      hero = h + hero * (1.0 - h.a);
+    }
+  }
+  return hero;
+}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
+  if (u_heroCount > 0) {
+    float keyline;
+    vec4 hero = heroes(keyline);
+    float shade = keyline * ${glslFloat(HERO_KEYLINE_ALPHA)};
+    scene = vec4(scene.rgb * (1.0 - shade), scene.a + (1.0 - scene.a) * shade);
+    scene = vec4(hero.rgb + scene.rgb * (1.0 - hero.a), hero.a + scene.a * (1.0 - hero.a));
+  }
   vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
   vec3 floorColor = u_void;
   if (u_floorMap.w > 0.0) {

@@ -29,6 +29,8 @@ export const MESH_MATERIAL = {
   trim: 5,
   /** Deep, glossy crew paint: the identity color saturated under a clear coat. */
   paint: 6,
+  /** Navigation beacons: crew-colored lamps that strobe (`beaconStrobe`) while the hull flies. */
+  beacon: 7,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -331,8 +333,10 @@ export function addDome(
   base: number,
   relief: number,
   material: MeshMaterial,
-  steps = 8
+  steps = 8,
+  smooth = false
 ): void {
+  const from = builder.vertices.length;
   const ring: Point2[] = [];
   for (let i = 0; i < steps; i++) {
     const angle = (i / steps) * Math.PI * 2;
@@ -343,6 +347,9 @@ export function addDome(
     const p = ring[i] as Point2;
     const q = ring[(i + 1) % steps] as Point2;
     addFacet(builder, [p[0], p[1], base, 0.6], [q[0], q[1], base, 0.6], apex, material);
+  }
+  if (smooth) {
+    smoothNormals(builder, from);
   }
 }
 
@@ -397,6 +404,40 @@ interface LoftOptions {
   outlineEdge?: number;
   /** Build the part's mirror image across the long axis (y → −y), section and all. */
   mirror?: boolean;
+  /**
+   * Round the part's shading: each corner takes the mean normal of the faces
+   * meeting there, so a canopy or a tube carries a highlight that slides across
+   * it as the hull turns and banks, instead of one facet flashing at a time.
+   */
+  smooth?: boolean;
+}
+
+/**
+ * Give every vertex appended since `from` the mean normal of the faces that
+ * share its position, turning flat faces into one smoothly shaded surface.
+ */
+function smoothNormals(builder: MeshBuilder, from: number): void {
+  const v = builder.vertices;
+  const sums = new Map<string, [number, number, number]>();
+  const key = (i: number) =>
+    `${Math.round((v[i] as number) * 1e5)},${Math.round((v[i + 1] as number) * 1e5)},${Math.round((v[i + 2] as number) * 1e5)}`;
+  for (let i = from; i < v.length; i += MESH_FLOATS_PER_VERTEX) {
+    const k = key(i);
+    const sum = sums.get(k) ?? [0, 0, 0];
+    sum[0] += v[i + 4] as number;
+    sum[1] += v[i + 5] as number;
+    sum[2] += v[i + 6] as number;
+    sums.set(k, sum);
+  }
+  for (let i = from; i < v.length; i += MESH_FLOATS_PER_VERTEX) {
+    const sum = sums.get(key(i)) as [number, number, number];
+    const length = Math.hypot(sum[0], sum[1], sum[2]);
+    if (length > 1e-9) {
+      v[i + 4] = sum[0] / length;
+      v[i + 5] = sum[1] / length;
+      v[i + 6] = sum[2] / length;
+    }
+  }
 }
 
 /** Chamfered box: steep sides, bevels and a broad flat top that catches one highlight. */
@@ -475,6 +516,7 @@ export function addLoft(
   }
   const outlineEdge = options.outlineEdge ?? 1;
   const flip = options.mirror === true ? -1 : 1;
+  const from = builder.vertices.length;
   const rings: Vertex3[][] = stations.map((station, index) => {
     const [ax, ay] = options.across ?? stationAcross(stations, index);
     const base = station.base ?? 0;
@@ -495,5 +537,8 @@ export function addLoft(
         materials ? (materials[k] as MeshMaterial) : (options.material as MeshMaterial)
       );
     }
+  }
+  if (options.smooth === true) {
+    smoothNormals(builder, from);
   }
 }

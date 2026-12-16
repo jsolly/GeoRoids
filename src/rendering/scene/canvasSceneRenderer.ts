@@ -23,7 +23,7 @@ import {
   STAR_DUST,
 } from './floorLook';
 import { type MeshEntry, meshAtlas } from './meshes';
-import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
+import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
 import {
   PARTICLE_FLOATS,
@@ -63,6 +63,8 @@ import {
   type SceneFrame,
 } from './sceneFrame';
 import {
+  beaconPhase,
+  beaconStrobe,
   facetJitter,
   type ResolvedSurface,
   type Rgb,
@@ -914,14 +916,35 @@ export class CanvasSceneRenderer {
         orientVertex(corner0, cb, sb, cos, sin);
         orientVertex(corner1, cb, sb, cos, sin);
         orientVertex(corner2, cb, sb, cos, sin);
-        // Static meshes carry their face normal; orient it like the corners.
-        normal[0] = vertices[at + 4] as number;
-        normal[1] = vertices[at + 5] as number;
-        normal[2] = vertices[at + 6] as number;
+        // A facet is filled with one normal: the mean of its corners' (they agree on a flat
+        // face; a smooth part's differ and the GL fragment interpolates them).
+        const step = MESH_FLOATS_PER_VERTEX;
+        normal[0] =
+          (vertices[at + 4] as number) +
+          (vertices[at + step + 4] as number) +
+          (vertices[at + 2 * step + 4] as number);
+        normal[1] =
+          (vertices[at + 5] as number) +
+          (vertices[at + step + 5] as number) +
+          (vertices[at + 2 * step + 5] as number);
+        normal[2] =
+          (vertices[at + 6] as number) +
+          (vertices[at + step + 6] as number) +
+          (vertices[at + 2 * step + 6] as number);
+        const length = Math.hypot(normal[0], normal[1], normal[2]) || 1;
+        normal[0] /= length;
+        normal[1] /= length;
+        normal[2] /= length;
         orientVertex(normal, cb, sb, cos, sin);
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
+        if (material === MESH_MATERIAL.beacon) {
+          const strobe = beaconStrobe(frame.time, beaconPhase(vertices[at + 1] as number));
+          surface.emissive[0] *= strobe;
+          surface.emissive[1] *= strobe;
+          surface.emissive[2] *= strobe;
+        }
         this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }
     }

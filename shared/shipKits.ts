@@ -20,7 +20,7 @@ interface ShipKit {
 }
 
 /**
- * Hauler hull length in world units (hit radius 48): about 1.4 times the Scout's `SHIP.SIZE`,
+ * Hauler hull length in world units (hit radius 48): about 1.25 times the Scout's `SHIP.SIZE`,
  * so the barge reads larger without dwarfing the Scout.
  */
 const HAULER_SIZE = 96;

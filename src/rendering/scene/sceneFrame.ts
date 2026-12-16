@@ -17,9 +17,17 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, rim strength, 0
+ * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile)
  */
 export const MESH_ROW = 20;
+/** Where a mesh row's hero flag sits. */
+export const MESH_HERO = 19;
+/**
+ * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
+ * its own antialiased tile at the canvas's full backing resolution, whatever
+ * scale the quality governor renders the rest of the scene at.
+ */
+export const HERO_SLOTS = 4;
 /**
  * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
  * damage, hit x, hit y, squash | 16 normalized outline offsets.
@@ -72,6 +80,10 @@ export class SceneFrame {
   readonly lines: Float32Array;
   readonly ribbons: Float32Array;
   meshCount = 0;
+  /** Mesh rows marked as heroes, in priority order (the local hull first), and each one's world reach. */
+  readonly heroRows = new Int32Array(HERO_SLOTS);
+  readonly heroReach = new Float32Array(HERO_SLOTS);
+  heroCount = 0;
   rockCount = 0;
   floorLineCount = 0;
   lineCount = 0;
@@ -123,6 +135,7 @@ export class SceneFrame {
 
   begin(view: SceneView, time: number): void {
     this.meshCount = 0;
+    this.heroCount = 0;
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
@@ -173,6 +186,11 @@ interface MeshLook {
   spread?: number;
   /** Rim light strength (1 for props; crew hulls carry a stronger crew-colored rim). */
   rim?: number;
+  /**
+   * A crew hull: drawn at full backing resolution when a hero slot is free. A
+   * deploying hull (spread above 0) stays in the scene, whose bounds its facets leave.
+   */
+  hero?: boolean;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -211,7 +229,13 @@ export function pushMesh(
   d[o + 16] = look.depthBias ?? 0;
   d[o + 17] = look.spread ?? 0;
   d[o + 18] = look.rim ?? 1;
-  d[o + 19] = 0;
+  const hero = look.hero === true && !((look.spread ?? 0) > 0) && frame.heroCount < HERO_SLOTS;
+  d[o + MESH_HERO] = hero ? 1 : 0;
+  if (hero) {
+    frame.heroRows[frame.heroCount] = frame.meshCount;
+    frame.heroReach[frame.heroCount] = scale;
+    frame.heroCount += 1;
+  }
   frame.meshCount += 1;
 }
 
@@ -451,8 +475,8 @@ export const LINE_GLOW_ALPHA = 0.22;
 export const RIBBON_LOOK = {
   hazeFalloff: 2.6,
   hazeGain: 1.25,
-  coreFalloff: 9,
-  coreGain: 0.85,
+  coreFalloff: 14,
+  coreGain: 1.3,
   core: [0.9, 0.98, 1] as Rgb,
 } as const;
 

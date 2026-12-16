@@ -7,8 +7,8 @@ and two engine bells. Runtime and SVG geometry live in
 The silhouette pack is `georoids-art/ships-v2/{scout,hauler}.svg`.
 Each lit hull model is raised and faceted from that outline and lit as the
 [art canon](style-guide.md) describes, in the pilot's crew color. Scout
-play-scale is `SHIP.SIZE` (68 world units, about 60 px at zoom 1 on a
-1440x900 screen); the Hauler is 96, about 1.4 times that. `hullRadiusForKit` (half the kit `size`) is the one hit circle for
+play-scale is `SHIP.SIZE` (76 world units, about 76 px at zoom 1 on a
+1440x900 screen); the Hauler is 96, about 1.25 times that. `hullRadiusForKit` (half the kit `size`) is the one hit circle for
 draw, collision and latch, and the lit hull's farthest point sits on it
 ([one shape per body](style-guide.md#one-shape-per-body)).
 

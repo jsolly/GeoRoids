@@ -38,6 +38,11 @@ export const SHADING = {
   rimFloor: 0.22,
   rimSide: 1.6,
   rimWhiteMix: 0.35,
+  /**
+   * Faces low on a part (near its silhouette, where `edge` is 1) take less light:
+   * a cheap occlusion that gives every bevel a lit crown and a darker foot.
+   */
+  edgeOcclusion: 0.38,
   flashColor: [1, 0.42, 0.1] as Rgb,
   /** Darkest and brightest facet tone multipliers. */
   facetJitterFloor: 0.92,
@@ -123,6 +128,7 @@ export function shadeFacet(input: FacetInput, out: Rgb): Rgb {
     (0.4 + 0.6 * (1 - nz)) *
     input.rimStrength;
   const flash = input.flash * input.flash;
+  const occlusion = 1 - SHADING.edgeOcclusion * input.edge * input.edge;
   for (const channel of CHANNELS) {
     const ambient =
       SHADING.ambientLow[channel] +
@@ -133,7 +139,7 @@ export function shadeFacet(input: FacetInput, out: Rgb): Rgb {
       (input.identity[channel] * SHADING.metalSpecularGain - SHADING.specularColor[channel]) *
         input.metal;
     out[channel] =
-      input.base[channel] * (ambient + lambert * SHADING.diffuse) +
+      input.base[channel] * (ambient + lambert * SHADING.diffuse) * occlusion +
       specular * specularColor +
       rimColor * rim +
       input.emissive[channel] +
@@ -184,7 +190,8 @@ vec3 shadeFacet(vec3 n, vec3 base, float gloss, float edge, vec3 identity, float
     * (0.4 + 0.6 * (1.0 - n.z)) * rimStrength;
   vec3 ambient = mix(${glslVec3(SHADING.ambientLow)}, ${glslVec3(SHADING.ambientHigh)}, max(n.z, 0.0));
   vec3 rimColor = mix(identity, vec3(1.0), ${glslFloat(SHADING.rimWhiteMix)});
-  return base * (ambient + lambert * ${glslFloat(SHADING.diffuse)})
+  float occlusion = 1.0 - ${glslFloat(SHADING.edgeOcclusion)} * edge * edge;
+  return base * (ambient + lambert * ${glslFloat(SHADING.diffuse)}) * occlusion
     + specular * mix(${glslVec3(SHADING.specularColor)}, identity * ${glslFloat(SHADING.metalSpecularGain)}, metal)
     + rimColor * rim + emissive
     + flash * flash * ${glslVec3(SHADING.flashColor)} * (2.4 + lambert);
@@ -192,6 +199,43 @@ vec3 shadeFacet(vec3 n, vec3 base, float gloss, float edge, vec3 identity, float
 float tonemapShoulder(float x) {
   const float knee = ${glslFloat(SHADING.shoulderKnee)};
   return x < knee ? x : knee + (1.0 - knee) * (1.0 - exp(-(x - knee) / (1.0 - knee)));
+}`;
+
+/**
+ * Navigation beacons strobe: a short flash, then a falling glow down to a pilot
+ * level. Port lamps flash first, starboard half a period later and centre-line
+ * lamps between, so a hull's lights walk across it. Time is the effects clock.
+ */
+const BEACON = {
+  periodS: 1.15,
+  flashS: 0.08,
+  decayS: 0.22,
+  floor: 0.16,
+  /** Beacons farther than this from the long axis (model units) are port or starboard lamps. */
+  sideY: 0.05,
+} as const;
+
+/** Strobe phase (share of a period) of a beacon at model lateral position `y`. */
+export function beaconPhase(y: number): 0 | 0.25 | 0.5 {
+  return y > BEACON.sideY ? 0 : y < -BEACON.sideY ? 0.5 : 0.25;
+}
+
+/** Beacon brightness 0..1 at `time` seconds; `BEACON_GLSL` is the same expression. */
+export function beaconStrobe(time: number, phase: number): number {
+  const cycle = time / BEACON.periodS + phase;
+  const t = (cycle - Math.floor(cycle)) * BEACON.periodS;
+  const level = t < BEACON.flashS ? 1 : Math.exp(-(t - BEACON.flashS) / BEACON.decayS);
+  return BEACON.floor + (1 - BEACON.floor) * level;
+}
+
+export const BEACON_GLSL = `
+float beaconPhase(vec3 p) {
+  return p.y > ${glslFloat(BEACON.sideY)} ? 0.0 : (p.y < ${glslFloat(-BEACON.sideY)} ? 0.5 : 0.25);
+}
+float beaconStrobe(float time, float phase) {
+  float t = fract(time / ${glslFloat(BEACON.periodS)} + phase) * ${glslFloat(BEACON.periodS)};
+  float level = t < ${glslFloat(BEACON.flashS)} ? 1.0 : exp(-(t - ${glslFloat(BEACON.flashS)}) / ${glslFloat(BEACON.decayS)});
+  return ${glslFloat(BEACON.floor)} + ${glslFloat(1 - BEACON.floor)} * level;
 }`;
 
 /** Surface looks per mesh material id (see `MESH_MATERIAL`). */
@@ -213,6 +257,9 @@ const MATERIAL_LOOK = {
   trimGain: 1.9,
   /** Trims reach full strength at this glow, so idling engines leave the running lights on. */
   trimGlowScale: 2.5,
+  /** Beacons: the crew colour lifted toward white, bright enough to bloom at the flash. */
+  beaconWhite: 0.35,
+  beaconGain: 3.2,
 } as const;
 
 export interface ResolvedSurface {
@@ -257,6 +304,12 @@ export function resolveSurface(
     } else if (material === 6) {
       out.base[c] = id ** MATERIAL_LOOK.paintPower * albedo * tone;
       out.emissive[c] = 0;
+    } else if (material === 7) {
+      out.base[c] = 0;
+      out.emissive[c] =
+        (id + (1 - id) * MATERIAL_LOOK.beaconWhite) *
+        MATERIAL_LOOK.beaconGain *
+        Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -300,6 +353,10 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
   } else if (material == 6.0) {
     base = pow(identity, vec3(${glslFloat(MATERIAL_LOOK.paintPower)})) * albedo * tone;
     surfaceGloss = ${glslFloat(MATERIAL_LOOK.paintGloss)};
+  } else if (material == 7.0) {
+    base = vec3(0.0);
+    emissive = mix(identity, vec3(1.0), ${glslFloat(MATERIAL_LOOK.beaconWhite)})
+      * ${glslFloat(MATERIAL_LOOK.beaconGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
   } else {
     base = identity * albedo * tone;
   }

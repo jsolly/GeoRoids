@@ -1,7 +1,8 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 12 draw calls: contours, floor lines, two shadow passes, rocks, models,
- * air lines, particles, then bright pass, two blur passes and one composite.
+ * most 13 draw calls: contours, floor lines, two shadow passes, rocks, models,
+ * air lines, exhaust ribbons, particles, then bright pass, two blur passes and
+ * one composite.
  * The scene target starts transparent; the composite lays the baked contour
  * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
  * the floor costs no draw call of its own. It never reads pixels back and never
@@ -20,6 +21,8 @@ import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  RIBBON_SEGMENT_VERTICES,
+  RIBBON_VERTEX,
   ROCK_MAX_VERTICES,
   ROCK_ROW,
   type SceneFrame,
@@ -38,6 +41,8 @@ import {
   MESH_VERTEX,
   PARTICLE_FRAGMENT,
   PARTICLE_VERTEX,
+  RIBBON_FRAGMENT,
+  RIBBON_VERTEX_SHADER,
   ROCK_FRAGMENT,
   ROCK_VERTEX,
 } from './glShaders';
@@ -122,6 +127,7 @@ export class GlSceneRenderer {
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
   private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
+  private readonly ribbon: Program<'u_view'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
   private readonly composite: Program<
@@ -156,6 +162,8 @@ export class GlSceneRenderer {
   private readonly meshBuffer: WebGLBuffer;
   private readonly rockArray: WebGLVertexArrayObject;
   private readonly rockBuffer: WebGLBuffer;
+  private readonly ribbonArray: WebGLVertexArrayObject;
+  private readonly ribbonBuffer: WebGLBuffer;
   private readonly particleArray: WebGLVertexArrayObject;
   private readonly particleBuffer: WebGLBuffer;
   private readonly particleCapacity: number;
@@ -221,6 +229,7 @@ export class GlSceneRenderer {
       'u_pixel',
     ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
+    this.ribbon = this.link(RIBBON_VERTEX_SHADER, RIBBON_FRAGMENT, ['u_view']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
       'u_texel',
@@ -285,6 +294,21 @@ export class GlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
     this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, ROCK_ROW / 4, 0, null);
+
+    this.ribbonBuffer = owner.buffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX * 4,
+      gl.DYNAMIC_DRAW
+    );
+    this.ribbonArray = owner.vertexArray();
+    gl.bindVertexArray(this.ribbonArray);
+    for (let i = 0; i < 2; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, RIBBON_VERTEX * 4, i * 16);
+    }
+    gl.bindVertexArray(null);
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -567,6 +591,20 @@ export class GlSceneRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.lineCount);
       stats.drawCalls += 1;
     }
+    if (frame.ribbonSegmentCount > 0) {
+      gl.useProgram(this.ribbon.program);
+      const ribbonUniforms = this.ribbon.uniforms;
+      gl.uniform4f(
+        ribbonUniforms.u_view as WebGLUniformLocation,
+        view.centerX,
+        view.centerY,
+        viewX,
+        viewY
+      );
+      gl.bindVertexArray(this.ribbonArray);
+      gl.drawArrays(gl.TRIANGLES, 0, frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES);
+      stats.drawCalls += 1;
+    }
     if (frame.particles.spawned > 0) {
       gl.useProgram(this.particle.program);
       const pu = this.particle.uniforms;
@@ -709,6 +747,12 @@ export class GlSceneRenderer {
         );
       }
       stats.uploadedBytes += (frame.floorLineCount + frame.lineCount) * LINE_ROW * 4;
+    }
+    if (frame.ribbonSegmentCount > 0) {
+      const floats = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.ribbonBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, frame.ribbons, 0, floats);
+      stats.uploadedBytes += floats * 4;
     }
     const dirty = frame.particles.takeDirty(this.dirty);
     if (dirty.to > dirty.from) {

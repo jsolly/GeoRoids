@@ -57,7 +57,14 @@ globalThis.georoidsShaderCheck = () => {
   const canvas = document.createElement('canvas');
   let error = null;
   try {
-    GlSceneRenderer.create(canvas, { meshes: 1, rocks: 1, floorLines: 1, lines: 1, particles: 1 }).destroy();
+    GlSceneRenderer.create(canvas, {
+      meshes: 1,
+      rocks: 1,
+      floorLines: 1,
+      lines: 1,
+      ribbonSegments: 1,
+      particles: 1,
+    }).destroy();
   } catch (failure) {
     error = String(failure?.message ?? failure);
   } finally {

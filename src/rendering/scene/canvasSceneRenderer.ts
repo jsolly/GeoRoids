@@ -49,6 +49,9 @@ import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  RIBBON_LOOK,
+  RIBBON_SEGMENT_VERTICES,
+  RIBBON_VERTEX,
   ROCK_OFFSETS,
   ROCK_ROW,
   readRockForm,
@@ -192,6 +195,8 @@ export class CanvasSceneRenderer {
       this.paintContours(ctx, frame, pixel);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
+      // Ribbons sit at effect height, under every body as the GL depth test puts them.
+      this.paintRibbons(ctx, frame);
       this.paintRocks(ctx, frame, pixel);
       this.paintMeshes(ctx, frame, pixel);
       this.paintLines(ctx, frame.lines, frame.lineCount, pixel);
@@ -442,6 +447,73 @@ export class CanvasSceneRenderer {
       ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Exhaust ribbons, segment by segment: a full-width haze quad, then a half-width
+   * core quad, both additive, approximating the GL falloff across the width.
+   */
+  private paintRibbons(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const d = frame.ribbons;
+    const stride = RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < frame.ribbonSegmentCount; i++) {
+      const o = i * stride;
+      // Corners: a right (0), a left (1), b left (2), b right (5).
+      const ar = o;
+      const al = o + RIBBON_VERTEX;
+      const bl = o + RIBBON_VERTEX * 2;
+      const br = o + RIBBON_VERTEX * 5;
+      const alpha = ((d[ar + 7] as number) + (d[br + 7] as number)) / 2;
+      if (alpha <= 0.004) {
+        continue;
+      }
+      const heat = ((d[ar + 3] as number) + (d[br + 3] as number)) / 2;
+      const r = ((d[ar + 4] as number) + (d[br + 4] as number)) / 2;
+      const g = ((d[ar + 5] as number) + (d[br + 5] as number)) / 2;
+      const b = ((d[ar + 6] as number) + (d[br + 6] as number)) / 2;
+      const haze = alpha * RIBBON_LOOK.hazeGain * 0.45;
+      ctx.fillStyle = colorStyle(r * haze, g * haze, b * haze);
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 1);
+      const core = alpha * RIBBON_LOOK.hazeGain * 0.55;
+      const hot = alpha * heat * RIBBON_LOOK.coreGain;
+      const c = RIBBON_LOOK.core;
+      ctx.fillStyle = colorStyle(
+        r * core + c[0] * hot,
+        g * core + c[1] * hot,
+        b * core + c[2] * hot
+      );
+      this.ribbonQuad(ctx, d, ar, al, bl, br, 0.4);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Fill the quad of one ribbon segment, narrowed to `width` of its span about the centre. */
+  private ribbonQuad(
+    ctx: SceneCanvasContext,
+    d: Float32Array,
+    ar: number,
+    al: number,
+    bl: number,
+    br: number,
+    width: number
+  ): void {
+    const inset = (1 - width) / 2;
+    const ax = d[ar] as number;
+    const ay = d[ar + 1] as number;
+    const aLx = d[al] as number;
+    const aLy = d[al + 1] as number;
+    const bx = d[br] as number;
+    const by = d[br + 1] as number;
+    const bLx = d[bl] as number;
+    const bLy = d[bl + 1] as number;
+    ctx.beginPath();
+    ctx.moveTo(ax + (aLx - ax) * inset, ay + (aLy - ay) * inset);
+    ctx.lineTo(aLx + (ax - aLx) * inset, aLy + (ay - aLy) * inset);
+    ctx.lineTo(bLx + (bx - bLx) * inset, bLy + (by - bLy) * inset);
+    ctx.lineTo(bx + (bLx - bx) * inset, by + (bLy - by) * inset);
+    ctx.closePath();
+    ctx.fill();
   }
 
   private paintShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
@@ -725,6 +797,7 @@ export class CanvasSceneRenderer {
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
+      const rim = d[o + 18] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
@@ -743,7 +816,7 @@ export class CanvasSceneRenderer {
         const tone = vertices[at + 7] as number;
         const material = Math.floor(tone + 0.001);
         resolveSurface(material, tone - material, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, scale, surface, flash, alpha);
+        this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }
     }
   }
@@ -756,7 +829,8 @@ export class CanvasSceneRenderer {
     scale: number,
     look: ResolvedSurface,
     flash: number,
-    alpha: number
+    alpha: number,
+    rim: number
   ): void {
     const edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
     shadeFacet(
@@ -768,7 +842,7 @@ export class CanvasSceneRenderer {
         gloss: look.gloss,
         edge,
         identity,
-        rimStrength: 1,
+        rimStrength: rim,
         flash,
         emissive: look.emissive,
         metal: 0,
@@ -848,25 +922,6 @@ export class CanvasSceneRenderer {
         ctx.beginPath();
         ctx.arc(x, y, size * 0.85, 0, Math.PI * 2);
         ctx.stroke();
-      } else if (kind === PARTICLE_KIND.trail) {
-        // Crew-coloured haze with a hot core that cools within the first fifth of its life.
-        const fadeTail = fade * (1 - 0.35 * progress) * a;
-        ctx.fillStyle = colorStyle(
-          r * 1.25 * fadeTail,
-          g * 1.25 * fadeTail,
-          b * 1.25 * fadeTail,
-          0.6
-        );
-        ctx.beginPath();
-        ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-        const core = (1 - Math.min(1, progress / 0.22)) * 0.55 * fadeTail;
-        if (core > 0) {
-          ctx.fillStyle = colorStyle(0.92 * core, 0.98 * core, core, 0.6);
-          ctx.beginPath();
-          ctx.arc(x, y, size * 0.25, 0, Math.PI * 2);
-          ctx.fill();
-        }
       } else {
         const heat = kind === PARTICLE_KIND.fire ? 1 + (1 - Math.min(1, progress / 0.3)) * 1.2 : 1;
         ctx.fillStyle = colorStyle(r * heat, g * heat, b * heat, a * fade * 0.8);

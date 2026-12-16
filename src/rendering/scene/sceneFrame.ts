@@ -17,7 +17,7 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, 0, 0
+ * depth bias, assembly spread, rim strength, 0
  */
 export const MESH_ROW = 20;
 /**
@@ -30,6 +30,10 @@ export const ROCK_OFFSETS = 20;
 export const ROCK_MAX_VERTICES = 16;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
+/** One ribbon vertex: x, y, across (-1..1 over the width), heat | r, g, b, alpha. */
+export const RIBBON_VERTEX = 8;
+/** A ribbon segment is two triangles. */
+export const RIBBON_SEGMENT_VERTICES = 6;
 
 export interface SceneCapacity {
   meshes: number;
@@ -38,6 +42,8 @@ export interface SceneCapacity {
   floorLines: number;
   /** Air lines (shots, cables) draw over bodies at effect height. */
   lines: number;
+  /** Additive light ribbons (engine exhaust) at effect height, in segments. */
+  ribbonSegments: number;
   particles: number;
 }
 
@@ -56,6 +62,7 @@ export interface SceneDroppedRows {
   meshes: number;
   rocks: number;
   lines: number;
+  ribbons: number;
 }
 
 export class SceneFrame {
@@ -63,10 +70,12 @@ export class SceneFrame {
   readonly rocks: Float32Array;
   readonly floorLines: Float32Array;
   readonly lines: Float32Array;
+  readonly ribbons: Float32Array;
   meshCount = 0;
   rockCount = 0;
   floorLineCount = 0;
   lineCount = 0;
+  ribbonSegmentCount = 0;
   readonly particles: ParticleRing;
   readonly view: SceneView = { centerX: 0, centerY: 0, zoom: 1, width: 1, height: 1 };
   /** Effects-clock seconds; particles are evaluated at this time. */
@@ -94,12 +103,16 @@ export class SceneFrame {
   droppedMeshes = 0;
   droppedRocks = 0;
   droppedLines = 0;
+  droppedRibbons = 0;
 
   constructor(readonly capacity: SceneCapacity) {
     this.meshes = new Float32Array(capacity.meshes * MESH_ROW);
     this.rocks = new Float32Array(capacity.rocks * ROCK_ROW);
     this.floorLines = new Float32Array(capacity.floorLines * LINE_ROW);
     this.lines = new Float32Array(capacity.lines * LINE_ROW);
+    this.ribbons = new Float32Array(
+      capacity.ribbonSegments * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX
+    );
     this.particles = new ParticleRing(capacity.particles);
   }
 
@@ -108,9 +121,11 @@ export class SceneFrame {
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
+    this.ribbonSegmentCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
+    this.droppedRibbons = 0;
     this.view.centerX = view.centerX;
     this.view.centerY = view.centerY;
     this.view.zoom = view.zoom;
@@ -150,6 +165,8 @@ interface MeshLook {
    * centroid direction and converges as the spread falls to 0.
    */
   spread?: number;
+  /** Rim light strength (1 for props; crew hulls carry a stronger crew-colored rim). */
+  rim?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -187,7 +204,7 @@ export function pushMesh(
   d[o + 15] = look.alpha ?? 1;
   d[o + 16] = look.depthBias ?? 0;
   d[o + 17] = look.spread ?? 0;
-  d[o + 18] = 0;
+  d[o + 18] = look.rim ?? 1;
   d[o + 19] = 0;
   frame.meshCount += 1;
 }
@@ -366,3 +383,62 @@ export function pushLine(
 
 /** Glow strength relative to the core for every line but the contours. */
 export const LINE_GLOW_ALPHA = 0.22;
+
+/**
+ * How a ribbon's light falls across its width; the GL fragment and the Canvas 2D
+ * twin both read it. The core is a hot white-blue streak down the middle.
+ */
+export const RIBBON_LOOK = {
+  hazeFalloff: 2.6,
+  hazeGain: 1.25,
+  coreFalloff: 9,
+  coreGain: 0.85,
+  core: [0.9, 0.98, 1] as Rgb,
+} as const;
+
+/** One cross-section of a light ribbon. */
+export interface RibbonKnot {
+  x: number;
+  y: number;
+  /** Unit left normal of the ribbon's path here; neighbouring segments share it, so joints close. */
+  nx: number;
+  ny: number;
+  halfWidth: number;
+  /** 0..1: how much of the white-hot core shows at the centre. */
+  heat: number;
+  r: number;
+  g: number;
+  b: number;
+  alpha: number;
+}
+
+function writeRibbonVertex(d: Float32Array, o: number, k: RibbonKnot, side: number): void {
+  d[o] = k.x + k.nx * k.halfWidth * side;
+  d[o + 1] = k.y + k.ny * k.halfWidth * side;
+  d[o + 2] = side;
+  d[o + 3] = k.heat;
+  d[o + 4] = k.r;
+  d[o + 5] = k.g;
+  d[o + 6] = k.b;
+  d[o + 7] = k.alpha;
+}
+
+/**
+ * Add one additive ribbon segment between two knots. A ribbon is a run of
+ * segments that share their knots, so it is continuous however hard its path bends.
+ */
+export function pushRibbonSegment(frame: SceneFrame, a: RibbonKnot, b: RibbonKnot): void {
+  if (frame.ribbonSegmentCount >= frame.capacity.ribbonSegments) {
+    frame.droppedRibbons += 1;
+    return;
+  }
+  const d = frame.ribbons;
+  const o = frame.ribbonSegmentCount * RIBBON_SEGMENT_VERTICES * RIBBON_VERTEX;
+  writeRibbonVertex(d, o, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX, a, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 2, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 3, a, -1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 4, b, 1);
+  writeRibbonVertex(d, o + RIBBON_VERTEX * 5, b, -1);
+  frame.ribbonSegmentCount += 1;
+}

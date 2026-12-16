@@ -78,6 +78,10 @@ const WIKI_UPLOAD_IMAGE_PATTERN =
 const EXTERNAL_OR_MAILTO_LINK_PATTERN = /^(https?:\/\/|mailto:)/u;
 const WIKI_ARTICLE_ANCHOR_PATTERN = /^(?:\/wiki\/?)?#([a-z0-9-]+)$/u;
 const CRLF_PATTERN = /\r\n/gu;
+const MEDIA_SIGNATURES = [
+  ['gif', [Buffer.from('GIF87a'), Buffer.from('GIF89a')]],
+  ['png', [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]],
+] as const;
 
 /** Compile trusted application code and untrusted editorial files at one boundary. */
 export function readWikiArticles(root = process.cwd()): WikiArticle[] {
@@ -222,7 +226,8 @@ export function readWikiArticles(root = process.cwd()): WikiArticle[] {
     return { article, tokens: flattened };
   });
   const ids = new Set(drafts.map(({ article }) => article.id));
-  // Each ship kit needs its article and ability demonstration, and every demonstration a place.
+  // Each ship kit needs its article and ability demonstration, and every demonstration a place,
+  // complete text, existing sources and a GIF and poster whose signatures are valid.
   for (const kit of listShipKits()) {
     if (!drafts.some(({ article }) => article.id === kit.id && article.media.includes(kit.id))) {
       throw new Error(`Missing ship article or ability demonstration: ${kit.id}`);
@@ -234,6 +239,18 @@ export function readWikiArticles(root = process.cwd()): WikiArticle[] {
     }
     if (!item.alt.trim() || !item.caption.trim() || !item.sources.length) {
       throw new Error(`Incomplete demonstration: ${id} needs alt text, a caption and sources`);
+    }
+    for (const path of item.sources) {
+      if (!existsSync(resolve(root, path))) {
+        throw new Error(`${id}: missing demonstration source ${path}`);
+      }
+    }
+    for (const [extension, signatures] of MEDIA_SIGNATURES) {
+      const path = resolve(root, `public/wiki/media/${id}.${extension}`);
+      const bytes = existsSync(path) ? readFileSync(path) : undefined;
+      if (!signatures.some((signature) => bytes?.subarray(0, signature.length).equals(signature))) {
+        throw new Error(`${id}: missing or invalid public/wiki/media/${id}.${extension}`);
+      }
     }
   }
   for (const { article, tokens } of drafts) {

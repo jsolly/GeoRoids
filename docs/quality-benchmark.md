@@ -38,8 +38,9 @@ and the `vitest.browser.config.ts` default export. The 70 export keywords have n
 been removed, preserving the live supporting types. The current gate selects
 `config/typescript/prune.jsonc`. Its disposable frontend entry imports the canonical
 Astro and Vitest default exports. Those required exports remain consumed while
-unused named exports still fail. There is no findings baseline, ignore pattern,
-or source suppression.
+unused named exports still fail. The gate ignores ts-prune's "used in module"
+lines, ts-prune 0.10's equivalent of `-u`; there is otherwise no findings
+baseline or source suppression.
 
 The first comparison used ts-prune's original ts-morph 13 parser. It reported 163
 symbols and took a median 1.798 seconds, versus Knip's 0.413 seconds. Of the 98
@@ -71,13 +72,12 @@ Its dependency exceptions identify `concurrently`, `markdownlint-cli2`, and
 includes the benchmark modules added after this measurement. ts-prune uses `--error`; its default exit status
 would otherwise permit findings. [ts-prune CLI](https://github.com/nadeesha/ts-prune)
 
-Run the three gates from the repository:
+Run both gates from the repository:
 
 ```sh
 cd /Users/johnsolly/code/GeoRoids
 npm run prune
 ```
 
-The individual commands are `npm run check:knip`, `npm run check:ts-prune` and
-`npm run check:members`.
-All three are required by `npm run gate` and GitHub CI.
+The individual commands are `npm run check:knip` and `npm run check:ts-prune`.
+Both are required by `npm run gate` and GitHub CI.

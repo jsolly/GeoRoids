@@ -26,14 +26,28 @@ function stagedRockId(ctx, name) {
 }
 
 /** Run `captures` entries `{ atMs, name }` relative to now while `body` runs. */
-function scheduleCaptures(ctx, captures = []) {
+function scheduleCaptures(ctx, captures = [], { background = false } = {}) {
   const started = Date.now();
   const pending = [...captures].sort((a, b) => a.atMs - b.atMs);
-  return async () => {
+  const taking = [];
+  const due = async () => {
     while (pending.length > 0 && Date.now() - started >= pending[0].atMs) {
-      await ctx.capture(pending.shift().name);
+      const shot = ctx.capture(pending.shift().name);
+      if (background) {
+        taking.push(shot);
+      } else {
+        await shot;
+      }
     }
   };
+  // With `background`, a due frame is taken while the step keeps flying (a screenshot of a
+  // slow page can take seconds, and a pilot whose steering waits on it flies straight);
+  // `settle` waits for every frame started.
+  due.settle = async () => {
+    await due();
+    await Promise.all(taking);
+  };
+  return due;
 }
 
 async function captureIf(ctx, name) {
@@ -172,6 +186,7 @@ export const actions = {
       fire: step.fire === true,
       spread: step.spread ?? null,
       targets: step.targets ?? null,
+      lag: step.lag ?? null,
     });
     return Promise.resolve();
   },
@@ -198,7 +213,9 @@ export const actions = {
         ? WORLD.townSquare
         : { x: first.ship.x + (step.offsetX ?? 0), y: first.ship.y + (step.offsetY ?? 260) };
     const radius = step.radius ?? 260;
-    const due = scheduleCaptures(ctx, step.captures);
+    // Wingmen in `orbit` mode fly this same circle in trail behind the observer.
+    ctx.session.setWingmen({ orbit: { centre, radius, clockwise: step.clockwise !== false } });
+    const due = scheduleCaptures(ctx, step.captures, { background: true });
     const end = Date.now() + (step.ms ?? 8000);
     await observer.brake(false);
     let lastShot = 0;
@@ -220,7 +237,7 @@ export const actions = {
       await due();
       await sleep(TICK_MS);
     }
-    await due();
+    await due.settle();
     return { centre };
   },
 
@@ -310,7 +327,11 @@ export const actions = {
         await orbit();
         await observer.toggleContourLock();
       }
-      await due();
+      // A ride frame that comes due while the lock is down waits for the relock, so every
+      // ride frame shows a ride; any still pending when the ride ends are taken after it.
+      if (riding) {
+        await due();
+      }
       await sleep(TICK_MS);
     }
     await due();

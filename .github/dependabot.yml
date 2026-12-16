@@ -7,15 +7,30 @@
 version: 2
 updates:
   # Maintain dependencies for npm. No cooldown here: .npmrc's seven-day release age covers npm.
+  # Weekly, with packages that must move together in one pull request. Dependabot puts each
+  # update in the first group that matches it, so the coupled groups come before the broad one.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: 'daily'
+      interval: 'weekly'
+    groups:
+      vitest:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+      prettier:
+        patterns:
+          - 'prettier'
+          - 'prettier-plugin-*'
+      dev-dependencies:
+        dependency-type: 'development'
+        update-types:
+          - 'minor'
+          - 'patch'
 
   # Maintain the release commits every workflow pins. One weekly pull request
   # moves each action's commit and its same-line release comment in every
-  # workflow at once, as scripts/ci-contract.test.ts requires. Seven days
-  # matches the release age .npmrc applies to npm.
+  # workflow at once. Seven days matches the release age .npmrc applies to npm.
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:

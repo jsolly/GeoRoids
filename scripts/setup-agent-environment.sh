@@ -70,13 +70,16 @@ mise_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 # Claude Code sources $CLAUDE_ENV_FILE before each later Bash command of the session, so setup adds
 # one guarded line there that puts mise's shims first on PATH.
 register_session_env() {
-  local line
+  local line lines=()
   [[ -n "${CLAUDE_ENV_FILE:-}" ]] || return 0
   # shellcheck disable=SC2016  # $PATH expands when the line runs, not here
-  line="$(printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH="%s:$PATH" ;; esac' "$mise_shims" "$mise_shims")"
-  grep -qxF -e "$line" "$CLAUDE_ENV_FILE" 2>/dev/null && return 0
-  printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
-  echo "Appended the mise shims PATH line to $CLAUDE_ENV_FILE."
+  lines+=("$(printf 'case ":$PATH:" in *":%s:"*) ;; *) export PATH="%s:$PATH" ;; esac' "$mise_shims" "$mise_shims")")
+  [[ -z "$wiki_media_python" ]] || lines+=("$(printf 'export WIKI_MEDIA_PYTHON=%q' "$wiki_media_python")")
+  for line in "${lines[@]}"; do
+    grep -qxF -e "$line" "$CLAUDE_ENV_FILE" 2>/dev/null && continue
+    printf '%s\n' "$line" >>"$CLAUDE_ENV_FILE"
+    echo "Appended '$line' to $CLAUDE_ENV_FILE."
+  done
 }
 
 # Git runs .git-hooks straight from each checkout's working tree: a relative hooksPath resolves against
@@ -91,6 +94,28 @@ use_tracked_hooks() {
     scoped="$(git -C "$worktree" config --show-scope --get core.hooksPath 2>/dev/null)" || continue
     [[ "$scoped" != worktree$'\t'* ]] || git -C "$worktree" config --worktree core.hooksPath .git-hooks
   done < <(git worktree list --porcelain)
+}
+
+# The pinned Pillow Python that scripts/wiki-media.ts encodes GIFs with (WIKI_MEDIA_PYTHON): one
+# virtual environment per requirements file, shared by this user's checkouts, made with the
+# mise.lock uv from the hash-pinned wheels in scripts/wiki-media-requirements.txt. It appears at
+# its final path only once complete. Each step returns on failure, because a caller's || turns
+# off errexit inside it.
+wiki_media_python=''
+prepare_wiki_media_python() {
+  local digest venv staging base
+  digest="$(git hash-object scripts/wiki-media-requirements.txt)" || return 1
+  venv="${XDG_CACHE_HOME:-$HOME/.cache}/georoids-setup/wiki-media-python-${digest:0:16}"
+  wiki_media_python="$venv/bin/python"
+  [[ -x "$wiki_media_python" ]] && return 0
+  base="$(bash scripts/repo-python.sh -c 'import sys; print(sys.executable)')" || return 1
+  staging="$venv.partial"
+  rm -rf "$staging" && mkdir -p "${venv%/*}" || return 1
+  uv venv --quiet --no-python-downloads --python "$base" "$staging" || return 1
+  uv pip install --quiet --python "$staging/bin/python" --require-hashes --only-binary :all: \
+    -r scripts/wiki-media-requirements.txt || return 1
+  mv "$staging" "$venv" || return 1
+  echo "Prepared the Wiki media Python at $wiki_media_python."
 }
 
 # A successful npm ci binds the dependency tree to its inputs and runtime.
@@ -174,6 +199,11 @@ if $session_hook && [[ -e node_modules || -L node_modules ]]; then
     exit 1
   fi
   [[ -e .env ]] || touch .env
+  # Wiki media is optional work, so a failed download warns instead of failing the session.
+  prepare_wiki_media_python || {
+    wiki_media_python=''
+    echo 'Could not prepare the Wiki media Python; run bash scripts/setup-agent-environment.sh before npm run wiki:media.' >&2
+  }
   register_session_env
   echo 'Repository environment ready; existing dependencies verified without reinstalling.'
   exit 0
@@ -275,8 +305,11 @@ dependency_receipt write
 # Installs run lifecycle scripts; fail loudly if one pointed Git at other hooks.
 hooks_path="$(git config --local --get core.hooksPath || true)"
 [[ "$hooks_path" == .git-hooks ]] || { printf '✗ core.hooksPath is %q after the installs, not .git-hooks: a lifecycle script changed it. Fix: remove that script, then rerun bash scripts/setup-agent-environment.sh\n' "$hooks_path" >&2; exit 1; }
+prepare_wiki_media_python || { echo '✗ could not prepare the Wiki media Python from scripts/wiki-media-requirements.txt' >&2; exit 1; }
 register_session_env
 echo 'Repository environment ready; no private configuration repository is required.'
-echo "Activate mise in your shell (mise activate), or put its shims first on PATH in each new shell:"
+echo "Activate mise in your shell (mise activate), or put its shims first on PATH in each new shell,"
+echo "and export the Wiki media Python for npm run wiki:media:"
+printf 'export WIKI_MEDIA_PYTHON=%q\n' "$wiki_media_python"
 # shellcheck disable=SC2016  # the printed line keeps $PATH for the shell that runs it
 printf 'export PATH="%s:$PATH"\n' "$mise_shims"

@@ -16,7 +16,7 @@ import { updateShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
+import { playDeliveryReward, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -153,6 +153,7 @@ export class GameController {
 
   detachRuntime(): void {
     resetWorldScene();
+    resetWorldSounds();
     clearMapArtwork();
     this.joinGeneration++;
     this.gameStateManager.setIsGameRunning(false);
@@ -181,6 +182,7 @@ export class GameController {
   // Game lifecycle methods
   newGame(playerName?: string, kitId?: ShipKitId): void {
     resetWorldScene();
+    resetWorldSounds();
     resetFurnacePipePulses();
     this.simulationAccumulatorMs = 0;
     this.boundaryContactReported = false;
@@ -259,7 +261,9 @@ export class GameController {
 
       logger.error('NETWORK', 'Failed to connect to game server', reportedError);
 
-      throw new Error(`Network connection failed: ${errorMessage}`, { cause: error });
+      throw new Error(`Network connection failed: ${errorMessage}`, {
+        cause: error,
+      });
     }
   }
 
@@ -294,14 +298,18 @@ export class GameController {
     }
     this.networkManager.rockMotion.forget(asteroidId);
     if (showDestructionVfx) {
-      playRockDestroyed({
-        at: roid.position,
-        ...(roid.material ? { material: roid.material } : {}),
-        size: roid.r,
-        ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
-        ...(event.cause === 'smash' ? { smash: true } : {}),
-        ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
-      });
+      playRockDestroyed(
+        {
+          asteroidId,
+          at: roid.position,
+          ...(roid.material ? { material: roid.material } : {}),
+          size: roid.r,
+          ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
+          ...(event.cause === 'smash' ? { smash: true } : {}),
+          ...(this.towedRockIds().includes(roid.id) ? { towed: true } : {}),
+        },
+        performance.now()
+      );
       presentRockBreak(roid, event.consumedBy === 'furnace');
     }
     this.currRoidBelt.remove(roid);
@@ -368,7 +376,10 @@ export class GameController {
       onDestroyed: this.applyServerAsteroidDestroyed,
       onReconciled: this.applyServerAsteroidReconciled,
     });
-    bindRockStrikes({ onHit: this.applyServerAsteroidHit, onImpacts: presentRockImpacts });
+    bindRockStrikes({
+      onHit: this.applyServerAsteroidHit,
+      onImpacts: presentRockImpacts,
+    });
     window.addEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.addEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }

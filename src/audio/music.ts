@@ -23,6 +23,7 @@ import {
   registerMusicAvailability,
   registerMusicSession,
 } from './audioRuntime';
+import { REWARD_DELAY_SECONDS } from './cues';
 import type { Mixer } from './mixer';
 import {
   readBuildUp,
@@ -84,9 +85,12 @@ const BUILD_CUT: Record<StemId, number> = {
   'score-drums': 0.9,
   'score-lead': 0.9,
 };
-/** The title theme and the score's accents play over the bus's bed level, which sits under the effects. */
-const TITLE_LEVEL = 1.5;
-const STINGER_LEVEL = 2.13;
+/**
+ * The title theme plays over the bus's bed level, a little under the score in
+ * flight (about -16 LUFS against play's -15 to -20), so Enter Universe's
+ * launch swell is the loudest moment of the session's start.
+ */
+const TITLE_LEVEL = 0.68;
 
 const BEAT_SECONDS = SCORE_BAR_SECONDS / 4;
 type Grid = 'none' | 'eighth' | 'beat' | 'bar';
@@ -99,6 +103,8 @@ const GRID_SECONDS: Record<Grid, number> = {
 
 interface StingerSpec {
   asset: MusicAssetId;
+  /** Level on the accent bus, linear: a break's answer sits well under its hit. */
+  level: number;
   /** Grid the accent lands on while the score plays. */
   grid: Grid;
   /** How far the stems dip while it speaks, dB, and for how long, seconds. */
@@ -107,6 +113,8 @@ interface StingerSpec {
   perChord: boolean;
   /** A repeat sooner than this is dropped, so a chain of breaks stays musical. */
   minGapSeconds: number;
+  /** Seconds after the event it answers (a delivery's fanfare follows the swallow's hit). */
+  delaySeconds?: number;
 }
 
 /**
@@ -117,6 +125,7 @@ interface StingerSpec {
 const STINGERS = {
   launch: {
     asset: 'stinger-launch',
+    level: 1.7,
     grid: 'none',
     duck: [0, 0],
     perChord: false,
@@ -124,6 +133,7 @@ const STINGERS = {
   },
   break: {
     asset: 'stinger-break',
+    level: 0.25,
     grid: 'none',
     duck: [4, 0.5],
     perChord: true,
@@ -131,13 +141,16 @@ const STINGERS = {
   },
   delivery: {
     asset: 'stinger-delivery',
+    level: 0.7,
     grid: 'none',
+    delaySeconds: REWARD_DELAY_SECONDS,
     duck: [8, 1.6],
     perChord: true,
     minGapSeconds: 1.5,
   },
   milestone: {
     asset: 'stinger-milestone',
+    level: 1.35,
     grid: 'beat',
     duck: [10, 3],
     perChord: false,
@@ -145,6 +158,7 @@ const STINGERS = {
   },
   death: {
     asset: 'stinger-death',
+    level: 1.1,
     grid: 'none',
     duck: [12, 2.5],
     perChord: false,
@@ -152,6 +166,7 @@ const STINGERS = {
   },
   discovery: {
     asset: 'stinger-discovery',
+    level: 1.1,
     grid: 'bar',
     duck: [6, 2.2],
     perChord: true,
@@ -159,6 +174,7 @@ const STINGERS = {
   },
   'build-complete': {
     asset: 'stinger-build',
+    level: 1.35,
     grid: 'beat',
     duck: [9, 2.6],
     perChord: false,
@@ -420,7 +436,7 @@ function startScore(mixer: Mixer): void {
   stems = new Map(
     STEMS.map((id, index) => [
       id,
-      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 2.4),
+      startLoop(mixer, assets[index] as DecodedAsset, mixer.layers, when, stemTargets[id], 0.9),
     ])
   );
   tick = setInterval(applyIntensity, INTENSITY_TICK_MS);
@@ -509,7 +525,7 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
     void requestAsset(mixer.context, spec.asset);
     return false;
   }
-  const when = nextGridTime(mixer, spec.grid);
+  const when = nextGridTime(mixer, spec.grid) + (spec.delaySeconds ?? 0);
   const variant = spec.perChord ? chordVariantAt(when) : 0;
   const buffer = asset.buffers[variant];
   if (!buffer) {
@@ -519,9 +535,9 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
   const source = mixer.context.createBufferSource();
   source.buffer = buffer;
   const level = mixer.context.createGain();
-  level.gain.value = STINGER_LEVEL;
+  level.gain.value = spec.level;
   source.connect(level);
-  level.connect(mixer.music);
+  level.connect(mixer.accents);
   source.onended = () => {
     source.disconnect();
     level.disconnect();

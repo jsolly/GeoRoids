@@ -3,17 +3,17 @@
  *
  *   world beds (loops) ─ beds ─ carve ─┐
  *   world effects ──────────────── sfx ┴──┐
- *   score stems ─ layers ─┐               ├─ muffle ─┐
- *   stingers ─── music ─ lows ─ carve ────┘          ├─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
- *   the pilot's own hull hits ─ focus ───────┤
- *   interface clicks ───────── ui ───────────┘
+ *   score stems ─ layers ─ music ─ lows ─ carve ┤
+ *   stingers ─────────────────────── accents ───┴─ muffle ─┐
+ *   the pilot's own hull hits ─ focus ────────────────────┤
+ *   interface clicks ───────── ui ────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
  * harmonics path (see `SPEAKER_SPLIT_HZ`).
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
- * continuous world loops (engines, tow strain, furnace roar) down 8-11 dB
- * within about 10 ms of the hit and lets them back over about 250 ms, and
+ * continuous world loops (engines, tow strain, furnace roar) down 7-10 dB
+ * within about 10 ms of the hit and lets them back over about 400 ms, and
  * cuts the score's lows (`lows`, a shelf under 280 Hz) about twice as deep,
  * so an impact's sub drop and body own the low end for their moment instead
  * of fighting the score's bass for it. The beds and the score also pass a
@@ -21,8 +21,10 @@
  * where an impact's body speaks, and the whole mix gets its `weight`, a shelf
  * under 90 Hz that puts back the sub-bass the references carry (their clips
  * hold 5-8 dB more energy under 120 Hz than ours did, and 4-5 dB less between
- * 120 and 500). Stingers duck only `layers`,
- * the way a fanfare sits over its own band. A hull hit
+ * 120 and 500). Stingers ride their own `accents` bus, which no impact
+ * ducks: a stinger is the musical tail under a hit, and ducked with the score
+ * it bloomed only when the duck let go, a quarter second after the hit. They
+ * duck only `layers`, the way a fanfare sits over its own band. A hull hit
  * closes the `muffle` low-pass over the world and the score for a moment while
  * the hit itself, on `focus`, stays crisp; it closes at most once a second
  * and never for longer than a breath, so a run of hits never buries the mix. The last stage is a soft clipper
@@ -35,12 +37,16 @@
  *
  * There is no glue compressor: a Web Audio compressor adds automatic makeup
  * gain, which lifted the quiet cruise bed by several dB and squeezed the
- * distance between cruising and a smash. The limiter only touches peaks, and
+ * distance between cruising and a smash. The limiter is a safety, not a
+ * level: the cue ladder (`cues.ts`) is staged so only a smash's first
+ * milliseconds reach it. When every break drove it 15 dB deep, it held each
+ * event's tail at the same ceiling for a second, so breaks, smashes,
+ * deliveries and hull hits all peaked alike and none of them decayed.
  * `trim` takes back exactly the makeup gain it adds.
  */
 
-/** Overall level into the limiter: a hit-heavy scene lands near -13 LUFS, mining near -14, a cruise near -16. */
-const MASTER_GAIN = 2.8;
+/** Overall level into the limiter. */
+const MASTER_GAIN = 3.6;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -48,11 +54,11 @@ const UI_GAIN = 0.8;
  * under a smash's loudest moment, so every big event has room to rise out of
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
-const MUSIC_GAIN = 0.27;
+const MUSIC_GAIN = 0.33;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
-/** How fast it opens again after its hold: about 95% back within 250 ms. */
-const DUCK_RELEASE = 0.085;
+/** How fast it opens again after its hold: about 95% back within 400 ms. */
+const DUCK_RELEASE = 0.13;
 /** The score's low shelf: below this the side-chain cuts deeper than the rest. */
 const LOWS_SHELF_HZ = 280;
 /** How much deeper the lows duck than the whole score, and the most they ever dip, dB. */
@@ -77,12 +83,22 @@ const SPEAKER_SPLIT_HZ = 100;
 const SPEAKER_HARMONICS_GAIN = 0.55;
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
+/** Time constant of the muffle opening again, s: about 95% open within half a second. */
+const MUFFLE_RELEASE = 0.16;
 /** Output ceiling of the final clipper, linear (-2.5 dBFS). */
 const TRUE_PEAK_CEILING = 10 ** (-2.5 / 20);
 /** Below this the clipper is a straight wire (-5.5 dBFS). */
 const CLIP_KNEE = 10 ** (-5.5 / 20);
 const MUFFLE_OPEN_HZ = 20000;
-const LIMITER_THRESHOLD_DB = -4;
+/**
+ * The limiter sits above the clipper's knee and lets go fast. A crack's first
+ * milliseconds are left to the clipper, which has no memory: when a -4 dBFS
+ * limiter caught every crack, its 120 ms release held the body and sub under
+ * it, so each break swelled for a tenth of a second after its own hit instead
+ * of starting on it.
+ */
+const LIMITER_THRESHOLD_DB = -1.5;
+const LIMITER_RELEASE_SECONDS = 0.05;
 const LIMITER_RATIO = 20;
 /**
  * Web Audio's compressor raises its output by (1 / full-range gain)^0.6, where
@@ -97,6 +113,8 @@ export interface Mixer {
   readonly ui: GainNode;
   readonly music: GainNode;
   readonly layers: GainNode;
+  /** Score accents (stingers): over the score, never ducked by an impact. */
+  readonly accents: GainNode;
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
@@ -235,7 +253,7 @@ export function createMixer(context: AudioContext): Mixer {
   limiter.knee.value = 0;
   limiter.ratio.value = LIMITER_RATIO;
   limiter.attack.value = 0.002;
-  limiter.release.value = 0.12;
+  limiter.release.value = LIMITER_RELEASE_SECONDS;
   const trim = context.createGain();
   trim.gain.value = 10 ** (-LIMITER_MAKEUP_DB / 20);
   const clip = context.createWaveShaper();
@@ -272,6 +290,9 @@ export function createMixer(context: AudioContext): Mixer {
   lows.frequency.value = LOWS_SHELF_HZ;
   lows.gain.value = 0;
   const layers = context.createGain();
+  const accents = context.createGain();
+  accents.gain.value = MUSIC_GAIN;
+  accents.connect(muffleFilter);
   const beds = context.createGain();
   const bedsDuck = context.createGain();
   const bedsCarve = carve(context);
@@ -307,6 +328,7 @@ export function createMixer(context: AudioContext): Mixer {
     musicDuck,
     lows,
     layers,
+    accents,
     beds,
     bedsDuck,
     bedsCarve,
@@ -320,6 +342,7 @@ export function createMixer(context: AudioContext): Mixer {
     ui,
     music,
     layers,
+    accents,
     beds,
     duckBeds: (depthDb, holdSeconds) => {
       duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
@@ -339,7 +362,8 @@ export function createMixer(context: AudioContext): Mixer {
       param.cancelScheduledValues(now);
       param.setValueAtTime(param.value, now);
       param.setTargetAtTime(cutoffHz, now, 0.012);
-      param.setTargetAtTime(MUFFLE_OPEN_HZ, now + closed, 0.12);
+      // It opens over about half a second, so the world swells back rather than switching on.
+      param.setTargetAtTime(MUFFLE_OPEN_HZ, now + closed, MUFFLE_RELEASE);
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;

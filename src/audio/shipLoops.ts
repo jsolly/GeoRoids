@@ -344,7 +344,7 @@ function updateEngineSound(state: EngineState): void {
   const push = state.thrusting ? 1 : 0;
   // The engine is a bed under the action, not a lead: its turbine note is what
   // changes, rising with speed and thrust and leaning up through a turn.
-  const level = 0.05 + 0.08 * speed + 0.08 * push + 0.04 * state.turn;
+  const level = 0.06 + 0.1 * speed + 0.14 * push + 0.06 * state.turn;
   const rate = 0.8 + 0.2 * speed + 0.08 * push + 0.07 * state.turn;
   const cutoff = 600 + 1600 * speed + 1300 * push + 900 * state.turn;
   if (
@@ -424,7 +424,7 @@ function updateTowStrain(line: { tension: number; at: Position } | null): void {
     }
   }
   // A taut cable is texture under the haul, never a bed a smash has to climb over.
-  const level = 0.04 + 0.16 * pull * pull;
+  const level = 0.03 + 0.11 * pull * pull;
   if (differs(level, strainLevel)) {
     strain.set(level, 0.85 + 0.35 * pull, 600 + 2600 * pull, 0.12);
     strainLevel = level;
@@ -462,7 +462,7 @@ function updateTowRiser(speed: number | null): void {
     }
   }
   // Tension under the score, never a wall: a smash has to land 12 dB over the bed it ends.
-  const level = 0.1 * drive * drive;
+  const level = 0.07 * drive * drive;
   if (differs(level, riserLevel)) {
     riser.set(level, 0.8 + 0.5 * drive, 1800 + 7000 * drive, 0.2);
     riserLevel = level;

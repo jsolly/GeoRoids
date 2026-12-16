@@ -3,7 +3,7 @@ import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
-import { playHullDamage } from '../audio/worldSounds';
+import { flushFrameSounds, playHullDamage } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
@@ -137,6 +137,7 @@ function presentWorldScene(
     now
   );
   if (!frame) {
+    flushFrameSounds(now);
     return;
   }
   const dtMs = lastSceneAt === null ? 0 : Math.min(100, now - lastSceneAt);
@@ -156,6 +157,8 @@ function presentWorldScene(
     dtMs,
     nowMs: now,
   });
+  // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
+  flushFrameSounds(now);
   const camera = canvasManager.camera;
   if (events.localDamage > 0) {
     // The crunch is voiced from the frame that draws the flash, so the two land together.

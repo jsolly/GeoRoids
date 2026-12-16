@@ -25,7 +25,7 @@ Ordinary ice and crystal rocks break on the first laser hit, whatever their size
 
 ## Mining sound
 
-With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Ice, crystal, metal and rubble each ring differently when hit and when they break; a bigger rock breaks lower with a longer rattle, and big rocks and towed rocks smashed into others add a blast and briefly pull the music down. Each chip on a deposit rings a little higher as the rock wears down, so the shatter clearly tops the hits before it. Rocks knocking into each other or your hull thud by how hard they hit. Only rocks on screen are audible.
+With Sound Effects on, every laser hit a durable deposit survives plays a directional chip from the rock, so you can tell a shot landed without watching it. Ice, crystal, metal and rubble each ring differently when hit and when they break; a bigger rock breaks lower with a longer rattle, and big rocks and towed rocks smashed into others add a blast and briefly pull the music down. Each chip on a deposit rings a little higher as the rock wears down, so the shatter clearly tops the hits before it; rocks your wingmen break sound a layer behind your own. Rocks knocking into each other or your hull thud by how hard they hit. Only rocks on screen are audible.
 
 ## Colossal deposits
 

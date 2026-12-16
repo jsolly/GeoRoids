@@ -642,7 +642,22 @@ export const actions = {
     const targetId = stagedRockId(ctx, step.target);
     const first = await observer.state(1200);
     const restarts = motionRestarts(first);
-    const goal = beyond(ctx.memo.haulFrom ?? rockById(first, rockId), first.ship, 3000);
+    const haulLine = beyond(ctx.memo.haulFrom ?? rockById(first, rockId), first.ship, 3000);
+    // Aim at a point beside the target, `hullClearance` off its rim, rather than along the
+    // haul-from line: a few units of drift while the tow latches rotated that line, which
+    // carried the cargo past the target's rim at 700 off.
+    const target0 = rockById(first, targetId);
+    let goal = haulLine;
+    if (target0 && step.hullClearance !== undefined) {
+      const along = distance(first.ship, haulLine);
+      const ux = (haulLine.x - first.ship.x) / along;
+      const uy = (haulLine.y - first.ship.y) / along;
+      const side = (target0.x - first.ship.x) * -uy + (target0.y - first.ship.y) * ux;
+      const sign = side >= 0 ? 1 : -1;
+      const offset = target0.r + step.hullClearance;
+      const aim = { x: target0.x + sign * uy * offset, y: target0.y - sign * ux * offset };
+      goal = beyond(first.ship, aim, 3000);
+    }
     await lineUp(observer, goal);
     let passCaptured = false;
     let closest = null;

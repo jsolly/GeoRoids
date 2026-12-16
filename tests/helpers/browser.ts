@@ -59,9 +59,9 @@ interface PageWire {
 /**
  * Runs in the page before any of its own scripts. `Math.random` becomes a small seeded generator
  * (mulberry32), so every draw the client makes (its spawn point among them) repeats on every run.
- * Music starts off, as sound already does: music beds load and decode through Howler on the
- * machine's clock and network, so a bed's load callback, or a load error the scenario would fail
- * on, would land at a point that varies. No scenario plays audio; the harness clips cover it.
+ * Sound and music both start off: their files load and decode on the machine's clock and
+ * network, so a load callback, or a load error the scenario would fail on, would land at a point
+ * that varies. No scenario plays audio; the harness clips cover it.
  * CSS animations and transitions are switched off: the compositor runs them on the machine's own
  * clock, which `page.clock` does not hold, so a dialog that waits for one would close after a
  * number of frames that depends on the machine's speed. Without them it closes on the page's next
@@ -72,11 +72,13 @@ interface PageWire {
  */
 function holdPageInputs({ seed, tag }: { seed: number; tag: string }): void {
   try {
-    if (localStorage.getItem('musicOn') === null) {
-      localStorage.setItem('musicOn', 'false');
+    for (const preference of ['soundOn', 'musicOn']) {
+      if (localStorage.getItem(preference) === null) {
+        localStorage.setItem(preference, 'false');
+      }
     }
   } catch {
-    // A page with no storage of its own (about:blank) plays no music either.
+    // A page with no storage of its own (about:blank) plays no audio either.
   }
   let state = seed >>> 0;
   Math.random = () => {

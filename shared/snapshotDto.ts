@@ -9,6 +9,7 @@ import type {
   LootData,
   LootKind,
   MapAsset,
+  MotionKick,
   PlayerMotionState,
   PlayerProjectileState,
   SatellitePickupData,
@@ -117,11 +118,17 @@ const material = enumeration<AsteroidMaterial>({
   rubble: true,
   crystal: true,
 });
+const kick = shape<MotionKick>({
+  count: (value) => counter(value) && (value as number) > 0,
+  x: number,
+  y: number,
+});
 const motion = shape<PlayerMotionState>({
   epoch: counter,
   mode: choice('free', 'handoff'),
   ack: counter,
   anchor: optional(position),
+  kick: optional(kick),
 });
 const reflective = shape<Extract<AsteroidPhenomenon, { kind: 'reflective' }>>({
   kind: choice('reflective'),

@@ -58,7 +58,8 @@ separate release proof; the notice is a product feature.
 Astro emits content-addressed JS/CSS and atomically published static documents at
 `dist/index.html`, `dist/debug/index.html` and `dist/wiki/index.html`. The game
 imports its runtime immediately on mount; the Wiki's chart code is in its initial
-module graph. Audio (`howler`) and client log forwarding still import chunks on
+module graph. Audio is part of the game runtime (no third-party audio library);
+client log forwarding still imports its chunk on
 demand. Generated JS/CSS now uses `/_vercel/immutable/<salt-digest>/` URLs.
 `scripts/build-vercel-output.mjs` emits Vercel's Build Output API static tree and
 full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and

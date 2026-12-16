@@ -1,0 +1,16 @@
+{
+  "note": "Removed the rock wall-escape check the deleted asteroid pose snapping used and made the local correction's blend limit private; the wall, combat and connection pages describe unchanged behaviour.",
+  "sources": {
+    "shared/boundary.ts": {
+      "reviewed": "sha256:22831c1e09e84e69eac8794c37e6ed286f987e1dc0bdef717bf2dd16002c7733",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/network/prediction/localCorrection.ts": {
+      "reviewed": "sha256:25d00a6ad7c9ed7a4fa7fe9d6b97b84e57e3a709d8c9d9a2752151288727dc6a",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    }
+  },
+  "topics": ["combat-survival", "hud-network", "terrain"],
+  "media": [],
+  "owners": {}
+}

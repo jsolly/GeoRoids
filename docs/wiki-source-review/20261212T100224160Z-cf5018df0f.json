@@ -1,0 +1,20 @@
+{
+  "note": "Narrowed module-only types to unexported interfaces; no behaviour change.",
+  "sources": {
+    "server/core/PlayerMotionService.ts": {
+      "reviewed": "sha256:da2cb95205cd32d5d7ff24c5c2e845044ad71569f3efdffef2ff04717cf86e04",
+      "replaces": ["20261212T095939313Z-21299147ac.json"]
+    },
+    "shared/physics/rockStep.ts": {
+      "reviewed": "sha256:9edbee65dc9e6a89ce45a0e7231b18766620eae7f1ad798b9ca71c8bfc9903be",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/network/prediction/rockMotion.ts": {
+      "reviewed": "sha256:3e430c1f72bd09e5a8f764e549f058abf3ad72c59cdea233fb76bab4fcc99e07",
+      "replaces": ["20261212T092847220Z-ffc759b98f.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "hud-network", "scout", "teamwork", "terrain"],
+  "media": [],
+  "owners": {}
+}

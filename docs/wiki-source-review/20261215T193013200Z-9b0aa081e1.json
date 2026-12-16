@@ -1,0 +1,12 @@
+{
+  "note": "Narrowed fitCrewName to module scope for Knip; the crew roster's behavior and the hud-network and teamwork text are unchanged.",
+  "sources": {
+    "src/rendering/hud/crewRoster.ts": {
+      "reviewed": "sha256:4c971aa2af3b157d1a69947b5b1a397a7657671fe99f6caec1b0a0c9adc69367",
+      "replaces": ["20261215T192821963Z-817b3d6c66.json"]
+    }
+  },
+  "topics": ["hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

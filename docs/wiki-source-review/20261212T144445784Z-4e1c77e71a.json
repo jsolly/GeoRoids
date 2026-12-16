@@ -1,0 +1,86 @@
+{
+  "note": "Reviewed the round-3 audio mix and the merged audio wiring. Every big event sits on one loudness ladder (hull damage, towed-rock smash, rock break, delivery, tow attach, chip, shot) and side-chains both the score and the world's loops (engines, tow strain, furnace roar) 8-12 dB under the hit; the score and every light one-shot leave the sub to impacts; the laser leads with a crushed noise blast; the delivery reward is a register cha-ching over a brass stab; the title theme opens with the page where the browser allows. Updated hud-network Sound and haptics to say big moments drop the music and engine hum. Asteroids mining sound, hauler cargo collisions, controls and terrain's route music stay accurate, the field manual's article sources and the merged wiring (Sound on by default, contour flick cues, menu sounds, music mount, audio diagnostics) match the Sound and haptics text. No demonstration GIF carries audio, so no media changes.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:0e02a02c5a69a2ff37a13105afc6a1e626a91ba5183c17f216f34ffbe14634eb",
+      "replaces": ["20261212T101326278Z-f23aa83ebb.json"]
+    },
+    "scripts/sounds/generate.ts": {
+      "reviewed": "sha256:e225d222f6c959bf18dfb5113b50dd2822b1312ded0dbf970fbb577fc5ce5142",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/audioRuntime.ts": {
+      "reviewed": "sha256:81ae59b2f363a5a18815bbb83cbf51ad1165eab696d58ebe9e945b39f5aebc63",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "src/audio/cues.ts": {
+      "reviewed": "sha256:89307b5d6cf3340c41f173a4f514fa31590cd561b607dbbe332ae0e205edb079",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/mixer.ts": {
+      "reviewed": "sha256:9df76af4748556b5312454b096107ecab66da67cba8ae1003f09523626338b2d",
+      "replaces": ["20261212T101326278Z-f23aa83ebb.json"]
+    },
+    "src/audio/music.ts": {
+      "reviewed": "sha256:da6bb23d62cd3b9c19245500e3e3b141252ac8e57698a1858617355a9c44ee43",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "src/audio/soundBank.ts": {
+      "reviewed": "sha256:29d50034275ba42932a9cd93e2a1f0bcdd24c891ce1199f2285b30997a490317",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/soundEngine.ts": {
+      "reviewed": "sha256:ed6f5a4f2a2c0bbe3c3edf3367b661b76bbe81e03dd3a8f8b1136c0ca81da5f1",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/audio/spatialAudio.ts": {
+      "reviewed": "sha256:fadb9f0760559d96aaa612111004da03019f0d303b1cba10842222b058e17cd8",
+      "replaces": ["20261212T044459199Z-cf906d801f.json"]
+    },
+    "src/constants/user-preferences.ts": {
+      "reviewed": "sha256:2c7b224fa7299c99b6cfb32d4df7bac9286b86940c28f01a6848d7141d4f9cb8",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:be31176041e0b8fa19303b1f20f9b3a0f8b0c6dab71c958821a62d07e4713db4",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/diagnostics/clientDiagnostics.ts": {
+      "reviewed": "sha256:c5c58e65453213331307e547ec55a420d8df9c4ea69c2337e0a17994b17a2731",
+      "replaces": ["20261212T044915706Z-b4a54ee564.json", "20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/input/mouse.ts": {
+      "reviewed": "sha256:c33ab1744c5fa28361d1d7b966c892ff6878cdd68943b16bff3bfd107728b7c5",
+      "replaces": ["20261212T044459199Z-cf906d801f.json", "20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/input/touchControls.ts": {
+      "reviewed": "sha256:810c60854827b21db26727844dab25d8f6695a4aa789cc9ab1364c280082ab15",
+      "replaces": ["20261212T044459199Z-cf906d801f.json", "20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:d6ec1d9e9a4736802ab8a2baf7638415e3fcc379d5ee6dbb7238710d26885488",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json", "20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:42f9fe530247734160fcffb327505b14955df697288d4151176772957c552949",
+      "replaces": ["20261212T045432907Z-12c4570270.json", "20261212T090525727Z-a8efddeaf2.json"]
+    },
+    "tests/unit/audio/adaptive-score-follows-what-the-crew-is-doing.test.ts": {
+      "reviewed": "sha256:41cab91cad9b449cc582745d0a2669ef254f8c7a34a02455d50437450f38c28f",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    },
+    "tests/unit/audio/game-events-play-placed-varied-and-budgeted-sounds.test.ts": {
+      "reviewed": "sha256:d96308491af6b6bcfe7f1177c0681662233c5cfac96cea6a7e5b7b1b02811da0",
+      "replaces": ["20261212T062805643Z-2ad2ef85bf.json"]
+    },
+    "tests/unit/audio/the-ship-hums-and-its-tow-cable-creaks-and-snaps.test.ts": {
+      "reviewed": "sha256:515a5072e2c0ecd0addcdfc03426aee280e0c3e4969866b832302f1e1deb91d4",
+      "replaces": ["20261212T093717175Z-d17abee403.json"]
+    }
+  },
+  "topics": ["asteroids", "controls", "field-manual", "hauler", "hud-network", "terrain"],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

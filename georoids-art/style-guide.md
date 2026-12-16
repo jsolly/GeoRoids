@@ -19,7 +19,8 @@ effects with weight. Play is never a tilted 3D scene; only the menu stage
   Height feeds shading, shadows and draw order only; it never changes where an
   object is.
 - A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
-  hull lighting follows the bank. Nothing else rotates out of the plane.
+  hull lighting follows the bank. Nothing else rotates out of the plane. The
+  bank is drawn only: it never changes where the hull is or how it steers.
 
 ## One shape per body
 
@@ -48,9 +49,10 @@ it too.
   uses. Today offsets reach about 1.32 and lasers and tools trace the offset
   polygon; the change that normalizes the offsets also moves those paths to the
   circle.
-- **Ships.** Lit hulls are scaled from `src/entities/ship/hullOutlines.ts` so
-  the farthest hull point sits at the hit radius. Today's outlines reach 1.20×
-  (Scout) and 1.32× (Hauler).
+- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
+  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
+  at the hit radius. A bank only rolls a hull about its forward axis, which
+  narrows its sideways reach, so a level hull is the widest a ship is drawn.
 - **Shots.** The solid core of a bolt is the hit radius; the rest of today's
   14 px ball becomes glow.
 - **No automated test guards this.** Every mesh class's drawn extent (the
@@ -101,8 +103,8 @@ be able to tell owner, teammate and mineral from color alone.
 | Role | Hex | Use |
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Sparse world-fixed star points |
-| Contour ink | `#686868` | Topographic floor lines; index lines stronger |
+| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -127,10 +129,50 @@ be able to tell owner, teammate and mineral from color alone.
 A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
 the survey marks; it never recolors a rock the pilot has not surveyed.
 
+Each mineral also has its own surface and relief, so it reads at a glance in a
+busy frame without leaving the 0.85–1.0 outline band:
+
+- **Ice** is glassy: a deep blue-cyan body that leans blue (never the local
+  pilot's teal) on broad facets, high gloss, bright frosted cyan edges, a faint
+  cold core and a soft cyan glow on the floor round it.
+- **Metal** is a gold nugget with a metallic sheen: broad polished plates whose
+  highlights take its own color, with dark seams between some of them.
+- **Rubble** is rough and matte: low gloss, coarse tone jitter, a lumpy, chunky
+  crown on broad facets and deep creases between some of the chunks.
+- **Crystal** is a cut violet gem: a tall ridged point, saturated violet light
+  along every edge, a breathing emissive core and a violet glow round it.
+- **Plain rock** is slate, matte, with dark creases.
+
+Creases fall on a seeded share of inner facet edges, never all of them, so a
+rock reads as chunks and plates rather than a mesh. Every silhouette carries a
+crisp rim line in its mineral's color, full on the side away from the key light
+and faint on the lit side. Rocks are domed, so the key light rakes across them
+from upper left to lower right. Bigger rocks rise higher off the floor and big
+plain rocks cut twice as many facets, so size reads as mass.
+
+A laser chip reports the point on the rim it struck, so the struck side
+flashes white-hot within a frame and fades within 90 ms, a burst of light
+blooms on the floor round the rock, chips fly from that face, and the rock
+rocks about its spin and settles; a knock from another rock does the same,
+lighter. Damage dims the surface and opens cracks along inner facet edges, more
+with each hit a deposit survives: each crack is a dark lip round a core burning
+in the mineral's color lifted toward white, as wide as the rock's size needs to
+read. The silhouette never cracks, and glows are light on the floor that never
+reach solid, so the drawn extent stays the hit size.
+`src/rendering/scene/rockMinerals.ts` owns the tables.
+
 ## Kept forms
 
-- **Contour floor.** Crisp glowing lines on the void, never lit or embossed.
-  Lines brighten under a ship within one frame on contour lock.
+- **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
+  with a faint glowless hairline halfway between each pair of levels (drawn,
+  never caught). The void beneath carries a faint elevation tint, a hillshade
+  lit by the same key light that casts the objects' drop shadows, and nebula
+  haze, all quieter than the lines. Line widths are screen sized, so
+  they stay crisp at every zoom. Lines brighten under a ship within one frame on
+  contour lock: the ridden line turns the pilot's color with a hot spot under
+  the hull, a pulse runs out along it, and it fades over a quarter second on
+  release. Streamlines fan off a riding ship's wings and fade within half a
+  second.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
@@ -156,7 +198,15 @@ Hits, breaks, explosions, towing, deliveries and deaths land with layered
 effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
 faceted debris, plus camera shake where it helps. Effects never cover the local
 ship or hide an incoming rock, ricochet, spider or the boundary wall. With
-reduced motion, camera shake, zoom pulses and hit-stop are off.
+reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
+hit flashes stay.
+
+Engines leave an exhaust trail in the crew color (teal for you, sky blue for
+teammates) that grows with thrust, fades over 200 to 500 ms and is laid along
+the nozzle's own path, so it curls around a turn. Banking, engine glow and
+trails read the ship's heading and motion but never change them. No automated
+test guards the bank or the trails: check them in the manual browser sanity
+check at desktop and phone widths on both renderers.
 
 ## HUD and screens
 

@@ -1,0 +1,91 @@
+{
+  "note": "Hero ship models and engine trails: Scout and Hauler rebuilt as lit, faceted lofts with crew paint, trims and engine bells (Hauler utility hardware still shows the fitted utility); hulls bank 10-25 degrees into turns, drawn only, steering unchanged; engine trails grow with thrust, live 200-500 ms, curl along the swept nozzle path and take the crew colour (teal local, sky blue teammates, green AI Workers), heating violet at contour speed. The old 2D engine-light ellipse is gone and shipLighting now draws only headlights. controls and terrain gained one sentence each; teamwork's existing 'green ships named AI Worker' is now true in the lit scene and cites shipScene.ts and the trails test; asteroids' headlight test was renamed. Scout, hauler, combat-survival (deployment assembly) and field-manual text read and still accurate. Demonstration GIFs are not regenerated in this piece; media regeneration is deferred to the final wave.",
+  "sources": {
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:1f9a6a944ee4f9be638f3c3cb7cfb8f757e329143cfe105298c0e5ba06cf6cf3",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:5424f7ddcb071fb795edf1f99ed02fd8af710fa3f17457cdf1f471bd7689202a",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:180eb9cfe6069ae52070e122cc4dde9e64e79eafc6bfe919caf04c02efda9738",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/meshGeometry.ts": {
+      "reviewed": "sha256:b6d7a504f18a5dfdc9b2bf51328c3295bba4a760db22514f9cbe6547f4f2067b",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/meshes.ts": {
+      "reviewed": "sha256:53489c3e24100bb763d9e011e9c9ccf240ba04ec3c0555615c223c59a8839476",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/particles.ts": {
+      "reviewed": "sha256:714f80c26ff91ba50b8f9a3438defdcbe75aa0fffe4831d57e03e1851a8666e1",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:d1434572a5cdbaddd9338c95af6f50a7b7f1b71ca4bd60ffe19e5dc14e784ef7",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "src/rendering/scene/shading.ts": {
+      "reviewed": "sha256:6052108e858a97181a245554e0bf5d68c3d7b8f9e53cfba385104e81b5058886",
+      "replaces": ["20261212T050411690Z-74ea90c36b.json"]
+    },
+    "src/rendering/scene/shipModels.ts": {
+      "reviewed": "sha256:51b7321f156c96997a6b2fc3c7e2991edba8e6f7d7dd6a5f424cc0b8fba193fb",
+      "replaces": []
+    },
+    "src/rendering/scene/shipScene.ts": {
+      "reviewed": "sha256:5aec0c060bbe904db1c773dd6870cc06be27f7bd3f06e314cae6b753955e7e26",
+      "replaces": []
+    },
+    "src/rendering/shipLighting.ts": {
+      "reviewed": "sha256:1f7cd375adc3254de2f6b6e25de05cb9f9833eb6e3bea16aceb1c4f53d1e688f",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:abf5a078f74c827854bca4fbff678161cc96c519962d1465bbd337db7110c2e8",
+      "replaces": ["20261212T090525727Z-a8efddeaf2.json"]
+    },
+    "tests/unit/rendering/ship-deployment-converges-the-lit-hull-facets.test.ts": {
+      "reviewed": "sha256:f431ff66761ea504ce68fd65668c765f12c6f000121997939a3d82975d505c5c",
+      "replaces": ["20261212T085813105Z-d4b8e12641.json"]
+    },
+    "tests/unit/rendering/ship-headlights-cast-wreck-shadows.test.ts": {
+      "reviewed": "sha256:e75bce463da2043f6222266da15e6104c0806d952ddcad003f37ef2d803a247d",
+      "replaces": []
+    },
+    "tests/unit/rendering/thrusting-engines-leave-crew-coloured-trails.test.ts": {
+      "reviewed": "sha256:d419ea03c505edfc7e835e474076a81e131ab570cf30051fac6547d7b2d40fa3",
+      "replaces": []
+    },
+    "tests/unit/rendering/turning-pilots-bank-their-hulls-and-level-out.test.ts": {
+      "reviewed": "sha256:9507b6d7dccc9f3c76dddfafe6b4884c94b29b74134718c94c6afc966e05570d",
+      "replaces": []
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [],
+  "owners": {
+    "src/wiki/articleSources.json": "field-manual",
+    "src/rendering/gl/glShaders.ts": "terrain",
+    "src/rendering/scene/canvasSceneRenderer.ts": "terrain",
+    "src/rendering/scene/meshGeometry.ts": "scout",
+    "src/rendering/scene/meshes.ts": "scout",
+    "src/rendering/scene/particles.ts": "terrain",
+    "src/rendering/scene/sceneBuilder.ts": "teamwork",
+    "src/rendering/scene/shading.ts": "teamwork",
+    "src/rendering/scene/shipModels.ts": "hauler"
+  }
+}

@@ -6,17 +6,52 @@
  * and no random source beyond the frame it is given.
  */
 
+import {
+  CONTOUR_INK,
+  CONTOUR_LOCK_LOOK,
+  type ContourInkStyle,
+  contourInk,
+  type DustStar,
+  dustStarAt,
+  type FloorTint,
+  lockedInk,
+  STAR_DUST,
+} from './floorLook';
 import { type MeshEntry, meshAtlas } from './meshes';
 import { MESH_FLOATS_PER_VERTEX } from './meshGeometry';
 import { assembleVertex, orientVertex, placeVertex } from './meshPlacement';
-import { PARTICLE_FLOATS, PARTICLE_KIND, particlePositionAt, particleSizeAt } from './particles';
-import { ROCK_FACETS_PER_VERTEX, rockCorner } from './rockGeometry';
 import {
-  CONTOUR_INDEX_EVERY,
-  CONTOUR_INK,
+  PARTICLE_FLOATS,
+  PARTICLE_KIND,
+  particleCurlAt,
+  particlePositionAt,
+  particleSizeAt,
+} from './particles';
+import {
+  ROCK_FACETS_PER_VERTEX,
+  type RockForm,
+  rockCorner,
+  rockFacetIsEmpty,
+  rockPoint,
+} from './rockGeometry';
+import {
+  rockCrease,
+  rockEdgeColor,
+  rockEdgeFade,
+  rockRimColor,
+  rockRimLine,
+  rockSeam,
+  rockSeamColor,
+  shadeRockFacet,
+} from './rockLight';
+import { ROCK_LIGHT, rockEdgeWidth, rockSeamWidth, rockSurface } from './rockMinerals';
+import {
+  LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  ROCK_OFFSETS,
   ROCK_ROW,
+  readRockForm,
   type SceneFrame,
 } from './sceneFrame';
 import {
@@ -76,6 +111,26 @@ function colorStyle(r: number, g: number, b: number, alpha = 1): string {
 }
 
 const corner0: [number, number, number, number] = [0, 0, 0, 0];
+const corner0Local: [number, number, number, number] = [0, 0, 0, 0];
+const corner1Local: [number, number, number, number] = [0, 0, 0, 0];
+const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
+const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0 };
+const seamColor: Rgb = [0, 0, 0];
+const edgeColor: Rgb = [0, 0, 0];
+const rimColor: Rgb = [0, 0, 0];
+/** Gaussian falloff exp(-(d/glow)^2) sampled at stops out to 1.6 glow radii. */
+const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
+  (at) => [at, Math.exp(-((at * 1.6) ** 2))] as const
+);
+
+type RockFacetPaint = Parameters<typeof shadeRockFacet>[0];
+
+function copyCorner(from: readonly number[], to: [number, number, number, number]): void {
+  to[0] = from[0] as number;
+  to[1] = from[1] as number;
+  to[2] = from[2] as number;
+  to[3] = from[3] as number;
+}
 const corner1: [number, number, number, number] = [0, 0, 0, 0];
 const corner2: [number, number, number, number] = [0, 0, 0, 0];
 const surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
@@ -83,6 +138,28 @@ const shaded: Rgb = [0, 0, 0];
 const identity: Rgb = [0, 0, 0];
 const normal: [number, number, number, number] = [0, 0, 0, 0];
 const point = { x: 0, y: 0 };
+const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
+/** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
+const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
+const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
+
+/** The CSS color of one floor sample, cached per baked patch. */
+function floorStyle(tint: FloorTint, k: number): string {
+  let styles = floorStyles.get(tint);
+  if (!styles) {
+    styles = [];
+    floorStyles.set(tint, styles);
+  }
+  let style = styles[k];
+  if (style === undefined) {
+    const c = tint.colors;
+    style = `rgb(${c[k * 4]},${c[k * 4 + 1]},${c[k * 4 + 2]})`;
+    styles[k] = style;
+  }
+  return style;
+}
 
 export class CanvasSceneRenderer {
   /**
@@ -110,6 +187,8 @@ export class CanvasSceneRenderer {
       const pixel = 1 / scale;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      this.paintFloor(ctx, frame);
+      this.paintStarDust(ctx, frame, scale);
       this.paintContours(ctx, frame, pixel);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
@@ -126,58 +205,191 @@ export class CanvasSceneRenderer {
     }
   }
 
+  /**
+   * The baked floor: one rectangle per height sample centred on it, merged into
+   * runs of equal color. The GL composite filters the same samples bilinearly.
+   */
+  private paintFloor(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const tint = frame.floor;
+    if (!tint) {
+      return;
+    }
+    const view = frame.view;
+    const halfWidth = view.width / (2 * view.zoom);
+    const halfHeight = view.height / (2 * view.zoom);
+    const { cell, dim, originX, originY } = tint;
+    const clampIndex = (value: number) => Math.min(dim - 1, Math.max(0, value));
+    const i0 = clampIndex(Math.floor((view.centerX - halfWidth - originX) / cell + 0.5));
+    const i1 = clampIndex(Math.ceil((view.centerX + halfWidth - originX) / cell + 0.5));
+    const j0 = clampIndex(Math.floor((view.centerY - halfHeight - originY) / cell + 0.5));
+    const j1 = clampIndex(Math.ceil((view.centerY + halfHeight - originY) / cell + 0.5));
+    for (let j = j0; j <= j1; j++) {
+      const y = originY + (j - 0.5) * cell;
+      let runStart = i0;
+      let runStyle = floorStyle(tint, j * dim + i0);
+      for (let i = i0 + 1; i <= i1 + 1; i++) {
+        const style = i <= i1 ? floorStyle(tint, j * dim + i) : '';
+        if (style !== runStyle) {
+          ctx.fillStyle = runStyle;
+          // A hair of overlap hides antialiased seams between rows and runs.
+          ctx.fillRect(
+            originX + (runStart - 0.5) * cell,
+            y,
+            (i - runStart) * cell + 0.5,
+            cell + 0.5
+          );
+          runStart = i;
+          runStyle = style;
+        }
+      }
+    }
+  }
+
+  /** The star dust the GL composite lays per pixel, painted per visible lattice cell. */
+  private paintStarDust(ctx: SceneCanvasContext, frame: SceneFrame, scale: number): void {
+    const view = frame.view;
+    const cell = STAR_DUST.cell;
+    const halfWidth = view.width / (2 * view.zoom);
+    const halfHeight = view.height / (2 * view.zoom);
+    const cssWorld = 1 / view.zoom;
+    const devicePixel = 1 / scale;
+    const x0 = Math.floor((view.centerX - halfWidth) / cell);
+    const x1 = Math.floor((view.centerX + halfWidth) / cell);
+    const y0 = Math.floor((view.centerY - halfHeight) / cell);
+    const y1 = Math.floor((view.centerY + halfHeight) / cell);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        if (!dustStarAt(cx, cy, dust)) {
+          continue;
+        }
+        const [r, g, b] = dust.warm ? STAR_DUST.warm : STAR_DUST.cool;
+        const size = Math.max(dust.radius * 2 * cssWorld, devicePixel);
+        // Sub-pixel stars keep their light as coverage, like the GL core.
+        const coverage = Math.min(1, (dust.radius * 2 * cssWorld) / devicePixel);
+        ctx.fillStyle = colorStyle(r, g, b, Math.min(1, dust.brightness * coverage));
+        ctx.fillRect(dust.x - size / 2, dust.y - size / 2, size, size);
+      }
+    }
+  }
+
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
-    const ink = CONTOUR_INK;
-    const [r, g, b] = ink.color;
-    ctx.lineWidth = Math.max(ink.halfWidth * 2, pixel);
+    // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
+    const widthScale = 1 / frame.view.zoom;
+    ctx.globalCompositeOperation = 'lighter';
     for (const layer of frame.contours) {
       if (layer.segments.length === 0) {
         continue;
       }
-      const alpha = layer.index % CONTOUR_INDEX_EVERY === 0 ? ink.indexAlpha : ink.alpha;
-      ctx.strokeStyle = colorStyle(r, g, b, alpha);
-      ctx.beginPath();
-      for (const segment of layer.segments) {
-        ctx.moveTo(segment.ax, segment.ay);
-        ctx.lineTo(segment.bx, segment.by);
+      contourInk(layer.index, ink);
+      const [r, g, b] = ink.color;
+      if (ink.glow > 0) {
+        this.strokeLayer(
+          ctx,
+          layer.segments,
+          Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
+          colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
+        );
       }
-      ctx.stroke();
+      this.strokeLayer(
+        ctx,
+        layer.segments,
+        Math.max(ink.halfWidth * 2 * widthScale, pixel),
+        colorStyle(r, g, b, ink.alpha)
+      );
     }
+    this.paintContourLock(ctx, frame, widthScale, pixel);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private strokeLayer(
+    ctx: SceneCanvasContext,
+    segments: SceneFrame['contours'][number]['segments'],
+    width: number,
+    style: string
+  ): void {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    for (const segment of segments) {
+      ctx.moveTo(segment.ax, segment.ay);
+      ctx.lineTo(segment.bx, segment.by);
+    }
+    ctx.stroke();
+  }
+
+  /**
+   * Contour lock: the same `lockedInk` as the GL line shader, sampled in three
+   * nested gaussian bands around the ship and its hot spot, plus the engage
+   * pulse's ring.
+   */
+  private paintContourLock(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    widthScale: number,
+    pixel: number
+  ): void {
     const focus = frame.contourFocus;
-    if (focus.strength <= 0) {
+    if (focus.strength <= 0 && focus.pulseStrength <= 0) {
       return;
     }
-    // Contour lock: the same gaussian brightening of the target level as the GL
-    // line shader, in three bands.
-    const radius2 = ink.lockRadius * ink.lockRadius;
-    ctx.globalCompositeOperation = 'lighter';
-    for (const band of [0.25, 0.55, 0.85]) {
-      const reach2 = -Math.log(band) * radius2;
-      const lock = band * focus.strength;
-      const mix = lock * ink.lockColorMix;
-      ctx.strokeStyle = colorStyle(
-        r + (focus.color[0] - r) * mix,
-        g + (focus.color[1] - g) * mix,
-        b + (focus.color[2] - b) * mix,
-        ink.alpha * ink.lockGain * lock * 0.6
-      );
-      ctx.beginPath();
-      for (const layer of frame.contours) {
-        if (layer.index !== focus.level) {
-          continue;
-        }
-        for (const segment of layer.segments) {
+    const look = CONTOUR_LOCK_LOOK;
+    const radius2 = look.radius * look.radius;
+    const target = frame.contours.find((layer) => layer.index === focus.level);
+    if (!target) {
+      return;
+    }
+    contourInk(target.index, ink);
+    const lockStroke = (lock: number, share: number, near: (distance2: number) => boolean) => {
+      lockedInk(ink, lock, focus.color, lit);
+      const [r, g, b] = lit.color;
+      const glowGain = 1 + (look.glowGain - 1) * Math.min(1, lock);
+      const strokeNear = (width: number, style: string) => {
+        ctx.lineWidth = Math.max(width, pixel);
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        for (const segment of target.segments) {
           const mx = (segment.ax + segment.bx) / 2 - focus.x;
           const my = (segment.ay + segment.by) / 2 - focus.y;
-          if (mx * mx + my * my <= reach2) {
+          if (near(mx * mx + my * my)) {
             ctx.moveTo(segment.ax, segment.ay);
             ctx.lineTo(segment.bx, segment.by);
           }
         }
+        ctx.stroke();
+      };
+      strokeNear(
+        (lit.halfWidth + lit.glow) * 2 * widthScale,
+        colorStyle(r, g, b, lit.alpha * CONTOUR_INK.glowAlpha * glowGain * 0.6 * share)
+      );
+      strokeNear(lit.halfWidth * 2 * widthScale, colorStyle(r, g, b, lit.alpha * share));
+    };
+    if (focus.strength > 0) {
+      for (const band of LOCK_BANDS) {
+        const reach2 = -Math.log(band) * radius2;
+        lockStroke(
+          band * focus.strength,
+          1 / LOCK_BANDS.length,
+          (distance2) => distance2 <= reach2
+        );
       }
-      ctx.stroke();
+      // The hot spot under the ship runs the lit rail toward white.
+      const hotReach2 = -Math.log(0.5) * look.hotRadius * look.hotRadius;
+      lockStroke(
+        focus.strength * (1 + look.hotGain * 0.75),
+        0.5,
+        (distance2) => distance2 <= hotReach2
+      );
     }
-    ctx.globalCompositeOperation = 'source-over';
+    if (focus.pulseStrength > 0) {
+      const inner = Math.max(0, focus.pulseRadius - look.pulseBand);
+      const outer = focus.pulseRadius + look.pulseBand;
+      const rail = focus.strength * Math.exp(-(focus.pulseRadius * focus.pulseRadius) / radius2);
+      lockStroke(
+        rail + focus.pulseStrength,
+        1,
+        (distance2) => distance2 >= inner * inner && distance2 <= outer * outer
+      );
+    }
   }
 
   private paintLines(
@@ -199,10 +411,23 @@ export class CanvasSceneRenderer {
       const ay = rows[o + 1] as number;
       const bx = rows[o + 2] as number;
       const by = rows[o + 3] as number;
+      if (glow > 0 && halfWidth <= 0 && ax === bx && ay === by) {
+        // A point of light (a rock's halo, an emitter) falls off softly, as the GL glow does.
+        ctx.globalCompositeOperation = 'lighter';
+        const light = ctx.createRadialGradient(ax, ay, 0, ax, ay, glow * 1.6);
+        for (const [at, share] of GLOW_FALLOFF) {
+          light.addColorStop(at, colorStyle(r, g, b, alpha * CONTOUR_INK.glowAlpha * share));
+        }
+        ctx.fillStyle = light;
+        ctx.beginPath();
+        ctx.arc(ax, ay, glow * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       if (glow > 0) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineWidth = Math.max((halfWidth + glow) * 2, pixel);
-        ctx.strokeStyle = colorStyle(r, g, b, alpha * CONTOUR_INK.glowAlpha);
+        ctx.strokeStyle = colorStyle(r, g, b, alpha * LINE_GLOW_ALPHA);
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx + (ax === bx && ay === by ? pixel * 0.01 : 0), by);
@@ -224,9 +449,9 @@ export class CanvasSceneRenderer {
     for (let i = 0; i < frame.rockCount; i++) {
       const o = i * ROCK_ROW;
       const d = frame.rocks;
+      readRockForm(d, o, form);
       const size = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const count = d[o + 4] as number;
       const lift = d[o + 14] as number;
       const x = (d[o] as number) + sx * lift * size;
       const y = (d[o + 1] as number) + sy * lift * size;
@@ -234,11 +459,11 @@ export class CanvasSceneRenderer {
       const sin = Math.sin(angle);
       ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * (d[o + 7] as number));
       ctx.beginPath();
-      for (let k = 0; k < count; k++) {
-        const a = (k / count) * Math.PI * 2;
-        const radius = (d[o + 16 + k] as number) * size;
-        const lx = Math.cos(a) * radius;
-        const ly = Math.sin(a) * radius;
+      for (let k = 0; k < form.count; k++) {
+        // Corner 0 of a vertex's first facet is its outline point.
+        rockCorner(d, o + ROCK_OFFSETS, form, k * ROCK_FACETS_PER_VERTEX, 0, corner0);
+        const lx = corner0[0] * size;
+        const ly = corner0[1] * size;
         const px = x + cos * lx - sin * ly;
         const py = y + sin * lx + cos * ly;
         if (k === 0) {
@@ -283,39 +508,197 @@ export class CanvasSceneRenderer {
 
   private paintRocks(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     const d = frame.rocks;
-    ctx.lineWidth = pixel * 0.8;
     for (let i = 0; i < frame.rockCount; i++) {
       const o = i * ROCK_ROW;
+      readRockForm(d, o, form);
       const x = d[o] as number;
       const y = d[o + 1] as number;
       const size = d[o + 2] as number;
       const angle = d[o + 3] as number;
-      const count = d[o + 4] as number;
-      const seed = d[o + 5] as number;
-      const flash = d[o + 6] as number;
       const alpha = d[o + 7] as number;
       identity[0] = d[o + 8] as number;
       identity[1] = d[o + 9] as number;
       identity[2] = d[o + 10] as number;
-      const gloss = d[o + 11] as number;
-      const albedo = d[o + 12] as number;
-      const glow = d[o + 13] as number;
+      const facet: RockFacetPaint = {
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        cx: 0,
+        cy: 0,
+        edge: 0,
+        jitter: 0,
+        mineral: form.mineral,
+        identity,
+        gloss: d[o + 11] as number,
+        albedo: d[o + 12] as number,
+        damage: d[o + 16] as number,
+        glow: d[o + 13] as number,
+        flash: d[o + 6] as number,
+        hitX: form.dirX,
+        hitY: form.dirY,
+      };
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const facets = count * ROCK_FACETS_PER_VERTEX;
-      for (let facet = 0; facet < facets; facet++) {
-        rockCorner(d, o + 16, count, facet, 0, corner0);
-        rockCorner(d, o + 16, count, facet, 1, corner1);
-        rockCorner(d, o + 16, count, facet, 2, corner2);
-        orientVertex(corner0, 1, 0, cos, sin);
-        orientVertex(corner1, 1, 0, cos, sin);
-        orientVertex(corner2, 1, 0, cos, sin);
-        facetNormal(normal);
-        const jitter = facetJitter(seed, facet);
-        resolveSurface(0, jitter, identity, albedo, gloss, glow, surface);
-        this.fillFacet(ctx, x, y, size, surface, flash, alpha);
+      const facets = form.count * ROCK_FACETS_PER_VERTEX;
+      ctx.lineWidth = pixel * 0.8;
+      ctx.globalCompositeOperation = 'source-over';
+      for (let f = 0; f < facets; f++) {
+        if (rockFacetIsEmpty(form.count, f)) {
+          continue;
+        }
+        this.rockFacet(d, o, f, cos, sin);
+        facet.nx = normal[0];
+        facet.ny = normal[1];
+        facet.nz = normal[2];
+        facet.cx = (corner0Local[0] + corner1Local[0] + corner2Local[0]) / 3;
+        facet.cy = (corner0Local[1] + corner1Local[1] + corner2Local[1]) / 3;
+        facet.edge = (corner0[3] + corner1[3] + corner2[3]) / 3;
+        facet.jitter = facetJitter(form.seed, f);
+        shadeRockFacet(facet, shaded);
+        const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
+        ctx.fillStyle = style;
+        ctx.strokeStyle = style;
+        this.traceFacet(ctx, x, y, size);
+        ctx.fill();
+        // A hairline in the same color closes antialiasing seams between facets.
+        ctx.stroke();
+      }
+      this.paintRockEdges(ctx, frame, o, pixel, cos, sin);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Edge light, creases, the silhouette's rim line and damage seams along each
+   * facet edge, once per shared edge (the GL backend draws half of it from
+   * either side).
+   */
+  private paintRockEdges(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    o: number,
+    pixel: number,
+    cos: number,
+    sin: number
+  ): void {
+    const d = frame.rocks;
+    const mineral = rockSurface(form.mineral);
+    const alpha = d[o + 7] as number;
+    const damage = d[o + 16] as number;
+    const x = d[o] as number;
+    const y = d[o + 1] as number;
+    const size = d[o + 2] as number;
+    const width = Math.max(rockEdgeWidth(size), pixel);
+    rockSeamColor(identity, seamColor);
+    rockRimColor(identity, rimColor);
+    rockEdgeColor(identity, form.mineral, edgeColor);
+    const facets = form.count * ROCK_FACETS_PER_VERTEX;
+    const corners = [corner0, corner1, corner2];
+    for (let f = 0; f < facets; f++) {
+      if (rockFacetIsEmpty(form.count, f)) {
+        continue;
+      }
+      this.rockFacet(d, o, f, cos, sin);
+      const fade = rockEdgeFade((corner0[3] + corner1[3] + corner2[3]) / 3) * alpha;
+      const light = colorStyle(edgeColor[0] * fade, edgeColor[1] * fade, edgeColor[2] * fade, 1);
+      for (let e = 0; e < 3; e++) {
+        const a = rockPoint(form.count, f, e);
+        const b = rockPoint(form.count, f, (e + 1) % 3);
+        // An inner edge belongs to two facets; paint it from the one that runs it upward.
+        if (a > b && (a >= 16 || b >= 16)) {
+          continue;
+        }
+        const from = corners[e] as [number, number, number, number];
+        const to = corners[(e + 1) % 3] as [number, number, number, number];
+        const crease = rockCrease(form.seed, form.mineral, a, b);
+        if (crease > 0) {
+          const dark = colorStyle(0, 0, 0, crease * alpha);
+          this.strokeRockEdge(ctx, x, y, size, from, to, dark, width, 'source-over');
+        }
+        if (mineral.edgeLight > 0) {
+          this.strokeRockEdge(ctx, x, y, size, from, to, light, width, 'lighter');
+        }
+        const rim = rockRimLine(
+          form.mineral,
+          a,
+          b,
+          ((from[0] as number) + (to[0] as number)) / 2,
+          ((from[1] as number) + (to[1] as number)) / 2
+        );
+        if (rim > 0) {
+          const k = rim * alpha;
+          const style = colorStyle(rimColor[0] * k, rimColor[1] * k, rimColor[2] * k, 1);
+          this.strokeRockEdge(ctx, x, y, size, from, to, style, width, 'lighter');
+        }
+        const seam = damage > 0 ? rockSeam(form.seed, a, b, damage) : 0;
+        if (seam > 0) {
+          // A crack: a dark lip round a core glowing in the mineral's color.
+          const seamWidth = Math.max(rockSeamWidth(size), pixel * 1.5);
+          const lip = colorStyle(0, 0, 0, ROCK_LIGHT.seamLip * seam * alpha);
+          this.strokeRockEdge(ctx, x, y, size, from, to, lip, seamWidth, 'source-over');
+          const core = colorStyle(seamColor[0], seamColor[1], seamColor[2], seam * alpha);
+          this.strokeRockEdge(
+            ctx,
+            x,
+            y,
+            size,
+            from,
+            to,
+            core,
+            Math.max(seamWidth * ROCK_LIGHT.seamCore, pixel),
+            'source-over'
+          );
+        }
       }
     }
+  }
+
+  private strokeRockEdge(
+    ctx: SceneCanvasContext,
+    x: number,
+    y: number,
+    size: number,
+    from: readonly number[],
+    to: readonly number[],
+    style: string,
+    width: number,
+    composite: GlobalCompositeOperation
+  ): void {
+    ctx.globalCompositeOperation = composite;
+    ctx.strokeStyle = style;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    placeVertex(x, y, from[0] as number, from[1] as number, size, point);
+    ctx.moveTo(point.x, point.y);
+    placeVertex(x, y, to[0] as number, to[1] as number, size, point);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+
+  /** Raise facet `f` of the rock row at `o` into corner0..2 (turned) and their local copies. */
+  private rockFacet(d: Float32Array, o: number, f: number, cos: number, sin: number): void {
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 0, corner0Local);
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 1, corner1Local);
+    rockCorner(d, o + ROCK_OFFSETS, form, f, 2, corner2Local);
+    copyCorner(corner0Local, corner0);
+    copyCorner(corner1Local, corner1);
+    copyCorner(corner2Local, corner2);
+    orientVertex(corner0, 1, 0, cos, sin);
+    orientVertex(corner1, 1, 0, cos, sin);
+    orientVertex(corner2, 1, 0, cos, sin);
+    facetNormal(normal);
+  }
+
+  /** Path the triangle held in corner0..2 (oriented model units). */
+  private traceFacet(ctx: SceneCanvasContext, x: number, y: number, scale: number): void {
+    ctx.beginPath();
+    placeVertex(x, y, corner0[0], corner0[1], scale, point);
+    ctx.moveTo(point.x, point.y);
+    placeVertex(x, y, corner1[0], corner1[1], scale, point);
+    ctx.lineTo(point.x, point.y);
+    placeVertex(x, y, corner2[0], corner2[1], scale, point);
+    ctx.lineTo(point.x, point.y);
+    ctx.closePath();
   }
 
   private paintMeshes(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
@@ -388,20 +771,14 @@ export class CanvasSceneRenderer {
         rimStrength: 1,
         flash,
         emissive: look.emissive,
+        metal: 0,
       },
       shaded
     );
     const style = colorStyle(shaded[0] * alpha, shaded[1] * alpha, shaded[2] * alpha, alpha);
     ctx.fillStyle = style;
     ctx.strokeStyle = style;
-    ctx.beginPath();
-    placeVertex(x, y, corner0[0], corner0[1], scale, point);
-    ctx.moveTo(point.x, point.y);
-    placeVertex(x, y, corner1[0], corner1[1], scale, point);
-    ctx.lineTo(point.x, point.y);
-    placeVertex(x, y, corner2[0], corner2[1], scale, point);
-    ctx.lineTo(point.x, point.y);
-    ctx.closePath();
+    this.traceFacet(ctx, x, y, scale);
     ctx.fill();
     // A hairline in the same color closes antialiasing seams between facets.
     ctx.stroke();
@@ -423,8 +800,19 @@ export class CanvasSceneRenderer {
       const drag = d[o + 13] as number;
       const vx = d[o + 2] as number;
       const vy = d[o + 3] as number;
-      const x = particlePositionAt(d[o] as number, vx, drag, age);
-      const y = particlePositionAt(d[o + 1] as number, vy, drag, age);
+      let x = particlePositionAt(d[o] as number, vx, drag, age);
+      let y = particlePositionAt(d[o + 1] as number, vy, drag, age);
+      const curl = d[o + 14] as number;
+      if (curl !== 0) {
+        const launch = Math.hypot(vx, vy);
+        const sway = particleCurlAt(curl, d[o + 15] as number, age, progress);
+        if (launch > 1e-3) {
+          x += (-vy / launch) * sway;
+          y += (vx / launch) * sway;
+        } else {
+          y += sway;
+        }
+      }
       const size = Math.max(
         pixel,
         particleSizeAt(d[o + 6] as number, d[o + 7] as number, progress)
@@ -460,6 +848,25 @@ export class CanvasSceneRenderer {
         ctx.beginPath();
         ctx.arc(x, y, size * 0.85, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (kind === PARTICLE_KIND.trail) {
+        // Crew-coloured haze with a hot core that cools within the first fifth of its life.
+        const fadeTail = fade * (1 - 0.35 * progress) * a;
+        ctx.fillStyle = colorStyle(
+          r * 1.25 * fadeTail,
+          g * 1.25 * fadeTail,
+          b * 1.25 * fadeTail,
+          0.6
+        );
+        ctx.beginPath();
+        ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        const core = (1 - Math.min(1, progress / 0.22)) * 0.55 * fadeTail;
+        if (core > 0) {
+          ctx.fillStyle = colorStyle(0.92 * core, 0.98 * core, core, 0.6);
+          ctx.beginPath();
+          ctx.arc(x, y, size * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         const heat = kind === PARTICLE_KIND.fire ? 1 + (1 - Math.min(1, progress / 0.3)) * 1.2 : 1;
         ctx.fillStyle = colorStyle(r * heat, g * heat, b * heat, a * fade * 0.8);

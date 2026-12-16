@@ -1,0 +1,299 @@
+{
+  "note": "PREVIEW-ONLY integration record for the throwaway wave-preview merge of p1-floor, physics, p2-ships, p3-rocks, p14-hud and audio. Not a Wiki review: it only clears concurrent-review records so the preview builds. Wiki media were taken from one side unchanged and are not verified. Never merge this record.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:8f1ab3b880b6d2b732effdf8a8d0bc81b4c5945cf16ab6686aede32c59b2e7d5",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json", "20261215T195323609Z-4e5a5126b8.json"]
+    },
+    "public/wiki/media/cargo.gif": {
+      "reviewed": "sha256:2f0869facd5b37bb4b21fd614537f7a01c070db7d010a3fa7094c914b3e88bd4",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/cargo.png": {
+      "reviewed": "sha256:4d959db8a9b69cd185f0ee290f2c1bafe3a1eb8cb18f6402819c31409ecf74f4",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/hauler.gif": {
+      "reviewed": "sha256:b926c3adef8ac4ecc32b775eac41855d133cb1b4eabb3d99a142d7d9d200278a",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/hauler.png": {
+      "reviewed": "sha256:415248797c3497159d32b5dd412364a392209e58081af506f8e5f51cd79917a4",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/loot.gif": {
+      "reviewed": "sha256:2cd6eede7b5eb2f82c4f582f91d93a08febc8634166bf18553062fab3458c18b",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/loot.png": {
+      "reviewed": "sha256:713403ddf5e31a2651a8e1b4d1f4a7c8c657754cf1dae52635abf38a02c5e426",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/manifest.json": {
+      "reviewed": "sha256:eced8c3d5b857e60cb9195dc75ad8c24c02121d366cf560b20b273811accaf29",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/movement.gif": {
+      "reviewed": "sha256:46bcea7e60e54a3f1539a8fce5d3807620c60005d3a9e854d2778934dae382ff",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/movement.png": {
+      "reviewed": "sha256:7abd43210d69e9445f808105512b4930e18a15dc8aa476dec376a47c9a3a90ac",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/pickups.gif": {
+      "reviewed": "sha256:f3dad8ed0fd3b4fa7ea3f8a24fa2a8f47545359373276802af4b9d576c6702a8",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/pickups.png": {
+      "reviewed": "sha256:ec6ff36d18a1b794b7f4708fc40a81f3ddcf543ce2bd8b61bf2f21e1fb246d6d",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/reflection.gif": {
+      "reviewed": "sha256:fb544bc20d761b3c0aad74b90802d243b0d338fa6ae9ab475daad096ceee7e34",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T192824004Z-9123b785f4.json"]
+    },
+    "public/wiki/media/reflection.png": {
+      "reviewed": "sha256:d2479f75acf3e536064359f22cbe5b31bed47266c538b71caf954d236ffb2936",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T192824004Z-9123b785f4.json"]
+    },
+    "public/wiki/media/scout.gif": {
+      "reviewed": "sha256:df6a9f730c65564e92a713a7dd58c736675d4543625d16dcff1474bda23d8de2",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/scout.png": {
+      "reviewed": "sha256:e0b0008feaa9af65c0aaf98770be78ff66993aa27bc6ca38fcc63579c71be3f9",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/surge.gif": {
+      "reviewed": "sha256:abf148af66b341230880583405f043be76c6936eaeee3cc1e4d7f6bba9046273",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/surge.png": {
+      "reviewed": "sha256:b7bd7126dc12f1c3b751721048e6539c2c16367e5467d6c700d7cc2dd3c499c8",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/survival.gif": {
+      "reviewed": "sha256:53e9e022bdc2ce1cd804f4abd2249d2dd0a9c1a70923610e7bec1484f2f2c23f",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/survival.png": {
+      "reviewed": "sha256:bce9a8768293ae56643002298cea7ff893fde2107c0120922de883ff73373b0d",
+      "replaces": [
+        "20261215T183608461Z-fcb16e1082.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "public/wiki/media/terrain.gif": {
+      "reviewed": "sha256:27caf2b7fe6d8c8f81dc6310a982a916091c015c75283699e9a90e537cdb3d0c",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "public/wiki/media/terrain.png": {
+      "reviewed": "sha256:523a9266ae2523a216fe69538df31bf9ac273f623307c774309ebd1590d4f23d",
+      "replaces": ["20261215T183608461Z-fcb16e1082.json", "20261215T184856973Z-449d3c7bc8.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:33080edd5f51d43786ada87b33d775fbf58018a6f053d8743379525b96a3234a",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "server/communication/MessageHandler.ts": {
+      "reviewed": "sha256:8168097f3a29fc3ed4bfdd8184e64c9d7c24b450e4c2c02f88340097fb9107e4",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "server/core/types.ts": {
+      "reviewed": "sha256:fac344d837937f003a71c33517b88d27e247b586238cfb411b3b008796752a6f",
+      "replaces": [
+        "20261212T092847220Z-ffc759b98f.json",
+        "20261212T093717175Z-d17abee403.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "shared-types.ts": {
+      "reviewed": "sha256:6a61a5814f2fab595f1b815b4bf16d11519d50bf817efc54c289f28d84732844",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "shared/towCable.ts": {
+      "reviewed": "sha256:c9b2d2fa56bde93349d563a3e4508c5f171636ea2148b58842d7085cff57b7e1",
+      "replaces": ["20261212T045432907Z-12c4570270.json", "20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/constants/index.ts": {
+      "reviewed": "sha256:934c8ea0f22cdbbe57478f697de2ceccba7e8786f99e807a2083bb8ce277a176",
+      "replaces": [
+        "20261212T044459199Z-cf906d801f.json",
+        "20261212T145832364Z-68fa569eb3.json",
+        "20261215T192821963Z-817b3d6c66.json"
+      ]
+    },
+    "src/core/gameController.ts": {
+      "reviewed": "sha256:46ae92eeefaae6691c7f1af8db562b3f3fc9a19f9186e25d2ddcf0d144f95bca",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/diagnostics/clientDiagnostics.ts": {
+      "reviewed": "sha256:c81279378d663995a7de87631f86485f9857b3c566d04fbd39fd5ece699893a7",
+      "replaces": ["20261212T144445784Z-4e1c77e71a.json", "20261215T162127267Z-b450b5e970.json"]
+    },
+    "src/entities/player/Player.ts": {
+      "reviewed": "sha256:1032c16ad723db19e1b0a6db35a437ea2e1110c9473e86348e0ab95272117639",
+      "replaces": ["20261212T045432907Z-12c4570270.json", "20261212T092847220Z-ffc759b98f.json"]
+    },
+    "src/network/services/ConnectionManager.ts": {
+      "reviewed": "sha256:367e91e7dcc5d33e6af27f9ddffb22773af11b0c8787b915049f4da24f8cebd3",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/network/services/asteroidFieldSync.ts": {
+      "reviewed": "sha256:20b536c6f8c0adff062c3042f652ba01c84afd5f88bd35b2d184be6eca163acc",
+      "replaces": ["20261215T161912865Z-72e061ce6f.json", "20261215T192824004Z-9123b785f4.json"]
+    },
+    "src/rendering/canvas.ts": {
+      "reviewed": "sha256:1986c6463dd6510e101c0c59bf3f39290b7804893cb7180956d6815f8991e9b4",
+      "replaces": [
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192821963Z-817b3d6c66.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/rendering/gl/glSceneRenderer.ts": {
+      "reviewed": "sha256:2eb178b4b483b88a8b30ecd3732bf121e2a5063354df6ca196988e183cb87ef9",
+      "replaces": ["20261212T145832364Z-68fa569eb3.json", "20261212T155007949Z-9325d66305.json"]
+    },
+    "src/rendering/gl/glShaders.ts": {
+      "reviewed": "sha256:858e32213f476b73feda97c3ac67620aee78385bd0d6dfe00639257af869d918",
+      "replaces": [
+        "20261212T151043634Z-fdd587ed4d.json",
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/rendering/scene/canvasSceneRenderer.ts": {
+      "reviewed": "sha256:f535db8e0f9c9bf4f701247b162a89d543a0f1a228f272c36d4cb0daed244973",
+      "replaces": [
+        "20261212T151043634Z-fdd587ed4d.json",
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/rendering/scene/sceneBuilder.ts": {
+      "reviewed": "sha256:e34b80edcdac9bf22e8eb0eb2de9fa579c87d5af316da59b1d6c9b2723daa7aa",
+      "replaces": [
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/rendering/scene/sceneFrame.ts": {
+      "reviewed": "sha256:0feb1d362e32f84a56ab317fa07a986bad8275f2dc568d7107bf861c0b46ce54",
+      "replaces": ["20261215T183543721Z-70a629f7a4.json", "20261215T192824004Z-9123b785f4.json"]
+    },
+    "src/rendering/scene/shading.ts": {
+      "reviewed": "sha256:082ffc6f859be4e1f6e55fc6d0627d5e7a5ed7df53b3318b5f4cf9d1f9bbc934",
+      "replaces": [
+        "20261212T145832364Z-68fa569eb3.json",
+        "20261212T151043634Z-fdd587ed4d.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    },
+    "src/runtime/gameRuntime.ts": {
+      "reviewed": "sha256:325cc54247adebf8fc3fee79815d1416af7687e9c9228201b41282903d7d0834",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json", "20261215T192821963Z-817b3d6c66.json"]
+    },
+    "src/wiki/articleSources.json": {
+      "reviewed": "sha256:aee5e952eb2356df630131a0e61262abf7a435c59b1e2575d421d25e7d4db5c0",
+      "replaces": [
+        "20261215T161912865Z-72e061ce6f.json",
+        "20261215T183543721Z-70a629f7a4.json",
+        "20261215T184856973Z-449d3c7bc8.json",
+        "20261215T192311740Z-589abf3e8c.json",
+        "20261215T192821963Z-817b3d6c66.json",
+        "20261215T192824004Z-9123b785f4.json"
+      ]
+    }
+  },
+  "topics": [
+    "asteroids",
+    "combat-survival",
+    "controls",
+    "field-manual",
+    "hauler",
+    "hud-network",
+    "loot-growth",
+    "satellites",
+    "scout",
+    "teamwork",
+    "terrain"
+  ],
+  "media": [
+    "cargo",
+    "hauler",
+    "loot",
+    "movement",
+    "pickups",
+    "reflection",
+    "scout",
+    "surge",
+    "survival",
+    "terrain"
+  ],
+  "owners": {
+    "package.json": "field-manual",
+    "public/wiki/media/manifest.json": "field-manual",
+    "scripts/wiki-media.ts": "field-manual",
+    "src/rendering/gl/glSceneRenderer.ts": "field-manual",
+    "src/rendering/gl/glShaders.ts": "field-manual",
+    "src/rendering/scene/canvasSceneRenderer.ts": "field-manual",
+    "src/rendering/scene/sceneBuilder.ts": "field-manual",
+    "src/rendering/scene/sceneFrame.ts": "field-manual",
+    "src/rendering/scene/shading.ts": "field-manual",
+    "src/wiki/articleSources.json": "field-manual"
+  }
+}

@@ -1,5 +1,5 @@
 import { GAME, SHIP } from '../../shared/constants/gameplay';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
 import { canvasManager } from '../rendering/canvasSurface';
@@ -81,7 +81,7 @@ function hopContourRelative(player: Player, kind: 'left' | 'right' | 'reverse'):
         ? { x: fy, y: -fx }
         : { x: -fy, y: fx };
   const hopped = player.ship.hopContour(vector, kind !== 'reverse');
-  playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+  playCue(hopped ? 'contour-flick' : 'contour-blocked');
   return hopped;
 }
 

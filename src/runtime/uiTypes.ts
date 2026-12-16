@@ -33,6 +33,8 @@ export interface GameMenuView {
 
 export interface GamePresentation {
   readonly crew?: import('./crewRescue').CrewRescueView;
+  /** The HUD's crew roster and event line in words; null outside play. */
+  readonly hud: import('./hudReadout').HudReadoutView | null;
   readonly menu: GameMenuView;
   readonly inPlay: boolean;
   readonly joining: boolean;

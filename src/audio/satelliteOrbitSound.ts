@@ -1,6 +1,6 @@
 import type { SatellitePickupData } from '../../shared-types';
 import { logger } from '../utils/Logger';
-import { getRunningAudioContext, registerSoundStopHook } from './audioRuntime';
+import { getSfxOutput, registerSoundStopHook } from './audioRuntime';
 
 interface OrbitVoice {
   id: string;
@@ -35,11 +35,12 @@ registerSoundStopHook(stopSatelliteOrbit);
 export function syncSatelliteOrbit(
   pickup: Pick<SatellitePickupData, 'id' | 'angle'> | undefined
 ): void {
-  const ctx = getRunningAudioContext();
-  if (!ctx || !pickup) {
+  const sfx = getSfxOutput();
+  if (!sfx || !pickup) {
     stopSatelliteOrbit();
     return;
   }
+  const ctx = sfx.context;
   try {
     if (voice?.id !== pickup.id) {
       stopSatelliteOrbit();
@@ -69,7 +70,7 @@ export function syncSatelliteOrbit(
       overtone.connect(overtoneGain);
       overtoneGain.connect(gain);
       gain.connect(pan);
-      pan.connect(ctx.destination);
+      pan.connect(sfx.output);
       fundamental.start();
       voice.started.add(fundamental);
       overtone.start();

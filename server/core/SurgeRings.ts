@@ -12,7 +12,7 @@ import type { PlayerMotionService } from './PlayerMotionService';
 
 interface SurgeRingInputs {
   readonly actors: Pick<EntityManager, 'getHumanPlayers'>;
-  readonly motion: Pick<PlayerMotionService, 'applyExternalImpulse'>;
+  readonly motion: Pick<PlayerMotionService, 'kick'>;
 }
 
 interface ActiveRing {
@@ -74,11 +74,11 @@ export class SurgeRings {
           continue;
         }
         ring.pushed.add(pilot.id);
-        this.inputs.motion.applyExternalImpulse(
-          pilot.id,
-          now,
-          surgePushVelocity(ring.origin, pilot.position, pilot.velocity)
-        );
+        const pushed = surgePushVelocity(ring.origin, pilot.position, pilot.velocity);
+        this.inputs.motion.kick(pilot.id, now, {
+          x: pushed.x - pilot.velocity.x,
+          y: pushed.y - pilot.velocity.y,
+        });
       }
     }
     this.rings = this.rings.filter((ring) => ring.frames < SURGE_LIFETIME_FRAMES);

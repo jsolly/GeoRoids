@@ -1,12 +1,29 @@
 /* @vitest-environment node */
 import { describe, expect, it as test } from 'vitest';
 import { WebSocket } from 'ws';
+import { SHIP } from '../../shared/constants/gameplay';
 import { createPageSessionId } from '../../shared/pilotResume';
 import { SNAPSHOT_VERSION } from '../../shared/snapshotProtocol';
+import { TERRAIN } from '../../shared/terrainConfig';
 import { WORLD } from '../../shared/world';
-import { isRecord, pilotAndObserver, pilotSocket, shipIn, testWorld } from './server.helpers';
+import {
+  actor,
+  flyThroughLostPoses,
+  isRecord,
+  latestFrame,
+  pilotAndObserver,
+  pilotSocket,
+  shipIn,
+  testWorld,
+} from './server.helpers';
 
 const RESUME_TOKEN_PATTERN = /^[a-f0-9]{64}$/u;
+/** Open field far from Town Square's furnace intake and the landmark belt. */
+const FIELD = { x: -9_000, y: 9_000 };
+/** The fastest a hull travels, riding a contour current at full speed. */
+const TRAVEL = SHIP.MAX_VELOCITY * (1 + TERRAIN.CONTOUR_SPEED_BONUS);
+/** A lost segment holds every pose behind it for a retransmit: 400 ms at 150 ms one way. */
+const HOLD_FRAMES = 24;
 
 describe('Pilot motion over real game sockets', () => {
   test('A pilot can join and see the nearby rocks at once, and a retired initialization request cannot interrupt play', async () => {
@@ -64,6 +81,59 @@ describe('Pilot motion over real game sockets', () => {
     const recovered = shipIn(await pilot.state(), 'pilot');
     expect(recovered.playerMotion).toMatchObject({ mode: 'free', ack: 1 });
     expect(shipIn(await observer.state(), 'pilot').playerMotion).toEqual(recovered.playerMotion);
+  });
+
+  test('A pilot riding a current keeps their flight through lost segments, even several in a row', async () => {
+    const world = await testWorld({
+      seed: 32,
+      scene: { pilots: [{ name: 'Rider', kit: 'scout', at: FIELD }], rocks: [] },
+    });
+    const rider = world.pilot('Rider');
+    // Two holds 170 ms apart, the second releasing poses flown during the first gap after its
+    // credit's window, then four lost within a quarter second, each releasing only a few poses.
+    const epochs = await flyThroughLostPoses(world, rider, {
+      frames: 300,
+      step: 0.975 * TRAVEL,
+      velocity: 0.95 * SHIP.MAX_VELOCITY,
+      lost: new Set([60, 70, 200, 203, 208, 213]),
+      holdFrames: HOLD_FRAMES,
+    });
+    expect(epochs.size).toBe(1);
+    const flown = actor(await rider.frame(), rider.id);
+    expect(flown.playerMotion?.mode).toBe('free');
+    expect(flown.position.x).toBeCloseTo(FIELD.x + 300 * 0.975 * TRAVEL, 6);
+  });
+
+  test('A pilot who hovers for a second cannot spend it on a jump', async () => {
+    const world = await testWorld({
+      seed: 33,
+      scene: { pilots: [{ name: 'Hover', kit: 'scout', at: FIELD }], rocks: [] },
+    });
+    const hover = world.pilot('Hover');
+    const motion = actor(await hover.frame(), hover.id).playerMotion;
+    const pose = (sequence: number, x: number) => ({
+      id: hover.id,
+      motionEpoch: motion?.epoch,
+      motionSequence: (motion?.ack ?? 0) + sequence,
+      position: { x, y: FIELD.y },
+      velocity: { x: 0, y: 0 },
+      angle: 0,
+      thrusting: false,
+    });
+    // A pose every frame for a second, each where the last one was.
+    for (let sequence = 1; sequence <= 60; sequence++) {
+      hover.send('update', pose(sequence, FIELD.x));
+      await world.step(1);
+    }
+    expect(actor(latestFrame(hover), hover.id).playerMotion?.epoch).toBe(motion?.epoch);
+    // Then half a second of the fastest travel in one frame: the server puts the hull back.
+    hover.send('update', pose(61, FIELD.x + 30 * TRAVEL));
+    const refused = actor(await hover.frame(), hover.id);
+    expect(refused.position).toEqual(FIELD);
+    expect(refused.playerMotion).toMatchObject({
+      mode: 'handoff',
+      epoch: (motion?.epoch ?? 0) + 1,
+    });
   });
 
   test('A pilot can keep flying while another pilot’s socket offers that pilot’s resume key, which takes nothing over', async () => {

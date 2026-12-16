@@ -1,0 +1,24 @@
+{
+  "note": "Narrowed three audio exports nothing imports since the unit suite left (muteSfxKeepSession, SoundEngine, noteMoment) and documented that new events lift the score through a cue's CUE_ENERGY row. No player-facing behavior changed; the hud-network and terrain pages stay accurate.",
+  "sources": {
+    "docs/sounds.md": {
+      "reviewed": "sha256:6e1dfc2bf80d4257dc85e66959420cf36116d4ffacbc17bda4c84702ce0772c7",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json"]
+    },
+    "src/audio/audioRuntime.ts": {
+      "reviewed": "sha256:53292293e9ff0bb7dc82aeb7745bb7714678ab2a6a404ee237f7b624e4390586",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json"]
+    },
+    "src/audio/musicIntensity.ts": {
+      "reviewed": "sha256:2cb733cd3132a999e1c4faaa04432c2a9bf5ddc2bfeb93931f14e8e4843efa94",
+      "replaces": ["20261215T192311740Z-589abf3e8c.json"]
+    },
+    "src/audio/soundEngine.ts": {
+      "reviewed": "sha256:15cda31296abbe0f54f61ebcc7214cfb39105e3be9a6149889cdd34437e6d639",
+      "replaces": ["20261212T192657395Z-89100281ec.json"]
+    }
+  },
+  "topics": ["hud-network", "terrain"],
+  "media": [],
+  "owners": {}
+}

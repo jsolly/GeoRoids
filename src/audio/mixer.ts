@@ -52,7 +52,7 @@
  */
 
 /** Overall level into the limiter. */
-const MASTER_GAIN = 5;
+const MASTER_GAIN = 5.6;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -60,7 +60,7 @@ const UI_GAIN = 0.8;
  * under a smash's loudest moment, so every big event has room to rise out of
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
-const MUSIC_GAIN = 0.33;
+const MUSIC_GAIN = 0.42;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 400 ms. */
@@ -106,7 +106,7 @@ const SPEAKER_HARMONICS_GAIN = 0.55;
  * effects' harmonics.
  */
 const SPEAKER_BITE_HZ = 2500;
-const SPEAKER_BITE_DB = 4;
+const SPEAKER_BITE_DB = 3;
 const SPEAKER_SCORE_FLOOR_HZ = 160;
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
@@ -145,7 +145,7 @@ export interface Mixer {
   /** The world's continuous loops (engines, tow strain, furnace roar), ducked with the score. */
   readonly beds: GainNode;
   /** Pull the whole score and the world's loops down under a big moment, then let them breathe back. */
-  duckBeds(depthDb: number, holdSeconds: number): void;
+  duckBeds(depthDb: number, holdSeconds: number, at?: number): void;
   /** Pull only the looping layers down while a stinger speaks, from `at` (context time). */
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
@@ -181,16 +181,18 @@ function duckLows(
   context: AudioContext,
   depthDb: number,
   holdSeconds: number,
-  state: { until: number; depth: number }
+  state: { until: number; depth: number },
+  at = context.currentTime
 ): void {
   const now = context.currentTime;
+  const start = Math.max(now, at);
   const depth = Math.min(LOWS_MAX_DB, depthDb * LOWS_DEPTH);
-  const deepest = now < state.until ? Math.max(state.depth, depth) : depth;
+  const deepest = start < state.until ? Math.max(state.depth, depth) : depth;
   state.depth = deepest;
-  state.until = Math.max(state.until, now + holdSeconds);
+  state.until = Math.max(state.until, start + holdSeconds);
   param.cancelScheduledValues(now);
   param.setValueAtTime(param.value, now);
-  param.setTargetAtTime(-deepest, now, DUCK_ATTACK);
+  param.setTargetAtTime(-deepest, start, DUCK_ATTACK);
   param.setTargetAtTime(0, state.until, DUCK_RELEASE);
 }
 
@@ -452,10 +454,10 @@ export function createMixer(context: AudioContext): Mixer {
     layers,
     accents,
     beds,
-    duckBeds: (depthDb, holdSeconds) => {
-      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState);
-      duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState);
-      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState);
+    duckBeds: (depthDb, holdSeconds, at) => {
+      duck(musicDuck.gain, context, depthDb, holdSeconds, musicState, at);
+      duck(bedsDuck.gain, context, depthDb, holdSeconds, bedsState, at);
+      duckLows(lows.gain, context, depthDb, holdSeconds, lowsState, at);
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),

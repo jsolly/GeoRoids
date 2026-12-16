@@ -132,6 +132,9 @@ function stopSources(voice: Voice, when?: number): void {
   }
 }
 
+/** Longest a cue may be held back for its frame to reach the screen, s. */
+const MAX_DELAY_SECONDS = 0.15;
+
 class SoundEngine {
   private readonly voices: Voice[] = [];
   private readonly loops = new Set<LoopVoice>();
@@ -184,6 +187,7 @@ class SoundEngine {
       return false;
     }
     this.lastPlay.set(cue, now);
+    const startAt = now + Math.min(MAX_DELAY_SECONDS, Math.max(0, options.delaySeconds ?? 0));
 
     const intensity = options.intensity === undefined ? 1 : 0.55 + 0.45 * size;
     const jitter = (Math.random() * 2 - 1) * spec.gainJitterDb;
@@ -254,11 +258,11 @@ class SoundEngine {
           this.release(voice);
         }
       };
-      source.start(now + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
+      source.start(startAt + (layer.delayMs ?? 0) / 1000, asset.starts[variant] ?? 0);
     }
     this.voices.push(voice);
     if (spec.duck && plan.volumeScale > 0.4) {
-      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1]);
+      mixer.duckBeds(spec.duck[0] * plan.volumeScale, spec.duck[1], startAt);
     }
     if (spec.muffle) {
       mixer.muffle(spec.muffle[0], spec.muffle[1]);

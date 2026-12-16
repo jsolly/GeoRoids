@@ -29,7 +29,7 @@ Aim at a rock or spider and middle-click to shoot a tow line; it attaches on con
 
 ## Cargo collisions
 
-Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. A taut line holds even at full thrust against a fixed bumper, but racing a contour rail away from one with slack in the line snaps it. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash lands heavy with a crumple of metal or a burst of glass, the snapping cable whips, the cable creaks each time it snaps taut and again as it keeps hauling, and a rising tone builds as the cargo picks up speed.
+Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. A taut line holds even at full thrust against a fixed bumper, but racing a contour rail away from one with slack in the line snaps it. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash lands heavy with a crumple of metal or a burst of glass, the snapping cable whips, the cable creaks each time it snaps taut and keeps groaning faster as the cargo drags, your engine labours under the load, and a rising tone builds as the cargo picks up speed.
 
 ## Reach and release
 

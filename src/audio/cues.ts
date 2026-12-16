@@ -23,6 +23,12 @@ export interface CueOptions {
   progress?: number;
   /** Level offset for this one play, dB (a repeat of a blow that has already landed sits back). */
   levelDb?: number;
+  /**
+   * Seconds to hold the sound (and its duck) back: a cue voiced from the frame
+   * that draws its event waits until that frame reaches the screen
+   * (`framePresentationDelay` in `worldSounds.ts`).
+   */
+  delaySeconds?: number;
 }
 
 type AssetChoice = SfxAssetId | ((options: CueOptions) => SfxAssetId);

@@ -723,14 +723,16 @@ function towRelease(): Stereo {
   });
 }
 
-function towSnap(): Stereo {
-  return oneShot(1.6, 10300, HALL, (bus, rng) => {
+function towSnap(variant: number): Stereo {
+  const seed = 10300 + 10 * (variant - 1);
+  return oneShot(1.6, seed, HALL, (bus, rng) => {
     place(bus, crack(rng, 0.1, 0.012, 5000), 0, 1, 0);
-    const twang = pluck(1.2, 92, 0.996, rng, 0.6);
+    // Each take's line sings a different note as it parts.
+    const twang = pluck(1.2, [92, 104, 82][variant - 1] ?? 92, 0.996, rng, 0.6);
     filter(twang, 'lowpass', 2400, 0.8);
     shape(twang, (t) => Math.exp(-t / 0.35));
     saturate(twang, 1.8);
-    mixStereo(bus, widen(twang, 0.7, 10301), 0, 0.6);
+    mixStereo(bus, widen(twang, 0.7, seed + 1), 0, 0.6);
     const whip = noise(0.5, rng);
     filter(whip, 'bandpass', (t) => 6000 * Math.exp(-t / 0.08) + 600, 3);
     shape(whip, strike(0.005, 0.1));
@@ -929,7 +931,7 @@ function lootBreak(variant: number): Stereo {
     place(bus, subDrop(0.35, 180, 60, 0.02, 0.07), 0, 0.7, 0);
     mixStereo(
       bus,
-      widen(shards(rng, 0.6, 1600 * (variant === 1 ? 1 : 1.2), 8, 3), 1, seed),
+      widen(shards(rng, 0.6, 1600 * ([1, 1.2, 0.88, 1.38][variant - 1] ?? 1), 8, 3), 1, seed),
       0.004,
       0.35
     );
@@ -1736,7 +1738,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-latch': (v) => towLatch(v),
   'tow-release': () => towRelease(),
   'tow-creak': (v) => towCreak(v),
-  'tow-snap': () => towSnap(),
+  'tow-snap': (v) => towSnap(v),
   'furnace-swallow': (v) => furnaceSwallow(v),
   'furnace-reward': () => furnaceReward(),
   'reward-glitter': (v) => rewardGlitter(v),

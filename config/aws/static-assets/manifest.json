@@ -164,44 +164,44 @@
     },
     {
       "path": "/audio/music/stinger-smash-1.mp3",
-      "sha256": "9654dd75214a58bc76d4c7370ff8c235918f35706360cb06e74a2c012a4ebe43",
-      "bytes": 56712,
-      "key": "sha256/9654dd75214a58bc76d4c7370ff8c235918f35706360cb06e74a2c012a4ebe43/audio/music/stinger-smash-1.mp3",
+      "sha256": "4f244ce9a4379e86ce3f519f8277185a75307152065db75bfd35bc4de68049bd",
+      "bytes": 56928,
+      "key": "sha256/4f244ce9a4379e86ce3f519f8277185a75307152065db75bfd35bc4de68049bd/audio/music/stinger-smash-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-2.mp3",
-      "sha256": "fbb821724cd8d732f59393d1aa2b47c35c09adcd5937fe4683dfbe4d345ad390",
-      "bytes": 56760,
-      "key": "sha256/fbb821724cd8d732f59393d1aa2b47c35c09adcd5937fe4683dfbe4d345ad390/audio/music/stinger-smash-2.mp3",
+      "sha256": "232d2e81f9ed477de6514b5b13c7295b9e98e27e4ede56b5bd2105fce16957e0",
+      "bytes": 56472,
+      "key": "sha256/232d2e81f9ed477de6514b5b13c7295b9e98e27e4ede56b5bd2105fce16957e0/audio/music/stinger-smash-2.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-3.mp3",
-      "sha256": "6b0bebf42c1f37ffc2827002c92ba5b758b98619f04607a341dc4ca330163563",
-      "bytes": 56568,
-      "key": "sha256/6b0bebf42c1f37ffc2827002c92ba5b758b98619f04607a341dc4ca330163563/audio/music/stinger-smash-3.mp3",
+      "sha256": "975dcdf96f088af172b844d233f2a267dbc12b573ac23a8eeb413a3a484ae2e6",
+      "bytes": 56760,
+      "key": "sha256/975dcdf96f088af172b844d233f2a267dbc12b573ac23a8eeb413a3a484ae2e6/audio/music/stinger-smash-3.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-4.mp3",
-      "sha256": "36fed534f44c946137d3b1fabef241527925f4275ef723becb3a13199d7d52b0",
-      "bytes": 56568,
-      "key": "sha256/36fed534f44c946137d3b1fabef241527925f4275ef723becb3a13199d7d52b0/audio/music/stinger-smash-4.mp3",
+      "sha256": "8a6380c53509c2b3285f426721d2ee4a0e0220a1b41c226f0c42b420ffafd3ce",
+      "bytes": 56592,
+      "key": "sha256/8a6380c53509c2b3285f426721d2ee4a0e0220a1b41c226f0c42b420ffafd3ce/audio/music/stinger-smash-4.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/stinger-smash-5.mp3",
-      "sha256": "f5f68a67073a0e30aa4e8717ac4b38e79f82ff3dc122ca5286075c9f05b3458c",
-      "bytes": 56400,
-      "key": "sha256/f5f68a67073a0e30aa4e8717ac4b38e79f82ff3dc122ca5286075c9f05b3458c/audio/music/stinger-smash-5.mp3",
+      "sha256": "b6935882aa8331bb192b82ca098f068a47ac2ca6d42dddd3d4da58b22864c07e",
+      "bytes": 56784,
+      "key": "sha256/b6935882aa8331bb192b82ca098f068a47ac2ca6d42dddd3d4da58b22864c07e/audio/music/stinger-smash-5.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/music/title-1.mp3",
-      "sha256": "c5c95130ea51add251c3f4aca212a4bba3cbd6b86d9c86a2fd470b51dcc6967e",
-      "bytes": 727584,
-      "key": "sha256/c5c95130ea51add251c3f4aca212a4bba3cbd6b86d9c86a2fd470b51dcc6967e/audio/music/title-1.mp3",
+      "sha256": "23410781152c704ad8ad94527d6438260a80c77ff4575ce2ccc4bc3fc92b6e0f",
+      "bytes": 730608,
+      "key": "sha256/23410781152c704ad8ad94527d6438260a80c77ff4575ce2ccc4bc3fc92b6e0f/audio/music/title-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -870,6 +870,20 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/loot-break-3.mp3",
+      "sha256": "5fa3b214ff9a89ebdcbc989df0c2a04682220fd35222a4124daf806d5cfcba9e",
+      "bytes": 13896,
+      "key": "sha256/5fa3b214ff9a89ebdcbc989df0c2a04682220fd35222a4124daf806d5cfcba9e/audio/sfx/loot-break-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/loot-break-4.mp3",
+      "sha256": "48679a89aad71e42b253bdc64c94171ce9b81a63d42c2f9622c936b375fa2bbd",
+      "bytes": 13176,
+      "key": "sha256/48679a89aad71e42b253bdc64c94171ce9b81a63d42c2f9622c936b375fa2bbd/audio/sfx/loot-break-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/loot-pickup-1.mp3",
       "sha256": "a7a26cd74a94dfd9c3a1764012a2a25874353957593134a0918ad70c1a26a2eb",
       "bytes": 14400,
@@ -1112,6 +1126,20 @@
       "sha256": "729b4f37e03cdf6e7cc094c65262dfd2af2b939b44575daa760017e7569bb677",
       "bytes": 27504,
       "key": "sha256/729b4f37e03cdf6e7cc094c65262dfd2af2b939b44575daa760017e7569bb677/audio/sfx/tow-snap-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-snap-2.mp3",
+      "sha256": "3343d5aec14d75e986a8573d6e88767daf7b0ed26f38c954c1d6e5ed7d865350",
+      "bytes": 27432,
+      "key": "sha256/3343d5aec14d75e986a8573d6e88767daf7b0ed26f38c954c1d6e5ed7d865350/audio/sfx/tow-snap-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-snap-3.mp3",
+      "sha256": "d5f97acb5484c86852a7c24a36baba550779b94d6f12ec2fac37ca97beb0e37a",
+      "bytes": 27552,
+      "key": "sha256/d5f97acb5484c86852a7c24a36baba550779b94d6f12ec2fac37ca97beb0e37a/audio/sfx/tow-snap-3.mp3",
       "contentType": "audio/mpeg"
     },
     {

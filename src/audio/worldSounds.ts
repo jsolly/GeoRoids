@@ -4,6 +4,7 @@
 import { ROID } from '../../shared/constants/gameplay';
 import { IMPACT } from '../../shared/physics/impact';
 import type { AsteroidMaterial, ImpactEvent, Position } from '../../shared-types';
+import { getRunningMixer } from './audioRuntime';
 import { playStinger } from './music';
 import { playCue } from './soundEngine';
 
@@ -50,9 +51,40 @@ export function noteRockChip(asteroidId: string, own: boolean): void {
 const frameSounds: Array<{ queuedAt: number; play: () => void }> = [];
 /** A held sound older than this (ms) when its frame comes is dropped: the tab was hidden or the scene stalled. */
 const FRAME_SOUND_MAX_WAIT_MS = 250;
+/** Frame gaps longer than this (ms) are a stall, not the frame rate, and are left out of the average. */
+const FRAME_GAP_MAX_MS = 250;
+/** Smoothing of the measured frame period: about the last ten frames. */
+const FRAME_PERIOD_SMOOTHING = 0.1;
+/**
+ * Share of a frame period between building a frame's scene and that frame
+ * reaching the screen: the draw and the compositor's hand-off take the rest
+ * of the frame. Measured on the harness's phone capture, where sound led the
+ * smash's flash by 35 ms with no hold and trailed it by 63 ms holding a whole
+ * period.
+ */
+const PRESENT_SHARE = 0.6;
+let lastFrameAt: number | null = null;
+let framePeriodMs = 1000 / 60;
+
+/**
+ * Seconds from the moment a frame's scene is built until it reaches the
+ * screen, less the audio output's own latency: a sound voiced from that frame
+ * waits this long, so it lands with its picture. On a 60 Hz display this is
+ * about nothing, and on a slow phone drawing ten frames a second it holds a
+ * break's crack back about 60 ms rather than letting it lead the flash.
+ */
+function framePresentationDelay(): number {
+  const context = getRunningMixer()?.context;
+  const output = context ? context.outputLatency || context.baseLatency || 0 : 0;
+  return Math.max(0, (PRESENT_SHARE * framePeriodMs) / 1000 - output);
+}
 
 /** Voice every sound held for this frame; called once the frame's scene is built. */
 export function flushFrameSounds(now: number): void {
+  if (lastFrameAt !== null && now - lastFrameAt < FRAME_GAP_MAX_MS) {
+    framePeriodMs += (now - lastFrameAt - framePeriodMs) * FRAME_PERIOD_SMOOTHING;
+  }
+  lastFrameAt = now;
   const due = frameSounds.splice(0);
   for (const sound of due) {
     if (now - sound.queuedAt <= FRAME_SOUND_MAX_WAIT_MS) {
@@ -65,6 +97,8 @@ export function flushFrameSounds(now: number): void {
 export function resetWorldSounds(): void {
   chippedByPilot.clear();
   frameSounds.length = 0;
+  lastFrameAt = null;
+  framePeriodMs = 1000 / 60;
 }
 
 /** A rock broke or a furnace took it; voiced on the frame that draws it (`flushFrameSounds`). */
@@ -79,8 +113,9 @@ export function playRockDestroyed(event: RockDestruction, now: number): void {
 
 function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   const { at, material } = event;
+  const delaySeconds = framePresentationDelay();
   if (event.consumedBy === 'furnace') {
-    playCue('furnace-swallow', { at });
+    playCue('furnace-swallow', { at, delaySeconds });
     return;
   }
   // Square root, so an ordinary mining break still lands with most of a big one's weight.
@@ -93,14 +128,15 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
     at,
     ...(material ? { material } : {}),
     intensity,
+    delaySeconds,
     ...(front ? {} : { levelDb: WING_BREAK_DB }),
   });
   if (event.towed === true) {
-    playCue('tow-snap', { at });
+    playCue('tow-snap', { at, delaySeconds });
   }
   if (front) {
     // The band answers on the hit, as the tail under it.
-    playStinger(event.smash === true ? 'smash' : 'break', { at });
+    playStinger(event.smash === true ? 'smash' : 'break', { at, delaySeconds });
   }
 }
 
@@ -133,6 +169,7 @@ export function playHullDamage(remaining: number, now: number): void {
   lastHullHitAt = now;
   playCue('hull-damage', {
     intensity: 1 - left * 0.5,
+    delaySeconds: framePresentationDelay(),
     ...(repeat ? { levelDb: HULL_REPEAT_DB } : {}),
   });
   const crossed = HULL_ALARM_LINES.filter((line) => left > 0 && left < line && line < alarmedBelow);

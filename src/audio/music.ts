@@ -115,6 +115,11 @@ interface StingerSpec {
   minGapSeconds: number;
   /** Seconds after the event it answers (a delivery's fanfare follows the swallow's hit). */
   delaySeconds?: number;
+  /**
+   * A big outcome: the band drops out under the accent and slams back in on
+   * the next downbeat, full and a little hot (`dropAndReturn`).
+   */
+  drop?: boolean;
 }
 
 /**
@@ -142,7 +147,8 @@ const STINGERS = {
   /** A towed rock's smash: its own brass-and-toms family, a size above a break's. */
   smash: {
     asset: 'stinger-smash',
-    level: 0.4,
+    drop: true,
+    level: 0.3,
     grid: 'none',
     duck: [6, 0.9],
     perChord: true,
@@ -150,6 +156,7 @@ const STINGERS = {
   },
   delivery: {
     asset: 'stinger-delivery',
+    drop: true,
     level: 0.7,
     grid: 'none',
     delaySeconds: REWARD_DELAY_SECONDS,
@@ -159,6 +166,7 @@ const STINGERS = {
   },
   milestone: {
     asset: 'stinger-milestone',
+    drop: true,
     level: 1.35,
     grid: 'beat',
     duck: [10, 3],
@@ -177,6 +185,7 @@ const STINGERS = {
   },
   discovery: {
     asset: 'stinger-discovery',
+    drop: true,
     level: 1.1,
     grid: 'bar',
     duck: [6, 2.2],
@@ -185,6 +194,7 @@ const STINGERS = {
   },
   'build-complete': {
     asset: 'stinger-build',
+    drop: true,
     level: 1.35,
     grid: 'beat',
     duck: [9, 2.6],
@@ -211,6 +221,14 @@ const SURGE = 0.25;
 const SCHEDULE_LEAD_SECONDS = 0.03;
 /** Only breaks this close to the pilot earn a musical answer. */
 const BREAK_STINGER_VOLUME = 0.5;
+/** Share of its level each stem keeps while a drop's accent speaks: the band all but stops. */
+const DROP_FLOOR = 0.08;
+/** The band comes back on the first downbeat at least this long after the accent lands, s. */
+const DROP_MIN_SECONDS = 0.8;
+/** How far over its full-intensity level the band slams back in (about +3 dB), settling over a bar or two. */
+const DROP_LIFT = 1.4;
+/** How long the slam holds before the intensity model takes the stems back, in bars. */
+const DROP_HOLD_BARS = 2;
 
 interface Loop {
   source: AudioBufferSourceNode;
@@ -238,6 +256,8 @@ let launchDownbeat = 0;
  * launch's downbeat, so it lands on the ignition however long the server takes to answer.
  */
 let launching = false;
+/** Context time until which a drop owns the stems' faders; the intensity model waits. */
+let dropUntil = 0;
 
 /** Assets this module is already waiting on, for the context that requested them. */
 let awaiting: { context: BaseAudioContext; ids: Set<MusicAssetId> } | null = null;
@@ -330,6 +350,7 @@ function stopLoopNow(loop: Loop): void {
 }
 
 function stopTick(): void {
+  dropUntil = 0;
   if (tick !== undefined) {
     clearInterval(tick);
     tick = undefined;
@@ -413,6 +434,9 @@ function applyIntensity(): void {
   const previous = intensity;
   intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
+  if (now < dropUntil) {
+    return;
+  }
   const next = stemLevels(intensity, readBuildUp());
   // A sudden surge (a break, a smash, a hit) brings the band in on the next
   // eighth note; a gentle rise still waits for the beat.
@@ -514,11 +538,45 @@ function sync(): void {
 }
 
 /**
+ * A big outcome punctuates the score instead of only thickening it: from the
+ * accent's hit every stem falls nearly silent, so the stinger speaks alone,
+ * then on the first downbeat at least `DROP_MIN_SECONDS` later the whole band
+ * (drums and lead included) slams back in about 3 dB hot and settles to
+ * the intensity model's level over the next bars.
+ */
+function dropAndReturn(mixer: Mixer, hit: number): void {
+  if (!stems) {
+    return;
+  }
+  const now = mixer.context.currentTime;
+  const bars = Math.ceil((hit + DROP_MIN_SECONDS - scoreOrigin) / SCORE_BAR_SECONDS - 1e-6);
+  const downbeat = scoreOrigin + bars * SCORE_BAR_SECONDS;
+  const full = stemLevels(1);
+  for (const id of STEMS) {
+    const loop = stems.get(id);
+    if (loop === undefined) {
+      continue;
+    }
+    const param = loop.gain.gain;
+    const lifted = full[id] * DROP_LIFT;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    param.setTargetAtTime(param.value * DROP_FLOOR, Math.max(now, hit), 0.03);
+    param.setTargetAtTime(lifted, downbeat - 0.01, 0.006);
+    stemTargets[id] = lifted;
+  }
+  dropUntil = downbeat + DROP_HOLD_BARS * SCORE_BAR_SECONDS;
+}
+
+/**
  * Play a score accent, on the music grid when the score is running. `at` places
  * a world event: a break only earns its stinger near the pilot. Returns whether
  * it was scheduled.
  */
-export function playStinger(kind: StingerId, options: { at?: Position } = {}): boolean {
+export function playStinger(
+  kind: StingerId,
+  options: { at?: Position; delaySeconds?: number } = {}
+): boolean {
   const mixer = getRunningMixer();
   const want = desired();
   if (!mixer || want === null || (want === 'title' && kind !== 'launch')) {
@@ -544,7 +602,8 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
     void requestAsset(mixer.context, spec.asset);
     return false;
   }
-  const when = nextGridTime(mixer, spec.grid) + (spec.delaySeconds ?? 0);
+  const when =
+    nextGridTime(mixer, spec.grid) + (spec.delaySeconds ?? 0) + (options.delaySeconds ?? 0);
   const variant = spec.perChord ? chordVariantAt(when) : 0;
   const buffer = asset.buffers[variant];
   if (!buffer) {
@@ -562,7 +621,9 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
     level.disconnect();
   };
   source.start(when, asset.starts[variant] ?? 0);
-  if (spec.duck[0] > 0) {
+  if (spec.drop === true) {
+    dropAndReturn(mixer, when);
+  } else if (spec.duck[0] > 0) {
     mixer.duckLayers(spec.duck[0], spec.duck[1], when);
   }
   if (kind === 'launch') {

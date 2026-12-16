@@ -429,9 +429,10 @@ export function renderScoreStems(): { pad: Stereo; pulse: Stereo; drums: Stereo;
 function title(): Stereo {
   const g = grid(TITLE_BPM, TITLE_BARS);
   const bus = stereo(g.loop + 6);
-  // Bars 0-1: pad, sub and the hook on bells, the first thing a player hears,
-  // swelling into bars 2-3 where the bass pulse joins. The title has no hat
-  // grid: its time is kept by the bass, the claps and the bells.
+  // Bar 0 opens on a soft blast and crash under the pad, sub and the hook on
+  // bells, so the first thing a player hears is a downbeat, not a fade-in;
+  // the bass pulse joins on bar 1. The title has no hat grid: its time is
+  // kept by the bass, the claps and the bells.
   const bed = stereo(g.loop + 6);
   playPart(bed, padPart(g), padVoice, 0.09, -0.3, 61, 11);
   playPart(bed, padPart(g), padVoice, 0.09, 0.3, 62, -11);
@@ -444,9 +445,9 @@ function title(): Stereo {
   pingPong(bells, g.step * 3, 0.42, 0.34, 4200);
   mixStereo(bus, bells, 0, 1);
   const groove = stereo(g.loop + 6);
-  playPart(groove, bassPart(g, 2, 14), bassVoice, 0.4, 0, 66);
+  playPart(groove, bassPart(g, 1, 14), bassVoice, 0.4, 0, 66);
   const arp = arpPart(g, 2, [0, 2, 4, 2, 1, 3, 4, 3], 12).filter(
-    (note) => note.time >= 2 * g.bar - 0.001 && note.time < 14 * g.bar
+    (note) => note.time >= g.bar - 0.001 && note.time < 14 * g.bar
   );
   playPart(groove, arp, glassPluck, 0.1, 0.2, 67);
   pump(groove, g.beat, 0.4, g.loop + 6);
@@ -463,7 +464,7 @@ function title(): Stereo {
     g.step,
     stepsWhere(
       g,
-      (s, bar) => (bar >= 2 && bar < 4 && s === 0) || (full(bar) && (s === 0 || s === 8 || s === 6))
+      (s, bar) => (bar >= 1 && bar < 4 && s === 0) || (full(bar) && (s === 0 || s === 8 || s === 6))
     ),
     (rng) => kick(rng, 1),
     0.9,
@@ -501,6 +502,8 @@ function title(): Stereo {
     hits(bus, g.step, [bar * 16], (rng) => crash(rng, 3), 0.26, 0, 75 + bar);
     hits(bus, g.step, [bar * 16], (rng) => boom(rng, 2.4), 0.5, 0, 76 + bar);
   }
+  hits(bus, g.step, [0], (rng) => crash(rng, 3), 0.16, 0, 90);
+  hits(bus, g.step, [0], (rng) => boom(rng, 2.4), 0.32, 0, 91);
   mixStereo(bus, widen(riser(new Rng(77), g.bar * 2), 1, 78), 0, 0.12);
   mixStereo(bus, widen(riser(new Rng(79), g.bar * 2), 1, 80), g.bar * 2, 0.14);
   mixStereo(bus, widen(riser(new Rng(81), g.bar * 2), 1, 82), g.bar * 10, 0.12);
@@ -690,7 +693,7 @@ function stingerDelivery(chordName: ScoreChord): Stereo {
 /**
  * A towed rock's smash is the game's showcase hit, so the band answers it
  * with its own family rather than a bigger break: a low brass chord slammed
- * on the hit over the root in the sub, a boom and a crash, then a falling
+ * on the hit over the root in the sub and a crash, then a falling
  * three-tom answer and a second brass blast an octave up on the next beat,
  * the "drop" the swing's build-up leads into.
  */
@@ -705,7 +708,7 @@ function stingerSmash(chordName: ScoreChord): Stereo {
   playPart(bus, slam, brassVoice, 0.16, 0, seed + 1);
   const root = [{ time: 0, length: g.beat * 2, midi: chord.bass + 12, velocity: 1 }];
   playPart(bus, root, subVoice, 0.32, 0, seed + 2);
-  place(bus, boom(rng, 2.4), 0, 0.6, 0);
+  // No boom of its own: the smash's blast is the hit, the brass is its answer.
   place(bus, crash(rng, 2.6), 0, 0.24, -0.15);
   for (const [index, pitch] of [190, 150, 115].entries()) {
     place(bus, tom(rng, pitch), g.step * (2 + index), 0.5, 0.3 - index * 0.3);

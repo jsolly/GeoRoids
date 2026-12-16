@@ -180,7 +180,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loop, `tow-creak` | Creaking cable strain that follows the cable's pull on its cargo (`towTension` in `shared/physics/towSpring.ts`); a `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) as the line snaps taut past 55% pull, and another each time pull worth about 0.6 s at full tension builds up while the cargo drags, so a haul is a run of strains |
+| Tow under load | loop, `tow-creak` | Creaking cable strain that follows the cable's pull on its cargo (`towTension` in `shared/physics/towSpring.ts`); a `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) as the line snaps taut past 40% pull, and another each time load worth 0.45 s at full tension builds up while the cargo drags, counted in presented time so the rhythm holds at any frame rate (load is the pull, or while the cargo moves a third plus the rest scaled by its share of top speed when that is more, so a slow haul groans about every 1.2 s and a fast swing every half second, louder as it pulls harder); the strain loop swells with both pull and cargo speed, so a haul is a run of strains |
 | Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It peaks under the score (`0.1` of its rendered level), so the smash still lands 12 dB over the bed it ends. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, over the impact sub and a fireball a layer back, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger, all 0.35 s after the swallow's hit (`REWARD_DELAY_SECONDS`), so the hit falls away before the reward rises with the HUD's +N |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
@@ -192,7 +192,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Riding a contour rail | loop | `contour-hum`, a magnetic hum on the rail's chord shimmering eight times a second with sparse electric ticks, for as long as the lock holds, rising in pitch and brightness with speed |
 | Boost Coupling ignition | `boost` | Rocket ignition with a rising tail |
 | Scout scan | `scan` | Sweeping sonar ping |
-| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, a narrow band of air and a low roar; level, pitch and brightness follow thrust and speed and lean up through a turn, about 15 dB from a braked idle to a full-speed bank, so the engine is the always-present voice of flight rather than a seasoning |
+| Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, a narrow band of air and a low roar; level, pitch and brightness follow thrust and speed and lean up through a turn, about 15 dB from a braked idle to a full-speed bank, so the engine is the always-present voice of flight rather than a seasoning; a taut tow line makes it labour (up to about 2.6 dB louder, 10% lower and brighter with the cable's pull, most under thrust), so the cargo's weight is heard in the hull's own voice |
 | Flight air | loop | `flight-air`, a wide two-band rush of air and a thin hiss: silent at rest, then louder, brighter and higher with the square of the hull's speed, and leaning in through a turn |
 | Hard bank | `bank-whoosh` | Air folding over the hull: a band of noise sweeping up and back down within a third of a second, with a low push; 4 takes. A turn past 55% of a full-rate turn (the nose's or the flight path's) at more than 30% of top speed throws one, placed 160 units off the side the hull turns toward, so it pans with the bank; it re-arms once the turn eases under 25%, at most one every 0.9 s, so a steady orbit is one whoosh and not a train |
 | Engine relight | `thrust-burst` | A chuff of burning gas, a low-mid thump and a hiss tailing into the running engine, when thrust returns after a brake held at least 0.22 s; 3 takes |
@@ -232,6 +232,16 @@ on the next presented scene, so `playRockDestroyed` holds the sound and
 `flushFrameSounds` voices it from the frame that draws it, the way the hull
 crunch is voiced from the frame that draws the red flash. A held sound older
 than 250 ms (a hidden tab, a stalled scene) is dropped rather than played late.
+A built frame reaches the screen about one frame period later, so these
+frame-synced sounds (the break or smash with its stinger and duck, the
+swallow, the hull crunch) start `framePresentationDelay()` seconds late
+(`CueOptions.delaySeconds`): 0.6 of the measured frame period (averaged over
+about ten frames), the part of a frame left for drawing and compositing after
+its scene is built, less the audio output's own latency, at most 0.15 s. At
+60 Hz this is about nothing; on a slow phone drawing ten frames a second it
+keeps the crack from leading its flash. The share is measured: on the harness's
+phone capture the smash's sound led its flash by 35 ms with no hold and
+trailed it by 63 ms holding a whole period.
 
 ## Mix
 
@@ -244,11 +254,12 @@ own hull hit ─────── focus ─ bite ──────────
 interface ─────────── ui ────────────────────────────────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. The master sits 14 dB up. The score is
-a bed: the `music` bus sits 9.6 dB down, so a smash's loudest moment stands
+`src/audio/mixer.ts` builds the graph. The master sits 15 dB up. The score is
+a bed: the `music` bus sits 7.5 dB down (the side-chain takes up to 6 dB more
+under the effects), so a smash's loudest moment stands
 about 20 dB over the arrangement at mid intensity, while the title theme (which
 plays alone) sets its own level on that bus. Stingers play on `accents`, at the
-same 9.6 dB down, each at its own level, and no impact ducks them: a break's
+same 7.5 dB down, each at its own level, and no impact ducks them: a break's
 stinger sits about 11 dB under its hit as the musical tail, and when it rode
 the ducked score bus it bloomed only as the duck let go, a quarter second
 after the flash. A 20:1 limiter above -1.5 dBFS with a 50 ms release is a safety, not a
@@ -283,7 +294,15 @@ explosion, the respawn swell 3 dB under it and the stinger arrive one after
 another rather than as one plateau); only milestones, builds and discoveries
 wait for the score's grid.
 Stingers duck the stems (`layers`) by their own depth from the moment they
-land; overlapping ducks keep the deepest depth and the latest release.
+land; overlapping ducks keep the deepest depth and the latest release. A big
+outcome (a smash, a delivery, a milestone, a discovery, a build finishing)
+drops the band instead (`dropAndReturn` in `src/audio/music.ts`): every stem
+falls to 8% of its level within about 30 ms of the stinger landing, so the
+accent speaks over near silence, then on the first downbeat at least 0.8 s
+later the whole arrangement, drums and lead included, slams back in about
+3 dB over its full-intensity level and holds two bars before the intensity
+model settles it, so the score punctuates the moment rather than only
+thickening.
 
 On phones and tablets (a coarse pointer) the lows leaving `weight` under
 100 Hz also feed a saturator whose upper harmonics, kept between 200 and
@@ -304,7 +323,7 @@ duck. Because it runs at audio rate in the graph, it follows every shot and
 chip without any script on the frame loop, and the score swells back between
 them, so the effects are the rhythm and the score breathes under them.
 
-On phones and tablets the effects (`sfx` and `focus`) also pass a 4 dB
+On phones and tablets the effects (`sfx` and `focus`) also pass a 3 dB
 presence lift at 2.5 kHz (`bite`), where a handset speaker is loudest, so a
 crack, a chip and a shot bite there, and the score is high-passed at 160 Hz,
 lows a handset cannot play that would only cloud the effects' harmonics.
@@ -347,9 +366,10 @@ applies a reconnect baseline without replaying events the pilot missed.
 
 The title screen loops a 16-bar theme at 100 BPM: a bell statement of the hook
 over a pad, then bass, drums and the lead melody, and a breakdown back to the
-bells. It opens on bar 1, a soft pad with the hook stated on bells, builds
-through bars 3-4 as the bass and a tom fill join, and drops into the full
-kit and lead with a crash on bar 5, about 10 seconds in. It has no hat grid:
+bells. It opens on a downbeat, a soft blast and crash under the pad with
+the hook stated on bells, so it never fades in from silence; the bass pulse,
+a plucked arpeggio and the kick join on bar 2, a tom fill leads into bar 5,
+and the full kit and lead drop in with a crash about 10 seconds in. It has no hat grid:
 its time is kept by the bass, the kick and claps and the bells, so the
 in-game drums' hats are new when play heats up. It plays at about
 -19 LUFS, about 2 dB under a flight scene, so Enter Universe's `launch`
@@ -418,7 +438,8 @@ payoff that waits for the beat lands after the flash has faded. A death's
 waits 0.7 s, past the explosion and the respawn swell. A milestone or build
 waits for the next beat, and a discovery for the next bar. A towed rock's
 smash has its own `smash` stinger rather than a louder break's: a low brass
-chord slammed on the hit over the root, a boom and a crash, a falling
+chord slammed on the hit over the root and a crash (the smash's own blast is
+the boom), a falling
 three-tom answer and a second brass blast on the next beat, so the drop the
 swing built toward lands as the band's biggest hit and never repeats the
 mining break's accent. Breaks, smashes, deliveries

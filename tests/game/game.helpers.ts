@@ -47,10 +47,11 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
 }
 
 /**
- * Types a pilot name on the start screen and flies in, skipping the spawn fly-in. Any key skips
- * the fly-in; Alt is one no flight control reads, so the skip neither fires (Space fires on its
- * release) nor steers. The playfield shows only once the server has answered the join, and the
- * fly-in starts in the same task, so the skip always finds it.
+ * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
+ * the launch once play has started under it; Alt is one no flight control reads, so the skip
+ * neither fires (Space fires on its release) nor steers. The playfield shows only once the server
+ * has answered the join, and play hands the launch its landing in the same task, so the skip
+ * always finds it.
  */
 export async function joinAs(page: Page, pilot: string): Promise<void> {
   const start = startScreen(page);
@@ -58,7 +59,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
   await page.keyboard.press('Alt');
-  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+  await page.locator('#title-stage').waitFor({ state: 'hidden' });
 }
 
 /**
@@ -124,19 +125,33 @@ function headingChange(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+/** Every pose `page`'s client reported for its own ship, in the order it sent them. */
+async function reportedUpdates(page: Page): Promise<Record<string, unknown>[]> {
+  return (await sentOnGameSockets(page)).flatMap((text) => {
+    const message: unknown = text === '' ? undefined : JSON.parse(text);
+    if (record(message) && message['type'] === 'update' && record(message['data'])) {
+      return [message['data']];
+    }
+    return [];
+  });
+}
+
 /**
  * Every heading `page`'s client reported for its own ship, in the order it sent them: read from
  * the page's own count of what it sent, so none is still on its way to this process.
  */
 export async function reportedHeadings(page: Page): Promise<number[]> {
-  return (await sentOnGameSockets(page)).flatMap((text) => {
-    const message: unknown = text === '' ? undefined : JSON.parse(text);
-    if (record(message) && message['type'] === 'update' && record(message['data'])) {
-      const angle = message['data']['angle'];
-      return typeof angle === 'number' ? [angle] : [];
-    }
-    return [];
-  });
+  return (await reportedUpdates(page)).flatMap((data) =>
+    typeof data['angle'] === 'number' ? [data['angle']] : []
+  );
+}
+
+/**
+ * Whether each pose `page`'s client reported asked the server to hold its hull still and out of
+ * collisions (an open map, or the title's launch still flying the pilot in), in the order sent.
+ */
+export async function reportedHolds(page: Page): Promise<boolean[]> {
+  return (await reportedUpdates(page)).map((data) => data['overlayHold'] === true);
 }
 
 /**

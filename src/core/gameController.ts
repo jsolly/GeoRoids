@@ -13,7 +13,6 @@ import type {
 } from '../../shared-types';
 import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
-import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
 import { playDeliveryReward, playRockDestroyed } from '../audio/worldSounds';
@@ -55,8 +54,7 @@ import { noteLocalDelivery } from '../rendering/hud/hudFx';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { playSpawnFlyIn } from '../ui/spawnFlyIn';
-import { setPlayView } from '../ui/uiUtils';
+import { isPlayCovered, setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
@@ -90,6 +88,8 @@ export class GameController {
   private simulationAccumulatorMs = 0;
   private readonly remoteCargo = new Set<string>();
   private readonly drawnHull = { x: 0, y: 0 };
+  /** Play has painted its one warm-up frame under the title's launch. */
+  private paintedUnderLaunch = false;
   /** True once this contact run's overlapping pose has actually been sent. */
   private boundaryContactReported = false;
 
@@ -244,8 +244,8 @@ export class GameController {
       // Begin sending continuous local player updates to server
       this.startPoseUpdates();
 
-      playCue('respawn');
-      playSpawnFlyIn();
+      // The title's launch voices the arrival (its ignition and the launch stinger), so the
+      // first spawn plays no respawn tone of its own.
       window.dispatchEvent(new CustomEvent('gameStart'));
       return true;
     } catch (error) {
@@ -618,6 +618,16 @@ export class GameController {
       cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
       playersToRender.filter((player) => player !== currPlayer)
     );
+    // Under the title's launch, play paints one frame (its renderer warms up) and then none
+    // until the launch's dissolve shows it.
+    if (isPlayCovered()) {
+      if (this.paintedUnderLaunch) {
+        return;
+      }
+      this.paintedUnderLaunch = true;
+    } else {
+      this.paintedUnderLaunch = false;
+    }
     // A server correction of the local hull is drawn easing in; everything
     // else reads the simulated pose.
     const ship = currPlayer.ship;

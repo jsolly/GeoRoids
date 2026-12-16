@@ -391,24 +391,35 @@ export const CUES = {
     minIntervalMs: 30,
     priority: 1,
   },
-  'ui-select': {
+  /** Ship picks: each hull answers in its own voice, a nimble chirp or a heavy servo and rev. */
+  'select-scout': {
     ...base,
     bus: 'ui',
-    asset: 'ui-select',
-    gainDb: -6,
-    voices: 2,
-    pitchJitter: 0.15,
-    priority: 1,
-  },
-  'ui-confirm': {
-    ...base,
-    bus: 'ui',
-    asset: 'ui-confirm',
+    asset: 'select-scout',
     gainDb: -5,
+    voices: 2,
+    pitchJitter: 0,
+    priority: 2,
+  },
+  'select-hauler': {
+    ...base,
+    bus: 'ui',
+    asset: 'select-hauler',
+    gainDb: -4,
+    voices: 2,
+    pitchJitter: 0,
+    priority: 2,
+  },
+  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
+  'launch-ignition': {
+    ...base,
+    bus: 'focus',
+    asset: 'launch-ignition',
+    gainDb: -1,
     voices: 1,
     pitchJitter: 0,
-    duck: [5, 0.5],
-    priority: 6,
+    gainJitterDb: 0,
+    priority: 9,
   },
   /**
    * The HUD's credits counter taking a reward as its flying figure lands: a bright confirm over

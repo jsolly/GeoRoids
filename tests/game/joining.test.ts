@@ -1,9 +1,10 @@
 import { expect } from 'vitest';
-import { startScreen } from '../../scripts/ci-browser-sanity-controls';
+import { playfield, startScreen } from '../../scripts/ci-browser-sanity-controls';
 import { GAME_TICK_MS } from '../../shared/gameClock';
 import { PLAYER_MOTION } from '../../shared/playerMotion';
+import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
-import { joinAs, openGame } from './game.helpers';
+import { joinAs, openGame, reportedHolds } from './game.helpers';
 
 /** The frames the server holds a closed pilot's place for: the 2000 ms reconnect grace. */
 const GRACE_FRAMES = Math.round(PLAYER_MOTION.reconnectGraceMs / GAME_TICK_MS);
@@ -52,5 +53,53 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
     expect(errors).toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+/** Half a second of play. */
+const HALF_SECOND = 30;
+/**
+ * The most frames a launch watched to the end can take: its 2.7 s flight, which ends its
+ * dissolve into play as the ship lands (`LAUNCH_DONE` in `src/rendering/stage/stageScene.ts`),
+ * is 162, with room to spare.
+ */
+const LAUNCH_FRAMES = 240;
+
+test('A pilot who watches the whole launch is held still and out of harm until the ship lands, and then flies', async ({
+  game,
+  browser,
+}) => {
+  const pilot = await openGame(browser, game, 'desktop', 3);
+  const frames = new Frames([pilot.page], game);
+  const stage = pilot.page.locator('#title-stage');
+  try {
+    const start = startScreen(pilot.page);
+    await start.pilotName.fill('Juno');
+    await frames.act(() => start.join.click());
+    await playfield(pilot.page).waitFor({ state: 'visible' });
+
+    // Half a second in, the launch is still flying the ship in over play, and every pose the
+    // page has sent asks the server to hold the hull still and out of collisions.
+    await frames.play(HALF_SECOND);
+    expect(await stage.isVisible()).toBe(true);
+    const flying = await reportedHolds(pilot.page);
+    expect(flying.length).toBeGreaterThan(0);
+    expect(flying.every((held) => held)).toBe(true);
+
+    // The ship lands where play draws it and the stage dissolves; from then on the page lets the
+    // hull go, and the server's spawn blink covers the pilot's first moments in control.
+    await frames.until(
+      async () => !(await stage.isVisible()),
+      'the launch lands and dissolves into play',
+      LAUNCH_FRAMES
+    );
+    const sentBeforeLanding = (await reportedHolds(pilot.page)).length;
+    await frames.play(HALF_SECOND);
+    const flown = (await reportedHolds(pilot.page)).slice(sentBeforeLanding);
+    expect(flown.length).toBeGreaterThan(0);
+    expect(flown.some((held) => held)).toBe(false);
+    expect(pilot.errors).toEqual([]);
+  } finally {
+    await pilot.context.close();
   }
 });

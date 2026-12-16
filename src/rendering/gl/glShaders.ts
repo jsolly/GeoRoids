@@ -26,6 +26,7 @@ import {
   glslFloat,
   glslVec3,
   MATERIAL_GLSL,
+  RIM_DIRECTION,
   SHADING,
   SHADING_GLSL,
 } from '../scene/shading';
@@ -42,6 +43,16 @@ export const HERO_TILE = 256;
 /** Width in canvas pixels, and darkness, of the keyline round each hero hull. */
 const HERO_KEYLINE = 2;
 const HERO_KEYLINE_ALPHA = 0.72;
+/**
+ * The hero silhouette rim: a smooth crew-colored band inside each hull's outline on the side
+ * away from the key light (screen lower right; the framebuffer's y runs up). It is read from
+ * the multisampled tile's coverage, so it is as smooth as the hull's own edge and never fizzes
+ * the way a lit sliver facet does. Its width (device pixels) and strength come per tile.
+ */
+const HERO_RIM_DIRECTION = [RIM_DIRECTION[0], -RIM_DIRECTION[1]] as const;
+const HERO_RIM_TAPS = 4;
+/** The share of its facet rim a hero hull keeps in its tile. */
+const HERO_FACET_RIM = 0.6;
 /** World height at which effects and air lines draw; bodies taller than this hide them. */
 export const EFFECT_HEIGHT = 12;
 const DEPTH_PER_UNIT = 0.002;
@@ -208,7 +219,9 @@ void main() {
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
-  v_rim = i_e.z;
+  // In its tile a hero's facet rim steps back: the composite draws its silhouette rim smoothly
+  // from the tile's coverage, and a full-strength rim on sliver facets would fizz beside it.
+  v_rim = i_e.z * (u_heroPass > 0.5 ? ${glslFloat(HERO_FACET_RIM)} : 1.0);
   // A hero hull is drawn whole in its own full-resolution tile; the scene keeps only its light for the bloom.
   v_glowOnly = u_heroPass < 0.5 && i_e.w > 0.5 ? 1.0 : 0.0;
   v_strobe = beaconStrobe(u_time, beaconPhase(local));
@@ -611,6 +624,7 @@ in vec2 v_uv;
 uniform sampler2D u_scene;
 uniform sampler2D u_hero;
 uniform vec4 u_heroTiles[${HERO_SLOTS}]; // canvas pixel of the tile's lower-left corner, its atlas texel
+uniform vec4 u_heroRim[${HERO_SLOTS}];   // rim color times strength, rim width in device pixels
 uniform int u_heroCount;
 uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
@@ -649,6 +663,16 @@ vec4 heroes(out float keyline) {
     ivec2 local = pixel - ivec2(tile.xy);
     if (local.x >= 0 && local.y >= 0 && local.x < ${HERO_TILE} && local.y < ${HERO_TILE}) {
       vec4 h = texelFetch(u_hero, corner + local, 0);
+      if (h.a > 0.0) {
+        // How much open space lies just beyond this pixel toward the rim side, nearest taps weighed most.
+        vec4 rim = u_heroRim[i];
+        float open = 0.0;
+        for (int k = 1; k <= ${HERO_RIM_TAPS}; k++) {
+          vec2 reach = vec2(${glslFloat(HERO_RIM_DIRECTION[0])}, ${glslFloat(HERO_RIM_DIRECTION[1])}) * rim.w * float(k) / ${glslFloat(HERO_RIM_TAPS)};
+          open += (1.0 - heroCover(corner, local + ivec2(floor(reach + 0.5)))) * float(${HERO_RIM_TAPS + 1} - k);
+        }
+        h.rgb += rim.rgb * h.a * open / ${glslFloat(((HERO_RIM_TAPS + 1) * HERO_RIM_TAPS) / 2)};
+      }
       float around = max(
         max(heroCover(corner, local + ivec2(${HERO_KEYLINE}, 0)), heroCover(corner, local - ivec2(${HERO_KEYLINE}, 0))),
         max(heroCover(corner, local + ivec2(0, ${HERO_KEYLINE})), heroCover(corner, local - ivec2(0, ${HERO_KEYLINE}))));

@@ -195,6 +195,9 @@ interface ShipPose {
   lastAngle: number;
   lastBank: number;
   lastTime: number;
+  /** The hull's velocity last frame, world units per second: the path's tangent there. */
+  lastVx: number;
+  lastVy: number;
   engine: number;
   /** Engine level (with ignition) last frame, to catch a spool-up. */
   lastLevel: number;
@@ -216,6 +219,16 @@ interface CrewHullInput {
    * look. Omitted for hulls that are not crew, which burn in their look's identity color.
    */
   callsign?: Readonly<Rgb> | null;
+}
+
+/**
+ * How much of `velocity * span` a Hermite tangent may take: all of it, unless that would reach
+ * past 1.5 chords (a correction or a snap moved the drawn hull off its own velocity), where it
+ * is cut back so the curve cannot loop.
+ */
+function tangentScale(vx: number, vy: number, span: number, chord: number): number {
+  const reach = Math.hypot(vx, vy) * span;
+  return reach > 1.5 * chord && reach > 0 ? (1.5 * chord * span) / reach : span;
 }
 
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
@@ -421,6 +434,8 @@ export class ShipScene {
         lastAngle: ship.angle,
         lastBank: 0,
         lastTime: Number.NaN,
+        lastVx: 0,
+        lastVy: 0,
         engine: 0,
         lastLevel: 0,
         recoil: 0,
@@ -612,6 +627,17 @@ export class ShipScene {
     const fromAngle = ship.angle - turn;
     const fromBank = resumed ? pose.lastBank : pose.bank;
     const span = resumed ? Math.max(0, frame.time - pose.lastTime) : 0;
+    // The hull's path between the two poses is a Hermite curve on its velocities at each end,
+    // so a slow frame's samples bend round the turn instead of cutting a straight chord.
+    const velocityX = ship.velocity.x * GAME.FPS;
+    const velocityY = ship.velocity.y * GAME.FPS;
+    const chord = Math.hypot(x - fromX, y - fromY);
+    const t0 = tangentScale(pose.lastVx, pose.lastVy, span, chord);
+    const t1 = tangentScale(velocityX, velocityY, span, chord);
+    const fromTx = pose.lastVx * t0;
+    const fromTy = pose.lastVy * t0;
+    const toTx = velocityX * t1;
+    const toTy = velocityY * t1;
     const steps = running
       ? Math.max(
           1,
@@ -629,6 +655,8 @@ export class ShipScene {
     pose.lastAngle = ship.angle;
     pose.lastBank = pose.bank;
     pose.lastTime = frame.time;
+    pose.lastVx = velocityX;
+    pose.lastVy = velocityY;
     for (let n = 0; n < outline.nozzles.length; n++) {
       const nozzle = outline.nozzles[n] as { f: number; p: number };
       const trail = pose.trails[n] as NozzleTrail;
@@ -673,12 +701,18 @@ export class ShipScene {
       for (let i = fresh ? steps : 1; i <= steps; i++) {
         const u = i / steps;
         const angle = fromAngle + turn * u;
+        const u2 = u * u;
+        const u3 = u2 * u;
+        const startWeight = 2 * u3 - 3 * u2 + 1;
+        const endWeight = 3 * u2 - 2 * u3;
+        const startTangent = u3 - 2 * u2 + u;
+        const endTangent = u3 - u2;
         this.placeOnHull(
           mesh,
           angle,
           fromBank + (pose.bank - fromBank) * u,
-          fromX + (x - fromX) * u,
-          fromY + (y - fromY) * u,
+          fromX * startWeight + x * endWeight + fromTx * startTangent + toTx * endTangent,
+          fromY * startWeight + y * endWeight + fromTy * startTangent + toTy * endTangent,
           scale,
           nozzle.f,
           nozzle.p,

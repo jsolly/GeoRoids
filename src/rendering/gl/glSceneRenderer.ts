@@ -35,6 +35,7 @@ import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_HERO,
+  MESH_RIM,
   MESH_ROW,
   RIBBON_SEGMENT_VERTICES,
   RIBBON_VERTEX,
@@ -42,7 +43,7 @@ import {
   ROCK_ROW,
   type SceneFrame,
 } from '../scene/sceneFrame';
-import { hexToRgb, SHADOW_DIRECTION } from '../scene/shading';
+import { hexToRgb, SHADING, SHADOW_DIRECTION } from '../scene/shading';
 import {
   ATLAS_WIDTH,
   BLUR_FRAGMENT,
@@ -73,6 +74,12 @@ const HERO_ATLAS = HERO_TILE * 2;
 const HERO_SAMPLES = 4;
 /** Canvas pixels kept clear round a hero's reach, for its antialiased edge. */
 const HERO_PAD = 3;
+/**
+ * The composite's silhouette rim on each hero hull: its strength per unit of the hull's rim
+ * strength (local 2.9, teammate 1.8), and its width as a share of the hull's on-screen reach,
+ * kept between a pixel and a half and seven device pixels.
+ */
+const HERO_RIM = { gain: 0.2, widthShare: 0.07, minWidth: 1.5, maxWidth: 7 } as const;
 
 interface GlTargetConfig {
   /**
@@ -185,6 +192,7 @@ export class GlSceneRenderer {
     | 'u_lightCount'
     | 'u_hero'
     | 'u_heroTiles'
+    | 'u_heroRim'
     | 'u_heroCount'
   >;
   private readonly atlas: WebGLTexture;
@@ -192,6 +200,8 @@ export class GlSceneRenderer {
   private readonly heroArray: WebGLVertexArrayObject;
   /** Per hero this frame: canvas pixel x, y of the tile's corner, atlas x, y. */
   private readonly heroTiles = new Float32Array(HERO_SLOTS * 4);
+  /** Per hero this frame: its silhouette rim color times strength, and the rim's width in device pixels. */
+  private readonly heroRims = new Float32Array(HERO_SLOTS * 4);
   /** Per hero this frame: its tile's view (center x, y, clip per world unit x, y). */
   private readonly heroViews = new Float32Array(HERO_SLOTS * 4);
   /** Mesh row of each tiled hero. */
@@ -312,6 +322,7 @@ export class GlSceneRenderer {
       'u_lightCount',
       'u_hero',
       'u_heroTiles',
+      'u_heroRim',
       'u_heroCount',
     ]);
 
@@ -854,6 +865,7 @@ export class GlSceneRenderer {
     gl.uniform1i(cu.u_hero as WebGLUniformLocation, 3);
     gl.uniform1i(cu.u_heroCount as WebGLUniformLocation, this.heroCount);
     gl.uniform4fv(cu.u_heroTiles as WebGLUniformLocation, this.heroTiles);
+    gl.uniform4fv(cu.u_heroRim as WebGLUniformLocation, this.heroRims);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
@@ -903,6 +915,17 @@ export class GlSceneRenderer {
       this.heroViews[t + 1] = view.centerY + (targets.height / 2 - cornerY - HERO_TILE / 2) / ky;
       this.heroViews[t + 2] = (2 * kx) / HERO_TILE;
       this.heroViews[t + 3] = (-2 * ky) / HERO_TILE;
+      // The silhouette rim: the crew color toward white, as strong as the hull's facet rim,
+      // a fixed share of the hull's on-screen reach wide.
+      const strength = (rows[o + MESH_RIM] as number) * HERO_RIM.gain;
+      for (let c = 0; c < 3; c++) {
+        const identity = rows[o + 8 + c] as number;
+        this.heroRims[t + c] = (identity + (1 - identity) * SHADING.rimWhiteMix) * strength;
+      }
+      this.heroRims[t + 3] = Math.min(
+        HERO_RIM.maxWidth,
+        Math.max(HERO_RIM.minWidth, (half - HERO_PAD) * HERO_RIM.widthShare)
+      );
       this.heroRows[count] = row;
       count += 1;
     }

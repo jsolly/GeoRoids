@@ -59,6 +59,7 @@ import { rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
   RIBBON_SEGMENT_VERTICES,
@@ -1100,7 +1101,7 @@ export class CanvasSceneRenderer {
       const glow = d[o + 14] as number;
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
-      const rim = d[o + 18] as number;
+      const rim = d[o + MESH_RIM] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);

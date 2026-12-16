@@ -21,6 +21,8 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
  */
 export const MESH_ROW = 20;
 /** Where a mesh row's hero flag sits. */
+/** Where a mesh row keeps its rim strength. */
+export const MESH_RIM = 18;
 export const MESH_HERO = 19;
 /**
  * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
@@ -228,7 +230,7 @@ export function pushMesh(
   d[o + 15] = look.alpha ?? 1;
   d[o + 16] = look.depthBias ?? 0;
   d[o + 17] = look.spread ?? 0;
-  d[o + 18] = look.rim ?? 1;
+  d[o + MESH_RIM] = look.rim ?? 1;
   const hero = look.hero === true && !((look.spread ?? 0) > 0) && frame.heroCount < HERO_SLOTS;
   d[o + MESH_HERO] = hero ? 1 : 0;
   if (hero) {

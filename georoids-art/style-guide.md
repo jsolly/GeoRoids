@@ -227,12 +227,15 @@ ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
-Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
-color (green-teal for you, blue for teammates, both deepened so a wingman's
-exhaust alone tells the crews apart), with a narrow white-hot core at the bell.
+Engines blow a tapered, additive exhaust ribbon out of each bell in the pilot's
+callsign color (green-teal for you, sky blue for the first teammate and the
+callsign palette for the rest, deepened so a wingman's exhaust alone tells the
+crews apart), with a narrow white-hot core at the bell.
 It grows with thrust, flickers in width, weaves as its tail cools, fades over
-200 to 500 ms and is sampled from the bells' drawn positions between frames, so
-it stays on the bells and curls around a turn without kinks; a hard turn
+200 to 500 ms and is sampled from the bells' drawn positions between frames,
+laid along a curve through the hull's velocity at both frames, so it stays on
+the bells and curls around a turn without kinks even when frames come slowly;
+a hard turn
 shortens it, so a pivot leaves a thin hook rather than a ring. A spool-up
 throws a hot puff and sparks out of the bells. A hull banks up to 25 degrees
 into a turn, and its key light and crew-colored rim slide across the facets as
@@ -286,7 +289,7 @@ play uses it.
   engine. Instanced, vertex-pulled, flat-shaded meshes; instanced particles in
   preallocated rings with closed-form motion; contour lines as SDF capsules from
   the existing terrain patches; a drop-shadow pass; and the post pass. At most
-  13 draw calls per frame, plus one per hero hull.
+  14 draw calls per frame, plus one per hero hull.
 - **Post budget.** Bright pass at half resolution on desktop and quarter
   resolution on phones, at most two blur mips, one composite. Use RGBA16F only
   when a float color-buffer extension exists, else RGBA8.
@@ -309,9 +312,13 @@ play uses it.
   four, your own first) is drawn with 4× MSAA into its own tile at the canvas's
   full backing resolution, aligned pixel for pixel with the canvas, and the
   composite lays it over the scene with a thin dark keyline that cuts it out of
-  the contour lines. The scene keeps only its drop shadow and emissive light,
-  which feed the bloom. The Canvas 2D twin already paints at full resolution
-  and has no keyline. Glass canopies, gun barrels and pipes are shaded
+  the contour lines. Inside the outline, on the side away from the key, the
+  composite adds a smooth crew-colored silhouette rim read from the tile's
+  coverage, so the rim is as clean as the multisampled edge, and the hull's own
+  facet rim steps back to 60% so sliver facets cannot fizz beside it. The scene
+  keeps only its drop shadow and emissive light, which feed the bloom. The
+  Canvas 2D twin already paints at full resolution and has neither keyline nor
+  silhouette rim; its facet rim stays at full strength. Glass canopies, gun barrels and pipes are shaded
   smoothly so their highlight slides as the hull turns; every other face stays
   flat.
 - **Particles.** About 3000 live particles on desktop and 1800 on phones.

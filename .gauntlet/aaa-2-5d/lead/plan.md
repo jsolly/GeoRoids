@@ -85,17 +85,17 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 2. A capture agent runs the harness against that worktree and builds blind sets.
 3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
-5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
+5. Ours wins every pair: the piece is done. Its builds already reach `gauntlet/aaa-2-5d` every round (see Progress previews).
 
-## Progress previews (John, 2026-12-15)
+## Progress previews (John, 2026-12-15 and 2026-12-16)
 
-John watches progress through the previews, so the lead refreshes both after every critic round, winners and losers alike, and at least once per wave:
+John follows progress on one link: the Railway preview of jsolly/GeoRoids#1088. There's no Vercel preview, no `preview/` branch, and no second PR.
 
-1. Build a throwaway integration in `/home/user/wt-preview`: `gauntlet/aaa-2-5d` plus every piece branch's latest commit. Resolve conflicts by keeping both pieces' intent; take either side of Wiki media. It never merges anywhere.
-2. Check types, `check:shaders` and `build`, and smoke-test it in a browser.
-3. Push it to `preview/aaa-2-5d`. Confirm the Vercel branch alias `georoids-git-preview-aaa-2-5d-jsollys-projects.vercel.app` points at that SHA's deployment. That preview is client-only and joins the production server: don't enter the game there.
-4. Comment `/preview` on the draft PR from `preview/aaa-2-5d`. Wait for the reply, check `/preview-release.txt` serves the pushed SHA, and verify the Railway preview in a browser. It runs the integrated server on a throwaway world, so it is the one that shows physics and server pieces.
-5. Tell John both links, the SHA, and which pieces are in it, judged or not.
+1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
+2. Check types, `check:shaders` and `build`, smoke-test in a browser, then push.
+3. Comment `/preview` on #1088, alone on the first line, followed by the Claude Code footer. Wait for the reply, confirm `/preview-release.txt` serves the pushed SHA, then play it in a browser. It runs the whole stack on a throwaway world.
+4. Send John the Railway link, the SHA, and which pieces are in it, judged or not.
+5. Builders merge `gauntlet/aaa-2-5d` back into their piece branch before they start their next round.
 
 ## Self-sufficiency and perf
 

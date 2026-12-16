@@ -4,11 +4,14 @@
  * twin calls, so both backends share one model.
  */
 
+import { CONTOUR_LOCK_GLSL, CONTOUR_LOCK_LOOK, STAR_DUST_GLSL } from '../scene/floorLook';
+import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
-import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { CONTOUR_INK } from '../scene/sceneFrame';
-import { FACET_HASH_GLSL, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
+import { ROCK_FACETS_PER_VERTEX, ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
+import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
+import { ROCK_LIGHT } from '../scene/rockMinerals';
+import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -31,19 +34,29 @@ vec4 clipAt(vec2 world, float height) {
 
 const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
 
-/** Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables. */
+/**
+ * Instanced SDF capsules: contours, stars, conduits, spokes, shots and cables.
+ * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
+ * world units per CSS pixel for the contour floor, whose ink is sized on screen.
+ * Contour rows carry their level in `i_tail.w` (a hairline's is half-integer, so the lock
+ * never matches it); the lock lights the level `u_focus.w`.
+ */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
 layout(location = 2) in vec4 i_style; // half width, glow, r, g
 layout(location = 3) in vec4 i_tail;  // b, alpha, occlusion, contour level
-uniform float u_pixel;   // world units per device pixel
-uniform float u_height;  // draw height for depth testing
+uniform float u_pixel;      // world units per device pixel
+uniform float u_height;     // draw height for depth testing
+uniform float u_widthScale; // world units per row width unit
+uniform vec4 u_focus;       // x, y, strength (0 = off), contour level
+uniform vec2 u_pulse;       // engage pulse radius, strength
 out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out vec4 v_style;
 flat out vec4 v_tail;
+flat out float v_focused;
 void main() {
   vec2 a = i_segment.xy;
   vec2 b = i_segment.zw;
@@ -51,14 +64,20 @@ void main() {
   float len = length(d);
   vec2 t = len > 1e-5 ? d / len : vec2(1.0, 0.0);
   vec2 n = vec2(-t.y, t.x);
-  float reach = i_style.x + i_style.y * 2.5 + u_pixel * 1.5;
+  float halfWidth = i_style.x * u_widthScale;
+  float glow = i_style.y * u_widthScale;
+  float focused = (u_focus.z > 0.0 || u_pulse.y > 0.0) && abs(i_tail.w - u_focus.w) < 0.25 ? 1.0 : 0.0;
+  float lockMax = focused * (u_focus.z + u_pulse.y);
+  float reach = halfWidth + ${glslFloat(CONTOUR_LOCK_LOOK.widen)} * u_widthScale * lockMax
+    + glow * (1.0 + ${glslFloat(CONTOUR_LOCK_LOOK.glowGrowth)} * lockMax) * 2.5 + u_pixel * 1.5;
   float along = mix(-reach, len + reach, a_corner.x);
   v_local = vec2(along, a_corner.y * reach);
   vec2 world = a + t * along + n * a_corner.y * reach;
   v_world = world;
   v_length = len;
-  v_style = i_style;
+  v_style = vec4(halfWidth, glow, i_style.zw);
   v_tail = i_tail;
+  v_focused = focused;
   gl_Position = clipAt(world, u_height);
 }`;
 
@@ -68,27 +87,37 @@ in vec2 v_world;
 flat in float v_length;
 flat in vec4 v_style;
 flat in vec4 v_tail;
+flat in float v_focused;
 uniform float u_pixel;
+uniform float u_widthScale;
+uniform float u_glowAlpha;
 uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
+uniform vec2 u_pulse;      // engage pulse radius, strength
 uniform vec3 u_focusColor;
 out vec4 outColor;
+${CONTOUR_LOCK_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
-  float halfWidth = max(v_style.x, u_pixel * 0.5);
-  float core = 1.0 - smoothstep(halfWidth - u_pixel * 0.5, halfWidth + u_pixel * 0.5, d);
-  // Sub-pixel cores keep their brightness as coverage rather than vanishing.
-  core *= min(1.0, v_style.x / (u_pixel * 0.5));
-  float glowRadius = max(v_style.y, 1e-4);
-  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? ${CONTOUR_INK.glowAlpha.toFixed(3)} : 0.0);
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
-  if (u_focus.z > 0.0 && abs(v_tail.w - u_focus.w) < 0.5) {
-    vec2 f = v_world - u_focus.xy;
-    float lock = exp(-dot(f, f) / ${(CONTOUR_INK.lockRadius * CONTOUR_INK.lockRadius).toFixed(1)}) * u_focus.z;
-    color = mix(color, u_focusColor, lock * ${CONTOUR_INK.lockColorMix.toFixed(3)});
-    alpha *= 1.0 + lock * ${CONTOUR_INK.lockGain.toFixed(3)};
+  float halfWidth = v_style.x;
+  float glowRadius = max(v_style.y, 1e-4);
+  float glowGain = 1.0;
+  if (v_focused > 0.5) {
+    // The lock look is sized in CSS pixels, like the contour ink it lights.
+    float lock = contourLock(v_world, u_focus, u_pulse);
+    float cssHalf = halfWidth / u_widthScale;
+    float cssGlow = glowRadius / u_widthScale;
+    glowGain = lockedInk(lock, u_focusColor, color, alpha, cssHalf, cssGlow);
+    halfWidth = cssHalf * u_widthScale;
+    glowRadius = cssGlow * u_widthScale;
   }
+  float drawnHalf = max(halfWidth, u_pixel * 0.5);
+  float core = 1.0 - smoothstep(drawnHalf - u_pixel * 0.5, drawnHalf + u_pixel * 0.5, d);
+  // Sub-pixel cores keep their brightness as coverage rather than vanishing.
+  core *= min(1.0, halfWidth / (u_pixel * 0.5));
+  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * (v_style.y > 0.0 ? u_glowAlpha * glowGain : 0.0);
   float light = (core + glow) * alpha;
   outColor = vec4(color * light, min(1.0, core * alpha) * v_tail.z);
 }`;
@@ -140,57 +169,153 @@ void main() {
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
-    // Only the body casts the shadow; mounted parts would darken it twice.
-    if (v_material != 0.0) { ${OFFSCREEN} }
+    // Only bodies and crew paint cast the shadow; mounted parts would darken it twice.
+    if (v_material != ${MESH_MATERIAL.body}.0 && v_material != ${MESH_MATERIAL.paint}.0) { ${OFFSCREEN} }
     world += u_shadowDir * (i_b.w + t0.z) * i_a.z;
     height = 0.0;
   }
   gl_Position = clipAt(world, height);
 }`;
 
-/** Procedural faceted rocks raised from up to 16 normalized outline offsets. */
+/**
+ * Procedural faceted rocks raised from up to 16 normalized outline offsets.
+ * Each facet is lit once per vertex into flat outputs (all three corners
+ * agree), so the fragment stage only draws its edge lines and damage seams.
+ */
 export const ROCK_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec4 i_a; // x, y, size, angle
 layout(location = 1) in vec4 i_b; // vertices, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
-layout(location = 3) in vec4 i_d; // albedo, glow, lift, 0
-layout(location = 4) in vec4 i_o0;
-layout(location = 5) in vec4 i_o1;
-layout(location = 6) in vec4 i_o2;
-layout(location = 7) in vec4 i_o3;
-${MESH_VERTEX_BODY}
+layout(location = 3) in vec4 i_d; // albedo, glow, lift, mineral
+layout(location = 4) in vec4 i_e; // damage, hit x, hit y, squash
+layout(location = 5) in vec4 i_o0;
+layout(location = 6) in vec4 i_o1;
+layout(location = 7) in vec4 i_o2;
+layout(location = 8) in vec4 i_o3;
+uniform float u_shadow;
+uniform vec2 u_shadowDir;
+flat out vec3 v_color;
+flat out vec3 v_edge;      // edge light rgb
+flat out vec3 v_crease;    // crease darkness of the edges facing corners 0, 1, 2
+flat out vec3 v_rimLine;   // rim line strength of the same edges (silhouette only)
+flat out vec3 v_rimColor;
+flat out vec3 v_seams;     // seam opening of the same edges
+flat out vec4 v_seamColor; // rgb, alpha
+flat out float v_alpha;
+flat out float v_lineWidth; // world units
+flat out float v_seamWidth; // world units
+out vec3 v_bary;
+out float v_rim;
+int g_count;
+int g_mineral;
+uint g_seed;
+float g_squash;
+vec2 g_dir;
 float rockOffset(int k) {
   vec4 block = k < 4 ? i_o0 : k < 8 ? i_o1 : k < 12 ? i_o2 : i_o3;
   int lane = k - (k / 4) * 4;
   return lane == 0 ? block.x : lane == 1 ? block.y : lane == 2 ? block.z : block.w;
 }
-${ROCK_GEOMETRY_GLSL}
 ${FACET_HASH_GLSL}
+${SHADING_GLSL}
+${ROCK_GEOMETRY_GLSL}
+${ROCK_LIGHT_GLSL}
+${PLACEMENT_GLSL}
 void main() {
-  int count = int(i_b.x + 0.5);
+  g_count = int(i_b.x + 0.5);
+  g_mineral = int(i_d.w + 0.5);
+  g_seed = uint(i_b.y);
+  g_squash = i_e.w;
+  g_dir = i_e.yz;
   int facet = gl_VertexID / 3;
   int corner = gl_VertexID - facet * 3;
-  if (facet >= count * 3) { ${OFFSCREEN} }
-  vec4 c0 = rockCorner(count, facet, 0);
-  vec4 c1 = rockCorner(count, facet, 1);
-  vec4 c2 = rockCorner(count, facet, 2);
-  vec4 here = corner == 0 ? c0 : corner == 1 ? c1 : c2;
-  vec3 n = normalize(cross(c1.xyz - c0.xyz, c2.xyz - c0.xyz));
-  if (n.z < 0.0) { n = -n; }
-  v_normal = bankAndTurn(n, 0.0, i_a.w);
+  if (facet >= g_count * ${ROCK_FACETS_PER_VERTEX}) { ${OFFSCREEN} }
+  vec4 here = rockCorner(facet, corner);
   vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
-  v_material = 0.0;
-  v_jitter = facetJitter(uint(i_b.y), uint(facet));
-  v_edge = here.w;
-  v_identity = i_c;
-  v_look = vec4(i_d.x, i_b.z, i_d.y, i_b.w);
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_d.z + p.z) * i_a.z;
+  v_alpha = i_b.w;
+  v_rim = here.w;
+  v_bary = corner == 0 ? vec3(1.0, 0.0, 0.0) : corner == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
   if (u_shadow > 0.5) {
     world += u_shadowDir * (i_d.z + here.z) * i_a.z;
-    height = 0.0;
+    gl_Position = clipAt(world, 0.0);
+    return;
   }
+  vec4 c0 = rockCorner(facet, 0);
+  vec4 c1 = rockCorner(facet, 1);
+  vec4 c2 = rockCorner(facet, 2);
+  vec3 n = normalize(cross(c1.xyz - c0.xyz, c2.xyz - c0.xyz));
+  if (n.z < 0.0) { n = -n; }
+  n = bankAndTurn(n, 0.0, i_a.w);
+  float damage = i_e.x;
+  float edge = (c0.w + c1.w + c2.w) / 3.0;
+  vec3 color = shadeRockFacet(n, (c0.xy + c1.xy + c2.xy) / 3.0, edge,
+                              facetJitter(g_seed, uint(facet)), g_mineral, i_c.rgb, i_c.a, i_d.x,
+                              damage, i_d.y, i_b.z, g_dir);
+  v_color = color * i_b.w;
+  v_edge = rockEdgeColor(i_c.rgb, g_mineral) * rockEdgeFade(edge) * i_b.w;
+  v_lineWidth = rockEdgeWidth(i_a.z);
+  v_seamWidth = rockSeamWidth(i_a.z);
+  int p0 = rockPoint(facet, 0);
+  int p1 = rockPoint(facet, 1);
+  int p2 = rockPoint(facet, 2);
+  v_crease = vec3(rockCrease(g_seed, g_mineral, p1, p2), rockCrease(g_seed, g_mineral, p2, p0),
+                  rockCrease(g_seed, g_mineral, p0, p1));
+  // Edge midpoints, turned with the rock: the rim line stays lit on the world-fixed side.
+  vec2 m0 = bankAndTurn(vec3((c1.xy + c2.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  vec2 m1 = bankAndTurn(vec3((c2.xy + c0.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  vec2 m2 = bankAndTurn(vec3((c0.xy + c1.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
+  v_rimLine = vec3(rockRimLine(g_mineral, p1, p2, m0), rockRimLine(g_mineral, p2, p0, m1),
+                   rockRimLine(g_mineral, p0, p1, m2));
+  v_rimColor = rockRimColor(i_c.rgb) * i_b.w;
+  v_seams = damage > 0.0
+    ? vec3(rockSeam(g_seed, p1, p2, damage), rockSeam(g_seed, p2, p0, damage), rockSeam(g_seed, p0, p1, damage))
+    : vec3(0.0);
+  v_seamColor = vec4(rockSeamColor(i_c.rgb) * i_b.w, i_b.w);
   gl_Position = clipAt(world, height);
+}`;
+
+export const ROCK_FRAGMENT = `${HEADER}
+flat in vec3 v_color;
+flat in vec3 v_edge;
+flat in vec3 v_crease;
+flat in vec3 v_rimLine;
+flat in vec3 v_rimColor;
+flat in vec3 v_seams;
+flat in vec4 v_seamColor;
+flat in float v_alpha;
+flat in float v_lineWidth;
+flat in float v_seamWidth;
+in vec3 v_bary;
+in float v_rim;
+uniform float u_shadow;
+uniform float u_pixel; // world units per device pixel
+out vec4 outColor;
+void main() {
+  if (u_shadow > 0.5) {
+    outColor = vec4(0.0, 0.0, 0.0, ${SHADING.shadowAlpha.toFixed(3)} * (1.0 - v_rim * v_rim) * v_alpha);
+    return;
+  }
+  // Distance to each facet edge in device pixels; neighbours draw the other half of a shared edge.
+  vec3 d = v_bary / max(fwidth(v_bary), vec3(1e-6));
+  float edgeHalf = max(v_lineWidth * 0.5 / u_pixel, 0.5);
+  float seamHalf = max(v_seamWidth * 0.5 / u_pixel, 0.75);
+  vec3 lines = 1.0 - smoothstep(vec3(edgeHalf - 0.5), vec3(edgeHalf + 0.5), d);
+  float coreHalf = max(seamHalf * ${ROCK_LIGHT.seamCore.toFixed(3)}, 0.6);
+  vec3 lips = (1.0 - smoothstep(vec3(seamHalf - 0.75), vec3(seamHalf + 0.75), d)) * v_seams;
+  vec3 cores = (1.0 - smoothstep(vec3(coreHalf - 0.5), vec3(coreHalf + 0.5), d)) * v_seams;
+  float line = max(lines.x, max(lines.y, lines.z));
+  vec3 creases = lines * v_crease;
+  vec3 rims = lines * v_rimLine;
+  float crease = max(creases.x, max(creases.y, creases.z));
+  float rim = max(rims.x, max(rims.y, rims.z));
+  float lip = max(lips.x, max(lips.y, lips.z));
+  float core = max(cores.x, max(cores.y, cores.z));
+  vec3 color = v_color * (1.0 - crease) + v_edge * line + v_rimColor * rim;
+  // A seam is a crack: a dark lip round a core glowing in the mineral's color.
+  color *= 1.0 - ${ROCK_LIGHT.seamLip.toFixed(3)} * lip;
+  outColor = vec4(mix(color, v_seamColor.rgb, core), v_alpha);
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}
@@ -216,7 +341,7 @@ void main() {
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
   vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, 1.0,
-                          v_look.y, emissive);
+                          v_look.y, emissive, 0.0);
   outColor = vec4(color * v_look.w, v_look.w);
 }`;
 
@@ -226,7 +351,7 @@ layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 p_a; // x0, y0, vx, vy
 layout(location = 2) in vec4 p_b; // t0, life, size0, size1
 layout(location = 3) in vec4 p_c; // rgba
-layout(location = 4) in vec4 p_d; // kind, drag, 0, seed
+layout(location = 4) in vec4 p_d; // kind, drag, curl, seed
 uniform float u_time;
 out vec2 v_uv;
 flat out vec4 v_color;
@@ -241,6 +366,11 @@ void main() {
   float drag = p_d.y;
   vec2 position = vec2(particleAxis(p_a.x, p_a.z, drag, age), particleAxis(p_a.y, p_a.w, drag, age));
   vec2 velocity = p_a.zw * exp(-drag * age);
+  if (p_d.z != 0.0) {
+    float launch = length(p_a.zw);
+    vec2 normal = launch > 1e-3 ? vec2(-p_a.w, p_a.z) / launch : vec2(0.0, 1.0);
+    position += normal * particleCurl(p_d.z, p_d.w, age, progress);
+  }
   float size = particleSize(p_b.z, p_b.w, progress);
   vec2 axis = vec2(1.0, 0.0);
   vec2 extent = vec2(size);
@@ -294,6 +424,12 @@ void main() {
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
+  } else if (kind == ${PARTICLE_KIND.trail}.0) {
+    // Crew-coloured haze with a hot core that cools within the first fifth of its life.
+    float haze = exp(-r * r * 3.2);
+    float core = exp(-r * r * 11.0) * (1.0 - smoothstep(0.0, 0.22, f));
+    vec3 hot = vec3(0.92, 0.98, 1.0);
+    c = (v_color.rgb * haze * 1.25 + hot * core * 0.55) * (1.0 - f) * (1.0 - 0.35 * f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.ring}.0) {
     float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
@@ -358,20 +494,38 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
-/** One composite: bloom, tonemap shoulder, vignette, damage pulse, dither. */
+/**
+ * One composite: the contour floor (elevation tint, haze and star dust) under the scene, bloom, tonemap shoulder,
+ * vignette, damage pulse, dither. The scene target starts transparent and every
+ * pass blends premultiplied, so its alpha is how much of the floor is covered.
+ */
 export const COMPOSITE_FRAGMENT = `${HEADER}
 in vec2 v_uv;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloom;
+uniform sampler2D u_floor;
 uniform float u_bloomGain;
 uniform float u_aspect;
 uniform float u_damage;
 uniform vec4 u_sceneRect;
+uniform vec4 u_world;    // view center x, y, visible world width, height
+uniform vec4 u_floorMap; // floor origin x, y, cells per world unit, 1 / samples per side (0: no floor)
+uniform vec3 u_void;
+uniform vec2 u_dustScale; // world units per device pixel, world units per CSS pixel
 out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
+${STAR_DUST_GLSL}
 void main() {
-  vec3 c = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy)).rgb + texture(u_bloom, v_uv).rgb * u_bloomGain;
+  vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
+  vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
+  vec3 floorColor = u_void;
+  if (u_floorMap.w > 0.0) {
+    vec2 cell = (world - u_floorMap.xy) * u_floorMap.z;
+    floorColor = texture(u_floor, (cell + 0.5) * u_floorMap.w).rgb;
+  }
+  floorColor += starDust(world, u_dustScale.x, u_dustScale.y);
+  vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
   vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);
   float edge = length(q) * 1.05;

@@ -113,6 +113,8 @@ interface Pose {
   readonly sequence: number;
   /** The heading the frame shows, in radians. */
   readonly angle: number;
+  /** Where the frame shows the ship, in world units (y grows south). */
+  readonly position: { readonly x: number; readonly y: number };
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -233,7 +235,11 @@ class Seen {
       return;
     }
     for (const entity of read.state.entities) {
-      this.poses.set(entity.id, { sequence: read.metadata.sequence, angle: entity.angle });
+      this.poses.set(entity.id, {
+        sequence: read.metadata.sequence,
+        angle: entity.angle,
+        position: { x: entity.position.x, y: entity.position.y },
+      });
     }
   }
 }
@@ -349,4 +355,47 @@ export function headingSteps(headings: readonly number[]): number[] {
     steps.push(headingChange(headings[index - 1] ?? 0, headings[index] ?? 0));
   }
   return steps;
+}
+
+/**
+ * The crew roster the HUD paints, as the page words it for screen readers: one line per
+ * crewmate, nearest first, such as `Ash, 600 m north-east`.
+ */
+export function crewReadout(page: Page): Promise<string[]> {
+  return page.locator('#crew-readout li').allTextContents();
+}
+
+const COMPASS = [
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west',
+  'north',
+  'north-east',
+];
+
+/**
+ * Where `observer`'s latest frame shows ship `to` from ship `from`: the range in world units
+ * (one a metre) and every compass point a pilot would call that bearing. A bearing within a few
+ * degrees of the line between two points could fairly be called either.
+ */
+export async function crewmateFrom(
+  observer: { refresh(): Promise<void>; readonly poses: ReadonlyMap<string, Pose> },
+  from: string,
+  to: string
+): Promise<{ range: number; compass: string[] }> {
+  await observer.refresh();
+  const a = observer.poses.get(from)?.position;
+  const b = observer.poses.get(to)?.position;
+  assert(a && b, `The observer's frames show no ship ${a ? to : from}`);
+  const bearing = Math.atan2(b.y - a.y, b.x - a.x);
+  const eighth = Math.PI / 4;
+  const compass = new Set<string>();
+  for (const lean of [-0.1, 0, 0.1]) {
+    const step = Math.round((bearing + lean) / eighth);
+    compass.add(COMPASS[((step % 8) + 8) % 8] ?? 'east');
+  }
+  return { range: Math.hypot(b.x - a.x, b.y - a.y), compass: [...compass] };
 }

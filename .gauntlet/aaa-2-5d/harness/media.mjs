@@ -1,5 +1,5 @@
 // ffmpeg helpers: A/V mux, filmstrips, spectrograms and audio/visual summaries.
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureDir, run } from './util.mjs';
 
@@ -252,19 +252,112 @@ export function visualFlashes(file) {
   };
 }
 
-/** Share of audio onsets that land within +-windowS of a visual flash (sound/picture sync). */
-export function syncScore(onsets, flashes, windowS = 0.12) {
+/** Cues shorter than this are silent unlock blips, not sounds a player hears. */
+const MIN_CUE_S = 0.02;
+/** Buffers longer than this (or looping) are music beds and stems, not one-shot sounds. */
+const MAX_ONE_SHOT_S = 5;
+/** Cues starting within this of each other (an impact's layers) count as one sound start. */
+const CUE_CLUSTER_S = 0.05;
+const MP4 = /\.mp4$/u;
+
+/** `<clip>.cues.json`: where capture.mjs writes a clip's cue log. */
+export function cueLogPath(clipFile) {
+  return clipFile.replace(MP4, '.cues.json');
+}
+
+/**
+ * Places the page's cue log (browser.mjs `installCueLog`) on a clip's timeline: each cue's `t` is
+ * seconds from the clip's first frame, on the wall clock `muxClip` cut video and audio on.
+ */
+export function cuesForClip(log, { startEpoch, durationS }) {
+  const cues = (log?.cues ?? [])
+    .map((cue) => ({ t: Number(((cue.epoch - startEpoch) / 1000).toFixed(3)), ...cue }))
+    .filter((cue) => cue.t >= 0 && cue.t <= durationS);
+  return {
+    note: 't is seconds from the clip start: when the page started each sound (AudioBufferSourceNode/OscillatorNode start), not when it was heard. Heard sound in the clip trails t by the capture pipeline bias (av-calibrate.mjs) plus the context latency below.',
+    clipStartEpoch: startEpoch,
+    durationS,
+    latency: log?.latency ?? null,
+    dropped: log?.dropped ?? 0,
+    errors: log?.errors ?? [],
+    cues,
+  };
+}
+
+/** The cue log capture.mjs wrote beside a clip, or null. */
+export function readCueLog(clipFile) {
+  const file = cueLogPath(clipFile);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+}
+
+/**
+ * Sound starts, in clip seconds, for the sync analysis. With a cue log they are the page's own
+ * start times of one-shot sounds (no unlock blips, music beds or looping stems; an impact's layers
+ * merged into one start); without one they fall back
+ * to the 50 ms RMS onsets, which miss most impacts once the score plays. `offsetS` shifts a cue
+ * log onto a clip trimmed to start that many seconds in.
+ */
+export function soundStarts(audio, cueLog, offsetS = 0) {
+  if (!cueLog) {
+    return { source: 'rms-onsets', times: audio?.onsets ?? [] };
+  }
+  const times = cueLog.cues
+    .filter(
+      (cue) =>
+        cue.kind !== 'buffer' ||
+        (cue.loop !== true &&
+          cue.bufferDuration >= MIN_CUE_S &&
+          cue.bufferDuration <= MAX_ONE_SHOT_S)
+    )
+    .map((cue) => cue.t - offsetS)
+    .filter((t) => t >= 0)
+    .sort((a, b) => a - b);
+  const starts = [];
+  for (const t of times) {
+    if (starts.length === 0 || t - starts.at(-1) > CUE_CLUSTER_S) {
+      starts.push(Number(t.toFixed(3)));
+    }
+  }
+  return { source: 'cue-log', times: starts };
+}
+
+/**
+ * Sound/picture sync: the share of sound starts within +-windowS of a visual flash, and for each
+ * flash with a sound nearby the signed gap (sound minus flash). `source` says where the starts
+ * came from (`soundStarts`); RMS onsets under the score are not evidence either way.
+ */
+export function syncScore(onsets, flashes, windowS = 0.12, source = 'rms-onsets') {
   if (!(onsets.length && flashes.length)) {
-    return { matchedOnsets: 0, onsetCount: onsets.length, flashCount: flashes.length, share: null };
+    return {
+      source,
+      matchedOnsets: 0,
+      onsetCount: onsets.length,
+      flashCount: flashes.length,
+      share: null,
+    };
   }
   const matched = onsets.filter((onset) =>
     flashes.some((flash) => Math.abs(flash - onset) <= windowS)
   ).length;
+  const gaps = [];
+  for (const flash of flashes) {
+    const nearest = onsets.reduce((best, onset) =>
+      Math.abs(onset - flash) < Math.abs(best - flash) ? onset : best
+    );
+    if (Math.abs(nearest - flash) <= windowS) {
+      gaps.push(Math.round((nearest - flash) * 1000));
+    }
+  }
+  const sorted = [...gaps].sort((a, b) => a - b);
   return {
+    source,
     matchedOnsets: matched,
     onsetCount: onsets.length,
     flashCount: flashes.length,
     share: Number((matched / onsets.length).toFixed(3)),
+    flashesWithSound: gaps.length,
+    medianGapMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
+    gapsMs: gaps,
   };
 }
 

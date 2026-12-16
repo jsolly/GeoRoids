@@ -105,7 +105,7 @@ performance improvement or a supported-device change. Remove or relax it when
 the higher-quality version passes the same paired and sustained checks on both
 supported cohorts. A faster new phone alone does not retire protection for an
 older phone that remains supported. Delete obsolete branches, migrate tests,
-update the Wiki and source review, and record the retirement evidence here.
+update the Wiki, and record the retirement evidence here.
 
 ## Low-end flight glow
 

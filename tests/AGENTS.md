@@ -5,7 +5,7 @@ game server and drives Chromium through what a pilot or a wiki reader does. The 
 (`tests/server/`) connects real WebSocket clients to a real game server and checks the rules a
 browser cannot see quickly: hits, loot and satellite pickups, rejoining, restarts, maintenance and
 shutdown. There are no unit, component, tooling or built-output tests. A check that needs neither
-belongs elsewhere: a rule about the build belongs in the build (`npm run build` runs the Wiki check,
+belongs elsewhere: a rule about the build belongs in the build (`npm run build` compiles the Wiki,
 the TypeScript build and `scripts/check-built-client.ts`), and a rule about data in the schema or
 loader the build runs. John's December 15, 2026 request to match his other repositories' lighter
 suite (jsolly-website PR #316) replaces the November 12 rule that banned browser suites; he kept
@@ -130,9 +130,9 @@ passes or fails the same way on every run and every machine:
   `frames.act(input)`, which runs the input and then settles before the next page acts or the next
   frame plays; a Space tap, for one, sends its shot the moment the key comes up. Every visitor's
   context runs in UTC with the `en-US` locale, a held page runs no CSS animation or transition,
-  because the compositor runs those on the machine's clock rather than the page's, and its music
-  starts off (sound already does), because music beds load and decode on the machine's clock and
-  network; no scenario plays audio. A playfield tap, flick or wheel gesture is judged on the
+  because the compositor runs those on the machine's clock rather than the page's, and its sound
+  and music start off, because audio files load and decode on the machine's clock and network; no
+  scenario plays audio. A playfield tap, flick or wheel gesture is judged on the
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`
@@ -211,7 +211,9 @@ npm run test:server                        # the socket scenarios alone, no buil
 npm test -- tests/game/joining.test.ts     # one area
 ```
 
-CI's `scenario-tests` lane builds and runs both suites; `npm run check:changed` runs only the static
+CI's `scenario-tests` lane builds and runs both suites, after `npm run check:shaders` (every WebGL2
+program the renderer builds, compiled and linked in the same Chromium; it is a build check, not a
+scenario); `npm run check:changed` runs only the static
 checks before a push, and `npm run gate` runs the complete battery locally.
 
 ## Basic manual browser sanity check

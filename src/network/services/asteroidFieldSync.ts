@@ -1,4 +1,9 @@
-import type { AsteroidData, AsteroidDestroyEvent } from '../../../shared-types';
+import type {
+  AsteroidData,
+  AsteroidDestroyEvent,
+  AsteroidHitEvent,
+  ImpactEvent,
+} from '../../../shared-types';
 import type { Roid } from '../../entities/roid/Roid';
 
 interface AsteroidFieldSyncResult {
@@ -82,6 +87,24 @@ type AsteroidFieldApplyHandlers = {
   onReconciled: (asteroidId: string) => void;
 };
 
+/** How the client shows blows on rocks it holds. */
+type RockStrikeHandlers = {
+  /** A laser chipped a durable rock that survived. */
+  onHit: (event: AsteroidHitEvent) => void;
+  /** Physical contacts near this pilot since the last broadcast. */
+  onImpacts: (impacts: readonly ImpactEvent[]) => void;
+};
+
+let strikeHandlers: RockStrikeHandlers | null = null;
+
+export function bindRockStrikes(handlers: RockStrikeHandlers): void {
+  strikeHandlers = handlers;
+}
+
+export function unbindRockStrikes(): void {
+  strikeHandlers = null;
+}
+
 let applyHandlers: AsteroidFieldApplyHandlers | null = null;
 const EMPTY_BELT: readonly { id: string }[] = [];
 
@@ -99,6 +122,14 @@ export function unbindAsteroidFieldApply(): void {
 
 export function notifyAsteroidDestroyed(event: string | AsteroidDestroyEvent): void {
   applyHandlers?.onDestroyed(typeof event === 'string' ? { asteroidId: event } : event);
+}
+
+export function notifyAsteroidHit(event: AsteroidHitEvent): void {
+  strikeHandlers?.onHit(event);
+}
+
+export function notifyRockImpacts(impacts: readonly ImpactEvent[]): void {
+  strikeHandlers?.onImpacts(impacts);
 }
 
 function notifyAsteroidReconciled(asteroidId: string): void {

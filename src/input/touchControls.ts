@@ -1,4 +1,4 @@
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import { STEERING } from '../constants';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -388,7 +388,7 @@ function up(ev: PointerEvent): void {
   if (flicked && p.ship.contourLocked) {
     if (p.ship.contourLockInputVersion === g.lockVersion) {
       const hopped = p.ship.hopContour({ x: dx, y: dy });
-      playFeedback(hopped ? 'contourFlickSuccess' : 'contourFlickBlocked');
+      playCue(hopped ? 'contour-flick' : 'contour-blocked');
     }
   } else if (!flicked && duration <= TAP_MAX_MS && distance <= TAP_SLOP_PX) {
     if (g.onShip) {

@@ -76,7 +76,7 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
 2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
 3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
-4. Wiki pages, `wiki:review` batches, regenerated Wiki media, `npm run gate`, CI green.
+4. Wiki pages, regenerated Wiki media, `npm run gate`, CI green.
 5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
 
 ## Loop rules per piece
@@ -85,7 +85,18 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 2. A capture agent runs the harness against that worktree and builds blind sets.
 3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
-5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
+5. Ours wins every pair: the piece is done. Its builds already reach `gauntlet/aaa-2-5d` every round (see Progress previews).
+6. Reviewers never plant deliberate evasions of `check:determinism`; its rule set is frozen (John, 2026-12-16). Same-seed replay scenarios guard behavior.
+
+## Progress previews (John, 2026-12-15 and 2026-12-16)
+
+John follows progress on one link: the Railway preview of jsolly/GeoRoids#1088. There's no Vercel preview, no `preview/` branch, and no second PR.
+
+1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. The Wiki source-review gate is gone (2026-12-16): until a piece branch has merged `gauntlet/aaa-2-5d` back, delete any `docs/wiki-source-review/` records and any `src/wiki/articleSources.json` it brings in. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
+2. Check types, `check:shaders` and `build`, smoke-test in a browser, then push.
+3. Comment `/preview` on #1088, alone on the first line, followed by the Claude Code footer. Wait for the reply, confirm `/preview-release.txt` serves the pushed SHA, then play it in a browser. It runs the whole stack on a throwaway world.
+4. Send John the Railway link, the SHA, and which pieces are in it, judged or not.
+5. Builders merge `gauntlet/aaa-2-5d` back into their piece branch before they start their next round.
 
 ## Self-sufficiency and perf
 
@@ -95,6 +106,44 @@ Every check in this loop runs in this container. Nothing waits on John or on his
 - **Perf is a light guardrail only:** no new per-frame work that obviously regresses the emulated busy co-op run (headless Chrome here, 390x844 at 4x CPU throttle, labelled emulated). The number watched is main-thread work per frame; SwiftShader fps is noted, never gated.
 - **One-time reference, not a gate:** today's game on an Apple M3 in Chrome 159 at desktop size ran a locked 60 fps with frame CPU p95 2.6 ms (2026-12-12, `711c20e`).
 - No real-phone testing for now (John, 2026-12-12).
+
+## Asset tools
+
+Added 2026-12-15 after John asked whether builders need tools such as Blender.
+
+- **GeoRoids is 2.5D, not 3D (John, 2026-12-15).** Every tool must serve the canon: one flat top-down plane, an orthographic straight-down view, lit and faceted low-poly objects, drawn by the WebGL2 renderer and the Canvas 2D twin with one shading model. A tool earns a place only if its output reaches that pipeline. Reject 3D engines and runtimes (three.js, Babylon, Godot, Unity), perspective or tilted cameras, depth of field, PBR texture sets, rigged or skinned animation, photogrammetry and high-poly AI mesh generators. Blender authors low-poly faceted meshes for our own renderer. **Menu-stage exception (John, 2026-12-15):** the title's hero shot and the hangar and inventory previews may show true 3D with a perspective camera the player can turn, as in `references/starfield-ui/` (art canon, "Menu stage"). Those stage models need real depth and module splits, which is where Blender earns its place; they still come from the same mesh source as the play models, use the same shading functions, and are drawn by our WebGL2 renderer and the Canvas 2D twin (projected and painted back to front), never by a second 3D engine.
+- **Anything adopted is documented and installable (John, 2026-12-15).** When the lead adopts a tool, the same change adds it to `docs/asset-pipeline.md` (what it is for, the exact version, how to install it, which `scripts/models/` or other build script uses it, its licence) and to a repository setup script, pinned and checksum-verified like `scripts/setup-agent-environment.sh` does for mise. Offline authoring tools go in an opt-in `scripts/setup-asset-tools.sh`, linked from `docs/development.md`, so ordinary sessions and CI do not download them; a tool CI or the gate runs goes in the default setup. A tool that is only in a scratch venv is not adopted. These files live outside `.gauntlet/`, so they survive the final cleanup commit.
+- **Headless Blender is available** as the `bpy` Python module (Blender 5.3.1), verified in this container: it builds meshes and exports glTF. Install it in a scratch venv, never in the repo: `python3 -m venv /tmp/claude-0/s/855914813762/scratchpad/bpyvenv && /tmp/claude-0/s/855914813762/scratchpad/bpyvenv/bin/pip install bpy` (already installed there; about 1.1 GB; recreate it if the container was replaced).
+- **Use it where hand-built geometry limits quality:** the hangar's hero ship and its exploded modules with mount axes (p16), the title screen's hero shot (p15), and higher-detail Scout and Hauler hulls (p2). Rocks and the floor stay procedural in TypeScript.
+- **Rules:**
+  1. Blender is an offline authoring tool only. Commit the Python script that builds each model (under `scripts/models/`) next to the asset it writes, so the asset can be rebuilt. It is not a package dependency and CI does not run it.
+  2. Output must feed the renderer's own mesh format, so the WebGL2 renderer and the Canvas 2D twin keep one shading model and drawn bounds still match hit sizes. If a glTF is loaded, the twin draws the same facets.
+  3. Keep assets small and served same-origin; no CDN.
+- **John approved installs (2026-12-15):** "feel free to install what you need to create a great game." Install any tool that helps, into scratch space or the repo's own setup, never as a hidden runtime dependency. Paid services, new accounts and API keys still go to John first, and every shipped asset needs a licence that allows it (CC0, made here, or what John's rulings below allow).
+- **Also installed:** ffmpeg and ImageMagick (`convert`). No image-generation model is available, and the art canon's lit, faceted style does not need one.
+
+## John's rulings on assets and vendors (2026-12-15, 19:35)
+
+1. **Fonts:** SIL Open Font License display fonts are allowed in shipped HUD, title and menus (for example Orbitron, Chakra Petch, Exo 2 from npm `@fontsource`), self-hosted, with the licence text shipped beside them. No CDN.
+2. **Sounds:** royalty-free recorded sounds are allowed in addition to synthesized ones (Freesound CC0 or CC-BY, ElevenLabs, Sonniss royalty-free), for one-shot moments; loops, layers and the score stay in code. Record each sound's source, author, licence and URL in the sound docs, ship attribution where the licence requires it, never use non-commercial (NC) licences, and update `docs/sounds.md`'s synthesized-only rule in the same change. Keys come through the environment's credential form, never in chat or the repo. **Freesound is live (2026-12-15, 20:00):** the environment's network secret answers `https://freesound.org/apiv2/` search and sound details (no key in code; the proxy adds it). Filter search to `license:"Creative Commons 0"` or `license:"Attribution"`. Use the `preview-hq-ogg` file, which this key can fetch; downloading originals needs OAuth2 sign-in by John, so ask the lead only if a preview is audibly not good enough.
+3. **AI images:** reference and concept sheets through the Vercel AI Gateway are allowed with a hard cap of $25 in total. They never ship in the game or the repo's assets; keep them under `.gauntlet/aaa-2-5d/` and record each batch's cost in `lead/spend.md`.
+4. **Vendors:** no second AI vendor. Builders and critics stay on Claude.
+5. **Suno (connected 2026-12-15, Pro plan, commercial use included):** the session's Suno MCP tools (`mcp__Suno__*`, load them with ToolSearch) are open to the audio builder. Use `sounds-create` (1 credit for two takes) for one-shots and loops, and song generation only for the title theme and at most one ambient bed; the adaptive in-game score stays in code. Spend at most 500 of the account's monthly credits in this loop and log each call in `lead/spend.md`. Download only the takes you ship, record source, date and plan in the sound docs, and let the blind audio critic choose between Suno, ElevenLabs, Freesound and our synthesized versions.
+6. **ElevenLabs (live 2026-12-15, 20:40):** a Starter-plan key limited to Sound Effects sits in the environment's network secrets; `POST https://api.elevenlabs.io/v1/sound-generation` with `{"text", "duration_seconds"}` returns a 128 kbps MP3 (verified). No key in code; the proxy adds it. About 200 credits per sound, or 40 per second with a set duration; keep the loop under 20,000 credits and log batches in `lead/spend.md`. Other endpoints are refused by design.
+
+## Tool audit findings (2026-12-15, run wf_2e1a16b8-76f)
+
+Builders and critics act on these; the lead adopts the tools in `docs/asset-pipeline.md` and `scripts/setup-asset-tools.sh`.
+
+- **Audio sync verdicts were measured wrong.** The harness onset detector in `harness/media.mjs` (50 ms RMS, +9 dB over a running floor) finds 1 of 34 known impacts once the score plays (recall 0.029; 0.853 with the score muted). Until the harness logs each cue's play time from the page, critics treat "sync drift" and "one thump per impact" readings from it as unreliable, and judge sync by ear on clips captured with Music off.
+- **Audio recipe bug:** in `scripts/sounds/sfx.ts` `impactDebris`, the rubble debris buffer is `length + 0.2` s long but decays with tau = 0.38 x length, so it stops at about -29 dB: a hard cut visible as a vertical wall at 1.0 s across 1.3-16 kHz. Extend the buffer to at least 7 tau or fade it to silence.
+- **Audio density:** auditioning with a compressor and a short convolution tail gave +5 LU density and a +14 dB tail at the same peak. Port a compressor (about 30 lines) into `scripts/sounds/dsp.ts`; do not add pedalboard (GPL-3.0, Python, not byte-identical).
+- **Recorded sample packs lost:** the CC0 OpenGameArt sci-fi pack was no better than our synthesized sounds; Kenney, Sonniss, Pixabay and Zapsplat are blocked from this container. The sounds are not the problem; the measurement was.
+- **Mesh vertex budget:** every mesh instance runs `atlas.maxCount` vertex invocations (1143 today), even a 24-vertex loot gem. A Blender Scout came to 1815 vertices. Keep play hulls at or under about 1100 vertices, or bucket meshes by vertex count with one draw per bucket; menu-stage models may be denser in their own draw.
+- **Blender import:** export GLB with `export_yup=False`; node names and `module` extras survive. The converter must cull facets whose normal points down rather than flip them as `addFacet` does (50 of 605 facets did); the menu stage uses real normals and a depth buffer. bmesh `inset_region` can silently do nothing, so build scripts assert their vertex and face counts.
+- **Captures run on SwiftShader** (no GPU here): capture phones at DPR 2 or less, and treat frame rate and motion smoothness in phone clips as limited by the capture machine, not the game. No frame-rate number from this container is evidence.
+- **Image metrics are screens, not judges:** open_clip separates us from references only coarsely, and SSIM on live captures varies more run to run than real regressions; use SSIM only on deterministic renders (the Canvas 2D twin or a frozen-clock scene).
+- **Rejected:** Rapier (does not fix the netcode timing that causes rock disagreement, and conflicts with sector waking), Csound, glslang (the headless Chromium shader check covers more), AI 3D mesh generators.
 
 ## Production world wipe
 

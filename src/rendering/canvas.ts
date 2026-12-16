@@ -2,7 +2,8 @@ import { SHIP } from '../../shared/constants/gameplay';
 import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
-import type { ContourLockState, Position } from '../../shared-types';
+import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
+import { playHullDamage } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
@@ -12,7 +13,6 @@ import { clearAsteroidLatches, drawRoidsRelative } from '../entities/roid/roidRe
 import { drawSurveyProbes } from '../entities/roid/surveyProbeRenderer';
 import { SatellitePickupManager } from '../entities/satellitePickup/SatellitePickupManager';
 import { drawSatellitePickups } from '../entities/satellitePickup/satellitePickupRenderer';
-import { contourSpeedStrength } from '../entities/ship/cruiseMotion';
 import { drawHaulerHarpoonRelative, drawShipAtPosition } from '../entities/ship/shipRenderer';
 import { shouldDrawShipHull } from '../entities/ship/shipUtils';
 import { getWorldCampaign } from '../network/worldCampaign';
@@ -33,21 +33,18 @@ import {
   liveLaserPositions,
 } from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
-import { drawContourSpeedLines } from './contourSpeedLines';
 import { drawContourTrack } from './contourTrackRenderer';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
-import { drawScoreOverlay } from './hud/gameInfo';
+import { drawHud, lowHullPulse, resetHud } from './hud/hud';
 import { hudLayoutForCanvas } from './hud/hudLayout';
-import { drawLeaderboard } from './hud/leaderboard';
-import { drawMiniMap } from './hud/minimap';
 import { drawWorldRemains } from './remainsRenderer';
 import { drawRescueBeacons } from './rescueBeaconRenderer';
 import { drawRicochetCourtLabels } from './ricochetCourtRenderer';
 import { drawRolyPolys } from './rolyPolyRenderer';
 import { drawRouteWaypoints } from './routeWaypoints';
 import { SceneBuilder } from './scene/sceneBuilder';
-import { drawShipLighting } from './shipLighting';
+import { drawShipHeadlights } from './shipLighting';
 import { simpleScanNavigation } from './simpleScanNavigation';
 import { drawSpiderDanger, drawTerrainSpiders } from './spiderRenderer';
 import { drawSurgeRings } from './surgeRingRenderer';
@@ -85,9 +82,23 @@ export function presentRockBreak(
   sceneBuilder.queueRockBreak(roid, consumedByFurnace);
 }
 
+/** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */
+export function presentRockHit(
+  roid: Parameters<SceneBuilder['queueRockHit']>[0],
+  at: Position
+): void {
+  sceneBuilder.queueRockHit(roid, at, performance.now());
+}
+
+/** Physical contacts near this pilot: the rocks they touched flash and wobble. */
+export function presentRockImpacts(impacts: readonly ImpactEvent[]): void {
+  sceneBuilder.queueRockImpacts(impacts);
+}
+
 /** Forget remembered health and explosions when the game session ends. */
 export function resetWorldScene(): void {
   sceneBuilder.reset();
+  resetHud();
   clearAsteroidLatches();
   lastSceneAt = null;
   damagePulse.strength = 0;
@@ -146,6 +157,10 @@ function presentWorldScene(
   });
   const camera = canvasManager.camera;
   if (events.localDamage > 0) {
+    // The crunch is voiced from the frame that draws the flash, so the two land together.
+    if (ship.health > 0 && !ship.exploding) {
+      playHullDamage(ship.health / Math.max(1, ship.maxHealth));
+    }
     camera.shake(Math.min(14, 4 + events.localDamage * 0.4), 260);
     damagePulse.strength = Math.max(
       damagePulseAt(now),
@@ -153,7 +168,7 @@ function presentWorldScene(
     );
     damagePulse.startedAt = now;
   }
-  frame.damagePulse = damagePulseAt(now);
+  frame.damagePulse = Math.max(damagePulseAt(now), lowHullPulse(ship, now));
   if (events.rockBreaks > 0) {
     camera.shake(3, 160);
     camera.hitStop(40);
@@ -185,7 +200,7 @@ function drawWorldLayers(
   const currShip = currPlayer.ship;
   const localId = currPlayer.id;
 
-  drawShipLighting(
+  drawShipHeadlights(
     currShip.position,
     allPlayers.map((player) => player.ship)
   );
@@ -227,19 +242,6 @@ function drawWorldLayers(
     const isLocal = player.id === localId;
     const ship = isLocal ? currShip : player.ship;
     drawHaulerHarpoonRelative(ship, currShip.position);
-  }
-
-  if (shouldDrawShipHull(currShip) && currShip.thrusting) {
-    const screen = canvasManager.worldToScreen(currShip.position, currShip.position);
-    drawContourSpeedLines(
-      ctx,
-      screen.x,
-      screen.y,
-      currShip.angle,
-      currShip.r,
-      contourSpeedStrength(currShip),
-      performance.now()
-    );
   }
 
   for (const player of allPlayers) {
@@ -348,13 +350,17 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     }
   }
 
-  const hudLayout = hudLayoutForCanvas(viewport);
-  const otherPlayers = allPlayers.filter((player) => player.id !== localId);
-  drawMiniMap(ctx, hudLayout, currShip, roids, loot, satellitePickups, otherPlayers);
-
-  drawScoreOverlay(ctx, hudLayout, viewport, currPlayer.silk);
-
-  drawLeaderboard(ctx, hudLayout, allPlayers, currPlayer.id);
+  drawHud(
+    ctx,
+    hudLayoutForCanvas(viewport),
+    viewport,
+    currPlayer,
+    allPlayers,
+    roids,
+    loot,
+    satellitePickups,
+    now
+  );
   if (hudStarted > 0) {
     clientPerformance.record('hudPaintMs', performance.now() - hudStarted);
   }

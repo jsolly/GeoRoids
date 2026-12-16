@@ -5,17 +5,18 @@ import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
   AsteroidData,
   AsteroidDestroyEvent,
+  AsteroidHitEvent,
   FurnaceDelivery,
   LootData,
   SatellitePickupCollected,
   ShipKitId,
 } from '../../shared-types';
-import { playDestructionSound } from '../audio/destructionSounds';
-import { playFeedback } from '../audio/feedbackSounds';
-import { playRespawn } from '../audio/interactionSounds';
 import { updateRouteMusic } from '../audio/routeMusic';
+import { updateShipLoops } from '../audio/shipLoops';
+import { playCue } from '../audio/soundEngine';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
+import { playDeliveryReward, playRockDestroyed, towRoleOf } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -33,13 +34,21 @@ import type { RockFrame } from '../network/prediction/rockMotion';
 import {
   applyAsteroidRow,
   bindAsteroidFieldApply,
+  bindRockStrikes,
   unbindAsteroidFieldApply,
+  unbindRockStrikes,
 } from '../network/services/asteroidFieldSync';
 import { ConnectionManager, type PlayerJoinOutcome } from '../network/services/ConnectionManager';
 import { CollisionManager } from '../physics/CollisionManager';
 import { getSpiderField } from '../physics/terrain/spiderSession';
 import { stopTerrainPrefetch } from '../physics/terrain/terrainSession';
-import { drawGame, presentRockBreak, resetWorldScene } from '../rendering/canvas';
+import {
+  drawGame,
+  presentRockBreak,
+  presentRockHit,
+  presentRockImpacts,
+  resetWorldScene,
+} from '../rendering/canvas';
 import { canvasManager } from '../rendering/canvasSurface';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
@@ -233,7 +242,7 @@ export class GameController {
       // Begin sending continuous local player updates to server
       this.startPoseUpdates();
 
-      playRespawn();
+      playCue('respawn');
       playSpawnFlyIn();
       window.dispatchEvent(new CustomEvent('gameStart'));
       return true;
@@ -285,14 +294,38 @@ export class GameController {
     }
     this.networkManager.rockMotion.forget(asteroidId);
     if (showDestructionVfx) {
-      playDestructionSound('asteroid', roid.position);
+      playRockDestroyed({
+        at: roid.position,
+        ...(roid.material ? { material: roid.material } : {}),
+        size: roid.r,
+        ...(event.consumedBy ? { consumedBy: event.consumedBy } : {}),
+        ...towRoleOf(roid, this.towedRockIds(), (id) => this.currRoidBelt.getById(id)),
+      });
       presentRockBreak(roid, event.consumedBy === 'furnace');
     }
     this.currRoidBelt.remove(roid);
   };
 
+  /** Every rock some pilot currently holds on a tow line. */
+  private towedRockIds(): string[] {
+    const local = this.playerManager.getLocalPlayer();
+    const players = local
+      ? [local, ...this.networkManager.getAllPlayers()]
+      : this.networkManager.getAllPlayers();
+    return players.flatMap(({ ship }) =>
+      ship.harpoonTargetId === null || ship.harpoonTargetId === '' ? [] : [ship.harpoonTargetId]
+    );
+  }
+
   private applyServerAsteroidDestroyed = (event: AsteroidDestroyEvent): void => {
     this.removeServerAsteroid(event, true);
+  };
+
+  private applyServerAsteroidHit = (event: AsteroidHitEvent): void => {
+    const roid = this.currRoidBelt.getById(event.asteroidId);
+    if (roid) {
+      presentRockHit(roid, event.position);
+    }
   };
 
   private applyServerAsteroidReconciled = (asteroidId: string): void => {
@@ -321,7 +354,7 @@ export class GameController {
       return;
     }
     this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    playFeedback('delivery');
+    playDeliveryReward();
     playLocalHaptic(true, 'pickup');
   };
 
@@ -334,12 +367,14 @@ export class GameController {
       onDestroyed: this.applyServerAsteroidDestroyed,
       onReconciled: this.applyServerAsteroidReconciled,
     });
+    bindRockStrikes({ onHit: this.applyServerAsteroidHit, onImpacts: presentRockImpacts });
     window.addEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.addEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }
 
   private cleanupServerAsteroidListeners(): void {
     unbindAsteroidFieldApply();
+    unbindRockStrikes();
     window.removeEventListener('satellitePickupCollected', this.handleSatellitePickupCollected);
     window.removeEventListener('furnaceDelivery', this.handleFurnaceDelivery);
   }
@@ -572,6 +607,12 @@ export class GameController {
       : this.playersWithLocal(currPlayer, allPlayers);
 
     updateRouteMusic(currPlayer.ship);
+    const cargoId = currPlayer.ship.towCable?.targetId;
+    updateShipLoops(
+      currPlayer.ship,
+      cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
+      playersToRender.filter((player) => player !== currPlayer)
+    );
     // A server correction of the local hull is drawn easing in; everything
     // else reads the simulated pose.
     const ship = currPlayer.ship;

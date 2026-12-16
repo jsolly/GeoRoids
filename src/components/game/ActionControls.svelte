@@ -131,7 +131,13 @@
   .is-touch .action-dock {
     display: contents;
   }
+  /*
+   * The desktop dock is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts): navy glass
+   * with the top-left and bottom-right corners cut, a pale bevel on the lit upper-left edges and
+   * a crew-teal rim on the shaded lower-right ones.
+   */
   .is-desktop .action-dock {
+    --hud-cut: 11px;
     position: absolute;
     left: 50%;
     bottom: max(16px, env(safe-area-inset-bottom, 0px));
@@ -140,11 +146,21 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 6px 10px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 28%);
+    padding: 7px 12px;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 88%), rgb(6 10 22 / 88%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
     pointer-events: auto;
     flex-wrap: nowrap;
   }
@@ -218,6 +234,43 @@
     font-size: 0.62rem;
     z-index: 1;
   }
+  /* On phones the brake and contour-lock pads wear the same lit slab as the desktop dock. */
+  .is-touch :global(.touch-brake),
+  .is-touch :global(.touch-contour-lock) {
+    --hud-cut: 10px;
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 82%), rgb(6 10 22 / 82%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
+    color: #e2e8f0;
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  .is-touch :global(.touch-brake.is-pressed),
+  .is-touch :global(.touch-contour-lock.is-pressed),
+  .is-touch :global(.touch-contour-lock.is-active) {
+    background:
+      linear-gradient(180deg, rgb(204 251 241 / 22%), rgb(204 251 241 / 0%) 60%),
+      linear-gradient(160deg, rgb(20 120 112 / 92%), rgb(8 52 56 / 92%));
+    box-shadow:
+      inset 1px 1px 0 rgb(204 251 241 / 45%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 90%);
+    color: #f0fdfa;
+  }
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-brake) {
     position: static;
@@ -227,21 +280,33 @@
     height: 40px;
     min-width: 0;
     padding: 0 12px;
-    border-radius: 8px;
+    border-radius: 6px;
     font-family: var(--font-sans, system-ui, sans-serif);
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.1em;
     white-space: nowrap;
-    color: var(--foreground);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    border: 1px solid var(--border);
+    color: #e2e8f0;
+    background: linear-gradient(180deg, rgb(30 45 70 / 85%), rgb(10 16 32 / 85%));
+    border: 1px solid rgb(148 163 184 / 22%);
+    box-shadow: inset 0 1px 0 rgb(226 232 240 / 14%);
   }
   .is-desktop :global(.touch-ability) {
     --action-energy: 1;
     position: relative;
     min-width: 10.5rem;
     justify-content: center;
+  }
+  @media (min-width: 1360px) and (min-height: 860px) {
+    .is-desktop .action-dock {
+      padding: 8px 14px;
+      gap: 10px;
+    }
+    .is-desktop :global(.touch-ability),
+    .is-desktop :global(.touch-brake) {
+      height: 46px;
+      font-size: 0.8rem;
+    }
   }
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
@@ -334,7 +399,7 @@
       font-size: 0.5rem;
     }
   }
-  /* The phone equipment menu sits where the old ability button did, under the leaderboard. */
+  /* The phone equipment menu sits under the crew roster. */
   .equipment-menu {
     position: absolute;
     top: var(--mobile-controls-top);
@@ -347,18 +412,25 @@
   .equipment-label {
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--muted-foreground);
+    color: #8ea0b8;
   }
+  /* The menu wears the HUD's lit slab: cut corners, navy glass, bevel and crew-teal rim. */
   .equipment-menu select {
     min-height: 44px;
     max-width: 44vw;
     padding: 0 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    color: var(--foreground);
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 90%), rgb(6 10 22 / 90%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 22%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 60%);
+    color: #e2e8f0;
     font: inherit;
     font-size: 14px;
     font-weight: 600;

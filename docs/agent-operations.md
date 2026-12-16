@@ -58,7 +58,8 @@ separate release proof; the notice is a product feature.
 Astro emits content-addressed JS/CSS and atomically published static documents at
 `dist/index.html`, `dist/debug/index.html` and `dist/wiki/index.html`. The game
 imports its runtime immediately on mount; the Wiki's chart code is in its initial
-module graph. Audio (`howler`) and client log forwarding still import chunks on
+module graph. Audio is part of the game runtime (no third-party audio library);
+client log forwarding still imports its chunk on
 demand. Generated JS/CSS now uses `/_vercel/immutable/<salt-digest>/` URLs.
 `scripts/build-vercel-output.mjs` emits Vercel's Build Output API static tree and
 full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and
@@ -419,7 +420,7 @@ npm run dev:check          # status of dev servers
 npm run dev:kill           # stop only this checkout's owned dev session
 
 # Build / typecheck / lint
-npm run build              # Wiki checks + strict tsc + Astro build + built route/release/asset checks
+npm run build              # strict tsc + Astro build (compiles the Wiki) + built route/release/asset checks
 npm run check:ts           # strict client/server/shared TypeScript
 npm run check:frontend     # Astro and Svelte diagnostics; warnings fail
 npm run check:format       # pinned Prettier checks Astro/Svelte formats
@@ -433,7 +434,6 @@ npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + tsc + benchmark tsc
-npm run check:wiki         # flag gameplay changes that need a Wiki review (runs in build)
 npm run check:changed      # pre-push static checks
 npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 
@@ -513,7 +513,9 @@ rocks, saved point loot, bots and pilots by the world's `WorldIds` (`server/core
 continues them and never gives a saved name twice, and short-lived entities by their manager
 (`laser-N`, `probe-N`, `pickup-N`, `collection-N`, `loot-N`, `spider-N`), which start again with
 the process because a reconnecting client resets its snapshot session. Guest keys and page
-sessions are the only random ids, and the browser makes them. `npm run check:determinism`
+sessions are the only random ids, and the browser makes them. The determinism check's rule set is
+frozen (John, 2026-12-16): deliberate evasion of a static check is out of scope for review, and the
+same-seed replay scenarios guard behavior; close a real gap with a scenario, not a new rule. `npm run check:determinism`
 (`scripts/check-determinism.ts`) fails when `server/core`, `server/world`, `server/services`,
 `server/communication`, `shared/` or `server/createServer.ts` (which owns the manual loop) reach `Math.random`, `Date.now`, `new Date`, `Date()`,
 `performance.now` or `performance.timeOrigin`, `process.hrtime`, a value that differs between

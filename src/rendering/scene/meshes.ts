@@ -7,7 +7,6 @@
 
 import type { HaulerUtilityId, ShipKitId } from '../../../shared-types';
 import { EO_OUTLINES, type EoOutlineId } from '../../entities/satellite/eoOutlines';
-import { getHaulerEquipment, getKitHullOutline } from '../../entities/ship/hullOutlines';
 import {
   addDome,
   addPillow,
@@ -21,6 +20,7 @@ import {
   type Point2,
   pillowHeightAt,
 } from './meshGeometry';
+import { buildShipModel } from './shipModels';
 
 const MESH_IDS = [
   'scout',
@@ -69,10 +69,6 @@ interface MeshAtlas {
 
 const BODY: PillowOptions = { relief: 0.26, rise: 0.32, material: MESH_MATERIAL.body };
 
-function hullPoints(points: readonly { f: number; p: number }[]): Point2[] {
-  return points.map((point) => [point.f, point.p] as const);
-}
-
 function isClosedLoop(points: readonly Point2[]): boolean {
   if (points.length < 4) {
     return false;
@@ -107,41 +103,6 @@ function addMountedPart(
     material,
     outlineEdge: 0.35,
   });
-}
-
-function shipMesh(builder: MeshBuilder, kitId: ShipKitId, utility?: HaulerUtilityId): Point2[] {
-  const outline = getKitHullOutline(kitId);
-  const body = hullPoints(outline.hull.points);
-  addPillow(builder, body, BODY);
-  for (const extra of outline.extras) {
-    if (!extra.closed) {
-      continue;
-    }
-    const part = hullPoints(extra.points);
-    const [cx, cy] = centroid(part);
-    const span = Math.max(...part.map((point) => Math.hypot(point[0] - cx, point[1] - cy)));
-    if (span < 0.13) {
-      const base = pillowHeightAt(body, [cx, cy], BODY);
-      // Rear bells glow; forward lenses are glass.
-      const material = cx < -0.3 ? MESH_MATERIAL.emissive : MESH_MATERIAL.glass;
-      addDome(builder, cx, cy, span, span, base, 0.06, material);
-    } else {
-      addMountedPart(
-        builder,
-        body,
-        part,
-        kitId === 'scout' ? MESH_MATERIAL.glass : MESH_MATERIAL.panel
-      );
-    }
-  }
-  if (utility) {
-    for (const part of getHaulerEquipment(utility)) {
-      if (part.closed) {
-        addMountedPart(builder, body, hullPoints(part.points), MESH_MATERIAL.panel);
-      }
-    }
-  }
-  return body;
 }
 
 function eoMesh(builder: MeshBuilder, id: EoOutlineId): Point2[] {
@@ -380,9 +341,9 @@ function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: 
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
   if (id === 'scout' || id === 'hauler') {
-    body = shipMesh(builder, id);
+    body = buildShipModel(builder, id, null);
   } else if (id.startsWith('hauler-')) {
-    body = shipMesh(builder, 'hauler', id.slice('hauler-'.length) as HaulerUtilityId);
+    body = buildShipModel(builder, 'hauler', id.slice('hauler-'.length) as HaulerUtilityId);
   } else if (id.startsWith('eo-')) {
     body = eoMesh(builder, id.slice('eo-'.length) as EoOutlineId);
   } else if (id === 'loot-gem' || id === 'loot-gem-dense') {
@@ -404,9 +365,12 @@ function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: 
   }
   const extent = meshPlanarExtent(builder.vertices);
   normalizeMeshExtent(builder.vertices);
+  // The shadow outline never reaches past the solid model that casts it.
   const silhouette: number[] = [];
   for (const point of body) {
-    silhouette.push(point[0] / extent, point[1] / extent);
+    const reach = Math.hypot(point[0], point[1]) / extent;
+    const fit = reach > 1 ? 1 / reach : 1;
+    silhouette.push((point[0] / extent) * fit, (point[1] / extent) * fit);
   }
   return { vertices: builder.vertices, silhouette };
 }

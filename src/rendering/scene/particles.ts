@@ -22,6 +22,8 @@ export const PARTICLE_KIND = {
   ring: 4,
   /** Soft glow dot (engine wash, embers, muzzle glints). */
   glow: 5,
+  /** Engine exhaust puff: white-hot at the nozzle, cooling to the crew colour as it trails off. */
+  trail: 6,
 } as const;
 export type ParticleKind = (typeof PARTICLE_KIND)[keyof typeof PARTICLE_KIND];
 
@@ -45,6 +47,11 @@ interface ParticleSpawn {
   drag: number;
   /** Seed in 0..1 for per-particle variation (rotation, noise). */
   seed: number;
+  /**
+   * Sideways sway, in world units, that grows with age: exhaust and smoke curl
+   * across their direction of travel instead of flying ruler-straight.
+   */
+  curl?: number;
 }
 
 /**
@@ -53,6 +60,18 @@ interface ParticleSpawn {
  */
 export function particlePositionAt(x0: number, v0: number, drag: number, age: number): number {
   return drag > 0.001 ? x0 + (v0 * (1 - Math.exp(-drag * age))) / drag : x0 + v0 * age;
+}
+
+/** Radians per second of a curling particle's sway. */
+const CURL_RATE = 7.5;
+
+/**
+ * Sideways offset of a curling particle, along the left normal of its launch
+ * velocity: a sway that starts at zero and widens as the particle ages.
+ * `PARTICLE_MOTION_GLSL` is the same formula.
+ */
+export function particleCurlAt(curl: number, seed: number, age: number, progress: number): number {
+  return curl * Math.sin(age * CURL_RATE + seed * 6.2831853) * progress;
 }
 
 /** Size grows from size0 toward size1 on an ease-out curve. */
@@ -64,6 +83,9 @@ export function particleSizeAt(size0: number, size1: number, progress: number): 
 export const PARTICLE_MOTION_GLSL = `
 float particleAxis(float x0, float v0, float drag, float age) {
   return drag > 0.001 ? x0 + v0 * (1.0 - exp(-drag * age)) / drag : x0 + v0 * age;
+}
+float particleCurl(float curl, float seed, float age, float progress) {
+  return curl * sin(age * ${CURL_RATE.toFixed(4)} + seed * 6.2831853) * progress;
 }
 float particleSize(float s0, float s1, float progress) {
   return s0 + (s1 - s0) * (1.0 - (1.0 - progress) * (1.0 - progress));
@@ -123,7 +145,7 @@ export class ParticleRing {
     d[o + 11] = p.a;
     d[o + 12] = p.kind;
     d[o + 13] = p.drag;
-    d[o + 14] = 0;
+    d[o + 14] = p.curl ?? 0;
     d[o + 15] = p.seed;
     this.deathAt[index] = p.t0 + p.life;
     this.headIndex = (index + 1) % this.capacity;

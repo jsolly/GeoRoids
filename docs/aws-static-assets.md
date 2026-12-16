@@ -22,13 +22,18 @@ At main `1982ff0d4bfcc85dcfd913b512e570829dea6c63` the media inventory is:
 | Wiki generator fonts | 2 | 825,388 | Tracked build inputs |
 | Total | 87 | 33,967,450 | 54 candidates, 32,102,101 bytes |
 
-`scripts/assets/references.ts` follows actual production sound/music catalogs,
+The audio overhaul later replaced the Ogg/MP3 music beds and M4A effects with
+generated MP3 files under `public/audio/sfx/` and `public/audio/music/`
+([sounds](sounds.md)); with the stemmed score and its chord-matched stingers
+that is 108 files, so the manifest now holds 132 candidates.
+
+`scripts/assets/references.ts` follows the production audio catalog (`src/audio/soundBank.ts`),
 parsed published Wiki articles, their active demonstrations and first-party
 Wiki page image metadata. The one upload, `/wiki/uploads/georoids-first-flight.png`,
 is already published as the Wiki OG image. Arbitrary files under `public/` do not
 become candidates just because they exist. Missing referenced bytes fail.
 
-The art/review/provenance tree, music README and reproduction instructions,
+The art/review/provenance tree, reproduction instructions,
 generators, `public/wiki/media/manifest.json`, font licenses and font inputs remain
 tracked. They are not blindly uploaded. Generated application JS/CSS, server
 code/data, tests, private runtime state and unrelated source assets are excluded.
@@ -51,10 +56,10 @@ Each committed manifest row pins the existing root-relative path, full SHA-256,
 byte length, content type and immutable key:
 
 ```text
-sha256/<full SHA-256>/music/menu-bed.ogg
+sha256/<full SHA-256>/audio/music/title-1.mp3
 ```
 
-Content types distinguish Ogg, MP3, M4A, GIF, PNG/WebP/JPEG and ICO. Every upload
+Content types distinguish MP3, GIF, PNG/WebP/JPEG and ICO. Every upload
 uses `Cache-Control: public, max-age=31536000, immutable` and
 `If-None-Match: *`. Existing correct objects are resumable; mismatched objects
 stop the upload. There is no destructive sync, delete or deliberate overwrite.
@@ -81,9 +86,8 @@ runtime, new package dependency or cross-repository runtime import is added.
 No automated test exercises the asset tools now; `check` above is their offline
 verification, run against this checkout's manifest without contacting AWS.
 
-Changing only the package command requires a scoped Wiki source review; the
-accepted note records that player rules, controls, demonstrations and published
-URLs are unchanged. No player-facing Wiki article needed an edit.
+Changing only the package command leaves player rules, controls, demonstrations
+and published URLs unchanged. No player-facing Wiki article needed an edit.
 
 ## Human apply and upload
 

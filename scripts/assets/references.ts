@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { getMusicBedCatalog } from '../../src/audio/musicCatalog';
-import { AUDIO } from '../../src/constants/index';
+import { allAssetUrls } from '../../src/audio/soundBank';
 import { readWikiArticles } from '../wiki-content';
 
 const UPLOAD_IMAGE =
@@ -12,15 +11,8 @@ const HTML_UPLOAD =
 /** Follow production catalogs and published editorial records, never arbitrary public files. */
 export async function publishedReferences(root: string): Promise<Set<string>> {
   const paths = new Set<string>(['/favicon.ico']);
-  for (const bed of Object.values(getMusicBedCatalog())) {
-    for (const path of bed) {
-      paths.add(path);
-    }
-  }
-  for (const tuple of Object.values(AUDIO)) {
-    if (Array.isArray(tuple) && typeof tuple[0] === 'string') {
-      paths.add(tuple[0]);
-    }
+  for (const path of allAssetUrls()) {
+    paths.add(path);
   }
   for (const article of readWikiArticles(root)) {
     for (const id of article.media) {

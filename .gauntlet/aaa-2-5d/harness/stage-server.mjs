@@ -19,8 +19,10 @@
 // the action however far the crew flies or however long it plays. Loot is cleared and satellite pickups are parked far away, as the server
 // scenarios' test world does. The serve.mjs client proxy does not forward /harness/, so only
 // the harness (on loopback) reaches these routes.
+
 import { join } from 'node:path';
 import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from './util.mjs';
 
@@ -36,6 +38,9 @@ const { readServerConfiguration } = await fromCheckout('server/configuration.ts'
 const { createServerInstance } = await fromCheckout('server/createServer.ts');
 const { sectorDeposits } = await fromCheckout('server/world/depositLayout.ts');
 const { parkSatellitePickups } = await fromCheckout('scripts/harness/satellitePickups.ts');
+const { legacyWorldDigest, migrateCooperativeWorld } = await fromCheckout(
+  'server/world/cooperativeSchema.ts'
+);
 
 const configuration = readServerConfiguration();
 const server = createServerInstance({
@@ -89,24 +94,30 @@ function outlines() {
 }
 const OUTLINES = outlines();
 
-/** A resting rock of the scene: a natural outline of its material at the size and place asked. */
+/**
+ * A rock of the scene: a natural outline of its material at the size and place asked, at rest
+ * unless the entry gives it a `velocity` or `spin`.
+ */
 function stagedRock(entry) {
   const choices = OUTLINES.get(entry.material);
   if (!choices?.length) {
     throw new Error(`No natural ${entry.material} outline in seed ${seed}`);
   }
   const look = choices[(entry.look ?? 0) % choices.length];
-  const health = entry.health ?? look.health;
+  const maxHealth = entry.health ?? look.health;
+  // Optional `damage` (0 to 1): the share of its health the rock has already lost.
+  const health = Math.max(1, Math.round(maxHealth * (1 - (entry.damage ?? 0))));
   return {
     id: `stage-${entry.name}`,
     position: { x: entry.at.x, y: entry.at.y },
-    velocity: { x: 0, y: 0 },
+    // Optional drift (world units a frame) and spin (radians a frame); absent, it rests.
+    velocity: { x: entry.velocity?.x ?? 0, y: entry.velocity?.y ?? 0 },
     size: entry.size,
     material: look.material,
     health,
-    maxHealth: health,
+    maxHealth,
     rotation: look.rotation,
-    angularVelocity: 0,
+    angularVelocity: entry.spin ?? 0,
     jaggedness: look.jaggedness,
     vertices: look.vertices,
     offsets: [...look.offsets],
@@ -137,6 +148,45 @@ function holdFrameStep(owner, label) {
  * and SpiderField.advance, so neither is ever made; with `holdFieldStep` below, these are the
  * only engine internals the harness reaches.
  */
+const HALF_HOUR_MS = 30 * 60_000;
+const HAZARD_ACTIVE_MS = 3 * 60_000;
+
+/**
+ * Optional `hazard {kind: 'meteors'|'swarm', endsInMs}`: turn the cooperative campaign on and
+ * move the server clock (`ServerClock.wallOriginMs`, a private field) into that kind's next
+ * active window, `endsInMs` before it ends, so the HUD's event line counts it down and meteors
+ * fall. Windows alternate by UTC half hour (shared/worldHazards.ts); pages follow the server's
+ * clock through the time every frame carries. Only before anyone joins.
+ */
+function startHazard(hazard) {
+  if (hazard.kind !== 'meteors' && hazard.kind !== 'swarm') {
+    throw new Error(`Unknown hazard ${hazard.kind}`);
+  }
+  const clock = engine.serverClock;
+  if (typeof clock?.wallOriginMs !== 'number' || engine.cooperative?.activated === undefined) {
+    throw new Error(
+      'The engine has no server clock or campaign to stage a hazard; update stage-server.mjs'
+    );
+  }
+  const now = engine.getServerTime();
+  let start = Math.ceil(now / HALF_HOUR_MS) * HALF_HOUR_MS;
+  if ((Math.floor(start / HALF_HOUR_MS) % 2 === 0) !== (hazard.kind === 'swarm')) {
+    start += HALF_HOUR_MS;
+  }
+  // The campaign saves into its own tables: migrate and activate the disposable world file the
+  // way scripts/migrate-cooperative-world.ts does, before the engine checkpoints a campaign row.
+  const db = new DatabaseSync(process.env.GEOROIDS_WORLD_PATH);
+  try {
+    migrateCooperativeWorld(db, legacyWorldDigest(db));
+    db.exec('UPDATE cooperative_schema SET activated=1 WHERE version=1');
+  } finally {
+    db.close();
+  }
+  clock.wallOriginMs += start + HAZARD_ACTIVE_MS - (hazard.endsInMs ?? 35_000) - now;
+  engine.cooperative.enabled = true;
+  return { kind: hazard.kind, serverTime: engine.getServerTime() };
+}
+
 function applyScene(scene) {
   if (scene.worker !== true) {
     holdFrameStep(engine.bots, 'AI fleet');
@@ -145,7 +195,8 @@ function applyScene(scene) {
     holdFrameStep(engine.spiderField, 'spider field');
     engine.spiderField.clear();
   }
-  return { worker: scene.worker === true, spiders: scene.spiders === true };
+  const hazard = scene.hazard ? startHazard(scene.hazard) : null;
+  return { worker: scene.worker === true, spiders: scene.spiders === true, hazard };
 }
 
 /**

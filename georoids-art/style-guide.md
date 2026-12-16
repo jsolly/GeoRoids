@@ -7,18 +7,20 @@ above. Ships, rocks, stations and pickups are lit, faceted, slightly dimensional
 objects with subtle shading and rim light, about the depth of Starblast.io and
 Sky Force Reloaded. They float over a crisp, glowing topographic contour floor.
 The bar is premium indie craft: clean forms, readable color identity, layered
-effects with weight. It is never a tilted 3D scene.
+effects with weight. Play is never a tilted 3D scene; only the menu stage
+(below) shows true 3D.
 
 ## Camera and space
 
-- The projection is orthographic, straight down and north up. The camera may
+- In play, the projection is orthographic, straight down and north up. The camera may
   follow, lead, zoom and shake within the plane. It never tilts, rolls or uses
   perspective, and nothing uses depth-of-field blur.
 - Objects have shallow relief: a model's height is at most 30% of its radius.
   Height feeds shading, shadows and draw order only; it never changes where an
   object is.
 - A ship may bank about its forward axis by up to 25 degrees to show a turn. Its
-  hull lighting follows the bank. Nothing else rotates out of the plane.
+  hull lighting follows the bank. Nothing else rotates out of the plane. The
+  bank is drawn only: it never changes where the hull is or how it steers.
 
 ## One shape per body
 
@@ -47,9 +49,10 @@ it too.
   uses. Today offsets reach about 1.32 and lasers and tools trace the offset
   polygon; the change that normalizes the offsets also moves those paths to the
   circle.
-- **Ships.** Lit hulls are scaled from `src/entities/ship/hullOutlines.ts` so
-  the farthest hull point sits at the hit radius. Today's outlines reach 1.20×
-  (Scout) and 1.32× (Hauler).
+- **Ships.** Lit hulls are raised over `src/entities/ship/hullOutlines.ts` and
+  normalized (`src/rendering/scene/meshes.ts`) so the farthest hull point sits
+  at the hit radius. A bank only rolls a hull about its forward axis, which
+  narrows its sideways reach, so a level hull is the widest a ship is drawn.
 - **Shots.** The solid core of a bolt is the hit radius; the rest of today's
   14 px ball becomes glow.
 - **No automated test guards this.** Every mesh class's drawn extent (the
@@ -100,8 +103,8 @@ be able to tell owner, teammate and mineral from color alone.
 | Role | Hex | Use |
 | --- | --- | --- |
 | Void | `#000011` | Playfield background |
-| Stars | `#8BA3C7` | Sparse world-fixed star points |
-| Contour ink | `#686868` | Topographic floor lines; index lines stronger |
+| Stars | `#8BA3C7` | Faint world-fixed star dust under the contours, a few warm |
+| Contour ink | `#334F9E` to `#8CBDF2` | Floor lines, steel blue in valleys to pale ice on ridges; every third (index) line brighter; faint hairlines between levels |
 | Local pilot | `#5EEAD4` | Your hull, engine, trail and contour lock (teal) |
 | Teammates | `#7DD3FC` | Every other pilot's hull, engine and trail (sky blue) |
 | Ice | `#A5F3FC` | Ice rocks, shards and ore marks (cyan) |
@@ -126,10 +129,50 @@ be able to tell owner, teammate and mineral from color alone.
 A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
 the survey marks; it never recolors a rock the pilot has not surveyed.
 
+Each mineral also has its own surface and relief, so it reads at a glance in a
+busy frame without leaving the 0.85–1.0 outline band:
+
+- **Ice** is glassy: a deep blue-cyan body that leans blue (never the local
+  pilot's teal) on broad facets, high gloss, bright frosted cyan edges, a faint
+  cold core and a soft cyan glow on the floor round it.
+- **Metal** is a gold nugget with a metallic sheen: broad polished plates whose
+  highlights take its own color, with dark seams between some of them.
+- **Rubble** is rough and matte: low gloss, coarse tone jitter, a lumpy, chunky
+  crown on broad facets and deep creases between some of the chunks.
+- **Crystal** is a cut violet gem: a tall ridged point, saturated violet light
+  along every edge, a breathing emissive core and a violet glow round it.
+- **Plain rock** is slate, matte, with dark creases.
+
+Creases fall on a seeded share of inner facet edges, never all of them, so a
+rock reads as chunks and plates rather than a mesh. Every silhouette carries a
+crisp rim line in its mineral's color, full on the side away from the key light
+and faint on the lit side. Rocks are domed, so the key light rakes across them
+from upper left to lower right. Bigger rocks rise higher off the floor and big
+plain rocks cut twice as many facets, so size reads as mass.
+
+A laser chip reports the point on the rim it struck, so the struck side
+flashes white-hot within a frame and fades within 90 ms, a burst of light
+blooms on the floor round the rock, chips fly from that face, and the rock
+rocks about its spin and settles; a knock from another rock does the same,
+lighter. Damage dims the surface and opens cracks along inner facet edges, more
+with each hit a deposit survives: each crack is a dark lip round a core burning
+in the mineral's color lifted toward white, as wide as the rock's size needs to
+read. The silhouette never cracks, and glows are light on the floor that never
+reach solid, so the drawn extent stays the hit size.
+`src/rendering/scene/rockMinerals.ts` owns the tables.
+
 ## Kept forms
 
-- **Contour floor.** Crisp glowing lines on the void, never lit or embossed.
-  Lines brighten under a ship within one frame on contour lock.
+- **Contour floor.** Crisp glowing lines on the void, never lit or embossed,
+  with a faint glowless hairline halfway between each pair of levels (drawn,
+  never caught). The void beneath carries a faint elevation tint, a hillshade
+  lit by the same key light that casts the objects' drop shadows, and nebula
+  haze, all quieter than the lines. Line widths are screen sized, so
+  they stay crisp at every zoom. Lines brighten under a ship within one frame on
+  contour lock: the ridden line turns the pilot's color with a hot spot under
+  the hull, a pulse runs out along it, and it fades over a quarter second on
+  release. Streamlines fan off a riding ship's wings and fade within half a
+  second.
 - **Vector structures.** Town Square spokes and docking arms, orange conduits,
   the furnace intake ring, tow cables, scan rings, surge rings and the fiery
   boundary wall stay line-drawn with glow. They may gain an emissive core and
@@ -155,7 +198,15 @@ Hits, breaks, explosions, towing, deliveries and deaths land with layered
 effects: flash, fireball, shockwave ring, sparks, curling smoke and tumbling
 faceted debris, plus camera shake where it helps. Effects never cover the local
 ship or hide an incoming rock, ricochet, spider or the boundary wall. With
-reduced motion, camera shake, zoom pulses and hit-stop are off.
+reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
+hit flashes stay.
+
+Engines leave an exhaust trail in the crew color (teal for you, sky blue for
+teammates) that grows with thrust, fades over 200 to 500 ms and is laid along
+the nozzle's own path, so it curls around a turn. Banking, engine glow and
+trails read the ship's heading and motion but never change them. No automated
+test guards the bank or the trails: check them in the manual browser sanity
+check at desktop and phone widths on both renderers.
 
 ## HUD and screens
 
@@ -164,6 +215,30 @@ light: panels may be filled, shaded and rim-lit. The in-play HUD stays
 corner-anchored and quieter than the ships; there is no giant centered score.
 Radar marks keep their meaning: a scanned mineral is one rock mark in its
 mineral color, and a furnace is a three-tongue campfire in fire colors.
+
+## Menu stage
+
+The title screen's hero shot and the hangar and inventory previews (the ship,
+its modules and equipment items) are the menu stage. They may show true 3D, the
+way Starfield's ship and inventory screens do (John, 2026-12-15). Nothing in
+play uses it.
+
+- **Camera.** A perspective camera with a 30 to 45 degree field of view, looking
+  down at the model from 20 to 70 degrees of elevation. In the hangar the
+  player turns the model freely around its vertical axis and tilts it within
+  that elevation range; the title drifts slowly on its own. The title's
+  transition into the fly-in may sweep the camera from the stage view down to
+  the play camera, and it ends exactly on the play camera before the pilot has
+  control.
+- **Models.** The same faceted ships, modules and items as play, from the same
+  mesh source, so the hero model is visibly the ship you fly. A stage model may
+  have full height and extra facets; in play the same ship keeps the 30% relief
+  cap. The exploded view moves modules along their mount axes in 3D.
+- **Stage.** The model sits on a measured grid with fore and port axis labels,
+  in GeoRoids' colors, over the contour floor or the dark backdrop.
+- **Light.** The same light rig and shading functions as play: upper-left key,
+  fill, rim light, emissive trims in the identity colors. Still no
+  depth-of-field blur, photoreal textures or physically based material sets.
 
 ## Renderers
 
@@ -183,6 +258,10 @@ mineral color, and a furnace is a three-tongue campfire in fire colors.
   deterministically (no `Math.random` and no time outside the scene clock),
   starts the game when WebGL2 is missing, and takes over on
   `webglcontextlost` without starting a second animation loop.
+- **Menu stage in both backends.** WebGL2 draws the stage with a perspective
+  matrix and a depth buffer. The Canvas 2D twin projects the same facets with
+  the same matrix and paints them back to front with the same shading
+  functions, so the stage matches with or without WebGL2.
 - **HUD layer.** HUD and text live on a separate transparent 2D canvas or in
   Svelte DOM above the GL canvas. Never call `readPixels`, and never
   `drawImage` the GL canvas into a 2D canvas.
@@ -197,7 +276,8 @@ mineral color, and a furnace is a three-tongue campfire in fire colors.
 
 ## Out of bounds
 
-- A tilted camera, perspective distortion, camera roll or depth-of-field blur
+- In play, a tilted camera, perspective distortion or camera roll; anywhere,
+  depth-of-field blur
 - Bloom that washes out the contour floor or covers the local ship
 - The same color for the local pilot and teammates, or crew colors on rocks
 - Photoreal textures, or a painted nebula that competes with the floor

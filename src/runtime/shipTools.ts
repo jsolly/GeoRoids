@@ -10,7 +10,7 @@ import {
   scoutUtilityOf,
 } from '../../shared/shipUtilities';
 import type { HaulerUtilityId, ScoutUtilityId } from '../../shared-types';
-import { playFeedback } from '../audio/feedbackSounds';
+import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { PlayerManager } from '../entities/player/PlayerManager';
 import { HAULER_UTILITY } from '../entities/ship/haulerUtility';
@@ -82,7 +82,7 @@ export function equipShipTool(
   if (ship.kitId === 'hauler' && isHaulerUtilityId(id)) {
     const changed = haulerUtilityOf(ship) !== id;
     if (changed) {
-      playFeedback('interface');
+      playCue('ui-tick');
     }
     setHaulerUtilityOnHost(ship, id);
     if (network.isConnected) {
@@ -97,7 +97,7 @@ export function equipShipTool(
   if (ship.kitId === 'scout' && isScoutUtilityId(id)) {
     const changed = scoutUtilityOf(ship) !== id;
     if (changed) {
-      playFeedback('interface');
+      playCue('ui-tick');
     }
     setScoutUtilityOnHost(ship, id);
     if (network.isConnected) {

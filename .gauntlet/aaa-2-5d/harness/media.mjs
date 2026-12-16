@@ -47,13 +47,16 @@ export function muxClip({ video, videoStartEpoch, audio, startEpoch, endEpoch, o
   args.push(duration.toFixed(3), '-i', video);
   const audioInputs = [];
   for (const [index, recording] of (audio?.results ?? []).entries()) {
-    if (!(recording.base64 && recording.startedEpoch)) {
+    // The recorder takes samples from its start() call; its 'start' event can
+    // arrive late on a busy page, so the call's epoch anchors the sound.
+    const anchorEpoch = recording.requestedEpoch ?? recording.startedEpoch;
+    if (!(recording.base64 && anchorEpoch)) {
       continue;
     }
     const file = join(workDir, `audio-${index}.webm`);
     writeFileSync(file, Buffer.from(recording.base64, 'base64'));
     // Where this recording sits relative to the clip start, in seconds.
-    const offset = (recording.startedEpoch - startEpoch) / 1000;
+    const offset = (anchorEpoch - startEpoch) / 1000;
     if (offset >= 0) {
       args.push('-i', file);
       audioInputs.push({ input: audioInputs.length + 1, delayMs: Math.round(offset * 1000) });

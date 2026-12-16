@@ -143,40 +143,13 @@ function childOwner(home, env) {
   ancestor(record);
   return record;
 }
-// Only authenticated runtime ownership is removed from source-bound receipts.
-// Unknown GEOROIDS_* variables remain visible to the ordinary identity policy.
-export function receiptEnvironment(root, environment) {
-  const env = { ...environment };
-  if (!tokenKeys.some((key) => env[key] !== undefined)) {
-    return env;
-  }
-  const home = homes(root);
-  if (env[CHECKOUT] !== undefined) {
-    checkoutOwner(home, env);
-  }
+// A nested command inherits its parent's tokens; each one must still authenticate.
+function verifyTokens(home, env) {
+  checkoutOwner(home, env);
   if (env[ADMISSION] !== undefined) {
     admissionOwner(home, env);
   }
-  if (env[CHILD] !== undefined) {
-    childOwner(home, env);
-  }
-  for (const key of tokenKeys) {
-    delete env[key];
-  }
-  return env;
-}
-export function inheritAdmission(root, original, resolved) {
-  // Only the caller's still-authenticated authority may cross setup. The
-  // completed setup command's temporary child token must never be transferred.
-  receiptEnvironment(root, original);
-  const env = { ...resolved };
-  for (const key of tokenKeys) {
-    delete env[key];
-    if (original[key] !== undefined) {
-      env[key] = original[key];
-    }
-  }
-  return env;
+  childOwner(home, env);
 }
 
 export function verifyChild(root, kind, pid = process.pid) {
@@ -450,21 +423,16 @@ function pendingChildren(checkout, ownNonce) {
 export async function runAdmitted(
   kind,
   command,
-  { root = process.cwd(), environment = process.env, timeoutMs, captureOutput = false } = {}
+  { root = process.cwd(), environment = process.env } = {}
 ) {
-  require(['checkout', 'review', 'runner', 'frame', 'contracts', 'unit', 'integration'].includes(
-    kind
-  ) && command.length > 0, 'Expected a validation kind followed by -- command');
-  require(timeoutMs === undefined ||
-    (Number.isSafeInteger(timeoutMs) && timeoutMs > 0), 'Invalid validation deadline');
-  require(typeof captureOutput === 'boolean', 'Invalid validation output mode');
-  const captured = { stdout: [], stderr: [], bytes: 0, exceeded: false };
+  require(['runner', 'frame'].includes(kind) &&
+    command.length > 0, 'Expected a validation kind followed by -- command');
   const home = homes(root);
   const env = { ...environment };
   if (tokenKeys.some((key) => env[key] !== undefined)) {
     require(env[CHECKOUT] !== undefined &&
       env[CHILD] !== undefined, 'Incomplete validation ownership tokens');
-    receiptEnvironment(root, env);
+    verifyTokens(home, env);
   }
   const owner = { ...inspect(process.pid), nonce: randomUUID(), root: realpathSync(root), kind };
   let ownCheckout = false;
@@ -478,9 +446,7 @@ export async function runAdmitted(
   let interrupted;
   let signalFailure;
   let rejectCommand;
-  let deadlineTimer;
   let cancellationTimer;
-  let timedOut = false;
   const cancel = (signal) => {
     // The first signal starts owned cleanup. Repeated group signals could kill
     // the short-lived receipt and inspection helpers running during cleanup.
@@ -525,7 +491,7 @@ export async function runAdmitted(
     }
     if (env[ADMISSION] !== undefined) {
       admissionDirectory = admissionOwner(home, env).directory;
-    } else if (kind === 'runner' || kind === 'frame') {
+    } else {
       heavy = await acquireHeavy(home, owner, () => interrupted);
       env[ADMISSION] = heavy.token;
       admissionDirectory = heavy.directory;
@@ -546,7 +512,7 @@ export async function runAdmitted(
       child = spawn(command[0], command.slice(1), {
         cwd: root,
         env,
-        stdio: captureOutput ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+        stdio: 'inherit',
         detached: true,
       });
       // Record issuance before inspection/publication can fail. A native spawn
@@ -561,25 +527,6 @@ export async function runAdmitted(
         retired: false,
       };
       write(recordPath, { ...owner, command: commandIdentity });
-      if (timeoutMs !== undefined) {
-        deadlineTimer = setTimeout(() => {
-          timedOut = true;
-          cancel('SIGTERM');
-        }, timeoutMs);
-      }
-      if (captureOutput) {
-        for (const name of ['stdout', 'stderr']) {
-          child[name].on('data', (chunk) => {
-            captured.bytes += chunk.length;
-            if (captured.bytes > 4 * 1024 * 1024) {
-              captured.exceeded = true;
-              cancel('SIGTERM');
-            } else {
-              captured[name].push(chunk);
-            }
-          });
-        }
-      }
     });
     rejectCommand = undefined;
     await awaitGroup(commandIdentity, () => signalFailure);
@@ -609,23 +556,7 @@ export async function runAdmitted(
     if (ownCheckout) {
       rmSync(home.checkout, { recursive: true });
     }
-    const exitStatus = timedOut
-      ? 124
-      : captured.exceeded
-        ? 1
-        : interrupted
-          ? interrupted === 'SIGINT'
-            ? 130
-            : 143
-          : (result.code ?? 1);
-    return captureOutput
-      ? {
-          code: exitStatus,
-          stdout: Buffer.concat(captured.stdout).toString('utf8'),
-          stderr: Buffer.concat(captured.stderr).toString('utf8'),
-          outputExceeded: captured.exceeded,
-        }
-      : exitStatus;
+    return interrupted ? (interrupted === 'SIGINT' ? 130 : 143) : (result.code ?? 1);
   } catch (error) {
     // An intent record is not an issued process. Setup failures remain failures,
     // but cannot require process-cleanup proof for a command that never started.
@@ -651,10 +582,7 @@ export async function runAdmitted(
       }
     }
     if (commandIssued) {
-      // Close captured pipes so a surviving child cannot strand this supervisor.
       // Keep durable ownership evidence when cleanup remains unproven.
-      child?.stdout?.destroy();
-      child?.stderr?.destroy();
       child?.unref();
       error.message += `\nValidation cleanup is unproven; the owned command may still be running.\nPreserved checkout ownership: ${home.checkout}`;
       if (admissionDirectory) {
@@ -664,7 +592,6 @@ export async function runAdmitted(
     error.exitCode = result?.code || 1;
     throw error;
   } finally {
-    clearTimeout(deadlineTimer);
     clearTimeout(cancellationTimer);
     for (const [signal, handler] of handlers) {
       process.off(signal, handler);

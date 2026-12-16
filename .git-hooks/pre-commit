@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 ((BASH_VERSINFO[0] >= 5)) || { echo "✗ $0 requires Bash >= 5, not $BASH_VERSION. Fix: brew install bash; open a fresh shell and rerun repository setup." >&2; exit 1; }
 # Commit-time fast checks; pre-merge-commit runs this same hook with --merge on a clean merge's
-# result. The complete battery is `npm run gate` (gate/run.sh), which runs before publication; CI
-# runs every one of its steps on each push. Vercel deploys the client after merge.
+# result. CI is the required gate; docs/ci-and-local-review.md owns what runs where. Vercel deploys
+# the client after merge.
 set -euo pipefail
 
 # shellcheck source=/dev/null

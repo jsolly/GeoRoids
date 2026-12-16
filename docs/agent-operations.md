@@ -425,7 +425,7 @@ npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + prettier write + tsc + benchmark tsc
 npm run check:changed      # static checks before publication
-npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
+npm run gate               # Checkov, then CI's static, Actions and scenario lanes locally; see docs/ci-and-local-review.md
 
 # Scenario tests (see tests/AGENTS.md)
 npm test                   # both suites; run npm run build && npm run browser:install first

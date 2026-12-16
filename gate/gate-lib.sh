@@ -46,10 +46,10 @@ gate_enter_committing_tree() { # <shim path> [<hook arguments>…]: the hook is 
 
     # === Pre-commit checks ==========================================================
 # Commits run only the fast checks: Markdown lint when Markdown is staged, the Bash floor, then the
-# hook's auto-fix of fully staged files, lint and component formatting. Before a push, `npm run check:changed` runs the checks
-# the change reaches; GitHub Actions CI runs every step of the complete battery (`npm run gate`,
-# gate/run.sh) on each push. Secrets,
-# markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
+# hook's auto-fix of fully staged files, lint and component formatting. Before a push,
+# `npm run check:changed` runs the static checks; GitHub Actions CI is the required gate, and
+# docs/ci-and-local-review.md owns what runs where.
+# Markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
 # DEFINITIONS ONLY — no side effects on source.
 
 gate__on_commit_err() {

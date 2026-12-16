@@ -102,8 +102,8 @@ warm hooks also miss packages outside the installed lock or an invalid dependenc
 graph until the next explicit setup.
 
 Static checks never launch or download browsers; only the `e2e` scenario suite does, after
-`npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
-which `npm run gate` reproduces locally:
+`npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery
+([CI and local review](ci-and-local-review.md)):
 
 ```bash
 npm run check:changed

@@ -1,10 +1,6 @@
 export function runAdmitted(
-  kind: 'checkout' | 'review' | 'runner' | 'frame' | 'contracts' | 'unit' | 'integration',
+  kind: 'runner' | 'frame',
   command: readonly string[],
-  options?: { root?: string; environment?: NodeJS.ProcessEnv; timeoutMs?: number }
+  options?: { root?: string; environment?: NodeJS.ProcessEnv }
 ): Promise<number>;
-export function verifyChild(
-  root: string,
-  kind: 'checkout' | 'review' | 'runner' | 'frame' | 'contracts' | 'unit' | 'integration',
-  pid?: number
-): void;
+export function verifyChild(root: string, kind: 'runner' | 'frame', pid?: number): void;

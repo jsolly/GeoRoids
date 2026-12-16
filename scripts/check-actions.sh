@@ -10,7 +10,7 @@
 # caller's SHELLCHECK_OPTS is dropped.
 #
 # This repository owns this helper at scripts/check-actions.sh. package.json
-# selects it with check:actions, scripts/gate.mjs runs it, and CI runs
+# selects it with check:actions, gate/run.sh runs it, and CI runs
 # `npm run check:actions` after actions/checkout. No npm dependency.
 set -euo pipefail
 unset SHELLCHECK_OPTS

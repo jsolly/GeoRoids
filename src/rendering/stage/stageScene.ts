@@ -6,19 +6,29 @@
  * that ship faces the camera; launching fires its engines, flies it off its
  * pedestal and sweeps the camera up to the play camera's straight-down view.
  *
- * Both backends draw the `StageFrame` this module builds, with the shading
- * model in `../scene/shading.ts`.
+ * Both backends draw the `StageFrame` this module builds, with play's shading
+ * model (`../scene/shading.ts`), its mineral rock lighting
+ * (`../scene/rockLight.ts`) and its contour floor look (`../scene/floorLook.ts`).
  */
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
 import { createHeightfield } from '../../../shared/heightfield';
 import { hullRadiusForKit } from '../../../shared/shipKits';
 import { TERRAIN } from '../../../shared/terrainConfig';
-import type { ShipKitId } from '../../../shared-types';
-import { VISUAL } from '../../constants';
+import type { AsteroidMaterial, ShipKitId } from '../../../shared-types';
 import { extractIsoContours } from '../../physics/terrain/contours';
-import { CONTOUR_INK } from '../scene/sceneFrame';
-import { CREW_LOOK, hexToRgb, MINERAL_LOOK, type Rgb } from '../scene/shading';
+import {
+  CONTOUR_INK,
+  type ContourInkStyle,
+  contourInk,
+  FLOOR_LIGHT,
+  FLOOR_LIGHT_ROW,
+  type FloorLightSample,
+  floorLightAt,
+  litInk,
+} from '../scene/floorLook';
+import { mineralLook, rockMineralId } from '../scene/rockMinerals';
+import { CREW_LOOK, glslFloat, glslVec3, hexToRgb, type Rgb } from '../scene/shading';
 import { type StagePose, type StageView, stageRayPoint, stageView } from './stageCamera';
 import {
   PEDESTAL_HEIGHT,
@@ -45,8 +55,11 @@ export const STAGE_MESH_KEYS = [
   'rock-2',
   'rock-3',
   'rock-4',
+  'rock-5',
+  'rock-6',
 ] as const;
 export type StageMeshKey = (typeof STAGE_MESH_KEYS)[number];
+type RockMeshKey = Extract<StageMeshKey, `rock-${number}`>;
 
 export interface StageMeshInstance {
   readonly mesh: StageMeshKey;
@@ -59,6 +72,11 @@ export interface StageMeshInstance {
   readonly gloss: number;
   readonly glow: number;
   readonly rim: number;
+  /**
+   * A rock's mineral id (`rockMineralId`): its facets are lit by play's
+   * `shadeRockFacet` instead of the mesh materials, and `glow` is its core light.
+   */
+  readonly mineral?: number;
 }
 
 /** A soft additive glow between two world points (one point for a round glow). */
@@ -86,26 +104,39 @@ export interface StageDecal {
 export const GRID_COLOR: Rgb = [0.55, 0.85, 0.95];
 
 /** Shared inputs of the floor ink both backends evaluate per contour (`floorInk`). */
-export interface StageInk {
+interface StageInk {
   readonly focusX: number;
   readonly focusY: number;
   readonly fadeRadius: number;
-  readonly poolX: number;
-  readonly poolY: number;
-  readonly poolRadius: number;
-  readonly poolStrength: number;
+  /** Centre of the launch's shock ring: the pedestal the ship left. */
+  readonly ringX: number;
+  readonly ringY: number;
   readonly ringRadius: number;
   readonly ringWidth: number;
   readonly ringStrength: number;
   readonly alpha: number;
+  /** Play's floor-light rows (`FLOOR_LIGHT_ROW` floats each): the ships light the floor around them. */
+  readonly lights: Float32Array;
+  readonly lightCount: number;
 }
 
-/** Flat line set drawn on a horizontal plane: floor contours or the turntable's measured grid. */
+/** The turntable's measured grid, drawn on its own plane. */
 export interface StageLines {
   /** x0, y0, x1, y1 per segment, in the set's own plane coordinates. */
   readonly segments: Float32Array;
-  /** 1 for index lines (brighter), 0 otherwise. */
+  /** 1 for heavy lines, 0 otherwise. */
   readonly index: Uint8Array;
+}
+
+/** Floats per floor segment in `StageFloor.ink`: r, g, b, alpha, core half width, glow radius. */
+export const FLOOR_INK_FLOATS = 6;
+
+/** The contour floor: segments in world units round the stage, each with its level's play ink. */
+export interface StageFloor {
+  /** x0, y0, x1, y1 per segment. */
+  readonly segments: Float32Array;
+  /** Each segment's `contourInk` style, `FLOOR_INK_FLOATS` per segment; widths in CSS pixels. */
+  readonly ink: Float32Array;
 }
 
 export interface StageFrame {
@@ -129,65 +160,66 @@ export interface StageFrame {
   readonly streaks: readonly StageStreak[];
 }
 
-/** Floor ink constants; the WebGL2 line shader is string-built from these. */
+/**
+ * What the stage adds to play's lit contour ink; the WebGL2 line shader is
+ * string-built from these. The floor fades out away from the turntable, and
+ * a launch sends a shock ring out across it.
+ */
 export const FLOOR_INK = {
-  color: CONTOUR_INK.color,
-  poolColor: hexToRgb('#5EEAD4'),
   ringColor: hexToRgb('#CCFBF1'),
-  alpha: 0.32,
-  indexAlpha: 0.62,
-  farFloor: 0.16,
-  poolGain: 1.5,
   ringGain: 1.1,
-  /** Core half width and glow radius in CSS pixels. */
-  halfWidth: 0.55,
-  glow: 2.4,
-  glowAlpha: CONTOUR_INK.glowAlpha,
+  /** Share of the ink left far from the turntable. */
+  farFloor: 0.16,
+  /** Widest a floor line reaches from its core, in CSS pixels (index lines are the widest). */
+  reach: CONTOUR_INK.indexHalfWidth + CONTOUR_INK.indexGlow * 2.5 + 1,
 } as const;
 
 export const CHANNELS = [0, 1, 2] as const;
 
-/** Color and alpha of one floor contour at plane point (x, y); the GLSL `floorInk` matches it. */
-export function floorInk(ink: StageInk, x: number, y: number, isIndex: boolean, out: Rgb): number {
+const lightSample: FloorLightSample = { gain: 0, tint: [0, 0, 0], ground: [0, 0, 0], shade: 0 };
+
+/**
+ * The ink of one floor contour at plane point (x, y): its level's play ink
+ * (`line`) lit by the stage's floor lights with play's `litInk`, faded with
+ * distance from the turntable and flashed by the launch ring. The GLSL
+ * `floorInk` in `FLOOR_INK_GLSL` matches it.
+ */
+export function floorInk(
+  ink: StageInk,
+  x: number,
+  y: number,
+  line: Readonly<ContourInkStyle>,
+  out: ContourInkStyle
+): ContourInkStyle {
+  floorLightAt(ink.lights, ink.lightCount, x, y, lightSample);
+  litInk(line, lightSample, out);
   const fade = Math.hypot(x - ink.focusX, y - ink.focusY) / ink.fadeRadius;
   const near = FLOOR_INK.farFloor + (1 - FLOOR_INK.farFloor) * Math.exp(-fade * fade);
-  const pd = Math.hypot(x - ink.poolX, y - ink.poolY) / ink.poolRadius;
-  const pool = Math.exp(-pd * pd) * ink.poolStrength;
-  const rd = (Math.hypot(x - ink.poolX, y - ink.poolY) - ink.ringRadius) / ink.ringWidth;
+  const rd = (Math.hypot(x - ink.ringX, y - ink.ringY) - ink.ringRadius) / ink.ringWidth;
   const ring = Math.exp(-rd * rd) * ink.ringStrength;
-  const tint = Math.min(1, pool * 0.7);
   const flash = Math.min(1, ring);
   for (const c of CHANNELS) {
-    const base = FLOOR_INK.color[c] + (FLOOR_INK.poolColor[c] - FLOOR_INK.color[c]) * tint;
-    out[c] = base + (FLOOR_INK.ringColor[c] - base) * flash;
+    out.color[c] += (FLOOR_INK.ringColor[c] - out.color[c]) * flash;
   }
-  const alpha = isIndex ? FLOOR_INK.indexAlpha : FLOOR_INK.alpha;
-  return (alpha * near * (1 + pool * FLOOR_INK.poolGain) + ring * FLOOR_INK.ringGain) * ink.alpha;
+  out.alpha = (out.alpha * near + ring * FLOOR_INK.ringGain) * ink.alpha;
+  return out;
 }
 
-function glslFloat(value: number): string {
-  const text = value.toPrecision(9);
-  return text.includes('.') || text.includes('e') ? text : `${text}.0`;
-}
-
-function glslVec3(value: Readonly<Rgb>): string {
-  return `vec3(${value.map(glslFloat).join(', ')})`;
-}
-
-/** GLSL twin of `floorInk`; expects `u_ink[3]` (vec4 x3) packed as `packInk` lays it out. */
+/**
+ * GLSL twin of `floorInk`. Expects `FLOOR_LIGHT_GLSL` before inclusion; `u_ink[3]`
+ * (vec4 x3) is packed as `packInk` lays it out and `u_lights` as `ink.lights`.
+ */
 export const FLOOR_INK_GLSL = `
 uniform vec4 u_ink[3];
-float floorInk(vec2 p, bool isIndex, out vec3 color) {
+float floorInk(vec2 p, inout vec3 color, float alpha) {
+  float pocket = litInk(p, color, alpha);
+  alpha *= pocket;
   float fade = length(p - u_ink[0].xy) / u_ink[0].z;
   float near = ${glslFloat(FLOOR_INK.farFloor)} + ${glslFloat(1 - FLOOR_INK.farFloor)} * exp(-fade * fade);
-  float pd = length(p - u_ink[1].xy) / u_ink[1].z;
-  float pool = exp(-pd * pd) * u_ink[1].w;
-  float rd = (length(p - u_ink[1].xy) - u_ink[2].x) / u_ink[2].y;
-  float ring = exp(-rd * rd) * u_ink[2].z;
-  vec3 base = mix(${glslVec3(FLOOR_INK.color)}, ${glslVec3(FLOOR_INK.poolColor)}, min(1.0, pool * 0.7));
-  color = mix(base, ${glslVec3(FLOOR_INK.ringColor)}, min(1.0, ring));
-  float alpha = isIndex ? ${glslFloat(FLOOR_INK.indexAlpha)} : ${glslFloat(FLOOR_INK.alpha)};
-  return (alpha * near * (1.0 + pool * ${glslFloat(FLOOR_INK.poolGain)}) + ring * ${glslFloat(FLOOR_INK.ringGain)}) * u_ink[2].w;
+  float rd = (length(p - u_ink[1].xy) - u_ink[1].z) / u_ink[1].w;
+  float ring = exp(-rd * rd) * u_ink[2].x;
+  color = mix(color, ${glslVec3(FLOOR_INK.ringColor)}, min(1.0, ring));
+  return (alpha * near + ring * ${glslFloat(FLOOR_INK.ringGain)}) * u_ink[0].w;
 }`;
 
 /** `u_ink` uniform values for `FLOOR_INK_GLSL`. */
@@ -196,15 +228,15 @@ export function packInk(ink: StageInk, out: Float32Array): Float32Array {
     ink.focusX,
     ink.focusY,
     ink.fadeRadius,
-    0,
-    ink.poolX,
-    ink.poolY,
-    ink.poolRadius,
-    ink.poolStrength,
+    ink.alpha,
+    ink.ringX,
+    ink.ringY,
     ink.ringRadius,
     ink.ringWidth,
     ink.ringStrength,
-    ink.alpha,
+    0,
+    0,
+    0,
   ]);
   return out;
 }
@@ -217,20 +249,31 @@ export function stageMeshes(): Record<StageMeshKey, StageMesh> {
     'pedestal-ring': stagePedestalRingMesh(),
     turntable: stageTurntableMesh(),
     'turntable-lights': stageTurntableLightsMesh(),
-    'rock-0': stageRockMesh(0x51a7e),
-    'rock-1': stageRockMesh(0x2c0de),
-    'rock-2': stageRockMesh(0x7f00d),
-    'rock-3': stageRockMesh(0xbe11a),
-    'rock-4': stageRockMesh(0x0ddba11),
+    ...rockMeshes(),
   };
 }
 
+/** Each drifting rock's mesh, raised in its own mineral's relief. */
+function rockMeshes(): Record<RockMeshKey, StageMesh> {
+  return Object.fromEntries(
+    ROCKS.map((rock) => [rock.mesh, stageRockMesh(rock.seed, rockMineralId(rock.material))])
+  ) as Record<RockMeshKey, StageMesh>;
+}
+
+/**
+ * The stage stands in play's world units, so both ships sit on the contour
+ * floor at the size they fly. Its set pieces (turntable, rocks, floor reach,
+ * launch ring) were placed round a Hauler of hit radius 30 and
+ * grow with play's hulls by this factor.
+ */
+const STAGE_SCALE = hullRadiusForKit('hauler') / 30;
+
 /** World point of the contour floor the stage stands on: a stretch of the real belt's terrain. */
 const FLOOR_ORIGIN = { x: 2400, y: 1000 } as const;
-const FLOOR_RADIUS = 1500;
+const FLOOR_RADIUS = 1500 * STAGE_SCALE;
 
-/** The contour floor around the stage, from the world's own heightfield and contour interval. */
-export function stageFloorLines(): StageLines {
+/** The contour floor around the stage, from the world's own heightfield and contour interval, in play's ink. */
+export function stageFloorLines(): StageFloor {
   const field = createHeightfield(TERRAIN.DEFAULT_SEED, WORLD_BOUNDARY);
   const levels = extractIsoContours(field, 170, TERRAIN.CONTOUR_INTERVAL, {
     cx: FLOOR_ORIGIN.x,
@@ -242,24 +285,25 @@ export function stageFloorLines(): StageLines {
     total += level.segments.length;
   }
   const segments = new Float32Array(total * 4);
-  const index = new Uint8Array(total);
+  const ink = new Float32Array(total * FLOOR_INK_FLOATS);
+  const style: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   let at = 0;
   for (const level of levels) {
-    const isIndex = level.index % VISUAL.CONTOUR_INDEX_EVERY === 0 ? 1 : 0;
+    contourInk(level.index, style);
     for (const segment of level.segments) {
       segments[at * 4] = segment.ax - FLOOR_ORIGIN.x;
       segments[at * 4 + 1] = segment.ay - FLOOR_ORIGIN.y;
       segments[at * 4 + 2] = segment.bx - FLOOR_ORIGIN.x;
       segments[at * 4 + 3] = segment.by - FLOOR_ORIGIN.y;
-      index[at] = isIndex;
+      ink.set([...style.color, style.alpha, style.halfWidth, style.glow], at * FLOOR_INK_FLOATS);
       at++;
     }
   }
-  return { segments, index };
+  return { segments, ink };
 }
 
-const TURNTABLE_RADIUS = 100;
-const CAROUSEL_RADIUS = 50;
+const TURNTABLE_RADIUS = 100 * STAGE_SCALE;
+const CAROUSEL_RADIUS = 50 * STAGE_SCALE;
 const TURNTABLE_TOP = TURNTABLE_RADIUS * TURNTABLE_HEIGHT;
 
 /**
@@ -317,17 +361,12 @@ interface ShipSlot {
   readonly engines: readonly (readonly [number, number, number])[];
 }
 
-/**
- * The Scout stands at 1.3 times its hull radius so it reads beside the Hauler on the
- * stage; the Hauler still stands clearly larger, as it is in play.
- */
-const SCOUT_STAGE_SCALE = 1.3;
-
+/** Both ships stand at their play size: the Hauler reads clearly larger without dwarfing the Scout. */
 const SLOTS: Record<ShipKitId, ShipSlot> = {
   scout: {
     kit: 'scout',
-    radius: hullRadiusForKit('scout') * SCOUT_STAGE_SCALE,
-    pedestal: hullRadiusForKit('scout') * SCOUT_STAGE_SCALE * 1.3,
+    radius: hullRadiusForKit('scout'),
+    pedestal: hullRadiusForKit('scout') * 1.3,
     offset: 0,
     yaw: 0.85,
     engines: stageEngineMounts('scout'),
@@ -343,8 +382,10 @@ const SLOTS: Record<ShipKitId, ShipSlot> = {
 };
 
 interface Rock {
-  readonly mesh: StageMeshKey;
-  readonly look: { readonly identity: Rgb; readonly gloss: number; readonly albedo: number };
+  readonly mesh: RockMeshKey;
+  /** Outline seed; the mesh rises from it in the mineral's own relief. */
+  readonly seed: number;
+  readonly material: AsteroidMaterial;
   /** Where the rock sits in the resting shot, as a share of the stage viewport from its top-left. */
   readonly sx: number;
   readonly sy: number;
@@ -359,7 +400,8 @@ interface Rock {
 const ROCKS: readonly Rock[] = [
   {
     mesh: 'rock-0',
-    look: MINERAL_LOOK.ice,
+    seed: 0x51a7e,
+    material: 'ice',
     sx: 0.47,
     sy: 0.12,
     depth: 3.2,
@@ -368,8 +410,9 @@ const ROCKS: readonly Rock[] = [
     axis: [0.3, 0.8, 0.5],
   },
   {
-    mesh: 'rock-4',
-    look: MINERAL_LOOK.metal,
+    mesh: 'rock-1',
+    seed: 0x0ddba11,
+    material: 'metal',
     sx: 0.74,
     sy: 0.05,
     depth: 4.4,
@@ -379,7 +422,8 @@ const ROCKS: readonly Rock[] = [
   },
   {
     mesh: 'rock-2',
-    look: MINERAL_LOOK.crystal,
+    seed: 0x7f00d,
+    material: 'crystal',
     sx: 0.98,
     sy: 0.3,
     depth: 2.6,
@@ -389,7 +433,8 @@ const ROCKS: readonly Rock[] = [
   },
   {
     mesh: 'rock-3',
-    look: MINERAL_LOOK.rubble,
+    seed: 0xbe11a,
+    material: 'rubble',
     sx: 0.96,
     sy: 0.72,
     depth: 1.6,
@@ -398,8 +443,9 @@ const ROCKS: readonly Rock[] = [
     axis: [0.7, 0.7, 0.1],
   },
   {
-    mesh: 'rock-1',
-    look: MINERAL_LOOK.metal,
+    mesh: 'rock-4',
+    seed: 0x2c0de,
+    material: 'metal',
     sx: 0.2,
     sy: 0.16,
     depth: 3.8,
@@ -408,8 +454,9 @@ const ROCKS: readonly Rock[] = [
     axis: [0.5, 0.1, 0.8],
   },
   {
-    mesh: 'rock-1',
-    look: MINERAL_LOOK.ice,
+    mesh: 'rock-5',
+    seed: 0x2c0de,
+    material: 'ice',
     sx: 0.86,
     sy: 1.04,
     depth: 0.9,
@@ -418,8 +465,9 @@ const ROCKS: readonly Rock[] = [
     axis: [0.1, 0.9, 0.3],
   },
   {
-    mesh: 'rock-0',
-    look: MINERAL_LOOK.rubble,
+    mesh: 'rock-6',
+    seed: 0x51a7e,
+    material: 'rubble',
     sx: 0.3,
     sy: 0.86,
     depth: 1.5,
@@ -584,7 +632,7 @@ function transform(
   ];
 }
 
-export interface StageViewport {
+interface StageViewport {
   readonly width: number;
   readonly height: number;
   /** Phone portrait: the stage fills the upper part of the screen above the menu. */
@@ -627,6 +675,8 @@ export class TitleStageScene {
   private motion: boolean;
   private lit: Record<ShipKitId, number>;
   private lastTime: number | null = null;
+  /** Floor-light rows the frame's ink carries; rebuilt every frame. */
+  private readonly lights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
 
   constructor(kit: ShipKitId, motion: boolean) {
     this.selected = kit;
@@ -729,6 +779,7 @@ export class TitleStageScene {
 
     let focus: [number, number, number] = [0, 0, 0];
     let launchFrom: [number, number, number] = [0, 0, 0];
+    let lightCount = 0;
     let shipAt: [number, number, number] = [0, 0, 0];
     for (const slot of [SLOTS.scout, SLOTS.hauler]) {
       const angle = carousel + slot.offset;
@@ -807,6 +858,24 @@ export class TitleStageScene {
       } else if (isSelected && launch !== null) {
         glow = 2.2;
       }
+      // The chosen ship lights the floor round it the way a local ship does in play, and
+      // keeps lighting it as it flies off; the other ship's light fades with it. The pool
+      // reaches past the turntable it stands on as far as a ship's reaches in play.
+      const light = FLOOR_LIGHT.localShip;
+      if (lit > 0.01) {
+        this.lights.set(
+          [
+            x,
+            y,
+            TURNTABLE_RADIUS + light.reach,
+            light.intensity * lit,
+            ...CREW_LOOK.local.identity,
+            0,
+          ],
+          lightCount * FLOOR_LIGHT_ROW
+        );
+        lightCount += 1;
+      }
       const rotation = shipRotation(heading, roll, pitch);
       bodies.push({
         mesh: slot.kit,
@@ -819,7 +888,7 @@ export class TitleStageScene {
         rim: 1 + 0.4 * lit,
       });
       if (isSelected) {
-        focus = [px * 0.2, py * 0.2, TURNTABLE_TOP + 12];
+        focus = [px * 0.2, py * 0.2, TURNTABLE_TOP + 12 * STAGE_SCALE];
         launchFrom = [px, py, top];
         shipAt = [x, y, z];
       }
@@ -882,16 +951,20 @@ export class TitleStageScene {
         sy,
         rock.depth * rest.distance
       );
-      const bob = motion ? Math.sin(drift * 0.4 + i * 2.3) * rock.size * 0.25 : 0;
+      const size = rock.size * STAGE_SCALE;
+      const bob = motion ? Math.sin(drift * 0.4 + i * 2.3) * size * 0.25 : 0;
+      const look = mineralLook(rock.material);
       bodies.push({
         mesh: rock.mesh,
-        model: modelMatrix(rotation, rock.size, at[0], at[1], at[2] + bob),
+        model: modelMatrix(rotation, size, at[0], at[1], at[2] + bob),
         normal: rotation,
-        identity: rock.look.identity,
-        albedo: rock.look.albedo,
-        gloss: rock.look.gloss,
-        glow: 0,
-        rim: 1.1,
+        identity: look.identity,
+        albedo: look.albedo,
+        gloss: look.gloss,
+        // The mineral's steady core light: ice and crystal shine from inside.
+        glow: look.core,
+        rim: 1,
+        mineral: rockMineralId(rock.material),
       });
     }
 
@@ -936,7 +1009,7 @@ export class TitleStageScene {
       };
       const since = flight - LAUNCH.ignite;
       if (since > 0) {
-        ring = { radius: since * 820, strength: 1.3 * Math.exp(-since * 1.4) };
+        ring = { radius: since * 820 * STAGE_SCALE, strength: 1.3 * Math.exp(-since * 1.4) };
       }
     }
     const view = stageView(pose, viewport.width, viewport.height);
@@ -948,15 +1021,15 @@ export class TitleStageScene {
       ink: {
         focusX: focus[0],
         focusY: focus[1],
-        fadeRadius: 900,
-        poolX: launchFrom[0],
-        poolY: launchFrom[1],
-        poolRadius: 380,
-        poolStrength: 0.65,
+        fadeRadius: 900 * STAGE_SCALE,
+        ringX: launchFrom[0],
+        ringY: launchFrom[1],
         ringRadius: ring.radius,
-        ringWidth: 60,
+        ringWidth: 60 * STAGE_SCALE,
         ringStrength: ring.strength,
         alpha: 1,
+        lights: this.lights,
+        lightCount,
       },
       grid: {
         angle: carousel,

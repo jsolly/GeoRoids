@@ -24,7 +24,7 @@ import {
   TitleStageScene,
 } from './stageScene';
 
-export interface TitleStage {
+interface TitleStage {
   select(kit: ShipKitId): void;
   /** Enter Universe: the chosen ship lights its engines and flies off. */
   launch(): void;

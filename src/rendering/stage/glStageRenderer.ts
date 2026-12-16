@@ -1,18 +1,24 @@
 /**
  * WebGL2 menu stage: the title's hero models drawn with a perspective matrix
  * and a depth buffer (art canon, "Menu stage in both backends"). Facets are
- * lit by the GLSL string-built from `../scene/shading.ts`, and the floor ink
- * by `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
+ * lit by the GLSL string-built from `../scene/shading.ts`, rocks by play's
+ * `ROCK_LIGHT_GLSL`, and the floor ink by play's `FLOOR_LIGHT_GLSL` under
+ * `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
-import { MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
+import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
+import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
+import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
+import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import {
   FLOOR_INK,
+  FLOOR_INK_FLOATS,
   FLOOR_INK_GLSL,
   GRID_COLOR,
   packInk,
   STAGE_MESH_KEYS,
+  type StageFloor,
   type StageFrame,
   type StageLines,
   type StageMeshInstance,
@@ -56,7 +62,40 @@ void main() {
   float gloss;
   vec3 emissive;
   resolveSurface(material, v_tone - material, u_identity, u_look.x, u_look.y, u_look.z, base, gloss, emissive);
-  vec3 lit = shadeFacet(v_normal, base, gloss, v_edge, u_identity, u_look.w, 0.0, emissive);
+  // Play lights its meshes with white specular (metal 0); only minerals tint theirs.
+  vec3 lit = shadeFacet(v_normal, base, gloss, v_edge, u_identity, u_look.w, 0.0, emissive, 0.0);
+  outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
+}`;
+
+/**
+ * Stage rocks: play's `shadeRockFacet` on the baked facets. Play raises its
+ * rocks in the vertex shader from these globals; the stage bakes them into the
+ * mesh, so here they only satisfy `ROCK_GEOMETRY_GLSL`, whose `rockHash` and
+ * mineral tables the rock light reads.
+ */
+const ROCK_FRAGMENT = `${HEADER}
+int g_count;
+int g_mineral;
+uint g_seed;
+float g_squash;
+vec2 g_dir;
+float rockOffset(int k) {
+  return 1.0;
+}
+${FACET_HASH_GLSL}
+${SHADING_GLSL}
+${ROCK_GEOMETRY_GLSL}
+${ROCK_LIGHT_GLSL}
+uniform vec3 u_identity;
+uniform vec4 u_look; // albedo, gloss, core glow, mineral id
+flat in vec3 v_normal;
+flat in float v_tone;
+in float v_edge;
+out vec4 outColor;
+void main() {
+  float material = floor(v_tone + 0.001);
+  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), v_edge, v_tone - material, int(u_look.w + 0.5),
+                            u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
 
@@ -98,7 +137,9 @@ const LINE_VERTEX = `${HEADER}
 ${SEGMENT_QUAD}
 layout(location = 0) in vec2 a_corner;
 layout(location = 1) in vec4 i_segment;
-layout(location = 2) in float i_index;
+layout(location = 2) in float i_index;      // grid: 1 heavy line
+layout(location = 3) in vec4 i_ink;        // floor: contour ink rgb, alpha
+layout(location = 4) in vec2 i_inkWidth;   // floor: core half width, glow radius (CSS px)
 uniform vec4 u_plane; // cos, sin, scale, height
 uniform vec2 u_offset;
 uniform float u_reach;
@@ -106,6 +147,8 @@ out vec2 v_local;
 out vec2 v_world;
 flat out float v_length;
 flat out float v_index;
+flat out vec4 v_ink;
+flat out vec2 v_inkWidth;
 void main() {
   mat2 turn = mat2(u_plane.x, u_plane.y, -u_plane.y, u_plane.x);
   vec2 a = u_offset + turn * (i_segment.xy * u_plane.z);
@@ -116,16 +159,21 @@ void main() {
     v_world = mix(a, b, t);
     v_length = len;
     v_index = i_index;
+    v_ink = i_ink;
+    v_inkWidth = i_inkWidth;
   }
 }`;
 
 const LINE_FRAGMENT = `${HEADER}
+${FLOOR_LIGHT_GLSL}
 ${FLOOR_INK_GLSL}
 ${SEGMENT_DISTANCE}
 in vec2 v_local;
 in vec2 v_world;
 flat in float v_length;
 flat in float v_index;
+flat in vec4 v_ink;
+flat in vec2 v_inkWidth;
 uniform float u_grid;      // 0 floor contours, 1 turntable grid
 uniform vec4 u_gridColor;  // rgb, alpha
 out vec4 outColor;
@@ -134,19 +182,23 @@ void main() {
   vec3 color;
   float alpha;
   float halfWidth;
-  float glowAlpha;
+  float glowRadius = 1.0;
+  float glowAlpha = 0.0;
   if (u_grid > 0.5) {
     color = u_gridColor.rgb;
     alpha = u_gridColor.a * (v_index > 0.5 ? 0.75 : 0.4);
     halfWidth = v_index > 0.5 ? 0.55 : 0.4;
-    glowAlpha = 0.0;
   } else {
-    alpha = floorInk(v_world, v_index > 0.5, color);
-    halfWidth = ${FLOOR_INK.halfWidth.toFixed(3)};
-    glowAlpha = ${FLOOR_INK.glowAlpha.toFixed(3)};
+    color = v_ink.rgb;
+    alpha = floorInk(v_world, color, v_ink.a);
+    halfWidth = v_inkWidth.x;
+    if (v_inkWidth.y > 0.0) {
+      glowRadius = v_inkWidth.y;
+      glowAlpha = ${glslFloat(CONTOUR_INK.glowAlpha)};
+    }
   }
   float core = 1.0 - smoothstep(halfWidth - 0.5, halfWidth + 0.5, d);
-  float glow = exp(-(d * d) / ${(FLOOR_INK.glow * FLOOR_INK.glow).toFixed(3)}) * glowAlpha;
+  float glow = exp(-(d * d) / (glowRadius * glowRadius)) * glowAlpha;
   float light = clamp((core + glow) * alpha, 0.0, 1.0);
   outColor = vec4(color * light, light);
 }`;
@@ -272,6 +324,7 @@ const MAX_GLOWS = 512;
 
 export class GlStageRenderer {
   private readonly meshProgram: Program;
+  private readonly rockProgram: Program;
   private readonly lineProgram: Program;
   private readonly glowProgram: Program;
   private readonly decalProgram: Program;
@@ -289,17 +342,13 @@ export class GlStageRenderer {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     meshes: Readonly<Record<StageMeshKey, StageMesh>>,
-    floor: StageLines,
+    floor: StageFloor,
     grid: StageLines,
     stars: readonly StageStreak[]
   ) {
-    this.meshProgram = link(gl, MESH_VERTEX, MESH_FRAGMENT, [
-      'u_viewProjection',
-      'u_model',
-      'u_rotation',
-      'u_identity',
-      'u_look',
-    ]);
+    const meshUniforms = ['u_viewProjection', 'u_model', 'u_rotation', 'u_identity', 'u_look'];
+    this.meshProgram = link(gl, MESH_VERTEX, MESH_FRAGMENT, meshUniforms);
+    this.rockProgram = link(gl, MESH_VERTEX, ROCK_FRAGMENT, meshUniforms);
     this.lineProgram = link(gl, LINE_VERTEX, LINE_FRAGMENT, [
       'u_viewProjection',
       'u_viewport',
@@ -307,6 +356,8 @@ export class GlStageRenderer {
       'u_offset',
       'u_reach',
       'u_ink',
+      'u_lights',
+      'u_lightCount',
       'u_grid',
       'u_gridColor',
     ]);
@@ -325,7 +376,7 @@ export class GlStageRenderer {
       this.meshes.set(key, this.uploadMesh(meshes[key]));
     }
     this.quad = this.buffer(QUAD);
-    this.floor = this.uploadLines(floor);
+    this.floor = this.uploadFloor(floor);
     this.grid = this.uploadLines(grid);
 
     this.glowBuffer = this.buffer(this.glowData, gl.DYNAMIC_DRAW);
@@ -417,6 +468,26 @@ export class GlStageRenderer {
     return { vao, buffers: [segments, index], count: lines.index.length };
   }
 
+  private uploadFloor(floor: StageFloor): LineBuffers {
+    const gl = this.gl;
+    const vao = this.vertexArray();
+    this.bindQuad(0);
+    const segments = this.buffer(floor.segments);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    const ink = this.buffer(floor.ink);
+    const stride = FLOOR_INK_FLOATS * 4;
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride, 0);
+    gl.vertexAttribDivisor(3, 1);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride, 16);
+    gl.vertexAttribDivisor(4, 1);
+    gl.bindVertexArray(null);
+    return { vao, buffers: [segments, ink], count: floor.segments.length / 4 };
+  }
+
   private packGlow(target: Float32Array, index: number, glow: StageStreak): void {
     const o = index * GLOW_FLOATS;
     target[o] = glow.a[0];
@@ -452,11 +523,16 @@ export class GlStageRenderer {
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const mesh = this.meshProgram;
-    gl.useProgram(mesh.program);
-    gl.uniformMatrix4fv(mesh.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
-    for (const instance of [...frame.base, ...frame.bodies]) {
-      this.drawMesh(instance);
+    const instances = [...frame.base, ...frame.bodies];
+    for (const program of [this.meshProgram, this.rockProgram]) {
+      const rocks = program === this.rockProgram;
+      gl.useProgram(program.program);
+      gl.uniformMatrix4fv(program.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
+      for (const instance of instances) {
+        if ((instance.mineral !== undefined) === rocks) {
+          this.drawMesh(program, instance);
+        }
+      }
     }
 
     // Lines and decals test against the models but leave depth alone.
@@ -468,10 +544,12 @@ export class GlStageRenderer {
     gl.uniformMatrix4fv(line.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
     gl.uniform2f(line.uniforms['u_viewport'] ?? null, view.width, view.height);
     gl.uniform4fv(line.uniforms['u_ink'] ?? null, packInk(frame.ink, this.inkData));
+    gl.uniform4fv(line.uniforms['u_lights'] ?? null, frame.ink.lights);
+    gl.uniform1i(line.uniforms['u_lightCount'] ?? null, frame.ink.lightCount);
     gl.uniform1f(line.uniforms['u_grid'] ?? null, 0);
     gl.uniform4f(line.uniforms['u_plane'] ?? null, 1, 0, 1, 0);
     gl.uniform2f(line.uniforms['u_offset'] ?? null, 0, 0);
-    gl.uniform1f(line.uniforms['u_reach'] ?? null, FLOOR_INK.halfWidth + FLOOR_INK.glow * 2.5 + 1);
+    gl.uniform1f(line.uniforms['u_reach'] ?? null, FLOOR_INK.reach);
     gl.bindVertexArray(this.floor.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
     const grid = frame.grid;
@@ -550,13 +628,13 @@ export class GlStageRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
-  private drawMesh(instance: StageMeshInstance): void {
+  private drawMesh(program: Program, instance: StageMeshInstance): void {
     const gl = this.gl;
     const buffers = this.meshes.get(instance.mesh);
     if (!buffers) {
       return;
     }
-    const uniforms = this.meshProgram.uniforms;
+    const uniforms = program.uniforms;
     gl.uniformMatrix4fv(uniforms['u_model'] ?? null, false, instance.model);
     gl.uniformMatrix3fv(uniforms['u_rotation'] ?? null, false, instance.normal);
     gl.uniform3f(
@@ -570,7 +648,8 @@ export class GlStageRenderer {
       instance.albedo,
       instance.gloss,
       instance.glow,
-      instance.rim
+      // Rocks take play's rock rim and carry their mineral id in its place.
+      instance.mineral ?? instance.rim
     );
     gl.bindVertexArray(buffers.vao);
     gl.drawArrays(gl.TRIANGLES, 0, buffers.count);
@@ -594,6 +673,7 @@ export class GlStageRenderer {
     gl.deleteVertexArray(this.decalVao);
     for (const program of [
       this.meshProgram,
+      this.rockProgram,
       this.lineProgram,
       this.glowProgram,
       this.decalProgram,

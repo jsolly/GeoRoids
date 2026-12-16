@@ -2,9 +2,12 @@
  * Canvas 2D twin of the menu stage. It projects the same facets through the
  * same matrix as the WebGL2 stage, shades each with `shadeFacet`, and paints
  * them back to front, so the title looks the same with or without WebGL2 (art
- * canon, "Renderers").
+ * canon, "Renderers"). Rocks are lit by play's `shadeRockFacet` and the floor
+ * by play's contour ink and floor lights, as in the WebGL2 stage.
  */
 
+import { CONTOUR_INK, type ContourInkStyle } from '../scene/floorLook';
+import { shadeRockFacet } from '../scene/rockLight';
 import {
   type ResolvedSurface,
   type Rgb,
@@ -16,10 +19,11 @@ import { type Projected, projectPoint, type StageView } from './stageCamera';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import {
   CHANNELS,
-  FLOOR_INK,
+  FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
   type StageDecal,
+  type StageFloor,
   type StageFrame,
   type StageLines,
   type StageMeshInstance,
@@ -46,32 +50,38 @@ interface Facet {
   style: string;
 }
 
+/** Floor strokes are batched by quantized color and alpha, per line weight. */
 const ALPHA_STEPS = 14;
-const TINT_STEPS = 5;
+const COLOR_STEPS = 12;
+
+interface FloorBucket {
+  readonly points: number[];
+  readonly color: Rgb;
+  alpha: number;
+  halfWidth: number;
+  glow: number;
+}
 
 export class CanvasStageRenderer {
   private readonly facets: Facet[] = [];
   private facetCount = 0;
   private readonly surface: ResolvedSurface = { base: [0, 0, 0], gloss: 0, emissive: [0, 0, 0] };
   private readonly shaded: Rgb = [0, 0, 0];
-  private readonly ink: Rgb = [0, 0, 0];
+  private readonly line: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+  private readonly lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
   private readonly p0: Projected = { x: 0, y: 0, depth: 0 };
   private readonly p1: Projected = { x: 0, y: 0, depth: 0 };
   private readonly p2: Projected = { x: 0, y: 0, depth: 0 };
   /** Floor segment endpoints per ink bucket, reused across frames. */
-  private readonly buckets: number[][] = [];
+  private readonly buckets = new Map<number, FloorBucket>();
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     private readonly meshes: Readonly<Record<StageMeshKey, StageMesh>>,
-    private readonly floor: StageLines,
+    private readonly floor: StageFloor,
     private readonly grid: StageLines,
     private readonly stars: readonly StageStreak[]
-  ) {
-    for (let i = 0; i < ALPHA_STEPS * TINT_STEPS; i++) {
-      this.buckets.push([]);
-    }
-  }
+  ) {}
 
   draw(frame: StageFrame, dpr: number): void {
     const ctx = this.ctx;
@@ -112,13 +122,17 @@ export class CanvasStageRenderer {
     const { view, ink } = frame;
     const ctx = this.ctx;
     const segments = this.floor.segments;
+    const styles = this.floor.ink;
+    const line = this.line;
+    const lit = this.lit;
     const p0 = this.p0;
     const p1 = this.p1;
-    for (const bucket of this.buckets) {
-      bucket.length = 0;
+    for (const bucket of this.buckets.values()) {
+      bucket.points.length = 0;
     }
     const margin = 40;
-    for (let i = 0; i < this.floor.index.length; i++) {
+    const count = segments.length / 4;
+    for (let i = 0; i < count; i++) {
       const ax = segments[i * 4] as number;
       const ay = segments[i * 4 + 1] as number;
       const bx = segments[i * 4 + 2] as number;
@@ -136,47 +150,61 @@ export class CanvasStageRenderer {
       ) {
         continue;
       }
-      const alpha = floorInk(
-        ink,
-        (ax + bx) / 2,
-        (ay + by) / 2,
-        this.floor.index[i] === 1,
-        this.ink
-      );
-      if (alpha < 0.01) {
+      const o = i * FLOOR_INK_FLOATS;
+      line.color[0] = styles[o] as number;
+      line.color[1] = styles[o + 1] as number;
+      line.color[2] = styles[o + 2] as number;
+      line.alpha = styles[o + 3] as number;
+      line.halfWidth = styles[o + 4] as number;
+      line.glow = styles[o + 5] as number;
+      floorInk(ink, (ax + bx) / 2, (ay + by) / 2, line, lit);
+      if (lit.alpha < 0.01) {
         continue;
       }
-      // Tint is how far the color moved from plain ink toward the pool and ring colors.
-      const tint = Math.min(1, Math.abs(this.ink[1] - FLOOR_INK.color[1]) / 0.45);
-      const a = Math.min(ALPHA_STEPS - 1, Math.round(Math.min(1, alpha) * (ALPHA_STEPS - 1)));
-      const t = Math.min(TINT_STEPS - 1, Math.round(tint * (TINT_STEPS - 1)));
-      (this.buckets[t * ALPHA_STEPS + a] as number[]).push(p0.x, p0.y, p1.x, p1.y);
+      const a = Math.min(ALPHA_STEPS - 1, Math.round(Math.min(1, lit.alpha) * (ALPHA_STEPS - 1)));
+      if (a === 0) {
+        continue;
+      }
+      let key = lit.halfWidth >= CONTOUR_INK.indexHalfWidth ? 1 : 0;
+      for (const c of CHANNELS) {
+        const step = Math.round(Math.min(1, Math.max(0, lit.color[c])) * (COLOR_STEPS - 1));
+        key = key * COLOR_STEPS + step;
+      }
+      key = key * ALPHA_STEPS + a;
+      let bucket = this.buckets.get(key);
+      if (!bucket) {
+        bucket = { points: [], color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+        this.buckets.set(key, bucket);
+      }
+      if (bucket.points.length === 0) {
+        bucket.color[0] = lit.color[0];
+        bucket.color[1] = lit.color[1];
+        bucket.color[2] = lit.color[2];
+        bucket.alpha = a / (ALPHA_STEPS - 1);
+        bucket.halfWidth = lit.halfWidth;
+        bucket.glow = lit.glow;
+      }
+      bucket.points.push(p0.x, p0.y, p1.x, p1.y);
     }
     ctx.lineCap = 'round';
-    for (let t = 0; t < TINT_STEPS; t++) {
-      const tint = t / (TINT_STEPS - 1);
-      const color: Rgb = [0, 0, 0];
-      for (const c of CHANNELS) {
-        color[c] = FLOOR_INK.color[c] + (FLOOR_INK.poolColor[c] - FLOOR_INK.color[c]) * tint;
+    for (const bucket of this.buckets.values()) {
+      const points = bucket.points;
+      if (points.length === 0) {
+        continue;
       }
-      for (let a = 1; a < ALPHA_STEPS; a++) {
-        const points = this.buckets[t * ALPHA_STEPS + a] as number[];
-        if (points.length === 0) {
-          continue;
-        }
-        const alpha = a / (ALPHA_STEPS - 1);
-        ctx.beginPath();
-        for (let k = 0; k < points.length; k += 4) {
-          ctx.moveTo(points[k] as number, points[k + 1] as number);
-          ctx.lineTo(points[k + 2] as number, points[k + 3] as number);
-        }
-        ctx.strokeStyle = rgba(color, alpha * FLOOR_INK.glowAlpha);
-        ctx.lineWidth = FLOOR_INK.glow * 1.6;
-        ctx.stroke();
-        ctx.strokeStyle = rgba(color, alpha);
-        ctx.lineWidth = FLOOR_INK.halfWidth * 2;
+      ctx.beginPath();
+      for (let k = 0; k < points.length; k += 4) {
+        ctx.moveTo(points[k] as number, points[k + 1] as number);
+        ctx.lineTo(points[k + 2] as number, points[k + 3] as number);
+      }
+      if (bucket.glow > 0) {
+        ctx.strokeStyle = rgba(bucket.color, bucket.alpha * CONTOUR_INK.glowAlpha);
+        ctx.lineWidth = bucket.glow * 1.6;
         ctx.stroke();
       }
+      ctx.strokeStyle = rgba(bucket.color, bucket.alpha);
+      ctx.lineWidth = bucket.halfWidth * 2;
+      ctx.stroke();
     }
   }
 
@@ -270,30 +298,56 @@ export class CanvasStageRenderer {
       const wnz = (r[2] as number) * nx + (r[5] as number) * ny + (r[8] as number) * nz;
       const tone = v[at + 6] as number;
       const material = Math.floor(tone + 0.001);
-      resolveSurface(
-        material,
-        tone - material,
-        instance.identity,
-        instance.albedo,
-        instance.gloss,
-        instance.glow,
-        this.surface
-      );
-      shadeFacet(
-        {
-          nx: wnx,
-          ny: wny,
-          nz: wnz,
-          base: this.surface.base,
-          gloss: this.surface.gloss,
-          edge: edge / 3,
-          identity: instance.identity,
-          rimStrength: instance.rim,
-          flash: 0,
-          emissive: this.surface.emissive,
-        },
-        this.shaded
-      );
+      if (instance.mineral === undefined) {
+        resolveSurface(
+          material,
+          tone - material,
+          instance.identity,
+          instance.albedo,
+          instance.gloss,
+          instance.glow,
+          this.surface
+        );
+        shadeFacet(
+          {
+            nx: wnx,
+            ny: wny,
+            nz: wnz,
+            base: this.surface.base,
+            gloss: this.surface.gloss,
+            edge: edge / 3,
+            identity: instance.identity,
+            rimStrength: instance.rim,
+            flash: 0,
+            emissive: this.surface.emissive,
+            // Play lights its meshes with white specular; only minerals tint theirs.
+            metal: 0,
+          },
+          this.shaded
+        );
+      } else {
+        shadeRockFacet(
+          {
+            nx: wnx,
+            ny: wny,
+            nz: wnz,
+            cx: 0,
+            cy: 0,
+            edge: edge / 3,
+            jitter: tone - material,
+            mineral: instance.mineral,
+            identity: instance.identity,
+            gloss: instance.gloss,
+            albedo: instance.albedo,
+            damage: 0,
+            glow: instance.glow,
+            flash: 0,
+            hitX: 1,
+            hitY: 0,
+          },
+          this.shaded
+        );
+      }
       let facet = this.facets[this.facetCount];
       if (!facet) {
         facet = { depth: 0, x0: 0, y0: 0, x1: 0, y1: 0, x2: 0, y2: 0, style: '' };

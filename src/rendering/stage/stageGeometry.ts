@@ -12,7 +12,12 @@
 
 import { type MeshId, meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX, MESH_MATERIAL } from '../scene/meshGeometry';
-import { ROCK_FACETS_PER_VERTEX, rockCorner } from '../scene/rockGeometry';
+import {
+  ROCK_FACETS_PER_VERTEX,
+  type RockForm,
+  rockCorner,
+  rockFacetIsEmpty,
+} from '../scene/rockGeometry';
 import { facetJitter } from '../scene/shading';
 
 export const STAGE_FLOATS_PER_VERTEX = 8;
@@ -448,27 +453,31 @@ function sequence(seed: number): () => number {
 }
 
 /**
- * A drifting stage rock: play's faceted rock crown on top and its mirror
- * below, so it can tumble in 3D and still read as the rocks you mine. Radius 1.
+ * A drifting stage rock: play's faceted rock crown, raised in `mineral`'s
+ * relief by `rockCorner`, on top and its mirror below, so it can tumble in 3D
+ * and still read as the rocks you mine. Radius 1.
  */
-export function stageRockMesh(seed: number): StageMesh {
+export function stageRockMesh(seed: number, mineral: number): StageMesh {
   const next = sequence(seed);
   const count = 7 + Math.floor(next() * 4);
   const offsets: number[] = [];
   for (let i = 0; i < count; i++) {
     offsets.push(0.74 + next() * 0.26);
   }
+  const form: RockForm = { count, mineral, seed, squash: 0, dirX: 1, dirY: 0 };
   const builder = new StageMeshBuilder(seed);
   const corner: [number, number, number, number] = [0, 0, 0, 0];
   const facets = count * ROCK_FACETS_PER_VERTEX;
   for (const side of [1, -1] as const) {
     for (let facet = 0; facet < facets; facet++) {
+      if (rockFacetIsEmpty(count, facet)) {
+        continue;
+      }
       const points: Vec3[] = [];
       const edges: number[] = [];
       for (let k = 0; k < 3; k++) {
-        rockCorner(offsets, 0, count, facet, k, corner);
-        // Stage rocks are taller than play's crowns so they read as boulders when they turn.
-        points.push([corner[0], corner[1], corner[2] * 2.1 * side]);
+        rockCorner(offsets, 0, form, facet, k, corner);
+        points.push([corner[0], corner[1], corner[2] * side]);
         edges.push(corner[3]);
       }
       builder.facet(

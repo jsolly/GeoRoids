@@ -132,6 +132,7 @@ function presentWorldScene(
       vx: ship.velocity.x,
       vy: ship.velocity.y,
       cruiseSpeed: SHIP.MAX_VELOCITY,
+      locked: ship.contourLock !== null,
     },
     now
   );

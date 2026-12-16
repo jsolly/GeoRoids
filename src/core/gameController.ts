@@ -612,7 +612,8 @@ export class GameController {
     updateShipLoops(
       currPlayer.ship,
       cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
-      playersToRender.filter((player) => player !== currPlayer)
+      playersToRender.filter((player) => player !== currPlayer),
+      this.currRoidBelt.getRoids()
     );
     // A server correction of the local hull is drawn easing in; everything
     // else reads the simulated pose.

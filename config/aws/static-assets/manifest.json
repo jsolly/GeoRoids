@@ -458,16 +458,16 @@
     },
     {
       "path": "/audio/sfx/engine-hauler-1.mp3",
-      "sha256": "eac7158dbba30229db11012bb9605fd46f26bcc0f5da14ccf2ff7e345b65616d",
-      "bytes": 56304,
-      "key": "sha256/eac7158dbba30229db11012bb9605fd46f26bcc0f5da14ccf2ff7e345b65616d/audio/sfx/engine-hauler-1.mp3",
+      "sha256": "3f7e0c73832b863371d8a5d2d85b84570b313f91898dc0460fabfa23e0393c62",
+      "bytes": 55536,
+      "key": "sha256/3f7e0c73832b863371d8a5d2d85b84570b313f91898dc0460fabfa23e0393c62/audio/sfx/engine-hauler-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
       "path": "/audio/sfx/engine-scout-1.mp3",
-      "sha256": "45ee0ca10b90a640a4840e142d1ffe9705518fb8e4e599f0d34c1facb1fa3e7c",
-      "bytes": 58176,
-      "key": "sha256/45ee0ca10b90a640a4840e142d1ffe9705518fb8e4e599f0d34c1facb1fa3e7c/audio/sfx/engine-scout-1.mp3",
+      "sha256": "7b0a83f925f93e40ff940ba293179dfe6cd3ce5562b2da673286e41e9826c425",
+      "bytes": 56640,
+      "key": "sha256/7b0a83f925f93e40ff940ba293179dfe6cd3ce5562b2da673286e41e9826c425/audio/sfx/engine-scout-1.mp3",
       "contentType": "audio/mpeg"
     },
     {
@@ -793,6 +793,34 @@
       "contentType": "audio/mpeg"
     },
     {
+      "path": "/audio/sfx/pass-by-1.mp3",
+      "sha256": "8a14529e03ad85d7abbbf6d2d4dd70191950768cea6923c5842334c98ff1a37e",
+      "bytes": 20304,
+      "key": "sha256/8a14529e03ad85d7abbbf6d2d4dd70191950768cea6923c5842334c98ff1a37e/audio/sfx/pass-by-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/pass-by-2.mp3",
+      "sha256": "78fc5eee42149d3d4190a6d2483221d5cfe8a26533c0c7600dbed82e48e7f557",
+      "bytes": 21720,
+      "key": "sha256/78fc5eee42149d3d4190a6d2483221d5cfe8a26533c0c7600dbed82e48e7f557/audio/sfx/pass-by-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/pass-by-3.mp3",
+      "sha256": "8944612f550e3d817b7994b274aad5f85e4b23aaec386bb2db493297530c8a3f",
+      "bytes": 22656,
+      "key": "sha256/8944612f550e3d817b7994b274aad5f85e4b23aaec386bb2db493297530c8a3f/audio/sfx/pass-by-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/pass-by-4.mp3",
+      "sha256": "5fa58ce8f67e47bcfbdb67e03973c3dee2141414699d3ce236e441ea583166b8",
+      "bytes": 23832,
+      "key": "sha256/5fa58ce8f67e47bcfbdb67e03973c3dee2141414699d3ce236e441ea583166b8/audio/sfx/pass-by-4.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
       "path": "/audio/sfx/respawn-1.mp3",
       "sha256": "0470dfb92b2524e1687f058d9dd0379d3a4a302fef2ae3469ef70626dfc4b15c",
       "bytes": 54480,
@@ -888,6 +916,34 @@
       "sha256": "05303c9b87759be16615cfbcb55d865bc9ed3912db57113d8d5ccd34ca0ab91f",
       "bytes": 11952,
       "key": "sha256/05303c9b87759be16615cfbcb55d865bc9ed3912db57113d8d5ccd34ca0ab91f/audio/sfx/tap-eject-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-creak-1.mp3",
+      "sha256": "f52d9a4e759591577b97ad0d3ccc48d2103c3339f718bbe7105c44c0ca93ac21",
+      "bytes": 16080,
+      "key": "sha256/f52d9a4e759591577b97ad0d3ccc48d2103c3339f718bbe7105c44c0ca93ac21/audio/sfx/tow-creak-1.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-creak-2.mp3",
+      "sha256": "aa85a4b3cfd3fa61c8c7166925bae348f03a446ccbb5752c5126b9be1d293359",
+      "bytes": 15384,
+      "key": "sha256/aa85a4b3cfd3fa61c8c7166925bae348f03a446ccbb5752c5126b9be1d293359/audio/sfx/tow-creak-2.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-creak-3.mp3",
+      "sha256": "199c1af08c9745c48077e3e4e5d93bffcc7c5089c3f067982c27367eac8e663d",
+      "bytes": 13704,
+      "key": "sha256/199c1af08c9745c48077e3e4e5d93bffcc7c5089c3f067982c27367eac8e663d/audio/sfx/tow-creak-3.mp3",
+      "contentType": "audio/mpeg"
+    },
+    {
+      "path": "/audio/sfx/tow-creak-4.mp3",
+      "sha256": "8813b54ba0e56425df4d4aff7a6f8a2c782edf227c9345b50a3d10f1237121e4",
+      "bytes": 14280,
+      "key": "sha256/8813b54ba0e56425df4d4aff7a6f8a2c782edf227c9345b50a3d10f1237121e4/audio/sfx/tow-creak-4.mp3",
       "contentType": "audio/mpeg"
     },
     {

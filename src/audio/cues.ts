@@ -86,13 +86,13 @@ export type CueSpec = (
  * the delivery rung.
  */
 const LOUDNESS_LADDER = {
-  damage: { gainDb: 8, duck: [7, 0.25], reach: 1, priority: 9 },
-  smash: { gainDb: 6, duck: [8, 0.4], reach: 2.2, priority: 8 },
-  break: { gainDb: 4, duck: [6, 0.2], reach: 1.8, priority: 6 },
-  delivery: { gainDb: 2, duck: [6, 0.45], reach: 2, priority: 5 },
+  damage: { gainDb: 9, duck: [9, 0.3], reach: 1, priority: 9 },
+  smash: { gainDb: 7.5, duck: [11, 0.5], reach: 2.2, priority: 8 },
+  break: { gainDb: 4, duck: [8, 0.3], reach: 1.8, priority: 6 },
+  delivery: { gainDb: 2, duck: [8, 0.5], reach: 2, priority: 5 },
   attach: { gainDb: -6, reach: 1.2, priority: 4 },
-  chip: { gainDb: -8, reach: 1, priority: 3 },
-  shot: { gainDb: -10, reach: 1, priority: 2 },
+  chip: { gainDb: -9.5, reach: 1, priority: 3 },
+  shot: { gainDb: -11.5, reach: 1, priority: 2 },
 } as const satisfies Record<string, Pick<CueSpec, 'gainDb' | 'duck' | 'reach' | 'priority'>>;
 type Rung = keyof typeof LOUDNESS_LADDER;
 const rung = (name: Rung) => LOUDNESS_LADDER[name];
@@ -130,7 +130,7 @@ const SMASH_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-sub', gainDb: -8, sizePitch: [-2, -5] },
   { asset: shatterOf, gainDb: 0, delayMs: 8 },
   { asset: mineral('debris'), gainDb: 0, delayMs: 15, sizePitch: [-1, -5] },
-  { asset: 'boom', gainDb: -6 },
+  { asset: 'boom', gainDb: -4 },
 ];
 
 /** The pilot's own hull: a crack, the plate denting, the sub and a little metal scattering. */
@@ -241,7 +241,7 @@ export const CUES = {
     layers: HULL_LAYERS,
     voices: 2,
     pitchJitter: 1.2,
-    muffle: [2400, 0.3],
+    muffle: [1500, 0.4],
     minIntervalMs: 60,
   },
   /** The hull crossing a warning line: a few soft pulses, a step higher at the last line. */
@@ -261,6 +261,17 @@ export const CUES = {
   'tow-launch': { ...base, ...rung('attach'), asset: 'tow-launch', gainDb: -8, voices: 3 },
   'tow-latch': { ...base, ...rung('attach'), asset: 'tow-latch', voices: 3 },
   'tow-release': { ...base, ...rung('attach'), asset: 'tow-release', gainDb: -8, voices: 2 },
+  /** The tow line taking load: as it snaps taut and as pull builds while the cargo drags. */
+  'tow-creak': {
+    ...base,
+    ...rung('attach'),
+    asset: 'tow-creak',
+    gainDb: -9,
+    voices: 2,
+    pitchJitter: 1,
+    gainJitterDb: 2,
+    minIntervalMs: 220,
+  },
   /** A tow line parting as its cargo breaks: it rides on the break, a rung under it. */
   'tow-snap': { ...base, ...rung('delivery'), asset: 'tow-snap', voices: 2, duck: [6, 0.3] },
   /** The furnace taking cargo: a roaring flare on the frame the rock vanishes, the sub and a fireball under it. */
@@ -345,6 +356,17 @@ export const CUES = {
     voices: 2,
     pitchJitter: 0,
     priority: 3,
+  },
+  /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
+  'pass-by': {
+    ...base,
+    asset: 'pass-by',
+    gainDb: -13,
+    voices: 3,
+    pitchJitter: 1.2,
+    gainJitterDb: 2,
+    minIntervalMs: 300,
+    priority: 1,
   },
   boost: { ...base, asset: 'boost', gainDb: -7, voices: 3, duck: [3, 0.3], priority: 5 },
   scan: { ...base, asset: 'scan', gainDb: -6, voices: 2, pitchJitter: 0, priority: 4 },

@@ -8,8 +8,11 @@
  *   the pilot's own hull hits ─ focus ───────┤
  *   interface clicks ───────── ui ───────────┘
  *
+ * On phones and tablets `weight` also feeds `limiter` through a bass
+ * harmonics path (see `SPEAKER_SPLIT_HZ`).
+ *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
- * continuous world loops (engines, tow strain, furnace roar) down 6-9 dB
+ * continuous world loops (engines, tow strain, furnace roar) down 8-11 dB
  * within about 10 ms of the hit and lets them back over about 250 ms, and
  * cuts the score's lows (`lows`, a shelf under 280 Hz) about twice as deep,
  * so an impact's sub drop and body own the low end for their moment instead
@@ -45,7 +48,7 @@ const UI_GAIN = 0.8;
  * under a smash's loudest moment, so every big event has room to rise out of
  * it. The title theme, which plays alone, sets its own level on this bus.
  */
-const MUSIC_GAIN = 0.3;
+const MUSIC_GAIN = 0.27;
 /** How fast a duck closes (time constant, s): the bed is down within 10 ms of the hit. */
 const DUCK_ATTACK = 0.004;
 /** How fast it opens again after its hold: about 95% back within 250 ms. */
@@ -63,6 +66,15 @@ const CARVE_DB = -4;
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
 /** The longest the world stays muffled after a hit, s, and the shortest gap between muffles. */
+/**
+ * Phone and tablet speakers roll off under about 150 Hz, so an impact's sub
+ * drop would vanish on them. On a coarse-pointer device the master's lows
+ * under `SPEAKER_SPLIT_HZ` also feed a saturator whose upper harmonics
+ * (200-560 Hz) are mixed back in at `SPEAKER_HARMONICS_GAIN`: the ear rebuilds
+ * the missing fundamental from them, so a smash still thumps on a handset.
+ */
+const SPEAKER_SPLIT_HZ = 100;
+const SPEAKER_HARMONICS_GAIN = 0.55;
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Output ceiling of the final clipper, linear (-2.5 dBFS). */
@@ -153,6 +165,59 @@ function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+/** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
+function harmonicsCurve(points = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let index = 0; index < points; index++) {
+    const x = (index / (points - 1)) * 2 - 1;
+    const driven = Math.tanh(4 * x);
+    curve[index] = driven + 0.6 * driven * driven;
+  }
+  return curve;
+}
+
+/** True on phones and tablets, whose small speakers cannot move air at the impact sub's pitch. */
+function hasSmallSpeakers(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}
+
+/**
+ * The phone-speaker path: lows under `SPEAKER_SPLIT_HZ` in, their 200-560 Hz
+ * harmonics out. Both edges are fourth-order, so the bed's own bass (which
+ * the saturator passes almost linearly at its quiet level) is cut 24 dB or
+ * more and only a loud sub, driven into the curve, adds harmonics.
+ */
+function speakerHarmonics(context: AudioContext, from: AudioNode, to: AudioNode): AudioNode[] {
+  const biquad = (type: BiquadFilterType, frequency: number): BiquadFilterNode => {
+    const node = context.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = frequency;
+    node.Q.value = 0.7;
+    return node;
+  };
+  const shaper = context.createWaveShaper();
+  shaper.curve = harmonicsCurve();
+  shaper.oversample = '2x';
+  const level = context.createGain();
+  level.gain.value = SPEAKER_HARMONICS_GAIN;
+  const chain: AudioNode[] = [
+    biquad('lowpass', SPEAKER_SPLIT_HZ),
+    biquad('lowpass', SPEAKER_SPLIT_HZ),
+    shaper,
+    biquad('highpass', 2 * SPEAKER_SPLIT_HZ),
+    biquad('highpass', 2 * SPEAKER_SPLIT_HZ),
+    biquad('lowpass', 560),
+    level,
+  ];
+  let previous = from;
+  for (const node of chain) {
+    previous.connect(node);
+    previous = node;
+  }
+  level.connect(to);
+  return chain;
+}
+
 function carve(context: AudioContext): BiquadFilterNode {
   const filter = context.createBiquadFilter();
   filter.type = 'peaking';
@@ -182,6 +247,7 @@ export function createMixer(context: AudioContext): Mixer {
   weight.gain.value = WEIGHT_DB;
   master.connect(weight);
   weight.connect(limiter);
+  const speaker = hasSmallSpeakers() ? speakerHarmonics(context, weight, limiter) : [];
   limiter.connect(trim);
   trim.connect(clip);
   clip.connect(context.destination);
@@ -245,6 +311,7 @@ export function createMixer(context: AudioContext): Mixer {
     bedsDuck,
     bedsCarve,
     musicCarve,
+    ...speaker,
   ];
   return {
     context,

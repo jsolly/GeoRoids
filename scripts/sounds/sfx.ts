@@ -654,6 +654,52 @@ function towLatch(variant: number): Stereo {
   });
 }
 
+/**
+ * The tow line taking load: a low groan bending down as the cable stretches,
+ * a stick-slip crackle where it grips, and the line singing a few inharmonic
+ * modes as it settles. The game plays one as the line snaps taut and again
+ * as pull builds up while the cargo drags.
+ */
+function towCreak(variant: number): Stereo {
+  const seed = 10150 + variant;
+  return oneShot(0.8, seed, SMALL_ROOM, (bus, rng) => {
+    const pitch = 78 + 9 * variant;
+    const groan = oscillator(
+      0.42,
+      (t) => pitch * (1 - 0.18 * Math.min(1, t / 0.3)),
+      'saw',
+      rng.next()
+    );
+    filter(groan, 'bandpass', (t) => 520 - 260 * Math.min(1, t / 0.35), 4);
+    shape(
+      groan,
+      envelope([
+        [0, 0],
+        [0.03, 1],
+        [0.2, 0.6],
+        [0.42, 0],
+      ])
+    );
+    place(bus, saturate(groan, 1.6), 0, 0.9, variant % 2 === 0 ? -0.15 : 0.15);
+    const grip = crackle(0.3, 140 + 30 * variant, rng);
+    filter(grip, 'bandpass', 1500 + 200 * variant, 3);
+    shape(grip, strike(0.01, 0.12));
+    mixStereo(bus, widen(grip, 1, seed + 1), 0.01, 0.9);
+    const sing = modes(
+      0.7,
+      [
+        { frequency: 790 + 40 * variant, gain: 0.5, decay: 0.22 },
+        { frequency: 1270 + 55 * variant, gain: 0.3, decay: 0.16 },
+        { frequency: 2110 + 70 * variant, gain: 0.18, decay: 0.1 },
+      ],
+      rng,
+      (t) => 1 - 0.02 * Math.min(1, t / 0.4)
+    );
+    shape(sing, strike(0.004, 0.3));
+    place(bus, sing, 0.04, 0.16, 0);
+  });
+}
+
 function towRelease(): Stereo {
   return oneShot(0.9, 10200, SMALL_ROOM, (bus, rng) => {
     place(bus, clampClank(rng, 650), 0, 0.55, 0);
@@ -1222,34 +1268,57 @@ function trapWarning(): Stereo {
 // Loops: rendered past their length, then crossfaded so the seam is silent.
 // ---------------------------------------------------------------------------
 
+/**
+ * A hull's engine: a pitched turbine (whole harmonics of the hull's note), a
+ * plasma thrum that pulses a few times a second, a narrow band of air and a
+ * low roar. The game glides its rate, level and low-pass with thrust, speed
+ * and turning, so the turbine's note is what a player hears change; the air is
+ * a seasoning, not a wash over the score.
+ */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
   const render = seconds + 0.4;
   const seed = heavy ? 14100 : 14000;
   const rng = new Rng(seed);
   const bus = stereo(render);
-  // Every pitched layer completes whole cycles in two seconds.
+  // Every pitched layer and every modulation completes whole cycles in two seconds.
   const base = heavy ? 55 : 110;
-  const whine = supersaw(
-    render,
-    (t) => base * (1 + 0.004 * Math.sin(2 * Math.PI * 3 * t)),
-    3,
-    7,
-    rng
-  );
-  filter(whine, 'lowpass', heavy ? 700 : 1700, 1.2);
-  mixStereo(bus, widen(whine, 0.6, seed), 0, heavy ? 0.35 : 0.22);
-  const harmonic = oscillator(render, base * (heavy ? 1.5 : 4), heavy ? 'saw' : 'triangle', 0);
-  filter(harmonic, 'lowpass', heavy ? 600 : 3000, 1);
-  place(bus, harmonic, 0, heavy ? 0.12 : 0.06, 0);
-  const hiss = noise(render, rng, 'pink');
-  filter(hiss, 'bandpass', heavy ? 1400 : 3200, 0.6);
-  shape(hiss, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(hiss, 1, seed + 1), 0, heavy ? 0.22 : 0.32);
+  const wobble = (t: number) => 1 + 0.003 * Math.sin(2 * Math.PI * 3 * t);
+  const partials = heavy
+    ? [
+        [2, 0.5],
+        [3, 0.32],
+        [4, 0.2],
+        [6, 0.08],
+      ]
+    : [
+        [2, 0.5],
+        [4, 0.3],
+        [6, 0.12],
+        [9, 0.05],
+      ];
+  partials.forEach(([multiple, gain], index) => {
+    const partial = oscillator(
+      render,
+      (t) => base * (multiple ?? 1) * wobble(t),
+      'sine',
+      index * 0.17
+    );
+    place(bus, partial, 0, (gain ?? 0) * 0.32, index % 2 === 0 ? -0.15 : 0.15);
+  });
+  const thrum = oscillator(render, base, 'saw', 0);
+  filter(thrum, 'lowpass', heavy ? 420 : 640, 1.4);
+  const pulse = heavy ? 4 : 6;
+  shape(thrum, (t) => 0.6 + 0.4 * Math.sin(2 * Math.PI * pulse * t) ** 2);
+  mixStereo(bus, widen(thrum, 0.5, seed + 3), 0, heavy ? 0.3 : 0.2);
+  const air = noise(render, rng, 'pink');
+  filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
+  shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
+  mixStereo(bus, widen(air, 1, seed + 1), 0, heavy ? 0.1 : 0.12);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);
-  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 1 : 0.6);
+  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.8 : 0.45);
   if (heavy) {
     const growl = fm(render, 55, 0.5, 1.6);
     filter(growl, 'lowpass', 400, 1);
@@ -1261,6 +1330,54 @@ function engineLoop(heavy: boolean): Stereo {
   filter(bus.left, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
   filter(bus.right, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
+}
+
+/**
+ * A rock skimming past the hull: air torn by the pass, its band rising as the
+ * rock closes and falling as it recedes (a small Doppler), a faint whistle
+ * gliding down with it and a low push of air, swelling for 0.3 s to the
+ * nearest point and fading as the rock recedes. It travels from one side to
+ * the other; the game pans the whole pass toward the rock.
+ */
+function passBy(variant: number): Stereo {
+  const length = 0.62 + 0.06 * variant;
+  return oneShot(length + 0.35, 14500 + variant, SMALL_ROOM, (bus, rng) => {
+    // The game starts a pass 0.3 s ahead of the nearest point, so every take peaks there.
+    const closest = 0.3;
+    const peak = 2200 + 350 * variant;
+    const band = (t: number) => {
+      const x = Math.min(1, t / closest);
+      return t < closest ? 450 + (peak - 450) * x * x : peak * 0.72 ** ((t - closest) / 0.12);
+    };
+    const swell = envelope(
+      [
+        [0, 0],
+        [closest, 1],
+        [length, 0],
+      ],
+      2
+    );
+    const rush = noise(length, rng, 'pink');
+    filter(rush, 'bandpass', band, 1.6);
+    shape(rush, swell);
+    const sweep = (sign: number) => (t: number) => {
+      const x = Math.min(1, t / length);
+      return 0.5 + 0.5 * sign * (x * 2 - 1);
+    };
+    const left = Float32Array.from(rush);
+    const right = Float32Array.from(rush);
+    shape(left, sweep(-1));
+    shape(right, sweep(1));
+    mixStereo(bus, { left, right }, 0, 0.9);
+    const whistle = oscillator(length, (t) => band(t) * 0.55, 'sine', 0);
+    shape(whistle, swell);
+    place(bus, whistle, 0, 0.05, 0);
+    const push = noise(length, rng, 'brown');
+    filter(push, 'lowpass', 300, 0.8);
+    filter(push, 'highpass', 110, 0.7);
+    shape(push, swell);
+    mixStereo(bus, widen(push, 0.6, 14590 + variant), 0, 0.5);
+  });
 }
 
 function towStrainLoop(): Stereo {
@@ -1374,6 +1491,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-launch': (v) => towLaunch(v),
   'tow-latch': (v) => towLatch(v),
   'tow-release': () => towRelease(),
+  'tow-creak': (v) => towCreak(v),
   'tow-snap': () => towSnap(),
   'furnace-swallow': (v) => furnaceSwallow(v),
   'furnace-reward': () => furnaceReward(),
@@ -1398,6 +1516,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'trap-warning': () => trapWarning(),
   'engine-scout': () => engineLoop(false),
   'engine-hauler': () => engineLoop(true),
+  'pass-by': (v) => passBy(v),
   'tow-strain': () => towStrainLoop(),
   'tow-riser': () => towRiserLoop(),
   'furnace-roar': () => furnaceRoarLoop(),

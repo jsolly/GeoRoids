@@ -123,19 +123,33 @@ function headingChange(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+/** Every pose `page`'s client reported for its own ship, in the order it sent them. */
+async function reportedUpdates(page: Page): Promise<Record<string, unknown>[]> {
+  return (await sentOnGameSockets(page)).flatMap((text) => {
+    const message: unknown = text === '' ? undefined : JSON.parse(text);
+    if (record(message) && message['type'] === 'update' && record(message['data'])) {
+      return [message['data']];
+    }
+    return [];
+  });
+}
+
 /**
  * Every heading `page`'s client reported for its own ship, in the order it sent them: read from
  * the page's own count of what it sent, so none is still on its way to this process.
  */
 export async function reportedHeadings(page: Page): Promise<number[]> {
-  return (await sentOnGameSockets(page)).flatMap((text) => {
-    const message: unknown = text === '' ? undefined : JSON.parse(text);
-    if (record(message) && message['type'] === 'update' && record(message['data'])) {
-      const angle = message['data']['angle'];
-      return typeof angle === 'number' ? [angle] : [];
-    }
-    return [];
-  });
+  return (await reportedUpdates(page)).flatMap((data) =>
+    typeof data['angle'] === 'number' ? [data['angle']] : []
+  );
+}
+
+/**
+ * Whether each pose `page`'s client reported asked the server to hold its hull still and out of
+ * collisions (an open map, or the title's launch still flying the pilot in), in the order sent.
+ */
+export async function reportedHolds(page: Page): Promise<boolean[]> {
+  return (await reportedUpdates(page)).map((data) => data['overlayHold'] === true);
 }
 
 /**

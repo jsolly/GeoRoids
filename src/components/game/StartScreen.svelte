@@ -196,6 +196,7 @@
 
   .console {
     grid-area: console;
+    align-self: center;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -606,8 +607,9 @@
     }
   }
 
-  /* Phones: logo, then the hero shot, the chosen hull's figures, the menu and the launch
-     button in the flow under the settings, never floating over them. */
+  /* Phones: logo, hero shot, the chosen hull's figures, the ship cards and the launch button
+     all in the first screen, in the flow (never floating over anything); the callsign, the
+     settings and the co-op invite follow. A blank callsign gets a generated one. */
   @media (max-width: 760px) {
     .layout {
       display: flex;
@@ -646,22 +648,22 @@
       order: 2;
       align-self: stretch;
     }
-    .pilot {
+    .picker {
       order: 3;
     }
-    .picker {
+    .launch {
       order: 4;
-    }
-    .settings {
-      order: 5;
+      padding-top: 2px;
     }
     .notice,
     .join-error {
+      order: 5;
+    }
+    .pilot {
       order: 6;
     }
-    .launch {
+    .settings {
       order: 7;
-      padding-top: 2px;
     }
     .enter {
       width: 100%;

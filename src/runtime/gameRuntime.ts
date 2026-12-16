@@ -15,6 +15,7 @@ import {
 } from '../constants/user-preferences';
 import { EventLoop } from '../core/eventLoop';
 import { GameController } from '../core/gameController';
+import { InputManager } from '../core/services/InputManager';
 import { clientPerformance, mountPerformanceMetrics } from '../diagnostics/performanceMetrics';
 import { createPhoneCollector } from '../diagnostics/phoneCollector';
 import { PlayerManager } from '../entities/player/PlayerManager';
@@ -40,7 +41,7 @@ import {
 } from '../ui/fieldHint';
 import type { FurnaceSite, FurnaceTravelView } from '../ui/furnaceTravelMap';
 import { mountNetworkStatus, readNetworkStatus, subscribeNetworkStatus } from '../ui/networkStatus';
-import { isPlayViewOn, resetPlayView } from '../ui/uiUtils';
+import { isPlayViewOn, resetPlayView, setLaunchHold } from '../ui/uiUtils';
 import { mountUniverseMap, type UniverseMapController } from '../ui/universeMap';
 import { shouldUseTouchControls } from '../ui/viewportChrome';
 import { installGlobalErrorLogging } from '../utils/globalErrorLogging';
@@ -309,11 +310,18 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
       },
       { signal: events.signal }
     );
-    // Play has the pilot: the title's launch lands where play draws the ship.
+    // Play has the pilot: the title's launch lands where play draws the ship, and play holds
+    // the hull until it is down.
     window.addEventListener(
       'gameStart',
       () => {
-        titleStage.arrive(readLaunchArrival);
+        // Applied at once, so not even the first pose play sends lets the hull fly off.
+        const holdHull = (held: boolean) => {
+          setLaunchHold(held);
+          InputManager.getInstance().updateMovementLock();
+        };
+        holdHull(true);
+        titleStage.arrive(readLaunchArrival, () => holdHull(false));
       },
       { signal: events.signal }
     );

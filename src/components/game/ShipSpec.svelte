@@ -56,7 +56,7 @@
       linear-gradient(90deg, rgb(94 234 212 / 55%), rgb(94 234 212 / 0%)) 0 0 / 60% 1px no-repeat,
       linear-gradient(90deg, rgb(94 234 212 / 55%), rgb(94 234 212 / 0%)) 0 100% / 60% 1px no-repeat,
       linear-gradient(180deg, rgb(94 234 212 / 70%), rgb(94 234 212 / 10%)) 0 0 / 1px 100% no-repeat,
-      linear-gradient(90deg, rgb(4 10 20 / 78%), rgb(4 10 20 / 30%));
+      linear-gradient(90deg, rgb(4 10 20 / 92%), rgb(4 10 20 / 74%));
     color: #e2e8f0;
   }
   /* Blueprint guide: a measured leader from the plate toward the hero. */

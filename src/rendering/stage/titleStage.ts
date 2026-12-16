@@ -40,9 +40,10 @@ interface TitleStage {
   /**
    * Play has started: `read` says where play shows the pilot (read every frame, since the
    * playfield lays itself out after this call). The launch lands there and dissolves into
-   * play; without motion, or with no launch running, the stage is gone at once.
+   * play; without motion, or with no launch running, the stage is gone at once. `landed`
+   * runs once, when the ship is down (or the launch is skipped or ends any other way).
    */
-  arrive(read: () => StageArrival | null): void;
+  arrive(read: () => StageArrival | null, landed: () => void): void;
   /** Back on the title screen after play. */
   resume(kit: ShipKitId): void;
   /** A lit three-quarter render of each hull as an image URL, for the ship cards. */
@@ -51,8 +52,12 @@ interface TitleStage {
   dispose(): void;
 }
 
-/** The dissolve from the landed launch into play. */
-const FADE_SECONDS = 0.5;
+/**
+ * The dissolve into play: it runs over the last stretch of the descent, so the live world
+ * (rocks, Town Square, the other pilots) fades in under the camera as it settles overhead,
+ * and is complete the moment the ship lands.
+ */
+const FADE_SECONDS = 0.8;
 /** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -133,16 +138,19 @@ export function mountTitleStage(
   /** Where play shows the pilot, once play has started under the launch. */
   let readArrival: (() => StageArrival | null) | null = null;
   let fadeAt: number | null = null;
+  /** Play's callback for the moment the launch hands the pilot the controls. */
+  let onLanded: (() => void) | null = null;
   let visible = true;
   let disposed = false;
 
-  const seconds = (now = performance.now()) => now / 1000;
+  /** One clock for every stage event: the launch is timed on it, never on a frame's timestamp. */
+  const seconds = () => performance.now() / 1000;
 
-  const paint = (now: number) => {
+  const paint = () => {
     if (!backend || !visible) {
       return;
     }
-    const time = seconds(now);
+    const time = seconds();
     const arrival = readArrival?.();
     if (arrival) {
       scene.arrive(arrival);
@@ -152,8 +160,14 @@ export function mountTitleStage(
       dpr
     );
     const elapsed = scene.launchElapsed(time);
-    if (readArrival !== null && fadeAt === null && elapsed !== null && elapsed >= LAUNCH_DONE) {
-      fadeAt = time;
+    if (
+      readArrival !== null &&
+      fadeAt === null &&
+      elapsed !== null &&
+      elapsed >= LAUNCH_DONE - FADE_SECONDS
+    ) {
+      // On time, the fade ends as the ship lands; a join answered after that fades from now.
+      fadeAt = elapsed <= LAUNCH_DONE ? time - (elapsed - (LAUNCH_DONE - FADE_SECONDS)) : time;
     }
     if (fadeAt !== null) {
       const fade = Math.min(1, Math.max(0, (time - fadeAt) / FADE_SECONDS));
@@ -164,10 +178,10 @@ export function mountTitleStage(
     }
   };
 
-  const loop = (now: number) => {
+  const loop = () => {
     frameRequest = null;
-    paint(now);
-    if (visible && !disposed && (motion || scene.launchElapsed(seconds(now)) !== null)) {
+    paint();
+    if (visible && !disposed && (motion || scene.launchElapsed(seconds()) !== null)) {
       frameRequest = window.requestAnimationFrame(loop);
     }
   };
@@ -187,7 +201,7 @@ export function mountTitleStage(
     }
     if (visible && backend) {
       resizeBitmap(canvas, Math.round(width * dpr), Math.round(height * dpr), 'title');
-      paint(performance.now());
+      paint();
     }
   };
 
@@ -202,8 +216,16 @@ export function mountTitleStage(
     window.removeEventListener('pointerdown', skip, true);
   }
 
+  /** Tell play the launch has set the pilot down, once per arrival. */
+  function land() {
+    const landed = onLanded;
+    onLanded = null;
+    landed?.();
+  }
+
   function endLaunch() {
     stopListening();
+    land();
     readArrival = null;
     fadeAt = null;
     delete canvas.dataset['launching'];
@@ -238,7 +260,7 @@ export function mountTitleStage(
     select(next) {
       scene.select(next, seconds());
       wake();
-      paint(performance.now());
+      paint();
     },
     launch() {
       if (!motion || !backend) {
@@ -252,10 +274,11 @@ export function mountTitleStage(
     resetLaunch() {
       endLaunch();
       scene.resetLaunch();
-      paint(performance.now());
+      paint();
       wake();
     },
-    arrive(read) {
+    arrive(read, landed) {
+      onLanded = landed;
       if (!motion || !backend || scene.launchElapsed(seconds()) === null) {
         hide();
         return;
@@ -304,7 +327,7 @@ export function mountTitleStage(
       motion = allowed;
       scene.setMotion(allowed);
       wake();
-      paint(performance.now());
+      paint();
     },
     dispose() {
       if (disposed) {

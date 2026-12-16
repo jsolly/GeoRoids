@@ -162,9 +162,10 @@
     opacity: 1;
   }
   .portrait img {
-    position: relative;
-    max-width: 100%;
-    max-height: 100%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
     transition:
       filter 180ms ease,
@@ -178,7 +179,9 @@
     transform: translateY(-3px);
   }
   .line {
+    inset: 10% 15%;
     width: 70%;
+    height: 80%;
     transform: rotate(-90deg);
     opacity: 0.75;
   }

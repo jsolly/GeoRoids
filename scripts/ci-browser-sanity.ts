@@ -3,14 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { type Browser, chromium, type Page } from 'playwright';
-import {
-  closeUniverseMap,
-  enterUniverse,
-  openUniverseMap,
-  startScreen,
-} from './ci-browser-sanity-controls';
-import { runPhoneDiagnostics, runRemoteMotion } from './ci-browser-sanity-focus';
+import { type Controls, runPhoneDiagnostics, runRemoteMotion } from './ci-browser-sanity-focus';
 import {
   type CandidateProtocol,
   frameForStepLog,
@@ -33,6 +28,8 @@ assert(
 );
 const artifacts: string = artifactSetting;
 assert(candidateSha && /^[0-9a-f]{40}$/u.test(candidateSha), 'An exact candidate SHA is required');
+const candidateRoot = process.env['BROWSER_SANITY_CANDIDATE_ROOT'];
+assert(candidateRoot && isAbsolute(candidateRoot), 'An absolute candidate checkout is required');
 await mkdir(artifacts, { recursive: true });
 
 const errors: string[] = [];
@@ -71,10 +68,16 @@ function monitor(page: Page, name: string): void {
 }
 
 try {
+  // The controls that find what to drive come from the candidate, like the page they drive, so a
+  // candidate that renames a control id carries the matching locator in the same change.
+  const controls: Controls = await import(
+    pathToFileURL(join(candidateRoot, 'scripts/ci-browser-sanity-controls.ts')).href
+  );
+  const { closeUniverseMap, enterUniverse, openUniverseMap, startScreen } = controls;
   if (focus === 'remote-motion') {
     candidateProtocol = await loadCandidateProtocol({
       workspaceRoot: process.env['GITHUB_WORKSPACE'],
-      candidateRoot: process.env['BROWSER_SANITY_CANDIDATE_ROOT'],
+      candidateRoot,
       requestedSha: candidateSha,
     });
   }
@@ -158,7 +161,7 @@ try {
       }
     }
   }
-  const exercise = { browser, artifacts, origin, capture, monitor };
+  const exercise = { browser, artifacts, origin, capture, monitor, controls };
   if (focus === 'remote-motion') {
     assert(candidateProtocol, 'Candidate protocol was not loaded');
     await runRemoteMotion({ ...exercise, protocol: candidateProtocol });

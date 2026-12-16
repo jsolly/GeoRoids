@@ -46,3 +46,23 @@ test('A pilot on a phone can enter the universe and gets the touch controls', as
     await context.close();
   }
 });
+
+test('A tester on the debug page can enter the universe and read the pilot id the server gave them', async ({
+  game,
+  browser,
+}) => {
+  const { context, page, errors, seen } = await openGame(browser, game, 'desktop', '/debug');
+  try {
+    await page.locator('#debug-identity').waitFor();
+    expect(await page.locator('#debug-session-id').inputValue()).not.toBe('');
+
+    await joinAs(page, 'Linus');
+    const id = await pilotId(seen);
+    await expect
+      .poll(() => page.locator('#debug-hud-player-id').textContent(), { timeout: 15_000 })
+      .toBe(id);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

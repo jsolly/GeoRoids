@@ -396,16 +396,11 @@ infrastructure.
 
 ## Commands
 
-For the user-authorized hosted alternative to a blocked local browser, keep the
-reviewed UI PR in draft and run `Browser sanity` from main with its full head SHA.
-Read the matching receipt (printed in the `Run the local browser sanity` step's
-log and kept in the artifact) and inspect its screenshots/videos before marking
-the PR ready. [Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)
-defines the scope and limits. The workflow starts only an ephemeral local world; it does
-not deploy a preview or operate on production data.
-Leave `focus` at `basic` for the default sanity check, or select the bounded
-`remote-motion` or `phone-diagnostics` exercise for its affected UI change.
-Inspect its focused JSON evidence and raw download as well as screenshots/video.
+`Browser sanity` is an optional hosted look at the WebGL2 renderer in real
+Chromium; dispatch it from main with a full commit SHA when a renderer change
+needs one ([Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)).
+The workflow starts only an ephemeral local world; it does not deploy a preview
+or operate on production data.
 
 Use `npm run dev` for live rebuilding.
 

@@ -183,7 +183,7 @@ jobs:
         id: wiki-media
         if: steps.verified-tree.outputs.run_full != 'false'
       # A stale baseline is never fixed here: reviewers download this candidate, inspect it and
-      # commit it with a Wiki source review (docs/wiki-maintenance.md).
+      # commit it (docs/wiki-maintenance.md).
       - run: npm run wiki:media -- --output "$RUNNER_TEMP/wiki-media-baseline"
         if: failure() && steps.wiki-media.outcome == 'failure'
       - name: Upload the regenerated Wiki media baseline

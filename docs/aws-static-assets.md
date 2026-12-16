@@ -86,9 +86,8 @@ runtime, new package dependency or cross-repository runtime import is added.
 No automated test exercises the asset tools now; `check` above is their offline
 verification, run against this checkout's manifest without contacting AWS.
 
-Changing only the package command requires a scoped Wiki source review; the
-accepted note records that player rules, controls, demonstrations and published
-URLs are unchanged. No player-facing Wiki article needed an edit.
+Changing only the package command leaves player rules, controls, demonstrations
+and published URLs unchanged. No player-facing Wiki article needed an edit.
 
 ## Human apply and upload
 

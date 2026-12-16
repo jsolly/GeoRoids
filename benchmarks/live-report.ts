@@ -102,7 +102,6 @@ function liveInputHashes(root = ROOT) {
       'config/server',
       'config/typescript',
       'content',
-      'docs/wiki-source-review',
       'public',
       'shared-types.ts',
       'server.ts',

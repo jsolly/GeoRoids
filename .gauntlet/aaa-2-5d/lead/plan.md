@@ -76,7 +76,7 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
 2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
 3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
-4. Wiki pages, `wiki:review` batches, regenerated Wiki media, `npm run gate`, CI green.
+4. Wiki pages, regenerated Wiki media, `npm run gate`, CI green.
 5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
 
 ## Loop rules per piece

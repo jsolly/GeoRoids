@@ -420,7 +420,7 @@ npm run dev:check          # status of dev servers
 npm run dev:kill           # stop only this checkout's owned dev session
 
 # Build / typecheck / lint
-npm run build              # Wiki checks + strict tsc + Astro build + built route/release/asset checks
+npm run build              # strict tsc + Astro build (compiles the Wiki) + built route/release/asset checks
 npm run check:ts           # strict client/server/shared TypeScript
 npm run check:frontend     # Astro and Svelte diagnostics; warnings fail
 npm run check:format       # pinned Prettier checks Astro/Svelte formats
@@ -434,7 +434,6 @@ npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + tsc + benchmark tsc
-npm run check:wiki         # flag gameplay changes that need a Wiki review (runs in build)
 npm run check:changed      # pre-push static checks
 npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 

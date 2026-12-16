@@ -177,7 +177,7 @@ So a v4 must pick one shape per body and share it between collision and drawing.
 | --- | --- |
 | pre-commit (`.git-hooks/pre-commit`, `gate/gate-lib.sh`) | Staged gitleaks (`--pre-commit --staged`), offline zizmor, **staged Markdown lint**, Bash floor, then **`npm run check:lint` (Biome over the whole repository)** |
 | pre-push | Gitleaks over `origin/main..HEAD` only |
-| `npm run check:changed` (`scripts/check-changed.sh`) | `check:ts`, `check:frontend`, `check:wiki`, `check:knip`, `check:ts-prune`, `check:members`, then `npm test -- --changed origin/main --passWithNoTests`. It runs **no Biome, markdownlint or yamllint**. |
+| `npm run check:changed` (`scripts/check-changed.sh`) | `check:ts`, `check:frontend`, `check:knip`, `check:ts-prune`, `check:members`, then `npm test -- --changed origin/main --passWithNoTests`. It runs **no Biome, markdownlint or yamllint**. |
 | `npm run gate` (`gate/run.sh`) | Bash floor, zizmor, gitleaks range, Semgrep `p/default` (`--baseline-commit` merge-base, so only new findings), OSV lockfile, Checkov (CloudFormation), then `node scripts/gate.mjs`, which runs the full `npm run` battery with receipts (lint, knip, ts-prune, members, md, yaml, ts, frontend, format, benchmarks, test, integration, build, wiki…) |
 
 ### 6.2 CI (`.github/workflows/ci.yml`; triggers `pull_request` and push to `main`)
@@ -186,7 +186,7 @@ Seven lanes and the required `ci` aggregate:
 
 | Lane | Runs |
 | --- | --- |
-| `static-checks` (arm) | `check:repo-setup`, `check:python`, `check:lint-policy`, `check:lint`, `check:knip`, `check:ts-prune`, `check:members`, `check:md`, `check:yaml`, `check:ts`, `check:frontend`, `check:format`, `check:benchmarks`, `build` (`build` runs `check:wiki`) |
+| `static-checks` (arm) | `check:repo-setup`, `check:python`, `check:lint-policy`, `check:lint`, `check:knip`, `check:ts-prune`, `check:members`, `check:md`, `check:yaml`, `check:ts`, `check:frontend`, `check:format`, `check:benchmarks`, `build` |
 | `runner-contracts` | Runner and ci-verified-tree contracts |
 | `actions-contracts` | Actions and workflow contract tests, actionlint, ShellCheck |
 | `integration-tests` (arm) | Complete server integration inventory (`scripts/test-runner.sh`) |
@@ -205,7 +205,7 @@ There are 442 test files. Rough split: `tests/unit/server` 109, `rendering` 56, 
 
 ### 6.4 Wiki source review
 
-`npm run check:wiki` (`scripts/wiki-check.ts`, `wiki-source-digest.ts`, `wiki-review-ledger.ts`) digests gameplay trees, game and Wiki components, pages and media scripts. Any gameplay source change invalidates it until `npm run wiki:review -- --source <path>… --topic <id>… --media <demo>… --note "…"` writes a new `docs/wiki-source-review/<UTC>-<id>.json`. Never edit or delete batch files. `npm run build` runs this check, so a stale review fails `static-checks`. Content lives in `content/` and `/wiki`. Keep the Wiki brief: 2–3 sentences plus a GIF per feature (AGENTS.md).
+Wiki content lives in `content/` and `/wiki`; the source-review gate was removed (John, 2026-12-16). Keep the Wiki brief: 2–3 sentences plus a GIF per feature (AGENTS.md).
 
 ### 6.5 Unused code
 
@@ -297,7 +297,7 @@ There is **no in-browser cheat** for spawning rocks, granting a tow or forcing d
 5. **Client prediction and correction model:** tick-stamped rows, fast-forward, error-offset blend for local rocks, and an interpolation buffer for remotes. This is a prerequisite for anything else to look synced.
 6. **Tow spring** (state on the row, two-way impulses, prediction, snap and taut events), then **delivery and smash rewired to momentum**.
 7. **Fragments and debris** (server-capped transient rows plus client-only cosmetic debris), then **impact and juice events** for the client (shake, hit-stop and flashes per feel.md).
-8. **Docs and gates throughout:** `snapshot-v4.md`, `belt-passes-per-frame.md`, `persistent-world.md`, `gameplay-changes.md`, `asteroid-interactions.md`, AGENTS.md lines, Wiki pages plus `wiki:review` batches, and regenerated wiki media on this x86_64 box.
+8. **Docs and gates throughout:** `snapshot-v4.md`, `belt-passes-per-frame.md`, `persistent-world.md`, `gameplay-changes.md`, `asteroid-interactions.md`, AGENTS.md lines, Wiki pages, and regenerated wiki media on this x86_64 box.
 
 ### 8.4 Risks
 

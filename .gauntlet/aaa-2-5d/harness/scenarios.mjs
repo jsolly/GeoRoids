@@ -313,6 +313,30 @@ export const scenarios = {
     ],
   },
 
+  hangar: {
+    description:
+      'Title hangar: hero model, open refit, choose the engine, fit the Torch, reseat the ship.',
+    observerKit: 'scout',
+    pilots: 1,
+    join: 'manual',
+    steps: [
+      { action: 'wait', ms: 1200 },
+      {
+        action: 'hangar',
+        sound: true,
+        slot: 'engine',
+        module: 'engine-torch',
+        captures: {
+          hero: 'hero',
+          exploded: 'exploded',
+          selected: 'selected',
+          swapped: 'swapped',
+          reassembled: 'reassembled',
+        },
+      },
+    ],
+  },
+
   'fly-cruise': {
     description: 'Free flight past rocks with two wingmen in formation.',
     observerKit: 'scout',

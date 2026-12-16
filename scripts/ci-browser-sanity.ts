@@ -5,7 +5,13 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { type Browser, chromium, type Page } from 'playwright';
-import { type Controls, runPhoneDiagnostics, runRemoteMotion } from './ci-browser-sanity-focus';
+import {
+  type Controls,
+  expectWebgl2,
+  runPhoneDiagnostics,
+  runRemoteMotion,
+  webgl2GamePath,
+} from './ci-browser-sanity-focus';
 import {
   type CandidateProtocol,
   frameForStepLog,
@@ -119,7 +125,7 @@ try {
       const page = await context.newPage();
       monitor(page, name);
       try {
-        const response = await page.goto(origin);
+        const response = await page.goto(`${origin}${webgl2GamePath}`);
         assert(response?.ok(), 'Game document failed');
         const start = startScreen(page);
         await start.title.waitFor();
@@ -138,8 +144,9 @@ try {
           await canvas.click({ position: { x: 150, y: 150 } });
         }
         await page.keyboard.press('Space');
+        await expectWebgl2(page);
         await capture(page, `${profile.name}-flight`);
-        completed.push(`${profile.name}: join and playfield input sent`);
+        completed.push(`${profile.name}: join, WebGL2 frames and playfield input sent`);
 
         await openUniverseMap(page, profile.hasTouch);
         await capture(page, `${profile.name}-map`);
@@ -165,10 +172,14 @@ try {
   if (focus === 'remote-motion') {
     assert(candidateProtocol, 'Candidate protocol was not loaded');
     await runRemoteMotion({ ...exercise, protocol: candidateProtocol });
-    completed.push('Two identified pilots joined; observer received subject motion during steer');
+    completed.push(
+      'Two identified pilots joined with WebGL2 frames; observer received subject motion during steer'
+    );
   } else if (focus === 'phone-diagnostics') {
     await runPhoneDiagnostics(exercise);
-    completed.push('Same runtime recorded flight and map; raw download checksum verified');
+    completed.push(
+      'Same runtime drew WebGL2 frames and recorded flight and map; raw download checksum verified'
+    );
   }
   assert.deepEqual(errors, [], 'Browser errors occurred');
   succeeded = true;

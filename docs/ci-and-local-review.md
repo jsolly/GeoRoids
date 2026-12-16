@@ -14,7 +14,7 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | `npm run check:changed` | `check:format`, `check:ts`, `check:frontend`, `check:knip` and `check:ts-prune`, every stage even after one fails; no tests |
 | CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
 | `npm run gate` | the Bash floor and Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the steps of CI's `static-checks`, `actions-contracts` and `scenario-tests` lanes in CI's order; every stage runs and the run ends with one list of the failures |
-| `Browser sanity`, optional | the WebGL2 renderer in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
+| `Browser sanity`, optional | the WebGL2 renderer (`?renderer=webgl2`, failing unless it draws) in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
 | `Production sanity`, after a production deployment | the release check below |
 
 No hook, gate or CI lane runs a security scanner. GitHub secret scanning with

@@ -33,6 +33,43 @@ async function until(condition: () => boolean, description: string): Promise<voi
   }
 }
 
+/**
+ * The game document every hosted exercise opens. `renderer=webgl2` turns on the WebGL2 renderer,
+ * which ordinary pages and the `e2e` scenarios never use; `performance=1` changes no rendering
+ * default and exposes `window.georoidsPerformance`, where the canvas surface reports the backend
+ * that actually drew.
+ */
+export const webgl2GamePath = '/?performance=1&renderer=webgl2';
+
+type RendererReport = {
+  requested: string;
+  backend: string;
+  frames: { canvas: number; webgl2: number };
+};
+
+/**
+ * Fails unless the page composes frames with the WebGL2 renderer. The canvas surface falls back
+ * to Canvas 2D silently when WebGL2 cannot start or fails, so a request alone proves nothing.
+ */
+export async function expectWebgl2(page: Page): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const report = await page.evaluate(() => {
+      const metrics = (window as { georoidsPerformance?: { read(): { renderer: RendererReport } } })
+        .georoidsPerformance;
+      return metrics ? metrics.read().renderer : null;
+    });
+    if (report?.requested === 'webgl2' && report.backend === 'webgl2' && report.frames.webgl2 > 0) {
+      return;
+    }
+    assert(
+      Date.now() < deadline,
+      `WebGL2 renderer was requested but is not drawing: ${JSON.stringify(report)}`
+    );
+    await delay(100);
+  }
+}
+
 async function enter(controls: Controls, page: Page, pilot: string): Promise<void> {
   await controls.startScreen(page).pilotName.fill(pilot);
   await controls.enterUniverse(page);
@@ -72,10 +109,12 @@ export async function runRemoteMotion(
   const subjectWire = observe(subject, () => subjectWire.state.id, protocol);
   const observerWire = observe(observer, () => subjectWire.state.id, protocol);
   try {
-    assert((await observer.goto(origin))?.ok());
+    assert((await observer.goto(`${origin}${webgl2GamePath}`))?.ok());
     await enter(controls, observer, 'CI observer');
-    assert((await subject.goto(origin))?.ok());
+    await expectWebgl2(observer);
+    assert((await subject.goto(`${origin}${webgl2GamePath}`))?.ok());
     await enter(controls, subject, 'CI subject');
+    await expectWebgl2(subject);
     await until(
       () => observerWire.state.ownPose !== null && observerWire.state.pose !== null,
       'Observer did not receive the identified subject'
@@ -148,8 +187,9 @@ export async function runPhoneDiagnostics(exercise: Exercise): Promise<void> {
   const page = await context.newPage();
   monitor(page, 'phone-diagnostics');
   try {
-    assert((await page.goto(`${origin}/?performance=collect`))?.ok());
+    assert((await page.goto(`${origin}/?performance=collect&renderer=webgl2`))?.ok());
     await enter(controls, page, 'CI diagnostics');
+    await expectWebgl2(page);
     const collector = page.getByRole('complementary', {
       name: 'Performance collection',
       exact: true,

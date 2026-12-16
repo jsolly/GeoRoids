@@ -1,7 +1,8 @@
 ---
 name: Browser sanity
-# An optional hosted check of the WebGL2 renderer in real Chromium: the e2e scenarios draw with the
-# Canvas 2D renderer. A dispatch checks an exact commit; the daily run checks main when it moved.
+# An optional hosted check of the WebGL2 renderer in real Chromium: every exercise opens the game with
+# renderer=webgl2 and fails unless WebGL2 draws, while the e2e scenarios draw with Canvas 2D.
+# A dispatch checks an exact commit; the daily run checks main when it moved.
 run-name: Browser sanity ${{ inputs.commit_sha || github.sha }}
 
 'on':

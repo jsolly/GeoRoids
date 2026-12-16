@@ -398,7 +398,8 @@ infrastructure.
 ## Commands
 
 `Browser sanity` is an optional hosted look at the WebGL2 renderer in real
-Chromium; dispatch it from main with a full commit SHA when a renderer change
+Chromium; it opens the game with `?renderer=webgl2` and fails unless WebGL2
+draws. Dispatch it from main with a full commit SHA when a renderer change
 needs one ([Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)).
 The workflow starts only an ephemeral local world; it does not deploy a preview
 or operate on production data.

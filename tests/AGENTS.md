@@ -81,8 +81,14 @@ cloud-session mechanics live in [cloud sessions](../docs/agent-operations.md#clo
 ## Hosted browser sanity
 
 The `Browser sanity` workflow is an optional check of the WebGL2 renderer in real
-Chromium; the `e2e` scenarios draw with the Canvas 2D renderer. Dispatch it from
-`main` with an exact commit when a renderer change needs that look. It also runs
+Chromium; the `e2e` scenarios draw with the Canvas 2D renderer. Every exercise
+opens the game with `?renderer=webgl2` (plus `performance=1`, or `collect` for
+`phone-diagnostics`, which exposes the backend the page reports) and fails unless
+the page draws WebGL2 frames, because the renderer falls back to Canvas 2D
+silently. Hosted runners have no GPU, so Chromium draws WebGL2 in software:
+the run checks that the renderer starts and draws, not GPU behavior or
+performance. Dispatch it from `main` with an exact commit when a renderer change
+needs that look. It also runs
 daily at 10:23 UTC against `main`, and skips a day when `main` has not moved since
 the last successful daily run. It serves the candidate with an ephemeral local
 world on a hosted runner, never the live site. The `basic` exercise joins on
@@ -99,7 +105,7 @@ The optional `focus` input selects one other exercise. `remote-motion` joins two
 pilots and records the observer's view of the subject's authoritative poses while
 it steers, decoding them with the candidate's own snapshot decoder, which trusted
 workflow code verifies against the checked-out commit first. `phone-diagnostics`
-records a short flight and map visit through `/?performance=collect` in a mobile
+records a short flight and map visit through `/?performance=collect&renderer=webgl2` in a mobile
 viewport and retains the raw export with a checksum-verified summary.
 
 ## Manual performance and media tools

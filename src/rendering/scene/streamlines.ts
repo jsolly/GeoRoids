@@ -65,6 +65,8 @@ const STREAMLINE = {
    * across a hard corner would cut across the path as a comb of stubs.
    */
   cornerCos: 0.85,
+  /** Either side of such a cut, and where a wake begins, the ribbons taper to a point over this many samples. */
+  capSamples: 4,
   /** The wake starts this far toward white from the pilot's color. */
   whiteMix: 0.3,
   /** Ring capacity per pilot: enough samples for one life at 240 Hz. */
@@ -163,7 +165,8 @@ const knotB = emptyKnot();
 /**
  * The knot of `lane` on `side` (+1 or -1) at the sample at `o`, once it is
  * `age` seconds old: its position eases outward with age, its width and light
- * follow the ribbon's life and the speed the sample was laid at.
+ * follow the ribbon's life and the speed the sample was laid at, and narrow to
+ * nothing as `cap` falls to 0 at a cut in the wake.
  */
 function laneKnot(
   trail: Trail,
@@ -171,6 +174,7 @@ function laneKnot(
   lane: Lane,
   side: number,
   age: number,
+  cap: number,
   shiftX: number,
   shiftY: number,
   out: RibbonKnot
@@ -192,7 +196,8 @@ function laneKnot(
     Math.max(look.slowShare, (d[o + 6] as number) / look.fullSpeed)
   );
   const grow = Math.min(1, look.birthWidth + ((1 - look.birthWidth) * age) / look.fullAt);
-  out.halfWidth = lane.halfWidth * radius * grow * life ** 0.7 * (0.75 + 0.25 * pace);
+  const taper = cap * (2 - cap);
+  out.halfWidth = lane.halfWidth * radius * grow * life ** 0.7 * (0.75 + 0.25 * pace) * taper;
   out.heat = Math.max(0, 1 - age / look.hotSeconds) * strength * look.hot;
   out.r = trail.color[0];
   out.g = trail.color[1];
@@ -200,13 +205,17 @@ function laneKnot(
   // A lane offset wider than the turn it follows would fold over itself: it fades out instead.
   const offset = Math.abs(lateral);
   const fold = Math.min(1, Math.max(0, ((d[o + 7] as number) - offset) / (2 * offset)));
-  out.alpha = lane.alpha * life ** 1.6 * strength * pace * fold * fold;
+  out.alpha = lane.alpha * life ** 1.6 * strength * pace * fold * fold * taper;
   return out;
 }
 
 export class StreamlineTrails {
   private readonly trails = new Map<string, Trail>();
   private generation = 0;
+  /** Per joint of the wake being emitted (1 = it carries ribbon), newest first. */
+  private readonly joints = new Uint8Array(STREAMLINE.samples);
+  /** Per sample of the wake being emitted: 0 at a cut in the wake, 1 well clear of one. */
+  private readonly caps = new Float32Array(STREAMLINE.samples);
 
   /** Record where pilot `id` is this frame; strength 0..1 is how hard it rides the current. */
   record(
@@ -248,6 +257,9 @@ export class StreamlineTrails {
   emit(frame: SceneFrame, shiftX = 0, shiftY = 0): void {
     const time = frame.time;
     const life = STREAMLINE.lifeSeconds;
+    const ring = STREAMLINE.samples;
+    const joints = this.joints;
+    const caps = this.caps;
     for (const [id, trail] of this.trails) {
       if (trail.count === 0) {
         if (trail.seen !== this.generation) {
@@ -256,12 +268,12 @@ export class StreamlineTrails {
         continue;
       }
       const d = trail.data;
-      let newer = (trail.head - 1 + STREAMLINE.samples) % STREAMLINE.samples;
+      const head = (trail.head - 1 + ring) % ring;
+      // First pass, newest to oldest: which joints carry ribbon, and the wake's floor lights.
       let live = 1;
       for (let n = 1; n < trail.count; n++) {
-        const older = (newer - 1 + STREAMLINE.samples) % STREAMLINE.samples;
-        const a = newer * STRIDE;
-        const b = older * STRIDE;
+        const a = ((head - n + 1 + ring) % ring) * STRIDE;
+        const b = ((head - n + ring) % ring) * STRIDE;
         const newerAge = time - (d[a] as number);
         const age = time - (d[b] as number);
         if (age > life || age < 0) {
@@ -278,7 +290,6 @@ export class StreamlineTrails {
             });
           }
         }
-        const newerStrength = d[a + 1] as number;
         const turn =
           (d[a + 4] as number) * (d[b + 4] as number) + (d[a + 5] as number) * (d[b + 5] as number);
         const chordX = (d[a + 2] as number) - (d[b + 2] as number);
@@ -289,28 +300,51 @@ export class StreamlineTrails {
           chord > 1e-6
             ? (chordX * (d[a + 4] as number) + chordY * (d[a + 5] as number)) / chord
             : 1;
+        joints[n] =
+          (d[a + 1] as number) > 0 && turn >= STREAMLINE.cornerCos && along >= STREAMLINE.cornerCos
+            ? 1
+            : 0;
+      }
+      // Each sample's distance, in samples, to the nearest cut in the wake: the
+      // ribbons taper to a point there rather than ending square across the path.
+      const reach: number = STREAMLINE.capSamples;
+      let run = reach;
+      for (let k = 0; k < live; k++) {
+        run = k > 0 && joints[k] === 0 ? 0 : Math.min(reach, run + (k > 0 ? 1 : 0));
+        caps[k] = run;
+      }
+      run = reach;
+      for (let k = live - 1; k >= 0; k--) {
+        run =
+          k < live - 1 && joints[k + 1] === 0 ? 0 : Math.min(reach, run + (k < live - 1 ? 1 : 0));
+        caps[k] = Math.min(caps[k] as number, run) / reach;
+      }
+      // Second pass: the ribbons themselves.
+      for (let n = 1; n < live; n++) {
+        if (joints[n] === 0) {
+          continue;
+        }
+        const a = ((head - n + 1 + ring) % ring) * STRIDE;
+        const b = ((head - n + ring) % ring) * STRIDE;
         const midX = ((d[a + 2] as number) + (d[b + 2] as number)) / 2 + shiftX;
         const midY = ((d[a + 3] as number) + (d[b + 3] as number)) / 2 + shiftY;
-        if (
-          newerStrength > 0 &&
-          turn >= STREAMLINE.cornerCos &&
-          along >= STREAMLINE.cornerCos &&
-          frame.isVisible(midX, midY, trail.radius * 3)
-        ) {
-          for (const lane of STREAMLINE.lanes) {
-            for (let side = -1; side <= 1; side += 2) {
-              laneKnot(trail, a, lane, side, newerAge, shiftX, shiftY, knotA);
-              laneKnot(trail, b, lane, side, age, shiftX, shiftY, knotB);
-              pushRibbonSegment(frame, knotA, knotB);
-            }
+        if (!frame.isVisible(midX, midY, trail.radius * 3)) {
+          continue;
+        }
+        const newerAge = time - (d[a] as number);
+        const age = time - (d[b] as number);
+        const capA = caps[n - 1] as number;
+        const capB = caps[n] as number;
+        for (const lane of STREAMLINE.lanes) {
+          for (let side = -1; side <= 1; side += 2) {
+            laneKnot(trail, a, lane, side, newerAge, capA, shiftX, shiftY, knotA);
+            laneKnot(trail, b, lane, side, age, capB, shiftX, shiftY, knotB);
+            pushRibbonSegment(frame, knotA, knotB);
           }
         }
-        newer = older;
       }
       // Samples older than one life are gone; a wake whose newest sample died is gone whole.
-      const newest = d[
-        ((trail.head - 1 + STREAMLINE.samples) % STREAMLINE.samples) * STRIDE
-      ] as number;
+      const newest = d[head * STRIDE] as number;
       trail.count = time - newest > life ? 0 : Math.min(trail.count, live);
     }
     this.generation += 1;

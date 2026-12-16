@@ -20,12 +20,12 @@ import type { Roid } from '../../entities/roid/Roid';
 import type { SatellitePickup } from '../../entities/satellitePickup/SatellitePickup';
 import { getKitHullOutline, projectHullPolyline } from '../../entities/ship/hullOutlines';
 import type { Ship } from '../../entities/ship/Ship';
+import { getWorldCampaign } from '../../network/worldCampaign';
 import {
   getWorldExploration,
   getWorldMapAssets,
   worldFurnaces,
 } from '../../network/worldExploration';
-
 import { getSpiderField } from '../../physics/terrain/spiderSession';
 import { hexToRgba } from '../../utils/colorUtils';
 import { logger } from '../../utils/Logger';
@@ -39,6 +39,8 @@ import {
   MINIMAP_FURNACE_MARK_SIZE,
 } from './furnaceMapMark';
 import type { HudLayout } from './hudLayout';
+import { drawLabel, HUD_INK, paintPanel } from './hudStyle';
+import { drawRadarGrid, drawRadarHousing, drawRadarLegend, drawRadarSweep } from './radarBezel';
 import {
   addResourceMapPath,
   asteroidMapInk,
@@ -196,9 +198,12 @@ class RadarFogRaster {
       geometry.y + geometry.size / 2 + (this.row0 * cellSize - half - geometry.center.y) * scale;
     const extent = span * cellSize * scale;
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(canvas, 0, 0, span, span, x, y, extent, extent);
-    ctx.restore();
+    try {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(canvas, 0, 0, span, span, x, y, extent, extent);
+    } finally {
+      ctx.restore();
+    }
   }
 
   private rebuild(
@@ -686,6 +691,74 @@ function drawFurnaceMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeomet
   ctx.restore();
 }
 
+/** While a Mineral Scan reads the radar, a small lit plate beside it keys the mineral colors. */
+function drawScanLegend(
+  ctx: CanvasRenderingContext2D,
+  radarX: number,
+  radarY: number,
+  radarSize: number,
+  compact: boolean
+): void {
+  const row = compact ? 12 : 14;
+  const width = compact ? 58 : 70;
+  const height = RESOURCES.length * row + 10;
+  const x = radarX >= width + 16 ? radarX - width - 14 : radarX + radarSize + 14;
+  const y = radarY + radarSize / 2 - height / 2;
+  ctx.save();
+  paintPanel(ctx, { x, y, width, height }, { rim: HUD_INK.local, cut: 6, opacity: 0.8 });
+  for (const [index, material] of RESOURCES.entries()) {
+    const cy = y + 5 + row * index + row / 2;
+    const ink = asteroidMapInk(material);
+    drawResourceMapMark(ctx, 'asteroid', x + 11, cy, compact ? 3.5 : 4, ink, material);
+    drawLabel(ctx, material, x + 20, cy, compact ? 7.5 : 8.5, ink);
+  }
+  ctx.restore();
+}
+
+/**
+ * Threats in radar range, in the danger red: live spiders on charted ground as small dots, and
+ * falling meteors as pulsing diamonds ringed in red wherever they are, so an event's danger shows
+ * before it reaches the screen.
+ */
+function drawDangerMarks(ctx: CanvasRenderingContext2D, geometry: MiniMapGeometry, now: number) {
+  ctx.save();
+  ctx.fillStyle = HUD_INK.danger;
+  ctx.strokeStyle = HUD_INK.danger;
+  ctx.globalAlpha = 0.85;
+  for (const spider of getSpiderField().spiders) {
+    if (
+      spider.health > 0 &&
+      isExploredPosition(geometry, spider.position) &&
+      projectPosition(geometry, spider.position)
+    ) {
+      ctx.beginPath();
+      ctx.arc(geometry.projection.x, geometry.projection.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const pulse = 0.6 + 0.4 * Math.sin(now / 150) ** 2;
+  ctx.lineWidth = 1;
+  for (const meteor of getWorldCampaign()?.meteors ?? []) {
+    if (!projectPosition(geometry, meteor.position)) {
+      continue;
+    }
+    const { x, y } = geometry.projection;
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 3.4);
+    ctx.lineTo(x + 3.4, y);
+    ctx.lineTo(x, y + 3.4);
+    ctx.lineTo(x - 3.4, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.55 * pulse;
+    ctx.beginPath();
+    ctx.arc(x, y, 4 + 3 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawMiniMap(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
@@ -693,7 +766,9 @@ export function drawMiniMap(
   roids: readonly Roid[],
   loot: readonly LootData[],
   pickups: readonly SatellitePickup[],
-  otherPlayers: readonly Player[]
+  otherPlayers: readonly Player[],
+  /** Frame time in milliseconds; it turns the radar sweep. */
+  now: number
 ): void {
   const { x: miniMapX, y: miniMapY, size: miniMapSize } = layout.miniMap;
   const centerX = miniMapX + miniMapSize / 2;
@@ -713,43 +788,21 @@ export function drawMiniMap(
     otherPlayers.map((player) => player.ship)
   );
   if (scanners.length > 0) {
-    ctx.save();
-    ctx.fillStyle = PALETTE.HUD;
-    ctx.font = '10px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const legendX = miniMapX >= 70 ? miniMapX - 64 : miniMapX + miniMapSize + 6;
-    for (const [index, material] of RESOURCES.entries()) {
-      drawResourceMapMark(
-        ctx,
-        'asteroid',
-        legendX + 4,
-        miniMapY + index * 13 + 5,
-        4,
-        asteroidMapInk(material),
-        material
-      );
-      ctx.fillText(material, legendX + 12, miniMapY + index * 13);
-    }
-    ctx.restore();
+    drawScanLegend(ctx, miniMapX, miniMapY, miniMapSize, layout.compact);
   }
 
+  const radius = miniMapSize / 2;
+  drawRadarHousing(ctx, centerX, centerY, radius, ship.color);
   ctx.save();
   ctx.beginPath();
-  ctx.arc(centerX, centerY, miniMapSize / 2, 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
   ctx.closePath();
-  ctx.fillStyle = hexToRgba(PALETTE.BG, VISUAL.MINIMAP_VOID_ALPHA);
-  ctx.fill();
-  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, VISUAL.MINIMAP_RING_ALPHA);
-  ctx.lineWidth = 1;
-  ctx.stroke();
   ctx.clip();
-
-  ctx.translate(centerX, centerY);
-  ctx.translate(-centerX, -centerY);
 
   try {
     drawExplorationFog(ctx, geometry);
+    drawRadarGrid(ctx, centerX, centerY, radius);
+    drawRadarSweep(ctx, centerX, centerY, radius, ship.color, now);
     drawAsteroidMarks(ctx, roids, geometry, scanners);
     drawLootMarks(ctx, loot, geometry);
     drawLoosePickupMarks(ctx, pickups, geometry);
@@ -788,6 +841,7 @@ export function drawMiniMap(
         drawProbePulse(ctx, geometry.projection.x, geometry.projection.y, spider.probe.attachedAt);
       }
     }
+    drawDangerMarks(ctx, geometry, now);
     for (const nest of spiderField.nests) {
       if (isExploredPosition(geometry, nest.position) && projectPosition(geometry, nest.position)) {
         drawResourceMapMark(
@@ -847,4 +901,5 @@ export function drawMiniMap(
   }
 
   ctx.restore();
+  drawRadarLegend(ctx, centerX, centerY, radius, geometry.radius, layout.compact);
 }

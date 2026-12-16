@@ -9,9 +9,12 @@ const FIELD = { x: -9_000, y: 9_000 };
 const ACROSS_THE_WORLD = { x: 9_000, y: -9_000 };
 /** A Hauler's cruise, in world units per frame. */
 const CRUISE = 1.4;
-/** A metal boulder's radius; placed just touching the Hauler's nose, a little to one side. */
+/**
+ * A metal boulder's radius; placed a little to one side of the Hauler's nose, just short of
+ * touching it, so one frame of cruise carries the hull into it.
+ */
 const BOULDER = 40;
-const REACH = hullRadiusForKit('hauler') + BOULDER - 0.5;
+const REACH = hullRadiusForKit('hauler') + BOULDER + 0.9;
 
 test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees the rock where the Hauler does and feels the same impact', async () => {
   const world = await testWorld({
@@ -34,15 +37,32 @@ test('A Hauler pilot can ram a rock off-centre and shove it, and a crewmate sees
   });
   const [hauler, wingmate] = [world.pilot('Hauler'), world.pilot('Wingmate')];
 
-  // The Hauler reports flying straight at it, and the world moves one frame.
+  // The Hauler reports cruising straight at it, and the world moves one frame; then it reports
+  // the next frame of that flight, which carries its nose into the boulder, and the world moves
+  // another. The server resolves the blow from the cruise it already accepted.
   await hauler.fly({ velocity: { x: CRUISE, y: 0 }, angle: 0, thrusting: true });
+  await world.step(1);
+  const cruising = actor(await hauler.frame(), hauler.id);
+  hauler.send('update', {
+    id: hauler.id,
+    motionEpoch: cruising.playerMotion?.epoch,
+    motionSequence: (cruising.playerMotion?.ack ?? 0) + 1,
+    position: { x: cruising.position.x + CRUISE, y: cruising.position.y },
+    velocity: { x: CRUISE, y: 0 },
+    angle: 0,
+    thrusting: true,
+  });
   await world.step(1);
 
   const [haulerView, wingmateView] = [await hauler.frame(), await wingmate.frame()];
   expect(haulerView.tick).toBe(wingmateView.tick);
   const boulder = rockIn(haulerView, 'boulder');
   expect(boulder.velocity.x).toBeGreaterThan(0);
-  expect(actor(haulerView, hauler.id).velocity.x).toBeLessThan(CRUISE);
+  // The Hauler's own browser flies it, so the share of the blow it did not
+  // fly itself reaches it as a kick on its motion row, pushing it back.
+  const kick = actor(haulerView, hauler.id).playerMotion?.kick;
+  expect(kick?.count).toBe(1);
+  expect(kick?.x).toBeLessThan(0);
   expect(rockIn(wingmateView, 'boulder').position).toEqual(boulder.position);
   expect(rockIn(wingmateView, 'boulder').velocity).toEqual(boulder.velocity);
 

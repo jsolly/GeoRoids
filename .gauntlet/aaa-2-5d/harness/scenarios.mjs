@@ -85,6 +85,28 @@ function flightScene(layout, { ringRadius, count = 12 }) {
   };
 }
 
+/**
+ * The sync run's scene (`sync.mjs`): the flight ring to ram and fly past, its centre 260 south
+ * of the hauler, with the hauler's cargo at rest one throw north of it, so the tow hauls the
+ * cargo south into the open middle of the ring, clear of the ring's rocks, on every profile.
+ */
+export function syncScene(layout) {
+  const flight = flightScene(layout, { ringRadius: 480 });
+  const cargo = { material: 'ice', size: 34 };
+  const gap = HAULER_R + cargo.size + THROW_GAP;
+  const { x, y } = flight.observer;
+  return {
+    ...flight,
+    // Abreast of the hauler, well clear of its cargo.
+    wingmen: [
+      { x: x - 220, y: y + 40 },
+      { x: x + 220, y: y + 40 },
+    ],
+    centre: { x, y: y + 260 },
+    rocks: [...flight.rocks, { name: 'cargo', ...cargo, at: { x, y: y - gap } }],
+  };
+}
+
 /** The crew in a clear sky for scenes about the ground or the town. */
 function openScene(layout) {
   const spread = layout.profile.followDistance;
@@ -255,9 +277,10 @@ export const scenarios = {
     steps: [
       { action: 'wait', ms: 1800 },
       { action: 'capture', name: 'title' },
-      { action: 'selectShip', kit: 'hauler' },
+      // The title turntable swings the chosen hull forward in about 0.7 s.
+      { action: 'selectShip', kit: 'hauler', settleMs: 900 },
       { action: 'capture', name: 'picker-hauler' },
-      { action: 'selectShip', kit: 'scout' },
+      { action: 'selectShip', kit: 'scout', settleMs: 900 },
       { action: 'capture', name: 'picker-scout' },
       { action: 'mark', name: 'clip-start-join' },
       {
@@ -266,6 +289,8 @@ export const scenarios = {
         flyInCaptures: [
           { name: 'spawn-fly-in', delayMs: 250 },
           { name: 'spawn-fly-in-late', delayMs: 700 },
+          // After the title launch fades into the dive's opening chart.
+          { name: 'spawn-fly-in-chart', delayMs: 900 },
         ],
       },
       { action: 'wait', ms: 1500 },

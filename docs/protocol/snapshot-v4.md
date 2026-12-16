@@ -84,6 +84,47 @@ whole (`Incomplete or invalid public snapshot DTO`). No automated test guards
 that refusal now: a malformed frame is fault injection, which the scenario
 suites do not write.
 
+A pilot's own row carries `playerMotion: {epoch, mode, ack, anchor?, kick?}`.
+`kick` is the running total `{count, x, y}` of the velocity kicks the server
+gave that hull in the current epoch (a hull bump or a surge ring); the browser
+adds whatever part it has not applied yet to its predicted velocity and keeps
+its position, so a kick never opens an epoch and a lost or repeated snapshot
+cannot apply it twice. A new epoch starts the total over and is reserved for
+true teleports (respawn, rescue, furnace travel, a contour bridge) and refused
+poses. Each `update` pose may carry `motionTick`, the server tick the browser
+flew it for by its snapshot clock (`src/network/prediction/netClock.ts`); the
+server checks a late pose against rocks rewound to that tick, at most
+`SHIP_CONTACT.MAX_REWIND_TICKS`, and refuses a negative or fractional value.
+Ship-on-rock contact for a hull its browser flies is read from these poses
+(`ContactCombat.poseContact`): the browser resolves the contact with the shared
+core and keeps flying, the server repeats it against its own rock with the
+shared `resolvePoseContact` (`shared/physics/shipContact.ts`), and only the
+speed the server itself computes for that bounce widens the pose envelope.
+Every contact is resolved from the velocity the server accepted before the
+pose, never from the velocity the pose reports, which is the pilot's own
+claim. A pose that already shows the bounce is the contact its browser
+resolved; a pose inside a rock still closing on it met a rock its browser
+missed, and the change the rock made to that earlier velocity reaches the hull
+as a `kick`. So a pose that overlaps a rock while claiming a speed its earlier
+velocity could not have reached is refused like any over-speed pose. The
+browser pushes only its own hull out of an overlap, as the server never pushes
+the rock for it, and when it carries a snapshot forward it repeats the same
+`resolvePoseContact` for every pose that snapshot's `ack` has not read yet, so
+the rammer draws the rock where the server is about to put it. A
+pose claiming a bounce off a rock the server does not have, or faster than the
+server's bounce, fails the velocity check like any over-speed pose
+(`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`).
+A lost segment holds every pose behind it, so the server reads the knockback a
+pose flies under at its `motionTick`, never before the previous accepted pose
+and never more than `SHIP_CONTACT.MAX_REWIND_TICKS` back; displacement credit
+still runs on server time. Travel credited across a hold that its released poses
+have not yet spent stays in a reserve, bounded by one gap's catch-up, for 150 ms
+after it was last earned or drawn on, and a later hold's release keeps it: under
+loss one hold often follows another, and the second releases poses flown during
+the first gap. A pilot who hovers never draws on it, so it expires and cannot be
+spent on a jump (`tests/server/player-motion-cross-real-sockets.test.ts`, and the
+saved replay of a pilot riding a current through lost segments).
+
 Physical contacts reach clients beside snapshots, not in them. Each 30 Hz
 broadcast drains `GameEngine.impacts` and sends a pilot one
 `{type:"impacts",data:{impacts:ImpactEvent[]}}` message holding the contacts
@@ -170,7 +211,7 @@ the rock as an ordinary one. An old server loading a newer save keeps the key
 but releases no ring when the rock breaks. Nearby pilots on a new server also
 receive a `surgeRing` event; an old client's envelope check accepts it and its
 message switch logs and drops the unknown type, so that pilot sees no ring but
-still takes the push through the motion epoch, like a ram knockback. A new
+still takes the push as a motion kick, like a hull bump. A new
 client on an old server never receives the marker or the event. Keep the marker
 out of `phenomenon`: that validator rejects an unknown `kind`, so an old reader
 would refuse the whole frame and the saved sector.

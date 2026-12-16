@@ -113,6 +113,8 @@ interface Pose {
   readonly sequence: number;
   /** The heading the frame shows, in radians. */
   readonly angle: number;
+  /** Where the frame shows the ship, in world units (y grows south). */
+  readonly position: { readonly x: number; readonly y: number };
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -233,7 +235,11 @@ class Seen {
       return;
     }
     for (const entity of read.state.entities) {
-      this.poses.set(entity.id, { sequence: read.metadata.sequence, angle: entity.angle });
+      this.poses.set(entity.id, {
+        sequence: read.metadata.sequence,
+        angle: entity.angle,
+        position: { x: entity.position.x, y: entity.position.y },
+      });
     }
   }
 }
@@ -302,4 +308,94 @@ export async function crewVolley(browser: Browser, game: GameServer) {
   } finally {
     await Promise.all([first.context.close(), second.context.close()]);
   }
+}
+
+/**
+ * How the page drew its own ship since the last reset (the game's own motion report,
+ * `src/network/prediction/motionDiagnostics.ts`): how far the drawn hull strayed from the step its
+ * velocity explains, and how many server corrections it eased in or showed as a jump. Pass
+ * `reset` to start a new measurement after reading.
+ */
+export async function drawnFlight(
+  page: Page,
+  reset = false
+): Promise<{
+  renders: number;
+  maxDrawnDeviationPx: number;
+  hardCorrections: number;
+  blendedCorrections: number;
+}> {
+  const report = await page.evaluate(
+    (fresh) =>
+      (window as Window & { gameController?: GameControllerPeek }).gameController?.motionReport(
+        fresh
+      ),
+    reset
+  );
+  assert.ok(report, 'The game page has no motion report');
+  return report;
+}
+
+interface GameControllerPeek {
+  motionReport(reset: boolean): {
+    renders: number;
+    maxDrawnDeviationPx: number;
+    hardCorrections: number;
+    blendedCorrections: number;
+  };
+}
+
+/**
+ * Each change between consecutive reported headings, in radians, wrapped to the smallest turn:
+ * a ship that answers its key at once turns the same amount every frame from the first one.
+ */
+export function headingSteps(headings: readonly number[]): number[] {
+  const steps: number[] = [];
+  for (let index = 1; index < headings.length; index++) {
+    steps.push(headingChange(headings[index - 1] ?? 0, headings[index] ?? 0));
+  }
+  return steps;
+}
+
+/**
+ * The crew roster the HUD paints, as the page words it for screen readers: one line per
+ * crewmate, nearest first, such as `Ash, 600 m north-east`.
+ */
+export function crewReadout(page: Page): Promise<string[]> {
+  return page.locator('#crew-readout li').allTextContents();
+}
+
+const COMPASS = [
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west',
+  'north',
+  'north-east',
+];
+
+/**
+ * Where `observer`'s latest frame shows ship `to` from ship `from`: the range in world units
+ * (one a metre) and every compass point a pilot would call that bearing. A bearing within a few
+ * degrees of the line between two points could fairly be called either.
+ */
+export async function crewmateFrom(
+  observer: { refresh(): Promise<void>; readonly poses: ReadonlyMap<string, Pose> },
+  from: string,
+  to: string
+): Promise<{ range: number; compass: string[] }> {
+  await observer.refresh();
+  const a = observer.poses.get(from)?.position;
+  const b = observer.poses.get(to)?.position;
+  assert(a && b, `The observer's frames show no ship ${a ? to : from}`);
+  const bearing = Math.atan2(b.y - a.y, b.x - a.x);
+  const eighth = Math.PI / 4;
+  const compass = new Set<string>();
+  for (const lean of [-0.1, 0, 0.1]) {
+    const step = Math.round((bearing + lean) / eighth);
+    compass.add(COMPASS[((step % 8) + 8) % 8] ?? 'east');
+  }
+  return { range: Math.hypot(b.x - a.x, b.y - a.y), compass: [...compass] };
 }

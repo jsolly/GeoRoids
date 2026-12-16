@@ -64,9 +64,9 @@ Breaking one (laser, ram, towed impact) reaches `AsteroidLifecycle.afterDestruct
 `server/core/SurgeRings.ts`; furnace intake is consumption and releases none.
 Each frame the front grows `SURGE.ringSpeed` up to `SURGE.maxRadius` and pushes
 every human pilot whose hull it crosses outward once, capped at
-`SURGE.maxShipSpeed`, through `PlayerMotionService.applyExternalImpulse` — the
-same new-epoch knockback a hull contact uses, so the client adopts it without
-prediction. Only `getHumanPlayers` is read, so bots are never considered, and
+`SURGE.maxShipSpeed`, through `PlayerMotionService.kick` — the same motion
+kick a hull bump uses: the pilot's browser adds the velocity change from the
+next snapshot and keeps flying, with no new epoch and no snap. Only `getHumanPlayers` is read, so bots are never considered, and
 the motion service refuses dead, exploding or respawning ships. Pilots in an
 overlay hold (map or tool picker open, and every furnace ride, which holds the
 overlay until it ends), on a contour-bridge glide (`contourTransit`), or

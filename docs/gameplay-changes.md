@@ -33,6 +33,33 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
 - Change client collision prediction and server resolution together. Exercise
   fast projectiles, simultaneous contacts and sector or world boundaries for the
   mechanic you touched.
+- Keep the motion model whole (`src/network/prediction/`). The local hull is
+  flown at once and resolves its own rock contacts with the shared core; the
+  server repeats them from the poses (`ContactCombat.poseContact`) and widens
+  the pose envelope only from contacts and tows it computes itself; a held
+  contact never opens an epoch, so a pilot pressed against a rock steers away
+  as soon as the server reads the turn. The local
+  hull is eased out of an overlap at most `SHIP_CONTACT.HULL_PUSH_PER_TICK` a
+  frame, so a snapshot that corrects a rock onto it never throws it. Server
+  corrections of the local hull are a render-only offset that fades in about
+  150 ms (`LocalCorrection`); heading and input are never smoothed
+  (`tests/game/flight.test.ts`). Rocks near
+  the hull are predicted at its tick and eased onto each snapshot carried
+  forward to that tick, all together, through rock-on-rock contact and the
+  contacts of every pose the snapshot has not read (`RockMotion`,
+  `resolvePoseContact`), so a shoved rock, and the rocks it knocks, never wait
+  on a hold and every pilot draws them in one place once the shove has reached
+  them, within 8 px at one tick
+  (`tests/server/rams-under-latency-keep-every-pilot-in-step.test.ts`, which
+  also holds a pilot against a rock for three seconds and steers away on one
+  epoch); remote ships, their cargo and other rocks
+  are drawn 100 ms behind the newest snapshot (`NetClock`,
+  `RemoteShipTimeline`). A rock that starts or stops being predicted keeps
+  the tick it was drawn at and runs onto its new timeline within about 150 ms
+  (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
+  other pilot does at that tick, never an interpolated pose stamped as a
+  predicted one (the same test's drifting rock). Epochs are only for teleports and refused poses.
+  `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.
 - Keep world, camera, logical viewport and backing-store coordinates separate.

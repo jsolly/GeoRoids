@@ -6,10 +6,14 @@ import type {
   ServerEntityData,
 } from '../../../shared-types';
 import type { Ship } from '../../entities/ship/Ship';
+import type { LocalCorrection } from '../prediction/localCorrection';
+import type { MotionDiagnostics } from '../prediction/motionDiagnostics';
+import type { NetClock } from '../prediction/netClock';
 
 interface PlayerPose {
   motionEpoch: number;
   motionSequence: number;
+  motionTick: number;
   position: Position;
   velocity: Position;
   angle: number;
@@ -17,8 +21,24 @@ interface PlayerPose {
   contourLock: ContourLockState | null;
 }
 
-/** Reconcile authoritative corrections, respawns and reconnects; ordinary flight stays predicted. */
+/** Below this a pose copy is not a visible correction. */
+const NOTICEABLE_PX = 0.5;
+
+/**
+ * Reconcile authoritative corrections, respawns and reconnects; ordinary
+ * flight stays predicted. A correction of a living hull is eased on screen by
+ * `LocalCorrection`; kicks from the server (hull bumps, surge rings) change
+ * the predicted velocity without moving the hull.
+ */
 export class PlayerMotionReconciliation {
+  private appliedKick = { count: 0, x: 0, y: 0 };
+
+  constructor(
+    private readonly clock: NetClock,
+    private readonly correction: LocalCorrection,
+    private readonly diagnostics: MotionDiagnostics
+  ) {}
+
   private actorId?: string;
   private motion?: PlayerMotionState;
   private nextPoseSequence = 0;
@@ -92,6 +112,7 @@ export class PlayerMotionReconciliation {
     const newEpoch = !previous || state.epoch !== previous.epoch;
     const resumed = this.waitingForResume;
     const wasConstrained = previous !== undefined && previous.mode !== 'free';
+    const wasFlying = this.authoritativeAlive && ship.health > 0 && !ship.exploding;
     if (newEpoch || resumed) {
       this.nextPoseSequence = state.ack + 1;
     } else {
@@ -108,6 +129,14 @@ export class PlayerMotionReconciliation {
     // ship.thrusting remains owned by local keyboard, mouse, and touch intent.
     this.reconcileContourLock(snapshot, ship, newEpoch || resumed || wasConstrained);
     if (state.mode !== 'free' || newEpoch || resumed || wasConstrained) {
+      const flying =
+        wasFlying && this.authoritativeAlive && !resumed && !ship.furnaceTransit && !ship.rescue;
+      // A hull the server is carrying (a handoff, a ride) is copied every
+      // snapshot; only the copy that starts or ends the carry is a correction.
+      this.showCorrection(ship, snapshot.position, flying, newEpoch || !wasConstrained);
+      if (newEpoch && previous && flying) {
+        this.diagnostics.noteServerEpoch();
+      }
       ship.position = { ...snapshot.position };
       ship.velocity = { ...snapshot.velocity };
       ship.knockbackVelocityLimit = snapshot.contourLock
@@ -116,7 +145,62 @@ export class PlayerMotionReconciliation {
       ship.angle = snapshot.angle;
       ship.mass = snapshot.mass;
     }
+    this.applyKick(state, ship, newEpoch || resumed);
     return true;
+  }
+
+  /**
+   * Show a pose copy. A living hull in flight is eased to its new place by
+   * the render offset; anything else (a respawn, a ride, a reconnect) or a
+   * jump past the blend limit is shown at once.
+   */
+  private showCorrection(ship: Ship, to: Position, flying: boolean, counted: boolean): void {
+    const jump = Math.hypot(to.x - ship.position.x, to.y - ship.position.y);
+    if (jump <= NOTICEABLE_PX) {
+      return;
+    }
+    if (!flying) {
+      this.correction.clear();
+      this.diagnostics.noteTeleport();
+      return;
+    }
+    if (this.correction.absorb(ship.position, to) === 'snap') {
+      this.diagnostics.noteCorrection('hard');
+      this.diagnostics.noteTeleport();
+      return;
+    }
+    if (counted) {
+      this.diagnostics.noteCorrection('blend');
+    }
+  }
+
+  /**
+   * Fold in the kicks the server added to this epoch since the last snapshot:
+   * the velocity change only, so the hull keeps its place and its pilot keeps
+   * flying. A new epoch already carries its kicks in the copied velocity.
+   */
+  private applyKick(state: PlayerMotionState, ship: Ship, restarted: boolean): void {
+    const kick = state.kick;
+    if (restarted) {
+      this.appliedKick = kick ? { ...kick } : { count: 0, x: 0, y: 0 };
+      return;
+    }
+    if (!kick || kick.count <= this.appliedKick.count) {
+      return;
+    }
+    if (state.mode === 'free' && !ship.serverOwnsMotion) {
+      ship.velocity = {
+        x: ship.velocity.x + kick.x - this.appliedKick.x,
+        y: ship.velocity.y + kick.y - this.appliedKick.y,
+      };
+      ship.knockbackVelocityLimit = Math.max(
+        ship.knockbackVelocityLimit,
+        Math.hypot(ship.velocity.x, ship.velocity.y)
+      );
+      ship.releaseContourLock();
+      this.diagnostics.noteKick();
+    }
+    this.appliedKick = { ...kick };
   }
 
   private reconcileContourLock(snapshot: ServerEntityData, ship: Ship, reset: boolean): void {
@@ -169,9 +253,12 @@ export class PlayerMotionReconciliation {
     ) {
       this.pendingContourLock = { version: ship.contourLockInputVersion, sequence };
     }
+    const motionTick = Math.max(0, Math.round(this.clock.predictionTick()));
+    this.clock.notePoseSent(sequence);
     return {
       motionEpoch: this.motion.epoch,
       motionSequence: sequence,
+      motionTick,
       position: { ...ship.position },
       velocity: { ...ship.velocity },
       angle: Math.atan2(Math.sin(ship.angle), Math.cos(ship.angle)),
@@ -196,5 +283,7 @@ export class PlayerMotionReconciliation {
     this.authoritativeAlive = false;
     this.acknowledgedContourLockVersion = 0;
     this.pendingContourLock = undefined;
+    this.appliedKick = { count: 0, x: 0, y: 0 };
+    this.correction.clear();
   }
 }

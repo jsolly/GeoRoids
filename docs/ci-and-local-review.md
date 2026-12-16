@@ -14,7 +14,7 @@ reproduces that battery locally.
 Static checks cover Python types, lint, formatting, unused code, Markdown, YAML,
 TypeScript, Astro/Svelte diagnostics and benchmark types.
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
-Scenario tests run `npm run build` (which includes the Wiki source review),
+Scenario tests run `npm run build`,
 install Chromium and run `npm test`, both suites. Wiki media verifies
 the committed demonstration baseline on `ubuntu-24.04`, the x64 platform that owns
 it, and uploads a regenerated candidate when it is stale

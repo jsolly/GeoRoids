@@ -76,7 +76,7 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 1. One fresh agent plays start to finish on desktop and phone between major waves and smooths seams.
 2. Perf guardrail (light): the emulated busy co-op run in this container shows no obvious regression in main-thread work per frame. Perf never outranks look, feel and fun.
 3. Sync qualification: netem at 150 ms and 2% loss; no visible snap.
-4. Wiki pages, `wiki:review` batches, regenerated Wiki media, `npm run gate`, CI green.
+4. Wiki pages, regenerated Wiki media, `npm run gate`, CI green.
 5. Final cleanup commit deletes `.gauntlet/aaa-2-5d/` and any config exclusion it needed.
 
 ## Loop rules per piece
@@ -85,7 +85,18 @@ John also asked for new enemies and game elements, not only restyles; the lead p
 2. A capture agent runs the harness against that worktree and builds blind sets.
 3. A fresh critic gets only the blind sets plus the live running game; never code or the builder's summary.
 4. Ours loses or ties: the critic names the single biggest gap, and the builder goes again. No round cap.
-5. Ours wins every pair: the piece merges into `gauntlet/aaa-2-5d` after `npm run check:changed`.
+5. Ours wins every pair: the piece is done. Its builds already reach `gauntlet/aaa-2-5d` every round (see Progress previews).
+6. Reviewers never plant deliberate evasions of `check:determinism`; its rule set is frozen (John, 2026-12-16). Same-seed replay scenarios guard behavior.
+
+## Progress previews (John, 2026-12-15 and 2026-12-16)
+
+John follows progress on one link: the Railway preview of jsolly/GeoRoids#1088. There's no Vercel preview, no `preview/` branch, and no second PR.
+
+1. After every critic round, winners and losers alike, and at least once per wave, merge every piece branch's latest commit into `gauntlet/aaa-2-5d`. Keep both pieces' intent when they conflict. The Wiki source-review gate is gone (2026-12-16): until a piece branch has merged `gauntlet/aaa-2-5d` back, delete any `docs/wiki-source-review/` records and any `src/wiki/articleSources.json` it brings in. Unjudged work is fine on this branch, because nothing reaches main until every critic passes and the final cleanup commit is in.
+2. Check types, `check:shaders` and `build`, smoke-test in a browser, then push.
+3. Comment `/preview` on #1088, alone on the first line, followed by the Claude Code footer. Wait for the reply, confirm `/preview-release.txt` serves the pushed SHA, then play it in a browser. It runs the whole stack on a throwaway world.
+4. Send John the Railway link, the SHA, and which pieces are in it, judged or not.
+5. Builders merge `gauntlet/aaa-2-5d` back into their piece branch before they start their next round.
 
 ## Self-sufficiency and perf
 
@@ -117,6 +128,8 @@ Added 2026-12-15 after John asked whether builders need tools such as Blender.
 2. **Sounds:** royalty-free recorded sounds are allowed in addition to synthesized ones (Freesound CC0 or CC-BY, ElevenLabs, Sonniss royalty-free), for one-shot moments; loops, layers and the score stay in code. Record each sound's source, author, licence and URL in the sound docs, ship attribution where the licence requires it, never use non-commercial (NC) licences, and update `docs/sounds.md`'s synthesized-only rule in the same change. Keys come through the environment's credential form, never in chat or the repo. **Freesound is live (2026-12-15, 20:00):** the environment's network secret answers `https://freesound.org/apiv2/` search and sound details (no key in code; the proxy adds it). Filter search to `license:"Creative Commons 0"` or `license:"Attribution"`. Use the `preview-hq-ogg` file, which this key can fetch; downloading originals needs OAuth2 sign-in by John, so ask the lead only if a preview is audibly not good enough.
 3. **AI images:** reference and concept sheets through the Vercel AI Gateway are allowed with a hard cap of $25 in total. They never ship in the game or the repo's assets; keep them under `.gauntlet/aaa-2-5d/` and record each batch's cost in `lead/spend.md`.
 4. **Vendors:** no second AI vendor. Builders and critics stay on Claude.
+5. **Suno (connected 2026-12-15, Pro plan, commercial use included):** the session's Suno MCP tools (`mcp__Suno__*`, load them with ToolSearch) are open to the audio builder. Use `sounds-create` (1 credit for two takes) for one-shots and loops, and song generation only for the title theme and at most one ambient bed; the adaptive in-game score stays in code. Spend at most 500 of the account's monthly credits in this loop and log each call in `lead/spend.md`. Download only the takes you ship, record source, date and plan in the sound docs, and let the blind audio critic choose between Suno, ElevenLabs, Freesound and our synthesized versions.
+6. **ElevenLabs (live 2026-12-15, 20:40):** a Starter-plan key limited to Sound Effects sits in the environment's network secrets; `POST https://api.elevenlabs.io/v1/sound-generation` with `{"text", "duration_seconds"}` returns a 128 kbps MP3 (verified). No key in code; the proxy adds it. About 200 credits per sound, or 40 per second with a set duration; keep the loop under 20,000 credits and log batches in `lead/spend.md`. Other endpoints are refused by design.
 
 ## Tool audit findings (2026-12-15, run wf_2e1a16b8-76f)
 

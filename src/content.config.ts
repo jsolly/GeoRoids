@@ -15,7 +15,6 @@ export const collections = {
       searchText: z.string(),
       sections: z.array(z.object({ heading: z.string(), paragraphs: z.array(z.string()) })),
       related: z.array(z.string()),
-      sources: z.array(z.string()),
       media: z.array(z.string()),
     }),
   }),

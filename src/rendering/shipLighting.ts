@@ -1,6 +1,5 @@
 import { GLOWTOY } from '../../shared/glowtoy';
 import type { MapAsset, Position } from '../../shared-types';
-import { contourSpeedStrength } from '../entities/ship/cruiseMotion';
 import type { Ship } from '../entities/ship/Ship';
 import { getWorldRemains } from '../network/worldExploration';
 import { canvasManager } from './canvasSurface';
@@ -51,36 +50,7 @@ function drawHeadlight(
   ctx.restore();
 }
 
-function drawEngineLight(
-  ctx: DrawingContext,
-  at: Position,
-  angle: number,
-  radius: number,
-  boosting: boolean,
-  now = performance.now(),
-  /** Supplied once per frame by `drawShipLighting`; read here only for direct callers. */
-  reducedMotion?: boolean
-): void {
-  const reduced =
-    reducedMotion ??
-    (typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const flicker = reduced ? 1 : 0.95 + Math.sin(now / 47) * 0.05;
-  const length = radius * (boosting ? 6 : 4) * flicker;
-  ctx.save();
-  ctx.translate(at.x, at.y);
-  ctx.rotate(-angle);
-  const light = ctx.createRadialGradient(-radius, 0, 0, -radius * 2, 0, length);
-  light.addColorStop(0, boosting ? 'rgba(179,123,255,0.24)' : 'rgba(95,204,245,0.16)');
-  light.addColorStop(1, 'rgba(95,204,245,0)');
-  ctx.fillStyle = light;
-  ctx.beginPath();
-  ctx.ellipse(-radius * 2, 0, length, length * 0.55, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-export function drawShipLighting(viewer: Position, ships: readonly Ship[]): void {
+export function drawShipHeadlights(viewer: Position, ships: readonly Ship[]): void {
   const ctx = canvasManager.getContext();
   if (!ctx) {
     return;
@@ -90,9 +60,6 @@ export function drawShipLighting(viewer: Position, ships: readonly Ship[]): void
   const ghosts = getWorldRemains()
     .filter((asset: MapAsset) => asset.kind === 'ship-remains')
     .map((asset) => canvasManager.worldToScreen(asset.position, viewer));
-  // One preference read per frame, shared by every thrusting ship. Querying it per
-  // ship parses the media query and allocates a MediaQueryList each time.
-  let reducedMotion: boolean | undefined;
   for (const ship of ships) {
     if (ship.exploding || ship.health <= 0 || ship.furnaceTransit) {
       continue;
@@ -107,21 +74,6 @@ export function drawShipLighting(viewer: Position, ships: readonly Ship[]): void
     ) {
       continue;
     }
-    const angle = ship.angle;
-    drawHeadlight(ctx, at, angle, scale, ghosts);
-    if (ship.thrusting) {
-      reducedMotion ??=
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-      drawEngineLight(
-        ctx,
-        at,
-        angle,
-        ship.r * scale,
-        contourSpeedStrength(ship) > 0.25,
-        performance.now(),
-        reducedMotion
-      );
-    }
+    drawHeadlight(ctx, at, ship.angle, scale, ghosts);
   }
 }

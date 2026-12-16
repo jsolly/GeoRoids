@@ -36,8 +36,8 @@ under `tests/`. Give each setting one repository-owned home.
 - `testing/vitest.ts` owns the two scenario suites (`TEST_SUITE=e2e|server`), their
   file globs, worker limits and forked-worker isolation. `npm test` and
   `npm run test:server` select it.
-- `quality/biome.settings.jsonc` owns the full root-scoped Biome policy. CLI checks,
-  the severity inventory and atomic Wiki review formatting select that same file.
+- `quality/biome.settings.jsonc` owns the full root-scoped Biome policy. CLI checks
+  and the severity inventory select that same file.
 - `quality/prettier.json` owns Astro/Svelte plugins and basename formatting
   overrides. The formatting command selects it explicitly. `quality/knip.ts`
   selects the actual framework/testing/quality owners and retains Svelte's Vite globs.
@@ -63,9 +63,9 @@ arbitrary named exports are never exempted by listing entire modules in `files`.
 Generic inherited tool entries keep their existing contract.
 
 Historical root paths remain in the server release classifier when old commit
-diffs require them. Current benchmark and Wiki inventories use the actual owners;
-older review batches and benchmark measurements remain historical evidence.
-Configuration moves cannot bypass source review, the server/client import boundary,
+diffs require them. Current benchmark inventories use the actual owners;
+older benchmark measurements remain historical evidence.
+Configuration moves cannot bypass the server/client import boundary,
 the complete local gate or any of the five required CI lanes. The Wiki media lane
 must pass on linux-x64; a macOS run cannot replace it.
 

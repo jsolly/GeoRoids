@@ -2,20 +2,25 @@
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
  * most 12 draw calls: contours, floor lines, two shadow passes, rocks, models,
  * air lines, particles, then bright pass, two blur passes and one composite.
- * It never reads pixels back and never copies itself into another canvas.
+ * The scene target starts transparent; the composite lays the baked contour
+ * floor (elevation tint, haze and star dust) under whatever the scene left uncovered, so
+ * the floor costs no draw call of its own. It never reads pixels back and never
+ * copies itself into another canvas.
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
+import { CONTOUR_INK, type ContourInkStyle, contourInk, type FloorTint } from '../scene/floorLook';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
+import { ROCK_FACETS_PER_VERTEX } from '../scene/rockGeometry';
 import {
-  CONTOUR_INDEX_EVERY,
-  CONTOUR_INK,
   type ContourLayer,
+  LINE_GLOW_ALPHA,
   LINE_ROW,
   MESH_ROW,
+  ROCK_MAX_VERTICES,
   ROCK_ROW,
   type SceneFrame,
 } from '../scene/sceneFrame';
@@ -33,6 +38,7 @@ import {
   MESH_VERTEX,
   PARTICLE_FRAGMENT,
   PARTICLE_VERTEX,
+  ROCK_FRAGMENT,
   ROCK_VERTEX,
 } from './glShaders';
 
@@ -103,14 +109,33 @@ export class GlSceneRenderer {
   private readonly owner: GpuResources;
   private readonly floatTargets: boolean;
   private readonly maxSamples: number;
-  private readonly line: Program<'u_view' | 'u_pixel' | 'u_height' | 'u_focus' | 'u_focusColor'>;
+  private readonly line: Program<
+    | 'u_view'
+    | 'u_pixel'
+    | 'u_height'
+    | 'u_widthScale'
+    | 'u_glowAlpha'
+    | 'u_focus'
+    | 'u_pulse'
+    | 'u_focusColor'
+  >;
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
-  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir'>;
+  private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
   private readonly particle: Program<'u_view' | 'u_time'>;
   private readonly bright: Program<'u_source' | 'u_texel' | 'u_threshold' | 'u_sceneRect'>;
   private readonly blur: Program<'u_source' | 'u_direction'>;
   private readonly composite: Program<
-    'u_scene' | 'u_bloom' | 'u_bloomGain' | 'u_aspect' | 'u_damage' | 'u_sceneRect'
+    | 'u_scene'
+    | 'u_bloom'
+    | 'u_floor'
+    | 'u_bloomGain'
+    | 'u_aspect'
+    | 'u_damage'
+    | 'u_sceneRect'
+    | 'u_world'
+    | 'u_floorMap'
+    | 'u_void'
+    | 'u_dustScale'
   >;
   private readonly atlas: WebGLTexture;
   private readonly contourArray: WebGLVertexArrayObject;
@@ -119,6 +144,10 @@ export class GlSceneRenderer {
   private contourScratch = new Float32Array(0);
   private contourCount = 0;
   private readonly contourSources: (readonly Segment[])[] = [];
+  private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+  private floorTexture: WebGLTexture | null = null;
+  private floorDim = 0;
+  private floorSource: FloorTint | null = null;
   private readonly floorArray: WebGLVertexArrayObject;
   private readonly airArray: WebGLVertexArrayObject;
   private readonly lineBuffer: WebGLBuffer;
@@ -173,7 +202,10 @@ export class GlSceneRenderer {
       'u_view',
       'u_pixel',
       'u_height',
+      'u_widthScale',
+      'u_glowAlpha',
       'u_focus',
+      'u_pulse',
       'u_focusColor',
     ]);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
@@ -182,7 +214,12 @@ export class GlSceneRenderer {
       'u_shadow',
       'u_shadowDir',
     ]);
-    this.rock = this.link(ROCK_VERTEX, MESH_FRAGMENT, ['u_view', 'u_shadow', 'u_shadowDir']);
+    this.rock = this.link(ROCK_VERTEX, ROCK_FRAGMENT, [
+      'u_view',
+      'u_shadow',
+      'u_shadowDir',
+      'u_pixel',
+    ]);
     this.particle = this.link(PARTICLE_VERTEX, PARTICLE_FRAGMENT, ['u_view', 'u_time']);
     this.bright = this.link(FULLSCREEN_VERTEX, BRIGHT_FRAGMENT, [
       'u_source',
@@ -194,10 +231,15 @@ export class GlSceneRenderer {
     this.composite = this.link(FULLSCREEN_VERTEX, COMPOSITE_FRAGMENT, [
       'u_scene',
       'u_bloom',
+      'u_floor',
       'u_bloomGain',
       'u_aspect',
       'u_damage',
       'u_sceneRect',
+      'u_world',
+      'u_floorMap',
+      'u_void',
+      'u_dustScale',
     ]);
 
     const atlasData = meshAtlas();
@@ -242,7 +284,7 @@ export class GlSceneRenderer {
     this.rockBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rockBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.rocks * ROCK_ROW * 4, gl.DYNAMIC_DRAW);
-    this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, 8, 0, null);
+    this.rockArray = this.instanceArray(this.rockBuffer, ROCK_ROW, ROCK_ROW / 4, 0, null);
 
     this.particleCapacity = capacity.particles;
     this.particleBuffer = owner.buffer();
@@ -409,6 +451,7 @@ export class GlSceneRenderer {
     stats.rocks = frame.rockCount;
     stats.lines = frame.floorLineCount + frame.lineCount;
     this.syncContours(frame.contours);
+    this.syncFloor(frame.floor);
     this.upload(frame);
 
     const view = frame.view;
@@ -421,7 +464,8 @@ export class GlSceneRenderer {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.msaaFbo ?? targets.sceneFbo);
     gl.viewport(0, 0, sceneWidth, sceneHeight);
-    gl.clearColor(VOID[0], VOID[1], VOID[2], 1);
+    // Transparent: the composite lays the floor under whatever the scene left uncovered.
+    gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -437,18 +481,30 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_height as WebGLUniformLocation, 0);
     const focus = frame.contourFocus;
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, focus.x, focus.y, focus.strength, focus.level);
+    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, focus.pulseRadius, focus.pulseStrength);
     gl.uniform3f(
       lu.u_focusColor as WebGLUniformLocation,
       focus.color[0],
       focus.color[1],
       focus.color[2]
     );
+    // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
+    gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
+    gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
     if (this.contourCount > 0) {
+      // MAX, not additive: neighbouring capsules overlap at every joint, and summing
+      // their glow would bead each line with bright dots. Contours draw first, so
+      // nothing beneath them is lost.
+      gl.blendEquation(gl.MAX);
       gl.bindVertexArray(this.contourArray);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.contourCount);
+      gl.blendEquation(gl.FUNC_ADD);
       stats.drawCalls += 1;
     }
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
+    gl.uniform2f(lu.u_pulse as WebGLUniformLocation, 0, 0);
+    gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
+    gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
     if (frame.floorLineCount > 0) {
       gl.bindVertexArray(this.floorArray);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, frame.floorLineCount);
@@ -462,6 +518,7 @@ export class GlSceneRenderer {
     const ru = this.rock.uniforms;
     gl.uniform4f(ru.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
     gl.uniform2f(ru.u_shadowDir as WebGLUniformLocation, shadowX, shadowY);
+    gl.uniform1f(ru.u_pixel as WebGLUniformLocation, pixel);
     gl.useProgram(this.mesh.program);
     const mu = this.mesh.uniforms;
     gl.uniform4f(mu.u_view as WebGLUniformLocation, view.centerX, view.centerY, viewX, viewY);
@@ -469,7 +526,7 @@ export class GlSceneRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     gl.uniform1i(mu.u_atlas as WebGLUniformLocation, 0);
-    const rockVertices = 16 * 9;
+    const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
     if (frame.rockCount > 0) {
       gl.useProgram(this.rock.program);
       gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
@@ -584,6 +641,35 @@ export class GlSceneRenderer {
     gl.uniform1f(cu.u_aspect as WebGLUniformLocation, view.width / view.height);
     gl.uniform1f(cu.u_damage as WebGLUniformLocation, frame.damagePulse);
     gl.uniform4f(cu.u_sceneRect as WebGLUniformLocation, rectX, rectY, clampX, clampY);
+    gl.uniform4f(
+      cu.u_world as WebGLUniformLocation,
+      view.centerX,
+      view.centerY,
+      view.width / view.zoom,
+      view.height / view.zoom
+    );
+    gl.uniform3f(cu.u_void as WebGLUniformLocation, VOID[0], VOID[1], VOID[2]);
+    // The composite runs at the full canvas size, not the governed scene size.
+    gl.uniform2f(
+      cu.u_dustScale as WebGLUniformLocation,
+      view.width / (view.zoom * targets.width),
+      1 / view.zoom
+    );
+    const floor = this.floorSource;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, floor ? this.floorTexture : null);
+    gl.uniform1i(cu.u_floor as WebGLUniformLocation, 2);
+    if (floor) {
+      gl.uniform4f(
+        cu.u_floorMap as WebGLUniformLocation,
+        floor.originX,
+        floor.originY,
+        1 / floor.cell,
+        1 / floor.dim
+      );
+    } else {
+      gl.uniform4f(cu.u_floorMap as WebGLUniformLocation, 0, 0, 0, 0);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
@@ -660,12 +746,12 @@ export class GlSceneRenderer {
       this.contourScratch = new Float32Array(Math.ceil(total * 1.5) * LINE_ROW);
     }
     const data = this.contourScratch;
-    const ink = CONTOUR_INK;
+    const ink = this.ink;
     let o = 0;
     this.contourSources.length = 0;
     for (const layer of layers) {
       this.contourSources.push(layer.segments);
-      const alpha = layer.index % CONTOUR_INDEX_EVERY === 0 ? ink.indexAlpha : ink.alpha;
+      contourInk(layer.index, ink);
       for (const segment of layer.segments) {
         data[o] = segment.ax;
         data[o + 1] = segment.ay;
@@ -676,7 +762,7 @@ export class GlSceneRenderer {
         data[o + 6] = ink.color[0];
         data[o + 7] = ink.color[1];
         data[o + 8] = ink.color[2];
-        data[o + 9] = alpha;
+        data[o + 9] = ink.alpha;
         data[o + 10] = 0;
         data[o + 11] = layer.index;
         o += LINE_ROW;
@@ -695,6 +781,40 @@ export class GlSceneRenderer {
     this.frameStats.contourSegments = total;
     this.frameStats.contourUploads += 1;
     this.frameStats.uploadedBytes += total * LINE_ROW * 4;
+  }
+
+  /** Upload a patch's baked floor when the visible patch changes; nothing per frame otherwise. */
+  private syncFloor(floor: FloorTint | null): void {
+    if (floor === this.floorSource) {
+      return;
+    }
+    this.floorSource = floor;
+    if (!floor) {
+      return;
+    }
+    const gl = this.gl;
+    if (this.floorTexture && this.floorDim !== floor.dim) {
+      this.owner.releaseTargets([this.floorTexture], [], []);
+      this.floorTexture = null;
+    }
+    if (!this.floorTexture) {
+      this.floorTexture = this.owner.texture(floor.dim, floor.dim, gl.RGBA8);
+      this.floorDim = floor.dim;
+      this.linear();
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.floorTexture);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      floor.dim,
+      floor.dim,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      floor.colors
+    );
+    this.frameStats.uploadedBytes += floor.colors.byteLength;
   }
 
   private link<Name extends string>(

@@ -131,6 +131,13 @@ export class Pilot {
     return state;
   }
 
+  /** The newest server tick this page has heard (`NetClock.newestSnapshotTick`), or null. */
+  async serverTick() {
+    return await this.page.evaluate(
+      () => window.gameController?.getNetworkManager?.()?.netClock?.newestSnapshotTick?.() ?? null
+    );
+  }
+
   async waitFor(predicate, timeoutMs, label, rockRadius = 0) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {

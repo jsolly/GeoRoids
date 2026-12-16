@@ -40,8 +40,8 @@ import type {
   TowCable,
   Velocity,
 } from '../../../shared-types';
-import { playExplosionSound } from '../../audio/explosionSound';
-import { playFeedback } from '../../audio/feedbackSounds';
+import { playCue } from '../../audio/soundEngine';
+import { playShipDestroyed } from '../../audio/worldSounds';
 import { PALETTE } from '../../constants';
 import { playLocalHaptic } from '../../fx/haptics';
 import { worldFurnaces } from '../../network/worldExploration';
@@ -135,7 +135,7 @@ class Ship {
     // Predicted input and authoritative reconciliation share this transition.
     // Changing rails stays locked; repeated snapshots never replay the cue.
     if (this.isLocalPlayer && wasLocked !== (state !== null)) {
-      playFeedback(state ? 'contourLockAcquired' : 'contourLockReleased');
+      playCue(state ? 'contour-lock' : 'contour-release');
     }
   }
   /** Local input revision prevents lagging snapshots from undoing a new toggle. */
@@ -238,7 +238,7 @@ class Ship {
     this.thrusting = false;
     this.releaseContourLock();
     this.angularVelocity = 0;
-    playExplosionSound(this.position);
+    playShipDestroyed(this.position, this.isLocalPlayer);
     playLocalHaptic(this.isLocalPlayer, 'boom');
   }
 
@@ -273,7 +273,7 @@ class Ship {
     }
     const laser = this.generateLaser();
     this.lasers.push(laser);
-    laser.playLaserSound();
+    playCue('shot', { at: laser.position, kit: this.kitId });
     playLocalHaptic(this.isLocalPlayer, 'shot');
 
     // Set canShoot to false to prevent rapid firing

@@ -4,7 +4,7 @@ Read root `AGENTS.md` for controls. This guide owns commands, deployment procedu
 
 ## Ship
 
-Run the complete gate before publication and after review fixes; [CI and local review](ci-and-local-review.md#local-review) owns its stages and evidence requirements.
+Before each push, review fixes included, run `npm run check:changed`; CI is the required gate. [CI and local review](ci-and-local-review.md) owns what runs where.
 
 After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. If the deployment's log shows `✗ railway-start:`, production is down (the world volume means Railway stopped the previous deployment first): ask John to recover it at once with the fallback start command, then land the fix forward ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
 

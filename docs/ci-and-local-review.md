@@ -1,11 +1,26 @@
 # CI and local review
 
-The automated tests are the two player-scenario suites in
-[tests/AGENTS.md](../tests/AGENTS.md). Native browser comparison assertions and
-automatic frame-work/constrained-client gates are removed. Before a push,
-`npm run check:changed` runs the static checks; CI runs the complete battery,
-both scenario suites included, and is required to merge. `npm run gate`
-reproduces that battery locally.
+This document owns what runs where. Before a push, run `npm run check:changed`.
+CI is the required gate. `npm run gate` reproduces CI locally when CI is
+unavailable or a lane needs reproducing. The automated tests are the two
+player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
+
+## Where each check runs
+
+| Where | Runs |
+| --- | --- |
+| `pre-commit` | staged Markdown, the Bash floor and Biome lint (`check:lint`) |
+| `npm run check:changed` | `check:ts`, `check:frontend`, `check:wiki` (the Wiki review against `origin/main`), `check:knip`, `check:ts-prune` and `check:members`; no tests |
+| CI, required on every pull request and run on every push to `main` and manual dispatch | the four validation lanes below |
+| `npm run gate` | Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the battery below |
+| `Browser sanity`, optional | the WebGL2 renderer in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
+| `Production sanity`, after a production deployment | the release check below |
+
+No hook, gate or CI lane runs a security scanner. GitHub secret scanning with
+push protection blocks pushed secrets, and Dependabot alerts and security
+updates cover vulnerable dependencies. Checkov runs only in `npm run gate`,
+because this repository has a CloudFormation template and no Terraform. Trivy
+stays excluded (CVE-2026-33634).
 
 ## Required PR checks
 
@@ -45,22 +60,14 @@ need Node or uv install them with `jdx/mise-action` from `.mise.toml` and
 Every push to `main` and every manual run validates all four lanes again.
 Dependabot PRs run the same lanes and `ci`; labels start no runs.
 
-CI runs no security scanner. GitHub secret scanning with push protection blocks
-pushed secrets, and Dependabot alerts and security updates cover vulnerable
-dependencies. Review owns a hand-edited action pin's commit and release comment.
-CI checkouts use the existing canonical v7.0.1 pin. Branch protection requires
-only `ci`.
-The agent that opens a pull request arms native squash auto-merge on its
-reviewed head, and GitHub merges once `ci` has succeeded. Hold one by converting
-it to a draft or by running `gh pr merge --disable-auto`.
+Review owns a hand-edited action pin's commit and release comment. CI checkouts
+use the existing canonical v7.0.1 pin. Branch protection requires only `ci`.
+Merging follows [Ship](../AGENTS.md#ship).
 
 ## Local review
 
-Testing commands and suite rules live in [tests/AGENTS.md](../tests/AGENTS.md). Publication
-requires `npm run check:changed` locally and every CI lane; `npm run gate`
-reproduces the complete battery locally. Before that battery, `gate/run.sh` runs
-Checkov on the CloudFormation template. Pre-commit stays offline;
-[Git hooks](development.md#git-hooks) names each stage. `scripts/gate-receipt.mjs`
+Testing commands and suite rules live in [tests/AGENTS.md](../tests/AGENTS.md).
+`npm run gate` (`gate/run.sh`) runs Checkov, then the battery. `scripts/gate-receipt.mjs`
 `STAGES` is the source of truth for the battery after Checkov: Python types, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
 
 ## Production verification

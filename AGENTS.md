@@ -6,7 +6,7 @@ Ship profile: `vercel-static`.
 
 **Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, the Wiki review against `origin/main` and unused-code checks; it runs no tests. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs Checkov on the CloudFormation template. CI runs independent static, Actions-contract, scenario-test and Railpack build lanes; all must pass. GitHub secret scanning with push protection and Dependabot alerts cover secrets and vulnerable dependencies. The scenario-test lane builds the client and runs both player-scenario suites ([tests/AGENTS.md](tests/AGENTS.md)). The optional `Browser sanity` workflow looks at the WebGL2 renderer in hosted Chromium ([hosted browser sanity](tests/AGENTS.md#hosted-browser-sanity)).
+Before a push, run `npm run check:changed`. CI is the required gate; `npm run gate` reproduces CI locally. [CI and local review](docs/ci-and-local-review.md) owns what runs where.
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production sanity on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical sanity check receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production sanity uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing sanity checks are unverified.
 
@@ -41,13 +41,9 @@ In this repo `/preview-link` means both previews, because the Vercel one joins t
 
 Report both links, and say which one exercises the server. The Railway `preview` environment is one shared slot with a disposable world: the newest `/preview` on any PR replaces it, and it never proves a production data change such as a saved-world cleanup.
 
-## CI
-
-Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged Markdown, the Bash floor and lint. There is no pre-push hook. `npm run check:changed` runs the static checks for a branch before publication. `npm run gate` (`gate/run.sh`) runs the complete battery: Checkov on the CloudFormation template, then lint, unused-code checks, Actions lint, types, build and both player-scenario suites. CI runs that battery's validation lanes and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
-
 ## Commands
 
-Run `npm run check:changed` before publication; CI runs the complete battery. Testing instructions, suite ownership, runner isolation and manual browser sanity-check policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
+Testing instructions, suite ownership, runner isolation and manual browser sanity-check policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
 
 ## Architecture
 
@@ -234,25 +230,13 @@ Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill li
 
 Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/debug`, `/wiki`) with no auth, following the basic manual browser sanity check in [tests/AGENTS.md](tests/AGENTS.md#basic-manual-browser-sanity-check). A `/preview` URL is verified the same way at its preview origin. Personal skills are optional helpers.
 
-## Pull-request CI
-
-PRs run static checks, Actions contracts, both player-scenario suites (`scenario-tests`) and the Railpack server build concurrently.
-The final `ci` job requires all four lanes to succeed; failed, cancelled or
-skipped results fail `ci`. Every push to `main` runs every lane again.
-`npm run gate` runs both scenario suites locally too. Manual performance measurements remain outside it.
-The required `ci` name and deployment triggers stay intact.
-
 ## Dependabot CI
 
-Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
-Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
+Dependabot bumps the pinned GitHub Actions in one weekly pull request; to
 add an action, pin it to a release commit with the release named in a trailing
-comment, as the existing pins are. No automated check audits pins; review owns
-a hand-edited pin's commit and release comment.
-Agents never approve, rebase, arm or merge a Dependabot PR unless John asks.
-Skipped and absent checks cannot satisfy required `ci`. Merge only the reviewed
-current head with successful real CI. See the repository workflow and
-[release instructions](docs/development.md).
+comment, as the existing pins are. Review owns a hand-edited pin's commit and
+release comment. Agents never approve, rebase, arm or merge a Dependabot PR
+unless John asks.
 
 ## Configuration
 
@@ -274,9 +258,9 @@ and a separate verified PR in each affected repository.
 
 This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
 `core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
-pre-commit straight from its own working tree, linked worktrees included. Local
-agents are trusted: there is no hook snapshot, digest or approval step. There is
-no pre-push hook. `npm run gate` adds Checkov on the CloudFormation template. See [development and release](docs/development.md#git-hooks).
+hooks straight from its own working tree, linked worktrees included. Local
+agents are trusted: there is no hook snapshot, digest or approval step. See
+[development and release](docs/development.md#git-hooks).
 
 ## Agent environment
 

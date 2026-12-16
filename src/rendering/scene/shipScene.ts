@@ -219,6 +219,8 @@ interface CrewHullInput {
    * look. Omitted for hulls that are not crew, which burn in their look's identity color.
    */
   callsign?: Readonly<Rgb> | null;
+  /** How full the pilot's cargo hold is, 0..1; lights the bay's crates aft to fore. */
+  cargo?: number;
 }
 
 /**
@@ -229,6 +231,17 @@ interface CrewHullInput {
 function tangentScale(vx: number, vy: number, span: number, chord: number): number {
   const reach = Math.hypot(vx, vy) * span;
   return reach > 1.5 * chord && reach > 0 ? (1.5 * chord * span) / reach : span;
+}
+
+/** A full hold's crates pulse (period `CARGO_LAMP.periodMs`); a part-full hold's glow steadily. */
+const CARGO_LAMP = { periodMs: 1600, depth: 0.45 } as const;
+
+function cargoLamp(fill: number, nowMs: number): number {
+  if (fill < 1) {
+    return 1;
+  }
+  const wave = 0.5 + 0.5 * Math.sin((2 * Math.PI * nowMs) / CARGO_LAMP.periodMs);
+  return 1 - CARGO_LAMP.depth + 2 * CARGO_LAMP.depth * wave;
 }
 
 function easeToward(current: number, target: number, dtMs: number, tauMs: number): number {
@@ -396,6 +409,8 @@ export class ShipScene {
       spread,
       rim: light.rim * (1 + 0.7 * pose.muzzle) * Math.max(0.25, ignition),
       hero: true,
+      cargo: input.cargo ?? 0,
+      cargoLamp: cargoLamp(input.cargo ?? 0, nowMs) * ignition,
     });
 
     const scale = ship.r / bankedReach(mesh, pose.bank);

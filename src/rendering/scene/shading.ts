@@ -7,6 +7,8 @@
  * values in 0..1; lit sums may exceed 1 and pass through `tonemapShoulder`.
  */
 
+import { PALETTE } from '../../constants';
+
 export type Rgb = [number, number, number];
 
 function normalize3(x: number, y: number, z: number): Rgb {
@@ -260,6 +262,20 @@ const MATERIAL_LOOK = {
   /** Beacons: the crew colour lifted toward white, bright enough to bloom at the flash. */
   beaconWhite: 0.35,
   beaconGain: 3.2,
+  /** An empty cargo cell: a crew-tinted steel hatch, darker than the frames round it. */
+  cargoTint: [0.3, 0.33, 0.38] as Rgb,
+  cargoMix: 0.7,
+  cargoTone: 0.8,
+  cargoGloss: 0.9,
+} as const;
+
+/** A loaded cargo cell: a gold crate (the loot color) that glows faintly, brighter as the full hold pulses. */
+const CARGO_CRATE = {
+  base: hexToRgb(PALETTE.LOOT),
+  baseGain: 0.85,
+  gloss: 1.2,
+  /** Emissive share of the crate color at lamp 1. */
+  glow: 0.32,
 } as const;
 
 export interface ResolvedSurface {
@@ -310,6 +326,10 @@ export function resolveSurface(
         (id + (1 - id) * MATERIAL_LOOK.beaconWhite) *
         MATERIAL_LOOK.beaconGain *
         Math.min(1, glow * MATERIAL_LOOK.trimGlowScale);
+    } else if (material === 8) {
+      out.base[c] =
+        (id + (MATERIAL_LOOK.cargoTint[c] - id) * MATERIAL_LOOK.cargoMix) * MATERIAL_LOOK.cargoTone;
+      out.emissive[c] = 0;
     } else {
       out.base[c] = id * albedo * tone;
       out.emissive[c] = 0;
@@ -324,7 +344,31 @@ export function resolveSurface(
           ? MATERIAL_LOOK.metalGloss
           : material === 6
             ? MATERIAL_LOOK.paintGloss
-            : gloss;
+            : material === 8
+              ? MATERIAL_LOOK.cargoGloss
+              : gloss;
+  return out;
+}
+
+/**
+ * Light a cargo cell (`MESH_MATERIAL.cargo`) as a gold crate once the hold's
+ * `fill` (0..1) passes its place in the fill order (`order`, its tone fraction).
+ * `lamp` scales the crate's glow: 1 normally, pulsing while the hold is full.
+ * `GLSL fillCargoCell` is the same rule.
+ */
+export function fillCargoCell(
+  order: number,
+  fill: number,
+  lamp: number,
+  out: ResolvedSurface
+): ResolvedSurface {
+  if (fill > order) {
+    for (const c of CHANNELS) {
+      out.base[c] = CARGO_CRATE.base[c] * CARGO_CRATE.baseGain;
+      out.emissive[c] = CARGO_CRATE.base[c] * CARGO_CRATE.glow * lamp;
+    }
+    out.gloss = CARGO_CRATE.gloss;
+  }
   return out;
 }
 
@@ -357,8 +401,21 @@ void resolveSurface(float material, float jitter, vec3 identity, float albedo, f
     base = vec3(0.0);
     emissive = mix(identity, vec3(1.0), ${glslFloat(MATERIAL_LOOK.beaconWhite)})
       * ${glslFloat(MATERIAL_LOOK.beaconGain)} * min(1.0, glow * ${glslFloat(MATERIAL_LOOK.trimGlowScale)});
+  } else if (material == 8.0) {
+    base = mix(identity, ${glslVec3(MATERIAL_LOOK.cargoTint)}, ${glslFloat(MATERIAL_LOOK.cargoMix)}) * ${glslFloat(MATERIAL_LOOK.cargoTone)};
+    surfaceGloss = ${glslFloat(MATERIAL_LOOK.cargoGloss)};
   } else {
     base = identity * albedo * tone;
+  }
+}`;
+
+export const CARGO_GLSL = `
+void fillCargoCell(float order, float fill, float lamp, inout vec3 base, inout float surfaceGloss,
+                   inout vec3 emissive) {
+  if (fill > order) {
+    base = ${glslVec3(CARGO_CRATE.base)} * ${glslFloat(CARGO_CRATE.baseGain)};
+    emissive = ${glslVec3(CARGO_CRATE.base)} * ${glslFloat(CARGO_CRATE.glow)} * lamp;
+    surfaceGloss = ${glslFloat(CARGO_CRATE.gloss)};
   }
 }`;
 

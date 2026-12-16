@@ -31,6 +31,12 @@ export const MESH_MATERIAL = {
   paint: 6,
   /** Navigation beacons: crew-colored lamps that strobe (`beaconStrobe`) while the hull flies. */
   beacon: 7,
+  /**
+   * One cargo-bay cell: a steel hatch while empty, a lit gold crate once the hold
+   * fills past it (`fillCargoCell`). Its tone fraction is the cell's place in the
+   * fill order, aft to fore, rather than a jitter.
+   */
+  cargo: 8,
 } as const;
 type MeshMaterial = (typeof MESH_MATERIAL)[keyof typeof MESH_MATERIAL];
 
@@ -179,7 +185,12 @@ export function createMeshBuilder(seed: number): MeshBuilder {
  * triangles that share one normal and one tone, so a quad never shows a seam.
  * The normal faces the viewer (+z); coincident corners are dropped.
  */
-function addFace(builder: MeshBuilder, corners: readonly Vertex3[], material: MeshMaterial): void {
+function addFace(
+  builder: MeshBuilder,
+  corners: readonly Vertex3[],
+  material: MeshMaterial,
+  fraction?: number
+): void {
   const ring: Vertex3[] = [];
   for (const corner of corners) {
     const last = ring[ring.length - 1];
@@ -219,7 +230,7 @@ function addFace(builder: MeshBuilder, corners: readonly Vertex3[], material: Me
   nx = (nx / length) * sign;
   ny = (ny / length) * sign;
   nz = (nz / length) * sign;
-  const tone = material + Math.min(0.999, facetJitter(builder.seed, builder.facets));
+  const tone = material + Math.min(0.999, fraction ?? facetJitter(builder.seed, builder.facets));
   builder.facets += 1;
   const anchor = ring[0] as Vertex3;
   for (let i = 1; i + 1 < ring.length; i++) {
@@ -410,6 +421,8 @@ interface LoftOptions {
    * it as the hull turns and banks, instead of one facet flashing at a time.
    */
   smooth?: boolean;
+  /** The tone fraction every face carries instead of a jitter: a cargo cell's fill order. */
+  fraction?: number;
 }
 
 /**
@@ -534,7 +547,8 @@ export function addLoft(
       addFace(
         builder,
         [near[k] as Vertex3, near[k + 1] as Vertex3, far[k + 1] as Vertex3, far[k] as Vertex3],
-        materials ? (materials[k] as MeshMaterial) : (options.material as MeshMaterial)
+        materials ? (materials[k] as MeshMaterial) : (options.material as MeshMaterial),
+        options.fraction
       );
     }
   }

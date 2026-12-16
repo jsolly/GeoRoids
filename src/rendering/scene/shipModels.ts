@@ -28,7 +28,7 @@ import {
   type Point2,
 } from './meshGeometry';
 
-const { paint, panel, glass, emissive, metal, trim, beacon } = MESH_MATERIAL;
+const { paint, panel, glass, emissive, metal, trim, beacon, cargo } = MESH_MATERIAL;
 const FORWARD: Point2 = [1, 0];
 const ACROSS: Point2 = [0, 1];
 
@@ -44,6 +44,55 @@ function pair(
 ): void {
   addLoft(builder, stations, options);
   addLoft(builder, stations, { ...options, mirror: true });
+}
+
+interface CargoBay {
+  aft: number;
+  fore: number;
+  /** Half the bay's width across the hull, centred on the long axis. */
+  halfWidth: number;
+  columns: number;
+  rows: number;
+  /** Deck height under the bay's aft and fore ends. */
+  base: readonly [number, number];
+  height: number;
+  /** The seam left between neighbouring cells. */
+  gap: number;
+}
+
+/**
+ * The cargo bay: a grid of crate cells, `columns` along the hull and `rows`
+ * across it. Each cell's tone fraction is its place in the fill order, aft
+ * column first, so the hold lights from the stern as it fills (`fillCargoCell`).
+ */
+function cargoBay(builder: MeshBuilder, bay: CargoBay): void {
+  const cells = bay.columns * bay.rows;
+  const length = (bay.fore - bay.aft) / bay.columns;
+  const width = (2 * bay.halfWidth) / bay.rows;
+  const deck = (x: number) =>
+    bay.base[0] + ((bay.base[1] - bay.base[0]) * (x - bay.aft)) / (bay.fore - bay.aft);
+  for (let column = 0; column < bay.columns; column++) {
+    const from = bay.aft + column * length + bay.gap / 2;
+    const to = from + length - bay.gap;
+    for (let row = 0; row < bay.rows; row++) {
+      const y = -bay.halfWidth + (row + 0.5) * width;
+      const half = width / 2 - bay.gap / 2;
+      addLoft(
+        builder,
+        [
+          station(from, y, half, bay.height, deck(from)),
+          station(to, y, half, bay.height, deck(to)),
+        ],
+        {
+          profile: LOFT_PROFILE.box,
+          across: ACROSS,
+          material: cargo,
+          outlineEdge: 0.2,
+          fraction: (column * bay.rows + row) / cells,
+        }
+      );
+    }
+  }
 }
 
 /** A wing section, rear to front: a sloped trailing edge, a lit top, a steel shoulder and a lit leading-edge lip. */
@@ -221,6 +270,17 @@ function scout(builder: MeshBuilder): void {
     ],
     { profile: LOFT_PROFILE.box, material: trim, outlineEdge: 0.1 }
   );
+  // Cargo bay: four crate cells on the spine behind the cockpit, either side of the crew stripe.
+  cargoBay(builder, {
+    aft: -0.42,
+    fore: -0.1,
+    halfWidth: 0.13,
+    columns: 2,
+    rows: 2,
+    base: [0.245, 0.26],
+    height: 0.02,
+    gap: 0.04,
+  });
   // Tail beacon at the end of the spine.
   addDome(builder, -0.7, 0, 0.025, 0.025, 0.215, 0.025, beacon, 6, true);
   // Main engine block and its bell.
@@ -330,18 +390,22 @@ function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null): void {
     ],
     { profile: LOFT_PROFILE.armor, material: [panel, paint, paint, paint, paint, panel] }
   );
-  // Recessed cargo deck with lit hatch seams.
+  // Recessed cargo deck with lit hatch seams between the crate columns.
   addLoft(builder, [station(-0.64, 0, 0.32, 0.02, 0.22), station(-0.16, 0, 0.32, 0.02, 0.22)], {
     profile: LOFT_PROFILE.box,
     material: panel,
     outlineEdge: 0.3,
   });
-  for (const x of [-0.52, -0.4, -0.28]) {
-    addLoft(builder, [station(x, -0.26, 0.01, 0.012, 0.24), station(x, 0.26, 0.01, 0.012, 0.24)], {
-      profile: LOFT_PROFILE.box,
-      material: trim,
-      outlineEdge: 0.1,
-    });
+  for (const x of [-0.5, -0.4, -0.3]) {
+    addLoft(
+      builder,
+      [station(x, -0.26, 0.008, 0.012, 0.24), station(x, 0.26, 0.008, 0.012, 0.24)],
+      {
+        profile: LOFT_PROFILE.box,
+        material: trim,
+        outlineEdge: 0.1,
+      }
+    );
   }
   // Bridge: a glass band across the bow of the hull, framed by steel mullions.
   addLoft(builder, [station(-0.13, 0, 0.24, 0.04, 0.2), station(-0.03, 0, 0.2, 0.04, 0.19)], {
@@ -358,15 +422,17 @@ function hauler(builder: MeshBuilder, utility: HaulerUtilityId | null): void {
       { profile: LOFT_PROFILE.box, material: metal, outlineEdge: 0.1 }
     );
   }
-  // Cargo pods racked on the deck between the hatch seams.
-  for (const x of [-0.58, -0.46, -0.34]) {
-    pair(builder, [station(x, 0.13, 0.05, 0.05, 0.24), station(x + 0.08, 0.13, 0.05, 0.05, 0.24)], {
-      profile: LOFT_PROFILE.box,
-      across: ACROSS,
-      material: [metal, metal, metal, metal, metal],
-      outlineEdge: 0.3,
-    });
-  }
+  // Cargo bay: twelve crate cells racked on the deck between the hatch seams.
+  cargoBay(builder, {
+    aft: -0.6,
+    fore: -0.2,
+    halfWidth: 0.27,
+    columns: 4,
+    rows: 3,
+    base: [0.24, 0.24],
+    height: 0.035,
+    gap: 0.024,
+  });
   // Twin towers, rear to front, with a steel inner rail and a running-light strip on top.
   pair(
     builder,

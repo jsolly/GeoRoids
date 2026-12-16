@@ -240,7 +240,11 @@ shortens it, so a pivot leaves a thin hook rather than a ring. A spool-up
 throws a hot puff and sparks out of the bells. A hull banks up to 25 degrees
 into a turn, and its key light and crew-colored rim slide across the facets as
 it rolls; your own ship carries the brightest rim and a crew-colored underglow.
-Crew-colored beacons on the wingtips, shoulders and tail strobe in turn. A
+Crew-colored beacons on the wingtips, shoulders and tail strobe in turn. The
+cargo hold is part of the lit hull, never a flat panel over it: a grid of
+crate cells on the deck (four on the Scout's spine, twelve on the Hauler's
+deck) that stays crew-tinted steel while empty and lights aft to fore as gold
+crates as the hold fills, pulsing while it is full. A
 shot flares just ahead of the guns for about 75 ms, lights the nose and nudges
 the drawn hull back.
 Banking, recoil, engine glow and trails read the ship's heading and motion but

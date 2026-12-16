@@ -9,6 +9,7 @@
 
 import { WORLD_BOUNDARY } from '../../../shared/boundary';
 import { GAME, LASER, WIRE_PALETTE } from '../../../shared/constants/gameplay';
+import { cargoCapacity } from '../../../shared/economy';
 import { isAsteroidLit } from '../../../shared/glowtoy';
 import { COURT_REFLECTORS, RICOCHET_COURT } from '../../../shared/ricochetCourt';
 import { isResourceTapUtility } from '../../../shared/shipUtilities';
@@ -1038,7 +1039,13 @@ export class SceneBuilder {
       });
       this.shipScene.emitHull(
         frame,
-        { id: player.id, ship, crew, callsign: crewCallsigns.rgbOf(player.id) },
+        {
+          id: player.id,
+          ship,
+          crew,
+          callsign: crewCallsigns.rgbOf(player.id),
+          cargo: player.cargo / cargoCapacity(ship.kitId),
+        },
         inputs.dtMs,
         inputs.nowMs,
         isStill

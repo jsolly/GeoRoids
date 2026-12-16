@@ -17,13 +17,16 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 
 /**
  * x, y, scale, angle | base, count, bank, lift | r, g, b, gloss | albedo, flash, glow, alpha |
- * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile)
+ * depth bias, assembly spread, rim strength, hero (1: drawn in a full-resolution hero tile) |
+ * cargo fill, cargo lamp, unused, unused
  */
-export const MESH_ROW = 20;
-/** Where a mesh row's hero flag sits. */
+export const MESH_ROW = 24;
 /** Where a mesh row keeps its rim strength. */
 export const MESH_RIM = 18;
+/** Where a mesh row's hero flag sits. */
 export const MESH_HERO = 19;
+/** Where a mesh row keeps its cargo hold's fill (0..1) and the loaded crates' glow. */
+export const MESH_CARGO = 20;
 /**
  * Crew hulls a frame can mark as heroes. The WebGL2 backend draws each one into
  * its own antialiased tile at the canvas's full backing resolution, whatever
@@ -193,6 +196,10 @@ interface MeshLook {
    * deploying hull (spread above 0) stays in the scene, whose bounds its facets leave.
    */
   hero?: boolean;
+  /** How full the hull's cargo hold is, 0..1: its bay cells light as gold crates aft to fore. */
+  cargo?: number;
+  /** The loaded crates' glow: 1, pulsing while the hold is full. */
+  cargoLamp?: number;
 }
 
 /** Add one lit model whose farthest solid point lands on radius `scale`, banked or level. */
@@ -233,6 +240,10 @@ export function pushMesh(
   d[o + MESH_RIM] = look.rim ?? 1;
   const hero = look.hero === true && !((look.spread ?? 0) > 0) && frame.heroCount < HERO_SLOTS;
   d[o + MESH_HERO] = hero ? 1 : 0;
+  d[o + MESH_CARGO] = look.cargo ?? 0;
+  d[o + MESH_CARGO + 1] = look.cargoLamp ?? 1;
+  d[o + 22] = 0;
+  d[o + 23] = 0;
   if (hero) {
     frame.heroRows[frame.heroCount] = frame.meshCount;
     frame.heroReach[frame.heroCount] = scale;

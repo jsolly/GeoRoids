@@ -22,6 +22,7 @@ import { ROCK_VEIN_GLSL } from '../scene/rockVeins';
 import { HERO_SLOTS, RIBBON_LOOK } from '../scene/sceneFrame';
 import {
   BEACON_GLSL,
+  CARGO_GLSL,
   FACET_HASH_GLSL,
   glslFloat,
   glslVec3,
@@ -194,6 +195,8 @@ layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
 layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength, hero
+layout(location = 5) in vec4 i_f; // cargo fill, cargo lamp, unused, unused
+flat out vec2 v_cargo;
 ${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
@@ -219,6 +222,7 @@ void main() {
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
+  v_cargo = i_f.xy;
   // In its tile a hero's facet rim steps back: the composite draws its silhouette rim smoothly
   // from the tile's coverage, and a full-strength rim on sliver facets would fizz beside it.
   v_rim = i_e.z * (u_heroPass > 0.5 ? ${glslFloat(HERO_FACET_RIM)} : 1.0);
@@ -411,10 +415,12 @@ in float v_edge;
 flat in vec4 v_identity;
 flat in vec4 v_look;
 flat in float v_rim;
+flat in vec2 v_cargo;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
+${CARGO_GLSL}
 void main() {
   if (u_shadow > 0.5) {
     float soft = 1.0 - v_edge * v_edge;
@@ -428,6 +434,8 @@ void main() {
                  base, gloss, emissive);
   if (v_material == ${MESH_MATERIAL.beacon}.0) {
     emissive *= v_strobe;
+  } else if (v_material == ${MESH_MATERIAL.cargo}.0) {
+    fillCargoCell(v_jitter, v_cargo.x, v_cargo.y, base, gloss, emissive);
   }
   if (v_glowOnly > 0.5) {
     outColor = vec4(emissive * v_look.w, 0.0);

@@ -363,9 +363,9 @@ export class GlSceneRenderer {
     this.meshBuffer = owner.buffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.meshBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, capacity.meshes * MESH_ROW * 4, gl.DYNAMIC_DRAW);
-    this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, 5, 0, null);
+    this.meshArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
     // The hero pass points this array's attributes at one row per draw.
-    this.heroArray = this.instanceArray(this.meshBuffer, MESH_ROW, 5, 0, null);
+    this.heroArray = this.instanceArray(this.meshBuffer, MESH_ROW, MESH_ROW / 4, 0, null);
     this.hero = this.createHeroTargets();
 
     this.rockBuffer = owner.buffer();
@@ -972,7 +972,7 @@ export class GlSceneRenderer {
         this.heroViews[t + 3] as number
       );
       const row = this.heroRows[i] as number;
-      for (let a = 0; a < 5; a++) {
+      for (let a = 0; a < MESH_ROW / 4; a++) {
         gl.vertexAttribPointer(a, 4, gl.FLOAT, false, MESH_ROW * 4, (row * MESH_ROW + a * 4) * 4);
       }
       const vertices = frame.meshes[row * MESH_ROW + 5] as number;

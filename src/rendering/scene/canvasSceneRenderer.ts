@@ -59,6 +59,7 @@ import { rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
+  MESH_CARGO,
   MESH_RIM,
   MESH_ROW,
   RIBBON_LOOK,
@@ -73,6 +74,7 @@ import {
   beaconPhase,
   beaconStrobe,
   facetJitter,
+  fillCargoCell,
   HALF_VECTOR,
   type ResolvedSurface,
   type Rgb,
@@ -1102,6 +1104,8 @@ export class CanvasSceneRenderer {
       const alpha = d[o + 15] as number;
       const spread = d[o + 17] as number;
       const rim = d[o + MESH_RIM] as number;
+      const cargo = d[o + MESH_CARGO] as number;
+      const cargoLamp = d[o + MESH_CARGO + 1] as number;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const cb = Math.cos(bank);
@@ -1140,6 +1144,8 @@ export class CanvasSceneRenderer {
           surface.emissive[0] *= strobe;
           surface.emissive[1] *= strobe;
           surface.emissive[2] *= strobe;
+        } else if (material === MESH_MATERIAL.cargo) {
+          fillCargoCell(tone - material, cargo, cargoLamp, surface);
         }
         this.fillFacet(ctx, x, y, scale, surface, flash, alpha, rim);
       }

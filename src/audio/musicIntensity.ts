@@ -20,14 +20,18 @@ import { isRouteMusicActive } from './routeMusic';
 
 /** [level reached, seconds held at that level] when the pilot hears the cue nearby. */
 const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
-  shot: [0.5, 2],
-  /** A wingman firing close by keeps the pulse going; only the pilot's own trigger calls the drums. */
+  /**
+   * Holding the trigger keeps the pulse going and no more: the drums and the
+   * lead answer outcomes (a break, a smash, a hit), so the score rises on what
+   * happens rather than on firing.
+   */
+  shot: [0.36, 2],
   'wing-shot': [0.3, 2],
-  'mining-hit': [0.56, 2],
+  'mining-hit': [0.4, 2],
   'wing-hit': [0.3, 2],
   'tap-eject': [0.45, 2],
   boost: [0.5, 2],
-  'rock-break': [0.7, 2.5],
+  'rock-break': [0.72, 2.5],
   'tow-launch': [0.5, 2.5],
   'tow-latch': [0.6, 3],
   'furnace-swallow': [0.62, 3],
@@ -105,7 +109,8 @@ export function noteCueActivity(cue: CueId, volumeScale: number, now = performan
 
 /**
  * The local pilot's towed rock: `speed` is its share of a hull's top speed, or
- * null without a tow. Hauling keeps the drums in and a fast swing calls the lead.
+ * null without a tow. Hauling keeps the pulse and the drums in; a fast swing
+ * is a build (`readBuildUp`), not a louder band.
  */
 export function setTowMotion(speed: number | null): void {
   towMotion = speed === null ? null : Math.min(1, Math.max(0, speed));
@@ -127,7 +132,7 @@ export function readMusicIntensity(now = performance.now()): number {
     }
   }
   if (towMotion !== null) {
-    levels.push(0.5 + 0.35 * towMotion);
+    levels.push(0.5);
   }
   if (isRouteMusicActive()) {
     levels.push(0.36);
@@ -139,6 +144,23 @@ export function readMusicIntensity(now = performance.now()): number {
   levels.sort((a, b) => b - a);
   const [top = 0, second = 0] = levels;
   return Math.min(1, top + (second > 0.3 ? OVERLAP_BONUS : 0));
+}
+
+/** Share of a hull's top speed at which a towed rock's swing starts to build, and where the build is complete. */
+const BUILD_FROM = 0.2;
+const BUILD_FULL = 0.9;
+
+/**
+ * 0..1 how far a towed rock's swing has built toward its smash. The score
+ * thins out under a build (the drums and the lead step back, the tow riser
+ * climbs), so the smash lands as a drop into silence and the band comes back
+ * in on the hit, the way a riser leads into a drop.
+ */
+export function readBuildUp(): number {
+  if (towMotion === null) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (towMotion - BUILD_FROM) / (BUILD_FULL - BUILD_FROM)));
 }
 
 /** A new flight or a reconnect starts calm. */

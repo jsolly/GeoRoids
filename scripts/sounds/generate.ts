@@ -115,20 +115,6 @@ function lowEndFloor(
   return impacts.includes(id) ? IMPACT_FLOOR_HZ : LIGHT_FLOOR_HZ;
 }
 
-/**
- * Weight layers are compressed before they are levelled: 4 ms of attack lets
- * the hit's front through, then the body, blast and debris are held up for
- * the next tenth of a second, which is what the reference games' explosions
- * sound like next to a plain decay. The crack is the transient itself and the
- * light one-shots are already short, so they are left alone.
- */
-const WEIGHT_GLUE: CompressorOptions = {
-  belowPeakDb: 16,
-  ratio: 4,
-  attack: 0.004,
-  release: 0.12,
-  kneeDb: 6,
-};
 /** Stingers get a gentler glue that keeps their swell but thickens the chord. */
 const STINGER_GLUE: CompressorOptions = {
   belowPeakDb: 10,
@@ -137,20 +123,6 @@ const STINGER_GLUE: CompressorOptions = {
   release: 0.2,
   kneeDb: 6,
 };
-
-function glued(id: SfxAssetId): boolean {
-  const families = ['body-', 'debris-', 'shatter-'];
-  const weights: readonly SfxAssetId[] = [
-    'boom',
-    'impact-sub',
-    'hull-plate',
-    'furnace-swallow',
-    'furnace-reward',
-    'tow-snap',
-    'tow-latch',
-  ];
-  return weights.includes(id) || families.some((family) => id.startsWith(family));
-}
 
 /** The score leaves the low end to impacts: below this it rolls off at 24 dB per octave. */
 const SCORE_FLOOR_HZ = 100;
@@ -272,12 +244,12 @@ function* renderAll(options: Options): Generator<Rendered> {
     for (let variant = 1; variant <= variantCount(id); variant++) {
       const loop = spec.kind === 'loop';
       // Loops clear their own lows before the seam is crossfaded.
+      // Effects are never compressed: a held-up body or blast turned every break
+      // into a one-second plateau. Each keeps the decay it was built with, so the
+      // mix hears a spike that is about 10 dB down 200 ms after the hit.
       const raw = loop
         ? SFX_RECIPES[id](variant)
         : clearSubsonic(SFX_RECIPES[id](variant), lowEndFloor(id));
-      if (!loop && glued(id)) {
-        compress(raw, WEIGHT_GLUE);
-      }
       const level = loop ? integratedLufs(raw) : momentaryMaxLufs(raw);
       const mastered = master(raw, level, loop ? LOOP_TARGET_LUFS : ONE_SHOT_TARGET_LUFS, loop);
       yield { id, variant, bus: loop ? padLoop(mastered) : mastered };

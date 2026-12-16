@@ -318,7 +318,8 @@ function impactSub(variant: number): Stereo {
   const to = [48, 44, 54, 41][variant - 1] ?? 46;
   return oneShot(0.8, seed, null, (bus) => {
     const drop = oscillator(0.8, (t) => to + (from - to) * Math.exp(-t / 0.035), 'sine', 0.25);
-    shape(drop, (t) => Math.min(1, t / 0.003) * Math.exp(-t / (0.2 + variant * 0.02)));
+    // Its weight is in the first tenth of a second: about -10 dB by 150 ms, gone by half a second.
+    shape(drop, (t) => Math.min(1, t / 0.002) * Math.exp(-t / (0.1 + variant * 0.01)));
     // A little second harmonic lets a phone speaker hint at the weight.
     saturate(drop, 1.9);
     place(bus, drop, 0, 1, 0);
@@ -356,12 +357,12 @@ function impactBody(mineral: Mineral, variant: number): Stereo {
         [1, 2.32, 3.86, 5.13, 7.4].map((ratio, k) => ({
           frequency: f * ratio,
           gain: 0.55 - k * 0.09,
-          decay: 0.55 - k * 0.09,
+          decay: 0.26 - k * 0.04,
         })),
         rng,
         (t) => 1 + 0.01 * Math.exp(-t / 0.05)
       );
-      shape(ring, strike(0.0005, 0.4));
+      shape(ring, strike(0.0005, 0.16));
       saturate(ring, 1.7);
       mixStereo(bus, widen(ring, 0.5, seed), 0, 0.9);
       const clang = noise(0.2, rng);
@@ -389,10 +390,10 @@ function impactBody(mineral: Mineral, variant: number): Stereo {
       const note = [69, 72, 64, 67][variant - 1] ?? 69;
       const hz = midiHz(note);
       const bell = fm(0.9, hz, 2.4, (t) => 2.2 * Math.exp(-t / 0.05) + 0.25);
-      shape(bell, strike(0.0006, 0.35));
+      shape(bell, strike(0.0006, 0.16));
       mixStereo(bus, widen(bell, 0.6, seed), 0, 0.8);
       const fifth = fm(0.9, hz * 1.5, 3.5, (t) => 1.5 * Math.exp(-t / 0.04));
-      shape(fifth, strike(0.0006, 0.2));
+      shape(fifth, strike(0.0006, 0.1));
       mixStereo(bus, widen(fifth, 0.9, seed + 1), 0.004, 0.35);
       const knock = noise(0.2, rng, 'brown');
       filter(knock, 'bandpass', 210, 2);
@@ -488,20 +489,20 @@ function shatter(kind: 'metal' | 'glass', variant: number): Stereo {
         [1180, 1730, 2650, 3920].map((f, k) => ({
           frequency: f * (0.94 + variant * 0.03),
           gain: 0.45 - k * 0.08,
-          decay: 0.5 - k * 0.09,
+          decay: 0.24 - k * 0.04,
         })),
         rng,
         (t) => 1 - 0.06 * Math.min(1, t / 0.6)
       );
-      shape(tear, strike(0.002, 0.45));
+      shape(tear, strike(0.002, 0.18));
       mixStereo(bus, widen(saturate(tear, 1.6), 0.8, seed), 0.01, 0.5);
     } else {
       const burst = shards(rng, 1.4, 2200 + variant * 300, 24, 4);
-      shape(burst, (t) => Math.exp(-t / 0.3));
+      shape(burst, (t) => Math.exp(-t / 0.14));
       mixStereo(bus, widen(burst, 1, seed), 0, 0.5);
       const spray = crackle(1, 4000, rng);
       filter(spray, 'highpass', 3000, 0.7);
-      shape(spray, (t) => Math.exp(-t / 0.18));
+      shape(spray, (t) => Math.exp(-t / 0.1));
       mixStereo(bus, widen(spray, 1, seed + 1), 0, 0.6);
     }
     mixStereo(bus, widen(rattle(rng, 0.9, 1400, 1500, 10000), 1, seed + 2), 0.03, 0.35);
@@ -512,14 +513,15 @@ function shatter(kind: 'metal' | 'glass', variant: number): Stereo {
 /** A big blast: the fireball's roar falling from bright to dark, a shockwave and a long rumble. */
 function boom(variant: number): Stereo {
   const seed = 9600 + variant;
-  return oneShot(3.2, seed, SPACE, (bus, rng) => {
-    const fire = noise(1.6, rng);
-    filter(fire, 'lowpass', (t) => 4200 * Math.exp(-t / 0.22) + 220, 0.8);
-    saturate(shape(fire, strike(0.004, 0.32 + variant * 0.04)), 2.8);
+  return oneShot(2.6, seed, { ...SPACE, mix: 0.16 }, (bus, rng) => {
+    // Loudest on its first frames, about 10 dB down by 200 ms: a blast, not a swell.
+    const fire = noise(1.2, rng);
+    filter(fire, 'lowpass', (t) => 4200 * Math.exp(-t / 0.12) + 220, 0.8);
+    saturate(shape(fire, strike(0.002, 0.13 + variant * 0.02)), 2.8);
     mixStereo(bus, widen(fire, 0.9, seed), 0, 1);
-    mixStereo(bus, widen(shockwave(rng, 1.2, 7500, 240), 1, seed + 1), 0, 0.7);
-    mixStereo(bus, widen(rumble(rng, 3, 280, 0.9), 1, seed + 2), 0.01, 1.1);
-    place(bus, thump(1.4, 75, 38, 0.45), 0.01, 0.8, 0);
+    mixStereo(bus, widen(shockwave(rng, 0.7, 7500, 240), 1, seed + 1), 0, 0.6);
+    mixStereo(bus, widen(rumble(rng, 2.2, 280, 0.42), 1, seed + 2), 0, 0.55);
+    place(bus, thump(0.9, 80, 36, 0.16), 0, 0.9, 0);
     setWidth(bus, 1.35);
   });
 }
@@ -538,7 +540,7 @@ function hullPlate(variant: number): Stereo {
       [1, 1.62, 2.63, 4.1, 6.3, 9.2].map((ratio, k) => ({
         frequency: 165 * tone * ratio,
         gain: 0.55 - k * 0.07,
-        decay: 0.22 - k * 0.03,
+        decay: 0.11 - k * 0.012,
       })),
       rng
     );
@@ -547,7 +549,7 @@ function hullPlate(variant: number): Stereo {
     place(bus, crunch(rng, 0.35, 0.035, 2200 * tone), 0, 0.8, 0);
     const scrape = noise(0.45, rng);
     filter(scrape, 'bandpass', (t) => 2600 - 1700 * Math.min(1, t / 0.35), 2.2);
-    crush(shape(scrape, strike(0.003, 0.11)), 6, 3);
+    crush(shape(scrape, strike(0.003, 0.07)), 6, 3);
     mixStereo(bus, widen(scrape, 1, seed), 0.015, 0.45);
     const buzz = oscillator(0.4, (t) => 120 + 780 * Math.exp(-t / 0.06), 'saw', rng.next());
     filter(buzz, 'lowpass', 2400, 1.4);
@@ -654,6 +656,52 @@ function towLatch(variant: number): Stereo {
   });
 }
 
+/**
+ * The tow line taking load: a low groan bending down as the cable stretches,
+ * a stick-slip crackle where it grips, and the line singing a few inharmonic
+ * modes as it settles. The game plays one as the line snaps taut and again
+ * as pull builds up while the cargo drags.
+ */
+function towCreak(variant: number): Stereo {
+  const seed = 10150 + variant;
+  return oneShot(0.8, seed, SMALL_ROOM, (bus, rng) => {
+    const pitch = 78 + 9 * variant;
+    const groan = oscillator(
+      0.42,
+      (t) => pitch * (1 - 0.18 * Math.min(1, t / 0.3)),
+      'saw',
+      rng.next()
+    );
+    filter(groan, 'bandpass', (t) => 520 - 260 * Math.min(1, t / 0.35), 4);
+    shape(
+      groan,
+      envelope([
+        [0, 0],
+        [0.03, 1],
+        [0.2, 0.6],
+        [0.42, 0],
+      ])
+    );
+    place(bus, saturate(groan, 1.6), 0, 0.9, variant % 2 === 0 ? -0.15 : 0.15);
+    const grip = crackle(0.3, 140 + 30 * variant, rng);
+    filter(grip, 'bandpass', 1500 + 200 * variant, 3);
+    shape(grip, strike(0.01, 0.12));
+    mixStereo(bus, widen(grip, 1, seed + 1), 0.01, 0.9);
+    const sing = modes(
+      0.7,
+      [
+        { frequency: 790 + 40 * variant, gain: 0.5, decay: 0.22 },
+        { frequency: 1270 + 55 * variant, gain: 0.3, decay: 0.16 },
+        { frequency: 2110 + 70 * variant, gain: 0.18, decay: 0.1 },
+      ],
+      rng,
+      (t) => 1 - 0.02 * Math.min(1, t / 0.4)
+    );
+    shape(sing, strike(0.004, 0.3));
+    place(bus, sing, 0.04, 0.16, 0);
+  });
+}
+
 function towRelease(): Stereo {
   return oneShot(0.9, 10200, SMALL_ROOM, (bus, rng) => {
     place(bus, clampClank(rng, 650), 0, 0.55, 0);
@@ -710,8 +758,9 @@ function furnaceSwallow(variant: number): Stereo {
       envelope(
         [
           [0, 0],
-          [0.012, 1],
-          [0.5, 0.75],
+          [0.006, 1],
+          [0.12, 0.45],
+          [0.6, 0.18],
           [1.7, 0],
         ],
         1.4
@@ -720,10 +769,10 @@ function furnaceSwallow(variant: number): Stereo {
     mixStereo(bus, widen(saturate(roar, 1.8), 1, seed), 0, 1.1);
     const flare = crackle(1.5, 2200, rng);
     filter(flare, 'bandpass', 3500, 0.6);
-    shape(flare, (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.45));
+    shape(flare, (t) => Math.min(1, t / 0.004) * Math.exp(-t / 0.2));
     mixStereo(bus, widen(flare, 1, seed + 1), 0, 0.5);
-    place(bus, crunch(rng, 0.3, 0.04, 2400), 0, 0.45, 0);
-    place(bus, thump(1, 120, 48, 0.3), 0, 1, 0);
+    place(bus, crunch(rng, 0.3, 0.04, 2400), 0, 0.7, 0);
+    place(bus, thump(0.8, 120, 44, 0.14), 0, 1, 0);
     // Then the updraft: flame sucked up the stack, sweeping from a low rush to a bright hiss.
     const updraft = noise(0.6, rng, 'pink');
     filter(updraft, 'bandpass', (t) => 400 * 15 ** Math.min(1, t / 0.45), 1.4);
@@ -735,7 +784,7 @@ function furnaceSwallow(variant: number): Stereo {
         [0.6, 0],
       ])
     );
-    mixStereo(bus, widen(updraft, 1, seed + 2), 0.03, 0.55);
+    mixStereo(bus, widen(updraft, 1, seed + 2), 0.03, 0.3);
   });
 }
 
@@ -1325,34 +1374,57 @@ function trapWarning(): Stereo {
 // Loops: rendered past their length, then crossfaded so the seam is silent.
 // ---------------------------------------------------------------------------
 
+/**
+ * A hull's engine: a pitched turbine (whole harmonics of the hull's note), a
+ * plasma thrum that pulses a few times a second, a narrow band of air and a
+ * low roar. The game glides its rate, level and low-pass with thrust, speed
+ * and turning, so the turbine's note is what a player hears change; the air is
+ * a seasoning, not a wash over the score.
+ */
 function engineLoop(heavy: boolean): Stereo {
   const seconds = 2;
   const render = seconds + 0.4;
   const seed = heavy ? 14100 : 14000;
   const rng = new Rng(seed);
   const bus = stereo(render);
-  // Every pitched layer completes whole cycles in two seconds.
+  // Every pitched layer and every modulation completes whole cycles in two seconds.
   const base = heavy ? 55 : 110;
-  const whine = supersaw(
-    render,
-    (t) => base * (1 + 0.004 * Math.sin(2 * Math.PI * 3 * t)),
-    3,
-    7,
-    rng
-  );
-  filter(whine, 'lowpass', heavy ? 700 : 1700, 1.2);
-  mixStereo(bus, widen(whine, 0.6, seed), 0, heavy ? 0.35 : 0.22);
-  const harmonic = oscillator(render, base * (heavy ? 1.5 : 4), heavy ? 'saw' : 'triangle', 0);
-  filter(harmonic, 'lowpass', heavy ? 600 : 3000, 1);
-  place(bus, harmonic, 0, heavy ? 0.12 : 0.06, 0);
-  const hiss = noise(render, rng, 'pink');
-  filter(hiss, 'bandpass', heavy ? 1400 : 3200, 0.6);
-  shape(hiss, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
-  mixStereo(bus, widen(hiss, 1, seed + 1), 0, heavy ? 0.22 : 0.32);
+  const wobble = (t: number) => 1 + 0.003 * Math.sin(2 * Math.PI * 3 * t);
+  const partials = heavy
+    ? [
+        [2, 0.5],
+        [3, 0.32],
+        [4, 0.2],
+        [6, 0.08],
+      ]
+    : [
+        [2, 0.5],
+        [4, 0.3],
+        [6, 0.12],
+        [9, 0.05],
+      ];
+  partials.forEach(([multiple, gain], index) => {
+    const partial = oscillator(
+      render,
+      (t) => base * (multiple ?? 1) * wobble(t),
+      'sine',
+      index * 0.17
+    );
+    place(bus, partial, 0, (gain ?? 0) * 0.32, index % 2 === 0 ? -0.15 : 0.15);
+  });
+  const thrum = oscillator(render, base, 'saw', 0);
+  filter(thrum, 'lowpass', heavy ? 420 : 640, 1.4);
+  const pulse = heavy ? 4 : 6;
+  shape(thrum, (t) => 0.6 + 0.4 * Math.sin(2 * Math.PI * pulse * t) ** 2);
+  mixStereo(bus, widen(thrum, 0.5, seed + 3), 0, heavy ? 0.3 : 0.2);
+  const air = noise(render, rng, 'pink');
+  filter(air, 'bandpass', heavy ? 1100 : 1800, 1.3);
+  shape(air, (t) => 0.85 + 0.15 * Math.sin(2 * Math.PI * 1.5 * t));
+  mixStereo(bus, widen(air, 1, seed + 1), 0, heavy ? 0.1 : 0.12);
   const roar = noise(render, rng, 'brown');
   filter(roar, 'lowpass', heavy ? 320 : 220, 0.8, 0, 2);
   filter(roar, 'highpass', 70, 0.7, 0, 2);
-  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 1 : 0.6);
+  mixStereo(bus, widen(roar, 1, seed + 2), 0, heavy ? 0.8 : 0.45);
   if (heavy) {
     const growl = fm(render, 55, 0.5, 1.6);
     filter(growl, 'lowpass', 400, 1);
@@ -1364,6 +1436,54 @@ function engineLoop(heavy: boolean): Stereo {
   filter(bus.left, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
   filter(bus.right, 'highpass', heavy ? 75 : 95, 0.7, 0, 2);
   return crossfadeLoop(bus, seconds);
+}
+
+/**
+ * A rock skimming past the hull: air torn by the pass, its band rising as the
+ * rock closes and falling as it recedes (a small Doppler), a faint whistle
+ * gliding down with it and a low push of air, swelling for 0.3 s to the
+ * nearest point and fading as the rock recedes. It travels from one side to
+ * the other; the game pans the whole pass toward the rock.
+ */
+function passBy(variant: number): Stereo {
+  const length = 0.62 + 0.06 * variant;
+  return oneShot(length + 0.35, 14500 + variant, SMALL_ROOM, (bus, rng) => {
+    // The game starts a pass 0.3 s ahead of the nearest point, so every take peaks there.
+    const closest = 0.3;
+    const peak = 2200 + 350 * variant;
+    const band = (t: number) => {
+      const x = Math.min(1, t / closest);
+      return t < closest ? 450 + (peak - 450) * x * x : peak * 0.72 ** ((t - closest) / 0.12);
+    };
+    const swell = envelope(
+      [
+        [0, 0],
+        [closest, 1],
+        [length, 0],
+      ],
+      2
+    );
+    const rush = noise(length, rng, 'pink');
+    filter(rush, 'bandpass', band, 1.6);
+    shape(rush, swell);
+    const sweep = (sign: number) => (t: number) => {
+      const x = Math.min(1, t / length);
+      return 0.5 + 0.5 * sign * (x * 2 - 1);
+    };
+    const left = Float32Array.from(rush);
+    const right = Float32Array.from(rush);
+    shape(left, sweep(-1));
+    shape(right, sweep(1));
+    mixStereo(bus, { left, right }, 0, 0.9);
+    const whistle = oscillator(length, (t) => band(t) * 0.55, 'sine', 0);
+    shape(whistle, swell);
+    place(bus, whistle, 0, 0.05, 0);
+    const push = noise(length, rng, 'brown');
+    filter(push, 'lowpass', 300, 0.8);
+    filter(push, 'highpass', 110, 0.7);
+    shape(push, swell);
+    mixStereo(bus, widen(push, 0.6, 14590 + variant), 0, 0.5);
+  });
 }
 
 function towStrainLoop(): Stereo {
@@ -1477,6 +1597,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-launch': (v) => towLaunch(v),
   'tow-latch': (v) => towLatch(v),
   'tow-release': () => towRelease(),
+  'tow-creak': (v) => towCreak(v),
   'tow-snap': () => towSnap(),
   'furnace-swallow': (v) => furnaceSwallow(v),
   'furnace-reward': () => furnaceReward(),
@@ -1503,6 +1624,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'trap-warning': () => trapWarning(),
   'engine-scout': () => engineLoop(false),
   'engine-hauler': () => engineLoop(true),
+  'pass-by': (v) => passBy(v),
   'tow-strain': () => towStrainLoop(),
   'tow-riser': () => towRiserLoop(),
   'furnace-roar': () => furnaceRoarLoop(),

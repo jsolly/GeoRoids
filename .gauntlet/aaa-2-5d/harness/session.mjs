@@ -97,10 +97,7 @@ export class Session {
         await sleep(capture.delayMs ?? 0);
         await this.capture(capture.name);
       }
-      await this.observer.page
-        .locator('#spawn-fly-in')
-        .waitFor({ state: 'hidden', timeout: 20_000 })
-        .catch(() => undefined);
+      await this.observer.waitForArrival();
     }
     await this.waitForCrew();
     if (startWingmen) {

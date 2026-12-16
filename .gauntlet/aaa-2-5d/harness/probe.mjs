@@ -14,6 +14,8 @@ export const UI = {
   enter: '#start-game',
   canvas: '#gameCanvas',
   flyIn: '#spawn-fly-in',
+  /** The title's hero stage: from 2026-12-16 the launch itself lands the ship in play over it. */
+  launch: '#title-stage',
   touchAbility: '#touch-ability',
   touchContourLock: '#touch-contour-lock',
   brake: '.touch-brake',

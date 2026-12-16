@@ -1570,6 +1570,144 @@ function furnaceRoarLoop(): Stereo {
   return crossfadeLoop(bus, seconds);
 }
 
+/**
+ * The air a hull tears through: a wide pink-noise rush in two bands that
+ * breathe against each other, and a thin top hiss. The game opens its
+ * low-pass, raises its rate and swells it with speed, so flying fast sounds
+ * fast whatever the engine is doing.
+ */
+function flightAirLoop(): Stereo {
+  const seconds = 2;
+  const render = seconds + 0.4;
+  const rng = new Rng(14400);
+  const bus = stereo(render);
+  const low = noise(render, rng, 'pink');
+  filter(low, 'bandpass', (t) => 700 + 160 * Math.sin(2 * Math.PI * 0.5 * t), 0.9);
+  shape(low, (t) => 0.8 + 0.2 * Math.sin(2 * Math.PI * 1 * t));
+  mixStereo(bus, widen(low, 1, 14401), 0, 0.9);
+  const high = noise(render, rng, 'pink');
+  filter(high, 'bandpass', (t) => 2600 + 500 * Math.sin(2 * Math.PI * 0.5 * t + 2), 1.1);
+  shape(high, (t) => 0.75 + 0.25 * Math.sin(2 * Math.PI * 1.5 * t + 1));
+  mixStereo(bus, widen(high, 1, 14402), 0, 0.55);
+  const hiss = noise(render, rng, 'white');
+  filter(hiss, 'highpass', 6500, 0.7);
+  mixStereo(bus, widen(hiss, 1, 14403), 0, 0.05);
+  filter(bus.left, 'highpass', 180, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 180, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
+/**
+ * A hard bank: air folding over the hull, a band of noise that swells and
+ * sweeps up and back down in a third of a second with a low push under it,
+ * sweeping across the stereo field (the game pans it toward the turn).
+ */
+function bankWhoosh(variant: number): Stereo {
+  const length = 0.42 + 0.05 * variant;
+  return oneShot(length + 0.25, 14600 + variant, SMALL_ROOM, (bus, rng) => {
+    const top = 2400 + 420 * variant;
+    const peakAt = 0.12 + 0.02 * variant;
+    const band = (t: number) =>
+      t < peakAt ? 600 + (top - 600) * (t / peakAt) ** 1.5 : top * 0.6 ** ((t - peakAt) / 0.12);
+    const swell = envelope(
+      [
+        [0, 0],
+        [peakAt, 1],
+        [length, 0],
+      ],
+      2
+    );
+    const rush = noise(length, rng, 'pink');
+    filter(rush, 'bandpass', band, 1.8);
+    shape(rush, swell);
+    const left = Float32Array.from(rush);
+    const right = Float32Array.from(rush);
+    shape(left, (t) => 0.9 - 0.6 * Math.min(1, t / length));
+    shape(right, (t) => 0.3 + 0.6 * Math.min(1, t / length));
+    mixStereo(bus, { left, right }, 0, 1);
+    const push = noise(length, rng, 'brown');
+    filter(push, 'bandpass', 260, 1.1);
+    shape(push, swell);
+    mixStereo(bus, widen(push, 0.5, 14650 + variant), 0, 0.7);
+  });
+}
+
+/**
+ * The engine catching again as the brake lets go: a chuff of burning gas,
+ * a short thump in the hull's low mids and a hiss that tails into the
+ * running engine.
+ */
+function thrustBurst(variant: number): Stereo {
+  return oneShot(0.6, 14700 + variant, SMALL_ROOM, (bus, rng) => {
+    const chuff = noise(0.25, rng, 'pink');
+    filter(chuff, 'bandpass', (t) => 900 + 2200 * Math.exp(-t / 0.05), 1.2);
+    shape(
+      chuff,
+      envelope(
+        [
+          [0, 0],
+          [0.004, 1],
+          [0.25, 0],
+        ],
+        3
+      )
+    );
+    mixStereo(bus, widen(chuff, 0.7, 14750 + variant), 0, 1);
+    place(bus, thump(0.22, 210 + 20 * variant, 120, 0.06), 0, 0.7, 0);
+    const hiss = noise(0.5, rng, 'white');
+    filter(hiss, 'bandpass', 4200 + 500 * variant, 1.4);
+    shape(
+      hiss,
+      envelope(
+        [
+          [0, 0],
+          [0.03, 1],
+          [0.5, 0],
+        ],
+        2
+      )
+    );
+    mixStereo(bus, widen(hiss, 1, 14760 + variant), 0, 0.22);
+  });
+}
+
+/**
+ * A hull riding a contour rail: a magnetic hum on the rail's chord (whole
+ * cycles of its slow beat in two seconds), shimmering eight times a second,
+ * with sparse electric ticks over it. It plays while the lock holds; the game
+ * raises its pitch with speed.
+ */
+function contourHumLoop(): Stereo {
+  const seconds = 2;
+  const render = seconds + 0.4;
+  const rng = new Rng(14800);
+  const bus = stereo(render);
+  const shimmer = (t: number) => 0.7 + 0.3 * Math.sin(2 * Math.PI * 8 * t) ** 2;
+  (
+    [
+      [220, 0.4, -0.2],
+      [220.5, 0.4, 0.2],
+      [330, 0.22, 0],
+      [440, 0.12, -0.3],
+      [661, 0.05, 0.3],
+    ] as const
+  ).forEach(([hz, gain, pan], index) => {
+    const tone = oscillator(render, hz, index < 2 ? 'triangle' : 'sine', index * 0.31);
+    shape(tone, shimmer);
+    place(bus, tone, 0, gain * 0.35, pan);
+  });
+  const field = noise(render, rng, 'pink');
+  filter(field, 'bandpass', 1500, 3);
+  shape(field, shimmer);
+  mixStereo(bus, widen(field, 1, 14801), 0, 0.25);
+  const ticks = crackle(render, 14, rng);
+  filter(ticks, 'bandpass', 5200, 1.5);
+  mixStereo(bus, widen(ticks, 1, 14802), 0, 0.25);
+  filter(bus.left, 'highpass', 150, 0.7, 0, 2);
+  filter(bus.right, 'highpass', 150, 0.7, 0, 2);
+  return crossfadeLoop(bus, seconds);
+}
+
 /** Every effect asset, by id. `variant` is 1-based. */
 export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'laser-scout': (v) => laser(v, false),
@@ -1628,4 +1766,8 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   'tow-strain': () => towStrainLoop(),
   'tow-riser': () => towRiserLoop(),
   'furnace-roar': () => furnaceRoarLoop(),
+  'flight-air': () => flightAirLoop(),
+  'contour-hum': () => contourHumLoop(),
+  'bank-whoosh': (v) => bankWhoosh(v),
+  'thrust-burst': (v) => thrustBurst(v),
 };

@@ -319,17 +319,10 @@ function stemPulse(g: Grid): Stereo {
   playPart(arp, arpPart(g, 1, pattern, 12), glassPluck, 0.14, 0.15, 22);
   pingPong(arp, g.step * 3, 0.35, 0.3, 6000);
   pump(arp, g.beat, 0.35, g.loop);
+  // No tick of its own: the hats belong to the drums, so a run that only
+  // lifts the score to its pulse has a bass line and a pluck under it, and the
+  // pilot's own shots and chips are the rhythm on top.
   mixStereo(bus, arp, 0, 1);
-  // A light sixteenth tick, accented on the off-beats, keeps the cruise moving.
-  hits(
-    bus,
-    g.step,
-    stepsWhere(g, () => true),
-    (rng) => shaker(rng),
-    (step) => [0.05, 0.03, 0.09, 0.03][step % 4] ?? 0.03,
-    0.35,
-    24
-  );
   return finishLoop(bus, g, 1.4, 0.18, 23);
 }
 
@@ -369,7 +362,7 @@ function stemDrums(g: Grid): Stereo {
     g.step,
     stepsWhere(g, (s, bar) => !fill(s, bar)),
     (rng, step) => hat(rng, step % 4 === 2),
-    (step) => [0.34, 0.14, 0.24, 0.14][step % 4] ?? 0.14,
+    (step) => [0.22, 0.08, 0.15, 0.08][step % 4] ?? 0.08,
     0.3,
     34
   );
@@ -378,7 +371,7 @@ function stemDrums(g: Grid): Stereo {
     g.step,
     stepsWhere(g, (s) => s % 2 === 1),
     (rng) => shaker(rng),
-    0.16,
+    0.1,
     -0.45,
     35
   );
@@ -437,7 +430,8 @@ function title(): Stereo {
   const g = grid(TITLE_BPM, TITLE_BARS);
   const bus = stereo(g.loop + 6);
   // Bars 0-1: pad, sub and the hook on bells, the first thing a player hears,
-  // swelling into bars 2-3 where the bass pulse and hats join.
+  // swelling into bars 2-3 where the bass pulse joins. The title has no hat
+  // grid: its time is kept by the bass, the claps and the bells.
   const bed = stereo(g.loop + 6);
   playPart(bed, padPart(g), padVoice, 0.09, -0.3, 61, 11);
   playPart(bed, padPart(g), padVoice, 0.09, 0.3, 62, -11);
@@ -493,15 +487,6 @@ function title(): Stereo {
     0.42,
     0,
     72
-  );
-  hits(
-    bus,
-    g.step,
-    stepsWhere(g, (s, bar) => bar >= 2 && bar < 14 && s % 2 === 0),
-    (rng, step) => hat(rng, step % 4 === 2),
-    (step) => (step % 4 === 2 ? 0.22 : 0.12),
-    0.3,
-    73
   );
   hits(
     bus,
@@ -702,6 +687,48 @@ function stingerDelivery(chordName: ScoreChord): Stereo {
   return fadeTail(setWidth(bus, 1.3), 0.5);
 }
 
+/**
+ * A towed rock's smash is the game's showcase hit, so the band answers it
+ * with its own family rather than a bigger break: a low brass chord slammed
+ * on the hit over the root in the sub, a boom and a crash, then a falling
+ * three-tom answer and a second brass blast an octave up on the next beat,
+ * the "drop" the swing's build-up leads into.
+ */
+function stingerSmash(chordName: ScoreChord): Stereo {
+  const chord = CHORDS[chordName];
+  const seed = 700 + SCORE_CHORD_SET.indexOf(chordName) * 10;
+  const g = SCORE_GRID;
+  const bus = stereo(3.4);
+  const rng = new Rng(seed);
+  const low = [chord.bass + 12, chord.bass + 19, ...chord.tones.map((m) => m - 12)];
+  const slam = low.map((midi) => ({ time: 0, length: g.beat * 0.9, midi, velocity: 1 }));
+  playPart(bus, slam, brassVoice, 0.16, 0, seed + 1);
+  const root = [{ time: 0, length: g.beat * 2, midi: chord.bass + 12, velocity: 1 }];
+  playPart(bus, root, subVoice, 0.32, 0, seed + 2);
+  place(bus, boom(rng, 2.4), 0, 0.6, 0);
+  place(bus, crash(rng, 2.6), 0, 0.24, -0.15);
+  for (const [index, pitch] of [190, 150, 115].entries()) {
+    place(bus, tom(rng, pitch), g.step * (2 + index), 0.5, 0.3 - index * 0.3);
+  }
+  const answer = chord.tones.map((midi) => ({
+    time: g.beat * 1.25,
+    length: g.beat * 0.6,
+    midi,
+    velocity: 0.85,
+  }));
+  playPart(bus, answer, brassVoice, 0.1, 0, seed + 3);
+  place(bus, kick(rng, 1.2), g.beat * 1.25, 0.45, 0);
+  reverb(bus, {
+    decay: 2.2,
+    preDelay: 0.02,
+    mix: 0.28,
+    damping: 5000,
+    lowCut: 180,
+    seed: seed + 4,
+  });
+  return fadeTail(setWidth(bus, 1.25), 0.5);
+}
+
 /** Town Square grew: a tom roll, IV-V stabs and the hook over a big C major arrival. */
 function stingerMilestone(): Stereo {
   const g = SCORE_GRID;
@@ -833,6 +860,7 @@ export const STINGER_RECIPES = {
   'stinger-launch': () => stingerLaunch(),
   'stinger-break': perChord(stingerBreak),
   'stinger-delivery': perChord(stingerDelivery),
+  'stinger-smash': perChord(stingerSmash),
   'stinger-milestone': () => stingerMilestone(),
   'stinger-death': () => stingerDeath(),
   'stinger-discovery': perChord(stingerDiscovery),

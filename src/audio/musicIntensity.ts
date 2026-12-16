@@ -46,8 +46,12 @@ const CUE_ENERGY: Partial<Record<CueId, readonly [number, number]>> = {
 const FALL_SECONDS = 2.5;
 /** Only events near the listener move the score. */
 const NEARBY_VOLUME = 0.35;
-/** Pilots flying close by keep the pulse ticking under a cruise. */
-const NEARBY_PILOT_LEVEL = [0, 0.22, 0.28] as const;
+/**
+ * Pilots flying close by lift a cruise a little, but never into the pulse
+ * (which opens at 0.14): flying in company is still a calm pad, and the
+ * crew's engines and shots are its movement.
+ */
+const NEARBY_PILOT_LEVEL = [0, 0.08, 0.12] as const;
 /** Two things at once (towing while mining, fighting while hauling) push a little higher. */
 const OVERLAP_BONUS = 0.1;
 

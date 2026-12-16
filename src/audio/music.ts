@@ -139,6 +139,15 @@ const STINGERS = {
     perChord: true,
     minGapSeconds: 0.9,
   },
+  /** A towed rock's smash: its own brass-and-toms family, a size above a break's. */
+  smash: {
+    asset: 'stinger-smash',
+    level: 0.4,
+    grid: 'none',
+    duck: [6, 0.9],
+    perChord: true,
+    minGapSeconds: 0.9,
+  },
   delivery: {
     asset: 'stinger-delivery',
     level: 0.7,

@@ -33,6 +33,9 @@ import { planBoundPlayback } from './spatialAudio';
 interface LocalShip {
   kitId: ShipKitId;
   thrusting: boolean;
+  /** Nose heading, radians. */
+  angle: number;
+  contourLocked: boolean;
   velocity: Position;
   health: number;
   exploding: boolean;
@@ -89,14 +92,19 @@ export function updateShipLoops(
 ): void {
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
+  const turn = turnRate(ship, speed);
+  const share = Math.min(1, speed / SHIP.MAX_VELOCITY);
   updateEngineSound({
     kit: ship.kitId,
     thrusting: ship.thrusting,
     speed,
     maxSpeed: SHIP.MAX_VELOCITY,
-    turn: turnRate(ship.velocity, speed),
+    turn: Math.abs(turn),
     alive,
   });
+  updateFlightAir(alive ? share : null, Math.abs(turn));
+  updateManoeuvres(alive ? ship : null, share, turn);
+  updateContourHum(alive && ship.contourLocked ? share : null);
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
   updateTowStrain(
@@ -112,30 +120,156 @@ export function updateShipLoops(
   updatePassBys(alive ? ship : null, rocks, cargo);
 }
 
-/** Heading change per frame (radians) that counts as a full-rate turn. */
+/** Heading change per frame (radians) of the flight path, and of the nose, that counts as a full-rate turn. */
 const FULL_TURN = 0.05;
+const FULL_NOSE_TURN = 0.1;
 let lastHeading: number | null = null;
+let lastAngle: number | null = null;
 
-/** 0..1 how hard the hull is turning, from the change in its heading since the last frame. */
-function turnRate(velocity: Position, speed: number): number {
+/** Signed change from `previous` to `next`, wrapped into -pi..pi. */
+function wrapped(next: number, previous: number): number {
+  return ((next - previous + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+}
+
+/**
+ * -1..1 how hard the hull is turning and which way (positive is clockwise on
+ * screen), the larger of its flight path's and its nose's change since the
+ * last frame.
+ */
+function turnRate(ship: LocalShip, speed: number): number {
+  const previousAngle = lastAngle;
+  lastAngle = ship.angle;
+  const nose =
+    previousAngle === null
+      ? 0
+      : Math.max(-1, Math.min(1, wrapped(ship.angle, previousAngle) / FULL_NOSE_TURN));
   if (speed < 0.5) {
     lastHeading = null;
-    return 0;
+    return nose;
   }
-  const heading = Math.atan2(velocity.y, velocity.x);
+  const heading = Math.atan2(ship.velocity.y, ship.velocity.x);
   const previous = lastHeading;
   lastHeading = heading;
-  if (previous === null) {
-    return 0;
+  const path =
+    previous === null ? 0 : Math.max(-1, Math.min(1, wrapped(heading, previous) / FULL_TURN));
+  return Math.abs(path) > Math.abs(nose) ? path : nose;
+}
+
+let air: LoopVoice | null = null;
+let airLevel = -1;
+
+/**
+ * The air the hull tears through: silent at rest, a wide rush that opens up
+ * and climbs with speed and leans in through a turn. `speed` is the hull's
+ * share of its top speed, or null when it is not flying.
+ */
+function updateFlightAir(speed: number | null, turn: number): void {
+  if (speed === null) {
+    air?.stop(0.3);
+    air = null;
+    airLevel = -1;
+    return;
   }
-  const delta = Math.abs(((heading - previous + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-  return Math.min(1, delta / FULL_TURN);
+  if (air && !air.alive) {
+    air = null;
+  }
+  if (!air) {
+    air = soundEngine.startLoop('flight-air');
+    airLevel = -1;
+    if (!air) {
+      return;
+    }
+  }
+  const level = 0.008 + 0.11 * speed * speed + 0.06 * turn * speed;
+  if (differs(level, airLevel)) {
+    air.set(level, 0.82 + 0.36 * speed + 0.08 * turn, 700 + 8500 * speed ** 1.5, 0.12);
+    airLevel = level;
+  }
+}
+
+/** A bank this hard (share of a full-rate turn), at this share of top speed, throws a whoosh. */
+const BANK_TURN = 0.55;
+const BANK_REARM = 0.25;
+const BANK_MIN_SPEED = 0.3;
+/** World units beside the hull, toward the turn, that the whoosh is placed at. */
+const BANK_SIDE = 160;
+/** A brake held at least this long (ms) re-ignites the engine audibly when it lets go. */
+const RELIGHT_AFTER_MS = 220;
+let banking = false;
+let wasThrusting: boolean | null = null;
+let thrustStoppedAt = 0;
+
+/**
+ * One-shots the pilot's own handling throws: a whoosh as the hull banks hard
+ * at speed (once per bank, placed on the side it turns toward) and a burst as
+ * the engine catches again after a brake.
+ */
+function updateManoeuvres(ship: LocalShip | null, speed: number, turn: number): void {
+  if (ship === null) {
+    banking = false;
+    wasThrusting = null;
+    return;
+  }
+  const hard = Math.abs(turn);
+  if (!banking && hard >= BANK_TURN && speed >= BANK_MIN_SPEED) {
+    banking = true;
+    // Clockwise on screen turns the nose toward its right-hand side.
+    const side = ship.angle + (turn > 0 ? Math.PI / 2 : -Math.PI / 2);
+    playCue('bank-whoosh', {
+      at: {
+        x: ship.position.x + Math.cos(side) * BANK_SIDE,
+        y: ship.position.y + Math.sin(side) * BANK_SIDE,
+      },
+      levelDb: -6 * (1 - speed) + 3 * (hard - BANK_TURN),
+    });
+  } else if (banking && hard < BANK_REARM) {
+    banking = false;
+  }
+  const now = performance.now();
+  if (wasThrusting === true && !ship.thrusting) {
+    thrustStoppedAt = now;
+  } else if (
+    wasThrusting === false &&
+    ship.thrusting &&
+    now - thrustStoppedAt >= RELIGHT_AFTER_MS
+  ) {
+    playCue('thrust-burst', { levelDb: -4 * speed });
+  }
+  wasThrusting = ship.thrusting;
+}
+
+let hum: LoopVoice | null = null;
+let humLevel = -1;
+
+/** The rail's magnetic hum while a contour lock holds, rising in pitch with speed. */
+function updateContourHum(speed: number | null): void {
+  if (speed === null) {
+    hum?.stop(0.25);
+    hum = null;
+    humLevel = -1;
+    return;
+  }
+  if (hum && !hum.alive) {
+    hum = null;
+  }
+  if (!hum) {
+    hum = soundEngine.startLoop('contour-hum');
+    humLevel = -1;
+    if (!hum) {
+      return;
+    }
+  }
+  const level = 0.07 + 0.05 * speed;
+  if (differs(level, humLevel)) {
+    hum.set(level, 0.9 + 0.2 * speed, 2500 + 5000 * speed, 0.1);
+    humLevel = level;
+  }
 }
 
 /** A rock passes within this gap of the hull (world units, rim to rim) to be heard. */
-const PASS_GAP = 320;
+const PASS_GAP = 420;
 /** Closing speed, as a share of the hull's top speed, at which a pass is heard at all, and at full level. */
-const PASS_MIN_SPEED = 0.35;
+const PASS_MIN_SPEED = 0.25;
 const PASS_FULL_SPEED = 1;
 /**
  * Frames ahead of the nearest point that a pass starts: the `pass-by` take
@@ -283,7 +417,7 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
     );
     const push = pilot.ship.thrusting ? 1 : 0;
     // A wingman's engine sits well under the pilot's own and loses its top with distance.
-    const level = (0.03 + 0.05 * speed + 0.07 * push) * plan.volumeScale;
+    const level = (0.02 + 0.03 * speed + 0.04 * push) * plan.volumeScale;
     if (differs(level, engine.level)) {
       engine.voice.set(
         level,
@@ -360,11 +494,12 @@ function updateEngineSound(state: EngineState): void {
   }
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
-  // The engine is a bed under the action, not a lead: its turbine note is what
-  // changes, rising with speed and thrust and leaning up through a turn.
-  const level = 0.06 + 0.1 * speed + 0.14 * push + 0.06 * state.turn;
-  const rate = 0.8 + 0.2 * speed + 0.08 * push + 0.07 * state.turn;
-  const cutoff = 600 + 1600 * speed + 1300 * push + 900 * state.turn;
+  // The engine is the always-present voice of flight: its turbine note and
+  // brightness rise with speed and thrust and lean up through a turn, and a
+  // brake drops it to a low idle, so the pilot's hands are heard.
+  const level = 0.04 + 0.06 * speed + 0.08 * push + 0.06 * state.turn;
+  const rate = 0.74 + 0.3 * speed + 0.1 * push + 0.09 * state.turn;
+  const cutoff = 650 + 2400 * speed + 1800 * push + 1600 * state.turn;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||
@@ -389,7 +524,11 @@ export function stopShipLoops(): void {
   updateWingmen([]);
   updateFurnaceRoar(null);
   updatePassBys(null, []);
+  updateFlightAir(null, 0);
+  updateManoeuvres(null, 0, 0);
+  updateContourHum(null);
   lastHeading = null;
+  lastAngle = null;
 }
 
 /** 0 = slack or no tow; 1 = the cable is hauling at its limit. */
@@ -441,8 +580,8 @@ function updateTowStrain(line: { tension: number; at: Position } | null): void {
       return;
     }
   }
-  // A taut cable is texture under the haul, never a bed a smash has to climb over.
-  const level = 0.03 + 0.11 * pull * pull;
+  // A taut cable groans up front while it hauls; the smash's duck still clears it.
+  const level = 0.03 + 0.09 * pull * pull;
   if (differs(level, strainLevel)) {
     strain.set(level, 0.85 + 0.35 * pull, 600 + 2600 * pull, 0.12);
     strainLevel = level;

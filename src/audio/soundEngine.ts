@@ -160,8 +160,10 @@ class SoundEngine {
     }
     const context = mixer.context;
     const size = clamp01(options.intensity ?? 1);
+    const wear = clamp01(options.progress ?? 0);
     const layers = layersOf(spec)
       .filter((layer) => layer.minIntensity === undefined || size >= layer.minIntensity)
+      .filter((layer) => layer.minWear === undefined || wear >= layer.minWear)
       .map((layer) => {
         const id = resolveAsset(layer, options);
         return { layer, id, asset: readyAsset(context, id) };
@@ -216,7 +218,7 @@ class SoundEngine {
       gain,
       nodes,
     };
-    const rise = (spec.rise ?? 0) * clamp01(options.progress ?? 0);
+    const rise = (spec.rise ?? 0) * wear;
     for (const { layer, id, asset } of layers) {
       if (!asset) {
         continue;
@@ -233,7 +235,7 @@ class SoundEngine {
         options.semitones ??
         (Math.random() * 2 - 1) * spec.pitchJitter + rise + lerp(layer.sizePitch, size);
       source.playbackRate.value = 2 ** (semitones / 12);
-      const level = layer.gainDb + lerp(layer.sizeGainDb, size);
+      const level = layer.gainDb + lerp(layer.sizeGainDb, size) + lerp(layer.wearGainDb, wear);
       if (level === 0) {
         source.connect(gain);
       } else {

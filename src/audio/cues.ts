@@ -44,6 +44,10 @@ export interface CueLayer {
   sizeGainDb?: readonly [number, number];
   /** The layer joins only at or above this intensity. */
   minIntensity?: number;
+  /** Extra dB at `progress` 0 and at 1: a deposit's crack grows louder as it wears. */
+  wearGainDb?: readonly [number, number];
+  /** The layer joins only once the struck body has worn at least this far (`progress`). */
+  minWear?: number;
 }
 
 export type CueSpec = (
@@ -165,6 +169,19 @@ const SHIP_DEATH_LAYERS: readonly CueLayer[] = [
   { asset: 'debris-metal', gainDb: -8, delayMs: 25 },
 ];
 
+/**
+ * A chip on a deposit: the mineral's tick, a crack that only starts once the
+ * deposit has worn a quarter of the way and grows with every chip after, and
+ * a trickle of grit a beat later. Each chip is therefore two starts, the hit
+ * and the grit settling, and a failing rock audibly cracks up toward its
+ * break.
+ */
+const CHIP_LAYERS: readonly CueLayer[] = [
+  { asset: mineral('hit'), gainDb: 0 },
+  { asset: 'impact-crack', gainDb: -8, minWear: 0.25, wearGainDb: [-8, 2] },
+  { asset: mineral('debris'), gainDb: -13, delayMs: 130, wearGainDb: [-4, 3] },
+];
+
 const kitLaser = (options: CueOptions): SfxAssetId =>
   options.kit === 'hauler' ? 'laser-hauler' : 'laser-scout';
 
@@ -194,7 +211,7 @@ export const CUES = {
   'wing-shot': {
     ...base,
     asset: kitLaser,
-    gainDb: -24,
+    gainDb: -21.5,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -204,7 +221,7 @@ export const CUES = {
   'mining-hit': {
     ...base,
     ...rung('chip'),
-    asset: mineral('hit'),
+    layers: CHIP_LAYERS,
     voices: 6,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -215,7 +232,7 @@ export const CUES = {
   'wing-hit': {
     ...base,
     asset: mineral('hit'),
-    gainDb: -22,
+    gainDb: -20,
     voices: 4,
     pitchJitter: 1.5,
     gainJitterDb: 2,
@@ -379,10 +396,32 @@ export const CUES = {
     priority: 3,
   },
   /** A rock skimming past the hull at speed: air, panned toward the rock, a little louder the faster the pass. */
+  /** A hard bank at speed: air folding over the hull, panned toward the turn. */
+  'bank-whoosh': {
+    ...base,
+    asset: 'bank-whoosh',
+    gainDb: -15,
+    voices: 2,
+    pitchJitter: 1.5,
+    gainJitterDb: 2,
+    minIntervalMs: 900,
+    priority: 1,
+  },
+  /** The engine catching as the brake lets go. */
+  'thrust-burst': {
+    ...base,
+    asset: 'thrust-burst',
+    gainDb: -18,
+    voices: 2,
+    pitchJitter: 1,
+    gainJitterDb: 1.5,
+    minIntervalMs: 500,
+    priority: 1,
+  },
   'pass-by': {
     ...base,
     asset: 'pass-by',
-    gainDb: -16,
+    gainDb: -13,
     voices: 3,
     pitchJitter: 1.2,
     gainJitterDb: 2,

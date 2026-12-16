@@ -1,15 +1,21 @@
 /**
  * The mix graph every GeoRoids sound passes through.
  *
- *   world beds (loops) ─ beds ─ carve ─┐
- *   world effects ──────────────── sfx ┴──┐
- *   score stems ─ layers ─ music ─ lows ─ carve ┤
- *   stingers ─────────────────────── accents ───┴─ muffle ─┐
- *   the pilot's own hull hits ─ focus ────────────────────┤
- *   interface clicks ───────── ui ────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
+ *   world beds (loops) ─ beds ─ carve ────────────────────────┐
+ *   world effects ──────── sfx ─ bite ─────────────────────────┤
+ *   score stems ─ layers ─ music ─ lows ─ side-chain ─ carve ──┤
+ *   stingers ─────────────────────── accents ──────────────────┴─ muffle ─┐
+ *   the pilot's own hull hits ─ focus ─ bite ─────────────────────────────┤
+ *   interface clicks ───────── ui ────────────────────────────────────────┴─ master ─ weight ─ limiter ─ trim ─ true-peak clip ─ speakers
  *
  * On phones and tablets `weight` also feeds `limiter` through a bass
- * harmonics path (see `SPEAKER_SPLIT_HZ`).
+ * harmonics path (see `SPEAKER_SPLIT_HZ`), the effects' `bite` lifts their
+ * presence and the score loses its lows (`SPEAKER_SCORE_FLOOR_HZ`).
+ *
+ * The score also rides under the one-shot effects all the time: an
+ * audio-rate side-chain keyed by `sfx` and `focus` cuts it by up to 6 dB
+ * while shots, chips and whooshes sound, so the moment-to-moment layer is
+ * always heard over the arrangement (see `SIDECHAIN_MAX_DB`).
  *
  * Big events side-chain every bed: `duckBeds` pulls the whole score and the
  * continuous world loops (engines, tow strain, furnace roar) down 7-10 dB
@@ -46,7 +52,7 @@
  */
 
 /** Overall level into the limiter. */
-const MASTER_GAIN = 3.6;
+const MASTER_GAIN = 5;
 const SFX_GAIN = 1;
 const UI_GAIN = 0.8;
 /**
@@ -68,6 +74,18 @@ const LOWS_MAX_DB = 18;
 const CARVE_HZ = 320;
 const CARVE_Q = 0.8;
 const CARVE_DB = -4;
+/**
+ * The score rides under the world's effects the way a mixer's side-chain
+ * compressor does: the one-shots on `sfx` and `focus` (not the looping beds)
+ * are rectified, smoothed over about a tenth of a second and turned into a
+ * gain cut on the score of up to `SIDECHAIN_MAX_DB`, so every shot, chip and
+ * whoosh is heard over the arrangement and the score swells back between
+ * them. `SIDECHAIN_SENSE` sets how loud the effects must be to take the full
+ * cut: a lone laser takes about 2 dB, a mining burst 4-5 dB, a break all of it.
+ */
+const SIDECHAIN_MAX_DB = 6;
+const SIDECHAIN_SENSE = 40;
+const SIDECHAIN_SMOOTH_HZ = 3;
 /** The sub-bass shelf on the whole mix. */
 const WEIGHT_HZ = 90;
 const WEIGHT_DB = 4;
@@ -81,6 +99,15 @@ const WEIGHT_DB = 4;
  */
 const SPEAKER_SPLIT_HZ = 100;
 const SPEAKER_HARMONICS_GAIN = 0.55;
+/**
+ * The rest of the phone mix: the effects get a presence lift where a handset
+ * speaker is loudest, so a crack, a chip and a shot bite there, and the score
+ * loses the lows a handset cannot play anyway, which would only cloud the
+ * effects' harmonics.
+ */
+const SPEAKER_BITE_HZ = 2500;
+const SPEAKER_BITE_DB = 4;
+const SPEAKER_SCORE_FLOOR_HZ = 160;
 const MUFFLE_MAX_SECONDS = 0.4;
 const MUFFLE_COOLDOWN_SECONDS = 1;
 /** Time constant of the muffle opening again, s: about 95% open within half a second. */
@@ -181,6 +208,58 @@ function truePeakCurve(points = 4097): Float32Array<ArrayBuffer> {
     curve[index] = Math.sign(x) * y;
   }
   return curve;
+}
+
+/** Full-wave rectifier: the key's level, whichever way it swings. */
+function rectifierCurve(points = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let index = 0; index < points; index++) {
+    curve[index] = Math.abs((index / (points - 1)) * 2 - 1);
+  }
+  return curve;
+}
+
+/** Smoothed key level to the gain the score loses: 0 at rest, approaching the full cut. */
+function sidechainCurve(points = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  const most = 1 - 10 ** (-SIDECHAIN_MAX_DB / 20);
+  for (let index = 0; index < points; index++) {
+    const x = (index / (points - 1)) * 2 - 1;
+    curve[index] = x <= 0 ? 0 : -most * (1 - Math.exp(-2.5 * x));
+  }
+  return curve;
+}
+
+/**
+ * The audio-rate side-chain: `key` in, a gain offset on `target` out. The
+ * target's own gain stays 1 and the shaped key is added to it, so the score
+ * sits at full level whenever the effects are quiet.
+ */
+function sidechain(context: AudioContext, key: AudioNode[], target: GainNode): AudioNode[] {
+  const sense = context.createGain();
+  sense.gain.value = SIDECHAIN_SENSE;
+  const rectify = context.createWaveShaper();
+  rectify.curve = rectifierCurve();
+  const smooth = (): BiquadFilterNode => {
+    const node = context.createBiquadFilter();
+    node.type = 'lowpass';
+    node.frequency.value = SIDECHAIN_SMOOTH_HZ;
+    node.Q.value = 0.5;
+    return node;
+  };
+  const first = smooth();
+  const second = smooth();
+  const amount = context.createWaveShaper();
+  amount.curve = sidechainCurve();
+  for (const node of key) {
+    node.connect(sense);
+  }
+  sense.connect(rectify);
+  rectify.connect(first);
+  first.connect(second);
+  second.connect(amount);
+  amount.connect(target.gain);
+  return [sense, rectify, first, second, amount];
 }
 
 /** Asymmetric soft saturation: odd and even harmonics of whatever bass it is fed. */
@@ -296,18 +375,41 @@ export function createMixer(context: AudioContext): Mixer {
   const beds = context.createGain();
   const bedsDuck = context.createGain();
   const bedsCarve = carve(context);
+  const bedsOpen = context.createGain();
   const musicCarve = carve(context);
+  const musicSide = context.createGain();
   beds.connect(bedsDuck);
   bedsDuck.connect(bedsCarve);
-  bedsCarve.connect(sfx);
-  sfx.connect(muffleFilter);
-  focus.connect(master);
+  bedsCarve.connect(bedsOpen);
+  bedsOpen.connect(muffleFilter);
+  const small = hasSmallSpeakers();
+  const bite = context.createBiquadFilter();
+  bite.type = 'peaking';
+  bite.frequency.value = SPEAKER_BITE_HZ;
+  bite.Q.value = 0.8;
+  bite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  sfx.connect(bite);
+  bite.connect(muffleFilter);
+  const focusBite = context.createBiquadFilter();
+  focusBite.type = 'peaking';
+  focusBite.frequency.value = SPEAKER_BITE_HZ;
+  focusBite.Q.value = 0.8;
+  focusBite.gain.value = small ? SPEAKER_BITE_DB : 0;
+  focus.connect(focusBite);
+  focusBite.connect(master);
   ui.connect(master);
   layers.connect(music);
   music.connect(lows);
   lows.connect(musicDuck);
-  musicDuck.connect(musicCarve);
-  musicCarve.connect(muffleFilter);
+  musicDuck.connect(musicSide);
+  const scoreFloor = context.createBiquadFilter();
+  scoreFloor.type = 'highpass';
+  scoreFloor.frequency.value = small ? SPEAKER_SCORE_FLOOR_HZ : 20;
+  scoreFloor.Q.value = 0.7;
+  musicSide.connect(musicCarve);
+  musicCarve.connect(scoreFloor);
+  scoreFloor.connect(muffleFilter);
+  const keyed = sidechain(context, [sfx, focus], musicSide);
 
   const musicState = { until: 0, depth: 0 };
   const bedsState = { until: 0, depth: 0 };
@@ -332,7 +434,13 @@ export function createMixer(context: AudioContext): Mixer {
     beds,
     bedsDuck,
     bedsCarve,
+    bedsOpen,
     musicCarve,
+    musicSide,
+    bite,
+    focusBite,
+    scoreFloor,
+    ...keyed,
     ...speaker,
   ];
   return {
@@ -367,6 +475,7 @@ export function createMixer(context: AudioContext): Mixer {
     },
     setEffectsOpen: (open) => {
       sfx.gain.value = open ? SFX_GAIN : 0;
+      bedsOpen.gain.value = open ? 1 : 0;
       focus.gain.value = open ? SFX_GAIN : 0;
       ui.gain.value = open ? UI_GAIN : 0;
     },

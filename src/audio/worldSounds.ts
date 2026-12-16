@@ -100,7 +100,7 @@ function voiceRockDestroyed(event: RockDestruction, own: boolean): void {
   }
   if (front) {
     // The band answers on the hit, as the tail under it.
-    playStinger('break', { at });
+    playStinger(event.smash === true ? 'smash' : 'break', { at });
   }
 }
 

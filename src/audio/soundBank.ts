@@ -81,6 +81,8 @@ export const SFX_ASSETS = {
   'contour-flick': { kind: 'oneShot', variants: 1 },
   'contour-blocked': { kind: 'oneShot', variants: 1 },
   'pass-by': { kind: 'oneShot', variants: 4 },
+  'bank-whoosh': { kind: 'oneShot', variants: 4 },
+  'thrust-burst': { kind: 'oneShot', variants: 3 },
   boost: { kind: 'oneShot', variants: 2 },
   scan: { kind: 'oneShot', variants: 1 },
   'ui-tick': { kind: 'oneShot', variants: 2 },
@@ -96,6 +98,8 @@ export const SFX_ASSETS = {
   'tow-strain': { kind: 'loop', seconds: 2 },
   'tow-riser': { kind: 'loop', seconds: 4 },
   'furnace-roar': { kind: 'loop', seconds: 2 },
+  'flight-air': { kind: 'loop', seconds: 2 },
+  'contour-hum': { kind: 'loop', seconds: 2 },
 } as const satisfies Record<string, AssetSpec>;
 
 export const MUSIC_ASSETS = {
@@ -108,6 +112,7 @@ export const MUSIC_ASSETS = {
   'stinger-launch': { kind: 'stinger', variants: 1 },
   'stinger-break': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-delivery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
+  'stinger-smash': { kind: 'stinger', variants: SCORE_CHORD_SET.length },
   'stinger-milestone': { kind: 'stinger', variants: 1 },
   'stinger-death': { kind: 'stinger', variants: 1 },
   'stinger-discovery': { kind: 'stinger', variants: SCORE_CHORD_SET.length },

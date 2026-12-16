@@ -214,9 +214,9 @@ export class ShipAbilityManager {
         target.contourRider = null;
       }
       // A hull its pilot's browser flies takes its share of the load there
-      // (`RockMotion.takeHullPull`); the cable reads it where it was flown on
-      // this frame, and only the cargo moves here. A hull the server holds
-      // takes its share on the row.
+      // (`RockMotion.takeHullPull`), crew cargo included (`towHeldCargo`); the
+      // cable reads it where it was flown on this frame, and only the cargo
+      // moves here. A hull the server holds takes its share on the row.
       const flown = entity.towCable ? this.hullEnd(entity, frame) : undefined;
       const step = pullHarpoonTarget(
         entity,

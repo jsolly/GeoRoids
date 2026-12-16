@@ -23,6 +23,7 @@ import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity } from '../../shared/contourLock';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
+import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
@@ -1593,6 +1594,8 @@ export class PredictingClient {
    */
   rail: ContourLockState | null = null;
   private readonly roids = new Map<string, Roid>();
+  /** Cargo other pilots hold, with how many haul it on a tow cable (`GameController.rockFrame`). */
+  private readonly remoteCargo = new Map<string, number>();
   private readonly rockFrame: RockFrame;
   private readonly inbox: { due: number; tick: number; state: ServerGameSnapshot }[] = [];
   private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
@@ -1626,7 +1629,7 @@ export class PredictingClient {
     this.sequence = own.playerMotion.ack;
     this.epochs.add(this.epoch);
     this.heard = pilot.frames.length;
-    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: new Set() };
+    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
   }
 
   /** The rock `id` as this browser draws it, once it has heard of it. */
@@ -1724,6 +1727,14 @@ export class PredictingClient {
     this.ship.towCable = own.towCable ?? null;
     if (own.haulerUtility !== undefined) {
       this.ship.haulerUtility = own.haulerUtility;
+    }
+    this.remoteCargo.clear();
+    for (const remote of state.entities) {
+      const target = remote.harpoonTargetId;
+      if (remote.id !== this.pilot.id && target != null && target !== '') {
+        const hauls = isTowCableUtility(remote) && !remote.exploding && remote.health > 0;
+        this.remoteCargo.set(target, (this.remoteCargo.get(target) ?? 0) + (hauls ? 1 : 0));
+      }
     }
     this.clock.noteSnapshot(tick, motion.ack);
     for (const row of state.asteroids) {

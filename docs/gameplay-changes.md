@@ -62,7 +62,15 @@ drawing share ([one shape per body](../georoids-art/style-guide.md#one-shape-per
   the tick it was drawn at and runs onto its new timeline within about 150 ms
   (`RockMotion.drawnTick`), so a pilot it drifts toward draws it where every
   other pilot does at that tick, never an interpolated pose stamped as a
-  predicted one (the same test's drifting rock). Epochs are only for teleports and refused poses.
+  predicted one (the same test's drifting rock). The local tow cable is flown
+  the same way: the hull takes its share of the shared spring on its next step
+  (`RockMotion.takeHullPull`) and the server pulls only the cargo from the
+  flown pose. Cargo other pilots also hold, such as a colossal deposit two
+  Haulers crew, is drawn from snapshots, yet each crew hull still takes its
+  share live against that cargo carried on from its newest snapshot
+  (`RockMotion.towHeldCargo`), so every Hauler on a cable feels the load
+  (`tests/server/tow-cables-swing-haul-and-snap-like-springs.test.ts`).
+  Epochs are only for teleports and refused poses.
   `GameController.motionReport()` counts drawn-hull jumps and corrections.
 - Keep the fixed server tick, bounded catch-up and render interpolation.
   Hide/resume and reconnect must not start a second loop or replay held input.

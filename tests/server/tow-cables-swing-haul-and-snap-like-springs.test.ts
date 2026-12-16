@@ -1,6 +1,7 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
-import { GAME, SHIP } from '../../shared/constants/gameplay';
+import { asteroidCrewNeeded } from '../../shared/asteroidScale';
+import { GAME, ROID, SHIP } from '../../shared/constants/gameplay';
 import { acceleratedContourVelocity, contourLockDistance } from '../../shared/contourLock';
 import { sampleGradient, sampleHeight } from '../../shared/heightfield';
 import { IMPACT } from '../../shared/physics/impact';
@@ -157,6 +158,67 @@ test('A heavy rock on the cable holds its Hauler back where a light one barely s
   // Each pilot's browser flew its own load without a correction.
   expect(light.epochs.size).toBe(1);
   expect(heavy.epochs.size).toBe(1);
+});
+
+test('Two Haulers crewing a colossal deposit both feel its weight, while an unladen Hauler runs free', async () => {
+  const freeLane = { x: FIELD.x, y: FIELD.y + 800 };
+  const world = await testWorld({
+    seed: 33,
+    scene: {
+      pilots: [
+        { name: 'Port', kit: 'hauler', at: { x: FIELD.x, y: FIELD.y - 70 } },
+        { name: 'Starboard', kit: 'hauler', at: { x: FIELD.x, y: FIELD.y + 70 } },
+        { name: 'Free', kit: 'hauler', at: freeLane },
+      ],
+      rocks: [
+        {
+          id: 'colossus',
+          material: 'metal',
+          size: ROID.COLOSSAL_SIZE,
+          at: { x: FIELD.x + 230, y: FIELD.y },
+        },
+      ],
+      joinProtection: false,
+    },
+  });
+  expect(asteroidCrewNeeded(ROID.COLOSSAL_SIZE)).toBe(2);
+  const pilots = [world.pilot('Port'), world.pilot('Starboard'), world.pilot('Free')] as const;
+  const [port, starboard, free] = await Promise.all(
+    pilots.map(async (pilot) => new PredictingClient(pilot, await pilot.frame(), 0))
+  );
+  if (!(port && starboard && free)) {
+    throw new Error('A Hauler did not join');
+  }
+  const crew = [port, starboard];
+  // Both crew Haulers latch the deposit; the free one's line flies out over empty space.
+  await latchAhead(world, [port, starboard, free]);
+  const start = latestFrame(free.pilot);
+  for (const client of crew) {
+    expect(actor(start, client.pilot.id).towCable?.targetId).toBe('colossus');
+  }
+  expect(actor(start, free.pilot.id).towCable ?? null).toBeNull();
+  const from = new Map(
+    [port, starboard, free].map((client) => [client, actor(start, client.pilot.id).position.x])
+  );
+
+  // All three hold the same full thrust along -x for five seconds from rest.
+  await flyTogether(world, [port, starboard, free], 300, () => thrustX(-1));
+  const end = latestFrame(free.pilot);
+  const run = (client: PredictingClient): number =>
+    (from.get(client) ?? 0) - actor(end, client.pilot.id).position.x;
+  // The deposit's weight holds each crew hull back on its own cable, as a heavy rock holds a
+  // lone Hauler: the pull each hull feels is the one the deposit is hauled with.
+  expect(run(free)).toBeGreaterThan(280);
+  for (const client of crew) {
+    expect(run(free) - run(client)).toBeGreaterThan(40);
+    expect(actor(end, client.pilot.id).towCable?.targetId).toBe('colossus');
+  }
+  // Two cables do move it: the deposit is under way behind its crew.
+  expect(rockIn(end, 'colossus').velocity.x).toBeLessThan(-0.5);
+  // Each crew pilot's browser flew its share of the load without a correction.
+  for (const client of [port, starboard, free]) {
+    expect(client.epochs.size).toBe(1);
+  }
 });
 
 /**

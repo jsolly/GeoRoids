@@ -10,7 +10,13 @@
 
 import type { ContourLevel } from '../../physics/terrain/contours';
 import { GpuResources } from '../gpuResources';
-import { CONTOUR_INK, type ContourInkStyle, contourInk, type FloorTint } from '../scene/floorLook';
+import {
+  CONTOUR_INK,
+  type ContourInkStyle,
+  contourInk,
+  FLOOR_LIGHT_ROW,
+  type FloorTint,
+} from '../scene/floorLook';
 import { meshAtlas } from '../scene/meshes';
 import { MESH_FLOATS_PER_VERTEX } from '../scene/meshGeometry';
 import { PARTICLE_FLOATS } from '../scene/particles';
@@ -118,6 +124,9 @@ export class GlSceneRenderer {
     | 'u_focus'
     | 'u_pulse'
     | 'u_focusColor'
+    | 'u_floorLit'
+    | 'u_lights'
+    | 'u_lightCount'
   >;
   private readonly mesh: Program<'u_view' | 'u_atlas' | 'u_shadow' | 'u_shadowDir'>;
   private readonly rock: Program<'u_view' | 'u_shadow' | 'u_shadowDir' | 'u_pixel'>;
@@ -136,6 +145,8 @@ export class GlSceneRenderer {
     | 'u_floorMap'
     | 'u_void'
     | 'u_dustScale'
+    | 'u_lights'
+    | 'u_lightCount'
   >;
   private readonly atlas: WebGLTexture;
   private readonly contourArray: WebGLVertexArrayObject;
@@ -207,6 +218,9 @@ export class GlSceneRenderer {
       'u_focus',
       'u_pulse',
       'u_focusColor',
+      'u_floorLit',
+      'u_lights',
+      'u_lightCount',
     ]);
     this.mesh = this.link(MESH_VERTEX, MESH_FRAGMENT, [
       'u_view',
@@ -240,6 +254,8 @@ export class GlSceneRenderer {
       'u_floorMap',
       'u_void',
       'u_dustScale',
+      'u_lights',
+      'u_lightCount',
     ]);
 
     const atlasData = meshAtlas();
@@ -491,6 +507,12 @@ export class GlSceneRenderer {
     // Contour ink is sized in CSS pixels so the floor stays crisp at every zoom.
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
+    gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 1);
+    this.setLights(
+      lu.u_lights as WebGLUniformLocation,
+      lu.u_lightCount as WebGLUniformLocation,
+      frame
+    );
     if (this.contourCount > 0) {
       // MAX, not additive: neighbouring capsules overlap at every joint, and summing
       // their glow would bead each line with bright dots. Contours draw first, so
@@ -503,6 +525,7 @@ export class GlSceneRenderer {
     }
     gl.uniform4f(lu.u_focus as WebGLUniformLocation, 0, 0, 0, 0);
     gl.uniform2f(lu.u_pulse as WebGLUniformLocation, 0, 0);
+    gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 0);
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, LINE_GLOW_ALPHA);
     if (frame.floorLineCount > 0) {
@@ -670,10 +693,28 @@ export class GlSceneRenderer {
     } else {
       gl.uniform4f(cu.u_floorMap as WebGLUniformLocation, 0, 0, 0, 0);
     }
+    this.setLights(
+      cu.u_lights as WebGLUniformLocation,
+      cu.u_lightCount as WebGLUniformLocation,
+      frame
+    );
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     stats.drawCalls += 1;
     gl.bindVertexArray(null);
+  }
+
+  /** Upload this frame's floor lights to the bound program. */
+  private setLights(
+    lights: WebGLUniformLocation,
+    count: WebGLUniformLocation,
+    frame: SceneFrame
+  ): void {
+    const gl = this.gl;
+    gl.uniform1i(count, frame.floorLightCount);
+    if (frame.floorLightCount > 0) {
+      gl.uniform4fv(lights, frame.floorLights, 0, frame.floorLightCount * FLOOR_LIGHT_ROW);
+    }
   }
 
   destroy(): void {

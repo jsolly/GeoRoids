@@ -4,7 +4,13 @@
  * twin calls, so both backends share one model.
  */
 
-import { CONTOUR_LOCK_GLSL, CONTOUR_LOCK_LOOK, STAR_DUST_GLSL } from '../scene/floorLook';
+import {
+  CONTOUR_LOCK_GLSL,
+  CONTOUR_LOCK_LOOK,
+  FLOOR_LIGHT,
+  FLOOR_LIGHT_GLSL,
+  STAR_DUST_GLSL,
+} from '../scene/floorLook';
 import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
@@ -39,7 +45,8 @@ const OFFSCREEN = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
  * `u_widthScale` converts row widths to world units: 1 for world-sized lines,
  * world units per CSS pixel for the contour floor, whose ink is sized on screen.
  * Contour rows carry their level in `i_tail.w` (a hairline's is half-integer, so the lock
- * never matches it); the lock lights the level `u_focus.w`.
+ * never matches it); the lock lights the level `u_focus.w`. With `u_floorLit` on (the
+ * contour pass) the floor lights lift the dim ink around every ship, rock and hearth.
  */
 export const LINE_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec2 a_corner;
@@ -94,13 +101,19 @@ uniform float u_glowAlpha;
 uniform vec4 u_focus;      // x, y, strength (0 = off), contour level
 uniform vec2 u_pulse;      // engage pulse radius, strength
 uniform vec3 u_focusColor;
+uniform float u_floorLit;  // 1: contour ink, lit by the floor lights
 out vec4 outColor;
 ${CONTOUR_LOCK_GLSL}
+${FLOOR_LIGHT_GLSL}
 void main() {
   float dx = max(max(-v_local.x, v_local.x - v_length), 0.0);
   float d = length(vec2(dx, v_local.y));
   vec3 color = vec3(v_style.z, v_style.w, v_tail.x);
   float alpha = v_tail.y;
+  float pocket = 1.0;
+  if (u_floorLit > 0.5) {
+    pocket = litInk(v_world, color, alpha);
+  }
   float halfWidth = v_style.x;
   float glowRadius = max(v_style.y, 1e-4);
   float glowGain = 1.0;
@@ -113,6 +126,7 @@ void main() {
     halfWidth = cssHalf * u_widthScale;
     glowRadius = cssGlow * u_widthScale;
   }
+  alpha *= pocket;
   float drawnHalf = max(halfWidth, u_pixel * 0.5);
   float core = 1.0 - smoothstep(drawnHalf - u_pixel * 0.5, drawnHalf + u_pixel * 0.5, d);
   // Sub-pixel cores keep their brightness as coverage rather than vanishing.
@@ -495,7 +509,8 @@ void main() {
 }`;
 
 /**
- * One composite: the contour floor (elevation tint, haze and star dust) under the scene, bloom, tonemap shoulder,
+ * One composite: the contour floor (elevation tint, haze, star dust, floor-light pools and
+ * contact shadows) under the scene, bloom, tonemap shoulder,
  * vignette, damage pulse, dither. The scene target starts transparent and every
  * pass blends premultiplied, so its alpha is how much of the floor is covered.
  */
@@ -516,6 +531,7 @@ out vec4 outColor;
 ${SHADING_GLSL}
 ${SCENE_RECT_GLSL}
 ${STAR_DUST_GLSL}
+${FLOOR_LIGHT_GLSL}
 void main() {
   vec4 scene = texture(u_scene, sceneUv(v_uv * u_sceneRect.xy));
   vec2 world = u_world.xy + (v_uv - 0.5) * vec2(u_world.z, -u_world.w);
@@ -525,6 +541,15 @@ void main() {
     floorColor = texture(u_floor, (cell + 0.5) * u_floorMap.w).rgb;
   }
   floorColor += starDust(world, u_dustScale.x, u_dustScale.y);
+  if (u_lightCount > 0) {
+    // Floor lights pool their color on the ground; bodies sit in a soft contact shadow.
+    float gain;
+    vec3 tint;
+    vec3 ground;
+    float shade;
+    floorLight(world, gain, tint, ground, shade);
+    floorColor = floorColor * (1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade) + ground;
+  }
   vec3 c = scene.rgb + floorColor * (1.0 - scene.a) + texture(u_bloom, v_uv).rgb * u_bloomGain;
   c = vec3(tonemapShoulder(c.r), tonemapShoulder(c.g), tonemapShoulder(c.b));
   vec2 q = (v_uv - 0.5) * vec2(u_aspect, 1.0);

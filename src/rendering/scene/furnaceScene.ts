@@ -18,9 +18,10 @@ import type { Position } from '../../../shared-types';
 import { PALETTE } from '../../constants';
 import { activeFurnacePipePulses, furnacePipeFrame } from '../../fx/furnacePipePulse';
 import { getSettlement, getWorldExploration, worldFurnaces } from '../../network/worldExploration';
+import { FLOOR_LIGHT } from './floorLook';
 import { meshAtlas } from './meshes';
 import { PARTICLE_KIND } from './particles';
-import { type LineLook, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
+import { type LineLook, pushFloorLight, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { hexToRgb } from './shading';
 
 const RING_COLOR = hexToRgb(WIRE_PALETTE.SATELLITE);
@@ -30,6 +31,8 @@ const EMBER_A = hexToRgb(PALETTE.LASER_LOCAL);
 const EMBER_B = hexToRgb(PALETTE.LOOT);
 const DECK_RING = hexToRgb('#4D6C86');
 const FURNACE_LOOK = { identity: hexToRgb('#FB923C'), gloss: 0.5, albedo: 0.55 } as const;
+/** The golden light a hearth throws across the floor around it. */
+const HEARTH_LIGHT = hexToRgb('#FBBF24');
 const DECK_LOOK = { identity: hexToRgb('#91A7C0'), gloss: 0.7, albedo: 0.62 } as const;
 
 /** The hearth model's drawn radius as a share of the furnace intake radius. */
@@ -199,6 +202,12 @@ export function emitHearth(
   emit: number,
   random: FurnaceSceneRandom
 ): void {
+  const flicker = 0.92 + 0.08 * Math.sin(frame.time * 9 + x * 0.01);
+  pushFloorLight(frame, x, y, {
+    color: HEARTH_LIGHT,
+    reach: FLOOR_LIGHT.hearth.reach + radius * FLOOR_LIGHT.hearth.reachPerRadius,
+    intensity: FLOOR_LIGHT.hearth.intensity * flicker,
+  });
   emitRing(frame, x, y, radius, ringLook, 1, 0);
   // The dashed intake pulses slowly, like the old station mark.
   ringLook.alpha = 0.75 * (0.78 + Math.sin(nowMs / 850) * 0.12);

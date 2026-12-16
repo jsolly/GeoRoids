@@ -5,7 +5,7 @@
  */
 
 import type { ContourLevel } from '../../physics/terrain/contours';
-import type { FloorTint } from './floorLook';
+import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorTint } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
@@ -74,6 +74,9 @@ export class SceneFrame {
   contours: readonly ContourLayer[] = [];
   /** The void's elevation tint and haze under the visible contours, or plain void when null. */
   floor: FloorTint | null = null;
+  /** Floor lights (`FLOOR_LIGHT_ROW` floats each): ships, rocks and hearths lighting the ground. */
+  readonly floorLights = new Float32Array(FLOOR_LIGHT.capacity * FLOOR_LIGHT_ROW);
+  floorLightCount = 0;
   /**
    * Contour lock: the contour level `level` brightens around this point, in
    * `color`, which is how the catchable track reads. Strength 0 turns it off.
@@ -108,6 +111,7 @@ export class SceneFrame {
     this.rockCount = 0;
     this.floorLineCount = 0;
     this.lineCount = 0;
+    this.floorLightCount = 0;
     this.droppedMeshes = 0;
     this.droppedRocks = 0;
     this.droppedLines = 0;
@@ -362,6 +366,60 @@ export function pushLine(
   } else {
     frame.lineCount += 1;
   }
+}
+
+interface FloorLightLook {
+  color: Readonly<Rgb>;
+  /** World radius the light reaches on the floor. */
+  reach: number;
+  intensity: number;
+  /** World radius of the body's contact shadow; 0 for pure light. */
+  shadow?: number;
+}
+
+/**
+ * Add one floor light at (x, y). Lights out of view are skipped; when the frame
+ * is full, the new light replaces the weakest (by intensity × reach²) if it is stronger.
+ */
+export function pushFloorLight(
+  frame: SceneFrame,
+  x: number,
+  y: number,
+  look: FloorLightLook
+): void {
+  if (!(look.reach > 0) || !(look.intensity > 0) || !frame.isVisible(x, y, look.reach)) {
+    return;
+  }
+  const rows = frame.floorLights;
+  const weight = look.intensity * look.reach * look.reach;
+  let slot = frame.floorLightCount;
+  if (slot >= FLOOR_LIGHT.capacity) {
+    let weakest = weight;
+    slot = -1;
+    for (let i = 0; i < FLOOR_LIGHT.capacity; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const reach = rows[o + 2] as number;
+      const other = (rows[o + 3] as number) * reach * reach;
+      if (other < weakest) {
+        weakest = other;
+        slot = i;
+      }
+    }
+    if (slot < 0) {
+      return;
+    }
+  } else {
+    frame.floorLightCount += 1;
+  }
+  const o = slot * FLOOR_LIGHT_ROW;
+  rows[o] = x;
+  rows[o + 1] = y;
+  rows[o + 2] = look.reach;
+  rows[o + 3] = look.intensity;
+  rows[o + 4] = look.color[0];
+  rows[o + 5] = look.color[1];
+  rows[o + 6] = look.color[2];
+  rows[o + 7] = look.shadow ?? 0;
 }
 
 /** Glow strength relative to the core for every line but the contours. */

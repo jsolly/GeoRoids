@@ -17,6 +17,8 @@ interface CameraTarget {
   vy: number;
   /** Speed at which the lead and speed zoom reach their full amount. */
   cruiseSpeed: number;
+  /** Riding a Contour Lock: the view pulls out to show the rail ahead. */
+  locked: boolean;
 }
 
 interface Shake {
@@ -34,8 +36,9 @@ const CAMERA_TUNING = {
   /** Lead along velocity at cruise, as a share of the short screen side. */
   leadShare: 0.11,
   leadMs: 260,
-  /** Zoom out at top speed. */
+  /** Zoom out at top speed, and while riding a Contour Lock. */
   speedZoomOut: 0.08,
+  lockZoomOut: 0.09,
   zoomEaseMs: 550,
   /** The ship's framing offset never exceeds this share of the viewport per axis. */
   centralBox: 0.15,
@@ -171,9 +174,11 @@ export class PresentationCamera {
     this.leadX += (goalLeadX - this.leadX) * leadBlend;
     this.leadY += (goalLeadY - this.leadY) * leadBlend;
 
-    const goalZoom = this.motionAllowed
-      ? 1 - CAMERA_TUNING.speedZoomOut * speedShare * speedShare
-      : 1;
+    const pullOut = Math.max(
+      CAMERA_TUNING.speedZoomOut * speedShare * speedShare,
+      target.locked ? CAMERA_TUNING.lockZoomOut : 0
+    );
+    const goalZoom = this.motionAllowed ? 1 - pullOut : 1;
     this.speedZoom += (goalZoom - this.speedZoom) * (1 - Math.exp(-dt / CAMERA_TUNING.zoomEaseMs));
 
     this.advanceShakes(dt);

@@ -30,14 +30,14 @@ import { shouldDrawShipHull } from '../../entities/ship/shipUtils';
 import { currentTerrainFloor } from '../../physics/terrain/terrainSession';
 import { laserBoltColor } from '../../utils/colorUtils';
 import { visibleContourLayers } from '../contourRenderer';
-import { CONTOUR_LOCK_LOOK, floorTintFor } from './floorLook';
+import { CONTOUR_LOCK_LOOK, FLOOR_LIGHT, floorTintFor } from './floorLook';
 import { emitFurnaces } from './furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas } from './meshes';
 import { PARTICLE_KIND, type ParticleKind } from './particles';
 import { mineralLook } from './rockMinerals';
 import { type RockPose, RockPulses } from './rockPulses';
 import { emitMineralRock } from './rockScene';
-import { pushLine, pushMesh, type SceneFrame } from './sceneFrame';
+import { pushFloorLight, pushLine, pushMesh, type SceneFrame } from './sceneFrame';
 import { CREW_LOOK, type CrewRole, hexToRgb, type Rgb } from './shading';
 import { ShipScene } from './shipScene';
 import { emitTerrainSpiders } from './spiderScene';
@@ -460,6 +460,13 @@ export class SceneBuilder {
       still ??= !cameraMotionAllowed();
       this.rockPulses.pose(roid, nowMs, still, pose);
       const kick = asteroidLatchKick(roid.id, now);
+      const rockLight = FLOOR_LIGHT.rock;
+      pushFloorLight(frame, roid.position.x, roid.position.y, {
+        color: mineralLook(roid.material).identity,
+        reach: rockLight.reach + roid.r * rockLight.reachPerRadius,
+        intensity: rockLight.intensity,
+        shadow: roid.r * rockLight.shadow,
+      });
       emitMineralRock(frame, {
         x: roid.position.x + kick,
         y: roid.position.y + kick * 0.35,
@@ -575,6 +582,14 @@ export class SceneBuilder {
       if (!frame.isVisible(ship.position.x, ship.position.y, ship.r * 3)) {
         continue;
       }
+      // Every hull lights the floor around it in its crew color and sits in a contact shadow.
+      const pool = isLocal ? FLOOR_LIGHT.localShip : FLOOR_LIGHT.crewShip;
+      pushFloorLight(frame, ship.position.x, ship.position.y, {
+        color: CREW_LOOK[crew].identity,
+        reach: pool.reach,
+        intensity: pool.intensity,
+        shadow: ship.r * pool.shadow,
+      });
       this.shipScene.emitHull(
         frame,
         { id: player.id, ship, crew },

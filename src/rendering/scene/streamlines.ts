@@ -1,29 +1,47 @@
 /**
  * Streamlines: while a pilot rides the contour current (a speed bonus from
- * flying along the grain, or a Contour Lock), three glowing wakes peel off each
- * wing and trail behind it, fanning gently apart as they age and fading out
- * over about half a second. They are world-fixed floor light, so they trace the
- * curve the ship actually flew along the contour. Samples live in one
- * preallocated ring per pilot; nothing allocates per frame once a pilot has
- * been seen.
+ * flying along the grain, or a Contour Lock), three tapered ribbons peel off
+ * each wing and trail behind it along the path flown, easing slightly apart as
+ * they age and fading out over a little over half a second. They are
+ * world-fixed floor light: they trace the curve the ship actually flew, and the
+ * young part of each wake is a floor light that briefly brightens the contours
+ * it passes. Samples live in one preallocated ring per pilot; nothing allocates
+ * per frame once a pilot has been seen.
  */
 
-import { type LineLook, pushLine, type SceneFrame } from './sceneFrame';
+import { FLOOR_LIGHT } from './floorLook';
+import { type LineLook, pushFloorLight, pushLine, type SceneFrame } from './sceneFrame';
 import type { Rgb } from './shading';
 
 const STREAMLINE = {
   /** A sample fades from full to nothing over this many effects-clock seconds. */
-  lifeSeconds: 0.5,
+  lifeSeconds: 0.56,
   /**
    * Wakes per side, inner to outer: lateral offset and aft offset in hull radii,
    * how fast the wake drifts outward (world units per second of age), peak
    * alpha, core half width and glow radius (world units).
    */
   lanes: [
-    { offset: 0.5, aft: 0.55, spread: 22, alpha: 1, halfWidth: 1.2, glow: 4.5 },
-    { offset: 1.05, aft: 0.3, spread: 48, alpha: 0.7, halfWidth: 0.85, glow: 3.2 },
-    { offset: 1.7, aft: 0.05, spread: 84, alpha: 0.45, halfWidth: 0.65, glow: 2.4 },
+    { offset: 0.45, aft: 0.6, spread: 7, alpha: 1, halfWidth: 1.6, glow: 6 },
+    {
+      offset: 1,
+      aft: 0.35,
+      spread: 15,
+      alpha: 0.78,
+      halfWidth: 1.15,
+      glow: 4.5,
+    },
+    {
+      offset: 1.6,
+      aft: 0.1,
+      spread: 26,
+      alpha: 0.52,
+      halfWidth: 0.8,
+      glow: 3.2,
+    },
   ],
+  /** Wake ages (seconds) whose points light the contours around them. */
+  lightAges: [0.08, 0.26],
   /** Below this ride strength a pilot leaves no wake. */
   minStrength: 0.06,
   /** A jump longer than this between frames (a respawn or a teleport) breaks the wake. */
@@ -173,6 +191,16 @@ export class StreamlineTrails {
           break;
         }
         live += 1;
+        for (const lit of STREAMLINE.lightAges) {
+          if (newerAge < lit && age >= lit) {
+            const wake = FLOOR_LIGHT.wake;
+            pushFloorLight(frame, (d[b + 2] as number) + shiftX, (d[b + 3] as number) + shiftY, {
+              color: trail.color,
+              reach: wake.reach,
+              intensity: wake.intensity * (1 - lit / life) * Math.abs(d[b + 1] as number),
+            });
+          }
+        }
         const newerStrength = d[a + 1] as number;
         if (newerStrength > 0) {
           // Fade with the older end's age; the wake also thins as it dies.

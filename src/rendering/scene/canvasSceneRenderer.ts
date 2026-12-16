@@ -13,7 +13,12 @@ import {
   contourInk,
   type DustStar,
   dustStarAt,
+  FLOOR_LIGHT,
+  FLOOR_LIGHT_ROW,
+  type FloorLightSample,
   type FloorTint,
+  floorLightAt,
+  litInk,
   lockedInk,
   STAR_DUST,
 } from './floorLook';
@@ -141,6 +146,23 @@ const point = { x: 0, y: 0 };
 const ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const lit: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
 const dust: DustStar = { x: 0, y: 0, radius: 0, brightness: 0, warm: false };
+const floorSample: FloorLightSample = {
+  gain: 0,
+  tint: [0, 0, 0],
+  ground: [0, 0, 0],
+  shade: 0,
+};
+const lightInk: ContourInkStyle = {
+  color: [0, 0, 0],
+  alpha: 0,
+  halfWidth: 0,
+  glow: 0,
+};
+/** Per-segment core and glow styles of the layer being painted, reused across frames. */
+const coreStyles: string[] = [];
+const glowStyles: string[] = [];
+/** (1 - u)² sampled for the ground glow's (1 - d²/R²)⁴ falloff, by radius share. */
+const GROUND_FALLOFF = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => [at, (1 - at * at) ** 4] as const);
 /** Gaussian lock bands the twin re-strokes the locked level in, by lock strength. */
 const LOCK_BANDS = [0.25, 0.55, 0.9] as const;
 const floorStyles = new WeakMap<FloorTint, (string | undefined)[]>();
@@ -189,7 +211,9 @@ export class CanvasSceneRenderer {
       ctx.lineJoin = 'round';
       this.paintFloor(ctx, frame);
       this.paintStarDust(ctx, frame, scale);
+      this.paintGroundGlow(ctx, frame);
       this.paintContours(ctx, frame, pixel);
+      this.paintContactShadows(ctx, frame);
       this.paintLines(ctx, frame.floorLines, frame.floorLineCount, pixel);
       this.paintShadows(ctx, frame);
       this.paintRocks(ctx, frame, pixel);
@@ -272,49 +296,128 @@ export class CanvasSceneRenderer {
     }
   }
 
+  /** Each floor light pools its color on the void, as the GL composite adds its ground glow. */
+  private paintGroundGlow(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const rows = frame.floorLights;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < frame.floorLightCount; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const x = rows[o] as number;
+      const y = rows[o + 1] as number;
+      const reach = rows[o + 2] as number;
+      const strength = (rows[o + 3] as number) * FLOOR_LIGHT.groundGlow;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, reach);
+      for (const [at, share] of GROUND_FALLOFF) {
+        glow.addColorStop(
+          at,
+          colorStyle(
+            (rows[o + 4] as number) * strength * share,
+            (rows[o + 5] as number) * strength * share,
+            (rows[o + 6] as number) * strength * share
+          )
+        );
+      }
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Bodies sit in a soft contact shadow that darkens the floor and its ink under them. */
+  private paintContactShadows(ctx: SceneCanvasContext, frame: SceneFrame): void {
+    const rows = frame.floorLights;
+    for (let i = 0; i < frame.floorLightCount; i++) {
+      const o = i * FLOOR_LIGHT_ROW;
+      const radius = rows[o + 7] as number;
+      if (radius <= 0) {
+        continue;
+      }
+      const x = rows[o] as number;
+      const y = rows[o + 1] as number;
+      const shadow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      for (const [at, share] of GROUND_FALLOFF) {
+        // (1 - d²/R²)² is the square root of the ground falloff.
+        shadow.addColorStop(
+          at,
+          `rgba(0,0,0,${(FLOOR_LIGHT.shadow * Math.sqrt(share)).toFixed(3)})`
+        );
+      }
+      ctx.fillStyle = shadow;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+  }
+
+  /**
+   * Contour ink, lit per segment by the floor lights with the same `litInk` as
+   * the GL line shader. Runs of segments sharing a style stroke as one path, so
+   * the unlit floor still costs a handful of strokes per level.
+   */
   private paintContours(ctx: SceneCanvasContext, frame: SceneFrame, pixel: number): void {
     // Contour ink is sized in CSS pixels, like the GL line shader's width scale.
     const widthScale = 1 / frame.view.zoom;
+    const lights = frame.floorLights;
+    const lightCount = frame.floorLightCount;
     ctx.globalCompositeOperation = 'lighter';
     for (const layer of frame.contours) {
-      if (layer.segments.length === 0) {
+      const segments = layer.segments;
+      if (segments.length === 0) {
         continue;
       }
       contourInk(layer.index, ink);
-      const [r, g, b] = ink.color;
+      for (let i = 0; i < segments.length; i++) {
+        const segment = segments[i] as (typeof segments)[number];
+        floorLightAt(
+          lights,
+          lightCount,
+          (segment.ax + segment.bx) / 2,
+          (segment.ay + segment.by) / 2,
+          floorSample
+        );
+        litInk(ink, floorSample, lightInk);
+        const [r, g, b] = lightInk.color;
+        coreStyles[i] = colorStyle(r, g, b, lightInk.alpha);
+        glowStyles[i] = colorStyle(r, g, b, lightInk.alpha * CONTOUR_INK.glowAlpha * 0.6);
+      }
       if (ink.glow > 0) {
-        this.strokeLayer(
+        this.strokeRuns(
           ctx,
-          layer.segments,
+          segments,
           Math.max((ink.halfWidth + ink.glow) * 2 * widthScale, pixel),
-          colorStyle(r, g, b, ink.alpha * CONTOUR_INK.glowAlpha * 0.6)
+          glowStyles
         );
       }
-      this.strokeLayer(
-        ctx,
-        layer.segments,
-        Math.max(ink.halfWidth * 2 * widthScale, pixel),
-        colorStyle(r, g, b, ink.alpha)
-      );
+      this.strokeRuns(ctx, segments, Math.max(ink.halfWidth * 2 * widthScale, pixel), coreStyles);
     }
     this.paintContourLock(ctx, frame, widthScale, pixel);
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private strokeLayer(
+  /** Stroke `segments` in runs of equal style from `styles` (one per segment). */
+  private strokeRuns(
     ctx: SceneCanvasContext,
     segments: SceneFrame['contours'][number]['segments'],
     width: number,
-    style: string
+    styles: readonly string[]
   ): void {
     ctx.lineWidth = width;
-    ctx.strokeStyle = style;
-    ctx.beginPath();
-    for (const segment of segments) {
+    let style = '';
+    for (let i = 0; i < segments.length; i++) {
+      const next = styles[i] as string;
+      if (next !== style) {
+        if (style !== '') {
+          ctx.stroke();
+        }
+        style = next;
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+      }
+      const segment = segments[i] as (typeof segments)[number];
       ctx.moveTo(segment.ax, segment.ay);
       ctx.lineTo(segment.bx, segment.by);
     }
-    ctx.stroke();
+    if (style !== '') {
+      ctx.stroke();
+    }
   }
 
   /**

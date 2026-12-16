@@ -1,16 +1,19 @@
 /**
  * The contour floor's look, shared by the WebGL2 backend and the Canvas 2D twin.
  *
- * - The void carries a faint hypsometric tint (valleys sink toward black, ridges
- *   lift toward night blue), a hillshade lit by the objects' key light (slopes
+ * - The void carries a faint hypsometric tint (valleys sink to deep navy, ridges
+ *   lift to a teal grey), a hillshade lit by the objects' key light (slopes
  *   facing it brighten with a cool rim, the far sides sink) and a world-fixed
  *   nebula haze. All of it is baked once per terrain patch from the heights the
  *   patch was marched from, so the floor costs no extra terrain sampling and pans
  *   with the world (no parallax).
- * - Contour ink climbs from deep blue in valleys to cyan-white on ridges; every
- *   third (index) line is wider, brighter and glows further, and a faint glowless
- *   hairline runs halfway between each pair of levels. Widths are CSS pixels, so
- *   lines stay crisp at every zoom and device pixel ratio.
+ * - Contour ink climbs from deep blue in valleys to pale teal on ridges; every
+ *   fifth (index) line is half again as heavy, and a faint glowless hairline runs
+ *   halfway between each pair of levels. Widths are CSS pixels, so lines stay
+ *   crisp at every zoom and device pixel ratio.
+ * - The ink is dim until something lights it: ships, rocks and hearths are floor
+ *   lights that lift nearby lines toward full in their own color, pool a soft
+ *   ground glow and cast a contact shadow (`FLOOR_LIGHT`).
  * - Contour lock lights the ridden level in the pilot's color around the ship
  *   on the frame the lock lands, sends a pulse running out along the rail, and
  *   fades over a short release when the lock lets go.
@@ -21,13 +24,13 @@ import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
 import { glslFloat, glslVec3, hexToRgb, type Rgb, SHADOW_DIRECTION } from './shading';
 
-/** Every 3rd contour level is an index line, stronger than the rest. */
-const CONTOUR_INDEX_EVERY = 3;
+/** Every 5th contour level is an index line, half again as heavy as the rest. */
+const CONTOUR_INDEX_EVERY = 5;
 
 const FLOOR = {
   /** Deepest valley and highest ridge tints of the void. */
-  deep: [0.004, 0.01, 0.058] as Rgb,
-  high: [0.03, 0.075, 0.165] as Rgb,
+  deep: [0.006, 0.012, 0.05] as Rgb,
+  high: [0.05, 0.088, 0.112] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
   elevationScale: 0.32,
   /** Nebula haze: world size of its largest wisps, coverage threshold and peak strength. */
@@ -52,49 +55,210 @@ const FLOOR = {
 } as const;
 
 export const CONTOUR_INK = {
-  /** Valley and ridge ink: steel blue climbing to pale ice. */
-  low: [0.2, 0.31, 0.62] as Rgb,
-  high: [0.55, 0.74, 0.95] as Rgb,
-  /** Ordinary (lockable) line: alpha, core half width and glow radius (CSS px). */
-  alpha: 0.46,
-  halfWidth: 0.5,
-  glow: 2.4,
-  /** Index line: every third level, the strongest rail on the floor. */
-  indexAlpha: 0.84,
-  indexHalfWidth: 0.75,
-  indexGlow: 5,
-  indexWhiteMix: 0.16,
+  /** Valley and ridge ink: deep steel blue climbing to a pale teal. */
+  low: [0.16, 0.27, 0.52] as Rgb,
+  high: [0.42, 0.66, 0.8] as Rgb,
+  /**
+   * Ordinary (lockable) line in full light: alpha, core half width and glow
+   * radius (CSS px). Away from every floor light a line shows only
+   * `FLOOR_LIGHT.ambient` of this, so the floor stays two value steps under the actors.
+   */
+  alpha: 0.5,
+  halfWidth: 0.45,
+  glow: 2.2,
+  /** Index line: every fifth level, half again as heavy as an ordinary line. */
+  indexAlpha: 0.78,
+  indexHalfWidth: 0.68,
+  indexGlow: 3.6,
+  indexWhiteMix: 0.1,
   /** Hairline halfway between two levels: a faint, glowless thread that is never caught. */
   hairAlpha: 0.2,
-  hairHalfWidth: 0.4,
+  hairHalfWidth: 0.34,
   /** Glow strength relative to the core, for contour lines only. */
   glowAlpha: 0.26,
 } as const;
 
+/**
+ * Floor lights: every ship, rock and hearth lights the floor around it. A light
+ * lifts the contour ink inside its reach from `ambient` toward full, turns it
+ * toward the light's color, pools a soft ground glow in that color on the void,
+ * and a body's contact shadow darkens floor and ink right under it. Both
+ * backends evaluate the same falloff from the same rows.
+ */
+export const FLOOR_LIGHT = {
+  /** Lights one frame carries; when full, a stronger light replaces the weakest. */
+  capacity: 16,
+  /** Contour ink brightness with no light near it, as a share of its lit look. */
+  ambient: 0.3,
+  /** The most light can lift a line, as a share of its lit look. */
+  maxGain: 1.4,
+  /** How far a fully lit line turns toward the light's color. */
+  tint: 0.6,
+  /** Ground glow on the void, per unit of light intensity, and how much tighter it falls off. */
+  groundGlow: 0.2,
+  /** Contact shadow: how dark the floor and its ink get right under a body. */
+  shadow: 0.78,
+  /**
+   * Light sources. Reach is world units (a hull or rock reach also grows with
+   * its radius); shadow is the contact shadow's radius in body radii.
+   */
+  localShip: { reach: 300, intensity: 1.2, shadow: 2.6 },
+  crewShip: { reach: 250, intensity: 1, shadow: 2.4 },
+  rock: { reach: 90, reachPerRadius: 2.6, intensity: 0.85, shadow: 1.4 },
+  hearth: { reach: 220, reachPerRadius: 1.6, intensity: 0.95 },
+  /** A streamline wake lights the contours it passes: reach and intensity at full ride. */
+  wake: { reach: 130, intensity: 0.55 },
+} as const;
+
+/** x, y, reach, intensity | r, g, b, contact shadow radius (0: none). */
+export const FLOOR_LIGHT_ROW = 8;
+
+export interface FloorLightSample {
+  /** Summed light (0 when nothing is near). */
+  gain: number;
+  /** Light color weighted by its contribution. */
+  tint: Rgb;
+  /** Ground glow color to add to the void. */
+  ground: Rgb;
+  /** 0..1 contact shadow. */
+  shade: number;
+}
+
+/**
+ * The floor light at a world point from `count` rows of `lights`. A light
+ * falls off as (1 - d²/R²)² on the ink and as its square on the ground glow.
+ */
+export function floorLightAt(
+  lights: Float32Array,
+  count: number,
+  x: number,
+  y: number,
+  out: FloorLightSample
+): FloorLightSample {
+  out.gain = 0;
+  out.shade = 0;
+  for (let c = 0; c < 3; c++) {
+    out.tint[c] = 0;
+    out.ground[c] = 0;
+  }
+  for (let i = 0; i < count; i++) {
+    const o = i * FLOOR_LIGHT_ROW;
+    const dx = x - (lights[o] as number);
+    const dy = y - (lights[o + 1] as number);
+    const d2 = dx * dx + dy * dy;
+    const reach = lights[o + 2] as number;
+    const t = Math.max(0, 1 - d2 / (reach * reach));
+    const f = t * t * (lights[o + 3] as number);
+    out.gain += f;
+    for (let c = 0; c < 3; c++) {
+      const color = lights[o + 4 + c] as number;
+      out.tint[c] = (out.tint[c] as number) + color * f;
+      out.ground[c] = (out.ground[c] as number) + color * f * t * t * FLOOR_LIGHT.groundGlow;
+    }
+    const shadow = lights[o + 7] as number;
+    if (shadow > 0) {
+      const s = Math.max(0, 1 - d2 / (shadow * shadow));
+      out.shade = Math.max(out.shade, s * s);
+    }
+  }
+  return out;
+}
+
+/**
+ * Light the ink of one contour line point: the same arithmetic as the GL line
+ * shader's `litInk` with its contact shadow applied. (The twin paints the
+ * contact shadows over the lock afterwards, as the shader applies it after
+ * the lock.) Writes into `out`, starting from the line's own ink.
+ */
+export function litInk(
+  ink: Readonly<ContourInkStyle>,
+  light: Readonly<FloorLightSample>,
+  out: ContourInkStyle
+): ContourInkStyle {
+  const lift =
+    Math.min(FLOOR_LIGHT.maxGain, FLOOR_LIGHT.ambient + light.gain) *
+    (1 - FLOOR_LIGHT.shadow * light.shade);
+  const turn = light.gain > 1e-4 ? Math.min(1, light.gain) * FLOOR_LIGHT.tint : 0;
+  for (let c = 0; c < 3; c++) {
+    const base = ink.color[c] as number;
+    const toward = turn > 0 ? (light.tint[c] as number) / light.gain : base;
+    out.color[c] = base + (toward - base) * turn;
+  }
+  out.alpha = ink.alpha * lift;
+  out.halfWidth = ink.halfWidth;
+  out.glow = ink.glow;
+  return out;
+}
+
+/** GLSL twin of `floorLightAt` and `litInk`; `u_lights` holds two vec4 per light. */
+export const FLOOR_LIGHT_GLSL = `
+uniform vec4 u_lights[${FLOOR_LIGHT.capacity * 2}];
+uniform int u_lightCount;
+void floorLight(vec2 world, out float gain, out vec3 tint, out vec3 ground, out float shade) {
+  gain = 0.0;
+  tint = vec3(0.0);
+  ground = vec3(0.0);
+  shade = 0.0;
+  for (int i = 0; i < ${FLOOR_LIGHT.capacity}; i++) {
+    if (i >= u_lightCount) { break; }
+    vec4 a = u_lights[i * 2];
+    vec4 b = u_lights[i * 2 + 1];
+    vec2 d = world - a.xy;
+    float d2 = dot(d, d);
+    float t = max(0.0, 1.0 - d2 / (a.z * a.z));
+    float f = t * t * a.w;
+    gain += f;
+    tint += b.rgb * f;
+    ground += b.rgb * f * t * t * ${glslFloat(FLOOR_LIGHT.groundGlow)};
+    if (b.w > 0.0) {
+      float s = max(0.0, 1.0 - d2 / (b.w * b.w));
+      shade = max(shade, s * s);
+    }
+  }
+}
+// Lifts and tints the ink; returns how much the contact shadow keeps (1: none), which the
+// caller applies after the lock, so a hull sits in a dark pocket even on its own lit rail.
+float litInk(vec2 world, inout vec3 color, inout float alpha) {
+  float gain;
+  vec3 tint;
+  vec3 ground;
+  float shade;
+  floorLight(world, gain, tint, ground, shade);
+  float lift = min(${glslFloat(FLOOR_LIGHT.maxGain)}, ${glslFloat(FLOOR_LIGHT.ambient)} + gain);
+  if (gain > 1e-4) {
+    color = mix(color, tint / gain, min(1.0, gain) * ${glslFloat(FLOOR_LIGHT.tint)});
+  }
+  alpha *= lift;
+  return 1.0 - ${glslFloat(FLOOR_LIGHT.shadow)} * shade;
+}`;
+
 export const CONTOUR_LOCK_LOOK = {
   /** World radius (gaussian) over which a lock lights the ridden level. */
   radius: 320,
-  /** A tighter hot spot right under the ship: world radius and extra lock strength. */
+  /**
+   * A tighter hot spot right under the ship: world radius and extra lock
+   * strength. Kept low so the hull's silhouette and rim stay on top of the rail.
+   */
   hotRadius: 110,
-  hotGain: 0.6,
+  hotGain: 0.2,
   /** How far the lit line turns to the pilot's color, and how opaque it gets. */
   colorMix: 1,
   opacity: 0.95,
   /** Extra core half width (CSS px), glow radius factor and glow strength factor at full lock. */
   widen: 0.85,
   glowGrowth: 1.6,
-  glowGain: 2.4,
+  glowGain: 1.8,
   /** Above full lock (the pulse riding over the lit rail) the core runs toward white. */
-  hotWhite: 0.55,
+  hotWhite: 0.3,
   /** A capture in reach breathes at this strength and rate. */
   candidate: 0.34,
   candidateSwing: 0.1,
   candidateHz: 1.1,
   /** Engage pulse: seconds, world reach, band half width and peak strength. */
-  pulseSeconds: 0.5,
+  pulseSeconds: 0.38,
   pulseReach: 1100,
-  pulseBand: 54,
-  pulseGain: 1,
+  pulseBand: 44,
+  pulseGain: 1.1,
   /** A released lock fades over this long instead of snapping off. */
   releaseSeconds: 0.24,
 } as const;

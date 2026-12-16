@@ -125,7 +125,7 @@ uv or mypy. No Wiki behavior or media baseline changes.
 ## Git hooks
 
 Local agents are trusted. Setup runs `git config --local core.hooksPath .git-hooks`,
-so Git runs `.git-hooks/pre-commit` straight from the
+so Git runs `.git-hooks/pre-commit` and `.git-hooks/pre-merge-commit` straight from the
 working tree, with no snapshot, digest or approval. The path is relative, so each
 linked worktree runs its own hooks; setup gives a worktree-scoped `core.hooksPath`
 the same value, and fails loudly if a dependency install changed it. Claude desktop
@@ -136,7 +136,10 @@ commits. A change to a hook, `gate/gate-lib.sh` or setup takes effect on the nex
 commit, with nothing to approve or reinstall. The warm session hook sets the same
 path.
 
-Pre-commit runs only fast checks, in about 15 seconds.
+Pre-commit runs only fast checks, in about 15 seconds. It formats and applies Biome's
+safe fixes to each fully staged file and stages the result; a partly staged file is only
+checked, so its unstaged edits stay out of the commit. `npm run fix` applies the same fixes to
+the whole tree.
 [CI and local review](ci-and-local-review.md#where-each-check-runs) lists what
 each hook, `npm run check:changed`, `npm run gate` and CI run.
 

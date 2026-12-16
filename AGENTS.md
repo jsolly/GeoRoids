@@ -258,8 +258,9 @@ and a separate verified PR in each affected repository.
 
 This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
 `core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
-hooks straight from its own working tree, linked worktrees included. Local
-agents are trusted: there is no hook snapshot, digest or approval step. See
+hooks straight from its own working tree, linked worktrees included. Pre-commit
+fixes formatting in fully staged files and restages them. Local agents are
+trusted: there is no hook snapshot, digest or approval step. See
 [development and release](docs/development.md#git-hooks).
 
 ## Agent environment

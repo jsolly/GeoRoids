@@ -171,8 +171,9 @@ class Ship {
   /** The tow cable on this hull's authoritative row, or a local offline latch. */
   towCable: TowCable | null = null;
   /**
-   * The local tow cable's pull on the hull, flown on the next movement step
-   * and then spent (`RockMotion.takeHullPull`, `shared/physics/towSpring.ts`).
+   * The local tow cable's pull on the hull, spent on the next `update`: flown
+   * when the hull flies itself, dropped when it does not
+   * (`RockMotion.takeHullPull`, `shared/physics/towSpring.ts`).
    */
   readonly towPull: Velocity = { x: 0, y: 0 };
   /** When this hull's cable last took hold (`performance.now()`): the line flashes taut. */
@@ -528,6 +529,13 @@ class Ship {
 
   /** Advance one 60 Hz simulation step, including movement and combat timers. */
   update(): void {
+    // The cable's pull from the last rock step lands only on a frame this hull flies itself: a
+    // hull the server carries, or one downed, riding or wrecked, drops it, so a pull never
+    // piles up while the hull is not flown and lands all at once when flight resumes.
+    const pullX = this.towPull.x;
+    const pullY = this.towPull.y;
+    this.towPull.x = 0;
+    this.towPull.y = 0;
     if (
       (this.downedUntil != null && this.downedUntil !== 0 && !Number.isNaN(this.downedUntil)) ||
       this.rescue
@@ -561,18 +569,14 @@ class Ship {
     }
 
     if (!this.serverOwnsMotion) {
-      this.updateMovement();
+      this.updateMovement(pullX, pullY);
     }
     this.updateShootCooldown();
     this.moveLasers();
   }
 
   // Update ship movement (position, velocity, rotation)
-  private updateMovement(): void {
-    const pullX = this.towPull.x;
-    const pullY = this.towPull.y;
-    this.towPull.x = 0;
-    this.towPull.y = 0;
+  private updateMovement(pullX: number, pullY: number): void {
     if (this.cargoHover && !this.movementLocked) {
       this.releaseContourLock();
       this.velocity = { x: 0, y: 0 };

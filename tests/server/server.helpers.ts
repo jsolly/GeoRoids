@@ -1645,6 +1645,11 @@ export class PredictingClient {
    * rock somewhere else.
    */
   contactPushPx = 0;
+  /**
+   * How the ship's own flight step (`Ship.update`: engines, rail and the tow cable's pull) changed
+   * the hull's velocity on the last frame played; a frame the server carries the hull, nothing.
+   */
+  readonly flightStep = { x: 0, y: 0 };
   private readonly correction = new LocalCorrection();
   private readonly reconciliation = new PlayerMotionReconciliation(
     this.clock,
@@ -1820,7 +1825,10 @@ export class PredictingClient {
         : steeringTurn(ship.angle, input.heading, turnSpeed);
     ship.thrusting = !input.brake;
     this.clock.advanceFrame();
+    const { x, y } = ship.velocity;
     ship.update();
+    this.flightStep.x = ship.velocity.x - x;
+    this.flightStep.y = ship.velocity.y - y;
     this.rocks.step(this.rockFrame);
     this.rocks.takeHullPull(ship.towPull);
     const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));

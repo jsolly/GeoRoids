@@ -9,16 +9,13 @@ reproduces that battery locally.
 
 ## Required PR checks
 
-`static-checks`, `actions-contracts`, `scenario-tests`, `wiki-media` and
-`railpack-build` start concurrently.
+`static-checks`, `actions-contracts`, `scenario-tests` and `railpack-build`
+start concurrently.
 Static checks cover Python types, lint, formatting, unused code, Markdown, YAML,
 TypeScript, Astro/Svelte diagnostics and benchmark types.
 Actions contracts run `npm run check:actions` (actionlint and ShellCheck).
 Scenario tests run `npm run build` (which includes the Wiki source review),
-install Chromium and run `npm test`, both suites. Wiki media verifies
-the committed demonstration baseline on `ubuntu-24.04`, the x64 platform that owns
-it, and uploads a regenerated candidate when it is stale
-([Wiki maintenance](wiki-maintenance.md#generate-or-verify-gifs)). Railpack build
+install Chromium and run `npm test`, both suites. Railpack build
 runs `scripts/railpack-build.sh` on `ubuntu-24.04`: the Railpack release pinned
 as `railpackVersion` in `.railway/railway.ts` plans the checkout. The script
 then checks the plan: the build context excludes `.mise.toml` and `mise.lock`,
@@ -40,64 +37,31 @@ registry failure there is handled by re-running the failed jobs. A failure cause
 by a new third-party image or tool release, such as a re-pushed builder tag, needs
 an owner decision rather than a re-run. The other lanes run on arm64.
 
-The required `ci` aggregate succeeds only when all five lanes succeed and, on
-pull requests, the security aggregate succeeds too.
-Failed, cancelled, skipped or absent required evidence cannot pass. The `ci` job
-runs CI's one Gitleaks scan, of the range the pull request or main push adds,
-with the release whose archive URL and checksum `mise.lock` records for the
-runner. Lanes that need Node or uv install them with `jdx/mise-action` from
-`.mise.toml` and `mise.lock` (no shims, no cache, mise's GitHub token cleared
-right after). `railway-preview.yml` keeps `setup-node` from `.nvmrc`, and the
-zizmor job runs no action.
-Post-merge CI reuses successful PR evidence only for the identical Git tree and
-matching lane. Missing proof reruns that lane; manual dispatch validates normally.
+The required `ci` aggregate succeeds only when all four lanes succeed.
+Failed, cancelled, skipped or absent required evidence cannot pass. Lanes that
+need Node or uv install them with `jdx/mise-action` from `.mise.toml` and
+`mise.lock` (no shims, no cache, mise's GitHub token cleared right after).
+`railway-preview.yml` keeps `setup-node` from `.nvmrc`.
+Every push to `main` and every manual run validates all four lanes again.
 Dependabot PRs run the same lanes and `ci`; labels start no runs.
 
-The PR security jobs live in `.github/workflows/ci.yml` alongside the five
-validation lanes. The security group runs Semgrep `p/default --error` against the pull-request base, scans
-`package-lock.json` with osv-scanner, and audits workflows with zizmor online.
-The zizmor job hands the scanner its read-only job token, so it also checks each
-pinned action commit against GitHub: that the commit is in the action's own
-repository rather than a fork, that its release comment names it, and that no
-known advisory covers it. The job runs no action: it fetches the pull request's
-merge commit with git, so an action pinned to an impostor commit cannot run in
-the job that audits it or change its verdict. The audit collects every workflow,
-even one a `.gitignore` entry names, and asks only github.com, whatever
-`GH_HOST` says. zizmor reads a file only when its name ends in a lowercase
-`.yml` or `.yaml` extension after a stem, so name every file under `.github`
-that way, never `x.YML` or a bare `.yml`; no automated test rejects another
-spelling now. Without a token, or with zizmor's offline switches set,
-`scripts/security-scan.sh zizmor-online` fails instead of auditing offline.
-Nothing automated now keeps zizmor's config, an inline `# zizmor: ignore[...]`
-comment, ignore rules on files under `.github`, an `actions.lock` file or extra
-job or workflow settings from switching those online checks off, so review
-must. Other findings may be
-excused inline, on the line they concern, with the rule named. Review still owns a hand-edited pin's
-choice of release: the audit accepts any genuine release's current commit,
-including an older one or a tag upstream has just moved. Pre-commit keeps the
-offline audit, which needs no network.
-The `security` job needs those three scanners and runs even after a scanner
-fails. It fails unless every one succeeded. Required `ci` waits for it and
-rejects any other result before the aggregate job's checkout. Both `ci` and
-`security` retain their exact check names for required-check matching. Security scanners run
-on every PR, including Dependabot; main pushes and manual runs retain the five
-validation lanes without repeating PR scans. Security results are never reused
-from exact-tree lane proofs. CI checkouts use the existing canonical v7.0.1 pin.
-Branch protection is unchanged.
+CI runs no security scanner. GitHub secret scanning with push protection blocks
+pushed secrets, and Dependabot alerts and security updates cover vulnerable
+dependencies. Review owns a hand-edited action pin's commit and release comment.
+CI checkouts use the existing canonical v7.0.1 pin. Branch protection requires
+only `ci`.
 The agent that opens a pull request arms native squash auto-merge on its
-reviewed head, and GitHub merges once `ci` and `security` have succeeded. Hold
-one by converting it to a draft or by running `gh pr merge --disable-auto`.
+reviewed head, and GitHub merges once `ci` has succeeded. Hold one by converting
+it to a draft or by running `gh pr merge --disable-auto`.
 
 ## Local review
 
 Testing commands and suite rules live in [tests/AGENTS.md](../tests/AGENTS.md). Publication
 requires `npm run check:changed` locally and every CI lane; `npm run gate`
 reproduces the complete battery locally. Before that battery, `gate/run.sh` runs
-the scanner stages: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep
-`p/default`, OSV-Scanner over `package-lock.json`, and Checkov on the CloudFormation
-template. Pre-commit and pre-push stay offline; [Git hooks](development.md#git-hooks)
-names each stage. `scripts/gate-receipt.mjs` `STAGES` is the source of truth for the
-battery after those scans: Python types, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
+Checkov on the CloudFormation template. Pre-commit stays offline;
+[Git hooks](development.md#git-hooks) names each stage. `scripts/gate-receipt.mjs`
+`STAGES` is the source of truth for the battery after Checkov: Python types, lint, Knip, ts-prune, class members, Markdown, YAML, Actions, TypeScript, Astro/Svelte diagnostics, frontend formatting, benchmark types, build, and both scenario suites. There is no coverage reporting.
 
 ## Production verification
 

@@ -1,0 +1,24 @@
+{
+  "note": "Plan 2 scanner and byte-check removal: package.json drops the wiki:media:check script and swaps the asset-boundaries byte check in check:ts for a plain TypeScript check of the asset tools; scripts/wiki-media.ts loses only its --verify byte-compare mode, so generating the GIFs, PNGs and manifest is unchanged; src/constants/context7.ts loses only a gitleaks:allow comment, the key value is unchanged. No player rule, control, value, Wiki text or demonstration changed.",
+  "sources": {
+    "package.json": {
+      "reviewed": "sha256:bf864af04fbdd7e92083824e3e21d1805004110087f53b24558b8fff64531896",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "scripts/wiki-media.ts": {
+      "reviewed": "sha256:6776bd15b6e53916a901855a79bf47ec7b709e95b772fa53815fed521367d363",
+      "replaces": ["20261215T012448752Z-0b5e91b96c.json"]
+    },
+    "src/constants/context7.ts": {
+      "reviewed": "sha256:71af20443e20022bab3fd5d245b55d294fd07ba25062035dafe7dc80757e96fa",
+      "replaces": ["20261204T000000000Z-legacy-digests.json"]
+    }
+  },
+  "topics": ["field-manual"],
+  "media": [],
+  "owners": {
+    "package.json": "field-manual",
+    "scripts/wiki-media.ts": "field-manual",
+    "src/constants/context7.ts": "field-manual"
+  }
+}

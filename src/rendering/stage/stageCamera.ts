@@ -32,6 +32,13 @@ export interface StageView {
   readonly focalPx: number;
   readonly width: number;
   readonly height: number;
+  /**
+   * Column-major 3×3 taking a world normal into the light frame: x camera right, y screen
+   * down, z toward the camera. The shading model's key, fill and rim are fixed in that frame,
+   * so the stage is lit from the viewer's upper left as play is; straight overhead with north
+   * up (the play camera) it is the identity, and stage and play light agree exactly.
+   */
+  readonly lightFrame: Float32Array;
 }
 
 const NEAR = 4;
@@ -92,8 +99,20 @@ export function stageView(pose: StagePose, width: number, height: number): Stage
   projection[10] = (FAR + NEAR) / (NEAR - FAR);
   projection[11] = -1;
   projection[14] = (2 * FAR * NEAR) / (NEAR - FAR);
+  const lightFrame = Float32Array.of(
+    r[0],
+    -(u[0] as number),
+    -f[0],
+    r[1],
+    -(u[1] as number),
+    -f[1],
+    r[2],
+    -(u[2] as number),
+    -f[2]
+  );
   return {
     viewProjection: multiply(projection, view, new Float32Array(16)),
+    lightFrame,
     eye,
     focalPx: (focal * height) / 2,
     width,

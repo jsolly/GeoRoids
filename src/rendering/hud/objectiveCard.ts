@@ -55,26 +55,38 @@ export function drawObjectiveCard(
   });
   if (compact) {
     const cy = y + h / 2;
-    ringGauge(ctx, x + 14, cy, 7, 2.5, objective.progress, ACCENT);
+    // The ring carries the build's percentage, so even a fresh build order reads as a goal.
+    ringGauge(ctx, x + 15, cy, 9.5, 2.5, objective.progress, ACCENT);
+    drawValue(
+      ctx,
+      `${Math.floor(objective.progress * 100)}`,
+      x + 15,
+      cy + 0.5,
+      8,
+      HUD_INK.text,
+      'center',
+      700
+    );
     const chips = objective.requirements.length;
-    const chipStep = 14;
+    const chipStep = 15;
     const chipX = x + w - 7 - chipStep * chips;
     drawValue(
       ctx,
       `${objective.title} \u2192 ${objective.next}`,
-      x + 27,
+      x + 30,
       cy,
       10,
       HUD_INK.text,
       'left',
       600,
-      Math.max(10, chipX - 6 - (x + 27))
+      Math.max(10, chipX - 6 - (x + 30))
     );
     objective.requirements.forEach((requirement, index) => {
       const cx = chipX + index * chipStep + chipStep / 2;
       const ratio = Math.min(1, requirement.have / Math.max(1, requirement.need));
-      ctx.globalAlpha = ratio >= 1 ? 1 : 0.45 + 0.45 * ratio;
-      requirementIcon(ctx, requirement, cx, cy - 2, 3.6);
+      // Icons stay lit in their mineral color; the bar under each shows how much is in.
+      ctx.globalAlpha = ratio >= 1 ? 1 : 0.8;
+      requirementIcon(ctx, requirement, cx, cy - 2, 4.2);
       ctx.globalAlpha = 1;
       ctx.fillStyle = HUD_INK.track;
       ctx.fillRect(cx - 5, cy + 5, 10, 2);

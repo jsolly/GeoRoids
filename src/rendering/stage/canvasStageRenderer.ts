@@ -19,6 +19,7 @@ import { type Projected, projectPoint, type StageView } from './stageCamera';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import {
   CHANNELS,
+  FLASH_COLOR,
   FLOOR_INK_FLOATS,
   floorInk,
   GRID_COLOR,
@@ -29,6 +30,7 @@ import {
   type StageMeshInstance,
   type StageMeshKey,
   type StageStreak,
+  stageRimEdge,
 } from './stageScene';
 
 function channel(value: number): number {
@@ -89,8 +91,13 @@ export class CanvasStageRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, view.width, view.height);
     ctx.globalCompositeOperation = 'lighter';
-    for (const star of this.stars) {
-      this.streak(view, star);
+    if (frame.starGain > 0) {
+      for (const star of this.stars) {
+        this.streak(view, star, frame.starGain);
+      }
+    }
+    for (const glow of frame.backdrop) {
+      this.streak(view, glow, 1);
     }
     ctx.globalCompositeOperation = 'source-over';
     this.floorLines(frame);
@@ -101,7 +108,7 @@ export class CanvasStageRenderer {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
-    this.paintMeshes(view, frame.base);
+    this.paintMeshes(view, frame.base, frame.fresnel);
     this.gridLines(frame);
     ctx.globalCompositeOperation = 'lighter';
     for (const decal of frame.decals) {
@@ -110,12 +117,16 @@ export class CanvasStageRenderer {
       }
     }
     ctx.globalCompositeOperation = 'source-over';
-    this.paintMeshes(view, frame.bodies);
+    this.paintMeshes(view, frame.bodies, frame.fresnel);
     ctx.globalCompositeOperation = 'lighter';
     for (const streak of frame.streaks) {
-      this.streak(view, streak);
+      this.streak(view, streak, 1);
     }
     ctx.globalCompositeOperation = 'source-over';
+    if (frame.flash > 0.002) {
+      ctx.fillStyle = rgba(FLASH_COLOR, Math.min(1, frame.flash));
+      ctx.fillRect(0, 0, view.width, view.height);
+    }
   }
 
   private floorLines(frame: StageFrame): void {
@@ -125,6 +136,8 @@ export class CanvasStageRenderer {
     const styles = this.floor.ink;
     const line = this.line;
     const lit = this.lit;
+    const ox = frame.floor.x;
+    const oy = frame.floor.y;
     const p0 = this.p0;
     const p1 = this.p1;
     for (const bucket of this.buckets.values()) {
@@ -133,10 +146,10 @@ export class CanvasStageRenderer {
     const margin = 40;
     const count = segments.length / 4;
     for (let i = 0; i < count; i++) {
-      const ax = segments[i * 4] as number;
-      const ay = segments[i * 4 + 1] as number;
-      const bx = segments[i * 4 + 2] as number;
-      const by = segments[i * 4 + 3] as number;
+      const ax = (segments[i * 4] as number) + ox;
+      const ay = (segments[i * 4 + 1] as number) + oy;
+      const bx = (segments[i * 4 + 2] as number) + ox;
+      const by = (segments[i * 4 + 3] as number) + oy;
       projectPoint(view, ax, ay, 0, p0);
       projectPoint(view, bx, by, 0, p1);
       if (p0.depth <= 1 || p1.depth <= 1) {
@@ -238,10 +251,14 @@ export class CanvasStageRenderer {
     }
   }
 
-  private paintMeshes(view: StageView, instances: readonly StageMeshInstance[]): void {
+  private paintMeshes(
+    view: StageView,
+    instances: readonly StageMeshInstance[],
+    fresnel: number
+  ): void {
     this.facetCount = 0;
     for (const instance of instances) {
-      this.collect(view, instance);
+      this.collect(view, instance, fresnel);
     }
     const list = this.facets;
     const used = list.slice(0, this.facetCount).sort((a, b) => b.depth - a.depth);
@@ -261,7 +278,8 @@ export class CanvasStageRenderer {
     }
   }
 
-  private collect(view: StageView, instance: StageMeshInstance): void {
+  private collect(view: StageView, instance: StageMeshInstance, fresnel: number): void {
+    const light = view.lightFrame;
     const mesh = this.meshes[instance.mesh];
     const v = mesh.vertices;
     const m = instance.model;
@@ -296,6 +314,13 @@ export class CanvasStageRenderer {
       const wnx = (r[0] as number) * nx + (r[3] as number) * ny + (r[6] as number) * nz;
       const wny = (r[1] as number) * nx + (r[4] as number) * ny + (r[7] as number) * nz;
       const wnz = (r[2] as number) * nx + (r[5] as number) * ny + (r[8] as number) * nz;
+      // Into the light frame, where the key, fill and rim are fixed as in play.
+      const lnx =
+        (light[0] as number) * wnx + (light[3] as number) * wny + (light[6] as number) * wnz;
+      const lny =
+        (light[1] as number) * wnx + (light[4] as number) * wny + (light[7] as number) * wnz;
+      const lnz =
+        (light[2] as number) * wnx + (light[5] as number) * wny + (light[8] as number) * wnz;
       const tone = v[at + 6] as number;
       const material = Math.floor(tone + 0.001);
       if (instance.mineral === undefined) {
@@ -310,12 +335,12 @@ export class CanvasStageRenderer {
         );
         shadeFacet(
           {
-            nx: wnx,
-            ny: wny,
-            nz: wnz,
+            nx: lnx,
+            ny: lny,
+            nz: lnz,
             base: this.surface.base,
             gloss: this.surface.gloss,
-            edge: edge / 3,
+            edge: stageRimEdge(edge / 3, lnz, fresnel),
             identity: instance.identity,
             rimStrength: instance.rim,
             flash: 0,
@@ -328,12 +353,12 @@ export class CanvasStageRenderer {
       } else {
         shadeRockFacet(
           {
-            nx: wnx,
-            ny: wny,
-            nz: wnz,
+            nx: lnx,
+            ny: lny,
+            nz: lnz,
             cx: 0,
             cy: 0,
-            edge: edge / 3,
+            edge: stageRimEdge(edge / 3, lnz, fresnel),
             jitter: tone - material,
             mineral: instance.mineral,
             identity: instance.identity,
@@ -403,7 +428,7 @@ export class CanvasStageRenderer {
     ctx.restore();
   }
 
-  private streak(view: StageView, streak: StageStreak): void {
+  private streak(view: StageView, streak: StageStreak, gain: number): void {
     const a = projectPoint(view, streak.a[0], streak.a[1], streak.a[2], this.p0);
     const b = projectPoint(view, streak.b[0], streak.b[1], streak.b[2], this.p1);
     if (a.depth <= 1 || b.depth <= 1) {
@@ -414,11 +439,12 @@ export class CanvasStageRenderer {
       return;
     }
     const ctx = this.ctx;
+    const intensity = streak.intensity * gain;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (length < radius * 0.25) {
       const gradient = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, radius * 2);
-      gradient.addColorStop(0, rgba(streak.color, streak.intensity));
-      gradient.addColorStop(0.3, rgba(streak.color, streak.intensity * 0.45));
+      gradient.addColorStop(0, rgba(streak.color, intensity));
+      gradient.addColorStop(0.3, rgba(streak.color, intensity * 0.45));
       gradient.addColorStop(1, rgba(streak.color, 0));
       ctx.fillStyle = gradient;
       ctx.beginPath();
@@ -428,7 +454,7 @@ export class CanvasStageRenderer {
     }
     ctx.lineCap = 'round';
     for (const [width, share] of STREAK_LAYERS) {
-      ctx.strokeStyle = rgba(streak.color, streak.intensity * share);
+      ctx.strokeStyle = rgba(streak.color, intensity * share);
       ctx.lineWidth = radius * width;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);

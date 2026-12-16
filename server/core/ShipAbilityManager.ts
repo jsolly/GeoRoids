@@ -4,7 +4,8 @@ import { SATELLITE_PICKUP } from '../../shared/constants/gameplay';
 import { canEquipUtility } from '../../shared/equipment';
 import { EXPLORATION_RANGE } from '../../shared/exploration';
 import { type FurnaceField, withinDarkFurnaceReach } from '../../shared/furnaceField';
-import { loadoutScanReach } from '../../shared/loadoutStats';
+import { loadoutScanReach, loadoutTowPull } from '../../shared/loadoutStats';
+import { emptyTowStep, type TowEnd, towHullInvMass } from '../../shared/physics/towSpring';
 import {
   activateAbilityOnHost,
   clearHaulerLatch,
@@ -20,7 +21,7 @@ import {
   isTowCableUtility,
   scoutUtilityOf,
 } from '../../shared/shipUtilities';
-import type { AsteroidData, Position, TapEjected, Velocity } from '../../shared-types';
+import type { AsteroidData, Position, TapEjected, TowEvent, Velocity } from '../../shared-types';
 import type { AsteroidManager } from './AsteroidManager';
 import type { CivicTransactions } from './CivicTransactions';
 import type { EntityManager, GameEntity } from './EntityManager';
@@ -54,6 +55,13 @@ interface ShipAbilityInputs {
    * owner always exists by then.
    */
   canTarget: ToolFlightManager['canTarget'];
+  /**
+   * Where a pilot's own browser flew its hull on `frame`
+   * (`PlayerMotionService.flownHullInto`); false when the server moves it.
+   */
+  flownHull: (actorId: string, frame: number, out: TowEnd) => boolean;
+  /** Whether a pilot's own browser flies its hull (`PlayerMotionService.clientFlies`). */
+  motionClientFlies: (actorId: string) => boolean;
   frame: () => number;
   now: () => number;
   revealArea: (position: Position, range: number) => void;
@@ -111,6 +119,17 @@ function markSurveyedAsteroids(
  */
 export class ShipAbilityManager {
   private pendingTapEjections: TapEjected[] = [];
+  private pendingTowEvents: TowEvent[] = [];
+  /** Each host's cable cargo last frame and this one, to tell a fresh cable from a held one. */
+  private cables = new Map<string, string>();
+  private nextCables = new Map<string, string>();
+  /** The hull end of a client-flown cable: a copy, since the pilot's browser flies the hull. */
+  private readonly flownEnd: TowEnd = {
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    invMass: 0,
+  };
+  private readonly towStep = emptyTowStep();
 
   constructor(private readonly inputs: ShipAbilityInputs) {}
 
@@ -195,13 +214,21 @@ export class ShipAbilityManager {
       if (target && 'contourRider' in target && isTowCableUtility(entity)) {
         target.contourRider = null;
       }
-      pullHarpoonTarget(
+      // A hull its pilot's browser flies takes its share of the load there
+      // (`RockMotion.takeHullPull`), crew cargo included (`towHeldCargo`); the
+      // cable reads it where it was flown on this frame, and only the cargo
+      // moves here. A hull the server holds takes its share on the row.
+      const flown = entity.towCable ? this.hullEnd(entity, frame) : undefined;
+      const step = pullHarpoonTarget(
         entity,
         target ? [target] : [],
         target !== undefined &&
           !target.id.startsWith('frontier:') &&
-          (towCrew.get(target.id) ?? 0) >= asteroidCrewNeeded(target.size ?? 0)
+          (towCrew.get(target.id) ?? 0) >= asteroidCrewNeeded(target.size ?? 0),
+        flown,
+        this.towStep
       );
+      this.noteCable(entity, target, step);
       const extract = tickTapExtract(entity, target);
       if ((extract === 'burst' || extract === 'complete') && target) {
         const burst =
@@ -236,6 +263,10 @@ export class ShipAbilityManager {
         }
       }
     }
+    const held = this.cables;
+    held.clear();
+    this.cables = this.nextCables;
+    this.nextCables = held;
     for (const rock of this.inputs.rocks.boostedAsteroids()) {
       if (rock.boost?.phase !== 'armed') {
         continue;
@@ -402,7 +433,78 @@ export class ShipAbilityManager {
     return this.pendingTapEjections.splice(0);
   }
 
+  /** Cables that took hold or snapped since the last drain, for every pilot nearby. */
+  drainTowEvents(): TowEvent[] {
+    return this.pendingTowEvents.splice(0);
+  }
+
+  /**
+   * The hull end of `entity`'s cable on `frame`: a copy of where its pilot's
+   * browser flew it, or of its row when no flown pose reaches the frame, so
+   * the cable never writes a velocity the pilot owns. Undefined when the
+   * server moves the hull, so the cable pulls on the row itself.
+   */
+  private hullEnd(entity: GameEntity, frame: number): TowEnd | undefined {
+    const end = this.flownEnd;
+    end.invMass = towHullInvMass(entity);
+    end.pull = loadoutTowPull(entity);
+    if (this.inputs.flownHull(entity.id, frame, end)) {
+      return end;
+    }
+    if (!this.inputs.motionClientFlies(entity.id)) {
+      return undefined;
+    }
+    end.position.x = entity.position.x;
+    end.position.y = entity.position.y;
+    end.velocity.x = entity.velocity.x;
+    end.velocity.y = entity.velocity.y;
+    return end;
+  }
+
+  /**
+   * Report a cable that took hold this frame (the hook's first tug) or snapped,
+   * and remember which cargo each host holds for the next frame.
+   */
+  private noteCable(
+    entity: GameEntity,
+    target: { id: string; position: Position } | undefined,
+    step: ReturnType<typeof pullHarpoonTarget>
+  ): void {
+    if (step?.state === 'snapped' && target) {
+      this.pushTowEvent({
+        kind: 'snap',
+        hostId: entity.id,
+        cargoId: target.id,
+        position: { x: target.position.x, y: target.position.y },
+        tension: step.demand,
+      });
+      return;
+    }
+    const cargoId = entity.towCable?.targetId;
+    if (cargoId === undefined || !target) {
+      return;
+    }
+    this.nextCables.set(entity.id, cargoId);
+    if (this.cables.get(entity.id) !== cargoId) {
+      this.pushTowEvent({
+        kind: 'attach',
+        hostId: entity.id,
+        cargoId,
+        position: { x: target.position.x, y: target.position.y },
+        tension: step?.tension ?? 0,
+      });
+    }
+  }
+
+  private pushTowEvent(event: TowEvent): void {
+    if (this.pendingTowEvents.length >= this.inputs.maximumPendingEjections) {
+      this.pendingTowEvents.shift();
+    }
+    this.pendingTowEvents.push(event);
+  }
+
   clearPendingFeedback(): void {
     this.pendingTapEjections = [];
+    this.pendingTowEvents = [];
   }
 }

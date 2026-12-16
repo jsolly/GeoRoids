@@ -47,10 +47,11 @@ export async function openGame(browser: Browser, game: GameServer, device: Devic
 }
 
 /**
- * Types a pilot name on the start screen and flies in, skipping the spawn fly-in. Any key skips
- * the fly-in; Alt is one no flight control reads, so the skip neither fires (Space fires on its
- * release) nor steers. The playfield shows only once the server has answered the join, and the
- * fly-in starts in the same task, so the skip always finds it.
+ * Types a pilot name on the start screen and flies in, skipping the title's launch. Any key skips
+ * the launch once play has started under it; Alt is one no flight control reads, so the skip
+ * neither fires (Space fires on its release) nor steers. The playfield shows only once the server
+ * has answered the join, and play hands the launch its landing in the same task, so the skip
+ * always finds it.
  */
 export async function joinAs(page: Page, pilot: string): Promise<void> {
   const start = startScreen(page);
@@ -58,7 +59,7 @@ export async function joinAs(page: Page, pilot: string): Promise<void> {
   await start.join.click();
   await playfield(page).waitFor({ state: 'visible' });
   await page.keyboard.press('Alt');
-  await page.locator('#spawn-fly-in').waitFor({ state: 'hidden' });
+  await page.locator('#title-stage').waitFor({ state: 'hidden' });
 }
 
 /**
@@ -115,6 +116,8 @@ interface Pose {
   readonly angle: number;
   /** Where the frame shows the ship, in world units (y grows south). */
   readonly position: { readonly x: number; readonly y: number };
+  /** The share of its hull the frame shows the ship holding, 0 to 1. */
+  readonly hull: number;
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -122,19 +125,33 @@ function headingChange(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+/** Every pose `page`'s client reported for its own ship, in the order it sent them. */
+async function reportedUpdates(page: Page): Promise<Record<string, unknown>[]> {
+  return (await sentOnGameSockets(page)).flatMap((text) => {
+    const message: unknown = text === '' ? undefined : JSON.parse(text);
+    if (record(message) && message['type'] === 'update' && record(message['data'])) {
+      return [message['data']];
+    }
+    return [];
+  });
+}
+
 /**
  * Every heading `page`'s client reported for its own ship, in the order it sent them: read from
  * the page's own count of what it sent, so none is still on its way to this process.
  */
 export async function reportedHeadings(page: Page): Promise<number[]> {
-  return (await sentOnGameSockets(page)).flatMap((text) => {
-    const message: unknown = text === '' ? undefined : JSON.parse(text);
-    if (record(message) && message['type'] === 'update' && record(message['data'])) {
-      const angle = message['data']['angle'];
-      return typeof angle === 'number' ? [angle] : [];
-    }
-    return [];
-  });
+  return (await reportedUpdates(page)).flatMap((data) =>
+    typeof data['angle'] === 'number' ? [data['angle']] : []
+  );
+}
+
+/**
+ * Whether each pose `page`'s client reported asked the server to hold its hull still and out of
+ * collisions (an open map, or the title's launch still flying the pilot in), in the order sent.
+ */
+export async function reportedHolds(page: Page): Promise<boolean[]> {
+  return (await reportedUpdates(page)).map((data) => data['overlayHold'] === true);
 }
 
 /**
@@ -239,6 +256,7 @@ class Seen {
         sequence: read.metadata.sequence,
         angle: entity.angle,
         position: { x: entity.position.x, y: entity.position.y },
+        hull: entity.health / Math.max(1, entity.maxHealth),
       });
     }
   }
@@ -385,10 +403,11 @@ export async function crewmateFrom(
   observer: { refresh(): Promise<void>; readonly poses: ReadonlyMap<string, Pose> },
   from: string,
   to: string
-): Promise<{ range: number; compass: string[] }> {
+): Promise<{ range: number; compass: string[]; hull: number }> {
   await observer.refresh();
   const a = observer.poses.get(from)?.position;
-  const b = observer.poses.get(to)?.position;
+  const target = observer.poses.get(to);
+  const b = target?.position;
   assert(a && b, `The observer's frames show no ship ${a ? to : from}`);
   const bearing = Math.atan2(b.y - a.y, b.x - a.x);
   const eighth = Math.PI / 4;
@@ -397,5 +416,9 @@ export async function crewmateFrom(
     const step = Math.round((bearing + lean) / eighth);
     compass.add(COMPASS[((step % 8) + 8) % 8] ?? 'east');
   }
-  return { range: Math.hypot(b.x - a.x, b.y - a.y), compass: [...compass] };
+  return {
+    range: Math.hypot(b.x - a.x, b.y - a.y),
+    compass: [...compass],
+    hull: target?.hull ?? 0,
+  };
 }

@@ -554,6 +554,8 @@ export const scenarios = {
       {
         action: 'smash',
         target: 'target',
+        // The hull passes 8 clear of the target's rim; the wider cargo trailing behind does not.
+        hullClearance: HAULER_R + 8,
         captures: { pass: 'swing', impact: 'impact', after: 'debris' },
       },
       { action: 'wait', ms: 1000 },

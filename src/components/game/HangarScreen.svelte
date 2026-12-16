@@ -136,7 +136,7 @@
     const mounted = new HangarStageController(host, stageCanvas, labelCanvas, {
       select(slot) {
         if (slot !== null && slot !== selected) {
-          playCue('ui-select');
+          playCue('hangar-select');
         }
         chooseSlot(slot);
       },
@@ -409,7 +409,7 @@
                       aria-pressed={selected === slot.slot}
                       data-hangar-slot={slot.slot}
                       onclick={() => {
-                        playCue('ui-select');
+                        playCue('hangar-select');
                         chooseSlot(selected === slot.slot ? null : slot.slot);
                       }}
                       onpointerenter={() => previewSlot(slot.slot)}

@@ -4,6 +4,7 @@ import type { LootData, Position } from '../../../shared-types';
 import { PALETTE, VISUAL } from '../../constants';
 import { cameraMotionAllowed } from '../../constants/user-preferences';
 import { canvasManager } from '../../rendering/canvasSurface';
+import { valueFont } from '../../rendering/hud/hudStyle';
 import { PLAYFIELD_CLOSE_SCALE } from '../../rendering/playfieldCamera';
 
 /**
@@ -77,7 +78,7 @@ export function drawLootLabels(viewer: Position, loot: readonly LootData[]): voi
       if (!painting) {
         painting = true;
         ctx.save();
-        ctx.font = 'bold 10px monospace';
+        ctx.font = valueFont(10.5, 700);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillStyle = PALETTE.LOOT;

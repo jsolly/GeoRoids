@@ -2,6 +2,7 @@ import { isAsteroidMaterial } from '../../../shared/asteroidMaterials';
 import { STOCK_LOADOUT, sameLoadout } from '../../../shared/loadout';
 import { loadoutShotCooldown } from '../../../shared/loadoutStats';
 import { readImpacts } from '../../../shared/physics/impact';
+import { readTowEvent } from '../../../shared/physics/towSpring';
 import {
   createPageSessionId,
   isGuestKey,
@@ -51,7 +52,7 @@ import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
-import { playImpacts, playSettlementMilestone } from '../../audio/worldSounds';
+import { noteRockChip, playImpacts, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -1411,6 +1412,9 @@ export class ConnectionManager {
       case 'impacts':
         this.handleImpacts(data);
         break;
+      case 'towEvent':
+        this.handleTowEvent(data);
+        break;
       case 'satellitePickupCollected':
         this.handleSatellitePickupCollected(data as SatellitePickupCollected);
         break;
@@ -2298,6 +2302,7 @@ export class ConnectionManager {
     }
     notifyAsteroidHit(data);
     const own = data.shooterId === PlayerManager.getInstance().getLocalPlayer()?.id;
+    noteRockChip(data.asteroidId, own);
     playCue(own ? 'mining-hit' : 'wing-hit', {
       at: data.position,
       ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
@@ -2320,6 +2325,26 @@ export class ConnectionManager {
     }
     notifyRockImpacts(impacts);
     playImpacts(impacts);
+  }
+
+  /**
+   * A nearby cable took hold or snapped. A fresh cable flashes taut on its
+   * Hauler; a snap cracks where the cargo broke free.
+   */
+  private handleTowEvent(data: unknown): void {
+    const event = readTowEvent(data);
+    if (!event) {
+      logger.warn('NETWORK', 'Ignored a malformed towEvent message', { data });
+      return;
+    }
+    if (event.kind === 'snap') {
+      playCue('tow-snap', { at: event.position });
+      return;
+    }
+    const host = this.allPlayers.get(event.hostId);
+    if (host) {
+      host.ship.cablePulseAt = performance.now();
+    }
   }
 
   /** A nearby surge rock broke; the server already owns the push this ring draws. */

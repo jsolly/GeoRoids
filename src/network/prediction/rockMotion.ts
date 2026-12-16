@@ -1,4 +1,6 @@
 import { asteroidCrewNeeded } from '../../../shared/asteroidScale';
+import type { ShipLoadout } from '../../../shared/loadout';
+import { loadoutTowPull } from '../../../shared/loadoutStats';
 import {
   asteroidBodyInto,
   type ContactBody,
@@ -13,8 +15,16 @@ import {
   rockTakesRam,
   SHIP_CONTACT,
 } from '../../../shared/physics/shipContact';
+import {
+  emptyTowStep,
+  stepTowSpring,
+  type TowCargo,
+  type TowEnd,
+  towCargoDrag,
+  towCargoInvMass,
+  towHullInvMass,
+} from '../../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../../shared/shipUtilities';
-import { tickTowCable } from '../../../shared/towCable';
 import type {
   AsteroidBoost,
   AsteroidData,
@@ -76,6 +86,8 @@ interface PredictingHull {
   position: Position;
   velocity: Velocity;
   kitId: ShipKitId;
+  /** Mounted modules: the tow rig sets the cable's pull (`shared/loadout.ts`). */
+  loadout?: ShipLoadout | undefined;
   haulerUtility?: HaulerUtilityId;
   harpoonTargetId: string | null;
   towCable?: TowCable | null;
@@ -88,8 +100,13 @@ export interface RockFrame {
   clock: NetClock;
   /** The flying local hull rocks are predicted around; undefined draws every rock from snapshots. */
   hull: PredictingHull | undefined;
-  /** Rocks other pilots hold on a harpoon. Their tow is not predicted here, so they are drawn from snapshots. */
-  remoteCargo: ReadonlySet<string>;
+  /**
+   * Rocks other pilots hold on a harpoon, each with how many of those pilots
+   * haul it on a tow cable. Their pull is not predicted here, so these rocks
+   * are drawn from snapshots; a crew cable of the local hull's on one still
+   * holds the hull back (`towHeldCargo`).
+   */
+  remoteCargo: ReadonlyMap<string, number>;
 }
 
 /** The pose of a predicted rock the contact solver may push. */
@@ -360,6 +377,32 @@ class HullHistory {
 }
 
 /**
+ * The local hull's cable on `roid` when it hauls it this tick, as
+ * `ShipAbilityManager` decides on the server: a live Hauler's tow cable on
+ * unbroken, unburning belt cargo, with `crew` tow cables on it, enough for
+ * its size (`asteroidCrewNeeded`). Undefined when the cable only holds.
+ */
+function haulingCable(hull: PredictingHull, roid: Roid, crew: number): TowCable | undefined {
+  const cable = hull.towCable;
+  if (
+    !cable ||
+    cable.targetId !== roid.id ||
+    hull.harpoonTargetId !== roid.id ||
+    hull.kitId !== 'hauler' ||
+    !isTowCableUtility(hull) ||
+    hull.exploding ||
+    hull.health <= 0 ||
+    roid.health === 0 ||
+    roid.boost?.phase === 'burning' ||
+    roid.id.startsWith('frontier:') ||
+    crew < asteroidCrewNeeded(roid.r)
+  ) {
+    return undefined;
+  }
+  return cable;
+}
+
+/**
  * Where every rock the browser knows is drawn, and how the ones near the local
  * hull move between snapshots.
  *
@@ -392,17 +435,25 @@ export class RockMotion {
   private readonly replayHull = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
-    towCable: null as TowCable | null,
-    harpoonTargetId: null as string | null,
-    exploding: false,
-    health: 1,
   };
-  private readonly towedRock = {
-    id: '',
-    health: 1,
+  /** The hull end of the local cable: a copy, so a replayed tick never moves the hull. */
+  private readonly towHull: TowEnd = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
+    invMass: 0,
   };
+  private readonly towCargo: TowCargo = {
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    invMass: 0,
+    drag: 0,
+  };
+  private readonly towStep = emptyTowStep();
+  /** The local cable's pull on the hull this frame, waiting for `takeHullPull`. */
+  private readonly hullPull = { x: 0, y: 0 };
+  /** Where crew-hauled cargo stands this tick, and how it moves, for `towHeldCargo`. */
+  private readonly heldCargoAt = { x: 0, y: 0 };
+  private readonly heldCargoVelocity = { x: 0, y: 0 };
   private readonly predictedRocks: RockTrack[] = [];
   private readonly poses = new SentPoses();
   private readonly replayPose = {
@@ -547,15 +598,20 @@ export class RockMotion {
       // frame; the frame's own step, and its run onto the prediction tick, follow.
       this.reconcile(frame, predictionTick - 1);
     }
+    if (hull) {
+      this.towHeldCargo(frame, hull, predictionTick);
+    }
     for (const track of predicted) {
       this.closeShift(track);
       const body = track.body;
       body.boost = track.roid.boost ?? null;
+      // The server pulls cargo before the belt step moves it (`ShipAbilityManager`, then
+      // `AsteroidManager.updateMotion`), with the pose flown for this tick.
+      if (hull) {
+        this.tow(track, body, hull, hull, true);
+      }
       stepRockMotion(body, track.roid.r, worldFurnaces);
       body.angle = wrapAngle(body.angle + body.angularVelocity);
-      if (hull) {
-        this.tow(track, body, hull);
-      }
     }
     this.collide(predicted, predicted.length, 'body', hull);
     for (const track of predicted) {
@@ -753,13 +809,11 @@ export class RockMotion {
           continue;
         }
         const forward = track.forward;
+        if (hull && replayed) {
+          this.tow(track, forward, hull, this.replayHull, false);
+        }
         stepRockMotion(forward, track.roid.r, worldFurnaces);
         forward.angle = wrapAngle(forward.angle + forward.angularVelocity);
-        if (hull && replayed) {
-          this.replayHull.towCable = hull.towCable ?? null;
-          this.replayHull.harpoonTargetId = hull.harpoonTargetId;
-          this.tow(track, forward, hull, this.replayHull);
-        }
         track.forwardTick = tick;
         moving.push(track);
       }
@@ -933,49 +987,102 @@ export class RockMotion {
   }
 
   /**
-   * The local cable pulls its cargo, as `pullHarpoonTarget` does on the
-   * server, when this pilot alone can haul it. `pose` is the hull the cable
-   * pulls toward: the live hull, or a remembered one while replaying.
+   * The local cable runs the shared spring between the hull and its cargo, as
+   * `pullHarpoonTarget` does on the server, on cargo this pilot holds alone.
+   * `pose` is the hull the cable pulls on: the live hull, or a remembered one
+   * while replaying. The cargo takes its share at once; on a live tick the
+   * hull's share waits in `hullPull` for the next flight step
+   * (`takeHullPull`), so the pose this tick reports carries the velocity the
+   * server pulls with, and a replayed tick leaves the hull alone, since the
+   * poses it remembers already flew under the load.
    */
   private tow(
     track: RockTrack,
     body: RockBody,
     hull: PredictingHull,
-    pose: { position: Position; velocity: Velocity } = hull
+    pose: { position: Position; velocity: Velocity },
+    live: boolean
   ): void {
     const roid = track.roid;
-    const cable = hull.towCable;
-    if (
-      !cable ||
-      cable.targetId !== roid.id ||
-      hull.harpoonTargetId !== roid.id ||
-      hull.kitId !== 'hauler' ||
-      !isTowCableUtility(hull) ||
-      hull.exploding ||
-      hull.health <= 0 ||
-      roid.health === 0 ||
-      roid.boost?.phase === 'burning' ||
-      roid.id.startsWith('frontier:') ||
-      asteroidCrewNeeded(roid.r) > 1
-    ) {
+    const cable = haulingCable(hull, roid, 1);
+    if (!cable) {
       return;
     }
     body.contourRider = null;
-    const host = this.replayHull;
-    if (pose !== host) {
-      host.position.x = pose.position.x;
-      host.position.y = pose.position.y;
-      host.velocity.x = pose.velocity.x;
-      host.velocity.y = pose.velocity.y;
+    const end = this.towHull;
+    end.position = pose.position;
+    end.velocity.x = pose.velocity.x;
+    end.velocity.y = pose.velocity.y;
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
+    const cargo = this.towCargo;
+    cargo.position = body.position;
+    cargo.velocity = body.velocity;
+    cargo.invMass = towCargoInvMass(roid);
+    cargo.drag = towCargoDrag(roid);
+    stepTowSpring(end, cargo, cable.restLength, this.towStep);
+    if (live) {
+      this.hullPull.x += end.velocity.x - pose.velocity.x;
+      this.hullPull.y += end.velocity.y - pose.velocity.y;
     }
-    host.towCable = cable;
-    host.harpoonTargetId = hull.harpoonTargetId;
-    const rock = this.towedRock;
-    rock.id = roid.id;
-    rock.health = roid.health;
-    rock.position = body.position;
-    rock.velocity = body.velocity;
-    tickTowCable(host, rock, true);
+  }
+
+  /**
+   * The local hull's share of a cable on cargo other pilots also hold: an
+   * ordinary rock another Hauler has latched too, or a colossal deposit a
+   * full crew hauls together. The server pulls that cargo with every crew
+   * cable and the browser draws it from snapshots, so only the hull's share
+   * is flown here, live, against the cargo's newest snapshot carried straight
+   * on to this tick. A heavy cargo barely changes speed in that time, so the
+   * hull feels close to the pull the server gives the cargo, and nothing it
+   * feels waits on a round trip.
+   */
+  private towHeldCargo(frame: RockFrame, hull: PredictingHull, tick: number): void {
+    const cargoId = hull.towCable?.targetId;
+    const crew = cargoId === undefined ? undefined : frame.remoteCargo.get(cargoId);
+    const track = cargoId === undefined ? undefined : this.tracks.get(cargoId);
+    if (crew === undefined || !track || track.predicted || track.serverTick < 0) {
+      return;
+    }
+    const roid = track.roid;
+    const cable = haulingCable(hull, roid, crew + 1);
+    if (!cable) {
+      return;
+    }
+    const ahead = Math.min(MAX_FORWARD_TICKS, Math.max(0, tick - track.serverTick));
+    const server = track.server;
+    const end = this.towHull;
+    end.position = hull.position;
+    end.velocity.x = hull.velocity.x;
+    end.velocity.y = hull.velocity.y;
+    end.invMass = towHullInvMass(hull);
+    end.pull = loadoutTowPull(hull);
+    const cargo = this.towCargo;
+    const at = this.heldCargoAt;
+    at.x = server.position.x + server.velocity.x * ahead;
+    at.y = server.position.y + server.velocity.y * ahead;
+    cargo.position = at;
+    // A copy: the server moves this cargo, so its share here is dropped.
+    const moving = this.heldCargoVelocity;
+    moving.x = server.velocity.x;
+    moving.y = server.velocity.y;
+    cargo.velocity = moving;
+    cargo.invMass = towCargoInvMass(roid);
+    cargo.drag = towCargoDrag(roid);
+    stepTowSpring(end, cargo, cable.restLength, this.towStep);
+    this.hullPull.x += end.velocity.x - hull.velocity.x;
+    this.hullPull.y += end.velocity.y - hull.velocity.y;
+  }
+
+  /**
+   * Add the local cable's pull on the hull since the last call to `out` and
+   * clear it. The hull flies it on its next step (`Ship.towPull`).
+   */
+  takeHullPull(out: Velocity): void {
+    out.x += this.hullPull.x;
+    out.y += this.hullPull.y;
+    this.hullPull.x = 0;
+    this.hullPull.y = 0;
   }
 
   /** Keep an interpolated rock's drawn pose where it was while its timeline moved from `before` to `after`. */

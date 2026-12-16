@@ -34,7 +34,7 @@ Hold or drag one finger anywhere on the playfield to steer toward it; lift to ke
 
 Tap the playfield for one shot, or tap your own ship to use your equipped tool. For a charged beam, hold two fingers down and lift either one to fire.
 
-Pick a tool from the Equipment menu in the top corner; locked tools stay greyed out. You can also hold a finger still on your own ship for half a second to open the tool picker, which shows where to find locked tools.
+Tap the Tool chip above Brake to switch to your next owned tool. Hold a finger still on your own ship for half a second to open the tool picker, which also shows where to find locked tools.
 
 ## Contour Lock
 
@@ -50,7 +50,7 @@ Follow the glowing contour lines for extra speed in either direction; crossing t
 
 ## Tools and menus
 
-Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Equipment menu or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
+Switch [owned tools](/wiki/#loot-growth) with the scroll wheel or keys 1–3 on desktop, or with the Tool chip or tool picker on a phone; [satellites](/wiki/#satellites) deploy on their own. The map, tool picker, and furnace menu hold your ship safely while the world keeps moving; satellite health still drains and you cannot collect pickups. Your ship stops dead and drops Contour Lock. Close with Escape or the close control to resume flight with brief blink protection. Each join starts with Tow Cable or Mineral Scan.
 
 ## Furnace travel and store
 

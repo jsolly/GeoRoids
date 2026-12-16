@@ -136,7 +136,7 @@ passes or fails the same way on every run and every machine:
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`
-  skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing, and
+  skips the title's launch with Alt, a key no flight control reads, so joining fires nothing, and
   runs inside `frames.act`, so each page's join and its acknowledgement of the joined world have
   reached the server before the next page joins. A
   dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with

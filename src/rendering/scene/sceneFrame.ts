@@ -22,11 +22,11 @@ export type ContourLayer = { index: number; segments: readonly ContourSegment[] 
 export const MESH_ROW = 20;
 /**
  * x, y, size, angle | vertices, seed, flash, alpha | r, g, b, gloss | albedo, glow, lift, mineral |
- * damage, hit x, hit y, squash | 16 normalized outline offsets.
+ * damage, hit x, hit y, squash | heat, 0, 0, 0 | 16 normalized outline offsets.
  */
-export const ROCK_ROW = 36;
+export const ROCK_ROW = 40;
 /** Where a rock row's normalized outline offsets start. */
-export const ROCK_OFFSETS = 20;
+export const ROCK_OFFSETS = 24;
 export const ROCK_MAX_VERTICES = 16;
 /** ax, ay, bx, by | halfWidth, glow, r, g | b, alpha, occlusion, 0 */
 export const LINE_ROW = 12;
@@ -225,8 +225,19 @@ interface RockLook {
   glow?: number;
   alpha?: number;
   lift?: number;
-  /** 0..1 lost health: dims facets and opens glowing seams. */
+  /** 0..1 lost health: dims facets, opens glowing seams and fissures and chips corners. */
   damage?: number;
+  /**
+   * 0..1 white-hot glow over the whole body: a rock held in the instant before
+   * it shatters, a shard just thrown, a fragment just born.
+   */
+  heat?: number;
+  /**
+   * Smallest outline offset once normalized (default 0.85, the canon's rock
+   * band). Shards are visual debris with no hit size, so they may be jagged
+   * down to a lower floor.
+   */
+  band?: number;
   /** 0..1 hit flash on the facets facing (hitX, hitY), a rock-local unit direction. */
   flash?: number;
   hitX?: number;
@@ -237,17 +248,21 @@ interface RockLook {
   vertices?: number;
 }
 
+/** The canon's rock band: the smallest normalized outline offset. */
+const ROCK_BAND = 0.85;
+
 /**
  * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
- * becomes 1 and the smallest at least 0.85, so the rock lies between 0.85×size
- * and size. The outline is resampled around itself to `vertices` corners when
+ * becomes 1 and the smallest at least `floor` (0.85 for rocks), so the rock
+ * lies between 0.85×size and size. The outline is resampled around itself to `vertices` corners when
  * given, and always to at most 16. Returns the vertex count used.
  */
 function normalizeRockOffsets(
   offsets: readonly number[],
   out: Float32Array,
-  at = 0,
-  vertices = 0
+  at: number,
+  vertices: number,
+  floor: number
 ): number {
   const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
   const count = Math.min(Math.max(vertices > 0 ? vertices : source.length, 3), ROCK_MAX_VERTICES);
@@ -261,7 +276,6 @@ function normalizeRockOffsets(
   if (!(max > 0) || !Number.isFinite(max)) {
     throw new Error('Rock outline offsets must be positive and finite');
   }
-  const floor = 0.85;
   const lowest = min / max;
   const squeeze = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
   for (let i = 0; i < ROCK_MAX_VERTICES; i++) {
@@ -307,7 +321,13 @@ export function pushRock(
   d[o + 1] = y;
   d[o + 2] = size;
   d[o + 3] = angle;
-  d[o + 4] = normalizeRockOffsets(offsets, d, o + ROCK_OFFSETS, look.vertices ?? 0);
+  d[o + 4] = normalizeRockOffsets(
+    offsets,
+    d,
+    o + ROCK_OFFSETS,
+    look.vertices ?? 0,
+    look.band ?? ROCK_BAND
+  );
   d[o + 5] = seed;
   d[o + 6] = look.flash ?? 0;
   d[o + 7] = look.alpha ?? 1;
@@ -323,6 +343,10 @@ export function pushRock(
   d[o + 17] = look.hitX ?? 1;
   d[o + 18] = look.hitY ?? 0;
   d[o + 19] = look.squash ?? 0;
+  d[o + 20] = look.heat ?? 0;
+  d[o + 21] = 0;
+  d[o + 22] = 0;
+  d[o + 23] = 0;
   frame.rockCount += 1;
 }
 
@@ -334,6 +358,7 @@ export function readRockForm(rows: Float32Array, o: number, out: RockForm): Rock
   out.dirX = rows[o + 17] as number;
   out.dirY = rows[o + 18] as number;
   out.squash = rows[o + 19] as number;
+  out.chip = rows[o + 16] as number;
   return out;
 }
 

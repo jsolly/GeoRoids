@@ -92,6 +92,21 @@ export interface TowCable {
   restLength: number;
 }
 
+/**
+ * A moment in a tow cable's life every nearby pilot sees
+ * (`shared/physics/towSpring.ts`): `attach` when the hook bites, carrying the
+ * tension of the cable's first tug, and `snap` when a yanked cable breaks
+ * (`TOW_SPRING.SNAP_STRETCH`), carrying the tension asked of it. `position` is where the cable
+ * meets the cargo.
+ */
+export interface TowEvent {
+  kind: 'attach' | 'snap';
+  hostId: string;
+  cargoId: string;
+  position: Position;
+  tension: number;
+}
+
 export interface AbilityUsedEvent {
   id: string;
   kitId: ShipKitId;
@@ -116,7 +131,7 @@ export interface PlayerUpdate {
   angle: number;
   thrusting: boolean;
   contourLock?: ContourLockState | null;
-  /** True while the local map or tool picker holds this hull still. */
+  /** True while the local map or tool picker, or the title's launch, holds this hull still. */
   overlayHold?: boolean;
   /** Acknowledges the server's current movement ownership epoch. */
   motionEpoch?: number;
@@ -356,6 +371,8 @@ export interface SavedPointLoot {
 
 export interface LootData {
   salvage?: AsteroidMaterial;
+  /** The mineral of the rock a break shard came from, so it keeps the rock's color. */
+  mineral?: AsteroidMaterial;
   points?: number;
   id: string;
   position: Position;
@@ -420,6 +437,8 @@ export interface ImpactEvent {
   impulse: number;
   speed: number;
   kinds: [ImpactBodyKind, ImpactBodyKind];
+  /** Towed cargo struck hard enough to shatter itself and what it hit: the big one. */
+  smash?: true;
 }
 
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */

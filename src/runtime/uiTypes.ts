@@ -30,7 +30,8 @@ export interface GameMenuView {
     readonly motion: boolean;
     readonly hapticsAvailable: boolean;
   };
-  readonly buildInfo: string;
+  /** Lit renders of each hull from the menu stage, as image URLs; empty until they exist. */
+  readonly portraits: Readonly<Partial<Record<ShipKitId, string>>>;
 }
 
 export interface GamePresentation {
@@ -51,7 +52,6 @@ export interface GamePresentation {
   readonly network: NetworkStatusView | null;
   readonly hints: readonly FieldHintView[];
   readonly controls: ActionControlsView;
-  readonly spawnActive: boolean;
   readonly phone: PhoneCollectorView | null;
 }
 
@@ -84,7 +84,7 @@ export interface GameCommands {
   closeHangar(): void;
   selectHangarTab(tab: HangarTab): void;
   fitModule(id: ShipModuleId): void;
-  /** Equip a tool from the picker overlay or the phone equipment menu. */
+  /** Equip a tool from the picker overlay or the phone Tool chip. */
   equipShipTool(id: HaulerUtilityId | ScoutUtilityId): void;
 }
 

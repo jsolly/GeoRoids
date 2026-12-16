@@ -961,7 +961,9 @@
       gap: 0.5rem;
       overflow: hidden;
     }
+    /* Named areas are a desktop grid: here every row is placed in order. */
     .hangar-bar {
+      grid-area: auto;
       gap: 0.5rem;
     }
     .hangar-tabs {
@@ -995,8 +997,13 @@
     }
     .panel {
       flex: 0 0 auto;
+      align-self: stretch;
       max-height: none;
       overflow: visible;
+    }
+    /* The slot list first, then the cards for the chosen slot, then the systems readout. */
+    .refit {
+      order: -2;
     }
     .modules {
       order: -1;

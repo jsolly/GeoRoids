@@ -634,7 +634,7 @@ export class HangarStage {
       for (const glow of part.glows) {
         toWorld(model, glow.at, scratch);
         const heat = this.glow * (1 + 0.6 * state.hover);
-        this.addGlow(scratch, scratch, glow.radius * 3.2, this.identity, 0.42 * heat);
+        this.addGlow(scratch, scratch, glow.radius * 2.4, this.identity, 0.42 * heat);
         this.addGlow(scratch, scratch, glow.radius * 1.15, WHITE_HOT, 0.55 * heat);
       }
       if (part.travel === 0) {
@@ -653,7 +653,7 @@ export class HangarStage {
       }
       if (state.hover > 0.01) {
         toWorld(model, part.anchor, scratch);
-        this.addGlow(scratch, scratch, part.radius * 1.5, this.identity, 0.16 * state.hover);
+        this.addGlow(scratch, scratch, part.radius * 0.9, this.identity, 0.12 * state.hover);
       }
       // Seating: a white-hot flash at the seam and a spray of sparks.
       if (!reduced && sinceSeat >= 0 && sinceSeat < HANGAR_MOTION.sparkMs) {

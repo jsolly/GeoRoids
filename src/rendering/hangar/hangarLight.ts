@@ -16,7 +16,7 @@ export const STAGE_LIGHT = {
   /** Cool kicker: from the upper right, in screen axes (x right, y down). */
   kickerDirection: [0.72, -0.69] as const,
   kickerColor: hexToRgb('#7DD3FC'),
-  kickerGain: 0.9,
+  kickerGain: 0.7,
   /** The sweep: a soft band moving across the model's world x every `sweepPeriodMs`. */
   sweepPeriodMs: 6500,
   sweepTravelMs: 1500,
@@ -24,8 +24,8 @@ export const STAGE_LIGHT = {
   sweepGain: 0.42,
   sweepColor: [1, 0.97, 0.92] as Rgb,
   /** A hovered or selected module: fresnel edge glow and a faint fill in its identity color. */
-  fresnelGain: 1.5,
-  highlightFill: 0.16,
+  fresnelGain: 0.75,
+  highlightFill: 0.08,
   flashColor: [1.7, 1.6, 1.42] as Rgb,
   flashMix: 0.72,
   /** Reflections in the pad: their brightness, and how fast they fade with depth below it. */

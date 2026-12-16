@@ -83,6 +83,57 @@ function edgePoint(
   };
 }
 
+/**
+ * The HUD panel a screen point (with `reach` around it) sits under, if any. A partner under a
+ * panel loses their in-world tag and gets a beacon at the panel's edge instead.
+ */
+export function panelCovering(
+  x: number,
+  y: number,
+  reach: number,
+  panels: readonly HudRect[]
+): HudRect | null {
+  for (const panel of panels) {
+    if (
+      x + reach > panel.x &&
+      x - reach < panel.x + panel.width &&
+      y + reach > panel.y &&
+      y - reach < panel.y + panel.height
+    ) {
+      return panel;
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the ray from the ship toward a point under `panel` meets the panel's margin, with the
+ * label facing away from the panel, as if that side of the panel were a screen edge.
+ */
+function panelEntry(
+  originX: number,
+  originY: number,
+  targetX: number,
+  targetY: number,
+  panel: HudRect
+): EdgePoint {
+  const x0 = panel.x - OBSTACLE_MARGIN;
+  const x1 = panel.x + panel.width + OBSTACLE_MARGIN;
+  const y0 = panel.y - OBSTACLE_MARGIN;
+  const y1 = panel.y + panel.height + OBSTACLE_MARGIN;
+  const dx = targetX - originX;
+  const dy = targetY - originY;
+  const tx = Math.abs(dx) < 1e-6 ? Number.NEGATIVE_INFINITY : ((dx > 0 ? x0 : x1) - originX) / dx;
+  const ty = Math.abs(dy) < 1e-6 ? Number.NEGATIVE_INFINITY : ((dy > 0 ? y0 : y1) - originY) / dy;
+  const t = Math.max(0, Math.min(1, Math.max(tx, ty)));
+  const x = originX + dx * t;
+  const y = originY + dy * t;
+  if (tx >= ty) {
+    return { x, y, edge: dx > 0 ? 'right' : 'left' };
+  }
+  return { x, y, edge: dy > 0 ? 'bottom' : 'top' };
+}
+
 /** Slide a marker along its edge until it clears every HUD panel. */
 function clearOfPanels(
   point: EdgePoint,
@@ -150,7 +201,8 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
 /**
  * Off-screen markers: a lit chevron at the screen edge pointing at each partner (and at the
  * furnace a tow is headed for), with a name and range, so the pair always knows where the other
- * one is. Markers slide along the edge to stay clear of the HUD panels.
+ * one is. A partner hidden under a HUD panel gets one at that panel's edge. Markers slide along
+ * the edge to stay clear of the HUD panels.
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
@@ -182,10 +234,17 @@ export function drawEdgeMarkers(
       screen.x <= viewport.width - EDGE &&
       screen.y >= EDGE &&
       screen.y <= viewport.height - EDGE;
-    if (onScreen) {
+    // A partner flying under a panel is as hidden as one off-screen: beacon at the panel's edge.
+    const covering =
+      onScreen && marker.kind !== 'destination'
+        ? panelCovering(screen.x, screen.y, compact ? 16 : 20, panels)
+        : null;
+    if (onScreen && !covering) {
       continue;
     }
-    const point = edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height);
+    const point = covering
+      ? panelEntry(originX, originY, screen.x, screen.y, covering)
+      : edgePoint(originX, originY, screen.x, screen.y, viewport.width, viewport.height);
     clearOfPanels(point, panels, viewport.width, viewport.height);
     clearOfMarkers(point, viewport.width, viewport.height);
     placed.push(point);

@@ -115,6 +115,12 @@ interface PanelOptions {
   cut?: number;
   /** 0..1 how far the glass has cleared over a threat beneath it (see `PanelClearance`). */
   clear?: number;
+  /**
+   * 0..1 progress of a light sweep crossing the glass, run when a value on the panel changes
+   * (a payout lands, the hull takes a hit), in `sweepInk`; outside 0..1 nothing sweeps.
+   */
+  sweep?: number;
+  sweepInk?: string;
 }
 
 /** Share of a slab's body that clears away when a threat passes under it. */
@@ -164,6 +170,20 @@ export function paintPanel(ctx: CanvasRenderingContext2D, rect: HudRect, options
     return gradient;
   });
   ctx.fillRect(x, y, w, h * 0.55);
+  const sweep = options.sweep ?? -1;
+  if (sweep > 0 && sweep < 1) {
+    // A slanted band of light crosses the glass left to right, so a change reads as the slab
+    // catching light rather than a number swapping.
+    const band = Math.max(24, w * 0.18);
+    const cx = x - band + (w + band * 2) * sweep;
+    const gradient = ctx.createLinearGradient(cx - band, y, cx + band, y + h * 0.4);
+    const ink = options.sweepInk ?? '#E2E8F0';
+    gradient.addColorStop(0, hexToRgba(ink, 0));
+    gradient.addColorStop(0.5, hexToRgba(ink, 0.22 * Math.sin(sweep * Math.PI)));
+    gradient.addColorStop(1, hexToRgba(ink, 0));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, w, h);
+  }
   ctx.restore();
 
   ctx.lineJoin = 'round';

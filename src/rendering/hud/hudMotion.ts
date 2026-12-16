@@ -5,6 +5,8 @@ const TRAIL_HOLD_MS = 380;
 /** Then it drains at this share of the full bar per second. */
 const TRAIL_DRAIN_PER_S = 0.9;
 const HIT_FLASH_MS = 220;
+/** A hit's light sweep crosses the pilot panel in this long. */
+const SWEEP_MS = 520;
 /** Points roll up to a new balance over this long. */
 const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
@@ -85,6 +87,12 @@ export class HudMotion {
   hitFlash(now: number): number {
     const t = (now - this.hitAt) / HIT_FLASH_MS;
     return t >= 0 && t < 1 ? (1 - t) ** 2 : 0;
+  }
+
+  /** 0..1 progress of the light sweep a hit sends across the pilot panel; -1 when none. */
+  hitSweep(now: number): number {
+    const t = (now - this.hitAt) / SWEEP_MS;
+    return t >= 0 && t < 1 ? t : -1;
   }
 
   /** 0..1 rim alert that lingers a little longer than the flash. */

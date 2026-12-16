@@ -53,7 +53,7 @@ export function drawEventLine(
   ctx.restore();
 }
 
-/** Notices (deliveries, pickups, build results) in a quieter plate under the event line. */
+/** Notices (satellite pickups, build results) in a quieter plate under the event line. */
 export function drawToast(
   ctx: CanvasRenderingContext2D,
   layout: HudLayout,
@@ -66,8 +66,7 @@ export function drawToast(
   }
   const px = layout.compact ? 11 : 13;
   const height = layout.compact ? 24 : 28;
-  const delivery = text.startsWith('Delivery') || text.startsWith('Team delivery');
-  const ink = delivery ? HUD_INK.points : WIRE_PALETTE.SATELLITE;
+  const ink = WIRE_PALETTE.SATELLITE;
   ctx.save();
   ctx.font = valueFont(px, 700);
   const maxWidth = viewportWidth - 24;

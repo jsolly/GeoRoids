@@ -62,7 +62,6 @@ export interface HudCrewMember {
   distance: number;
   /** Canvas bearing (0 = east, y down) from the local ship toward this pilot. */
   bearing: number;
-  score: number;
 }
 
 /**
@@ -252,7 +251,6 @@ function readCrew(local: Player, players: readonly Player[]): HudCrewMember[] {
       dead: player.ship.exploding || player.ship.health <= 0,
       distance: you ? 0 : Math.hypot(dx, dy),
       bearing: you ? 0 : Math.atan2(dy, dx),
-      score: player.score,
     });
   }
   // You first, then partners nearest first; ties keep a stable order by id.

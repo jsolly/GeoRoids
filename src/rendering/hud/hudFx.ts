@@ -1,22 +1,37 @@
-import type { Position } from '../../../shared-types';
+import type { AsteroidMaterial, Position } from '../../../shared-types';
 import { playCue } from '../../audio/soundEngine';
+import { playRewardLanded } from '../../audio/worldSounds';
 import { formatPoints } from '../../utils/formatPoints';
-import { HULL_CRITICAL, type HudModel } from './hudModel';
-import { HUD_INK, valueFont } from './hudStyle';
+import { HULL_CRITICAL, type HudModel, type HudRequirement } from './hudModel';
+import { HUD_INK, type HudRect, valueFont } from './hudStyle';
+import { asteroidMapInk } from './resourceMapMark';
 
 type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
 
-/** The reward bursts at its source for this long, then flies to the credits counter. */
-const CREDIT_POP_MS = 520;
-const CREDIT_FLY_MS = 560;
-/** After it lands the counter glows and rolls, ticking as it counts. */
-const CREDIT_FLASH_MS = 700;
-const COUNT_ROLL_MS = 650;
-const COUNT_TICK_MS = 62;
-/** A delivery the server announced this recently claims the next rise in points. */
+/**
+ * A payout gathers at its source while more of it keeps arriving (cargo banks in installments a
+ * few frames apart), then holds this long after the last rise before it leaves for the counter.
+ */
+const GATHER_HOLD_MS = 520;
+/** A payout never waits at its source longer than this, however long the offload runs. */
+const GATHER_MAX_MS = 3200;
+/** The figure's pop-in at the source, and the punch each later installment gives it. */
+const POP_MS = 260;
+const BUMP_MS = 200;
+/** The figure's flight on its arc into the credits counter. */
+const FLY_MS = 640;
+/** The counter's punch after the figure lands; the roll itself is `HudMotion`'s. */
+const CREDIT_FLASH_MS = 760;
+/** A build-order chip glows in its mineral's color this long after a payout lands. */
+const CHIP_GLOW_MS = 1400;
+/** A delivery the server announced this recently names the next payout's source. */
 const DELIVERY_CLAIM_MS = 2500;
-/** A reward that rose from the ship this recently moves to a furnace announced after it. */
+/** A payout that rose from the ship this recently moves to a furnace announced after it. */
 const RETARGET_MS = 400;
+/** Hints and prompts keep quiet this long on either side of a payout. */
+const QUIET_MS = 2000;
+/** Towing within this range of the furnace counts as the payout's run-up. */
+const RUN_UP_RANGE = 260;
 /** Ore motes take this long to fly from the ship to the hold bar, a little apart. */
 const ORE_FLY_MS = 480;
 const ORE_STAGGER_MS = 55;
@@ -27,12 +42,20 @@ const SETTLE_MS = 1500;
 /** While the hull is critical the warning repeats this often. */
 const HULL_ALARM_EVERY_MS = 2200;
 
-interface CreditFlyer {
+/** One payout: everything one delivery or one offload paid, shown as a single figure. */
+interface Payout {
   amount: number;
-  /** World point the reward bursts from: the furnace that paid, or the ship. */
+  /** World point the figure bursts from: the furnace that paid, or the ship. */
   origin: { x: number; y: number };
-  fromShip: boolean;
+  /** True when a furnace paid it; a furnace payout is the big beat with the reward stinger. */
+  furnace: boolean;
+  material: AsteroidMaterial | null;
   born: number;
+  lastRise: number;
+  /** When it left for the counter; NaN while it gathers at its source. */
+  flyAt: number;
+  /** Screen point it left from, so the arc does not follow the camera after take-off. */
+  from: { x: number; y: number };
 }
 
 interface OreMote {
@@ -42,21 +65,34 @@ interface OreMote {
 
 interface PendingDelivery {
   position: { x: number; y: number };
+  material: AsteroidMaterial;
   at: number;
 }
 
 let pendingDelivery: PendingDelivery | null = null;
+let quietUntil = Number.NEGATIVE_INFINITY;
 
 /**
- * A furnace credited the local pilot for a delivery at `position`. The HUD bursts that reward
- * at the furnace and flies it into the credits counter once the points arrive.
+ * A furnace credited the local pilot for delivering a `material` rock at `position`. The HUD
+ * bursts that payout at the furnace and flies it into the credits counter once the points arrive.
  */
-export function noteLocalDelivery(position: Position): void {
-  pendingDelivery = { position: { x: position.x, y: position.y }, at: performance.now() };
+export function noteLocalDelivery(position: Position, material: AsteroidMaterial): void {
+  const now = performance.now();
+  pendingDelivery = { position: { x: position.x, y: position.y }, material, at: now };
+  quietUntil = Math.max(quietUntil, now + QUIET_MS);
+}
+
+/**
+ * True around a payout (its run-up, its flight and two seconds after it lands): hint toasts and
+ * context prompts stay hidden so nothing sits beside the reward.
+ */
+export function hudPayoffQuiet(now = performance.now()): boolean {
+  return now < quietUntil;
 }
 
 const p0 = { x: 0, y: 0 };
 const p2 = { x: 0, y: 0 };
+const along = { x: 0, y: 0 };
 
 function bezier(
   out: { x: number; y: number },
@@ -73,63 +109,81 @@ function bezier(
   out.y = u * u * ay + 2 * u * t * cy + t * t * by;
 }
 
-const along = { x: 0, y: 0 };
+function clampInto(point: { x: number; y: number }, safe: HudRect, margin: number): void {
+  point.x = Math.min(safe.x + safe.width - margin, Math.max(safe.x + margin, point.x));
+  point.y = Math.min(safe.y + safe.height - margin, Math.max(safe.y + margin, point.y));
+}
+
+/** What the HUD knows about the local ship's place this frame. */
+export interface HudFxShip {
+  position: Position;
+  /** The furnace intake the hull sits in, if any. */
+  intake: Position | null;
+}
 
 /**
- * The HUD stages its events where they happen. A delivery's reward bursts as a large gold figure
- * at the furnace, flies into the credits counter, and the counter flashes and rolls with a
- * ticking count; ore streaks from the ship into the hold bar, which pulses as each mote lands; a
- * critical hull keeps sounding its alarm and a partner going down calls out. Rewards in flight are
- * held back from the counter until they land, so the number moves when the figure arrives.
+ * The HUD stages its events where they happen. Each delivery or offload is ONE beat: a large
+ * gold figure bursts at the furnace intake and counts up while the payout arrives, flies on an
+ * arc into the credits counter and lands on the frame the counter starts rolling by exactly that
+ * amount; the counter punches, the build order's chips glow in the delivered mineral, and one
+ * reward sound plays on the land frame. Ore streaks from the ship into the hold bar, which pulses
+ * as each mote lands; a critical hull keeps sounding its alarm and a partner going down calls
+ * out. Payouts not yet landed are held back from the counter, so the number moves when the
+ * figure arrives.
  */
 export class HudFx {
-  private readonly credits: CreditFlyer[] = [];
+  private gathering: Payout | null = null;
+  private readonly flying: Payout[] = [];
   private readonly motes: OreMote[] = [];
   private points = Number.NaN;
   private cargo = Number.NaN;
   private startedAt = Number.NaN;
   private landedAt = Number.NEGATIVE_INFINITY;
   private landedAmount = 0;
-  private lastTick = Number.NEGATIVE_INFINITY;
+  private readonly chipGlowAt = new Map<HudRequirement['kind'], number>();
   private orePulseAt = Number.NEGATIVE_INFINITY;
   private alarmAt = Number.NEGATIVE_INFINITY;
   private readonly downed = new Set<string>();
 
-  /** Watch the frame's model for rewards and alarms; `ship` is the local ship's world position. */
-  observe(model: HudModel, ship: Position, now: number): void {
+  /** Watch the frame's model for payouts and alarms. */
+  observe(model: HudModel, ship: HudFxShip, now: number): void {
     if (Number.isNaN(this.startedAt)) {
       this.startedAt = now;
     }
     const settling = now - this.startedAt < SETTLE_MS;
     const { pilot } = model;
+    const offloading = pilot.cargo > 0 && ship.intake !== null;
+    if (offloading || (pilot.tow !== null && pilot.tow.distance < RUN_UP_RANGE)) {
+      quietUntil = Math.max(quietUntil, now + QUIET_MS);
+    }
 
     if (Number.isNaN(this.points) || settling || pilot.points < this.points) {
       this.points = pilot.points;
     } else if (pilot.points > this.points) {
-      const claim =
-        pendingDelivery !== null && now - pendingDelivery.at < DELIVERY_CLAIM_MS
-          ? pendingDelivery
-          : null;
-      if (claim) {
-        pendingDelivery = null;
-      }
-      this.credits.push({
-        amount: pilot.points - this.points,
-        origin: claim ? { ...claim.position } : { x: ship.x, y: ship.y },
-        fromShip: claim === null,
-        born: now,
-      });
+      this.gather(pilot.points - this.points, ship, now);
       this.points = pilot.points;
     }
-    // A delivery announced just after its points still bursts at the furnace, not the ship.
-    if (pendingDelivery !== null) {
-      const recent = this.credits.find((flyer) => flyer.fromShip && now - flyer.born < RETARGET_MS);
-      if (recent) {
-        recent.origin.x = pendingDelivery.position.x;
-        recent.origin.y = pendingDelivery.position.y;
-        recent.fromShip = false;
-        pendingDelivery = null;
+    this.claimDelivery(now);
+
+    const beat = this.gathering;
+    if (
+      beat &&
+      ((now - beat.lastRise >= GATHER_HOLD_MS && !offloading) || now - beat.born >= GATHER_MAX_MS)
+    ) {
+      beat.flyAt = now;
+      beat.from.x = Number.NaN;
+      this.flying.push(beat);
+      this.gathering = null;
+    }
+    for (let index = this.flying.length - 1; index >= 0; index--) {
+      const flyer = this.flying[index] as Payout;
+      if (now - flyer.flyAt >= FLY_MS) {
+        this.flying.splice(index, 1);
+        this.land(flyer, now);
       }
+    }
+    if (this.gathering || this.flying.length > 0) {
+      quietUntil = Math.max(quietUntil, now + QUIET_MS);
     }
 
     if (Number.isNaN(this.cargo) || settling || pilot.cargo < this.cargo) {
@@ -138,7 +192,10 @@ export class HudFx {
       const gained = pilot.cargo - this.cargo;
       const count = Math.max(1, Math.min(MAX_ORE_MOTES, Math.ceil(gained / 4)));
       for (let i = 0; i < count && this.motes.length < MAX_ORE_MOTES * 2; i++) {
-        this.motes.push({ origin: { x: ship.x, y: ship.y }, born: now + i * ORE_STAGGER_MS });
+        this.motes.push({
+          origin: { x: ship.position.x, y: ship.position.y },
+          born: now + i * ORE_STAGGER_MS,
+        });
       }
       this.cargo = pilot.cargo;
     }
@@ -169,25 +226,92 @@ export class HudFx {
     }
   }
 
-  /** Points still flying toward the counter, which it does not show until they land. */
+  private gather(amount: number, ship: HudFxShip, now: number): void {
+    const beat = this.gathering;
+    if (beat) {
+      beat.amount += amount;
+      beat.lastRise = now;
+      return;
+    }
+    const claim =
+      pendingDelivery !== null && now - pendingDelivery.at < DELIVERY_CLAIM_MS
+        ? pendingDelivery
+        : null;
+    if (claim) {
+      pendingDelivery = null;
+    }
+    const source = claim?.position ?? ship.intake ?? ship.position;
+    this.gathering = {
+      amount,
+      origin: { x: source.x, y: source.y },
+      furnace: claim !== null || ship.intake !== null,
+      material: claim?.material ?? null,
+      born: now,
+      lastRise: now,
+      flyAt: Number.NaN,
+      from: { x: Number.NaN, y: Number.NaN },
+    };
+  }
+
+  /** A delivery announced just after its points still names the payout's furnace and mineral. */
+  private claimDelivery(now: number): void {
+    const beat = this.gathering;
+    if (pendingDelivery === null || !beat) {
+      return;
+    }
+    if (beat.furnace || now - beat.born < RETARGET_MS) {
+      beat.origin.x = pendingDelivery.position.x;
+      beat.origin.y = pendingDelivery.position.y;
+      beat.furnace = true;
+      beat.material = pendingDelivery.material;
+      pendingDelivery = null;
+    }
+  }
+
+  private land(flyer: Payout, now: number): void {
+    this.landedAmount =
+      now - this.landedAt < CREDIT_FLASH_MS ? this.landedAmount + flyer.amount : flyer.amount;
+    this.landedAt = now;
+    this.chipGlowAt.set('points', now);
+    if (flyer.material) {
+      this.chipGlowAt.set(flyer.material, now);
+    }
+    if (flyer.furnace) {
+      playRewardLanded();
+    } else {
+      playCue('hud-credit');
+    }
+  }
+
+  /** Points not yet landed in the counter, which it does not show until they arrive. */
   heldPoints(): number {
-    let held = 0;
-    for (const flyer of this.credits) {
+    let held = this.gathering?.amount ?? 0;
+    for (const flyer of this.flying) {
       held += flyer.amount;
     }
     return held;
   }
 
-  /** 0..1 glow on the credits counter after a reward lands. */
+  /** 0..1 punch on the credits counter after a payout lands. */
   creditFlash(now: number): number {
     const t = (now - this.landedAt) / CREDIT_FLASH_MS;
-    return t >= 0 && t < 1 ? (1 - t) ** 1.5 : 0;
+    return t >= 0 && t < 1 ? (1 - t) ** 1.6 : 0;
   }
 
-  /** The reward that last landed and how far its small "+N" under the counter has faded. */
+  /** The payout that last landed and how far its small "+N" under the counter has faded. */
   landed(now: number): { amount: number; t: number } | null {
     const t = (now - this.landedAt) / (CREDIT_FLASH_MS * 2);
     return t >= 0 && t < 1 && this.landedAmount > 0 ? { amount: this.landedAmount, t } : null;
+  }
+
+  /** 0..1 glow on a build-order chip the last payout fed. */
+  chipGlow(kind: HudRequirement['kind'], now: number): number {
+    const at = this.chipGlowAt.get(kind);
+    if (at === undefined) {
+      return 0;
+    }
+    const t = (now - at) / CHIP_GLOW_MS;
+    return t >= 0 && t < 1 ? 1 - t : 0;
   }
 
   /** 0..1 flash on the ore bar as a mote lands. */
@@ -197,100 +321,170 @@ export class HudFx {
   }
 
   /**
-   * Paint the flyers. `points` and `ore` are the HUD-unit anchors on the pilot panel they fly to.
+   * Paint the payout and the ore motes. `anchors` are the HUD-unit points on the pilot panel
+   * they fly to; `safe` is the playfield the panels and controls leave clear, which keeps a
+   * payout at a furnace under the phone's control strip in view.
    */
   draw(
     ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
-    points: { x: number; y: number },
-    ore: { x: number; y: number },
+    anchors: { points: { x: number; y: number }; ore: { x: number; y: number } },
+    safe: HudRect,
+    counterPx: number,
     compact: boolean,
     now: number
   ): void {
     ctx.save();
-    this.drawMotes(ctx, project, ore, now);
-    this.drawCredits(ctx, project, points, compact, now);
-    ctx.restore();
-    // The counter ticks as it rolls up to the new balance, climbing in pitch.
-    const rolling = now - this.landedAt;
-    if (rolling >= 0 && rolling < COUNT_ROLL_MS && now - this.lastTick >= COUNT_TICK_MS) {
-      this.lastTick = now;
-      playCue('hud-count', { semitones: Math.round((rolling / COUNT_ROLL_MS) * 7) });
+    this.drawMotes(ctx, project, anchors.ore, now);
+    const big = compact ? 40 : 58;
+    if (this.gathering) {
+      this.drawGathering(ctx, project, this.gathering, safe, big, compact, now);
     }
+    for (const flyer of this.flying) {
+      this.drawFlight(ctx, project, flyer, anchors.points, safe, big, counterPx, compact, now);
+    }
+    ctx.restore();
   }
 
-  private drawCredits(
+  private sourcePoint(
+    project: WorldToScreen,
+    beat: Payout,
+    safe: HudRect,
+    big: number,
+    compact: boolean
+  ): void {
+    project(p0, beat.origin);
+    // Burst above the source so the figure never sits on the flame or the hull.
+    p0.y -= compact ? 54 : 76;
+    clampInto(p0, safe, big * 0.9);
+  }
+
+  private drawGathering(
     ctx: CanvasRenderingContext2D,
     project: WorldToScreen,
-    anchor: { x: number; y: number },
+    beat: Payout,
+    safe: HudRect,
+    big: number,
     compact: boolean,
     now: number
   ): void {
-    for (let index = this.credits.length - 1; index >= 0; index--) {
-      const flyer = this.credits[index] as CreditFlyer;
-      const age = now - flyer.born;
-      if (age >= CREDIT_POP_MS + CREDIT_FLY_MS) {
-        this.credits.splice(index, 1);
-        this.landedAmount =
-          now - this.landedAt < CREDIT_FLASH_MS ? this.landedAmount + flyer.amount : flyer.amount;
-        this.landedAt = now;
-        playCue('hud-credit');
-        continue;
-      }
-      project(p0, flyer.origin);
-      // Burst just above the source so the figure never sits on the flame or the hull.
-      p0.y -= compact ? 26 : 34;
-      const big = compact ? 28 : 38;
-      const text = `+${formatPoints(flyer.amount)}`;
-      if (age < CREDIT_POP_MS) {
-        const t = age / CREDIT_POP_MS;
-        const scale = t < 0.28 ? 0.45 + (t / 0.28) * 0.85 : 1.3 - Math.min(0.3, (t - 0.28) * 1.2);
-        this.burst(ctx, p0.x, p0.y, big, t);
-        this.figure(ctx, text, p0.x, p0.y, big * scale, 1);
-        continue;
-      }
-      const t = (age - CREDIT_POP_MS) / CREDIT_FLY_MS;
-      const eased = t * t * (3 - 2 * t);
-      p2.x = anchor.x;
-      p2.y = anchor.y;
-      // Arc up and over toward the counter so the path reads as a throw, not a slide.
-      const cx = (p0.x + p2.x) / 2;
-      const cy = Math.min(p0.y, p2.y) - (compact ? 60 : 110);
-      for (let ghost = 5; ghost >= 1; ghost--) {
-        const back = Math.max(0, eased - ghost * 0.045);
-        bezier(along, p0.x, p0.y, cx, cy, p2.x, p2.y, back);
-        ctx.globalAlpha = 0.55 * (1 - ghost / 6);
-        ctx.fillStyle = ghost % 2 === 0 ? '#FFF8E1' : HUD_INK.points;
-        ctx.beginPath();
-        ctx.arc(along.x, along.y, (compact ? 2.4 : 3) * (1 - ghost / 7), 0, Math.PI * 2);
-        ctx.fill();
-      }
+    this.sourcePoint(project, beat, safe, big, compact);
+    const age = now - beat.born;
+    const t = Math.min(1, age / POP_MS);
+    // Overshoot on the way in, then a smaller punch on every installment that joins it.
+    const pop = t < 1 ? 0.35 + 0.95 * Math.sin(t * Math.PI * 0.62) : 1;
+    const bumpAge = now - beat.lastRise;
+    const bump =
+      beat.lastRise > beat.born && bumpAge < BUMP_MS ? 0.16 * (1 - bumpAge / BUMP_MS) : 0;
+    const ink = beat.material ? asteroidMapInk(beat.material) : HUD_INK.points;
+    this.halo(ctx, p0.x, p0.y, big * 1.25, 0.32 + bump);
+    this.burst(ctx, p0.x, p0.y, big, Math.min(1, age / 520), ink);
+    if (bump > 0) {
+      this.burst(ctx, p0.x, p0.y, big * 0.8, 1 - bumpAge / BUMP_MS, ink);
+    }
+    this.figure(ctx, `+${formatPoints(beat.amount)}`, p0.x, p0.y, big * (pop + bump), 1);
+    if (beat.furnace) {
+      const caption = beat.material ? `${beat.material} delivered` : 'cargo banked';
+      ctx.globalAlpha = Math.min(1, age / POP_MS);
+      ctx.font = valueFont(compact ? 11 : 13, 800);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(6, 10, 20, 0.9)';
+      const capY = p0.y + big * 0.62;
+      const text = caption.toUpperCase();
+      ctx.strokeText(text, p0.x, capY);
+      ctx.fillStyle = ink;
+      ctx.fillText(text, p0.x, capY);
       ctx.globalAlpha = 1;
-      bezier(along, p0.x, p0.y, cx, cy, p2.x, p2.y, eased);
-      this.figure(ctx, text, along.x, along.y, big * (1 - 0.5 * eased), 1);
     }
   }
 
-  /** A ring and gold rays thrown out as the reward appears. */
-  private burst(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, t: number) {
+  private drawFlight(
+    ctx: CanvasRenderingContext2D,
+    project: WorldToScreen,
+    flyer: Payout,
+    anchor: { x: number; y: number },
+    safe: HudRect,
+    big: number,
+    counterPx: number,
+    compact: boolean,
+    now: number
+  ): void {
+    if (Number.isNaN(flyer.from.x)) {
+      this.sourcePoint(project, flyer, safe, big, compact);
+      flyer.from.x = p0.x;
+      flyer.from.y = p0.y;
+    }
+    const t = Math.min(1, (now - flyer.flyAt) / FLY_MS);
+    // Ease in hard so the throw accelerates into the counter and lands with weight.
+    const eased = t * t * (2.2 - 1.2 * t);
+    const ax = flyer.from.x;
+    const ay = flyer.from.y;
+    // Arc up and over toward the counter so the path reads as a throw, not a slide.
+    const cx = ax + (anchor.x - ax) * 0.25;
+    const cy = Math.min(ay, anchor.y) - (compact ? 40 : 90);
+    for (let ghost = 6; ghost >= 1; ghost--) {
+      const back = Math.max(0, eased - ghost * 0.04);
+      bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, back);
+      ctx.globalAlpha = 0.6 * (1 - ghost / 7);
+      ctx.fillStyle = ghost % 2 === 0 ? '#FFF8E1' : HUD_INK.points;
+      ctx.beginPath();
+      ctx.arc(along.x, along.y, (compact ? 3 : 4) * (1 - ghost / 8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    bezier(along, ax, ay, cx, cy, anchor.x, anchor.y, eased);
+    // It shrinks to the counter's own size and melts into it over the last stretch.
+    const size = big + (counterPx * 1.2 - big) * eased;
+    const alpha = t < 0.82 ? 1 : 1 - (t - 0.82) / 0.18;
+    this.figure(ctx, `+${formatPoints(flyer.amount)}`, along.x, along.y, size, alpha);
+  }
+
+  /** A soft gold glow behind the figure, so it reads over fire and bright rock. */
+  private halo(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number) {
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, `rgba(253, 230, 138, ${alpha.toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(253, 230, 138, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** A ring and rays thrown out as the payout appears, in the delivered mineral's color. */
+  private burst(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    t: number,
+    ink: string
+  ) {
+    if (t >= 1) {
+      return;
+    }
     const fade = 1 - t;
     ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.8 * fade;
     ctx.beginPath();
-    ctx.arc(x, y, size * (0.5 + 1.1 * t), 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(253, 230, 138, ${(0.75 * fade).toFixed(3)})`;
-    ctx.lineWidth = 2 + 3 * fade;
+    ctx.arc(x, y, size * (0.5 + 1.2 * t), 0, Math.PI * 2);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2 + 4 * fade;
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 248, 225, ${(0.9 * fade).toFixed(3)})`;
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.strokeStyle = '#FFF8E1';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const inner = size * (0.55 + 0.9 * t);
-      const outer = inner + size * 0.35 * fade + 3;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.2;
+      const inner = size * (0.6 + 1.0 * t);
+      const outer = inner + size * (i % 2 === 0 ? 0.45 : 0.25) * fade + 3;
       ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
       ctx.lineTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer);
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   private figure(
@@ -301,13 +495,16 @@ export class HudFx {
     px: number,
     alpha: number
   ): void {
+    if (alpha <= 0) {
+      return;
+    }
     ctx.globalAlpha = alpha;
     ctx.font = valueFont(px, 800);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(3, px * 0.16);
-    ctx.strokeStyle = 'rgba(40, 18, 0, 0.9)';
+    ctx.strokeStyle = 'rgba(40, 18, 0, 0.92)';
     ctx.strokeText(text, x, y);
     ctx.fillStyle = HUD_INK.points;
     ctx.fillText(text, x, y);
@@ -359,16 +556,19 @@ export class HudFx {
   }
 
   reset(): void {
-    this.credits.length = 0;
+    this.gathering = null;
+    this.flying.length = 0;
     this.motes.length = 0;
     this.points = Number.NaN;
     this.cargo = Number.NaN;
     this.startedAt = Number.NaN;
     this.landedAt = Number.NEGATIVE_INFINITY;
     this.landedAmount = 0;
+    this.chipGlowAt.clear();
     this.orePulseAt = Number.NEGATIVE_INFINITY;
     this.alarmAt = Number.NEGATIVE_INFINITY;
     this.downed.clear();
     pendingDelivery = null;
+    quietUntil = Number.NEGATIVE_INFINITY;
   }
 }

@@ -16,7 +16,7 @@ import { updateRouteMusic } from '../audio/routeMusic';
 import { updateShipLoops } from '../audio/shipLoops';
 import { bindGameAudio, resetGameAudio } from '../audio/spatialAudio';
 import { mountSpiderScore } from '../audio/spiderScore';
-import { playDeliveryReward, playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
+import { playRockDestroyed, resetWorldSounds } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import type { Player } from '../entities/player/Player';
@@ -371,9 +371,8 @@ export class GameController {
     if (!reward) {
       return;
     }
-    this.gameStateManager.setDeliveryMessage(reward.points, delivery.rewards.length);
-    noteLocalDelivery(delivery.position);
-    playDeliveryReward();
+    // The HUD stages the payout as one beat and sounds the reward when its figure lands.
+    noteLocalDelivery(delivery.position, delivery.material);
     playLocalHaptic(true, 'pickup');
   };
 

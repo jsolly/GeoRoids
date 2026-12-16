@@ -143,8 +143,12 @@ export function playHullDamage(remaining: number, now: number): void {
   }
 }
 
-/** A furnace accepted a delivery that rewarded the local pilot. */
-export function playDeliveryReward(): void {
+/**
+ * A furnace payout's figure landed in the HUD's credits counter: the reward chord, its coin
+ * glitter, the delivery stinger and the counter's confirm, together on the land frame.
+ */
+export function playRewardLanded(): void {
+  playCue('hud-credit');
   playCue('furnace-reward');
   playStinger('delivery');
 }

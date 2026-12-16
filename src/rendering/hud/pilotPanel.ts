@@ -56,27 +56,28 @@ const PHONE: PanelMetrics = {
   badgeY: 21,
   nameX: 42,
   nameY: 15,
-  namePx: 13,
-  kitY: 29,
-  labelPx: 8,
-  rowYs: [47, 61, 75],
-  barX: 40,
-  barRight: 44,
+  namePx: 14,
+  kitY: 31,
+  labelPx: 11,
+  rowYs: [50, 65, 80],
+  barX: 50,
+  barRight: 38,
   barH: 7,
-  segments: 14,
-  valuePx: 10,
+  segments: 12,
+  valuePx: 12,
 };
 
 /**
  * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
- * bar, in HUD units. `HudFx` flies delivery figures and ore motes to these points.
+ * bar, in HUD units, with the counter's type size so a landing figure shrinks to match it. `HudFx` flies delivery figures and ore motes to these points.
  */
 export function pilotPanelAnchors(
   rect: HudRect,
   compact: boolean,
-  out: { points: { x: number; y: number }; ore: { x: number; y: number } }
+  out: { points: { x: number; y: number }; ore: { x: number; y: number }; counterPx: number }
 ): void {
   const m = compact ? PHONE : DESKTOP;
+  out.counterPx = m.namePx;
   out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
   out.points.y = rect.y + m.nameY;
   out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
@@ -106,7 +107,16 @@ export function drawPilotPanel(
   );
 
   ctx.save();
-  paintPanel(ctx, rect, { rim: pilot.color, alert, clear });
+  const landedSweep = fx.landed(now);
+  const hitSweep = motion.hitSweep(now);
+  paintPanel(ctx, rect, {
+    rim: pilot.color,
+    alert,
+    clear,
+    // A payout landing sweeps gold light across the slab; a hit sweeps red.
+    sweep: hitSweep >= 0 ? hitSweep : landedSweep ? landedSweep.t * 2 : -1,
+    sweepInk: hitSweep >= 0 ? HUD_INK.danger : HUD_INK.points,
+  });
 
   kitBadge(ctx, pilot.kitId, x + m.pad + m.badgeR - 2, y + m.badgeY, m.badgeR, pilot.color, alert);
 
@@ -132,7 +142,26 @@ export function drawPilotPanel(
     ctx.fill();
     ctx.restore();
   }
-  const pointsPx = m.namePx * (1 + 0.28 * flash);
+  if (flash > 0) {
+    // A gold shock ring leaves the counter as the payout lands.
+    ctx.save();
+    ctx.globalAlpha = 0.85 * flash;
+    ctx.strokeStyle = HUD_INK.points;
+    ctx.lineWidth = 1 + 2.5 * flash;
+    ctx.beginPath();
+    ctx.ellipse(
+      pointsRight - m.namePx * 1.8,
+      y + m.nameY,
+      m.namePx * (2.2 + 2.4 * (1 - flash)),
+      m.namePx * (0.8 + 0.9 * (1 - flash)),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+  const pointsPx = m.namePx * (1 + 0.42 * flash);
   const pointsWidth = drawValue(
     ctx,
     pointsText,

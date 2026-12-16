@@ -7,6 +7,7 @@ import {
   nearbyFurnaceTarget,
 } from '../input/furnaceActions';
 import { worldFurnaces } from '../network/worldExploration';
+import { hudPayoffQuiet } from '../rendering/hud/hudFx';
 import { getOpenGameOverlay } from '../runtime/overlayState';
 import { canEnterTownStore, isAtTownSquare, openTownStore } from '../runtime/townStore';
 import { formatPoints } from '../utils/formatPoints';
@@ -53,7 +54,8 @@ export function syncFurnaceTravelPrompt(): void {
   if (typeof document === 'undefined') {
     return;
   }
-  const overlaysClosed = getOpenGameOverlay() === null;
+  // A payout at the intake owns the moment: the prompt steps aside until it has landed.
+  const overlaysClosed = getOpenGameOverlay() === null && !hudPayoffQuiet();
   const player = PlayerManager.getInstance().getLocalPlayer();
   const candidate =
     player &&

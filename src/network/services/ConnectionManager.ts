@@ -416,7 +416,6 @@ export class ConnectionManager {
   private allPlayers: Map<string, Player> = new Map();
   private readonly playerListCache = new PlayerListCache<Player>();
   private readonly snapshotEntityIds = new Set<string>();
-  private cargoDepositBaseline: { cargo: number; banked: number } | null = null;
   /** Settlement level of the last accepted snapshot; null until a baseline arrives. */
   private settlementLevelHeard: number | null = null;
   private readonly playedLootCollectionIds = new Set<string>();
@@ -1599,7 +1598,6 @@ export class ConnectionManager {
     this.clearJoinCompletionTimer();
     this.joinAcknowledged = false;
     this.snapshotDecoder.reset();
-    this.cargoDepositBaseline = null;
     clientPerformance.resetSnapshotWitness();
     this.currentProtocolReady = false;
     this.chargedWeapons = false;
@@ -1949,22 +1947,6 @@ export class ConnectionManager {
         }
 
         entity.ship.furnaceClockOffsetMs = data.serverTime - Date.now();
-        if (isLocalPlayer && entityData.bankedCargo !== undefined) {
-          const previous = this.cargoDepositBaseline;
-          const banked = entityData.bankedCargo;
-          const cargo = entityData.cargo;
-          if (
-            previous &&
-            previous.cargo > 0 &&
-            cargo === 0 &&
-            banked - previous.banked >= previous.cargo &&
-            entityData.health > 0 &&
-            !entityData.exploding
-          ) {
-            playCue('furnace-reward');
-          }
-          this.cargoDepositBaseline = { cargo, banked };
-        }
         const placedX = entity.ship.position.x;
         const placedY = entity.ship.position.y;
         entity.updateFromServer(entityData, timing);
@@ -2151,7 +2133,6 @@ export class ConnectionManager {
     AuthoritativeProjectileField.getInstance().clear();
     this.snapshotDecoder.reset();
     resetAtlasState();
-    this.cargoDepositBaseline = null;
     clientPerformance.resetSnapshotWitness();
     this.snapshotResyncPending = false;
     // A restored pilot keeps its ID but starts a new motion epoch. The joined

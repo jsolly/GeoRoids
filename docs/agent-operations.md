@@ -517,11 +517,12 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 
 ### Cloud sessions
 
-Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds one guarded line to the session environment that puts mise's shims first on PATH, so later commands, hooks included, run on the `mise.lock` Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
+Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs `.cursor/install-app.sh --session-hook`. It runs setup, which adds one guarded line to the session environment that puts mise's shims first on PATH, so later commands, hooks included, run on the `mise.lock` Node. It then makes `.nvmrc`'s Node mise's global default outside a checkout, trusts repository copies under `/tmp`, and exports `PLAYWRIGHT_BROWSERS_PATH` for the pinned Chromium ([tests/AGENTS.md](../tests/AGENTS.md)). When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
 
 ```shell
-bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env
-export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints last
+bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env, Chromium
+export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints
+export PLAYWRIGHT_BROWSERS_PATH=<cache>      # and the line after it, for the e2e scenarios
 node --version                               # .nvmrc's exact version
 npm run check:changed
 ```
@@ -534,7 +535,7 @@ For a brief manual sanity check ([tests/AGENTS.md](../tests/AGENTS.md#basic-manu
 1. Start `npm run dev` in the background, from a shell that ran the `export PATH` line.
 2. Wait for `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5173/` to return `200` and `curl http://127.0.0.1:3001/health` to answer.
 3. Open the affected route with the session's browser controls and exercise the changed control or a brief join/steer/fire flow. Check console and page errors. For layout changes, inspect desktop and mobile widths and attach both screenshots; report the routes, interactions, errors and observed result.
-4. If the repository's pinned Playwright expects a different browser revision than `/opt/pw-browsers`, use the image's preinstalled Playwright from a scratch directory, never as a package script. Wait for the game canvas rather than a fixed delay. Report missing browser access as unverified. Personal skills may help with the check but are not a bootstrap requirement.
+4. Drive Chromium with the repository's Playwright; without the hook, run the `export PLAYWRIGHT_BROWSERS_PATH` line first. Wait for the game canvas rather than a fixed delay. Report missing browser access as unverified. Personal skills may help with the check but are not a bootstrap requirement.
 5. Stop with `npm run dev:kill`.
 
 ### Local playground

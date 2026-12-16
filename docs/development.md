@@ -81,7 +81,9 @@ Earlier setups kept a toolchain in `~/.local/share/georoids-toolchain` (or under
 pinned-tools record under the Git directory. Nothing reads either now; delete
 `<git common dir>/pinned-tools` and the toolchain directory once no shell sources its `env.sh`.
 Setup deletes neither.
-Claude Code's `startup|resume` hook passes `--session-hook`. A fresh checkout
+Claude Code's `startup|resume` hook runs `.cursor/install-app.sh --session-hook`, which passes
+`--session-hook` to setup and then runs the cloud steps in
+[cloud sessions](agent-operations.md#cloud-sessions). A fresh checkout
 without `node_modules` runs setup; an existing tree is checked without installing
 tools or dependencies. Setup records the manifest, lockfile, repository tool and
 npm settings, resolved Node/npm runtime, installed lock and package manifests after

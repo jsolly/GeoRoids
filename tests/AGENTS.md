@@ -17,7 +17,10 @@ browser suites; he kept the server connection tests the same day.
 
 Vitest runs through `config/testing/vitest.ts`, selected by `TEST_SUITE` (an unknown name fails).
 `npm test` runs both suites; `TEST_SUITE=e2e` needs `npm run build` and `npm run browser:install`
-first, and `npm run test:server` needs neither. Each runs at most four files at once, never more
+first, and `npm run test:server` needs neither. In a Claude Code cloud session, `.cursor/install-app.sh`
+installs the pinned Chromium instead and exports `PLAYWRIGHT_BROWSERS_PATH` (its printed line, or
+the session environment the SessionStart hook writes). When the download host refuses, the image's
+older `/opt/pw-browsers` build stands in under the pinned revision's name; CI runs the pinned one. Each runs at most four files at once, never more
 than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
 Chromium). The server holds one world per process, so each file runs in its own forked worker.
 

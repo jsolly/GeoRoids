@@ -825,7 +825,7 @@ function makeHaulerDemo(): Demo {
   }
   const anchor = furnace.position;
   const rockRadius = 34;
-  const rockX = anchor.x - 220;
+  const rockX = anchor.x - 190;
   // Stage the Hauler exactly one fresh cable length ahead of the rock, so the cable is taut on
   // contact and the hull never overlaps its cargo, whatever the hull's size.
   const cableLength = hullRadiusForKit('hauler') + rockRadius + TOW_SPRING.HULL_GAP;
@@ -850,7 +850,8 @@ function makeHaulerDemo(): Demo {
   );
   invariant(host.utilityFlight?.phase === 'outbound', 'Hauler did not shoot a tow line');
   let attachedTicks = 0;
-  let sawMomentumPreserved = false;
+  let sawHullHeldBack = false;
+  let sawCargoHauled = false;
   let delivered = false;
   let releasedFrame: number | undefined;
   let targetRotation = 0;
@@ -863,7 +864,8 @@ function makeHaulerDemo(): Demo {
     posterFrame: 4,
     verify: () => {
       invariant(attachedTicks > 0, 'Hauler tow cable did not stay attached');
-      invariant(sawMomentumPreserved, 'towed asteroid did not preserve its momentum');
+      invariant(sawCargoHauled, 'the taut cable did not haul the rock');
+      invariant(sawHullHeldBack, 'the towed rock did not hold its Hauler back');
       invariant(delivered, 'towed asteroid did not reach a furnace');
       invariant(
         releasedFrame !== undefined && host.harpoonTargetId === null,
@@ -884,9 +886,13 @@ function makeHaulerDemo(): Demo {
         runSimulationTicks(SIM_TICKS_PER_FRAME, () => {
           if (!delivered) {
             tickTowLine(host, bodies);
-            pullHarpoonTarget(host, bodies);
+            // The pilot holds the Hauler at cruise; the spring then takes its share of the
+            // load off the hull and hands the rest to the rock.
+            host.velocity.x = targetSpeed;
+            const step = pullHarpoonTarget(host, bodies);
             attachedTicks += host.harpoonTargetId === target.id ? 1 : 0;
-            sawMomentumPreserved ||= Math.abs(target.velocity.x - targetSpeed) < 0.02;
+            sawCargoHauled ||= step?.state === 'taut' && step.tension > 0;
+            sawHullHeldBack ||= host.velocity.x < targetSpeed - 1e-6;
             host.position.x += host.velocity.x;
             target.position.x += target.velocity.x;
             if (

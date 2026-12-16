@@ -170,11 +170,17 @@ PLAN
   fail "Railpack $RAILPACK_VERSION planned a build that reads .mise.toml or mise.lock, installs Node where scripts/railway-start.sh does not look, or does not start with START_COMMAND (see above)"
 
 # The default builder's only outputs are images and files, so the result loads into the local
-# image store untagged; `docker image prune` removes it.
-docker buildx build --builder default \
+# image store untagged; `docker image prune` removes it. The log tells a failed Railpack build step,
+# which BuildKit reports as a process that did not complete, from Docker or BuildKit refusing the
+# build (a disabled feature, an image it could not pull), which the checkout did not cause.
+if ! docker buildx build --builder default \
   --build-arg "BUILDKIT_SYNTAX=$RAILPACK_FRONTEND" \
   --file "$work/railpack-plan.json" \
   --progress plain \
-  "$app" ||
-  fail "Railpack $RAILPACK_VERSION could not build this checkout. When the first failing step above is a Railpack build step, Railway's production server deploy fails the same way; a Node version change (.nvmrc) usually fails Railpack's Node install step."
+  "$app" 2>&1 | tee "$work/build.log"; then
+  if grep -q 'failed to solve: process "' "$work/build.log"; then
+    fail "Railpack $RAILPACK_VERSION could not build this checkout: a Railpack build step failed (the first ERROR above). Railway's production server deploy fails the same way; a Node version change (.nvmrc) usually fails Railpack's Node install step."
+  fi
+  fail "Docker or BuildKit on this machine stopped the build outside any Railpack build step (the first ERROR above), so the checkout is not what failed. Fix the machine's Docker or the image it could not reach, then rerun."
+fi
 echo "✓ Railpack $RAILPACK_VERSION built this checkout through every Railway build step"

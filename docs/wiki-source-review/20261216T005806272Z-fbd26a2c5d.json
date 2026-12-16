@@ -1,0 +1,16 @@
+{
+  "note": "Rocks drawn from snapshots now coast past the newest snapshot with the shared belt step for up to five seconds instead of half a second in a straight line, so a stalled connection draws a drifting rock where the server has it and only an unheard contact eases back. Updated hud-network's network paragraph (crew ships coast briefly and hold; rocks keep drifting; anything off course eases back) and re-read asteroids and teamwork, which describe rock motion and shared views and still read true. No demonstration shows a network stall; media regeneration stays deferred to the final wave.",
+  "sources": {
+    "src/network/prediction/motionSamples.ts": {
+      "reviewed": "sha256:feeec1ba23c76ee7336af6fed23887afd9adc52c90db9e94a8e778c3d741ab73",
+      "replaces": ["20261212T143150978Z-8dff1cf2a3.json"]
+    },
+    "src/network/prediction/rockMotion.ts": {
+      "reviewed": "sha256:d01b48974fd0dd8926a71f6353994669d4eb8717b836dced33724afb71810a79",
+      "replaces": ["20261215T193958073Z-8d071c5730.json"]
+    }
+  },
+  "topics": ["asteroids", "hud-network", "teamwork"],
+  "media": [],
+  "owners": {}
+}

@@ -305,6 +305,7 @@ const asteroid: Rule = (value) => {
 };
 const loot = shape<LootData>({
   salvage: optional(material),
+  mineral: optional(material),
   points: optional(counter),
   id: string,
   position,

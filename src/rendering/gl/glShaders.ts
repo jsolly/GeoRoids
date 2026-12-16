@@ -9,8 +9,9 @@ import { MESH_MATERIAL } from '../scene/meshGeometry';
 import { PLACEMENT_GLSL } from '../scene/meshPlacement';
 import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_FACETS_PER_VERTEX, ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
-import { ROCK_LIGHT } from '../scene/rockMinerals';
+import { ROCK_LIGHT_GLSL, ROCK_PIXEL_GLSL } from '../scene/rockLight';
+import { ROCK_CONTACT_SHADOW, ROCK_LIGHT, ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
+import { ROCK_VEIN_GLSL } from '../scene/rockVeins';
 import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
 
 const HEADER = `#version 300 es
@@ -180,7 +181,11 @@ void main() {
 /**
  * Procedural faceted rocks raised from up to 16 normalized outline offsets.
  * Each facet is lit once per vertex into flat outputs (all three corners
- * agree), so the fragment stage only draws its edge lines and damage seams.
+ * agree); the fragment stage adds what varies across a facet (`rockPixel`:
+ * fissures, the translucent heart, glints, grit, the hit spot and heat) and
+ * draws creases and the silhouette's rim along facet edges.
+ * The shadow pass draws each rock twice: the cast shadow, offset away from
+ * the key by its height, and a soft contact shadow round its foot.
  */
 export const ROCK_VERTEX = `${HEADER}${VIEW}
 layout(location = 0) in vec4 i_a; // x, y, size, angle
@@ -188,29 +193,31 @@ layout(location = 1) in vec4 i_b; // vertices, seed, flash, alpha
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, glow, lift, mineral
 layout(location = 4) in vec4 i_e; // damage, hit x, hit y, squash
-layout(location = 5) in vec4 i_o0;
-layout(location = 6) in vec4 i_o1;
-layout(location = 7) in vec4 i_o2;
-layout(location = 8) in vec4 i_o3;
-uniform float u_shadow;
+layout(location = 5) in vec4 i_f; // heat
+layout(location = 6) in vec4 i_o0;
+layout(location = 7) in vec4 i_o1;
+layout(location = 8) in vec4 i_o2;
+layout(location = 9) in vec4 i_o3;
+uniform float u_shadow;    // 0: lit bodies; 1: cast shadow; 2: contact shadow
 uniform vec2 u_shadowDir;
-flat out vec3 v_color;
-flat out vec3 v_edge;      // edge light rgb
+uniform float u_pixel;
+flat out vec4 v_color;     // lit facet rgb (premultiplied), alpha
 flat out vec3 v_crease;    // crease darkness of the edges facing corners 0, 1, 2
-flat out vec3 v_rimLine;   // rim line strength of the same edges (silhouette only)
-flat out vec3 v_rimColor;
-flat out vec3 v_seams;     // seam opening of the same edges
-flat out vec4 v_seamColor; // rgb, alpha
-flat out float v_alpha;
-flat out float v_lineWidth; // world units
-flat out float v_seamWidth; // world units
-out vec3 v_bary;
-out float v_rim;
+flat out vec3 v_rimLine;   // rim strength of the same edges (silhouette only)
+flat out vec4 v_rimColor;  // rgb, crease line width (world units)
+flat out vec4 v_normal;    // facet normal (screen axes), rock radius in device pixels
+flat out vec4 v_turn;      // cos, sin of the rock's angle, heat, mineral
+flat out vec4 v_look;      // seed, damage, flash, 0
+flat out vec4 v_hit;       // rock-local hit direction, 0, 0
+flat out vec3 v_identity;
+out vec4 v_bary;           // barycentric corner weights, rim weight
+out vec2 v_local;          // rock-local position (unit radius)
 int g_count;
 int g_mineral;
 uint g_seed;
 float g_squash;
 vec2 g_dir;
+float g_chip;
 float rockOffset(int k) {
   vec4 block = k < 4 ? i_o0 : k < 8 ? i_o1 : k < 12 ? i_o2 : i_o3;
   int lane = k - (k / 4) * 4;
@@ -227,21 +234,30 @@ void main() {
   g_seed = uint(i_b.y);
   g_squash = i_e.w;
   g_dir = i_e.yz;
+  g_chip = i_e.x;
   int facet = gl_VertexID / 3;
   int corner = gl_VertexID - facet * 3;
   if (facet >= g_count * ${ROCK_FACETS_PER_VERTEX}) { ${OFFSCREEN} }
   vec4 here = rockCorner(facet, corner);
-  vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
-  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
-  float height = (i_d.z + p.z) * i_a.z;
-  v_alpha = i_b.w;
-  v_rim = here.w;
-  v_bary = corner == 0 ? vec3(1.0, 0.0, 0.0) : corner == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+  v_bary = vec4(corner == 0 ? vec3(1.0, 0.0, 0.0) : corner == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0), here.w);
+  v_local = here.xy;
+  v_color = vec4(0.0, 0.0, 0.0, i_b.w);
   if (u_shadow > 0.5) {
-    world += u_shadowDir * (i_d.z + here.z) * i_a.z;
+    vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
+    vec2 world;
+    if (u_shadow > 1.5) {
+      // Contact shadow: the foot's outline spread a little, barely offset, soft all round.
+      world = placeVertex(i_a.xy, p.xy * ${glslFloat(ROCK_CONTACT_SHADOW.spread)}, i_a.z)
+        + u_shadowDir * i_d.z * i_a.z * ${glslFloat(ROCK_CONTACT_SHADOW.offset)};
+    } else {
+      world = placeVertex(i_a.xy, p.xy, i_a.z) + u_shadowDir * (i_d.z + here.z) * i_a.z;
+    }
     gl_Position = clipAt(world, 0.0);
     return;
   }
+  vec3 p = bankAndTurn(here.xyz, 0.0, i_a.w);
+  vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
+  float height = (i_d.z + p.z) * i_a.z;
   vec4 c0 = rockCorner(facet, 0);
   vec4 c1 = rockCorner(facet, 1);
   vec4 c2 = rockCorner(facet, 2);
@@ -253,69 +269,78 @@ void main() {
   vec3 color = shadeRockFacet(n, (c0.xy + c1.xy + c2.xy) / 3.0, edge,
                               facetJitter(g_seed, uint(facet)), g_mineral, i_c.rgb, i_c.a, i_d.x,
                               damage, i_d.y, i_b.z, g_dir);
-  v_color = color * i_b.w;
-  v_edge = rockEdgeColor(i_c.rgb, g_mineral) * rockEdgeFade(edge) * i_b.w;
-  v_lineWidth = rockEdgeWidth(i_a.z);
-  v_seamWidth = rockSeamWidth(i_a.z);
+  v_color = vec4(color, i_b.w);
+  v_normal = vec4(n, i_a.z / u_pixel);
+  v_turn = vec4(cos(i_a.w), sin(i_a.w), i_f.x, i_d.w);
+  v_look = vec4(i_b.y, damage, i_b.z, 0.0);
+  v_hit = vec4(g_dir, 0.0, 0.0);
+  v_identity = i_c.rgb;
   int p0 = rockPoint(facet, 0);
   int p1 = rockPoint(facet, 1);
   int p2 = rockPoint(facet, 2);
   v_crease = vec3(rockCrease(g_seed, g_mineral, p1, p2), rockCrease(g_seed, g_mineral, p2, p0),
                   rockCrease(g_seed, g_mineral, p0, p1));
-  // Edge midpoints, turned with the rock: the rim line stays lit on the world-fixed side.
+  // Edge midpoints, turned with the rock: the rim stays lit on the world-fixed side.
   vec2 m0 = bankAndTurn(vec3((c1.xy + c2.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
   vec2 m1 = bankAndTurn(vec3((c2.xy + c0.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
   vec2 m2 = bankAndTurn(vec3((c0.xy + c1.xy) * 0.5, 0.0), 0.0, i_a.w).xy;
   v_rimLine = vec3(rockRimLine(g_mineral, p1, p2, m0), rockRimLine(g_mineral, p2, p0, m1),
                    rockRimLine(g_mineral, p0, p1, m2));
-  v_rimColor = rockRimColor(i_c.rgb) * i_b.w;
-  v_seams = damage > 0.0
-    ? vec3(rockSeam(g_seed, p1, p2, damage), rockSeam(g_seed, p2, p0, damage), rockSeam(g_seed, p0, p1, damage))
-    : vec3(0.0);
-  v_seamColor = vec4(rockSeamColor(i_c.rgb) * i_b.w, i_b.w);
+  v_rimColor = vec4(rockRimColor(i_c.rgb), rockEdgeWidth(i_a.z));
   gl_Position = clipAt(world, height);
 }`;
 
 export const ROCK_FRAGMENT = `${HEADER}
-flat in vec3 v_color;
-flat in vec3 v_edge;
+flat in vec4 v_color;
 flat in vec3 v_crease;
 flat in vec3 v_rimLine;
-flat in vec3 v_rimColor;
-flat in vec3 v_seams;
-flat in vec4 v_seamColor;
-flat in float v_alpha;
-flat in float v_lineWidth;
-flat in float v_seamWidth;
-in vec3 v_bary;
-in float v_rim;
+flat in vec4 v_rimColor;
+flat in vec4 v_normal;
+flat in vec4 v_turn;
+flat in vec4 v_look;
+flat in vec4 v_hit;
+flat in vec3 v_identity;
+in vec4 v_bary;
+in vec2 v_local;
 uniform float u_shadow;
 uniform float u_pixel; // world units per device pixel
 out vec4 outColor;
+${FACET_HASH_GLSL}
+${SHADING_GLSL}
+${ROCK_MINERAL_GLSL}
+float rockHash(uint seed, uint salt) {
+  return float(facetHash(seed, salt)) / 4294967296.0;
+}
+${ROCK_VEIN_GLSL}
+${ROCK_PIXEL_GLSL}
 void main() {
+  float alpha = v_color.a;
+  if (u_shadow > 1.5) {
+    float r = length(v_local);
+    float soft = smoothstep(1.0, 0.45, r);
+    outColor = vec4(0.0, 0.0, 0.0, ${glslFloat(ROCK_CONTACT_SHADOW.alpha)} * soft * alpha);
+    return;
+  }
   if (u_shadow > 0.5) {
-    outColor = vec4(0.0, 0.0, 0.0, ${SHADING.shadowAlpha.toFixed(3)} * (1.0 - v_rim * v_rim) * v_alpha);
+    outColor = vec4(0.0, 0.0, 0.0, ${SHADING.shadowAlpha.toFixed(3)} * (1.0 - v_bary.w * v_bary.w) * alpha);
     return;
   }
   // Distance to each facet edge in device pixels; neighbours draw the other half of a shared edge.
-  vec3 d = v_bary / max(fwidth(v_bary), vec3(1e-6));
-  float edgeHalf = max(v_lineWidth * 0.5 / u_pixel, 0.5);
-  float seamHalf = max(v_seamWidth * 0.5 / u_pixel, 0.75);
+  vec3 d = v_bary.xyz / max(fwidth(v_bary.xyz), vec3(1e-6));
+  float edgeHalf = max(v_rimColor.a * 0.5 / u_pixel, 0.5);
+  float rimPx = clamp(v_normal.w * ${glslFloat(ROCK_LIGHT.rimWidth)}, ${glslFloat(ROCK_LIGHT.rimWidthMin)}, ${glslFloat(ROCK_LIGHT.rimWidthMax)});
   vec3 lines = 1.0 - smoothstep(vec3(edgeHalf - 0.5), vec3(edgeHalf + 0.5), d);
-  float coreHalf = max(seamHalf * ${ROCK_LIGHT.seamCore.toFixed(3)}, 0.6);
-  vec3 lips = (1.0 - smoothstep(vec3(seamHalf - 0.75), vec3(seamHalf + 0.75), d)) * v_seams;
-  vec3 cores = (1.0 - smoothstep(vec3(coreHalf - 0.5), vec3(coreHalf + 0.5), d)) * v_seams;
-  float line = max(lines.x, max(lines.y, lines.z));
+  // The rim: a crisp line on the silhouette fading inward over a few pixels.
+  vec3 rims = (1.0 - smoothstep(vec3(0.6), vec3(1.6), d) * 0.55) * exp(-d / rimPx) * v_rimLine;
   vec3 creases = lines * v_crease;
-  vec3 rims = lines * v_rimLine;
   float crease = max(creases.x, max(creases.y, creases.z));
   float rim = max(rims.x, max(rims.y, rims.z));
-  float lip = max(lips.x, max(lips.y, lips.z));
-  float core = max(cores.x, max(cores.y, cores.z));
-  vec3 color = v_color * (1.0 - crease) + v_edge * line + v_rimColor * rim;
-  // A seam is a crack: a dark lip round a core glowing in the mineral's color.
-  color *= 1.0 - ${ROCK_LIGHT.seamLip.toFixed(3)} * lip;
-  outColor = vec4(mix(color, v_seamColor.rgb, core), v_alpha);
+  int m = int(v_turn.w + 0.5);
+  vec3 color = rockPixel(v_color.rgb * (1.0 - crease), v_local, v_normal.xyz, v_turn.xy, v_normal.w, m,
+                         uint(v_look.x), v_identity, v_look.y, v_look.z, v_hit.xy);
+  color += v_rimColor.rgb * rim;
+  color = mix(color, rockHeatColor(v_identity), clamp(v_turn.z, 0.0, 1.0));
+  outColor = vec4(color * alpha, alpha);
 }`;
 
 export const MESH_FRAGMENT = `${HEADER}

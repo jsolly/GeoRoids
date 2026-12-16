@@ -130,35 +130,51 @@ A rock's `material` sets its color. Ore stays a scan reveal on the radar and in
 the survey marks; it never recolors a rock the pilot has not surveyed.
 
 Each mineral also has its own surface and relief, so it reads at a glance in a
-busy frame without leaving the 0.85–1.0 outline band:
+busy frame without a fresh rock leaving the 0.85–1.0 outline band. No rock
+carries an outline stroke on its faces; what changes across a face is drawn per
+pixel:
 
-- **Ice** is glassy: a deep blue-cyan body that leans blue (never the local
-  pilot's teal) on broad facets, high gloss, bright frosted cyan edges, a faint
-  cold core and a soft cyan glow on the floor round it.
-- **Metal** is a gold nugget with a metallic sheen: broad polished plates whose
-  highlights take its own color, with dark seams between some of them.
-- **Rubble** is rough and matte: low gloss, coarse tone jitter, a lumpy, chunky
-  crown on broad facets and deep creases between some of the chunks.
-- **Crystal** is a cut violet gem: a tall ridged point, saturated violet light
-  along every edge, a breathing emissive core and a violet glow round it.
+- **Ice** is glassy and translucent: a deep blue-cyan body that leans blue
+  (never the local pilot's teal), lit from its heart, lifting toward white at
+  the silhouette, a sharp pinpoint glint and faint frosted fractures inside.
+- **Metal** is a gold nugget: broad polished plates with a hard, brushed streak
+  of light across them in its own color and bright seams between some plates.
+- **Rubble** is rough and matte: a grainy speckle, coarse tone jitter, a lumpy,
+  chunky crown and deep creases between some of the chunks.
+- **Crystal** is a cut violet gem: a tall ridged point, violet veins glowing
+  through it, a breathing emissive heart and a violet glow round it.
 - **Plain rock** is slate, matte, with dark creases.
 
 Creases fall on a seeded share of inner facet edges, never all of them, so a
 rock reads as chunks and plates rather than a mesh. Every silhouette carries a
-crisp rim line in its mineral's color, full on the side away from the key light
-and faint on the lit side. Rocks are domed, so the key light rakes across them
-from upper left to lower right. Bigger rocks rise higher off the floor and big
-plain rocks cut twice as many facets, so size reads as mass.
+crisp rim in its mineral's color that fades inward over a few pixels, full on
+the side away from the key light and faint on the lit side. Rocks are domed, so
+the key light rakes across them from upper left to lower right, and each sits
+on a soft contact shadow under its foot as well as its cast shadow. Bigger
+rocks rise higher off the floor and big plain rocks cut twice as many facets,
+so size reads as mass.
 
-A laser chip reports the point on the rim it struck, so the struck side
-flashes white-hot within a frame and fades within 90 ms, a burst of light
-blooms on the floor round the rock, chips fly from that face, and the rock
-rocks about its spin and settles; a knock from another rock does the same,
-lighter. Damage dims the surface and opens cracks along inner facet edges, more
-with each hit a deposit survives: each crack is a dark lip round a core burning
-in the mineral's color lifted toward white, as wide as the rock's size needs to
-read. The silhouette never cracks, and glows are light on the floor that never
-reach solid, so the drawn extent stays the hit size.
+A laser chip reports the point on the rim it struck, so a white-hot spot with a
+soft bloom burns there within a frame, holds about a third of its life and
+fades within 90 ms; the facets facing the blow glow with it, a burst of light
+blooms on the floor round the rock, sparks fly from that point, and the rock is
+punched a few percent smaller, pressed flatter along the blow and rocked about
+its spin, settling within about 150 ms. A knock from another rock does the
+same, lighter, with sparks at the contact. Damage spreads glowing fissures in
+the mineral's color from a fault on the rim across the rock's seeded fracture
+network, dims the surface, chips outline corners inward so the silhouette
+breaks up, and sheds flakes; a failing rock trails vapour. The silhouette only
+ever pulls inward, and glows are light on the floor that never reach solid, so
+the drawn extent stays inside the hit size.
+
+A shot-apart rock holds white-hot for 50 ms (the hit-stop), then shatters: a
+one-frame white core flash, 10–20 faceted shards in its own mineral thrown with
+its velocity and spin plus a radial kick, tumbling, cooling from white and
+fading over 0.4–1.2 s, a spark burst in its color, a tinted dust puff and a
+shockwave ring. Rocks the server splits off are born hot and cool to their
+mineral. What the break leaves behind, its shard and its points, keeps the
+rock's mineral color. Its sound carries a bright glass or metal shatter well
+above any chip.
 `src/rendering/scene/rockMinerals.ts` owns the tables.
 
 ## Kept forms

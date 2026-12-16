@@ -200,11 +200,15 @@ export class LootManager {
     this.rng = rngService;
   }
 
-  /** One shard at the break site. Collect uses the existing overlap collection path. */
+  /**
+   * One shard at the break site, in the broken rock's mineral when it had one.
+   * Collect uses the existing overlap collection path.
+   */
   public spawnShard(
     position: Position,
     gameTime: number,
-    mass: number = GROWTH.SHARD_MASS
+    mass: number = GROWTH.SHARD_MASS,
+    mineral?: AsteroidMaterial
   ): LootData {
     const drop: TrackedLoot = {
       id: `loot-${this.nextId++}`,
@@ -213,6 +217,7 @@ export class LootManager {
       radius: GROWTH.LOOT_RADIUS,
       kind: 'shard',
       points: GROWTH.SHARD_SCORE,
+      ...(mineral ? { mineral } : {}),
       expiresAt: gameTime + GROWTH.LOOT_TTL_FRAMES,
       velocity: { x: 0, y: 0 },
     };
@@ -221,10 +226,12 @@ export class LootManager {
     return this.toPublic(drop);
   }
 
+  /** Point loot; a rock's break leaves it in that rock's mineral, so the payoff keeps its color. */
   public spawnPoints(
     position: Position,
     points: number,
-    motion?: { velocity: Velocity; ejectFramesLeft: number }
+    motion?: { velocity: Velocity; ejectFramesLeft: number },
+    mineral?: AsteroidMaterial
   ): void {
     if (points <= 0) {
       return;
@@ -239,6 +246,7 @@ export class LootManager {
       expiresAt: this.now() + ECONOMY.pointLootMs,
       velocity: motion ? { ...motion.velocity } : { x: 0, y: 0 },
       ...(motion ? { ejectFramesLeft: motion.ejectFramesLeft } : {}),
+      ...(mineral ? { mineral } : {}),
     };
     containPointLoot(drop);
     this.insert(drop);
@@ -808,6 +816,7 @@ export class LootManager {
       kind: drop.kind,
       ...(drop.points !== undefined ? { points: drop.points } : {}),
       ...(drop.salvage ? { salvage: drop.salvage } : {}),
+      ...(drop.mineral ? { mineral: drop.mineral } : {}),
     };
 
     return publicDrop;

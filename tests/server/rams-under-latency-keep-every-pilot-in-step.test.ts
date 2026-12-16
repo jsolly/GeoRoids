@@ -3,9 +3,10 @@ import { expect, it as test } from 'vitest';
 import { SHIP } from '../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { Velocity } from '../../shared-types';
+import type { Ship } from '../../src/entities/ship/Ship';
 import {
   actor,
-  brake,
+  cruise,
   flyTogether,
   gap,
   hold,
@@ -129,9 +130,10 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
   });
   const scout = world.pilot('Scout');
   const client = new PredictingClient(scout, await scout.frame(), 0);
-  // Fly honestly at the boulder until the next tick of cruise would reach it.
+  // Fly honestly at the boulder until the next two ticks of cruise would come near it.
   let frames = 0;
-  while (gap(client.ship.position, boulder) - touching > 2 * SHIP.MAX_VELOCITY) {
+  const speed = (): number => Math.hypot(client.ship.velocity.x, client.ship.velocity.y);
+  while (gap(client.ship.position, boulder) - touching > 3 * Math.max(SHIP.MAX_VELOCITY, speed())) {
     frames += 1;
     expect(frames).toBeLessThan(120);
     await flyTogether(world, [client], 1, () => thrustX(1));
@@ -140,6 +142,10 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
   const honest = await scout.frame();
   const motion = actor(honest, scout.id).playerMotion;
   const at = actor(honest, scout.id).position;
+  const honestSpeed = Math.hypot(
+    actor(honest, scout.id).velocity.x,
+    actor(honest, scout.id).velocity.y
+  );
   expect(motion?.mode).toBe('free');
   expect(client.diagnostics.report().localContacts).toBe(0);
 
@@ -165,7 +171,7 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
     epoch: (motion?.epoch ?? 0) + 1,
   });
   const velocity = actor(refused, scout.id).velocity;
-  expect(Math.hypot(velocity.x, velocity.y)).toBeLessThanOrEqual(SHIP.MAX_VELOCITY);
+  expect(Math.hypot(velocity.x, velocity.y)).toBeLessThanOrEqual(honestSpeed + 1e-9);
 });
 
 test('A Hauler pilot can shove a rock into another and past a parked crewmate, and all three pilots draw both rocks in one place', async () => {
@@ -200,6 +206,16 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
   }
   const ids = ['boulder', 'cobble'];
   const ledger = new PredictedAgainstServer(alice, rammer, ids);
+  // Alice eases up to the boulder at most of her flat-ground top speed, braking off any extra a
+  // run along the contours gives, then leans on it at full thrust: a shove, not a ram.
+  const easy = cruise(0, 0.8 * SHIP.MAX_VELOCITY);
+  const shove = (hull: Ship) => {
+    const boulder = rammer.roid('boulder');
+    const leaning =
+      boulder !== undefined &&
+      gap(hull.position, boulder.position) < hullRadiusForKit('hauler') + boulder.r + 10;
+    return leaning ? thrustX(1)(hull) : easy(hull);
+  };
   // Thrust at the boulder and keep thrusting for two and a half seconds, then brake and wait a
   // second and a half: Alice's last contact reaches the server a trip later, the others a frame
   // and a second trip after that, they draw it 100 ms behind, and a correction eases over
@@ -210,7 +226,7 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
     world,
     clients,
     SHOVE_FRAMES + SETTLE_FRAMES,
-    (client, frame) => (client !== rammer ? hold : frame < SHOVE_FRAMES ? thrustX(1) : brake),
+    (client, frame) => (client !== rammer ? hold : frame < SHOVE_FRAMES ? shove : hold),
     () => ledger.record()
   );
 
@@ -318,7 +334,7 @@ test('A rock drifting past a pilot is drawn where a distant crewmate draws it, a
     world,
     clients,
     540,
-    (client, frame) => (client === near && frame < 40 ? thrustX(1) : brake),
+    (client, frame) => (client === near && frame < 40 ? thrustX(1) : hold),
     () => {
       const roid = near.roid('drifter');
       if (!roid) {

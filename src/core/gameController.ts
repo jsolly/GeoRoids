@@ -1,5 +1,6 @@
 import { GAME } from '../../shared/constants/gameplay';
 import { consumeTickAccumulator, GAME_TICK_MS } from '../../shared/gameClock';
+import { isTowCableUtility } from '../../shared/shipUtilities';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { spiderHitRadius } from '../../shared/terrainSpider';
 import type {
@@ -86,7 +87,7 @@ export class GameController {
   private currRoidBelt: RoidBelt;
   private readonly localFirstPlayers: Player[] = [];
   private simulationAccumulatorMs = 0;
-  private readonly remoteCargo = new Set<string>();
+  private readonly remoteCargo = new Map<string, number>();
   private readonly drawnHull = { x: 0, y: 0 };
   /** Play has painted its one warm-up frame under the title's launch. */
   private paintedUnderLaunch = false;
@@ -525,6 +526,8 @@ export class GameController {
     // every other rock is drawn from snapshots.
     const frame = this.rockFrame(currPlayer, allPlayers);
     network.rockMotion.step(frame);
+    // The local cable's share of the load holds the hull back on its next step.
+    network.rockMotion.takeHullPull(ship.towPull);
     resolveLocalShipContacts(
       ship,
       currPlayer.serverSpawnProtectionTimer,
@@ -546,9 +549,11 @@ export class GameController {
     const ship = local.ship;
     this.remoteCargo.clear();
     for (const player of allPlayers) {
-      const target = player.ship.harpoonTargetId;
+      const remote = player.ship;
+      const target = remote.harpoonTargetId;
       if (player !== local && target != null && target !== '') {
-        this.remoteCargo.add(target);
+        const hauls = isTowCableUtility(remote) && !remote.exploding && remote.health > 0;
+        this.remoteCargo.set(target, (this.remoteCargo.get(target) ?? 0) + (hauls ? 1 : 0));
       }
     }
     return {

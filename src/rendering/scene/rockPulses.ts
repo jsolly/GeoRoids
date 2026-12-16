@@ -97,10 +97,13 @@ export class RockPulses {
       this.pendingImpacts.push({
         x: impact.position.x,
         y: impact.position.y,
-        strength: Math.min(
-          1,
-          Math.max(ROCK_WOBBLE.impactMinStrength, impact.speed / ROCK_WOBBLE.impactFullSpeed)
-        ),
+        // A cargo smash shakes everything it touched at full strength.
+        strength: impact.smash
+          ? 1
+          : Math.min(
+              1,
+              Math.max(ROCK_WOBBLE.impactMinStrength, impact.speed / ROCK_WOBBLE.impactFullSpeed)
+            ),
       });
     }
   }

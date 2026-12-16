@@ -49,7 +49,7 @@ while the surviving deterministic cases define the automated proof.
 | Why did an asteroid break, fragment, reflect, or award a score? | asteroids | AsteroidManager.ts splitting, AsteroidLifecycle.ts explicit commands and post-fragment escape, shared asteroid helpers, mining/reflection tests |
 | Why did breaking a rock shove my crew outward, and how do I spot one? | asteroids, hud-network | shared/surgeRock.ts, server/core/SurgeRings.ts, PlayerMotionService.ts impulse gate, depositLayout.ts surge slot, AsteroidLifecycle.ts destruction hook, src/rendering/surgeRingRenderer.ts, radar, universe-map and simplified-scan surge marks (minimap.ts, universeMap.ts, resourceMapMark.ts, simpleScanRenderer.ts), surge scenario and map tests |
 | Why won't this huge rock tow, ignite, or break from a ram? | asteroids, hauler, teamwork | shared/asteroidScale.ts, ToolFlightManager.canTarget shared targets and coupling limit, ShipAbilityManager.ts crew pull, ContactCombat.ts, colossal crew tests |
-| How does a Hauler tow an asteroid to a furnace? | hauler, teamwork | shared/shipAbilities.ts, towCable.ts, shared/furnaces.ts, FurnaceDeliveryManager.ts physical intake/credit/feedback, AsteroidLifecycle.ts complete removal, PilotLedger.ts live/offline awards |
+| How does a Hauler tow an asteroid to a furnace? | hauler, teamwork | shared/shipAbilities.ts, physics/towSpring.ts, shared/furnaces.ts, FurnaceDeliveryManager.ts physical intake/credit/feedback, AsteroidLifecycle.ts complete removal, PilotLedger.ts live/offline awards |
 | How do I arm, ignite, and cancel an asteroid thruster? | hauler, controls, asteroids, teamwork | shared/asteroidBoost.ts, shipAbilities.ts, ShipAbilityManager.ts, boost lifecycle and persistence tests |
 | What happens when towed cargo hits another rock or ship? | hauler, asteroids, combat-survival | server/core/CollisionAuthority.ts, ContactCombat.ts, AsteroidHitFeedback.ts delivery, authoritative combat tests |
 | Which satellite am I facing and what does a pickup do? | satellites | shared/eoSatellites.ts, pickup manager, pickup collision tests |
@@ -101,12 +101,17 @@ while the surviving deterministic cases define the automated proof.
   Resource Tap and Boost Coupling instead select a living host within a fixed
   280-unit hull gap; Boost Coupling cannot couple a spider. Resource Tap extracts
   four spaced canister bursts across 90 frames and leaves the rock intact.
-  The attached cable preserves the asteroid's momentum and applies a correction
-  only while stretched; it never reels or throws attached cargo. A towed rock delivered inside a furnace's
-  85-unit intake is consumed and awards the Hauler plus every recorded Scout
-  the full material reward. Towed ordinary cargo that overlaps another asteroid uses the
-  ordinary collision break on both rocks and drops the cable; a towed colossal
-  deposit breaks the other rock and keeps its cables. Towed ordinary cargo that
+  The attached cable is a damped two-way spring (`shared/physics/towSpring.ts`):
+  it tugs on attach, lets cargo swing and settle, holds the Hauler back by the
+  cargo's share of the load, and snaps when a Hauler sprinting a contour rail
+  yanks it taut against a moored bumper; open-field pulls hold.
+  A rock delivers when its own centre enters a furnace's 85-unit intake, on the
+  cable or slung off it (for `TOW_SPRING.SLING_FRAMES` while still moving at
+  `TOW_SPRING.SLING_MIN_SPEED` or faster), wherever the Hauler is; it awards the
+  Hauler plus every recorded Scout the full material reward. Towed ordinary cargo
+  that strikes another asteroid with at least `IMPACT.CARGO_SMASH_IMPULSE`
+  shatters both rocks and drops the cable, while a softer blow bounces them
+  apart; a towed colossal deposit breaks the other rock and keeps its cables. Towed ordinary cargo that
   overlaps another ship deals an asteroid impact, then breaks and drops the
   cable. The Hauler remains unharmed by its own cargo. A colossal deposit needs
   two Tow Cables before it hauls; one Boost Coupling ignites it at a crawl and two give full speed; rams
@@ -271,7 +276,7 @@ Exact tuning belongs in the article's expandable reference. Media names refer to
 | Survey Probe: scout / Survey probe, Probe limits | Aimed travelling beacon attaches on first eligible contact; miss or obstruction disintegrates; launch spends shared Scan recharge; battery, health and owner cap, extra replaces oldest. | Attached host follows translation/rotation, shares reveal/credit; tool swap does not cancel, host death/expiry/restart removes. `SurveyProbeManager.advance` prunes and surveys before motion; flight contact stays late in `ToolFlightManager`. | `shared/surveyProbe.ts`, `shared/toolFlightContact.ts`, `server/core/SurveyProbeManager.ts`; unit tests retired | Text: aimed launch, disintegration and host/radar marker explained. |
 | Resource Tap: hauler / Resource Tap E | Near eligible rock extracts bursts intact; E/swap/range cancels. Rock can be tapped again; spider has finite silk and is provoked. | Temporary extraction; resulting loot shared, ownership unlock personal. | `shipAbilities.ts`, `ShipAbilityManager.advance`, `TerrainSpiderManager.extractSilk`; unit tests retired | Text: bursts/cancellation in reference; loot illustrates collection. |
 | Tow targeting: hauler / Tow cable, Reach and release | Aimed travelling line attaches on first eligible contact; miss or obstruction reels back; launch spends recharge; ordinary exclusive, colossal shared. | Middle-click or E recalls outbound line or releases cargo during recharge; swap/death/disconnect/travel cancel; host loss/excess range detach. | `shipAbilities.ts`, `shared/toolFlightContact.ts`, `ToolFlightManager.canTarget`; unit tests retired | hauler shows launch and real contact. |
-| Tow momentum/collisions: hauler / Cargo collisions | Stretched cable pulls, never reels/throws; ordinary cargo collision breaks rocks and can hurt other pilots; colossal survives. | Shared rock velocity, own Hauler protected from cargo; untowed rocks pass each other. | `towCable.ts`, `ContactCombat.advance`; authoritative combat tests | hauler. |
+| Tow momentum/collisions: hauler / Cargo collisions | Springy cable: cargo swings and settles, heavy cargo holds the Hauler back, a full-thrust pull on a bumper holds but a contour-rail sprint off one snaps the line; a hard cargo blow (by impulse) smashes both rocks, a nudge bounces; slung cargo still delivers; colossal survives. | Shared rock velocity, own Hauler protected from cargo; untowed rocks pass each other. | `physics/towSpring.ts`, `ContactCombat.advance`, `FurnaceDeliveryManager`; `tow-cables-swing-haul-and-snap-like-springs`, `haulers-deliver-towed-and-slung-rocks-to-the-furnace` | hauler. |
 | Colossal towing: asteroids / Colossal deposits | Two live Tow Cables required to haul size-qualified rock; one holds it; rams do not break. | Shared cargo and contributor rewards; loses force if crew drops below requirement. | `shared/asteroidScale.ts`, `ShipAbilityManager.advance`; unit tests retired | Text: crew threshold, hauler shows ordinary cable. |
 | Boost Coupling: hauler / Boost Coupling E | Arm rock toward nearest lit furnace, E ignites; spider invalid; one colossal coupling crawls, second speeds, third refused. | Swap/range/death/disconnect cancel armed ownership; burning immune and autonomous, saved delivery owners survive restart/offline. | `shared/asteroidBoost.ts`, `shipAbilities.ts`, `ShipAbilityManager.use` and `cancelArmedBoost`; unit tests retired | Text: arrow/exhaust identify phase. |
 | Guarded nest caches: terrain / Spider nests | Fixed guards/cache seeded once; resource discovery shows web until the last guard dies or the resource is collected/moved; caches expire and cap can evict. | Session guard clearance, surviving guards remain after resource removed; no queen objective. | `TerrainSpiderManager.updateNests`, `SpiderField` local resource precedence and nest rewards, `LootManager.spawnNestCache`; unit tests retired | Text: map marker and finite cache. |

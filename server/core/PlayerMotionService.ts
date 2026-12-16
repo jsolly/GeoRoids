@@ -139,6 +139,75 @@ interface Knockback {
   usedAt?: number;
 }
 
+/** Poses remembered per pilot for its tow cable: half a second past the longest rewind. */
+const FLOWN_POSES = 64;
+
+/**
+ * The poses a pilot flew, by the tick each reports (`FreePose.tick`). A pose
+ * reaches the server ahead of the frame it was flown for, so the tow cable
+ * reads the hull where it was on the frame being run, as the browser that
+ * predicts the same cable does from its own hull history.
+ */
+class FlownPoses {
+  private readonly ticks = new Float64Array(FLOWN_POSES).fill(Number.NaN);
+  private readonly values = new Float64Array(FLOWN_POSES * 4);
+  private newest = Number.NaN;
+
+  record(tick: number, position: Position, velocity: Velocity): void {
+    const slot = tick % FLOWN_POSES;
+    this.ticks[slot] = tick;
+    this.values[slot * 4] = position.x;
+    this.values[slot * 4 + 1] = position.y;
+    this.values[slot * 4 + 2] = velocity.x;
+    this.values[slot * 4 + 3] = velocity.y;
+    this.newest = Number.isNaN(this.newest) ? tick : Math.max(this.newest, tick);
+  }
+
+  /**
+   * The hull at `tick`: the newest pose flown at or before it carried on at its
+   * velocity, or, when every remembered pose is newer, the oldest one within
+   * reach run back along its velocity. False when nothing within
+   * `SHIP_CONTACT.MAX_REWIND_TICKS` is remembered.
+   */
+  at(tick: number, out: { position: Position; velocity: Velocity }): boolean {
+    if (Number.isNaN(this.newest)) {
+      return false;
+    }
+    const reach = SHIP_CONTACT.MAX_REWIND_TICKS;
+    let from = Number.NaN;
+    for (let t = Math.min(tick, this.newest); t >= tick - reach; t--) {
+      if (this.ticks[t % FLOWN_POSES] === t) {
+        from = t;
+        break;
+      }
+    }
+    if (Number.isNaN(from)) {
+      for (let t = tick + 1; t <= Math.min(this.newest, tick + reach); t++) {
+        if (this.ticks[t % FLOWN_POSES] === t) {
+          from = t;
+          break;
+        }
+      }
+    }
+    if (Number.isNaN(from)) {
+      return false;
+    }
+    const slot = (from % FLOWN_POSES) * 4;
+    const vx = this.values[slot + 2] ?? 0;
+    const vy = this.values[slot + 3] ?? 0;
+    out.position.x = (this.values[slot] ?? 0) + vx * (tick - from);
+    out.position.y = (this.values[slot + 1] ?? 0) + vy * (tick - from);
+    out.velocity.x = vx;
+    out.velocity.y = vy;
+    return true;
+  }
+
+  clear(): void {
+    this.ticks.fill(Number.NaN);
+    this.newest = Number.NaN;
+  }
+}
+
 interface Session {
   actor: GameEntity;
   socket?: WebSocket | undefined;
@@ -164,6 +233,8 @@ interface Session {
   knockback?: Knockback;
   /** Kicks given this epoch, summed; the browser applies what it has not seen. */
   kick?: MotionKick;
+  /** This epoch's accepted poses by tick, for the tow cable (`flownHullInto`). */
+  flown: FlownPoses;
 }
 
 /**
@@ -423,6 +494,7 @@ export class PlayerMotionService {
       contourLockAt: now,
       hopCount: 0,
       hopAt: -Infinity,
+      flown: new FlownPoses(),
     };
     actor.velocity = capMotionVelocity(actor.velocity, this.legalSpeed(actor, now));
     this.sessions.set(actor.id, session);
@@ -544,6 +616,7 @@ export class PlayerMotionService {
     session.actor.velocity = capMotionVelocity(session.actor.velocity, speed);
     session.epoch += 1;
     session.mode = 'handoff';
+    session.flown.clear();
     session.ack = 0;
     delete session.kick;
     session.poseSequence = -1;
@@ -842,6 +915,9 @@ export class PlayerMotionService {
     }
     session.actor.position = { x: pose.position.x, y: pose.position.y };
     session.actor.velocity = { x: pose.velocity.x, y: pose.velocity.y };
+    if (pose.tick !== undefined) {
+      session.flown.record(pose.tick, pose.position, pose.velocity);
+    }
     session.actor.angle = pose.angle;
     session.actor.thrusting = pose.thrusting;
     session.actor.contourLock = candidate
@@ -945,6 +1021,7 @@ export class PlayerMotionService {
 
   private beginFreeEpoch(session: Session, now: number): void {
     session.epoch += 1;
+    session.flown.clear();
     session.mode = 'free';
     session.ack = 0;
     delete session.kick;
@@ -1180,6 +1257,21 @@ export class PlayerMotionService {
       this.publish(session);
     }
     return expired;
+  }
+
+  /**
+   * Fill `out` with where `actorId`'s own browser flew its hull at server
+   * frame `frame`, from the poses this epoch accepted. False when the server
+   * moves the hull itself, or no pose this epoch reaches that frame; the tow
+   * cable then pulls on the actor row.
+   */
+  public flownHullInto(
+    actorId: string,
+    frame: number,
+    out: { position: Position; velocity: Velocity }
+  ): boolean {
+    const session = this.sessions.get(actorId);
+    return session !== undefined && !this.ownsActorMotion(actorId) && session.flown.at(frame, out);
   }
 
   /** True while this actor's own browser flies it: a live socket in free mode, no ride. */

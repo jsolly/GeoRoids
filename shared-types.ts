@@ -91,6 +91,21 @@ export interface TowCable {
   restLength: number;
 }
 
+/**
+ * A moment in a tow cable's life every nearby pilot sees
+ * (`shared/physics/towSpring.ts`): `attach` when the hook bites, carrying the
+ * tension of the cable's first tug, and `snap` when a yanked cable breaks
+ * (`TOW_SPRING.SNAP_STRETCH`), carrying the tension asked of it. `position` is where the cable
+ * meets the cargo.
+ */
+export interface TowEvent {
+  kind: 'attach' | 'snap';
+  hostId: string;
+  cargoId: string;
+  position: Position;
+  tension: number;
+}
+
 export interface AbilityUsedEvent {
   id: string;
   kitId: ShipKitId;
@@ -421,6 +436,8 @@ export interface ImpactEvent {
   impulse: number;
   speed: number;
   kinds: [ImpactBodyKind, ImpactBodyKind];
+  /** Towed cargo struck hard enough to shatter itself and what it hit: the big one. */
+  smash?: true;
 }
 
 /** A surge rock broke; nearby pilots draw its ring from these shared values. */

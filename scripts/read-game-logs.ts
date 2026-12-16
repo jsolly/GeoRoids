@@ -44,7 +44,7 @@ function parseLogArguments(args: string[]): { files: LogInput[]; query: LogQuery
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
     const value = args[index + 1];
-    if (!value || value.startsWith('--')) {
+    if (value == null || value === '' || value.startsWith('--')) {
       throw new Error(`Missing value for ${flag ?? 'option'}`);
     }
     index++;

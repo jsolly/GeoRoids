@@ -158,7 +158,7 @@ function scheduleNeighborPrefetch(
     const missing = neighborRegions(region, center).find(
       (candidate) => !contourPatches.has(regionKey(candidate))
     );
-    if (!missing) {
+    if (missing === undefined) {
       return;
     }
     loadContourPatch(field, missing);

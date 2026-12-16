@@ -218,7 +218,7 @@ export class TodoistDelivery {
       );
     }
     const match = matches[0];
-    return match ? resourceId(match['id']) : null;
+    return match !== undefined ? resourceId(match['id']) : null;
   }
 
   private async openTask(taskId: string): Promise<Record<string, unknown>> {

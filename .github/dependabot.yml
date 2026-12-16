@@ -22,6 +22,11 @@ updates:
         patterns:
           - 'prettier'
           - 'prettier-plugin-*'
+      # A Biome release can rename rules and change formatting, so it needs a config migration
+      # and code fixes. Alone, it cannot hold back the rest of the dev-dependency group.
+      biome:
+        patterns:
+          - '@biomejs/*'
       dev-dependencies:
         dependency-type: 'development'
         update-types:

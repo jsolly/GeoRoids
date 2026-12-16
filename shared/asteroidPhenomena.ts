@@ -108,7 +108,7 @@ export function seedAsteroidPhenomena(rocks: AsteroidData[]): void {
       cluster * ASTEROID_INTERACTIONS.rocksPerCluster + ASTEROID_INTERACTIONS.rocksPerCluster
     );
     const first = group[0];
-    if (group.length !== ASTEROID_INTERACTIONS.rocksPerCluster || !first) {
+    if (group.length !== ASTEROID_INTERACTIONS.rocksPerCluster || first === undefined) {
       continue;
     }
     const center = { ...first.position };

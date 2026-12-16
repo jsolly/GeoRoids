@@ -78,7 +78,7 @@
   "devDependencies": {
     "@astrojs/check": "0.9.10",
     "@astrojs/compiler-rs": "0.5.3",
-    "@biomejs/biome": "2.5.15",
+    "@biomejs/biome": "2.6.10",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.71.0",
     "@sveltejs/vite-plugin-svelte": "7.3.2",

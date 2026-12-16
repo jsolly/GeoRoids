@@ -80,11 +80,14 @@ Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/de
 
 ## Dependabot CI
 
-Dependabot bumps the pinned GitHub Actions in one weekly pull request; to
-add an action, pin it to a release commit with the release named in a trailing
+Dependabot opens one monthly pull request per ecosystem (npm and the pinned
+GitHub Actions), a separate monthly one for Biome, and grouped security updates
+as soon as an advisory lands ([dependabot.yml](.github/dependabot.yml)). To add
+an action, pin it to a release commit with the release named in a trailing
 comment, as the existing pins are. Review owns a hand-edited pin's commit and
-release comment. Agents never approve, rebase, arm or merge a Dependabot PR
-unless John asks.
+release comment. Dependabot PRs auto-merge once `ci` passes
+(`dependabot-auto-merge.yml`). Agents still don't rebase or re-run them by hand:
+that saves CI minutes.
 
 ## Configuration
 

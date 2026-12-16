@@ -16,6 +16,7 @@ player-scenario suites in [tests/AGENTS.md](../tests/AGENTS.md).
 | `npm run gate` | the Bash floor and Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the steps of CI's `static-checks`, `actions-contracts` and `scenario-tests` lanes in CI's order; every stage runs and the run ends with one list of the failures |
 | `Browser sanity`, optional | the WebGL2 renderer (`?renderer=webgl2`, failing unless it draws) in hosted Chromium, on dispatch and daily when `main` moved ([hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)) |
 | `Production sanity`, after a production deployment | the release check below |
+| `dependabot-auto-merge`, on Dependabot pull requests | reads the PR with `dependabot/fetch-metadata` and arms native squash auto-merge; required `ci` still decides whether it merges |
 
 No hook, gate or CI lane runs a security scanner. GitHub secret scanning with
 push protection blocks pushed secrets, and Dependabot alerts and security
@@ -64,6 +65,9 @@ need Node or uv install them with `jdx/mise-action` from `.mise.toml` and
 `railway-preview.yml` keeps `setup-node` from `.nvmrc`.
 Every push to `main` and every manual run validates all four lanes again.
 Dependabot PRs run the same lanes and `ci`; labels start no runs.
+`dependabot-auto-merge.yml` arms native squash auto-merge on each one, so they
+merge once `ci` passes. Agents still don't rebase or re-run them by hand: that
+saves CI minutes.
 
 Review owns a hand-edited action pin's commit and release comment. CI checkouts
 use the existing canonical v7.0.1 pin. Branch protection requires only `ci`.

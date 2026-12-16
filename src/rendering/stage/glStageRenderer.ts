@@ -12,12 +12,14 @@ import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
 import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import {
+  FLASH_COLOR,
   FLOOR_INK,
   FLOOR_INK_FLOATS,
   FLOOR_INK_GLSL,
   GRID_COLOR,
   packInk,
   STAGE_MESH_KEYS,
+  STAGE_RIM_GLSL,
   type StageFloor,
   type StageFrame,
   type StageLines,
@@ -37,12 +39,13 @@ layout(location = 2) in vec2 a_info; // material + jitter, edge
 uniform mat4 u_viewProjection;
 uniform mat4 u_model;
 uniform mat3 u_rotation;
+uniform mat3 u_lightFrame;
 flat out vec3 v_normal;
 flat out float v_tone;
 out float v_edge;
 void main() {
   gl_Position = u_viewProjection * (u_model * vec4(a_position, 1.0));
-  v_normal = normalize(u_rotation * a_normal);
+  v_normal = normalize(u_lightFrame * (u_rotation * a_normal));
   v_tone = a_info.x;
   v_edge = a_info.y;
 }`;
@@ -50,8 +53,10 @@ void main() {
 const MESH_FRAGMENT = `${HEADER}
 ${SHADING_GLSL}
 ${MATERIAL_GLSL}
+${STAGE_RIM_GLSL}
 uniform vec3 u_identity;
 uniform vec4 u_look; // albedo, gloss, glow, rim strength
+uniform float u_fresnel;
 flat in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
@@ -63,7 +68,8 @@ void main() {
   vec3 emissive;
   resolveSurface(material, v_tone - material, u_identity, u_look.x, u_look.y, u_look.z, base, gloss, emissive);
   // Play lights its meshes with white specular (metal 0); only minerals tint theirs.
-  vec3 lit = shadeFacet(v_normal, base, gloss, v_edge, u_identity, u_look.w, 0.0, emissive, 0.0);
+  float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
+  vec3 lit = shadeFacet(v_normal, base, gloss, edge, u_identity, u_look.w, 0.0, emissive, 0.0);
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
 
@@ -79,6 +85,7 @@ int g_mineral;
 uint g_seed;
 float g_squash;
 vec2 g_dir;
+float g_chip;
 float rockOffset(int k) {
   return 1.0;
 }
@@ -86,15 +93,18 @@ ${FACET_HASH_GLSL}
 ${SHADING_GLSL}
 ${ROCK_GEOMETRY_GLSL}
 ${ROCK_LIGHT_GLSL}
+${STAGE_RIM_GLSL}
 uniform vec3 u_identity;
 uniform vec4 u_look; // albedo, gloss, core glow, mineral id
+uniform float u_fresnel;
 flat in vec3 v_normal;
 flat in float v_tone;
 in float v_edge;
 out vec4 outColor;
 void main() {
   float material = floor(v_tone + 0.001);
-  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), v_edge, v_tone - material, int(u_look.w + 0.5),
+  float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
+  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_tone - material, int(u_look.w + 0.5),
                             u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
@@ -210,6 +220,7 @@ layout(location = 1) in vec4 i_a; // x, y, z, world radius
 layout(location = 2) in vec4 i_b; // x, y, z, intensity
 layout(location = 3) in vec3 i_color;
 uniform float u_focal;
+uniform float u_gain;
 out vec2 v_local;
 flat out float v_length;
 flat out float v_radius;
@@ -223,7 +234,7 @@ void main() {
   if (segmentQuad(i_a.xyz, i_b.xyz, radius * 2.0, a_corner, v_local, len, t)) {
     v_length = len;
     v_radius = radius;
-    v_color = i_color * i_b.w;
+    v_color = i_color * i_b.w * u_gain;
   }
 }`;
 
@@ -257,6 +268,19 @@ out vec4 outColor;
 void main() {
   float q = (length(v_offset) - u_shape.x) / u_shape.y;
   outColor = vec4(u_color.rgb * u_color.a * exp(-2.0 * q * q), 0.0);
+}`;
+
+const FLASH_VERTEX = `${HEADER}
+layout(location = 0) in vec2 a_corner;
+void main() {
+  gl_Position = vec4(a_corner.x * 2.0 - 1.0, a_corner.y, 0.0, 1.0);
+}`;
+
+const FLASH_FRAGMENT = `${HEADER}
+uniform vec4 u_flash; // rgb, strength
+out vec4 outColor;
+void main() {
+  outColor = vec4(u_flash.rgb * u_flash.a, u_flash.a);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -328,6 +352,7 @@ export class GlStageRenderer {
   private readonly lineProgram: Program;
   private readonly glowProgram: Program;
   private readonly decalProgram: Program;
+  private readonly flashProgram: Program;
   private readonly meshes = new Map<StageMeshKey, MeshBuffers>();
   private readonly floor: LineBuffers;
   private readonly grid: LineBuffers;
@@ -346,7 +371,15 @@ export class GlStageRenderer {
     grid: StageLines,
     stars: readonly StageStreak[]
   ) {
-    const meshUniforms = ['u_viewProjection', 'u_model', 'u_rotation', 'u_identity', 'u_look'];
+    const meshUniforms = [
+      'u_viewProjection',
+      'u_model',
+      'u_rotation',
+      'u_lightFrame',
+      'u_identity',
+      'u_look',
+      'u_fresnel',
+    ];
     this.meshProgram = link(gl, MESH_VERTEX, MESH_FRAGMENT, meshUniforms);
     this.rockProgram = link(gl, MESH_VERTEX, ROCK_FRAGMENT, meshUniforms);
     this.lineProgram = link(gl, LINE_VERTEX, LINE_FRAGMENT, [
@@ -365,6 +398,7 @@ export class GlStageRenderer {
       'u_viewProjection',
       'u_viewport',
       'u_focal',
+      'u_gain',
     ]);
     this.decalProgram = link(gl, DECAL_VERTEX, DECAL_FRAGMENT, [
       'u_viewProjection',
@@ -372,6 +406,7 @@ export class GlStageRenderer {
       'u_shape',
       'u_color',
     ]);
+    this.flashProgram = link(gl, FLASH_VERTEX, FLASH_FRAGMENT, ['u_flash']);
     for (const key of STAGE_MESH_KEYS) {
       this.meshes.set(key, this.uploadMesh(meshes[key]));
     }
@@ -517,7 +552,8 @@ export class GlStageRenderer {
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS);
+    this.drawGlows(frame, this.starData, this.starData.length / GLOW_FLOATS, frame.starGain);
+    this.drawGlowList(frame, frame.backdrop);
 
     // Solid models.
     gl.disable(gl.BLEND);
@@ -528,6 +564,8 @@ export class GlStageRenderer {
       const rocks = program === this.rockProgram;
       gl.useProgram(program.program);
       gl.uniformMatrix4fv(program.uniforms['u_viewProjection'] ?? null, false, view.viewProjection);
+      gl.uniformMatrix3fv(program.uniforms['u_lightFrame'] ?? null, false, view.lightFrame);
+      gl.uniform1f(program.uniforms['u_fresnel'] ?? null, frame.fresnel);
       for (const instance of instances) {
         if ((instance.mineral !== undefined) === rocks) {
           this.drawMesh(program, instance);
@@ -548,7 +586,7 @@ export class GlStageRenderer {
     gl.uniform1i(line.uniforms['u_lightCount'] ?? null, frame.ink.lightCount);
     gl.uniform1f(line.uniforms['u_grid'] ?? null, 0);
     gl.uniform4f(line.uniforms['u_plane'] ?? null, 1, 0, 1, 0);
-    gl.uniform2f(line.uniforms['u_offset'] ?? null, 0, 0);
+    gl.uniform2f(line.uniforms['u_offset'] ?? null, frame.floor.x, frame.floor.y);
     gl.uniform1f(line.uniforms['u_reach'] ?? null, FLOOR_INK.reach);
     gl.bindVertexArray(this.floor.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.floor.count);
@@ -599,17 +637,34 @@ export class GlStageRenderer {
 
     // Engine light sits on top: a nozzle glow is a billboard, not a solid to be clipped.
     gl.disable(gl.DEPTH_TEST);
-    const count = Math.min(MAX_GLOWS, frame.streaks.length);
-    for (let i = 0; i < count; i++) {
-      this.packGlow(this.glowData, i, frame.streaks[i] as StageStreak);
+    this.drawGlowList(frame, frame.streaks);
+    if (frame.flash > 0.002) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(this.flashProgram.program);
+      gl.uniform4f(
+        this.flashProgram.uniforms['u_flash'] ?? null,
+        FLASH_COLOR[0],
+        FLASH_COLOR[1],
+        FLASH_COLOR[2],
+        Math.min(1, frame.flash)
+      );
+      gl.bindVertexArray(this.decalVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.drawGlows(frame, this.glowData, count);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }
 
-  private drawGlows(frame: StageFrame, data: Float32Array, count: number): void {
-    if (count === 0) {
+  private drawGlowList(frame: StageFrame, glows: readonly StageStreak[]): void {
+    const count = Math.min(MAX_GLOWS, glows.length);
+    for (let i = 0; i < count; i++) {
+      this.packGlow(this.glowData, i, glows[i] as StageStreak);
+    }
+    this.drawGlows(frame, this.glowData, count, 1);
+  }
+
+  private drawGlows(frame: StageFrame, data: Float32Array, count: number, gain: number): void {
+    if (count === 0 || gain <= 0) {
       return;
     }
     const gl = this.gl;
@@ -622,6 +677,7 @@ export class GlStageRenderer {
     );
     gl.uniform2f(glow.uniforms['u_viewport'] ?? null, frame.view.width, frame.view.height);
     gl.uniform1f(glow.uniforms['u_focal'] ?? null, frame.view.focalPx);
+    gl.uniform1f(glow.uniforms['u_gain'] ?? null, gain);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * GLOW_FLOATS);
     gl.bindVertexArray(this.glowVao);
@@ -677,6 +733,7 @@ export class GlStageRenderer {
       this.lineProgram,
       this.glowProgram,
       this.decalProgram,
+      this.flashProgram,
     ]) {
       gl.deleteProgram(program.program);
     }

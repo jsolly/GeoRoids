@@ -45,7 +45,7 @@ Repeatable client, server, snapshot codec and loopback transport measurements us
 the [benchmark framework](benchmarks/README.md). It documents clean committed
 harness requirements, revision isolation, paired comparisons and raw artifacts.
 The framework reports fixture timings, work counts and outcome equality; it does
-not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright also drives them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; CI's `wiki-media` lane verifies the committed baseline.
+not claim a generic optimization or supported capacity. Browser benchmarks and frame measurements remain manual tools outside the test gate; Playwright also drives them. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`), without a browser; regenerate its committed baseline on linux-x64.
 
 ## Production
 

@@ -13,8 +13,9 @@
  *
  * Relief only lifts points toward the viewer and never moves the outline, so a
  * rock's silhouette, and with it its drawn extent, stays exactly the normalized
- * outline. A hit may squash the form along the blow, which only pulls points
- * inward. `rockCorner` is the TypeScript definition the Canvas twin uses;
+ * outline. A hit may squash the form along the blow, and damage chips seeded
+ * corners off the outline (`rockChip`); both only pull points inward, and the
+ * outline's peak corner never chips, so the farthest point stays the hit size. `rockCorner` is the TypeScript definition the Canvas twin uses;
  * `ROCK_GEOMETRY_GLSL` is the same construction for the WebGL2 vertex shader.
  */
 
@@ -56,7 +57,18 @@ export interface RockForm {
   squash: number;
   dirX: number;
   dirY: number;
+  /** 0..1 damage: seeded outline corners chip inward as it rises. */
+  chip: number;
 }
+
+/**
+ * Damage chips the silhouette. A seeded `share` of outline corners each open
+ * at their own damage threshold between `from` and `from + span`, over `ramp`,
+ * and sink by up to `depth` of their offset. The peak corner (offset at least
+ * `peak`) never chips, so the drawn extent stays the hit size.
+ */
+const ROCK_CHIP = { share: 0.5, from: 0.18, span: 0.6, ramp: 0.14, depth: 0.17, peak: 0.985 };
+const CHIP_SALT = 112;
 
 /** Seeded 0..1 value; `ROCK_GEOMETRY_GLSL`'s `rockHash` is the same number. */
 export function rockHash(seed: number, salt: number): number {
@@ -92,6 +104,25 @@ export function rockFacetIsEmpty(count: number, facet: number): boolean {
   return a === b || b === c || a === c;
 }
 
+/** How far damage `chip` sinks outline corner `k` (offset `offset`): 1 is untouched. */
+function rockChip(seed: number, k: number, offset: number, chip: number): number {
+  if (chip <= 0 || offset >= ROCK_CHIP.peak) {
+    return 1;
+  }
+  const pick = rockHash(seed, CHIP_SALT + k);
+  if (pick >= ROCK_CHIP.share) {
+    return 1;
+  }
+  const threshold = ROCK_CHIP.from + (ROCK_CHIP.span * pick) / ROCK_CHIP.share;
+  const open = Math.min(1, Math.max(0, (chip - threshold) / ROCK_CHIP.ramp));
+  return 1 - ROCK_CHIP.depth * (0.55 + 0.45 * rockHash(seed, CHIP_SALT + 16 + k)) * open;
+}
+
+function chippedOffset(offsets: ArrayLike<number>, at: number, form: RockForm, k: number): number {
+  const offset = offsets[at + k] as number;
+  return offset * rockChip(form.seed, k, offset, form.chip);
+}
+
 /** Writes x, y, z, edge of one facet corner in rock-local units (radius 1). */
 export function rockCorner(
   offsets: ArrayLike<number>,
@@ -112,7 +143,7 @@ export function rockCorner(
   let y: number;
   let z: number;
   if (ring === 0) {
-    const radius = offsets[offsetAt + k] as number;
+    const radius = chippedOffset(offsets, offsetAt, form, k);
     x = Math.cos(k * step) * radius;
     y = Math.sin(k * step) * radius;
     z = 0;
@@ -120,13 +151,14 @@ export function rockCorner(
     const next = (k + 1) % count;
     const radius =
       (shape.midRadius *
-        ((offsets[offsetAt + k] as number) + (offsets[offsetAt + next] as number))) /
+        (chippedOffset(offsets, offsetAt, form, k) +
+          chippedOffset(offsets, offsetAt, form, next))) /
       2;
     x = Math.cos((k + 0.5) * step) * radius;
     y = Math.sin((k + 0.5) * step) * radius;
     z = shape.midHeight + shape.relief * (2 * rockHash(seed, RELIEF_SALT.mid + k) - 1);
   } else if (ring === 2) {
-    const radius = shape.innerRadius * (offsets[offsetAt + k] as number);
+    const radius = shape.innerRadius * chippedOffset(offsets, offsetAt, form, k);
     x = Math.cos((k + shape.twist) * step) * radius;
     y = Math.sin((k + shape.twist) * step) * radius;
     z =
@@ -152,7 +184,7 @@ const FACET_POINTS_GLSL = `const ivec2 FACET_POINTS[15] = ivec2[15](${FACET_POIN
 
 /**
  * Expects `float rockOffset(int k)`, the `facetHash` GLSL and the globals
- * `g_count`, `g_mineral`, `g_seed`, `g_squash`, `g_dir` before inclusion.
+ * `g_count`, `g_mineral`, `g_seed`, `g_squash`, `g_dir`, `g_chip` before inclusion.
  */
 export const ROCK_GEOMETRY_GLSL = `
 ${ROCK_MINERAL_GLSL}
@@ -160,6 +192,15 @@ ${FACET_POINTS_GLSL}
 const float RING_EDGE[4] = float[4](${RING_EDGE.map(glslFloat).join(', ')});
 float rockHash(uint seed, uint salt) {
   return float(facetHash(seed, salt)) / 4294967296.0;
+}
+float chippedOffset(int k) {
+  float offset = rockOffset(k);
+  if (g_chip <= 0.0 || offset >= ${glslFloat(ROCK_CHIP.peak)}) { return offset; }
+  float pick = rockHash(g_seed, uint(${CHIP_SALT} + k));
+  if (pick >= ${glslFloat(ROCK_CHIP.share)}) { return offset; }
+  float threshold = ${glslFloat(ROCK_CHIP.from)} + ${glslFloat(ROCK_CHIP.span)} * pick / ${glslFloat(ROCK_CHIP.share)};
+  float open = clamp((g_chip - threshold) / ${glslFloat(ROCK_CHIP.ramp)}, 0.0, 1.0);
+  return offset * (1.0 - ${glslFloat(ROCK_CHIP.depth)} * (0.55 + 0.45 * rockHash(g_seed, uint(${CHIP_SALT + 16} + k))) * open);
 }
 int rockPoint(int facet, int corner) {
   int i = facet / ${ROCK_FACETS_PER_VERTEX};
@@ -177,15 +218,15 @@ vec4 rockCorner(int facet, int corner) {
   float step = 6.28318530718 / float(g_count);
   vec3 p;
   if (ring == 0) {
-    float radius = rockOffset(k);
+    float radius = chippedOffset(k);
     p = vec3(cos(float(k) * step) * radius, sin(float(k) * step) * radius, 0.0);
   } else if (ring == 1) {
-    float radius = SHAPE_MID_RADIUS[m] * (rockOffset(k) + rockOffset((k + 1) % g_count)) * 0.5;
+    float radius = SHAPE_MID_RADIUS[m] * (chippedOffset(k) + chippedOffset((k + 1) % g_count)) * 0.5;
     float a = (float(k) + 0.5) * step;
     p = vec3(cos(a) * radius, sin(a) * radius,
              SHAPE_MID_HEIGHT[m] + SHAPE_RELIEF[m] * (2.0 * rockHash(g_seed, uint(${RELIEF_SALT.mid} + k)) - 1.0));
   } else if (ring == 2) {
-    float radius = SHAPE_INNER_RADIUS[m] * rockOffset(k);
+    float radius = SHAPE_INNER_RADIUS[m] * chippedOffset(k);
     float a = (float(k) + SHAPE_TWIST[m]) * step;
     p = vec3(cos(a) * radius, sin(a) * radius,
              SHAPE_INNER_HEIGHT[m] + SHAPE_CROWN_RELIEF[m] * (2.0 * rockHash(g_seed, uint(${RELIEF_SALT.inner} + k)) - 1.0)

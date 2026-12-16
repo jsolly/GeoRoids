@@ -48,15 +48,21 @@ import {
 } from './rockGeometry';
 import {
   rockCrease,
-  rockEdgeColor,
-  rockEdgeFade,
+  rockHeatColor,
   rockRimColor,
   rockRimLine,
-  rockSeam,
-  rockSeamColor,
+  rockVeinColor,
+  rockVeinStrength,
   shadeRockFacet,
 } from './rockLight';
-import { ROCK_LIGHT, rockEdgeWidth, rockSeamWidth, rockSurface } from './rockMinerals';
+import {
+  ROCK_CONTACT_SHADOW,
+  ROCK_LIGHT,
+  rockEdgeWidth,
+  rockRimWidth,
+  rockSurface,
+} from './rockMinerals';
+import { rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
@@ -71,6 +77,7 @@ import {
 } from './sceneFrame';
 import {
   facetJitter,
+  HALF_VECTOR,
   type ResolvedSurface,
   type Rgb,
   resolveSurface,
@@ -84,6 +91,7 @@ export type SceneCanvasContext = Pick<
   CanvasRenderingContext2D,
   | 'arc'
   | 'beginPath'
+  | 'clip'
   | 'closePath'
   | 'createRadialGradient'
   | 'fillRect'
@@ -129,10 +137,35 @@ const corner0: [number, number, number, number] = [0, 0, 0, 0];
 const corner0Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner1Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
-const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0 };
-const seamColor: Rgb = [0, 0, 0];
-const edgeColor: Rgb = [0, 0, 0];
+const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0, chip: 0 };
+const veinColor: Rgb = [0, 0, 0];
+const heatColor: Rgb = [0, 0, 0];
 const rimColor: Rgb = [0, 0, 0];
+/**
+ * Where on a domed rock (rock-local, in screen axes) the GL glint peaks: the
+ * point whose rounded normal faces the half vector, found once.
+ */
+const GLINT_AT = (() => {
+  const length = Math.hypot(HALF_VECTOR[0], HALF_VECTOR[1]) || 1;
+  const ux = HALF_VECTOR[0] / length;
+  const uy = HALF_VECTOR[1] / length;
+  let best = 0;
+  let bestDot = -1;
+  for (let r = 0; r <= 0.95; r += 0.01) {
+    const z = Math.sqrt(1 - r * r) + 0.25;
+    const n = Math.hypot(0.9 * r, z);
+    const dot =
+      ((0.9 * r) / n) * (ux * HALF_VECTOR[0] + uy * HALF_VECTOR[1]) + (z / n) * HALF_VECTOR[2];
+    if (dot > bestDot) {
+      bestDot = dot;
+      best = r;
+    }
+  }
+  return [ux * best, uy * best] as const;
+})();
+/** Stops of the twin's soft radial terms: (1 - r)^1.6 for the heart, r^5 for the glassy edge. */
+const HEART_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map((at) => [at, (1 - at) ** 1.6] as const);
+const EDGE_RISE = [0, 0.5, 0.7, 0.85, 1].map((at) => [at, at ** 5] as const);
 /** Gaussian falloff exp(-(d/glow)^2) sampled at stops out to 1.6 glow radii. */
 const GLOW_FALLOFF = [0, 0.25, 0.5, 0.75, 1].map(
   (at) => [at, Math.exp(-((at * 1.6) ** 2))] as const
@@ -661,26 +694,25 @@ export class CanvasSceneRenderer {
       const size = d[o + 2] as number;
       const angle = d[o + 3] as number;
       const lift = d[o + 14] as number;
+      const alpha = d[o + 7] as number;
+      // The soft contact shadow round the foot, as the GL contact pass draws it.
+      const cx = (d[o] as number) + sx * lift * size * ROCK_CONTACT_SHADOW.offset;
+      const cy = (d[o + 1] as number) + sy * lift * size * ROCK_CONTACT_SHADOW.offset;
+      const reach = size * ROCK_CONTACT_SHADOW.spread;
+      const contact = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach);
+      contact.addColorStop(0, colorStyle(0, 0, 0, ROCK_CONTACT_SHADOW.alpha * alpha));
+      contact.addColorStop(0.45, colorStyle(0, 0, 0, ROCK_CONTACT_SHADOW.alpha * alpha));
+      contact.addColorStop(1, colorStyle(0, 0, 0, 0));
+      ctx.fillStyle = contact;
+      ctx.beginPath();
+      ctx.arc(cx, cy, reach, 0, Math.PI * 2);
+      ctx.fill();
       const x = (d[o] as number) + sx * lift * size;
       const y = (d[o + 1] as number) + sy * lift * size;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * (d[o + 7] as number));
-      ctx.beginPath();
-      for (let k = 0; k < form.count; k++) {
-        // Corner 0 of a vertex's first facet is its outline point.
-        rockCorner(d, o + ROCK_OFFSETS, form, k * ROCK_FACETS_PER_VERTEX, 0, corner0);
-        const lx = corner0[0] * size;
-        const ly = corner0[1] * size;
-        const px = x + cos * lx - sin * ly;
-        const py = y + sin * lx + cos * ly;
-        if (k === 0) {
-          ctx.moveTo(px, py);
-        } else {
-          ctx.lineTo(px, py);
-        }
-      }
-      ctx.closePath();
+      ctx.fillStyle = colorStyle(0, 0, 0, SHADING.shadowAlpha * alpha);
+      this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
       ctx.fill();
     }
     for (let i = 0; i < frame.meshCount; i++) {
@@ -771,15 +803,201 @@ export class CanvasSceneRenderer {
         // A hairline in the same color closes antialiasing seams between facets.
         ctx.stroke();
       }
+      this.paintRockPixels(ctx, frame, o, pixel, cos, sin);
       this.paintRockEdges(ctx, frame, o, pixel, cos, sin);
+      const heat = Math.min(1, Math.max(0, d[o + 20] as number));
+      if (heat > 0) {
+        // White heat over the whole body, as the GL fragment mixes it.
+        rockHeatColor(identity, heatColor);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = colorStyle(heatColor[0], heatColor[1], heatColor[2], heat * alpha);
+        this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
+        ctx.fill();
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /** Path the silhouette (ring 0, chipped) of the rock row at `o`, centered at (x, y). */
+  private traceRockOutline(
+    ctx: SceneCanvasContext,
+    d: Float32Array,
+    o: number,
+    x: number,
+    y: number,
+    size: number,
+    cos: number,
+    sin: number
+  ): void {
+    ctx.beginPath();
+    for (let k = 0; k < form.count; k++) {
+      // Corner 0 of a vertex's first facet is its outline point.
+      rockCorner(d, o + ROCK_OFFSETS, form, k * ROCK_FACETS_PER_VERTEX, 0, corner0);
+      const lx = corner0[0] * size;
+      const ly = corner0[1] * size;
+      const px = x + cos * lx - sin * ly;
+      const py = y + sin * lx + cos * ly;
+      if (k === 0) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.closePath();
+  }
+
   /**
-   * Edge light, creases, the silhouette's rim line and damage seams along each
-   * facet edge, once per shared edge (the GL backend draws half of it from
-   * either side).
+   * What the GL fragment adds across a facet, painted inside the silhouette:
+   * the translucent heart, the glassy edge, the glint, the fissure network and
+   * the bolt's burning spot.
+   */
+  private paintRockPixels(
+    ctx: SceneCanvasContext,
+    frame: SceneFrame,
+    o: number,
+    pixel: number,
+    cos: number,
+    sin: number
+  ): void {
+    const d = frame.rocks;
+    const look = rockSurface(form.mineral);
+    const x = d[o] as number;
+    const y = d[o + 1] as number;
+    const size = d[o + 2] as number;
+    const alpha = d[o + 7] as number;
+    const damage = d[o + 16] as number;
+    const flash = d[o + 6] as number;
+    ctx.save();
+    this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    if (look.inner > 0) {
+      const heart = ctx.createRadialGradient(x, y, 0, x, y, size);
+      for (const [at, share] of HEART_FALLOFF) {
+        const k = look.inner * share * alpha;
+        heart.addColorStop(
+          at,
+          colorStyle(
+            identity[0] * look.body[0] * k,
+            identity[1] * look.body[1] * k,
+            identity[2] * look.body[2] * k,
+            1
+          )
+        );
+      }
+      ctx.fillStyle = heart;
+      ctx.fillRect(x - size, y - size, size * 2, size * 2);
+    }
+    if (look.fresnel > 0) {
+      const glass = ctx.createRadialGradient(x, y, 0, x, y, size);
+      for (const [at, share] of EDGE_RISE) {
+        const k = look.fresnel * share * alpha;
+        glass.addColorStop(
+          at,
+          colorStyle(
+            (identity[0] + (1 - identity[0]) * 0.35) * k,
+            (identity[1] + (1 - identity[1]) * 0.35) * k,
+            (identity[2] + (1 - identity[2]) * 0.35) * k,
+            1
+          )
+        );
+      }
+      ctx.fillStyle = glass;
+      ctx.fillRect(x - size, y - size, size * 2, size * 2);
+    }
+    if (look.glint * look.smooth > 0.1) {
+      // The glint is world-fixed toward the key light, sized by how tight it is.
+      const gx = x + GLINT_AT[0] * size;
+      const gy = y + GLINT_AT[1] * size;
+      const reach = size * Math.min(0.5, 2.2 / Math.sqrt(look.glintExponent));
+      const k = Math.min(1, look.glint * look.smooth) * alpha;
+      const spot = ctx.createRadialGradient(gx, gy, 0, gx, gy, reach);
+      spot.addColorStop(0, colorStyle(k, k * 0.97, k * 0.92, 1));
+      spot.addColorStop(1, colorStyle(0, 0, 0, 1));
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.arc(gx, gy, reach, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const segments = rockVeinSegments(form.seed, look.veinSites);
+    rockVeinColor(identity, form.mineral, veinColor);
+    for (let i = 0; i < segments.length; i += 5) {
+      const ax = segments[i] as number;
+      const ay = segments[i + 1] as number;
+      const bx = segments[i + 2] as number;
+      const by = segments[i + 3] as number;
+      const spread = rockFaultSpread(form.seed, (ax + bx) / 2, (ay + by) / 2, damage);
+      const strength = rockVeinStrength(form.mineral, damage, spread) * (segments[i + 4] as number);
+      const width = look.veinWidth * (1 + ROCK_LIGHT.veinDamageWidth * damage * spread) * size;
+      const drawn = Math.max(width, pixel * ROCK_LIGHT.veinMinPixels);
+      const coverage = Math.min(1, width / (pixel * ROCK_LIGHT.veinMinPixels));
+      const fromX = x + (cos * ax - sin * ay) * size;
+      const fromY = y + (sin * ax + cos * ay) * size;
+      const toX = x + (cos * bx - sin * by) * size;
+      const toY = y + (sin * bx + cos * by) * size;
+      if (look.veinLip > 0) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = colorStyle(0, 0, 0, look.veinLip * coverage * alpha * 0.8);
+        ctx.lineWidth = drawn * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(fromX, fromY);
+        ctx.lineTo(toX, toY);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      if (strength <= 0) {
+        continue;
+      }
+      const glow = strength * 0.2 * alpha;
+      ctx.strokeStyle = colorStyle(
+        veinColor[0] * glow,
+        veinColor[1] * glow,
+        veinColor[2] * glow,
+        1
+      );
+      ctx.lineWidth = drawn * ROCK_LIGHT.veinGlow;
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+      const core = strength * coverage * alpha;
+      ctx.strokeStyle = colorStyle(
+        veinColor[0] * core,
+        veinColor[1] * core,
+        veinColor[2] * core,
+        1
+      );
+      ctx.lineWidth = drawn;
+      ctx.stroke();
+    }
+    if (flash > 0) {
+      // The bolt's burning spot with its bloom, just inside the struck rim.
+      const hx = form.dirX * ROCK_LIGHT.spotInset;
+      const hy = form.dirY * ROCK_LIGHT.spotInset;
+      const sx = x + (cos * hx - sin * hy) * size;
+      const sy = y + (sin * hx + cos * hy) * size;
+      const bloom = Math.sqrt(ROCK_LIGHT.spotBloom) * size * 1.6;
+      const spot = ctx.createRadialGradient(sx, sy, 0, sx, sy, bloom);
+      const core = (ROCK_LIGHT.spotGain + ROCK_LIGHT.bloomGain) * flash * alpha;
+      const hot = SHADING.flashColor;
+      const r = hot[0] + (1 - hot[0]) * 0.55;
+      const g = hot[1] + (0.95 - hot[1]) * 0.55;
+      const b = hot[2] + (0.85 - hot[2]) * 0.55;
+      spot.addColorStop(0, colorStyle(r * core, g * core, b * core, 1));
+      const ring = ROCK_LIGHT.bloomGain * flash * alpha * 0.5;
+      spot.addColorStop(0.2, colorStyle(r * ring, g * ring, b * ring, 1));
+      spot.addColorStop(1, colorStyle(0, 0, 0, 1));
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.arc(sx, sy, bloom, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Creases and the silhouette's rim along each facet edge, once per shared
+   * edge (the GL backend draws half of it from either side).
    */
   private paintRockEdges(
     ctx: SceneCanvasContext,
@@ -790,16 +1008,13 @@ export class CanvasSceneRenderer {
     sin: number
   ): void {
     const d = frame.rocks;
-    const mineral = rockSurface(form.mineral);
     const alpha = d[o + 7] as number;
-    const damage = d[o + 16] as number;
     const x = d[o] as number;
     const y = d[o + 1] as number;
     const size = d[o + 2] as number;
     const width = Math.max(rockEdgeWidth(size), pixel);
-    rockSeamColor(identity, seamColor);
+    const rimWide = rockRimWidth(size / pixel) * pixel;
     rockRimColor(identity, rimColor);
-    rockEdgeColor(identity, form.mineral, edgeColor);
     const facets = form.count * ROCK_FACETS_PER_VERTEX;
     const corners = [corner0, corner1, corner2];
     for (let f = 0; f < facets; f++) {
@@ -807,8 +1022,6 @@ export class CanvasSceneRenderer {
         continue;
       }
       this.rockFacet(d, o, f, cos, sin);
-      const fade = rockEdgeFade((corner0[3] + corner1[3] + corner2[3]) / 3) * alpha;
-      const light = colorStyle(edgeColor[0] * fade, edgeColor[1] * fade, edgeColor[2] * fade, 1);
       for (let e = 0; e < 3; e++) {
         const a = rockPoint(form.count, f, e);
         const b = rockPoint(form.count, f, (e + 1) % 3);
@@ -823,9 +1036,6 @@ export class CanvasSceneRenderer {
           const dark = colorStyle(0, 0, 0, crease * alpha);
           this.strokeRockEdge(ctx, x, y, size, from, to, dark, width, 'source-over');
         }
-        if (mineral.edgeLight > 0) {
-          this.strokeRockEdge(ctx, x, y, size, from, to, light, width, 'lighter');
-        }
         const rim = rockRimLine(
           form.mineral,
           a,
@@ -834,28 +1044,13 @@ export class CanvasSceneRenderer {
           ((from[1] as number) + (to[1] as number)) / 2
         );
         if (rim > 0) {
+          // A crisp line on the silhouette and a soft band fading inward from it.
+          const soft = rim * alpha * 0.35;
+          const band = colorStyle(rimColor[0] * soft, rimColor[1] * soft, rimColor[2] * soft, 1);
+          this.strokeRockEdge(ctx, x, y, size, from, to, band, rimWide * 2, 'lighter');
           const k = rim * alpha;
           const style = colorStyle(rimColor[0] * k, rimColor[1] * k, rimColor[2] * k, 1);
-          this.strokeRockEdge(ctx, x, y, size, from, to, style, width, 'lighter');
-        }
-        const seam = damage > 0 ? rockSeam(form.seed, a, b, damage) : 0;
-        if (seam > 0) {
-          // A crack: a dark lip round a core glowing in the mineral's color.
-          const seamWidth = Math.max(rockSeamWidth(size), pixel * 1.5);
-          const lip = colorStyle(0, 0, 0, ROCK_LIGHT.seamLip * seam * alpha);
-          this.strokeRockEdge(ctx, x, y, size, from, to, lip, seamWidth, 'source-over');
-          const core = colorStyle(seamColor[0], seamColor[1], seamColor[2], seam * alpha);
-          this.strokeRockEdge(
-            ctx,
-            x,
-            y,
-            size,
-            from,
-            to,
-            core,
-            Math.max(seamWidth * ROCK_LIGHT.seamCore, pixel),
-            'source-over'
-          );
+          this.strokeRockEdge(ctx, x, y, size, from, to, style, pixel * 1.4, 'lighter');
         }
       }
     }

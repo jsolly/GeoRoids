@@ -1,21 +1,33 @@
 /**
  * Continuous sound of flight: the local pilot's engine (one loop per hull
  * class, rising in level, pitch and brightness with thrust and speed), the
- * creak of its tow cable, which tightens with the same pull the shared cable
- * model applies to the cargo, and the engines of the nearest wingmen, panned
+ * creak of its tow cable, which tightens with the tension of the shared
+ * cable spring, and the engines of the nearest wingmen, panned
  * and attenuated by where they fly on screen, and the roar of a lit furnace the
  * ship approaches, swelling as it nears the intake. It also tells the adaptive score
  * how fast the towed rock moves and how many pilots fly close by. Called every
  * frame with plain state; it only schedules parameter glides when something
- * audible changes. A towed rock gaining speed also raises a tension riser.
+ * audible changes. A towed rock gaining speed also raises a tension riser,
+ * and a rock skimming past the hull at speed tears the air (`pass-by`).
  */
 import { SHIP } from '../../shared/constants/gameplay';
-import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
-import type { Position, ShipKitId, TowCable } from '../../shared-types';
+import {
+  TOW_SPRING,
+  towCargoInvMass,
+  towHullInvMass,
+  towTension,
+} from '../../shared/physics/towSpring';
+import type {
+  AsteroidMaterial,
+  AsteroidPhenomenon,
+  Position,
+  ShipKitId,
+  TowCable,
+} from '../../shared-types';
 import { worldFurnaces } from '../network/worldExploration';
 import { setNearbyPilots, setTowMotion } from './musicIntensity';
 import type { SfxAssetId } from './soundBank';
-import { type LoopVoice, soundEngine } from './soundEngine';
+import { type LoopVoice, playCue, soundEngine } from './soundEngine';
 import { planBoundPlayback } from './spatialAudio';
 
 interface LocalShip {
@@ -34,6 +46,9 @@ const SLACK_TENSION = 0.1;
 interface Cargo {
   position: Position;
   velocity: Position;
+  r: number;
+  material?: AsteroidMaterial | undefined;
+  phenomenon?: AsteroidPhenomenon | null | undefined;
 }
 
 /** Another pilot's ship as drawn this frame. */
@@ -49,6 +64,15 @@ interface WingmanShip {
   };
 }
 
+/** A rock the ship passes, as drawn this frame. */
+interface PassingRock {
+  id: string;
+  position: Position;
+  velocity: Position;
+  /** Radius, world units. */
+  r: number;
+}
+
 /** Wingmen whose engines are voiced at once; farther pilots stay silent. */
 const WINGMAN_VOICES = 2;
 
@@ -60,7 +84,8 @@ const WINGMAN_VOICES = 2;
 export function updateShipLoops(
   ship: LocalShip,
   cargo?: Cargo,
-  wingmen: readonly WingmanShip[] = []
+  wingmen: readonly WingmanShip[] = [],
+  rocks: readonly PassingRock[] = []
 ): void {
   const alive = ship.health > 0 && !ship.exploding;
   const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
@@ -69,11 +94,14 @@ export function updateShipLoops(
     thrusting: ship.thrusting,
     speed,
     maxSpeed: SHIP.MAX_VELOCITY,
+    turn: turnRate(ship.velocity, speed),
     alive,
   });
   const cable = alive ? ship.towCable : null;
   const towing = cable !== null && cargo !== undefined;
-  updateTowStrain(towing ? cableTension(ship, cargo, cable) : null);
+  updateTowStrain(
+    towing ? { tension: cableTension(ship, cargo, cable), at: cargo.position } : null
+  );
   const cargoSpeed = towing
     ? Math.hypot(cargo.velocity.x, cargo.velocity.y) / SHIP.MAX_VELOCITY
     : null;
@@ -81,6 +109,96 @@ export function updateShipLoops(
   setTowMotion(cargoSpeed);
   updateWingmen(wingmen);
   updateFurnaceRoar(alive ? ship.position : null);
+  updatePassBys(alive ? ship : null, rocks, cargo);
+}
+
+/** Heading change per frame (radians) that counts as a full-rate turn. */
+const FULL_TURN = 0.05;
+let lastHeading: number | null = null;
+
+/** 0..1 how hard the hull is turning, from the change in its heading since the last frame. */
+function turnRate(velocity: Position, speed: number): number {
+  if (speed < 0.5) {
+    lastHeading = null;
+    return 0;
+  }
+  const heading = Math.atan2(velocity.y, velocity.x);
+  const previous = lastHeading;
+  lastHeading = heading;
+  if (previous === null) {
+    return 0;
+  }
+  const delta = Math.abs(((heading - previous + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+  return Math.min(1, delta / FULL_TURN);
+}
+
+/** A rock passes within this gap of the hull (world units, rim to rim) to be heard. */
+const PASS_GAP = 320;
+/** Closing speed, as a share of the hull's top speed, at which a pass is heard at all, and at full level. */
+const PASS_MIN_SPEED = 0.35;
+const PASS_FULL_SPEED = 1;
+/**
+ * Frames ahead of the nearest point that a pass starts: the `pass-by` take
+ * swells for 0.3 s to its loudest, so it peaks as the rock goes by.
+ */
+const PASS_LEAD_FRAMES = 18;
+/** Rocks already heard on this pass; a rock leaves the set when it drifts out of range. */
+const passed = new Set<string>();
+
+/**
+ * Air tearing past the hull when a rock skims by at speed. From the rock's
+ * motion relative to the hull, it predicts the nearest point of the pass;
+ * when that point is under `PASS_GAP` and about to arrive, it plays
+ * `pass-by` at the rock, louder for a faster and closer pass, once per pass.
+ * The towed rock never counts. Reads only the rocks the client already holds
+ * near the pilot.
+ */
+function updatePassBys(ship: LocalShip | null, rocks: readonly PassingRock[], cargo?: Cargo): void {
+  if (ship === null) {
+    passed.clear();
+    return;
+  }
+  const seen = new Set<string>();
+  for (const rock of rocks) {
+    if (rock.position === cargo?.position) {
+      continue;
+    }
+    const dx = rock.position.x - ship.position.x;
+    const dy = rock.position.y - ship.position.y;
+    const reach = PASS_GAP + rock.r + SHIP.MAX_VELOCITY * PASS_LEAD_FRAMES;
+    if (dx * dx + dy * dy > reach * reach) {
+      continue;
+    }
+    seen.add(rock.id);
+    if (passed.has(rock.id)) {
+      continue;
+    }
+    const vx = rock.velocity.x - ship.velocity.x;
+    const vy = rock.velocity.y - ship.velocity.y;
+    const closing = vx * vx + vy * vy;
+    const share = Math.sqrt(closing) / SHIP.MAX_VELOCITY;
+    if (share < PASS_MIN_SPEED) {
+      continue;
+    }
+    const frames = -(dx * vx + dy * vy) / closing;
+    if (frames < 0 || frames > PASS_LEAD_FRAMES) {
+      continue;
+    }
+    const gap = Math.hypot(dx + vx * frames, dy + vy * frames) - rock.r;
+    if (gap > PASS_GAP) {
+      continue;
+    }
+    passed.add(rock.id);
+    const speedDb =
+      -8 * (1 - Math.min(1, (share - PASS_MIN_SPEED) / (PASS_FULL_SPEED - PASS_MIN_SPEED)));
+    const nearDb = -6 * (Math.max(0, gap) / PASS_GAP);
+    playCue('pass-by', { at: rock.position, levelDb: speedDb + nearDb });
+  }
+  for (const id of passed) {
+    if (!seen.has(id)) {
+      passed.delete(id);
+    }
+  }
 }
 
 /** World units past a furnace's rim at which its roar first reaches the pilot. */
@@ -185,10 +303,14 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
   }
 }
 
-/** The cable's own pull, as a share of the most it can give, over a slack floor. */
+/** The tension the shared spring gives the cable, as a share of its cap, over a slack floor. */
 function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
-  const pull = towCablePull(ship, cargo, cable.restLength);
-  return SLACK_TENSION + (1 - SLACK_TENSION) * ((pull?.impulse ?? 0) / TOW_CABLE_MAX_PULL);
+  const tension = towTension(
+    { position: ship.position, velocity: ship.velocity, invMass: towHullInvMass(ship.kitId) },
+    { position: cargo.position, velocity: cargo.velocity, invMass: towCargoInvMass(cargo) },
+    cable.restLength
+  );
+  return SLACK_TENSION + (1 - SLACK_TENSION) * (tension / TOW_SPRING.TENSION_CAP);
 }
 
 interface EngineState {
@@ -198,6 +320,8 @@ interface EngineState {
   speed: number;
   /** Speed the hull reaches under full thrust, same units. */
   maxSpeed: number;
+  /** 0..1 how hard the hull is turning. */
+  turn: number;
   alive: boolean;
 }
 
@@ -236,10 +360,11 @@ function updateEngineSound(state: EngineState): void {
   }
   const speed = Math.min(1, state.speed / Math.max(0.01, state.maxSpeed));
   const push = state.thrusting ? 1 : 0;
-  // The engine is a bed under the action, not a lead: about -5 dB under full scale at full burn.
-  const level = 0.06 + 0.1 * speed + 0.18 * push;
-  const rate = 0.82 + 0.22 * speed + 0.1 * push;
-  const cutoff = 500 + 2600 * speed + 3500 * push;
+  // The engine is a bed under the action, not a lead: its turbine note is what
+  // changes, rising with speed and thrust and leaning up through a turn.
+  const level = 0.06 + 0.1 * speed + 0.14 * push + 0.06 * state.turn;
+  const rate = 0.8 + 0.2 * speed + 0.08 * push + 0.07 * state.turn;
+  const cutoff = 600 + 1600 * speed + 1300 * push + 900 * state.turn;
   if (
     differs(level, engineTargets.level) ||
     differs(rate, engineTargets.rate) ||
@@ -263,15 +388,48 @@ export function stopShipLoops(): void {
   setTowMotion(null);
   updateWingmen([]);
   updateFurnaceRoar(null);
+  updatePassBys(null, []);
+  lastHeading = null;
 }
 
 /** 0 = slack or no tow; 1 = the cable is hauling at its limit. */
-function updateTowStrain(tension: number | null): void {
-  if (tension === null) {
+/** Tension a line must fall under before snapping taut again counts as a new snap, and the tension that snaps it. */
+const SLACK_BELOW = 0.3;
+const TAUT_ABOVE = 0.55;
+/** Frames of full tension between creaks while the cargo drags (about 0.6 s at 60 fps). */
+const CREAK_EVERY = 36;
+let taut = false;
+let pullSinceCreak = 0;
+
+/**
+ * The tow line's voice: a strain loop that tightens with its pull, a creak
+ * (`tow-creak`) each time the line snaps taut, and another every time enough
+ * pull has built up while the cargo drags, so a haul is heard as a run of
+ * strains rather than one bed.
+ */
+function updateTowStrain(line: { tension: number; at: Position } | null): void {
+  if (line === null) {
     strain?.stop(0.2);
     strain = null;
     strainLevel = -1;
+    taut = false;
+    pullSinceCreak = 0;
     return;
+  }
+  const { at } = line;
+  const pull = Math.min(1, Math.max(0, line.tension));
+  if (!taut && pull > TAUT_ABOVE) {
+    taut = true;
+    pullSinceCreak = 0;
+    playCue('tow-creak', { at, levelDb: 2 });
+  } else if (taut && pull < SLACK_BELOW) {
+    taut = false;
+  } else if (taut) {
+    pullSinceCreak += pull;
+    if (pullSinceCreak >= CREAK_EVERY) {
+      pullSinceCreak = 0;
+      playCue('tow-creak', { at, levelDb: -6 + 6 * pull });
+    }
   }
   if (strain && !strain.alive) {
     strain = null;
@@ -283,11 +441,10 @@ function updateTowStrain(tension: number | null): void {
       return;
     }
   }
-  const t = Math.min(1, Math.max(0, tension));
   // A taut cable is texture under the haul, never a bed a smash has to climb over.
-  const level = 0.04 + 0.22 * t * t;
+  const level = 0.03 + 0.11 * pull * pull;
   if (differs(level, strainLevel)) {
-    strain.set(level, 0.85 + 0.35 * t, 600 + 2600 * t, 0.12);
+    strain.set(level, 0.85 + 0.35 * pull, 600 + 2600 * pull, 0.12);
     strainLevel = level;
   }
 }

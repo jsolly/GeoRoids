@@ -65,7 +65,7 @@ demand. Generated JS/CSS now uses `/_vercel/immutable/<salt-digest>/` URLs.
 full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and
 `benchmark-build-receipt.mjs` are generated from their `.mts` sources with the pinned
 TypeScript 7 CLI. After editing those sources or their typed graph dependency, run
-`node scripts/generate-asset-boundaries.ts --write`; `check:ts` checks their freshness.
+`node scripts/generate-asset-boundaries.ts` and commit the output; `check:ts` typechecks the sources but no check compares the committed output with them.
 The existing CLI paths and retained asset URLs stay stable. The same generator owns
 `production-sanity-entry.mjs`, `production-sanity-network.mjs` and
 `production-sanity-scenario.mjs` from their typed sources. The deployed sanity command,
@@ -133,7 +133,7 @@ Two separate production deploy targets — client and server do not share a host
 | --- | --- |
 | `VITE_WEBSOCKET_URL` | WebSocket endpoint baked into the client at build time. Currently `wss://georoids-production-2403.up.railway.app/ws`. Must match the live Railway public URL + `/ws`. A separate Preview-scoped copy with the same value lets `preview/**` Previews join the production server. |
 
-`VITE_BUILD_TIME` and full `VITE_COMMIT_SHA` are injected by `scripts/client-build.ts` through `config/app/astro.ts` at build time — do not set them on Vercel. Only those metadata values and the required `VITE_WEBSOCKET_URL` are exposed to client code. The commit is the first valid 40-character SHA from `VERCEL_GIT_COMMIT_SHA`, then `RAILWAY_GIT_COMMIT_SHA`, then local Git. Empty hosted values do not block the later fallbacks. When host and local Git metadata are unavailable or invalid, the build generates one opaque 40-character hexadecimal token shared by the client and `release.json`. Version metadata never blocks a build. The visible build label takes its first seven characters from that same validated identity.
+The full `VITE_COMMIT_SHA` is injected by `scripts/client-build.ts` through `config/app/astro.ts` at build time — do not set it on Vercel. Only that metadata value and the required `VITE_WEBSOCKET_URL` are exposed to client code. The commit is the first valid 40-character SHA from `VERCEL_GIT_COMMIT_SHA`, then `RAILWAY_GIT_COMMIT_SHA`, then local Git. Empty hosted values do not block the later fallbacks. When host and local Git metadata are unavailable or invalid, the build generates one opaque 40-character hexadecimal token shared by the client and `release.json`. Version metadata never blocks a build. Players see no build label; diagnostics and `release.json` carry the identity.
 
 Local dev: `npm run dev` sets an empty `VITE_WEBSOCKET_URL` so `ConnectionManager` uses same-origin `/ws`. Astro's Vite configuration proxies `/ws`, `/logs` and `/debug-reports` to the configured local game-server port. Direct `astro dev --config config/app/astro.ts` runs can override the endpoint in `.env.local` (see `config/app/.env.example`). Report submissions allow the documented local origins; other tunnel origins are rejected; use a documented loopback origin or the configured Railway public domain for reporting.
 
@@ -434,7 +434,7 @@ npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + tsc + benchmark tsc
-npm run check:changed      # pre-push static checks
+npm run check:changed      # static checks before publication
 npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 
 # Scenario tests (see tests/AGENTS.md)

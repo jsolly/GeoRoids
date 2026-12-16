@@ -1,15 +1,19 @@
 # Writing GeoRoids tests
 
-There are two suites, both player scenarios. The `e2e` suite serves the built client from the real
-game server and drives Chromium through what a pilot or a wiki reader does. The `server` suite
-(`tests/server/`) connects real WebSocket clients to a real game server and checks the rules a
-browser cannot see quickly: hits, loot and satellite pickups, rejoining, restarts, maintenance and
-shutdown. There are no unit, component, tooling or built-output tests. A check that needs neither
-belongs elsewhere: a rule about the build belongs in the build (`npm run build` compiles the Wiki,
-the TypeScript build and `scripts/check-built-client.ts`), and a rule about data in the schema or
-loader the build runs. John's December 15, 2026 request to match his other repositories' lighter
-suite (jsolly-website PR #316) replaces the November 12 rule that banned browser suites; he kept
-the server connection tests the same day.
+Every test is a scenario test: it names a behavior a player, a reader or a caller would notice and
+fails if that behavior breaks. A scenario is not necessarily a browser test: enter at the cheapest
+real point that exercises the behavior. There are two suites. The `e2e` suite serves the built
+client from the real game server and drives Chromium through what a pilot or a wiki reader does.
+The `server` suite (`tests/server/`) connects real WebSocket clients to a real game server and
+checks the rules a browser cannot see quickly: hits, loot and satellite pickups, rejoining,
+restarts, maintenance and shutdown. Tricky engine logic that a socket scenario would take too long
+to reach enters at the function its caller uses, and its scenario lives in `tests/server/` too.
+There are no tests of internal helpers, components, tooling or built output. A check of the build
+or the data belongs elsewhere: a rule about the build belongs in the build (`npm run build` compiles
+the Wiki, runs the TypeScript build and `scripts/check-built-client.ts`), and a rule about data in
+the schema or loader the build runs. John's December 15, 2026 request to match his other
+repositories' lighter suite (jsolly-website PR #316) replaces the November 12 rule that banned
+browser suites; he kept the server connection tests the same day.
 
 Vitest runs through `config/testing/vitest.ts`, selected by `TEST_SUITE` (an unknown name fails).
 `npm test` runs both suites; `TEST_SUITE=e2e` needs `npm run build` and `npm run browser:install`
@@ -18,9 +22,9 @@ than the CPUs the machine gives it, because each file runs its own game server (
 Chromium). The server holds one world per process, so each file runs in its own forked worker.
 
 - Folders by area: `game/` (joining, flying, the universe map, two pilots together), `wiki/`
-  (the field manual) and `server/` (rules over real sockets). Each test file covers one functional
-  area, and each test name says what a person can do: "A pilot can …", "A reader can …", "An
-  operator can …".
+  (the field manual) and `server/` (rules over real sockets and engine logic). Each test file
+  covers one functional area, and each test name says what a person can do or a caller sees:
+  "A pilot can …", "A reader can …", "An operator can …", "The server …".
 - A test file holds only its scenarios, their wiring and the constants they read; every function
   they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
   holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
@@ -51,13 +55,15 @@ Chromium). The server holds one world per process, so each file runs in its own 
   draws is read from the frames the server sends the page (`Seen` in `tests/game/game.helpers.ts`,
   decoded from the page's own log of what its game sockets received), never from the page's own
   state.
-- Write each scenario from what a player would really do; a test must fail if the behavior it
-  names is removed.
-- Test the happy path: a player doing a normal thing on a desktop or a phone. Write no new
-  fault-injection tests: no failed writes, malformed messages, refused sockets, broken builds or
-  stand-ins for the server. The operator scenarios main's suite kept (jsolly/GeoRoids#1097: the
-  failed save, the `/logs` refusals, shutdown, maintenance and debug-report receipts) stay, each
-  made deterministic.
+- Write each scenario from what a player or caller would really do; a test must fail if the
+  behavior it names is removed.
+- Before deleting a test, map each rule it enforced to a scenario or a gate check, or record that
+  the behavior was retired.
+- Test the happy path: a player doing a normal thing on a desktop or a phone, plus a gate refusing
+  what it exists to refuse (the server rejecting an oversized message). Inject a fault only where
+  the failure would otherwise go unnoticed, such as a failed checkpoint, and name why in the file.
+  Never stand in for the server. Every such scenario is deterministic
+  ([Deterministic scenarios only](#deterministic-scenarios-only)).
 - Each test case, its share of the file's setup included, stays under 30 seconds on CI; less
   coverage beats a slower test. A longer one names its reason in a comment, and its PR names the
   test and its runtime.
@@ -136,7 +142,7 @@ passes or fails the same way on every run and every machine:
   event's own `timeStamp`, which follows the machine's clock rather than `page.clock`, so no
   scenario uses one; the phone map scenario holds the radar button, which runs on the page's
   timers. Join and a desktop click need no page time. `joinAs`
-  skips the spawn fly-in with Alt, a key no flight control reads, so joining fires nothing, and
+  skips the title's launch with Alt, a key no flight control reads, so joining fires nothing, and
   runs inside `frames.act`, so each page's join and its acknowledgement of the joined world have
   reached the server before the next page joins. A
   dialog closing, a phone's long press and a heartbeat do need page time, so wait for them with
@@ -281,8 +287,8 @@ fails the focus without retaining joined credentials or raw worlds.
 
 Keep manual measurement fixtures and their instrumentation under `benchmarks/` and
 `scripts/harness/`; production must not import either. Browser benchmarks and frame
-measurements are manual tools outside the gate. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. CI's `wiki-media` lane verifies its
-committed baseline ([Wiki maintenance](../docs/wiki-maintenance.md#generate-or-verify-gifs)). Manual runner/frame measurements enter the
+measurements are manual tools outside the gate. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. Regenerate its
+committed baseline on linux-x64 ([Wiki maintenance](../docs/wiki-maintenance.md#generate-gifs)). Manual runner/frame measurements enter the
 common-Git heavyweight queue and retain their complete outcome and cleanup evidence.
 
 Compare equivalent scenarios with a pinned harness and preserve raw samples,

@@ -513,7 +513,7 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 - **Environment:** `npm run dev` copies `config/app/.env.example` to `.env.local` when missing; the server loads it with `--env-file=.env.local`. A missing or unreadable example fails startup.
 - **Canvas backend:** Only Wiki media uses the native `canvas` package; it needs Cairo, Pango, libjpeg, libgif and librsvg dev headers only when npm finds no prebuilt binary and builds it from source. Linux setup installs those headers with APT, or, without root or noninteractive sudo whose policy permits its exact APT command lines, stops before any package or tool step and names them, with the reason sudo refused each command line ([development](development.md)).
 - **Playwright browsers:** `npm run browser:install` installs the Chromium the `e2e` scenario suite drives; manual benchmarks install the browser they need with `npx --no-install playwright install chromium`. Preserve owned media and measurement outputs; these tools remain outside the gate.
-- **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Set `WIKI_MEDIA_PYTHON` to the prepared Python executable; browser binaries are unnecessary.
+- **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Setup prepares that Python and prints its `export WIKI_MEDIA_PYTHON=…` line; browser binaries are unnecessary.
 
 ### Cloud sessions
 

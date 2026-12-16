@@ -2336,7 +2336,9 @@ function main(): void {
       writeFileSync(join(output, `${demo.id}.png`), posterBytes);
     }
     writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    process.stdout.write(`wiki media generated: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`);
+    process.stdout.write(
+      `wiki media generated: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
+    );
     process.stdout.write(`output: ${output}\n`);
     process.stdout.write(
       `seed: ${SEED} · ${WIDTH}x${HEIGHT} · ${FRAME_COUNT} frames · ${FPS} fps · ${GAME.FPS} Hz simulation · ${SIM_TICKS_PER_FRAME} ticks/frame\n`

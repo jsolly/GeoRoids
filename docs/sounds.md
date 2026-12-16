@@ -160,7 +160,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
+| Tow under load | loop | Creaking cable strain that follows the cable's tension (`towTension` in `shared/physics/towSpring.ts`) |
 | Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints 30 ms later, and the `delivery` stinger on the next beat |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |

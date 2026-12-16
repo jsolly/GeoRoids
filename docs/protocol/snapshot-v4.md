@@ -132,10 +132,20 @@ inside its interest square since the last broadcast. An `ImpactEvent`
 (`shared-types.ts`) carries the contact `position`, the unit `normal` from the
 first body to the second, the normal `impulse`, the larger speed change either
 body felt (`speed`, px per tick) and `kinds`, a pair of `rock`, `cargo` or
-`ship`. Contacts too gentle to see (`IMPACT.EVENT_SPEED`) are never queued,
-and when more than `IMPACT.EVENT_BACKLOG` land between broadcasts the strongest
-are kept. `readImpacts` (`shared/physics/impact.ts`) validates the batch; the
-client warns and drops a batch with any malformed entry.
+`ship`. Towed cargo that smashed itself and what it hit adds `smash: true`; a
+smash is always sent and outranks every other contact in the backlog. Contacts
+too gentle to see (`IMPACT.EVENT_SPEED`) are never queued, and when more than
+`IMPACT.EVENT_BACKLOG` land between broadcasts the strongest are kept.
+`readImpacts` (`shared/physics/impact.ts`) validates the batch; the client warns
+and drops a batch with any malformed entry.
+
+A tow cable that takes hold or snaps reaches every pilot within the interest
+square of its cargo as `{type:"towEvent",data:TowEvent}` in the same broadcast.
+A `TowEvent` (`shared-types.ts`) carries `kind` (`attach` or `snap`), the
+Hauler's `hostId`, the `cargoId`, the cargo's `position` and the cable's
+`tension` that tick (for a snap, the tension it was asked for past its cap).
+`readTowEvent` (`shared/physics/towSpring.ts`) validates it; the client flashes
+a fresh cable taut on its Hauler and plays `tow-snap` where a cable snapped.
 
 Top-level `set` replaces a value; `clear` deletes named optional fields. An
 omitted field is unchanged, and omitted operation lists are empty. Unknown

@@ -170,6 +170,13 @@ class Ship {
   harpoonLatchPos?: Position;
   /** The tow cable on this hull's authoritative row, or a local offline latch. */
   towCable: TowCable | null = null;
+  /**
+   * The local tow cable's pull on the hull, flown on the next movement step
+   * and then spent (`RockMotion.takeHullPull`, `shared/physics/towSpring.ts`).
+   */
+  readonly towPull: Velocity = { x: 0, y: 0 };
+  /** When this hull's cable last took hold (`performance.now()`): the line flashes taut. */
+  cablePulseAt: number = Number.NEGATIVE_INFINITY;
   furnaceTransit: FurnaceTransit | null = null;
   furnaceClockOffsetMs = 0;
   equipment: EquipmentId[] = [];
@@ -562,6 +569,10 @@ class Ship {
 
   // Update ship movement (position, velocity, rotation)
   private updateMovement(): void {
+    const pullX = this.towPull.x;
+    const pullY = this.towPull.y;
+    this.towPull.x = 0;
+    this.towPull.y = 0;
     if (this.cargoHover && !this.movementLocked) {
       this.releaseContourLock();
       this.velocity = { x: 0, y: 0 };
@@ -591,6 +602,14 @@ class Ship {
         SHIP.THRUST / GAME.FPS
       );
       if (target) {
+        // A rail keeps the hull on its contour: the cable only slows it along the rail.
+        const along = Math.hypot(target.x, target.y);
+        if (along > 0) {
+          const held = Math.min(0, (pullX * target.x + pullY * target.y) / along);
+          const scale = Math.max(0, along + held) / along;
+          target.x *= scale;
+          target.y *= scale;
+        }
         this.velocity = target;
         this.angle = Math.atan2(-target.y, target.x);
         this.position = addPositionAndVelocity(this.position, this.velocity);
@@ -623,6 +642,10 @@ class Ship {
           ? { x: (this.velocity.x * next) / current, y: (this.velocity.y * next) / current }
           : { x: 0, y: 0 };
     }
+    // The cable's pull lands after cruise, which renormalizes speed along the
+    // nose and would otherwise discard which way the load pulls.
+    this.velocity.x += pullX;
+    this.velocity.y += pullY;
     this.capVelocity(velocityLimit);
     this.knockbackVelocityLimit *= PLAYER_MOTION.knockbackRetention;
     this.position = addPositionAndVelocity(this.position, this.velocity);

@@ -509,6 +509,8 @@ export class GameController {
     // every other rock is drawn from snapshots.
     const frame = this.rockFrame(currPlayer, allPlayers);
     network.rockMotion.step(frame);
+    // The local cable's share of the load holds the hull back on its next step.
+    network.rockMotion.takeHullPull(ship.towPull);
     resolveLocalShipContacts(
       ship,
       currPlayer.serverSpawnProtectionTimer,

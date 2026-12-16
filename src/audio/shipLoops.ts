@@ -1,8 +1,8 @@
 /**
  * Continuous sound of flight: the local pilot's engine (one loop per hull
  * class, rising in level, pitch and brightness with thrust and speed), the
- * creak of its tow cable, which tightens with the same pull the shared cable
- * model applies to the cargo, and the engines of the nearest wingmen, panned
+ * creak of its tow cable, which tightens with the tension of the shared
+ * cable spring, and the engines of the nearest wingmen, panned
  * and attenuated by where they fly on screen, and the roar of a lit furnace the
  * ship approaches, swelling as it nears the intake. It also tells the adaptive score
  * how fast the towed rock moves and how many pilots fly close by. Called every
@@ -10,8 +10,19 @@
  * audible changes. A towed rock gaining speed also raises a tension riser.
  */
 import { SHIP } from '../../shared/constants/gameplay';
-import { TOW_CABLE_MAX_PULL, towCablePull } from '../../shared/towCable';
-import type { Position, ShipKitId, TowCable } from '../../shared-types';
+import {
+  TOW_SPRING,
+  towCargoInvMass,
+  towHullInvMass,
+  towTension,
+} from '../../shared/physics/towSpring';
+import type {
+  AsteroidMaterial,
+  AsteroidPhenomenon,
+  Position,
+  ShipKitId,
+  TowCable,
+} from '../../shared-types';
 import { worldFurnaces } from '../network/worldExploration';
 import { setNearbyPilots, setTowMotion } from './musicIntensity';
 import type { SfxAssetId } from './soundBank';
@@ -34,6 +45,9 @@ const SLACK_TENSION = 0.1;
 interface Cargo {
   position: Position;
   velocity: Position;
+  r: number;
+  material?: AsteroidMaterial | undefined;
+  phenomenon?: AsteroidPhenomenon | null | undefined;
 }
 
 /** Another pilot's ship as drawn this frame. */
@@ -185,10 +199,14 @@ function updateWingmen(wingmen: readonly WingmanShip[]): void {
   }
 }
 
-/** The cable's own pull, as a share of the most it can give, over a slack floor. */
+/** The tension the shared spring gives the cable, as a share of its cap, over a slack floor. */
 function cableTension(ship: LocalShip, cargo: Cargo, cable: TowCable): number {
-  const pull = towCablePull(ship, cargo, cable.restLength);
-  return SLACK_TENSION + (1 - SLACK_TENSION) * ((pull?.impulse ?? 0) / TOW_CABLE_MAX_PULL);
+  const tension = towTension(
+    { position: ship.position, velocity: ship.velocity, invMass: towHullInvMass(ship.kitId) },
+    { position: cargo.position, velocity: cargo.velocity, invMass: towCargoInvMass(cargo) },
+    cable.restLength
+  );
+  return SLACK_TENSION + (1 - SLACK_TENSION) * (tension / TOW_SPRING.TENSION_CAP);
 }
 
 interface EngineState {

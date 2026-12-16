@@ -18,8 +18,13 @@ export const IMPACT = {
     AsteroidMaterial,
     number
   >,
-  /** Towed cargo swings loose on its cable and smashes, with what it hits, at this. */
-  CARGO_SMASH: 0.4,
+  /**
+   * Towed cargo smashes, with what it hits, when the blow carries this much
+   * impulse (mass·px per tick, the masses of `body.ts`): a rock flung on its
+   * cable shatters, a nudge only bounces. Two rubble rocks of size 25 meeting
+   * at about 0.7 px per tick land it; a heavier rock needs less speed.
+   */
+  CARGO_SMASH_IMPULSE: 300,
   /** Contacts gentler than this send no impact event: resting rocks stay silent. */
   EVENT_SPEED: 0.15,
   /** Impact events held between broadcasts; the strongest are kept. */
@@ -48,10 +53,11 @@ export function rockBreaksOnImpact(
 export function impactEvent(
   contact: ContactResult,
   first: ImpactBodyKind,
-  second: ImpactBodyKind
+  second: ImpactBodyKind,
+  smash = false
 ): ImpactEvent | undefined {
   const speed = Math.max(contact.deltaA, contact.deltaB);
-  if (speed < IMPACT.EVENT_SPEED) {
+  if (speed < IMPACT.EVENT_SPEED && !smash) {
     return undefined;
   }
   return {
@@ -60,6 +66,7 @@ export function impactEvent(
     impulse: contact.impulse,
     speed,
     kinds: [first, second],
+    ...(smash ? { smash: true as const } : {}),
   };
 }
 
@@ -94,7 +101,8 @@ function readImpact(value: unknown): ImpactEvent | undefined {
     !finiteNumber(value.impulse) ||
     !finiteNumber(value.speed) ||
     !Array.isArray(value.kinds) ||
-    value.kinds.length !== 2
+    value.kinds.length !== 2 ||
+    ('smash' in value && value.smash !== true)
   ) {
     return undefined;
   }
@@ -113,6 +121,7 @@ function readImpact(value: unknown): ImpactEvent | undefined {
     impulse: value.impulse,
     speed: value.speed,
     kinds: [first as ImpactBodyKind, second as ImpactBodyKind],
+    ...('smash' in value ? { smash: true as const } : {}),
   };
 }
 

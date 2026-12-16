@@ -128,7 +128,8 @@ export function playImpacts(impacts: readonly ImpactEvent[]): void {
   let clatter: ImpactEvent | undefined;
   for (const impact of impacts) {
     if (impact.kinds.some((kind) => kind !== 'rock')) {
-      knock = knock && knock.speed >= impact.speed ? knock : impact;
+      knock =
+        knock && (knock.smash || (!impact.smash && knock.speed >= impact.speed)) ? knock : impact;
     } else if (impact.speed >= ROCK_KNOCK_SPEED) {
       clatter = clatter && clatter.speed >= impact.speed ? clatter : impact;
     }
@@ -140,7 +141,8 @@ export function playImpacts(impacts: readonly ImpactEvent[]): void {
     if (impact) {
       playCue(cue, {
         at: impact.position,
-        intensity: Math.min(1, impact.speed / IMPACT.HULL_CRUSH),
+        // A cargo smash lands at full weight however the speed split.
+        intensity: impact.smash ? 1 : Math.min(1, impact.speed / IMPACT.HULL_CRUSH),
       });
     }
   }

@@ -21,14 +21,17 @@ import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcast
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
+import { readTowEvent } from '../../shared/physics/towSpring';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
   AsteroidMaterial,
+  FurnaceDelivery,
   ImpactEvent,
   Position,
   ServerEntityData,
   ServerGameSnapshot,
+  TowEvent,
   Velocity,
 } from '../../shared-types';
 import { Player } from '../../src/entities/player/Player';
@@ -162,6 +165,10 @@ class Pilot {
   readonly wire: WireClient;
   readonly frames: AppliedFrame[] = [];
   readonly impacts: ImpactEvent[] = [];
+  /** Every cable that took hold or snapped near this pilot, in the order the server sent them. */
+  readonly towEvents: TowEvent[] = [];
+  /** Every furnace delivery the server announced, in order. */
+  readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
   id = '';
   resumeToken = '';
@@ -218,6 +225,14 @@ class Pilot {
       this.decoder.reset();
     } else if (type === 'impacts' && isRecord(data) && Array.isArray(data['impacts'])) {
       this.impacts.push(...(data['impacts'] as ImpactEvent[]));
+    } else if (type === 'furnaceDelivery' && isRecord(data)) {
+      this.deliveries.push(data as unknown as FurnaceDelivery);
+    } else if (type === 'towEvent') {
+      const event = readTowEvent(data);
+      if (!event) {
+        throw new Error(`A malformed towEvent arrived: ${JSON.stringify(data)}`);
+      }
+      this.towEvents.push(event);
     }
   }
 
@@ -300,6 +315,14 @@ class Pilot {
     return this.wire.waitFor(
       () => (this.impacts.length >= count ? this.impacts : undefined),
       `${this.id} feels ${count} impact(s)`
+    );
+  }
+
+  /** Waits until a cable near this pilot has done `kind`, and returns that event. */
+  towEvent(kind: TowEvent['kind']): Promise<TowEvent> {
+    return this.wire.waitFor(
+      () => this.towEvents.find((event) => event.kind === kind),
+      `${this.id} hears a cable ${kind}`
     );
   }
 
@@ -465,6 +488,16 @@ class TestWorld {
         this.engine.updatePlayer(pilot.id, { spawnProtectionTimer: 0 });
       }
     }
+  }
+
+  /** A rock drifts into the scene mid-flight; every rock already there stays where it is. */
+  addRock(entry: {
+    readonly id: string;
+    readonly material: AsteroidMaterial;
+    readonly size: number;
+    readonly at: Position;
+  }): void {
+    this.engine.asteroidLifecycle.insert(rock(entry.id, entry.material, entry.size, entry.at));
   }
 
   /**
@@ -1678,6 +1711,12 @@ export class PredictingClient {
       this.kickApplied.x = kick.x;
       this.kickApplied.y = kick.y;
     }
+    // The game's ship takes its harpoon and cable from its own row (`Player.updateFromServer`).
+    this.ship.harpoonTargetId = own.harpoonTargetId ?? null;
+    this.ship.towCable = own.towCable ?? null;
+    if (own.haulerUtility !== undefined) {
+      this.ship.haulerUtility = own.haulerUtility;
+    }
     this.clock.noteSnapshot(tick, motion.ack);
     for (const row of state.asteroids) {
       let roid = this.roids.get(row.id);
@@ -1697,8 +1736,14 @@ export class PredictingClient {
     const ship = this.ship;
     steer(ship.velocity);
     ship.thrusting = ship.velocity.x !== 0 || ship.velocity.y !== 0;
+    // The cable's share of the load lands after the pilot's own thrust (`Ship.updateMovement`).
+    ship.velocity.x += ship.towPull.x;
+    ship.velocity.y += ship.towPull.y;
+    ship.towPull.x = 0;
+    ship.towPull.y = 0;
     ship.position = { x: ship.position.x + ship.velocity.x, y: ship.position.y + ship.velocity.y };
     this.rocks.step(this.rockFrame);
+    this.rocks.takeHullPull(ship.towPull);
     const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));
     resolveLocalShipContacts(ship, 0, this.rocks, this.diagnostics);
     this.rocks.predicted().forEach((predicted, index) => {

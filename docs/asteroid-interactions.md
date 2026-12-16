@@ -25,8 +25,28 @@ What a blow does is read from the speed change each body felt
 (`shared/physics/impact.ts`): a hull takes `DAMAGE.ASTEROID_COLLISION` past
 `IMPACT.HULL_HARM` and twice that past `IMPACT.HULL_CRUSH`; a rammed rock
 shatters past its material's `IMPACT.ROCK_BREAK`; and towed cargo smashes itself
-and what it hit past `IMPACT.CARGO_SMASH`, scored to the towing Hauler. A
-colossal deposit never shatters from a blow. `ContactCombat` resolves hull,
+and what it hit when the blow carries `IMPACT.CARGO_SMASH_IMPULSE`, scored to the
+towing Hauler, with a `smash` impact event. Impulse, not speed change, decides a
+smash, so a heavy rock flung on its cable breaks what a light one only bounces
+off. A colossal deposit never shatters from a blow.
+
+The tow cable is a damped spring (`shared/physics/towSpring.ts`): past its rest
+length it pulls `TOW_SPRING.STIFFNESS` per px of stretch plus
+`TOW_SPRING.DAMPING` per px per tick of separating speed, on the pair's effective
+mass, capped at `TOW_SPRING.TENSION_CAP`. The impulse is equal and opposite,
+split by inverse mass, so cargo swings and settles behind its Hauler and a heavy
+rock holds the hull back. Towed cargo sheds `CARGO_DRAG / (density × size)` of its
+speed a tick. A cable asked for more than its cap once stretched
+`TOW_SPRING.SNAP_STRETCH` past its rest length snaps. The server runs the spring
+in `ShipAbilityManager` before the belt step, against the hull its pilot's
+browser flew on that tick (`PlayerMotionService.flownHullInto`), so only the
+cargo moves there; the browser runs the same step for its own cable
+(`RockMotion.tow`) and flies the hull's share on its next step (`Ship.towPull`).
+A fresh cable and a snap each reach nearby pilots as a
+[`towEvent`](protocol/snapshot-v4.md#wire-contract). Furnace delivery keys off
+the cargo: towed cargo that enters an intake is delivered, and cargo a cable let
+go of while moving faster than `TOW_SPRING.SLING_MIN_SPEED` stays its crew's for
+`TOW_SPRING.SLING_FRAMES` (`FurnaceDeliveryManager`). `ContactCombat` resolves hull,
 cargo and hull-to-hull contacts; `BeltPhysics` resolves rock-on-rock contacts
 right after the belt pass. Every contact hard enough to see becomes an
 [`impacts` event](protocol/snapshot-v4.md#wire-contract).

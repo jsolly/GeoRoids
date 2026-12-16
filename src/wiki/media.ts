@@ -38,7 +38,7 @@ export const media: Record<string, WikiMediaEntry> = {
     sources: [
       'shared/shipAbilities.ts',
       'src/entities/ship/harpoonField.ts',
-      'shared/towCable.ts',
+      'shared/physics/towSpring.ts',
       'shared/shipKits.ts',
       'src/entities/ship/shipRenderer.ts',
       'src/entities/ship/hullOutlines.ts',

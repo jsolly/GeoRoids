@@ -13,8 +13,16 @@ import {
   rockTakesRam,
   SHIP_CONTACT,
 } from '../../../shared/physics/shipContact';
+import {
+  emptyTowStep,
+  stepTowSpring,
+  type TowCargo,
+  type TowEnd,
+  towCargoDrag,
+  towCargoInvMass,
+  towHullInvMass,
+} from '../../../shared/physics/towSpring';
 import { isTowCableUtility } from '../../../shared/shipUtilities';
-import { tickTowCable } from '../../../shared/towCable';
 import type {
   AsteroidBoost,
   AsteroidData,
@@ -392,17 +400,22 @@ export class RockMotion {
   private readonly replayHull = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
-    towCable: null as TowCable | null,
-    harpoonTargetId: null as string | null,
-    exploding: false,
-    health: 1,
   };
-  private readonly towedRock = {
-    id: '',
-    health: 1,
+  /** The hull end of the local cable: a copy, so a replayed tick never moves the hull. */
+  private readonly towHull: TowEnd = {
     position: { x: 0, y: 0 },
     velocity: { x: 0, y: 0 },
+    invMass: 0,
   };
+  private readonly towCargo: TowCargo = {
+    position: { x: 0, y: 0 },
+    velocity: { x: 0, y: 0 },
+    invMass: 0,
+    drag: 0,
+  };
+  private readonly towStep = emptyTowStep();
+  /** The local cable's pull on the hull this frame, waiting for `takeHullPull`. */
+  private readonly hullPull = { x: 0, y: 0 };
   private readonly predictedRocks: RockTrack[] = [];
   private readonly poses = new SentPoses();
   private readonly replayPose = {
@@ -551,11 +564,13 @@ export class RockMotion {
       this.closeShift(track);
       const body = track.body;
       body.boost = track.roid.boost ?? null;
+      // The server pulls cargo before the belt step moves it (`ShipAbilityManager`, then
+      // `AsteroidManager.updateMotion`), with the pose flown for this tick.
+      if (hull) {
+        this.tow(track, body, hull, hull, true);
+      }
       stepRockMotion(body, track.roid.r, worldFurnaces);
       body.angle = wrapAngle(body.angle + body.angularVelocity);
-      if (hull) {
-        this.tow(track, body, hull);
-      }
     }
     this.collide(predicted, predicted.length, 'body', hull);
     for (const track of predicted) {
@@ -753,13 +768,11 @@ export class RockMotion {
           continue;
         }
         const forward = track.forward;
+        if (hull && replayed) {
+          this.tow(track, forward, hull, this.replayHull, false);
+        }
         stepRockMotion(forward, track.roid.r, worldFurnaces);
         forward.angle = wrapAngle(forward.angle + forward.angularVelocity);
-        if (hull && replayed) {
-          this.replayHull.towCable = hull.towCable ?? null;
-          this.replayHull.harpoonTargetId = hull.harpoonTargetId;
-          this.tow(track, forward, hull, this.replayHull);
-        }
         track.forwardTick = tick;
         moving.push(track);
       }
@@ -933,15 +946,21 @@ export class RockMotion {
   }
 
   /**
-   * The local cable pulls its cargo, as `pullHarpoonTarget` does on the
-   * server, when this pilot alone can haul it. `pose` is the hull the cable
-   * pulls toward: the live hull, or a remembered one while replaying.
+   * The local cable runs the shared spring between the hull and its cargo, as
+   * `pullHarpoonTarget` does on the server, when this pilot alone can haul it.
+   * `pose` is the hull the cable pulls on: the live hull, or a remembered one
+   * while replaying. The cargo takes its share at once; on a live tick the
+   * hull's share waits in `hullPull` for the next flight step
+   * (`takeHullPull`), so the pose this tick reports carries the velocity the
+   * server pulls with, and a replayed tick leaves the hull alone, since the
+   * poses it remembers already flew under the load.
    */
   private tow(
     track: RockTrack,
     body: RockBody,
     hull: PredictingHull,
-    pose: { position: Position; velocity: Velocity } = hull
+    pose: { position: Position; velocity: Velocity },
+    live: boolean
   ): void {
     const roid = track.roid;
     const cable = hull.towCable;
@@ -961,21 +980,32 @@ export class RockMotion {
       return;
     }
     body.contourRider = null;
-    const host = this.replayHull;
-    if (pose !== host) {
-      host.position.x = pose.position.x;
-      host.position.y = pose.position.y;
-      host.velocity.x = pose.velocity.x;
-      host.velocity.y = pose.velocity.y;
+    const end = this.towHull;
+    end.position = pose.position;
+    end.velocity.x = pose.velocity.x;
+    end.velocity.y = pose.velocity.y;
+    end.invMass = towHullInvMass(hull.kitId);
+    const cargo = this.towCargo;
+    cargo.position = body.position;
+    cargo.velocity = body.velocity;
+    cargo.invMass = towCargoInvMass(roid);
+    cargo.drag = towCargoDrag(roid);
+    stepTowSpring(end, cargo, cable.restLength, this.towStep);
+    if (live) {
+      this.hullPull.x += end.velocity.x - pose.velocity.x;
+      this.hullPull.y += end.velocity.y - pose.velocity.y;
     }
-    host.towCable = cable;
-    host.harpoonTargetId = hull.harpoonTargetId;
-    const rock = this.towedRock;
-    rock.id = roid.id;
-    rock.health = roid.health;
-    rock.position = body.position;
-    rock.velocity = body.velocity;
-    tickTowCable(host, rock, true);
+  }
+
+  /**
+   * Add the local cable's pull on the hull since the last call to `out` and
+   * clear it. The hull flies it on its next step (`Ship.towPull`).
+   */
+  takeHullPull(out: Velocity): void {
+    out.x += this.hullPull.x;
+    out.y += this.hullPull.y;
+    this.hullPull.x = 0;
+    this.hullPull.y = 0;
   }
 
   /** Keep an interpolated rock's drawn pose where it was while its timeline moved from `before` to `after`. */

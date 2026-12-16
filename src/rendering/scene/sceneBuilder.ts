@@ -78,6 +78,8 @@ const CABLE_LOOK = {
   alpha: 1,
   occlusion: 1,
 } as const;
+/** A cable that just took hold flashes thick and bright this long, then eases back. */
+const CABLE_PULSE_MS = 220;
 const HOOK_LOOK = {
   color: hexToRgb(PALETTE.LASER_LOCAL),
   halfWidth: 3.5,
@@ -596,7 +598,8 @@ export class SceneBuilder {
 
   /**
    * A latched Hauler's cream tow cable, amber hook tip and, for a resource tap,
-   * beads riding the line home. Drawn even while the hull explodes or blinks.
+   * beads riding the line home. A cable that just took hold flashes thick and
+   * bright (`towEvent` attach). Drawn even while the hull explodes or blinks.
    */
   private cable(frame: SceneFrame, ship: Ship, nowMs: number): void {
     if (ship.kitId !== 'hauler' || ship.harpoonTargetId === null) {
@@ -611,9 +614,11 @@ export class SceneBuilder {
     ship.harpoonLatchPos = { x: latch.x, y: latch.y };
     const style = harpoonTetherStyle();
     const { x, y } = ship.position;
+    const pulse = Math.max(0, 1 - (nowMs - ship.cablePulseAt) / CABLE_PULSE_MS);
     pushLine(frame, 'air', x, y, latch.x, latch.y, {
       ...CABLE_LOOK,
-      halfWidth: style.lineWidth / 2,
+      halfWidth: (style.lineWidth / 2) * (1 + pulse * 1.5),
+      glow: CABLE_LOOK.glow * (1 + pulse * 3),
     });
     pushLine(frame, 'air', latch.x, latch.y, latch.x, latch.y, {
       ...HOOK_LOOK,

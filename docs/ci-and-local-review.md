@@ -39,7 +39,8 @@ no step copies either, Railpack's mise step copies only `.nvmrc`, installs
 only Node at its exact version and installs it into the directory
 `scripts/railway-start.sh`'s `installs=` line names, and the deploy runs
 `.railway/railway.ts`'s start command. Docker's built-in BuildKit (buildx's
-`default` builder) then runs that plan through the release's digest-pinned
+`default` builder, on the containerd image store, which the lane turns on
+because Railpack's plans merge layers) then runs that plan through the release's digest-pinned
 frontend, from `mise install` through `npm run build`, as Railway's production
 build does while Railway's current release matches that pin; Railway itself
 cannot be pinned ([Railpack version](../.railway/README.md#railpack-version)).

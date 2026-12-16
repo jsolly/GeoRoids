@@ -25,7 +25,9 @@
 # The build runs on Docker's built-in BuildKit (buildx's `default` builder), so no
 # BuildKit image is pulled: anonymous pulls from Docker Hub and from Google's mirror
 # of it both hit shared rate limits on hosted runners (#1088, #1107). Every image
-# the build reads comes from ghcr.io.
+# the build reads comes from ghcr.io. Railpack's plans merge layers (BuildKit's mergeop),
+# which Docker's built-in BuildKit runs only on the containerd image store; CI turns
+# that store on before this script runs, and the script stops first without it.
 #
 # Usage: bash scripts/railpack-build.sh [checkout]   (Linux x86_64, Docker Buildx)
 set -euo pipefail
@@ -46,6 +48,11 @@ fail() {
 # Railway's builder runs the x86_64 release; another platform would test a different binary.
 if [[ "$(uname -s):$(uname -m)" != Linux:x86_64 ]]; then
   fail "Railpack builds run on Linux x86_64, as Railway does; this host is $(uname -s) $(uname -m)"
+fi
+# Docker reports the containerd image store as a `driver-type` of io.containerd.snapshotter.v1.
+storage=$(docker info --format '{{json .DriverStatus}}') || fail "Docker is not running; Railpack builds with Docker's built-in BuildKit"
+if [[ "$storage" != *io.containerd.snapshotter.v1* ]]; then
+  fail "Docker's containerd image store is off, and Railpack's plans need it (BuildKit's mergeop). Turn it on: set \"features\": {\"containerd-snapshotter\": true} in /etc/docker/daemon.json and restart Docker"
 fi
 app=$(cd "${1:-.}" && pwd)
 work=$(mktemp -d)

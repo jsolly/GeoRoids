@@ -78,9 +78,10 @@ let lastSceneAt: number | null = null;
 /** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
+  motion: Parameters<SceneBuilder['queueRockBreak']>[1],
   consumedByFurnace: boolean
 ): void {
-  sceneBuilder.queueRockBreak(roid, consumedByFurnace, performance.now());
+  sceneBuilder.queueRockBreak(roid, motion, consumedByFurnace, performance.now());
 }
 
 /** A rock entered the belt: a fragment of a fresh break is born from its burst. */

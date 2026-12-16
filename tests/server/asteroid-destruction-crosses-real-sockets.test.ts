@@ -1,17 +1,18 @@
 /* @vitest-environment node */
 import { expect, test } from 'vitest';
 import { ROID } from '../../shared/constants/gameplay';
+import type { AsteroidData } from '../../shared-types';
 import { actor, testWorld } from './server.helpers';
 
 /** Open field far from Town Square's furnace intake and the landmark belt. */
 const FIELD = { x: -9_000, y: 9_000 };
 
 test.for([
-  { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM },
-  { size: 'large', radius: 40, points: ROID.POINTS_LARGE },
+  { size: 'medium', radius: 20, points: ROID.POINTS_MEDIUM, fragments: false },
+  { size: 'large', radius: 40, points: ROID.POINTS_LARGE, fragments: true },
 ])(
-  'A pilot can shoot a $size ice rock to nothing, see it removed without fragments, and find its points left as loot',
-  async ({ radius, points }) => {
+  'A pilot can shoot a $size ice rock to nothing, see no deposit left behind, and find its points left as loot',
+  async ({ radius, points, fragments }) => {
     const target = { x: FIELD.x + radius + 30, y: FIELD.y };
     const world = await testWorld({
       seed: 41,
@@ -32,11 +33,26 @@ test.for([
     const seen = await shooter.frame();
 
     const told = shooter.wire.messages.slice(before);
+    // The break tells the crew the rock's motion and stuff, for each browser's own dust and sparks.
     expect(told.filter((message) => message.type === 'asteroidDestroy')).toEqual([
-      { type: 'asteroidDestroy', data: { asteroidId: 'solo-ice', origin: target } },
+      {
+        type: 'asteroidDestroy',
+        data: {
+          asteroidId: 'solo-ice',
+          origin: target,
+          debris: { velocity: { x: 0, y: 0 }, spin: 0, size: radius, material: 'ice' },
+        },
+      },
     ]);
-    expect(told.filter((message) => message.type === 'asteroidCreateBatch')).toEqual([]);
-    expect(seen.state.asteroids.map((rock) => rock.id)).toEqual(['untouched-ice']);
+    // Ice never splits into smaller deposits; a large rock throws only tumbling fragments.
+    const created = told
+      .filter((message) => message.type === 'asteroidCreateBatch')
+      .flatMap((message) => (message.data as { asteroids: AsteroidData[] }).asteroids);
+    expect(created.length > 0).toBe(fragments);
+    expect(created.every((row) => row.fragment !== undefined && row.ore === null)).toBe(true);
+    expect(
+      seen.state.asteroids.filter((rock) => rock.fragment === undefined).map((rock) => rock.id)
+    ).toEqual(['untouched-ice']);
     // A break's points fall as loot for a pilot to collect; the shooter's score has not moved.
     expect(actor(seen, shooter.id).score).toBe(scoreBefore);
     expect(

@@ -5,7 +5,7 @@ game server and drives Chromium through what a pilot or a wiki reader does. The 
 (`tests/server/`) connects real WebSocket clients to a real game server and checks the rules a
 browser cannot see quickly: hits, loot and satellite pickups, rejoining, restarts, maintenance and
 shutdown. There are no unit, component, tooling or built-output tests. A check that needs neither
-belongs elsewhere: a rule about the build belongs in the build (`npm run build` runs the Wiki check,
+belongs elsewhere: a rule about the build belongs in the build (`npm run build` compiles the Wiki,
 the TypeScript build and `scripts/check-built-client.ts`), and a rule about data in the schema or
 loader the build runs. John's December 15, 2026 request to match his other repositories' lighter
 suite (jsolly-website PR #316) replaces the November 12 rule that banned browser suites; he kept

@@ -121,7 +121,7 @@ using pinned mypy 2.4.1 in strict mode
 with implicit `Any` expressions rejected. It checks the complete Wiki GIF
 encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
 argument namespace describes the same parser conversions and defaults. This
-is not complete repository Python coverage. Production builds and `check:wiki` do not require
+is not complete repository Python coverage. Production builds do not require
 uv or mypy. No Wiki behavior or media baseline changes.
 
 ## Offline asset tools
@@ -147,8 +147,7 @@ commit, with nothing to approve or reinstall. The warm session hook sets the sam
 path.
 
 Pre-commit runs only fast checks, in about 15 seconds. Before a push, run
-`npm run check:changed`: types, Astro/Svelte diagnostics, the Wiki review against `origin/main`
-and unused-code checks; it runs no tests. CI is required to merge and is the backstop
+`npm run check:changed`: types, Astro/Svelte diagnostics and unused-code checks; it runs no tests. CI is required to merge and is the backstop
 for everything the hooks check. `npm run gate` (`gate/run.sh`) runs the complete battery locally.
 
 Secrets and known-bad code stop at four points. Every scan fails closed: a missing tool, a

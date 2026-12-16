@@ -9,6 +9,5 @@ export interface WikiArticle {
   searchText: string;
   sections: { heading: string; paragraphs: string[] }[];
   related: string[];
-  sources: string[];
   media: string[];
 }

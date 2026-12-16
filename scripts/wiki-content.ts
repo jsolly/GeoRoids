@@ -3,9 +3,8 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 import MarkdownIt from 'markdown-it';
 import { parse } from 'yaml';
-import { isShipKitId } from '../shared/shipKits';
+import { isShipKitId, listShipKits } from '../shared/shipKits';
 import type { WikiArticle } from '../src/wiki/article';
-import articleSources from '../src/wiki/articleSources.json' with { type: 'json' };
 import { gameReference } from '../src/wiki/gameReference';
 import { media } from '../src/wiki/media';
 
@@ -218,17 +217,20 @@ export function readWikiArticles(root = process.cwd()): WikiArticle[] {
         .join(' '),
       sections,
       related,
-      sources: Object.hasOwn(articleSources, id)
-        ? strings(Reflect.get(articleSources, id), `${id}.sources`)
-        : [],
       media: demonstrations,
     };
     return { article, tokens: flattened };
   });
   const ids = new Set(drafts.map(({ article }) => article.id));
-  for (const id of Object.keys(articleSources)) {
-    if (!ids.has(id)) {
-      throw new Error(`Missing required wiki article: ${id}`);
+  // Each ship kit needs its article and ability demonstration, and every demonstration a place.
+  for (const kit of listShipKits()) {
+    if (!drafts.some(({ article }) => article.id === kit.id && article.media.includes(kit.id))) {
+      throw new Error(`Missing ship article or ability demonstration: ${kit.id}`);
+    }
+  }
+  for (const id of Object.keys(media)) {
+    if (!drafts.some(({ article }) => article.media.includes(id))) {
+      throw new Error(`Unplaced demonstration: ${id}`);
     }
   }
   for (const { article, tokens } of drafts) {

@@ -10,6 +10,7 @@
 import { SHIP_KIT_IDS } from '../../../shared/shipKits';
 import { boundedDiagnosticError } from '../../../shared/stateDiagnostics';
 import type { ShipKitId } from '../../../shared-types';
+import { setPlayCovered } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { releaseBitmap, resizeBitmap } from '../bitmapBudget';
 import { watchDevicePixelRatio } from '../devicePixelRatioWatcher';
@@ -57,7 +58,7 @@ interface TitleStage {
  * (rocks, Town Square, the other pilots) fades in under the camera as it settles overhead,
  * and is complete the moment the ship lands.
  */
-const FADE_SECONDS = 0.8;
+const FADE_SECONDS = 1;
 /** Phones and narrow windows stack the stage above the menu. */
 const COMPACT_MAX_WIDTH = 760;
 /** The start screen's empty window the hero shot frames itself in (`StartScreen.svelte`). */
@@ -168,6 +169,8 @@ export function mountTitleStage(
     ) {
       // On time, the fade ends as the ship lands; a join answered after that fades from now.
       fadeAt = elapsed <= LAUNCH_DONE ? time - (elapsed - (LAUNCH_DONE - FADE_SECONDS)) : time;
+      // Play shows through from here, so it paints again.
+      setPlayCovered(false);
     }
     if (fadeAt !== null) {
       const fade = Math.min(1, Math.max(0, (time - fadeAt) / FADE_SECONDS));
@@ -225,6 +228,7 @@ export function mountTitleStage(
 
   function endLaunch() {
     stopListening();
+    setPlayCovered(false);
     land();
     readArrival = null;
     fadeAt = null;
@@ -284,6 +288,7 @@ export function mountTitleStage(
         return;
       }
       readArrival = read;
+      setPlayCovered(true);
       window.addEventListener('keydown', skip, true);
       window.addEventListener('pointerdown', skip, true);
       wake();

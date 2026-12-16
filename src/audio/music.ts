@@ -194,6 +194,11 @@ let wanted: 'title' | 'score' | null = null;
 const lastStinger = new Map<StingerId, number>();
 /** Context time the last launch stinger's downbeat lands: the score comes in on it, never before. */
 let launchDownbeat = 0;
+/**
+ * Enter Universe has launched and the join is not settled: the score is already scheduled on the
+ * launch's downbeat, so it lands on the ignition however long the server takes to answer.
+ */
+let launching = false;
 
 /** Assets this module is already waiting on, for the context that requested them. */
 let awaiting: { context: BaseAudioContext; ids: Set<MusicAssetId> } | null = null;
@@ -317,7 +322,7 @@ function desired(): 'title' | 'score' | null {
   if (!musicIsOn() || document.hidden) {
     return null;
   }
-  return isPlayViewOn() ? 'score' : 'title';
+  return isPlayViewOn() || launching ? 'score' : 'title';
 }
 
 const smoothstep = (x: number) => x * x * (3 - 2 * x);
@@ -534,7 +539,19 @@ export function playStinger(kind: StingerId, options: { at?: Position } = {}): b
     fadeOutLoop(title, mixer, LAUNCH_SWELL_SECONDS + 0.3);
     title = null;
   }
+  if (kind === 'launch') {
+    launching = true;
+    sync();
+  }
   return true;
+}
+
+/** The join after a launch failed: the title theme comes back in place of the score. */
+export function cancelLaunchMusic(): void {
+  if (launching) {
+    launching = false;
+    sync();
+  }
 }
 
 function onGesture(): void {
@@ -563,6 +580,7 @@ function startsWithPage(): boolean {
 }
 
 function onPlayViewOff(): void {
+  launching = false;
   resetRouteMusic();
   resetMusicThreats();
   resetMusicIntensity();

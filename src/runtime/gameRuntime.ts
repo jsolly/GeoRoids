@@ -3,7 +3,7 @@ import { sanitizePlayerName } from '../../shared/player';
 import { boundedDiagnosticError } from '../../shared/stateDiagnostics';
 import { activateAudio, disposeAudioRuntime, setSound } from '../audio/audioRuntime';
 import { mountMenuSounds } from '../audio/menuSounds';
-import { disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
+import { cancelLaunchMusic, disposeMusic, mountMusic, playStinger, setMusic } from '../audio/music';
 import { stopShipLoops } from '../audio/shipLoops';
 import { playCue } from '../audio/soundEngine';
 import {
@@ -580,6 +580,7 @@ export function createGameRuntime(hosts: GameRuntimeHosts, signal: AbortSignal):
               joining = false;
               if (!controller.getIsGameRunning()) {
                 titleStage.resetLaunch();
+                cancelLaunchMusic();
               }
               presentation.transition();
             }

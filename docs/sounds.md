@@ -297,9 +297,10 @@ say) gets its audio context at once and starts it the moment its policy
 permits, at load where autoplay is allowed or on the first touch otherwise,
 and WebKit, which unlocks audio only for a context created inside a gesture,
 waits for that touch. Enter Universe plays the `launch`
-swell, fades the title over 1.2 seconds and starts the flight score on the
+swell, fades the title over 1.2 seconds and schedules the flight score on the
 swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
-the click), never before it.
+the click), whether or not the server has answered the join yet; a failed join
+brings the title theme back.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

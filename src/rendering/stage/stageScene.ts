@@ -530,7 +530,7 @@ const CAMERA = {
   /** 34° vertical field of view: inside the canon's 30° to 45° stage range. */
   fov: 0.6,
   /** The turntable swings the chosen ship this far toward the camera. */
-  swing: 0.75,
+  swing: 1.05,
   driftAzimuth: 0.11,
   driftElevation: 0.04,
   driftDolly: 0.03,
@@ -743,7 +743,7 @@ function heroPose(
   const { hero } = viewport;
   const want = viewport.compact
     ? Math.min(hero.width * 0.66, hero.height * 0.8)
-    : Math.min(hero.width * 0.72, hero.height * 0.56);
+    : Math.min(hero.width * 0.86, hero.height * 0.68);
   return {
     targetX: focus[0],
     targetY: focus[1],

@@ -7,6 +7,7 @@ export function isPlayViewOn(): boolean {
 export function resetPlayView(): void {
   playView = false;
   launchHold = false;
+  playCovered = false;
 }
 
 /**
@@ -19,6 +20,20 @@ export function isLaunchHoldOn(): boolean {
 }
 export function setLaunchHold(held: boolean): void {
   launchHold = held;
+}
+
+let playCovered = false;
+
+/**
+ * The title's launch covers the whole playfield (before its dissolve begins): play keeps
+ * simulating and sounding but need not paint frames nobody can see, so the launch gets the
+ * frame budget.
+ */
+export function isPlayCovered(): boolean {
+  return playCovered;
+}
+export function setPlayCovered(covered: boolean): void {
+  playCovered = covered;
 }
 
 /** Publish the new state before notifying the shell and other synchronous readers. */

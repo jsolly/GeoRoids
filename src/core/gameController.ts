@@ -52,7 +52,7 @@ import { canvasManager } from '../rendering/canvasSurface';
 import { getSelectedShipKitId } from '../runtime/shipSelection';
 import { syncCargoFullHint } from '../ui/cargoFullHint';
 import { mountFurnaceTravelPrompt, syncFurnaceTravelPrompt } from '../ui/furnaceTravelPrompt';
-import { setPlayView } from '../ui/uiUtils';
+import { isPlayCovered, setPlayView } from '../ui/uiUtils';
 import { bindUniverseMapField, clearMapArtwork } from '../ui/universeMap';
 import { logger } from '../utils/Logger';
 import { GameStateManager } from './services/GameStateManager';
@@ -86,6 +86,8 @@ export class GameController {
   private simulationAccumulatorMs = 0;
   private readonly remoteCargo = new Set<string>();
   private readonly drawnHull = { x: 0, y: 0 };
+  /** Play has painted its one warm-up frame under the title's launch. */
+  private paintedUnderLaunch = false;
   /** True once this contact run's overlapping pose has actually been sent. */
   private boundaryContactReported = false;
 
@@ -612,6 +614,16 @@ export class GameController {
       cargoId === undefined ? undefined : this.currRoidBelt.getById(cargoId),
       playersToRender.filter((player) => player !== currPlayer)
     );
+    // Under the title's launch, play paints one frame (its renderer warms up) and then none
+    // until the launch's dissolve shows it.
+    if (isPlayCovered()) {
+      if (this.paintedUnderLaunch) {
+        return;
+      }
+      this.paintedUnderLaunch = true;
+    } else {
+      this.paintedUnderLaunch = false;
+    }
     // A server correction of the local hull is drawn easing in; everything
     // else reads the simulated pose.
     const ship = currPlayer.ship;

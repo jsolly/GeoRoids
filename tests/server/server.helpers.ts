@@ -20,12 +20,14 @@ import { createServerInstance } from '../../server/createServer';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
+import { acceleratedContourVelocity } from '../../shared/contourLock';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
 import { readTowEvent } from '../../shared/physics/towSpring';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
   AsteroidMaterial,
+  ContourLockState,
   FurnaceDelivery,
   ImpactEvent,
   Position,
@@ -1584,6 +1586,12 @@ export class PredictingClient {
    * rock somewhere else.
    */
   contactPushPx = 0;
+  /**
+   * The contour rail this browser's pilot has locked, or null in free flight. On a rail the
+   * steer is ignored: the hull runs the rail at its own accelerating speed and the cable only
+   * slows it along the rail, as `Ship.updateMovement` flies it, and each pose names the rail.
+   */
+  rail: ContourLockState | null = null;
   private readonly roids = new Map<string, Roid>();
   private readonly rockFrame: RockFrame;
   private readonly inbox: { due: number; tick: number; state: ServerGameSnapshot }[] = [];
@@ -1734,11 +1742,15 @@ export class PredictingClient {
   private fly(steer: Steer): void {
     this.clock.advanceFrame();
     const ship = this.ship;
-    steer(ship.velocity);
-    ship.thrusting = ship.velocity.x !== 0 || ship.velocity.y !== 0;
-    // The cable's share of the load lands after the pilot's own thrust (`Ship.updateMovement`).
-    ship.velocity.x += ship.towPull.x;
-    ship.velocity.y += ship.towPull.y;
+    if (this.rail) {
+      this.rideRail(this.rail);
+    } else {
+      steer(ship.velocity);
+      ship.thrusting = ship.velocity.x !== 0 || ship.velocity.y !== 0;
+      // The cable's share of the load lands after the pilot's own thrust (`Ship.updateMovement`).
+      ship.velocity.x += ship.towPull.x;
+      ship.velocity.y += ship.towPull.y;
+    }
     ship.towPull.x = 0;
     ship.towPull.y = 0;
     ship.position = { x: ship.position.x + ship.velocity.x, y: ship.position.y + ship.velocity.y };
@@ -1771,8 +1783,33 @@ export class PredictingClient {
         ...pose,
         angle: 0,
         thrusting: ship.thrusting,
+        ...(this.rail ? { contourLock: { ...this.rail } } : {}),
       },
     });
+  }
+
+  /** One frame on `rail`, the way the game's ship runs a locked contour (`Ship.updateMovement`). */
+  private rideRail(rail: ContourLockState): void {
+    const ship = this.ship;
+    const target = acceleratedContourVelocity(
+      ship.position,
+      rail,
+      SHIP.MAX_VELOCITY,
+      Math.hypot(ship.velocity.x, ship.velocity.y),
+      SHIP.THRUST / GAME.FPS
+    );
+    if (!target) {
+      throw new Error(`${this.pilot.name} rode off its contour rail`);
+    }
+    const along = Math.hypot(target.x, target.y);
+    if (along > 0) {
+      const held = Math.min(0, (ship.towPull.x * target.x + ship.towPull.y * target.y) / along);
+      const scale = Math.max(0, along + held) / along;
+      target.x *= scale;
+      target.y *= scale;
+    }
+    ship.velocity = target;
+    ship.thrusting = true;
   }
 }
 

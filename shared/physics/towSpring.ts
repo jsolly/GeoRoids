@@ -36,15 +36,20 @@ export const TOW_SPRING = {
   /**
    * The most tension the cable carries in one tick. It sits above the most a
    * Hauler's engines can pull (`towHullInvMass` mass times its strongest
-   * cruise acceleration, about 140 on a contour current), so steady towing
-   * never reaches it, nor does yanking a slack line at full speed; only a pull
-   * the cargo cannot follow does, such as a hull dragged away from a moored
-   * rock.
+   * acceleration, about 170 running a contour rail), so a steady pull never
+   * reaches it: towing, and thrusting full away from a moored bumper, where
+   * the line holds the hull still at the engines' own pull. Only a yank does:
+   * the line running out of slack faster than the cap can stop the hull.
    */
   TENSION_CAP: 240,
   /**
    * Past the cap a cable stretches instead of pulling harder, and one already
-   * over its cap that has stretched this far past its rest length snaps.
+   * over its cap that has stretched this far past its rest length snaps. A
+   * slack line yanked at open-field cruise stops the hull in under a fifth of
+   * this, even on a moored bumper; one yanked by a hull sprinting a contour
+   * rail away from a moored bumper runs past it and snaps.
+   * The same bound breaks a line whose hull is reported running on against
+   * it, as a browser that drops its share of the load would.
    */
   SNAP_STRETCH: 64,
   /** The hook bites this much slack out of the line, so a fresh cable starts with a tug. */
@@ -207,8 +212,9 @@ export function towTension(hull: TowEnd, cargo: TowEnd, restLength: number): num
  * opposite, split by inverse mass: the cargo is pulled toward the hull and the
  * hull is held back toward the cargo. It is capped at `TENSION_CAP`; a cable
  * asked for more than that which has stretched `SNAP_STRETCH` past its rest
- * length snaps, pulling nothing that tick. Velocities are written through;
- * positions are read only. Pure and allocation-free, so the server and a
+ * length snaps, pulling nothing that tick (`TOW_SPRING.SNAP_STRETCH` says
+ * which yanks get there). Velocities are written through; positions are read
+ * only. Pure and allocation-free, so the server and a
  * browser predicting its own tow arrive at the same cargo.
  */
 export function stepTowSpring(

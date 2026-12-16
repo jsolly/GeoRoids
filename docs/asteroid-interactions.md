@@ -37,7 +37,12 @@ mass, capped at `TOW_SPRING.TENSION_CAP`. The impulse is equal and opposite,
 split by inverse mass, so cargo swings and settles behind its Hauler and a heavy
 rock holds the hull back. Towed cargo sheds `CARGO_DRAG / (density × size)` of its
 speed a tick. A cable asked for more than its cap once stretched
-`TOW_SPRING.SNAP_STRETCH` past its rest length snaps. The server runs the spring
+`TOW_SPRING.SNAP_STRETCH` past its rest length snaps. The cap sits above every
+steady pull a Hauler's engines make, so a full-thrust pull on a moored bumper
+holds, and a slack line yanked at open-field cruise stops the hull well short of
+the snap; a Hauler sprinting a contour rail away from a moored bumper runs the
+slack out faster than the cap can stop it, and that line snaps.
+The server runs the spring
 in `ShipAbilityManager` before the belt step, against the hull its pilot's
 browser flew on that tick (`PlayerMotionService.flownHullInto`), so only the
 cargo moves there; the browser runs the same step for its own cable

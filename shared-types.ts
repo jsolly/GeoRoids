@@ -94,8 +94,8 @@ export interface TowCable {
 /**
  * A moment in a tow cable's life every nearby pilot sees
  * (`shared/physics/towSpring.ts`): `attach` when the hook bites, carrying the
- * tension of the cable's first tug, and `snap` when an overloaded cable
- * breaks, carrying the tension asked of it. `position` is where the cable
+ * tension of the cable's first tug, and `snap` when a yanked cable breaks
+ * (`TOW_SPRING.SNAP_STRETCH`), carrying the tension asked of it. `position` is where the cable
  * meets the cargo.
  */
 export interface TowEvent {

@@ -15,7 +15,7 @@ npm run sounds:generate -- --wav /tmp/georoids-wav # also write float WAVs to au
 
 | Module | Role |
 | --- | --- |
-| `scripts/sounds/dsp.ts` | Seeded RNG, oscillators, noise, biquads, envelopes, stereo widening, short algorithmic reverb, look-ahead limiter |
+| `scripts/sounds/dsp.ts` | Seeded RNG, oscillators, noise, biquads, envelopes, stereo widening, short algorithmic reverb, feed-forward compressor, look-ahead limiter |
 | `scripts/sounds/instruments.ts` | Reusable layers: transients, bodies, tails, sub-bass drops, plucks, pads, drums |
 | `scripts/sounds/sfx.ts` | One recipe per effect asset; each variant uses its own seed |
 | `scripts/sounds/music.ts` | Title theme, the four score stems and the chord-matched stingers |
@@ -33,7 +33,13 @@ drop under big events, stereo width and a short room. Physical impacts are not
 baked into one file: they ship as separate layers that the game assembles per
 event (see [Layered impacts](#layered-impacts)), so a break, a towed-rock smash
 and a hull hit are different sets of sounds rather than one recipe at three
-levels. Loudness is normalized before
+levels. The weight layers (bodies, debris, shatters, the blast, the sub,
+the hull plate, the furnace's swallow and reward, the tow latch and snap) and
+every stinger pass through a compressor before they are levelled: 4 ms of
+attack (10 ms for stingers) lets the front of the hit through, then the body
+and tail are held up 5-7 dB against it, which is the density the reference
+games' explosions have next to a plain decay. The crack is left alone, since
+it is the transient itself. Loudness is normalized before
 encoding: one-shots to a momentary maximum of -15 LUFS, ship loops to -18 LUFS,
 the four score stems together to -15 LUFS integrated (so their balance survives)
 and stingers to -13 LUFS, with a -1.2 dBFS ceiling enforced by the limiter.
@@ -81,18 +87,19 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 
 | Rung | Cues | Level | Score duck | Reach |
 | --- | --- | --- | --- | --- |
-| `damage` | `hull-damage`, `ship-death` | +6 dB | 7 dB for 0.25 s (death 9 dB for 0.8 s) | local |
-| `smash` | `tow-smash` | +4 dB | 8 dB for 0.4 s | 2.2x |
-| `break` | `rock-break` | +2 dB | 6 dB for 0.2 s | 1.8x |
-| `delivery` | `furnace-swallow`, `furnace-reward`, `tow-snap` | 0 dB | 6 dB for 0.45 s | 2x |
+| `damage` | `hull-damage`, `ship-death` | +8 dB | 7 dB for 0.25 s (death 9 dB for 0.8 s) | local |
+| `smash` | `tow-smash` | +6 dB | 8 dB for 0.4 s | 2.2x |
+| `break` | `rock-break` | +4 dB | 6 dB for 0.2 s | 1.8x |
+| `delivery` | `furnace-swallow`, `furnace-reward`, `tow-snap` | +2 dB | 6 dB for 0.45 s | 2x |
 | `attach` | `tow-latch` (launch and release 2 dB under it) | -6 dB | none | 1.2x |
 | `chip` | `mining-hit` | -8 dB | none | 1x |
 | `shot` | `shot` | -10 dB | none | 1x |
 
 Every one-shot is rendered to the same momentary loudness, so these levels are
-the order a player hears (for a layered cue, the level of its body), and a unit
-test plays the ladder and fails if any rung comes within 1.5 dB of the one
-above it. The score's lows duck twice as deep as the broadband figure, up to
+the order a player hears (for a layered cue, the level of its body); keep
+every rung at least 1.5 dB under the one above it. The top four rungs sit
+where the master limiter just starts to hold them, which is what lets a
+smash or a hull hit stand 12 dB or more over the bed it interrupts. The score's lows duck twice as deep as the broadband figure, up to
 18 dB (see [Mix](#mix)). Cues off the ladder (pickups,
 satellites, contour, boost, the interface) stay at or under the delivery rung.
 Helpers in `src/audio/worldSounds.ts` (`playRockDestroyed`, `playDeliveryReward`,
@@ -124,8 +131,16 @@ shape:
 | Blast | `boom` (3 takes) | A fireball roar falling from bright to dark, a shockwave whoosh and a long rumble |
 | Hull | `hull-plate` (4 takes) | Plate modes crushed into a metallic crunch, a sliding scrape and a short electrical buzz |
 
+Every layer is rendered to the same momentary loudness, but K-weighting
+discounts the sub, so a sub normalized that way carries about 7 dB more raw
+energy than a body does. The sets therefore play the sub 8-10 dB under the
+body (a smash plays its body 6 dB up and its sub 8 dB down): with the sub at
+the body's level an impact recorded as a 20-100 Hz column with almost nothing
+at 300-1000 Hz, and its weight went into the limiter instead of the ear.
+
 A layer may bend with the event's `intensity`, which a break carries as the
-rock's size: `sizePitch` lowers a big rock's body by up to 5 semitones and
+square root of the rock's share of a colossal one (so an ordinary 30-unit
+mining break still plays at 0.58, with most of a big break's weight): `sizePitch` lowers a big rock's body by up to 5 semitones and
 slows (lengthens) its debris tail, `sizeGainDb` lifts a big rock's sub and
 tail, and `minIntensity` lets only rocks of 80 units or more throw the blast.
 The sets differ by event:
@@ -153,16 +168,16 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Mining hit on a deposit | `mining-hit`, `wing-hit` | Per mineral: ice glassy tick, crystal bell, metal clank, rubble thud; 4 takes; rises up to 5 semitones as the deposit wears |
 | Rock break | `rock-break` | Crack, mineral body, sub and mineral debris, lower and longer for a bigger rock; rocks of 80 units or more add the blast; the score answers with a `break` accent on the next eighth note |
 | Body contact | `impact`, `rock-knock` | Hull or cargo knock on the struck mineral's body, scaled by the blow; quiet clatter between loose rocks |
-| Towed rock smashed into another | `tow-smash` | Every break layer heavier and lower, plus a metal crumple or glass burst and the blast |
+| Towed rock smashed into another | `tow-smash` | Every break layer heavier and lower, plus a metal crumple or glass burst and the blast. The server marks both rocks of a cargo smash (`cause: 'smash'` on `asteroidDestroy`), and the cue's 150 ms flam guard voices the pair as one blow |
 | Towed rock breaks on the line | `tow-snap` | Cable whip and recoil over the rock's own break |
 | Ship destruction | `ship-death` | Hull plate, metal shatter and the blast over the sub; the local pilot also hears the `death` stinger |
-| Local hull damage | `hull-damage` | Dented hull plate, crack, sub and a few metal clinks, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; dulls the world and the score through a 2.4 kHz low-pass for 0.3 s (at most once a second) and ducks the score 7 dB |
+| Local hull damage | `hull-damage` | Dented hull plate, crack, sub and a few metal clinks, played from the frame that draws the red edge flash (`src/rendering/canvas.ts`), so sound and flash land together; further blows within 0.9 s (a hull ground against a rock) crunch 9 dB back through `CueOptions.levelDb`, so the first blow is the one heard; dulls the world and the score through a 2.4 kHz low-pass for 0.3 s (at most once a second) and ducks the score 7 dB |
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
 | Tow under load | loop | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`) |
-| Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It has no key, so it never clashes with the score |
-| Furnace intake | `furnace-swallow` | Intake suck into a roaring flare with crackle; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints 30 ms later, and the `delivery` stinger on the next beat |
+| Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It peaks well under the score (`0.07` of its rendered level), so the smash still lands 12 dB over the bed it ends. It has no key, so it never clashes with the score |
+| Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, over the impact sub and a fireball a layer back, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints 30 ms later, and the `delivery` stinger on the next beat |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
 | Settlement level reached | stinger | `milestone` fanfare |
 | Resource Tap ejection and pickup | `tap-eject`, `loot-pickup` | Crystal phrase (see Resource orchestration) |
@@ -205,17 +220,20 @@ own hull hit ─────── focus ─────────────
 interface ─────────── ui ───────────────────────┘
 ```
 
-`src/audio/mixer.ts` builds the graph. The master sits 7.4 dB up, so a busy
-co-op scene records near -13 LUFS (phone speakers need it, and the reference
-games' clips sit between -8 and -17) and a cruise near -17. The score is a bed: the `music` bus sits 8 dB down, so a smash's loudest
+`src/audio/mixer.ts` builds the graph. The master sits 8.9 dB up, so a
+hit-heavy scene records near -13 LUFS, mining near -14 and a cruise near -16
+(phone speakers need it, and the reference games' clips sit between -8 and
+-17). The score is a bed: the `music` bus sits 10.5 dB down, so a smash's loudest
 moment stands well over the full arrangement, while the title theme (which plays alone) and
 the stingers set their own level on that bus. A fast 20:1 limiter above -4 dBFS
 touches only peaks, `trim` takes back exactly the makeup gain Web Audio's
 compressor adds (so the quiet cruise bed is not lifted toward a smash), and a
-4x-oversampled soft clipper is linear to -5 dBFS and bends into a -2 dBFS
-ceiling. The decibel under the usual -1 dBTP is for lossy re-encoding: a
-recording or stream of the game overshoots a hard-held ceiling by about that
-much. There is no glue compressor: it narrowed the distance between cruising
+4x-oversampled soft clipper is linear to -5.5 dBFS and bends into a -2.5 dBFS
+ceiling. The decibel and a half under the usual -1 dBTP is for lossy
+re-encoding: an Opus recording of the game overshoots a hard-held ceiling by up
+1.5 dB or more on a sharp hit, so effects keep their clicks at a millisecond
+or more of attack (the furnace reward's 0.4 ms register clack overshot by 3
+dB). There is no glue compressor: it narrowed the distance between cruising
 and a smash. `muffle` is a shared low-pass over the world and the score that
 idles open; `hull-damage` closes it to 2.4 kHz for at most 0.4 s and at most
 once a second, so a hull scraping along a rock never buries the mix, while the

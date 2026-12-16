@@ -284,7 +284,8 @@ function updateTowStrain(tension: number | null): void {
     }
   }
   const t = Math.min(1, Math.max(0, tension));
-  const level = 0.05 + 0.5 * t * t;
+  // A taut cable is texture under the haul, never a bed a smash has to climb over.
+  const level = 0.04 + 0.22 * t * t;
   if (differs(level, strainLevel)) {
     strain.set(level, 0.85 + 0.35 * t, 600 + 2600 * t, 0.12);
     strainLevel = level;
@@ -321,7 +322,8 @@ function updateTowRiser(speed: number | null): void {
       return;
     }
   }
-  const level = 0.22 * drive * drive;
+  // Tension under the score, never a wall: a smash has to land 12 dB over the bed it ends.
+  const level = 0.07 * drive * drive;
   if (differs(level, riserLevel)) {
     riser.set(level, 0.8 + 0.5 * drive, 1800 + 7000 * drive, 0.2);
     riserLevel = level;

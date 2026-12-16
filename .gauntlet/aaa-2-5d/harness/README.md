@@ -203,7 +203,12 @@ the moment the context starts running. At the end the recording is pulled out
 as base64 and `ffmpeg` muxes it with Playwright's video. Both streams are
 placed on the wall clock (`performance.timeOrigin` for audio, the page-open
 time for video), so alignment is within roughly one video frame (+-40 ms) plus
-Playwright's screencast latency. A clip is called `audible` when its audio has
+Playwright's screencast latency. The audio is anchored at the epoch of the
+page's `recorder.start()` call (`requestedEpoch`), not at the recorder's
+`start` event: on a page busy loading the game that event arrived 220-620 ms
+after the recorder began taking samples, which slid every sound in a clip that
+much late against its picture and its cue log (recordings made before
+2026-12-16 carry that error; `summary.json` lists both epochs). A clip is called `audible` when its audio has
 more than 5 % of 50 ms windows above -50 dBFS; the game is quiet by design
 (sound effects at 0.05 gain), so expect integrated loudness around -40 to
 -55 LUFS.
@@ -264,9 +269,11 @@ node av-calibrate.mjs --out ../harness-out/av-cal [--busy 4]
 `av-calibrate.mjs` records a blank page that flashes white and plays a noise
 burst in the same animation frame once a second, through the same audio tap,
 Playwright video and `muxClip` as a capture, and prints the median gap
-(`audioLagS`). On this image the pipeline itself places sound about 0.13-0.14 s
-after its picture, idle or with four extra cores busy, so read a clip's
-flash-to-onset gap (and `blind.mjs`'s 120 ms sync window) net of that bias.
+(`audioLagS`). On this image the pipeline itself places sound about 0.06 s
+after its picture (0.13-0.14 s before the `requestedEpoch` anchor), so read a
+clip's flash-to-onset gap (and `blind.mjs`'s 120 ms sync window) net of that
+bias. In a game clip, a cue's sound now starts within about 20 ms of its
+cue-log `t`.
 
 ## 4. Blind comparison sets
 

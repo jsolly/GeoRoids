@@ -453,6 +453,8 @@ export class GameEngine {
       probes: this.surveyProbeManager,
       ledger: this.pilotLedger,
       canTarget: (entity, asteroid, cargo) => this.toolFlights.canTarget(entity, asteroid, cargo),
+      flownHull: (actorId, frame, out) => this.playerMotion.flownHullInto(actorId, frame, out),
+      motionClientFlies: (actorId) => this.playerMotion.clientFlies(actorId),
       frame: () => this.gameTime,
       now: () => this.getServerTime(),
       revealArea: (position, range) => this.discovery.revealArea(position, range),
@@ -947,6 +949,7 @@ export class GameEngine {
   private clearWorldObjects(): void {
     // Clear the asteroid field
     this.asteroidManager.clearAsteroids();
+    this.furnaceDeliveries.reset();
     this.lootManager.clear();
     this.remains.clear();
     this.rolyPolys.clear();

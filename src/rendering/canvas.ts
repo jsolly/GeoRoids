@@ -3,7 +3,7 @@ import { SHIP_ABILITY } from '../../shared/shipKits';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
-import { playHullDamage } from '../audio/worldSounds';
+import { flushFrameSounds, playHullDamage } from '../audio/worldSounds';
 import { clientPerformance } from '../diagnostics/performanceMetrics';
 import { LootField } from '../entities/loot/LootField';
 import { drawLootLabels } from '../entities/loot/lootRenderer';
@@ -34,6 +34,7 @@ import {
 } from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
+import { crewCallsigns } from './crewCallsigns';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, lowHullPulse, resetHud } from './hud/hud';
@@ -74,12 +75,17 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: particles now, plus a short camera kick and hit-stop. */
+/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   consumedByFurnace: boolean
 ): void {
-  sceneBuilder.queueRockBreak(roid, consumedByFurnace);
+  sceneBuilder.queueRockBreak(roid, consumedByFurnace, performance.now());
+}
+
+/** A rock entered the belt: a fragment of a fresh break is born from its burst. */
+export function presentRockCreated(roid: Parameters<SceneBuilder['noteRockCreated']>[0]): void {
+  sceneBuilder.noteRockCreated(roid, performance.now());
 }
 
 /** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */
@@ -137,6 +143,7 @@ function presentWorldScene(
     now
   );
   if (!frame) {
+    flushFrameSounds(now);
     return;
   }
   const dtMs = lastSceneAt === null ? 0 : Math.min(100, now - lastSceneAt);
@@ -156,6 +163,8 @@ function presentWorldScene(
     dtMs,
     nowMs: now,
   });
+  // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
+  flushFrameSounds(now);
   const camera = canvasManager.camera;
   if (events.localDamage > 0) {
     // The crunch is voiced from the frame that draws the flash, so the two land together.
@@ -249,12 +258,7 @@ function drawWorldLayers(
     const isLocal = player.id === localId;
     const ship = isLocal ? currShip : player.ship;
     if (shouldDrawShipHull(ship)) {
-      drawShipAtPosition(
-        ship,
-        currShip.position,
-        isLocal ? currPlayer.color : player.color,
-        isLocal ? currPlayer.name : player.name
-      );
+      drawShipAtPosition(ship, currShip.position);
     }
   }
 
@@ -280,6 +284,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
 
   const now = performance.now();
   const viewport = canvasManager.getViewportSize();
+  crewCallsigns.update(currPlayer.id, allPlayers);
   canvasManager.easeZoomToward(scanCameraZoom(currShip, viewport.width, viewport.height), now);
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();

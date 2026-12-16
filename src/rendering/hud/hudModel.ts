@@ -5,6 +5,7 @@ import {
   settlementProgress,
   settlementRecipe,
 } from '../../../shared/economy';
+import { CIVIC_LOTS } from '../../../shared/furnaces';
 import { getShipKit, SHIP_ABILITY } from '../../../shared/shipKits';
 import type { AsteroidMaterial, HazardPhase, Position, ShipKitId } from '../../../shared-types';
 import { GameStateManager } from '../../core/services/GameStateManager';
@@ -12,6 +13,7 @@ import type { Player } from '../../entities/player/Player';
 import type { Roid } from '../../entities/roid/Roid';
 import { getWorldCampaign } from '../../network/worldCampaign';
 import { getSettlement, worldFurnaces } from '../../network/worldExploration';
+import { crewCallsigns } from '../crewCallsigns';
 import { formatRange, HUD_INK } from './hudStyle';
 
 /**
@@ -146,6 +148,14 @@ function hazardEvent(phase: HazardPhase | undefined, now: number): HudEvent | nu
 
 const TONE_RANK: Record<HudTone, number> = { danger: 0, warning: 1, info: 2 };
 
+/**
+ * A furnace as a pilot names it on the HUD: a foundation's own name ("East Furnace I") without the
+ * builder's possessive the world label carries, so the tow line stays short and readable.
+ */
+function furnaceShortName(id: string, name: string): string {
+  return CIVIC_LOTS.find((lot) => lot.id === id)?.name ?? name;
+}
+
 function towedMaterial(roids: readonly Roid[], id: string | null): AsteroidMaterial | null {
   if (id === null || id === '') {
     return null;
@@ -168,7 +178,7 @@ function readPilot(player: Player, roids: readonly Roid[]): HudPilot {
     const destination = worldFurnaces.nearest(ship.position);
     tow = {
       material: towedMaterial(roids, ship.harpoonTargetId),
-      destination: destination.name,
+      destination: furnaceShortName(destination.id, destination.name),
       distance: Math.max(
         0,
         Math.hypot(
@@ -234,7 +244,7 @@ function readCrew(local: Player, players: readonly Player[]): HudCrewMember[] {
     rows.push({
       id: player.id,
       name: player.name,
-      color: player.color,
+      color: crewCallsigns.colorOf(player.id, player.color),
       kitId: player.ship.kitId,
       you,
       health: Math.max(0, Math.min(1, player.ship.health / Math.max(1, player.ship.maxHealth))),
@@ -277,7 +287,7 @@ function readMarkers(
     markers.push({
       id: `destination:${hearth.id}`,
       kind: 'destination',
-      label: hearth.name,
+      label: furnaceShortName(hearth.id, hearth.name),
       color: HUD_INK.furnace,
       position: hearth.position,
       distance: pilot.tow.distance,
@@ -343,21 +353,28 @@ function compassPoint(bearing: number): string {
 
 /**
  * The HUD's crew roster and event line as words, for the screen-reader readout beside the canvas:
- * each partner nearest first with range and compass point, and the world event counting down.
+ * each partner nearest first with their callsign color, hull, range and compass point, and the
+ * world event counting down.
  */
 export function readCrewReadout(
   local: Player,
   players: readonly Player[],
   now: number
 ): { hazard: string | null; crewmates: string[] } {
+  crewCallsigns.update(local.id, [local, ...players]);
   const crewmates: string[] = [];
   for (const member of readCrew(local, players)) {
     if (member.you) {
       continue;
     }
-    const state = member.dead ? ', lost' : member.downed ? ', needs rescue' : '';
+    const color = crewCallsigns.nameOf(member.id);
+    const state = member.dead
+      ? 'lost'
+      : member.downed
+        ? 'needs rescue'
+        : `hull ${Math.round(member.health * 100)}%`;
     crewmates.push(
-      `${member.name}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
+      `${member.name}, ${color === null ? '' : `${color}, `}${state}, ${formatRange(member.distance)} ${compassPoint(member.bearing)}`
     );
   }
   return { hazard: hazardEvent(getWorldCampaign()?.hazard, now)?.text ?? null, crewmates };

@@ -25,8 +25,8 @@ const TOWN = { x: 0, y: 0 };
  * scenes that need no hearth.
  */
 const OPEN = { x: 1800, y: -500 };
-/** Hauler hull radius (shared/shipKits.ts: the hauler is 60 across). */
-const HAULER_R = 30;
+/** Hauler hull radius (shared/shipKits.ts: HAULER_SIZE 96, hit radius 48). */
+const HAULER_R = 48;
 /** Surface gap between a hauler at rest and the rock it throws its cable at (reach is 280). */
 const THROW_GAP = 110;
 
@@ -546,7 +546,7 @@ export const scenarios = {
     // One straight run: the target stands beside the hauler's line, its rim 8 off the hull's
     // path and 18 into the path of the wider cargo trailing straight behind on its cable.
     stage: (layout) =>
-      haulScene(layout, { material: 'ice', size: 56, look: 2 }, [
+      haulScene(layout, { material: 'ice', size: 74, look: 2 }, [
         { name: 'target', material: 'metal', size: 50, at: layout.at(700, HAULER_R + 50 + 8) },
       ]),
     steps: [
@@ -554,6 +554,8 @@ export const scenarios = {
       {
         action: 'smash',
         target: 'target',
+        // The hull passes 8 clear of the target's rim; the wider cargo trailing behind does not.
+        hullClearance: HAULER_R + 8,
         captures: { pass: 'swing', impact: 'impact', after: 'debris' },
       },
       { action: 'wait', ms: 1000 },

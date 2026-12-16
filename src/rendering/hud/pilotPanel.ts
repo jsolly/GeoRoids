@@ -1,4 +1,5 @@
 import { formatPoints } from '../../utils/formatPoints';
+import type { HudFx } from './hudFx';
 import { crateIcon, kitBadge, pointsIcon, towIcon } from './hudIcons';
 import type { HudPilot } from './hudModel';
 import { HULL_CRITICAL } from './hudModel';
@@ -66,12 +67,29 @@ const PHONE: PanelMetrics = {
   valuePx: 10,
 };
 
+/**
+ * Where on the pilot panel rewards land: the credits counter (top right) and the middle of the ore
+ * bar, in HUD units. `HudFx` flies delivery figures and ore motes to these points.
+ */
+export function pilotPanelAnchors(
+  rect: HudRect,
+  compact: boolean,
+  out: { points: { x: number; y: number }; ore: { x: number; y: number } }
+): void {
+  const m = compact ? PHONE : DESKTOP;
+  out.points.x = rect.x + rect.width - m.pad - m.namePx * 1.6;
+  out.points.y = rect.y + m.nameY;
+  out.ore.x = rect.x + m.barX + (rect.width - m.barX - m.barRight) / 2;
+  out.ore.y = rect.y + m.rowYs[1];
+}
+
 /** The pilot panel: who you are, your hull and spawn shield, your hold, your points, your tool. */
 export function drawPilotPanel(
   ctx: CanvasRenderingContext2D,
   rect: HudRect,
   pilot: HudPilot,
   motion: HudMotion,
+  fx: HudFx,
   compact: boolean,
   now: number,
   clear = 0
@@ -92,28 +110,48 @@ export function drawPilotPanel(
 
   kitBadge(ctx, pilot.kitId, x + m.pad + m.badgeR - 2, y + m.badgeY, m.badgeR, pilot.color, alert);
 
-  // Points, top right, rolling toward the balance, with a gold "+N" that rises and fades.
+  // Points, top right, rolling toward the balance. A landing reward lights the counter gold and
+  // swells it, and its "+N" settles underneath.
   const pointsText = formatPoints(motion.points());
   const pointsRight = x + w - m.pad;
+  const flash = fx.creditFlash(now);
+  if (flash > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.5 * flash;
+    ctx.fillStyle = HUD_INK.points;
+    ctx.beginPath();
+    ctx.ellipse(
+      pointsRight - m.namePx * 1.8,
+      y + m.nameY,
+      m.namePx * 3.2,
+      m.namePx * 0.95,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+    ctx.restore();
+  }
+  const pointsPx = m.namePx * (1 + 0.28 * flash);
   const pointsWidth = drawValue(
     ctx,
     pointsText,
     pointsRight,
     y + m.nameY,
-    m.namePx,
-    HUD_INK.points,
+    pointsPx,
+    flash > 0.5 ? '#FFF8E1' : HUD_INK.points,
     'right',
     700
   );
   pointsIcon(ctx, pointsRight - pointsWidth - m.namePx * 0.62, y + m.nameY, m.namePx * 0.45);
-  const pop = motion.pop(now);
-  if (pop) {
-    ctx.globalAlpha = pop.t < 0.7 ? 1 : 1 - (pop.t - 0.7) / 0.3;
+  const landed = fx.landed(now);
+  if (landed) {
+    ctx.globalAlpha = landed.t < 0.7 ? 1 : 1 - (landed.t - 0.7) / 0.3;
     drawValue(
       ctx,
-      `+${formatPoints(pop.amount)}`,
+      `+${formatPoints(landed.amount)}`,
       pointsRight,
-      y + m.kitY - (compact ? 0 : 2) + pop.t * -3,
+      y + m.kitY - (compact ? 0 : 2) + landed.t * -3,
       m.valuePx,
       HUD_INK.points,
       'right',
@@ -212,6 +250,7 @@ export function drawPilotPanel(
     {
       segments: m.segments,
       pulse: full ? 0.5 + 0.5 * Math.sin(now / 220) : 0,
+      flash: 0.7 * fx.orePulse(now),
     }
   );
   drawValue(

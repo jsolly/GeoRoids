@@ -1,7 +1,7 @@
 /**
  * The WebGL2 world backend. It draws one `SceneFrame` per animation frame in at
- * most 13 draw calls plus one per hero hull: contours, floor lines, two shadow
- * passes, rocks, models, air lines, exhaust ribbons, particles, then bright
+ * most 14 draw calls plus one per hero hull: contours, floor lines, three
+ * shadow passes, rocks, models, air lines, exhaust ribbons, particles, then bright
  * pass, two blur passes, the hero tiles and one composite.
  *
  * Hero hulls (the crew's ships) are the objects the eye rests on, so they never
@@ -684,10 +684,13 @@ export class GlSceneRenderer {
     const rockVertices = ROCK_MAX_VERTICES * ROCK_FACETS_PER_VERTEX * 3;
     if (frame.rockCount > 0) {
       gl.useProgram(this.rock.program);
-      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
       gl.bindVertexArray(this.rockArray);
+      // The soft contact shadow round each foot, then the cast shadow.
+      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 2);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
-      stats.drawCalls += 1;
+      gl.uniform1f(ru.u_shadow as WebGLUniformLocation, 1);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, rockVertices, frame.rockCount);
+      stats.drawCalls += 2;
     }
     if (frame.meshCount > 0) {
       gl.useProgram(this.mesh.program);

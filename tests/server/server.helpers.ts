@@ -21,19 +21,25 @@ import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcast
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
 import { createLogRecord, stringifyLogRecord } from '../../shared/logRecords';
+import { readTowEvent } from '../../shared/physics/towSpring';
+import { isTowCableUtility } from '../../shared/shipUtilities';
 import { SNAPSHOT_VERSION, SnapshotDecoder } from '../../shared/snapshotProtocol';
 import type {
   AsteroidData,
   AsteroidMaterial,
+  ContourLockState,
+  FurnaceDelivery,
   ImpactEvent,
   Position,
   ServerEntityData,
   ServerGameSnapshot,
-  Velocity,
+  TowEvent,
 } from '../../shared-types';
 import { Player } from '../../src/entities/player/Player';
 import { Roid } from '../../src/entities/roid/Roid';
 import type { Ship } from '../../src/entities/ship/Ship';
+import { steeringTurn } from '../../src/input/pointerSteering';
+import { LocalCorrection } from '../../src/network/prediction/localCorrection';
 import {
   localHullRams,
   resolveLocalShipContacts,
@@ -42,6 +48,7 @@ import { MotionDiagnostics } from '../../src/network/prediction/motionDiagnostic
 import { NetClock } from '../../src/network/prediction/netClock';
 import { type RockFrame, RockMotion } from '../../src/network/prediction/rockMotion';
 import { applyAsteroidRow } from '../../src/network/services/asteroidFieldSync';
+import { PlayerMotionReconciliation } from '../../src/network/services/PlayerMotionReconciliation';
 import { HANG_GUARD_MS } from '../helpers/hang-guard';
 import { WireClient } from '../helpers/wire-client';
 import { worldHash, worldState } from '../helpers/world-state';
@@ -106,7 +113,10 @@ interface Scene {
     readonly velocity?: Position;
   }>;
   /** Point loot lying where a scenario wants it. */
-  readonly loot?: ReadonlyArray<{ readonly at: Position; readonly points: number }>;
+  readonly loot?: ReadonlyArray<{
+    readonly at: Position;
+    readonly points: number;
+  }>;
   /** Moves every satellite pickup here, out of the way of the scene's shots. */
   readonly pickupsAt?: Position;
   /** `false` lets every scene pilot's join protection run out, as it does after a few seconds. */
@@ -162,6 +172,10 @@ class Pilot {
   readonly wire: WireClient;
   readonly frames: AppliedFrame[] = [];
   readonly impacts: ImpactEvent[] = [];
+  /** Every cable that took hold or snapped near this pilot, in the order the server sent them. */
+  readonly towEvents: TowEvent[] = [];
+  /** Every furnace delivery the server announced, in order. */
+  readonly deliveries: FurnaceDelivery[] = [];
   private readonly decoder = new SnapshotDecoder('live');
   id = '';
   resumeToken = '';
@@ -218,6 +232,14 @@ class Pilot {
       this.decoder.reset();
     } else if (type === 'impacts' && isRecord(data) && Array.isArray(data['impacts'])) {
       this.impacts.push(...(data['impacts'] as ImpactEvent[]));
+    } else if (type === 'furnaceDelivery' && isRecord(data)) {
+      this.deliveries.push(data as unknown as FurnaceDelivery);
+    } else if (type === 'towEvent') {
+      const event = readTowEvent(data);
+      if (!event) {
+        throw new Error(`A malformed towEvent arrived: ${JSON.stringify(data)}`);
+      }
+      this.towEvents.push(event);
     }
   }
 
@@ -300,6 +322,14 @@ class Pilot {
     return this.wire.waitFor(
       () => (this.impacts.length >= count ? this.impacts : undefined),
       `${this.id} feels ${count} impact(s)`
+    );
+  }
+
+  /** Waits until a cable near this pilot has done `kind`, and returns that event. */
+  towEvent(kind: TowEvent['kind']): Promise<TowEvent> {
+    return this.wire.waitFor(
+      () => this.towEvents.find((event) => event.kind === kind),
+      `${this.id} hears a cable ${kind}`
     );
   }
 
@@ -465,6 +495,16 @@ class TestWorld {
         this.engine.updatePlayer(pilot.id, { spawnProtectionTimer: 0 });
       }
     }
+  }
+
+  /** A rock drifts into the scene mid-flight; every rock already there stays where it is. */
+  addRock(entry: {
+    readonly id: string;
+    readonly material: AsteroidMaterial;
+    readonly size: number;
+    readonly at: Position;
+  }): void {
+    this.engine.asteroidLifecycle.insert(rock(entry.id, entry.material, entry.size, entry.at));
   }
 
   /**
@@ -729,7 +769,10 @@ function rock(
  * seed 4242, a deposit and a cooperative record shaped for that world, and a veteran pilot with
  * 900 points saved under `veteranKey`. Call `discard` once the scenario is done with it.
  */
-export function snapshotV3World(veteranKey: string): { path: string; discard(): void } {
+export function snapshotV3World(veteranKey: string): {
+  path: string;
+  discard(): void;
+} {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-v3-world-'));
   const path = join(directory, 'world.sqlite');
   const db = new DatabaseSync(path);
@@ -772,7 +815,12 @@ export function snapshotV3World(veteranKey: string): { path: string; discard(): 
 type ReplayInput = { readonly frame: number; readonly pilot: string } & (
   | { readonly fly: { velocity: Position; angle: number; thrusting: boolean } }
   | { readonly fire: string }
-  | { readonly send: { readonly type: string; readonly data?: Record<string, unknown> } }
+  | {
+      readonly send: {
+        readonly type: string;
+        readonly data?: Record<string, unknown>;
+      };
+    }
 );
 
 /**
@@ -1497,33 +1545,77 @@ export async function pilotAndObserver(observerX = -600) {
   return { world, pilot, observer, joined, engine: world.engine };
 }
 
-/** The inputs a predicting client's pilot gives on one frame: how its ship's velocity changes. */
-type Steer = (velocity: Velocity) => void;
-
-/** One frame of full thrust, and the cruise a predicting client flies at. */
-const THRUST = SHIP.THRUST / GAME.FPS;
-const CRUISE = 0.8 * SHIP.MAX_VELOCITY;
-
-/** Hands off: the ship holds still. */
-export const hold: Steer = (velocity) => {
-  velocity.x = 0;
-  velocity.y = 0;
-};
-
-/** Full thrust along x, toward `sign`, up to `CRUISE`, damping any sideways drift. */
-export function thrustX(sign: 1 | -1): Steer {
-  return (velocity) => {
-    velocity.x =
-      sign > 0 ? Math.min(CRUISE, velocity.x + THRUST) : Math.max(-CRUISE, velocity.x - THRUST);
-    velocity.y *= 0.9;
-  };
+/**
+ * What a pilot does on one frame, as the game's pointer and brake controls give it
+ * (`src/input/keybindings.ts`): the heading the pointer asks the nose to turn to, if any, and
+ * whether the brake is held. Thrust is automatic whenever the brake is off.
+ */
+interface PilotInput {
+  readonly heading: number | null;
+  readonly brake: boolean;
 }
 
-/** Brake along x to a stop. */
-export const brake: Steer = (velocity) => {
-  velocity.x = velocity.x > 0 ? Math.max(0, velocity.x - THRUST) : Math.min(0, velocity.x + THRUST);
-  velocity.y *= 0.9;
-};
+/** How a predicting client's pilot steers on one frame, reading its own hull. */
+type Steer = (hull: Ship) => PilotInput;
+
+/** How far the nose is from `heading`, in radians, either way round. */
+function offHeading(hull: Ship, heading: number): number {
+  const delta = heading - hull.angle;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)));
+}
+
+/** Hands off and on the brake: the ship slows to a stop and stays there. */
+export const hold: Steer = () => ({ heading: null, brake: true });
+
+/**
+ * Point the nose at `heading` and fly it under automatic thrust, braking while the nose is more
+ * than a right angle off it (a turn on the spot) or while the hull is faster than `speed`.
+ */
+export function cruise(heading: number, speed = Number.POSITIVE_INFINITY): Steer {
+  return (hull) => ({
+    heading,
+    brake:
+      offHeading(hull, heading) > Math.PI / 2 ||
+      Math.hypot(hull.velocity.x, hull.velocity.y) > speed,
+  });
+}
+
+/** Turn the nose to `heading` on the spot, braked. */
+export function face(heading: number): Steer {
+  return () => ({ heading, brake: true });
+}
+
+/** Full thrust along x, toward `sign`. */
+export function thrustX(sign: 1 | -1): Steer {
+  return cruise(sign > 0 ? 0 : Math.PI);
+}
+
+/** The heading that points the nose from `from` at `to` (the game's angles run counterclockwise, y down). */
+export function headingTo(from: Position, to: Position): number {
+  return Math.atan2(-(to.y - from.y), to.x - from.x);
+}
+
+/**
+ * Fly to `point` and hold there: thrust at it, and brake once the hull would stop on it, so it
+ * comes to rest within a few pixels.
+ */
+export function closeTo(point: Position): Steer {
+  const deceleration = SHIP.THRUST / GAME.FPS;
+  return (hull) => {
+    const distance = gap(hull.position, point);
+    if (distance < 3) {
+      return { heading: null, brake: true };
+    }
+    const heading = headingTo(hull.position, point);
+    const speed = Math.hypot(hull.velocity.x, hull.velocity.y);
+    return {
+      heading,
+      brake:
+        offHeading(hull, heading) > Math.PI / 2 ||
+        (speed * speed) / (2 * deceleration) >= distance - 1,
+    };
+  };
+}
 
 /** The distance between two points. */
 export function gap(a: Position, b: Position): number {
@@ -1531,12 +1623,14 @@ export function gap(a: Position, b: Position): number {
 }
 
 /**
- * A pilot's browser flying its own ship with the game's own prediction modules
- * (`src/network/prediction/`), on its pilot's real socket. It hears every frame that socket
- * received `latency` frames late, predicts the rocks near its hull with `RockMotion`, bounces its
- * hull off them with the shared contact (`resolveLocalShipContacts`), adds the kicks the server
- * gives it, and reports one pose a frame, which reaches the server `latency` frames later. Every
- * delay is a count of frames, so a run plays the same way on every machine.
+ * A pilot's browser flying its own ship with the game's own modules, on its pilot's real socket:
+ * its frames reach the game's motion reconciliation (`PlayerMotionReconciliation`), the pilot's
+ * pointer heading and brake reach the game's ship, which flies itself (`Ship.update`, with the
+ * tow cable's pull on the hull), it predicts the rocks near its hull with `RockMotion`, bounces
+ * its hull off them with the shared contact (`resolveLocalShipContacts`), and reports the pose
+ * the game builds once a frame. It hears every frame its socket received `latency` frames late,
+ * and each pose reaches the server `latency` frames later. Every delay is a count of frames, so a
+ * run plays the same way on every machine.
  */
 export class PredictingClient {
   readonly clock = new NetClock();
@@ -1551,18 +1645,31 @@ export class PredictingClient {
    * rock somewhere else.
    */
   contactPushPx = 0;
+  /**
+   * How the ship's own flight step (`Ship.update`: engines, rail and the tow cable's pull) changed
+   * the hull's velocity on the last frame played; a frame the server carries the hull, nothing.
+   */
+  readonly flightStep = { x: 0, y: 0 };
+  private readonly correction = new LocalCorrection();
+  private readonly reconciliation = new PlayerMotionReconciliation(
+    this.clock,
+    this.correction,
+    this.diagnostics
+  );
   private readonly roids = new Map<string, Roid>();
+  /** Cargo other pilots hold, with how many haul it on a tow cable (`GameController.rockFrame`). */
+  private readonly remoteCargo = new Map<string, number>();
   private readonly rockFrame: RockFrame;
-  private readonly inbox: { due: number; tick: number; state: ServerGameSnapshot }[] = [];
+  private readonly inbox: {
+    due: number;
+    tick: number;
+    state: ServerGameSnapshot;
+  }[] = [];
   private readonly outbox: { due: number; data: Record<string, unknown> }[] = [];
   private heard = 0;
   private played = 0;
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
-  private sequence: number;
-  private epoch: number;
-  private kickCount = 0;
-  private readonly kickApplied = { x: 0, y: 0 };
 
   constructor(
     readonly pilot: Pilot,
@@ -1576,16 +1683,12 @@ export class PredictingClient {
     }
     this.ship = new Player({ id: pilot.id, name: pilot.name, type: 'local', kitId }).ship;
     this.ship.kitId = kitId;
-    this.ship.position = { ...own.position };
-    this.ship.velocity = { x: 0, y: 0 };
     this.ship.health = own.health;
     this.ship.blinkCount = 0;
     this.ship.spawnProtectionTimer = 0;
-    this.epoch = own.playerMotion.epoch;
-    this.sequence = own.playerMotion.ack;
-    this.epochs.add(this.epoch);
+    this.adopt(own);
     this.heard = pilot.frames.length;
-    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: new Set() };
+    this.rockFrame = { clock: this.clock, hull: this.ship, remoteCargo: this.remoteCargo };
   }
 
   /** The rock `id` as this browser draws it, once it has heard of it. */
@@ -1611,6 +1714,17 @@ export class PredictingClient {
   }
 
   /**
+   * The pilot presses the contour-lock control (`Ship.toggleContourLock`): the hull takes the
+   * rail under it that runs the way its nose points. Returns the rail it took.
+   */
+  lockContour(): ContourLockState {
+    if (!this.ship.toggleContourLock() || !this.ship.contourLock) {
+      throw new Error(`${this.pilot.name} found no contour rail to lock`);
+    }
+    return { ...this.ship.contourLock };
+  }
+
+  /**
    * One frame of the browser before the world plays it: the frames now due arrive, the pilot
    * steers and the ship flies, and the poses now due reach the server, which has read them all
    * when this settles.
@@ -1623,7 +1737,7 @@ export class PredictingClient {
         this.receive(arrived.tick, arrived.state);
       }
     }
-    this.fly(steer);
+    this.fly(steer(this.ship));
     while ((this.outbox[0]?.due ?? Number.POSITIVE_INFINITY) <= this.played) {
       const sent = this.outbox.shift();
       if (sent) {
@@ -1653,32 +1767,41 @@ export class PredictingClient {
     this.heard = this.pilot.frames.length;
   }
 
-  private receive(tick: number, state: ServerGameSnapshot): void {
-    const own = state.entities.find((entity) => entity.id === this.pilot.id);
-    const motion = own?.playerMotion;
-    if (!(own && motion)) {
+  /**
+   * The pilot's own row through the game's motion reconciliation, which decides whether the
+   * browser flies the hull or copies the server's pose (`ConnectionManager`).
+   */
+  private adopt(own: ServerEntityData): void {
+    const motion = own.playerMotion;
+    if (!motion) {
       throw new Error(`${this.pilot.name}'s frame omitted its own motion`);
     }
     this.epochs.add(motion.epoch);
-    if (motion.epoch !== this.epoch) {
-      // A new epoch hands the hull back to the server's pose, as the game does.
-      this.epoch = motion.epoch;
-      this.sequence = motion.ack;
-      this.ship.position = { ...own.position };
-      this.ship.velocity = { ...own.velocity };
-      this.kickCount = 0;
-      this.kickApplied.x = 0;
-      this.kickApplied.y = 0;
+    this.reconciliation.rebase(own, this.ship, this.played);
+    this.ship.serverOwnsMotion = this.reconciliation.shouldSuppressShipMove();
+  }
+
+  private receive(tick: number, state: ServerGameSnapshot): void {
+    const own = state.entities.find((entity) => entity.id === this.pilot.id);
+    if (!own) {
+      throw new Error(`${this.pilot.name}'s frame omitted its own row`);
     }
-    const kick = motion.kick;
-    if (kick && kick.count > this.kickCount) {
-      this.ship.velocity.x += kick.x - this.kickApplied.x;
-      this.ship.velocity.y += kick.y - this.kickApplied.y;
-      this.kickCount = kick.count;
-      this.kickApplied.x = kick.x;
-      this.kickApplied.y = kick.y;
+    // The game's ship takes its harpoon and cable from its own row (`Player.updateFromServer`).
+    this.ship.harpoonTargetId = own.harpoonTargetId ?? null;
+    this.ship.towCable = own.towCable ?? null;
+    if (own.haulerUtility !== undefined) {
+      this.ship.haulerUtility = own.haulerUtility;
     }
-    this.clock.noteSnapshot(tick, motion.ack);
+    this.adopt(own);
+    this.remoteCargo.clear();
+    for (const remote of state.entities) {
+      const target = remote.harpoonTargetId;
+      if (remote.id !== this.pilot.id && target != null && target !== '') {
+        const hauls = isTowCableUtility(remote) && !remote.exploding && remote.health > 0;
+        this.remoteCargo.set(target, (this.remoteCargo.get(target) ?? 0) + (hauls ? 1 : 0));
+      }
+    }
+    this.clock.noteSnapshot(tick, own.playerMotion?.ack ?? 0);
     for (const row of state.asteroids) {
       let roid = this.roids.get(row.id);
       if (roid) {
@@ -1691,14 +1814,23 @@ export class PredictingClient {
     }
   }
 
-  /** The game loop's order for one frame, then the pose it reports. */
-  private fly(steer: Steer): void {
-    this.clock.advanceFrame();
+  /** The game loop's order for one frame (`GameController.advanceSimulationFrame`), then the pose it reports. */
+  private fly(input: PilotInput): void {
     const ship = this.ship;
-    steer(ship.velocity);
-    ship.thrusting = ship.velocity.x !== 0 || ship.velocity.y !== 0;
-    ship.position = { x: ship.position.x + ship.velocity.x, y: ship.position.y + ship.velocity.y };
+    // The pointer turns the nose at the game's turn rate; a held brake cuts the automatic thrust.
+    const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+    ship.angularVelocity =
+      ship.contourLocked || input.heading === null
+        ? 0
+        : steeringTurn(ship.angle, input.heading, turnSpeed);
+    ship.thrusting = !input.brake;
+    this.clock.advanceFrame();
+    const { x, y } = ship.velocity;
+    ship.update();
+    this.flightStep.x = ship.velocity.x - x;
+    this.flightStep.y = ship.velocity.y - y;
     this.rocks.step(this.rockFrame);
+    this.rocks.takeHullPull(ship.towPull);
     const before = this.rocks.predicted().map((predicted) => ({ ...predicted.body.position }));
     resolveLocalShipContacts(ship, 0, this.rocks, this.diagnostics);
     this.rocks.predicted().forEach((predicted, index) => {
@@ -1708,25 +1840,16 @@ export class PredictingClient {
       }
     });
     this.rocks.present();
-    this.sequence += 1;
-    const tick = Math.max(0, Math.round(this.clock.predictionTick()));
-    this.clock.notePoseSent(this.sequence);
-    const pose = {
-      position: { ...ship.position },
-      velocity: { ...ship.velocity },
-    };
-    this.rocks.notePoseSent(this.sequence, tick, pose, localHullRams(ship, 0));
+    this.correction.decay();
+    // The pose the game sends (`ConnectionManager.sendPlayerState`).
+    const pose = this.reconciliation.buildHandoffPose(ship);
+    if (!pose) {
+      return;
+    }
+    this.rocks.notePoseSent(pose.motionSequence, pose.motionTick, pose, localHullRams(ship, 0));
     this.outbox.push({
       due: this.played + this.latency,
-      data: {
-        id: this.pilot.id,
-        motionEpoch: this.epoch,
-        motionSequence: this.sequence,
-        motionTick: tick,
-        ...pose,
-        angle: 0,
-        thrusting: ship.thrusting,
-      },
+      data: { id: this.pilot.id, ...pose },
     });
   }
 }

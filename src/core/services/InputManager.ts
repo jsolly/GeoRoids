@@ -28,6 +28,7 @@ import {
   getOpenGameOverlay,
   subscribeGameOverlay,
 } from '../../runtime/overlayState';
+import { isLaunchHoldOn } from '../../ui/uiUtils';
 import { logger } from '../../utils/Logger';
 import { GameStateManager } from './GameStateManager';
 
@@ -223,14 +224,14 @@ export class InputManager {
     disposePlayfieldSelection();
   }
 
-  /** Hold the ship and collisions while a map, tool picker, or town store is open. */
+  /** Hold the ship and collisions while a map, tool picker, or town store is open, or the title's launch is landing. */
   updateMovementLock(): void {
     const player = PlayerManager.getInstance().getLocalPlayer();
     const ship = player?.ship;
     if (!ship) {
       return;
     }
-    const held = getOpenGameOverlay() !== null;
+    const held = getOpenGameOverlay() !== null || isLaunchHoldOn();
     const changed = applyLocalOverlayHold(ship, held);
     if (changed) {
       PlayerManager.getInstance().updateNetworkState();

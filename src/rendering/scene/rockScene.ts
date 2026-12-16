@@ -35,6 +35,8 @@ interface MineralRock {
   nowMs: number;
   /** Hit flash and wobble; omitted for a rock at rest. */
   pose?: RockPose;
+  /** 0..1 white heat: held before it shatters, or a fragment just born. */
+  heat?: number;
   alpha?: number;
 }
 
@@ -72,7 +74,9 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
       occlusion: 0,
     });
   }
-  pushRock(frame, rock.x, rock.y, rock.size, rock.angle, rock.offsets, rock.seed, {
+  // A blow punches the body a few percent smaller, then it recoils: only ever inward.
+  const size = rock.size * (1 - (pose?.punch ?? 0));
+  pushRock(frame, rock.x, rock.y, size, rock.angle, rock.offsets, rock.seed, {
     mineral,
     identity: surface.identity,
     gloss: surface.gloss,
@@ -85,6 +89,7 @@ export function emitMineralRock(frame: SceneFrame, rock: MineralRock): void {
     hitX: pose?.hitX ?? 1,
     hitY: pose?.hitY ?? 0,
     squash: pose?.squash ?? 0,
+    heat: rock.heat ?? 0,
     vertices: facetVertices(rock.size, rock.offsets.length, rockShape(mineral).fine),
     alpha: rock.alpha ?? 1,
   });

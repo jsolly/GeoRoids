@@ -434,7 +434,7 @@ or retries a throw: `tow` turns onto the cargo from rest and throws once
 `missed` or `tool did not fire` with the aim error and gap. `mine` fires at
 its staged rock and reports the rock if it gave up; `deliver` and `smash` line
 up and make one straight run (the cargo shatters only on a hard blow,
-`IMPACT.CARGO_SMASH`, so `smash` passes the target's flank at cruise); `ram`
+`IMPACT.CARGO_SMASH_IMPULSE`, so `smash` passes the target's flank at cruise); `ram`
 flies into its staged wall.
 
 ## Known limitations

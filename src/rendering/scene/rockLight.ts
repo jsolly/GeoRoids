@@ -1,9 +1,12 @@
 /**
  * How one rock facet is lit, on top of the shared shading model: its mineral
- * surface, the core light inside the crown, the dimming of damage, the white-hot
- * flash of a hit on the facets facing the blow, and the seams damage opens along
- * facet edges. `shadeRockFacet` and `rockSeam` are what the Canvas 2D twin
- * calls; `ROCK_LIGHT_GLSL` is the same arithmetic for the WebGL2 rock shader.
+ * surface, the core light inside the crown, the dimming of damage, the glow a
+ * hit leaves on the facets nearest the blow, creases and the rim line.
+ * `shadeRockFacet` is what the Canvas 2D twin calls; `ROCK_LIGHT_GLSL` is the same arithmetic for the WebGL2 rock shader.
+ * `ROCK_PIXEL_GLSL` adds what changes across a facet: the fissure network,
+ * the translucent heart, the glassy edge, the sharp or brushed glint, grit,
+ * the burning spot a bolt leaves; `rockHeatColor` is the white heat of a rock
+ * about to shatter. The twin paints the same terms as gradients and strokes.
  */
 
 import { rockHash } from './rockGeometry';
@@ -47,7 +50,6 @@ interface RockFacetInput {
 const surfaceBase: Rgb = [0, 0, 0];
 const surfaceEmissive: Rgb = [0, 0, 0];
 const CHANNELS = [0, 1, 2] as const;
-const SEAM_SALT = 64;
 const CREASE_SALT = 96;
 const MID_TONE = SHADING.facetJitterFloor + SHADING.facetJitterRange * 0.5;
 
@@ -109,21 +111,6 @@ export function shadeRockFacet(input: RockFacetInput, out: Rgb): Rgb {
 }
 
 /**
- * How open the damage seam between two corner points is: 0 closed, 1 fully
- * glowing. Seams open along inner edges only; the silhouette never cracks
- * into an outline. At full damage a little over half the inner edges glow.
- */
-export function rockSeam(seed: number, a: number, b: number, damage: number): number {
-  const low = Math.min(a, b);
-  const high = Math.max(a, b);
-  if (high < 16) {
-    return 0;
-  }
-  const threshold = rockHash(seed, SEAM_SALT + low * 49 + high);
-  return Math.min(1, Math.max(0, (damage * 0.7 - threshold) / 0.12));
-}
-
-/**
  * How dark the crease along the edge between two corner points is: a seeded
  * share of a mineral's inner edges crease at its `edgeDark`, the rest stay
  * smooth, so chunks and plates read instead of a uniform mesh. The silhouette
@@ -166,31 +153,32 @@ export function rockRimColor(identity: Readonly<Rgb>, out: Rgb): Rgb {
   return out;
 }
 
-/** Emissive seam color of a mineral: its identity, saturated, brightened and lifted toward white. */
-export function rockSeamColor(identity: Readonly<Rgb>, out: Rgb): Rgb {
-  const grey = Math.min(identity[0], identity[1], identity[2]) * ROCK_LIGHT.seamSaturate;
-  for (const c of CHANNELS) {
-    out[c] = (identity[c] - grey) * ROCK_LIGHT.seamGain + ROCK_LIGHT.seamWhite;
-  }
-  return out;
-}
-
 /**
- * Emissive edge light of a mineral at full strength: its identity with
- * `edgeSaturate` of the grey share pulled out, times `edgeLight`.
+ * Fissure light of a mineral: its identity with `veinSaturate` of the grey
+ * share pulled out, lifted `veinWhite` toward white.
  */
-export function rockEdgeColor(identity: Readonly<Rgb>, mineral: number, out: Rgb): Rgb {
+export function rockVeinColor(identity: Readonly<Rgb>, mineral: number, out: Rgb): Rgb {
   const surface = rockSurface(mineral);
-  const grey = Math.min(identity[0], identity[1], identity[2]) * surface.edgeSaturate;
+  const grey = Math.min(identity[0], identity[1], identity[2]) * surface.veinSaturate;
   for (const c of CHANNELS) {
-    out[c] = (identity[c] - grey) * surface.edgeLight;
+    const deep = identity[c] - grey;
+    out[c] = deep + (1 - deep) * surface.veinWhite;
   }
   return out;
 }
 
-/** How bright a facet's edge light is: full on the silhouette, faded toward the crown. */
-export function rockEdgeFade(edge: number): number {
-  return 1 - ROCK_LIGHT.edgeCrownFade * (1 - edge);
+/** How bright a rock's fissures burn: the mineral's own light plus what damage opens. */
+export function rockVeinStrength(mineral: number, damage: number, spread: number): number {
+  return rockSurface(mineral).vein + ROCK_LIGHT.veinDamage * damage * spread;
+}
+
+/** White-hot color of heat, keeping `heatTint` of the mineral's hue. */
+export function rockHeatColor(identity: Readonly<Rgb>, out: Rgb): Rgb {
+  for (const c of CHANNELS) {
+    const hot = ROCK_LIGHT.heatColor[c] as number;
+    out[c] = hot + (identity[c] * hot - hot) * ROCK_LIGHT.heatTint;
+  }
+  return out;
 }
 
 /** Expects `SHADING_GLSL`, `ROCK_GEOMETRY_GLSL` (tables and `rockHash`) before inclusion. */
@@ -212,13 +200,6 @@ vec3 shadeRockFacet(vec3 n, vec2 c, float edge, float jitter, int m, vec3 identi
   float lit = flash > 0.0 ? flash * rockFlashShare(c, hit) * ${glslFloat(ROCK_LIGHT.flashGain)} : 0.0;
   return color + identity * SURFACE_BODY[m] * sheen + mix(${glslVec3(SHADING.flashColor)}, identity, ${glslFloat(ROCK_LIGHT.flashTint)}) * lit;
 }
-float rockSeam(uint seed, int a, int b, float damage) {
-  int low = min(a, b);
-  int high = max(a, b);
-  if (high < 16) { return 0.0; }
-  float threshold = rockHash(seed, uint(${SEAM_SALT} + low * 49 + high));
-  return clamp((damage * 0.7 - threshold) / 0.12, 0.0, 1.0);
-}
 float rockCrease(uint seed, int m, int a, int b) {
   int low = min(a, b);
   int high = max(a, b);
@@ -234,19 +215,78 @@ float rockRimLine(int m, int a, int b, vec2 mid) {
 vec3 rockRimColor(vec3 identity) {
   return identity + (1.0 - identity) * ${glslFloat(SHADING.rimWhiteMix)};
 }
-vec3 rockSeamColor(vec3 identity) {
-  float grey = min(identity.r, min(identity.g, identity.b)) * ${glslFloat(ROCK_LIGHT.seamSaturate)};
-  return (identity - grey) * ${glslFloat(ROCK_LIGHT.seamGain)} + ${glslFloat(ROCK_LIGHT.seamWhite)};
-}
-vec3 rockEdgeColor(vec3 identity, int m) {
-  return (identity - min(identity.r, min(identity.g, identity.b)) * SURFACE_EDGE_SATURATE[m]) * SURFACE_EDGE_LIGHT[m];
-}
-float rockEdgeFade(float edge) {
-  return 1.0 - ${glslFloat(ROCK_LIGHT.edgeCrownFade)} * (1.0 - edge);
-}
-float rockSeamWidth(float size) {
-  return clamp(size * ${glslFloat(ROCK_LIGHT.seamWidth)}, ${glslFloat(ROCK_LIGHT.seamWidthMin)}, ${glslFloat(ROCK_LIGHT.seamWidthMax)});
-}
 float rockEdgeWidth(float size) {
   return clamp(size * ${glslFloat(ROCK_LIGHT.edgeWidth)}, ${glslFloat(ROCK_LIGHT.edgeWidthMin)}, ${glslFloat(ROCK_LIGHT.edgeWidthMax)});
+}`;
+
+/**
+ * Expects `SHADING_GLSL`, `ROCK_MINERAL_GLSL`, `rockHash` and `ROCK_VEIN_GLSL` before inclusion. Light that
+ * varies across a facet, added to its flat color `c` at rock-local `p`:
+ * `n` is the facet normal and `turn` (cos, sin) the rock's angle, both in
+ * screen axes; `sizePx` is the rock's radius in device pixels.
+ */
+export const ROCK_PIXEL_GLSL = `
+vec3 rockVeinColor(vec3 identity, int m) {
+  vec3 deep = identity - min(identity.r, min(identity.g, identity.b)) * SURFACE_VEIN_SATURATE[m];
+  return deep + (1.0 - deep) * SURFACE_VEIN_WHITE[m];
+}
+vec3 rockHeatColor(vec3 identity) {
+  vec3 hot = ${glslVec3(ROCK_LIGHT.heatColor)};
+  return hot + (identity * hot - hot) * ${glslFloat(ROCK_LIGHT.heatTint)};
+}
+vec3 rockPixel(vec3 c, vec2 p, vec3 n, vec2 turn, float sizePx, int m, uint seed, vec3 identity,
+               float damage, float flash, vec2 hit) {
+  float r = min(length(p), 1.0);
+  if (SURFACE_GRIT[m] > 0.0) {
+    // Rough stone: a speckle of darker grains, about three pixels each.
+    float cells = clamp(sizePx / 3.0, 4.0, 18.0);
+    ivec2 cell = ivec2(floor(p * cells)) + 64;
+    float grain = float(facetHash(seed + uint(cell.x) * 131u, uint(cell.y))) / 4294967296.0;
+    c *= 1.0 - SURFACE_GRIT[m] * grain;
+  }
+  // A rounded normal for the glint, so it is a point of light rather than a lit facet.
+  vec3 domed = normalize(vec3(p * 0.9, sqrt(max(1.0 - r * r, 0.0)) + 0.25));
+  vec3 bent = normalize(mix(n, vec3(turn.x * domed.x - turn.y * domed.y, turn.y * domed.x + turn.x * domed.y, domed.z),
+                            SURFACE_SMOOTH[m]));
+  float glint = pow(max(dot(bent, HALF_VECTOR), 0.0), SURFACE_GLINT_EXPONENT[m]) * SURFACE_GLINT[m];
+  if (SURFACE_ANISO[m] > 0.0) {
+    // Brushed plates: the gleam is a streak along the brushing, broken into bands across it.
+    float a = rockHash(seed, 150u) * 3.14159265;
+    vec2 brush = vec2(cos(a), sin(a));
+    vec3 along = vec3(turn.x * brush.x - turn.y * brush.y, turn.y * brush.x + turn.x * brush.y, 0.0);
+    along = normalize(along - bent * dot(bent, along) + vec3(0.0, 0.0, 1e-4));
+    float th = dot(along, HALF_VECTOR);
+    float streak = pow(sqrt(max(1.0 - th * th, 0.0)), SURFACE_GLINT_EXPONENT[m]);
+    float bands = 0.3 + 0.7 * (0.5 + 0.5 * sin(dot(p, vec2(-brush.y, brush.x)) * 40.0 + rockHash(seed, 151u) * 6.2832));
+    glint = mix(glint, streak * bands * SURFACE_GLINT[m], SURFACE_ANISO[m]);
+  }
+  c += mix(vec3(1.0, 0.97, 0.92), identity * 1.25, SURFACE_METAL[m]) * glint;
+  vec3 deep = identity * SURFACE_BODY[m];
+  // Translucent bodies: light from the heart, and a glassy lift toward the silhouette.
+  c += deep * SURFACE_INNER[m] * pow(1.0 - r, 1.6);
+  c += mix(identity, vec3(1.0), 0.35) * SURFACE_FRESNEL[m] * pow(r, 5.0);
+  // Fissures: the cell boundaries of the vein network, burning as damage spreads them.
+  float spread = rockFaultSpread(seed, p, damage);
+  float strength = SURFACE_VEIN[m] + ${glslFloat(ROCK_LIGHT.veinDamage)} * damage * spread;
+  if (strength > 0.0 || SURFACE_VEIN_LIP[m] > 0.0) {
+    vec2 vein = rockVein(p, seed, int(SURFACE_VEIN_SITES[m] + 0.5));
+    float widthPx = SURFACE_VEIN_WIDTH[m] * (1.0 + ${glslFloat(ROCK_LIGHT.veinDamageWidth)} * damage * spread) * sizePx;
+    float drawn = max(widthPx, ${glslFloat(ROCK_LIGHT.veinMinPixels)});
+    float coverage = min(1.0, widthPx / ${glslFloat(ROCK_LIGHT.veinMinPixels)});
+    float d = vein.x * sizePx;
+    float core = (1.0 - smoothstep(drawn * 0.5 - 0.5, drawn * 0.5 + 0.5, d)) * coverage;
+    float glow = exp(-(d * d) / max(drawn * drawn * ${glslFloat(ROCK_LIGHT.veinGlow * ROCK_LIGHT.veinGlow)}, 1e-4)) * 0.45;
+    float lip = (1.0 - smoothstep(drawn * 1.2, drawn * 2.4 + 1.0, d)) * SURFACE_VEIN_LIP[m] * coverage;
+    c *= 1.0 - lip;
+    c += rockVeinColor(identity, m) * strength * vein.y * (core + glow);
+  }
+  if (flash > 0.0) {
+    // The bolt's burning spot, with a bloom round it, just inside the struck rim.
+    vec2 at = hit * ${glslFloat(ROCK_LIGHT.spotInset)};
+    float q = dot(p - at, p - at);
+    vec3 hot = mix(${glslVec3(SHADING.flashColor)}, vec3(1.0, 0.95, 0.85), 0.55);
+    c += hot * flash * (${glslFloat(ROCK_LIGHT.spotGain)} * exp(-q / ${glslFloat(ROCK_LIGHT.spotCore)})
+                        + ${glslFloat(ROCK_LIGHT.bloomGain)} * exp(-q / ${glslFloat(ROCK_LIGHT.spotBloom)}));
+  }
+  return c;
 }`;

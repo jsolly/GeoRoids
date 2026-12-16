@@ -1207,6 +1207,26 @@ function selectHauler(): Stereo {
 }
 
 /**
+ * A bright confirm: a hard click, a thump, a rising whoosh and a bell dyad. The HUD's credits
+ * counter takes a delivery reward on it (`hud-credit`).
+ */
+function uiConfirm(): Stereo {
+  return oneShot(1.4, 13200, HALL, (bus, rng) => {
+    place(bus, crack(rng, 0.04, 0.004, 6000), 0, 0.5, 0);
+    place(bus, thump(0.5, 140, 50, 0.1), 0, 0.9, 0);
+    const whoosh = noise(0.8, rng, 'pink');
+    filter(whoosh, 'bandpass', (t) => 300 * 25 ** Math.min(1, t / 0.7), 1.4);
+    shape(whoosh, (t) => Math.min(1, t / 0.7) ** 2 * (t > 0.7 ? Math.exp(-(t - 0.7) / 0.04) : 1));
+    mixStereo(bus, widen(whoosh, 1, 13201), 0, 0.45);
+    [81, 88].forEach((midi, k) => {
+      const bell = fm(0.8, midiHz(midi), 2, (t) => 1.4 * Math.exp(-t / 0.05) + 0.15);
+      shape(bell, strike(0.001, 0.25));
+      place(bus, bell, k * 0.05, 0.25, k === 0 ? -0.3 : 0.3);
+    });
+  });
+}
+
+/**
  * Enter Universe: the engines spool up under a rising whoosh of air and ignite with a
  * full-band impact (crack, crunch, sub, shockwave, roaring burn) exactly at
  * `LAUNCH_SWELL_SECONDS`, the instant the title's launch flashes white and the score lands.
@@ -1475,6 +1495,7 @@ export const SFX_RECIPES: Record<SfxAssetId, (variant: number) => Stereo> = {
   scan: () => scan(),
   'ui-tick': (v) => uiTick(v),
   'ui-hover': (v) => uiHover(v),
+  'ui-confirm': () => uiConfirm(),
   'select-scout': () => selectScout(),
   'select-hauler': () => selectHauler(),
   'launch-ignition': () => launchIgnition(),

@@ -188,7 +188,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Scout scan | `scan` | Sweeping sonar ping |
 | Engine | loop | One loop per hull class; level, pitch and brightness follow thrust and speed |
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
-| Interface | `ui-hover`, `ui-tick` | Title-screen hover glints (once per control), overlay toggles |
+| Interface | `ui-hover`, `ui-tick`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, and the HUD's credits counter taking a reward (click, thump, rising whoosh and bell dyad) |
 | Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
 | Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |

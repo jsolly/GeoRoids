@@ -89,6 +89,7 @@ export const SFX_ASSETS = {
   scan: { kind: 'oneShot', variants: 1 },
   'ui-tick': { kind: 'oneShot', variants: 2 },
   'ui-hover': { kind: 'oneShot', variants: 3 },
+  'ui-confirm': { kind: 'oneShot', variants: 1 },
   'select-scout': { kind: 'oneShot', variants: 1 },
   'select-hauler': { kind: 'oneShot', variants: 1 },
   'launch-ignition': { kind: 'oneShot', variants: 1 },

@@ -182,37 +182,56 @@ function getHaulerEquipment(utility: HaulerUtilityId): readonly HullPolyline[] {
   return HAULER_EQUIPMENT[utility];
 }
 
-const SCOUT_LEFT_WING_PANEL = path(false, [0.2, -0.95, 0.0, -0.4, -0.22, -0.48]);
+/**
+ * Half of a symmetric plan outline, nose to tail along the +p side; `mirrored` closes it
+ * through the -p side, so the two halves can never disagree.
+ */
+function mirrored(half: readonly number[]): HullPolyline {
+  const coords = [...half];
+  for (let i = half.length - 2; i >= 0; i -= 2) {
+    const f = half[i] as number;
+    const p = half[i + 1] as number;
+    if (p !== 0) {
+      coords.push(f, -p);
+    }
+  }
+  return path(true, coords);
+}
 
-/** Forward dish, delta wings, and a single aft bell. Traced from the hangar sheet. */
+const SCOUT_LEFT_WING_PANEL = path(false, [0.08, 0.2, -0.3, 0.6, -0.56, 0.6]);
+const SCOUT_LEFT_NACELLE = path(
+  true,
+  [0.04, 0.36, -0.12, 0.45, -0.84, 0.45, -0.84, 0.27, -0.12, 0.27]
+);
+
+/**
+ * The Scout: a solid swept delta with a forward sensor dish across the nose, twin
+ * wing nacelles beside the main bell and wingtip pods. The plan shape fills its hit
+ * circle nose to tail, so the hull reads as one dense, lit body at play scale.
+ */
 const SCOUT_DELTA_WING: HullOutline = kitOutline(
   'scout',
   'delta-wing',
-  path(
-    true,
-    [
-      0.559, -0.015, 0.54, 0.034, 0.474, 0.025, 0.471, 0.204, 0.357, 0.162, 0.288, 0.054, 0.265,
-      0.051, 0.167, 0.126, 0.072, 0.165, 0.062, 0.234, -0.043, 0.312, -0.072, 0.427, -0.059, 0.538,
-      0.128, 0.986, 0.222, 1.081, 0.327, 1.055, 0.357, 1.085, 0.353, 1.127, 0.317, 1.15, 0.262,
-      1.121, 0.085, 1.137, 0.046, 1.107, 0.029, 1.055, -0.53, 0.371, -0.523, 0.335, -0.458, 0.329,
-      -0.393, 0.247, -0.357, 0.159, -0.357, 0.116, -0.383, 0.087, -0.517, 0.1, -0.559, 0.07, -0.553,
-      -0.08, -0.517, -0.103, -0.406, -0.103, -0.383, -0.087, -0.357, -0.119, -0.393, -0.25, -0.468,
-      -0.339, -0.523, -0.339, -0.53, -0.375, 0.043, -1.075, 0.059, -1.121, 0.085, -1.14, 0.265,
-      -1.124, 0.288, -1.15, 0.33, -1.15, 0.357, -1.121, 0.34, -1.065, 0.291, -1.058, 0.262, -1.085,
-      0.222, -1.085, 0.131, -0.996, -0.059, -0.541, -0.069, -0.394, -0.039, -0.312, 0.059, -0.24,
-      0.069, -0.172, 0.17, -0.126, 0.216, -0.077, 0.285, -0.051, 0.357, -0.165, 0.471, -0.208,
-      0.474, -0.025, 0.533, -0.038,
-    ]
-  ),
+  mirrored([
+    1, 0, 0.86, 0.045, 0.8, 0.065, 0.76, 0.15, 0.71, 0.18, 0.66, 0.16, 0.62, 0.11, 0.35, 0.155,
+    0.18, 0.175, -0.09, 0.43, -0.3, 0.675, -0.36, 0.765, -0.62, 0.765, -0.66, 0.72, -0.6, 0.68,
+    -0.6, 0.46, -0.85, 0.44, -0.85, 0.28, -0.7, 0.24, -0.86, 0.13, -0.86, 0,
+  ]),
   [
-    oval(0.02, 0, 0.16, 0.08, 10),
-    oval(-0.02, 0, 0.09, 0.045, 8),
-    path(true, [-0.14, -0.04, -0.14, 0.04, -0.18, 0.04, -0.18, -0.04]),
+    // Canopy, the dish's rim, wing panel seams, the nacelles and the three bells.
+    oval(0.3, 0, 0.22, 0.075, 10),
+    path(false, [0.66, -0.16, 0.76, -0.08, 0.78, 0, 0.76, 0.08, 0.66, 0.16]),
     SCOUT_LEFT_WING_PANEL,
     flipP(SCOUT_LEFT_WING_PANEL),
-    oval(-0.46, 0, 0.05, 0.045, 8),
+    SCOUT_LEFT_NACELLE,
+    flipP(SCOUT_LEFT_NACELLE),
+    oval(-0.8, 0, 0.05, 0.09, 8),
   ],
-  [{ f: -0.56, p: 0 }]
+  [
+    { f: -0.86, p: 0 },
+    { f: -0.86, p: 0.36 },
+    { f: -0.86, p: -0.36 },
+  ]
 );
 
 const V2_HULL_OUTLINES: Record<ShipKitId, HullOutline> = {

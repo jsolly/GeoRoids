@@ -18,7 +18,15 @@ import { PARTICLE_KIND, PARTICLE_MOTION_GLSL } from '../scene/particles';
 import { ROCK_FACETS_PER_VERTEX, ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
 import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
 import { ROCK_LIGHT } from '../scene/rockMinerals';
-import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING, SHADING_GLSL } from '../scene/shading';
+import { RIBBON_LOOK } from '../scene/sceneFrame';
+import {
+  FACET_HASH_GLSL,
+  glslFloat,
+  glslVec3,
+  MATERIAL_GLSL,
+  SHADING,
+  SHADING_GLSL,
+} from '../scene/shading';
 
 const HEADER = `#version 300 es
 precision highp float;
@@ -152,6 +160,7 @@ flat out float v_jitter;
 out float v_edge;
 flat out vec4 v_identity; // rgb, gloss
 flat out vec4 v_look;     // albedo, flash, glow, alpha
+flat out float v_rim;
 ${PLACEMENT_GLSL}`;
 
 /** Vertex-pulled static meshes: every model in one instanced draw. */
@@ -161,7 +170,7 @@ layout(location = 0) in vec4 i_a; // x, y, scale, angle
 layout(location = 1) in vec4 i_b; // base, count, bank, lift
 layout(location = 2) in vec4 i_c; // identity rgb, gloss
 layout(location = 3) in vec4 i_d; // albedo, flash, glow, alpha
-layout(location = 4) in vec4 i_e; // depth bias, assembly spread
+layout(location = 4) in vec4 i_e; // depth bias, assembly spread, rim strength
 ${MESH_VERTEX_BODY}
 vec4 atlasTexel(int texel) {
   return texelFetch(u_atlas, ivec2(texel % ${ATLAS_WIDTH}, texel / ${ATLAS_WIDTH}), 0);
@@ -187,6 +196,7 @@ void main() {
   v_edge = t0.w;
   v_identity = i_c;
   v_look = i_d;
+  v_rim = i_e.z;
   vec2 world = placeVertex(i_a.xy, p.xy, i_a.z);
   float height = (i_b.w + p.z) * i_a.z + i_e.x;
   if (u_shadow > 0.5) {
@@ -346,6 +356,7 @@ flat in float v_jitter;
 in float v_edge;
 flat in vec4 v_identity;
 flat in vec4 v_look;
+flat in float v_rim;
 uniform float u_shadow;
 out vec4 outColor;
 ${SHADING_GLSL}
@@ -361,9 +372,41 @@ void main() {
   vec3 emissive;
   resolveSurface(v_material, v_jitter, v_identity.rgb, v_look.x, v_identity.a, v_look.z,
                  base, gloss, emissive);
-  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, 1.0,
+  vec3 color = shadeFacet(normalize(v_normal), base, gloss, v_edge, v_identity.rgb, v_rim,
                           v_look.y, emissive, 0.0);
   outColor = vec4(color * v_look.w, v_look.w);
+}`;
+
+/**
+ * Additive light ribbons (engine exhaust): plain triangles the scene builder
+ * lays along a path, at effect height. Light falls off across the width, with a
+ * white-hot core where the ribbon is still hot.
+ */
+export const RIBBON_VERTEX_SHADER = `${HEADER}${VIEW}
+layout(location = 0) in vec4 a_point; // x, y, across, heat
+layout(location = 1) in vec4 a_color;
+out float v_across;
+out float v_heat;
+out vec4 v_color;
+void main() {
+  v_across = a_point.z;
+  v_heat = a_point.w;
+  v_color = a_color;
+  gl_Position = clipAt(a_point.xy, ${EFFECT_HEIGHT}.0);
+}`;
+
+export const RIBBON_FRAGMENT = `${HEADER}
+in float v_across;
+in float v_heat;
+in vec4 v_color;
+out vec4 outColor;
+void main() {
+  float across = v_across * v_across;
+  float haze = exp(-across * ${glslFloat(RIBBON_LOOK.hazeFalloff)});
+  float core = exp(-across * ${glslFloat(RIBBON_LOOK.coreFalloff)}) * v_heat;
+  vec3 c = (v_color.rgb * haze * ${glslFloat(RIBBON_LOOK.hazeGain)}
+    + ${glslVec3(RIBBON_LOOK.core)} * core * ${glslFloat(RIBBON_LOOK.coreGain)}) * v_color.a;
+  outColor = vec4(c, 0.0);
 }`;
 
 /** Particles: closed-form motion from their spawn rows. */
@@ -445,12 +488,6 @@ void main() {
   } else if (kind == ${PARTICLE_KIND.flash}.0) {
     float m = exp(-r * r * 3.5) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;
-  } else if (kind == ${PARTICLE_KIND.trail}.0) {
-    // Crew-coloured haze with a hot core that cools within the first fifth of its life.
-    float haze = exp(-r * r * 3.2);
-    float core = exp(-r * r * 11.0) * (1.0 - smoothstep(0.0, 0.22, f));
-    vec3 hot = vec3(0.92, 0.98, 1.0);
-    c = (v_color.rgb * haze * 1.25 + hot * core * 0.55) * (1.0 - f) * (1.0 - 0.35 * f) * v_color.a;
   } else if (kind == ${PARTICLE_KIND.ring}.0) {
     float m = smoothstep(0.12, 0.0, abs(r - 0.85)) * (1.0 - f) * (1.0 - f);
     c = v_color.rgb * m * v_color.a;

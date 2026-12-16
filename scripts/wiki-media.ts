@@ -154,6 +154,7 @@ function createWorldFrame(): SceneFrame {
     rocks: 256,
     floorLines: 4096,
     lines: 4096,
+    ribbonSegments: 1024,
     particles: 2000,
   });
 }

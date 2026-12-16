@@ -58,6 +58,11 @@ export interface MeshEntry {
   readonly extent: number;
   /** Body silhouette in the same normalized units, for 2D shadows and rims. */
   readonly silhouette: Float32Array;
+  /**
+   * Normalized units per source unit: a point given in the outline coordinates the
+   * model was built in (a nozzle, a gun) lands on the drawn model after this scale.
+   */
+  readonly sourceScale: number;
 }
 
 interface MeshAtlas {
@@ -337,7 +342,10 @@ function spiderBodyMesh(builder: MeshBuilder, marking: SpiderMarking): Point2[] 
   return [...abdomen, ...head];
 }
 
-function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: number[] } {
+function buildMesh(
+  id: MeshId,
+  seed: number
+): { vertices: number[]; silhouette: number[]; sourceScale: number } {
   const builder = createMeshBuilder(seed);
   let body: readonly Point2[];
   if (id === 'scout' || id === 'hauler') {
@@ -372,7 +380,7 @@ function buildMesh(id: MeshId, seed: number): { vertices: number[]; silhouette: 
     const fit = reach > 1 ? 1 / reach : 1;
     silhouette.push((point[0] / extent) * fit, (point[1] / extent) * fit);
   }
-  return { vertices: builder.vertices, silhouette };
+  return { vertices: builder.vertices, silhouette, sourceScale: 1 / extent };
 }
 
 function buildAtlas(): MeshAtlas {
@@ -380,7 +388,7 @@ function buildAtlas(): MeshAtlas {
   const entries = {} as Record<MeshId, MeshEntry>;
   let maxCount = 0;
   for (const [index, id] of MESH_IDS.entries()) {
-    const { vertices, silhouette } = buildMesh(id, index + 1);
+    const { vertices, silhouette, sourceScale } = buildMesh(id, index + 1);
     const count = vertices.length / MESH_FLOATS_PER_VERTEX;
     entries[id] = {
       id,
@@ -388,6 +396,7 @@ function buildAtlas(): MeshAtlas {
       count,
       extent: meshPlanarExtent(vertices),
       silhouette: Float32Array.from(silhouette),
+      sourceScale,
     };
     maxCount = Math.max(maxCount, count);
     for (const value of vertices) {

@@ -28,6 +28,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     rocks: 768,
     floorLines: 4096,
     lines: 768,
+    ribbonSegments: 1024,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };
 }
@@ -53,7 +54,7 @@ export class WorldRenderer {
   private lastPresentAt: number | null = null;
   private lastBackend: WorldBackend = 'canvas2d';
   /** Rows the frame had no room for, summed over every presented frame. */
-  private readonly dropped: SceneDroppedRows = { meshes: 0, rocks: 0, lines: 0 };
+  private readonly dropped: SceneDroppedRows = { meshes: 0, rocks: 0, lines: 0, ribbons: 0 };
   private droppedReported = false;
   private readonly onLost = (event: Event): void => {
     // Without preventDefault the browser never offers a restore.
@@ -181,12 +182,16 @@ export class WorldRenderer {
    */
   private countDroppedRows(): void {
     const frame = this.frame;
-    if (frame.droppedMeshes + frame.droppedRocks + frame.droppedLines === 0) {
+    if (
+      frame.droppedMeshes + frame.droppedRocks + frame.droppedLines + frame.droppedRibbons ===
+      0
+    ) {
       return;
     }
     this.dropped.meshes += frame.droppedMeshes;
     this.dropped.rocks += frame.droppedRocks;
     this.dropped.lines += frame.droppedLines;
+    this.dropped.ribbons += frame.droppedRibbons;
     if (this.droppedReported) {
       return;
     }
@@ -199,6 +204,7 @@ export class WorldRenderer {
         droppedMeshes: frame.droppedMeshes,
         droppedRocks: frame.droppedRocks,
         droppedLines: frame.droppedLines,
+        droppedRibbons: frame.droppedRibbons,
         capacity: { ...frame.capacity },
       }
     );

@@ -16,7 +16,7 @@ media:
 
 ## North-up view
 
-The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines leave a trail that grows with speed, teal for you and sky blue for teammates; the roll is only drawn, so steering stays instant.
+The viewport and maps keep north at the top while your ship turns toward the pointer or your finger; pointing at or very near your own hull stops the turn. Your ship always flies forward under automatic thrust, so steering is all it takes to move. Drift and knockback can carry the ship sideways without rotating the view. Your hull rolls into each turn and its engines blow an exhaust trail that grows with thrust and curls through the turn, teal for you and sky blue for teammates; each shot flares at your guns. The roll and the shot's kick are only drawn, so steering stays instant.
 
 ## Keyboard
 

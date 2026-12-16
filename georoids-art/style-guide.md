@@ -31,7 +31,7 @@ it too.
 
 | Body | Hit radius |
 | --- | --- |
-| Scout, Hauler | `hullRadiusForKit(kitId)` (15, 30) |
+| Scout, Hauler | `hullRadiusForKit(kitId)` (34, 48) |
 | Rock | `asteroid.size` |
 | Shot | `LASER.HIT_RADIUS` (4) |
 | EO satellite, pickup | `pickup.radius` |
@@ -211,12 +211,18 @@ ship or hide an incoming rock, ricochet, spider or the boundary wall. With
 reduced motion, camera shake, zoom pulses, hit-stop and rock wobble are off;
 hit flashes stay.
 
-Engines leave an exhaust trail in the crew color (teal for you, sky blue for
-teammates) that grows with thrust, fades over 200 to 500 ms and is laid along
-the nozzle's own path, so it curls around a turn. Banking, engine glow and
-trails read the ship's heading and motion but never change them. No automated
-test guards the bank or the trails: check them in the manual browser sanity
-check at desktop and phone widths on both renderers.
+Engines blow a tapered, additive exhaust ribbon out of each bell in the crew
+color (teal for you, sky blue for teammates), white-hot at the bell. It grows
+with thrust, fades over 200 to 500 ms and is sampled from the bells' drawn
+positions between frames, so it stays on the bells and curls around a turn
+without kinks. A hull banks up to 25 degrees into a turn, and its key light and
+crew-colored rim slide across the facets as it rolls; your own ship carries the
+brightest rim and a crew-colored underglow. A shot flares at the gun
+hardpoints for about 70 ms, lights the nose and nudges the drawn hull back.
+Banking, recoil, engine glow and trails read the ship's heading and motion but
+never change them. No automated test guards the bank, recoil or the trails:
+check them in the manual browser sanity check at desktop and phone widths on
+both renderers.
 
 ## HUD and screens
 

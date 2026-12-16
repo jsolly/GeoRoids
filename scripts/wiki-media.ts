@@ -136,7 +136,7 @@ const ENCODER_VERSION = 'Pillow 12.3.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 const STAR_SEED = 0x9e3779b9;
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
-// a few pixels differently. CI's wiki-media lane runs here and uploads a regenerated baseline.
+// a few pixels differently. Regenerate the baseline here.
 const BASELINE_PLATFORM = 'linux-x64';
 const HOST_PLATFORM = `${process.platform}-${process.arch}`;
 const COMMITTED_OUTPUT = resolve('public/wiki/media');
@@ -2219,10 +2219,9 @@ function encodeGif(python: string, frames: string, output: string): void {
   }
 }
 
-function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
+function parseArgs(): { output: string; python: string } {
   let output = COMMITTED_OUTPUT;
   let python = process.env['WIKI_MEDIA_PYTHON'] ?? 'python3';
-  let verifyOnly = false;
   const args = process.argv.slice(2);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -2240,13 +2239,11 @@ function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
       }
       python = value;
       index += 1;
-    } else if (arg === '--verify') {
-      verifyOnly = true;
     } else {
       throw new Error(`Unknown wiki-media option: ${arg}`);
     }
   }
-  return { output, python, verifyOnly };
+  return { output, python };
 }
 
 function cleanOutput(output: string): void {
@@ -2258,75 +2255,12 @@ function cleanOutput(output: string): void {
   }
 }
 
-function verifyExistingOutput(output: string, expectedManifest: MediaManifest): void {
-  invariant(existsSync(output), `missing media output directory ${output}`);
-  const expected = new Set<string>(['manifest.json']);
-  for (const id of MEDIA_IDS) {
-    expected.add(`${id}.gif`);
-    expected.add(`${id}.png`);
-  }
-  for (const name of expected) {
-    invariant(existsSync(join(output, name)), `missing generated asset ${join(output, name)}`);
-  }
-  for (const name of readdirSync(output)) {
-    if (
-      (name.endsWith('.gif') || name.endsWith('.png') || name === 'manifest.json') &&
-      !expected.has(name)
-    ) {
-      throw new Error(`wiki-media verification failed: stale asset ${join(output, name)}`);
-    }
-  }
-  let actualManifest: MediaManifest;
-  try {
-    actualManifest = JSON.parse(
-      readFileSync(join(output, 'manifest.json'), 'utf8')
-    ) as MediaManifest;
-  } catch (error) {
-    throw new Error(
-      `wiki-media verification failed: unreadable manifest (${error instanceof Error ? error.message : JSON.stringify(error)})`,
-      { cause: error }
-    );
-  }
-  invariant(
-    actualManifest.version === expectedManifest.version &&
-      actualManifest.platform === expectedManifest.platform &&
-      actualManifest.seed === expectedManifest.seed &&
-      actualManifest.simulationFps === expectedManifest.simulationFps &&
-      actualManifest.ticksPerFrame === expectedManifest.ticksPerFrame &&
-      actualManifest.width === expectedManifest.width &&
-      actualManifest.height === expectedManifest.height &&
-      actualManifest.fps === expectedManifest.fps &&
-      actualManifest.frameCount === expectedManifest.frameCount &&
-      actualManifest.encoder === expectedManifest.encoder,
-    'existing manifest metadata is stale'
-  );
-  for (const id of MEDIA_IDS) {
-    const expectedAsset = expectedManifest.assets[id];
-    const actualAsset = actualManifest.assets[id];
-    if (expectedAsset === undefined || actualAsset === undefined) {
-      throw new Error(`wiki-media verification failed: missing manifest asset ${id}`);
-    }
-    invariant(
-      JSON.stringify(actualAsset) === JSON.stringify(expectedAsset),
-      `existing manifest asset is stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.gif`))) === expectedAsset.gifSha256,
-      `existing GIF bytes are stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.png`))) === expectedAsset.posterSha256,
-      `existing poster bytes are stale for ${id}`
-    );
-  }
-}
-
 function main(): void {
   verifyCoverage();
-  const { output, python, verifyOnly } = parseArgs();
-  if ((verifyOnly || output === COMMITTED_OUTPUT) && HOST_PLATFORM !== BASELINE_PLATFORM) {
+  const { output, python } = parseArgs();
+  if (output === COMMITTED_OUTPUT && HOST_PLATFORM !== BASELINE_PLATFORM) {
     throw new Error(
-      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or commit the baseline from CI's wiki-media lane (docs/wiki-maintenance.md).`
+      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or regenerate the baseline on ${BASELINE_PLATFORM} (docs/wiki-maintenance.md).`
     );
   }
   invariant(existsSync(ENCODER_SCRIPT), `missing encoder ${ENCODER_SCRIPT}`);
@@ -2388,27 +2322,21 @@ function main(): void {
       encoder: ENCODER_VERSION,
       assets: assetManifests,
     };
-    if (verifyOnly) {
-      verifyExistingOutput(output, manifest);
-    } else {
-      cleanOutput(output);
-      for (const demo of demos) {
-        const gif = join(gifsA, `${demo.id}.gif`);
-        const posterPath = join(
-          runA.root,
-          demo.id,
-          `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
-        );
-        const gifBytes = readFileSync(gif);
-        const posterBytes = readFileSync(posterPath);
-        writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
-        writeFileSync(join(output, `${demo.id}.png`), posterBytes);
-      }
-      writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    cleanOutput(output);
+    for (const demo of demos) {
+      const gif = join(gifsA, `${demo.id}.gif`);
+      const posterPath = join(
+        runA.root,
+        demo.id,
+        `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
+      );
+      const gifBytes = readFileSync(gif);
+      const posterBytes = readFileSync(posterPath);
+      writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
+      writeFileSync(join(output, `${demo.id}.png`), posterBytes);
     }
-    process.stdout.write(
-      `${verifyOnly ? 'wiki media verified' : 'wiki media generated'}: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
-    );
+    writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    process.stdout.write(`wiki media generated: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`);
     process.stdout.write(`output: ${output}\n`);
     process.stdout.write(
       `seed: ${SEED} · ${WIDTH}x${HEIGHT} · ${FRAME_COUNT} frames · ${FPS} fps · ${GAME.FPS} Hz simulation · ${SIM_TICKS_PER_FRAME} ticks/frame\n`

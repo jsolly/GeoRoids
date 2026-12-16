@@ -124,8 +124,8 @@ fails the focus without retaining joined credentials or raw worlds.
 
 Keep manual measurement fixtures and their instrumentation under `benchmarks/` and
 `scripts/harness/`; production must not import either. Browser benchmarks and frame
-measurements are manual tools outside the gate. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. CI's `wiki-media` lane verifies its
-committed baseline ([Wiki maintenance](../docs/wiki-maintenance.md#generate-or-verify-gifs)). Manual runner/frame measurements enter the
+measurements are manual tools outside the gate. Wiki media uses node-canvas and Python with `scripts/wiki-media-requirements.txt` (`WIKI_MEDIA_PYTHON`); it needs no browser. Regenerate its
+committed baseline on linux-x64 ([Wiki maintenance](../docs/wiki-maintenance.md#generate-gifs)). Manual runner/frame measurements enter the
 common-Git heavyweight queue and retain their complete outcome and cleanup evidence.
 
 Compare equivalent scenarios with a pinned harness and preserve raw samples,

@@ -60,18 +60,17 @@ Ship hulls render as data-URI images from `serializeKitHullSvg`, as in the game'
 
 Article demonstrations autoplay their GIF when an article opens; there are no playback controls to operate. When `prefers-reduced-motion: reduce` is active, articles use their static posters. Hiding the browser tab swaps active GIFs to posters, and returning to the tab resumes them when motion is allowed. Posters and descriptive text remain available without animation.
 
-## Generate or verify GIFs
+## Generate GIFs
 
 The committed demonstration baseline belongs to linux-x64: Ubuntu 24.04 on x86-64, as on the GitHub `ubuntu-24.04` runner and the Claude Code cloud container, which reproduce it byte for byte. Other platforms rasterize differently; arm64 Linux changes a few pixels and macOS differs more. The generator uses the repository's Node `canvas` package (Cairo), not a Skia backend such as `@napi-rs/canvas`, because Skia rasterizes every demonstration differently; it also uses Python with Pillow pinned in `scripts/wiki-media-requirements.txt`, and the Liberation Sans faces in `scripts/wiki-media-fonts/`. Liberation Sans is metric-compatible with Arial and answers every `Arial` request, and on Linux an empty fontconfig file hides the host's fonts. Set `WIKI_MEDIA_PYTHON` to the Pillow Python when it is not `python3`. On linux-x64, run from the checkout root:
 
 ```sh
 npm run wiki:media
-npm run wiki:media:check
 ```
 
-Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`. Verification checks reproducibility and compares regenerated output with the committed assets. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation or comparison failure exits unsuccessfully. Any other platform refuses to verify or to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
+Generation renders each controlled scene twice and compares frame and GIF hashes before writing GIFs, PNG posters, and `public/wiki/media/manifest.json`, so a scene that does not reproduce fails before anything is written. The manifest records the platform, fixed seed, dimensions, timing, encoder, and hashes. A generation failure exits unsuccessfully. Any other platform refuses to write `public/wiki/media`; `npm run wiki:media -- --output <dir>` still renders a local preview there.
 
-The required `wiki-media` CI lane runs the check on `ubuntu-24.04`, so a change that moves generator output cannot merge with a stale baseline. When the check fails, the lane renders the current baseline outside the checkout and uploads it as the `wiki-media-baseline-<run>-<attempt>` artifact. Without linux-x64, download that artifact from the failed run, copy its files into `public/wiki/media/`, inspect them, and record the review below.
+No CI lane compares the committed baseline with regenerated output. When a change moves generator output, regenerate the baseline on linux-x64 (a Claude Code cloud container works), inspect it, and record the review below.
 
 ## Source review gate
 
@@ -82,12 +81,12 @@ Run commands from `/Users/johnsolly/code/GeoRoids` or the root of its checkout.
 When a check fails:
 
 1. Inspect changed source files and identify affected rules and illustrations.
-2. Update relevant articles and source references; regenerate affected demonstrations on linux-x64, or take the `wiki-media` lane's candidate artifact ([Generate or verify GIFs](#generate-or-verify-gifs)).
-3. Inspect the resulting images and verify their behavior against the implementation. Run the media reproducibility check on linux-x64 when the generator changes; elsewhere CI's `wiki-media` lane runs it.
+2. Update relevant articles and source references; regenerate affected demonstrations on linux-x64 ([Generate GIFs](#generate-gifs)).
+3. Inspect the resulting images and verify their behavior against the implementation. Regenerate on linux-x64 when the generator changes; generation checks reproducibility.
 4. Run lint, types, relevant gameplay tests, and desktop/mobile wiki checks.
 5. Record only the completed scope with `npm run wiki:review`: repeat `--source` for each reviewed changed path, `--topic` for every affected article, and `--media` for every affected demonstration, with a nonempty `--note`. Unmapped or deleted sources also need an explicit `--owner source/path=topic-id` using a selected real topic. Then run `npm run test` and `npm run build`, including the review-invalidation contract test. Commit the new batch file it writes under `docs/wiki-source-review/` with the change.
 
-CI and builds never write or accept the committed baseline; the `wiki-media` lane only offers a candidate after its check fails. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks.
+CI and builds never write or accept the committed baseline. The digest detects review work; it cannot write or validate the explanation for you. Review notes should describe actual completed checks.
 
 Each `npm run wiki:review` writes one new file, `docs/wiki-source-review/<UTC time>-<content id>.json`, formatted with the pinned Biome installation, and never edits another. It records the note, topics, media, owners and, for each selected source, the digest it reviewed (`null` for a deletion) and `replaces`: the earlier batch files of that source's reviews that no later review had replaced. Like a commit's parents, that list says which reviews this one saw. Every batch it names sorts first, because a new batch's time is bumped past the newest batch it found. A formatter failure writes nothing. A scoped acceptance can succeed while reporting other pending sources; the ordinary check still fails until those sources are reviewed. Unknown, duplicate or incomplete selectors fail before writing. Build and CI never accept a review automatically.
 

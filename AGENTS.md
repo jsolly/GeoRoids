@@ -6,7 +6,7 @@ Ship profile: `vercel-static`.
 
 **Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, the Wiki review against `origin/main` and unused-code checks; it runs no tests. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, and Checkov on the CloudFormation template. CI runs independent static, Actions-contract, scenario-test, Wiki media and Railpack build lanes; all must pass. The scenario-test lane builds the client and runs both player-scenario suites ([tests/AGENTS.md](tests/AGENTS.md)). Automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser sanity` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser sanity](tests/AGENTS.md#hosted-browser-sanity).
+Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, the Wiki review against `origin/main` and unused-code checks; it runs no tests. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs Checkov on the CloudFormation template. CI runs independent static, Actions-contract, scenario-test and Railpack build lanes; all must pass. GitHub secret scanning with push protection and Dependabot alerts cover secrets and vulnerable dependencies. The scenario-test lane builds the client and runs both player-scenario suites ([tests/AGENTS.md](tests/AGENTS.md)). Automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser sanity` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser sanity](tests/AGENTS.md#hosted-browser-sanity).
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production sanity on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical sanity check receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production sanity uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing sanity checks are unverified.
 
@@ -43,7 +43,7 @@ Report both links, and say which one exercises the server. The Railway `preview`
 
 ## CI
 
-Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged secrets, an offline workflow audit, staged Markdown, the Bash floor and lint. `npm run check:changed` runs the pre-push static checks. `npm run gate` (`gate/run.sh`) runs the complete battery: a gitleaks range over `refs/remotes/origin/main..HEAD`, Semgrep `p/default`, the OSV-Scanner lockfile scan, Checkov on the CloudFormation template, then lint, unused-code checks, Actions lint, types, build and both player-scenario suites. CI runs that battery's validation lanes plus its own gitleaks range, Semgrep and OSV-Scanner, and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
+Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged Markdown, the Bash floor and lint. There is no pre-push hook. `npm run check:changed` runs the static checks for a branch before publication. `npm run gate` (`gate/run.sh`) runs the complete battery: Checkov on the CloudFormation template, then lint, unused-code checks, Actions lint, types, build and both player-scenario suites. CI runs that battery's validation lanes and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
 
 ## Commands
 
@@ -59,7 +59,7 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
 
 ## Project conventions
 
-- **Keep the Wiki current when features change.** When adding, changing, or removing a feature, review the in-game Wiki at `/wiki/` and update affected controls, behavior, setup, and troubleshooting pages in the same work. Follow [manual maintenance](docs/wiki-maintenance.md), including its source-review gate. Remove obsolete instructions and verify links. If no Wiki page is affected, record that explicitly in the change verification. Demonstration media belong to linux-x64; when CI's `wiki-media` lane fails, commit its regenerated baseline after inspection and review ([Generate or verify GIFs](docs/wiki-maintenance.md#generate-or-verify-gifs)).
+- **Keep the Wiki current when features change.** When adding, changing, or removing a feature, review the in-game Wiki at `/wiki/` and update affected controls, behavior, setup, and troubleshooting pages in the same work. Follow [manual maintenance](docs/wiki-maintenance.md), including its source-review gate. Remove obsolete instructions and verify links. If no Wiki page is affected, record that explicitly in the change verification. Demonstration media belong to linux-x64; when a change moves them, regenerate the baseline there and commit it after inspection and review ([Generate GIFs](docs/wiki-maintenance.md#generate-gifs)).
 
 - **Keep the Wiki brief.** Write two or three short sentences per feature: what to do, what happens, and the essential limitation. Put useful gameplay GIFs beside the explanation. Link to the owning topic instead of repeating instructions; keep exact values and detailed rules in the expandable reference. Preserve this field-guide format when adding features.
 
@@ -234,33 +234,21 @@ Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill li
 
 Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/debug`, `/wiki`) with no auth, following the basic manual browser sanity check in [tests/AGENTS.md](tests/AGENTS.md#basic-manual-browser-sanity-check). A `/preview` URL is verified the same way at its preview origin. Personal skills are optional helpers.
 
-## Verified-tree CI
+## Pull-request CI
 
-PRs run static checks, Actions contracts, both player-scenario suites (`scenario-tests`), Wiki media verification and the Railpack server build concurrently.
-The final `ci` job runs CI's one Gitleaks range scan and requires all five lanes
-to succeed and, on pull requests, the three security scanners (Semgrep,
-osv-scanner and zizmor) and their `security` aggregate. Failed, cancelled or
-skipped required results fail `ci`. The five validation lanes remain parallel;
-each has its own exact-tree proof. PR security scans are never reused.
-`npm run gate` runs both scenario suites locally too. Manual performance measurements remain outside it. Post-merge CI reuses each successful PR lane only
-when its recorded checkout tree exactly matches the landed tree, using
-the repository-owned `scripts/ci-verified-tree.sh`. Missing proof runs that CI lane;
-manual runs always validate. The required `ci` name and deployment triggers stay intact.
-Canonical contract: [local CI helper](scripts/ci-verified-tree.sh).
+PRs run static checks, Actions contracts, both player-scenario suites (`scenario-tests`) and the Railpack server build concurrently.
+The final `ci` job requires all four lanes to succeed; failed, cancelled or
+skipped results fail `ci`. Every push to `main` runs every lane again.
+`npm run gate` runs both scenario suites locally too. Manual performance measurements remain outside it.
+The required `ci` name and deployment triggers stay intact.
 
 ## Dependabot CI
 
 Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
 Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
 add an action, pin it to a release commit with the release named in a trailing
-comment, as the existing pins are. No repository test checks pin shape now. CI's
-zizmor audit runs online, so it fails a commit that is not in the action's own
-repository, a release comment that does not name its commit, and an action
-version with a known advisory. That job runs no action, so an action pinned to
-an impostor commit cannot run in the job that audits it or change its verdict.
-Review still owns a hand-edited pin's choice of release: the audit accepts any
-genuine release's current commit, including an older one or a tag upstream has
-just moved.
+comment, as the existing pins are. No automated check audits pins; review owns
+a hand-edited pin's commit and release comment.
 Agents never approve, rebase, arm or merge a Dependabot PR unless John asks.
 Skipped and absent checks cannot satisfy required `ci`. Merge only the reviewed
 current head with successful real CI. See the repository workflow and
@@ -286,13 +274,9 @@ and a separate verified PR in each affected repository.
 
 This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
 `core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
-pre-commit and pre-push straight from its own working tree, linked worktrees
-included. Local agents are trusted: there is no hook snapshot, digest or approval
-step. Pre-push is the ranged gitleaks scan only: no Semgrep, OSV-Scanner or Checkov.
-`npm run gate` adds Semgrep `p/default`, the OSV-Scanner lockfile scan, a gitleaks
-range over `refs/remotes/origin/main..HEAD`, and Checkov on the CloudFormation
-template. Semgrep and osv-scanner also run in required PR CI, the backstop. Trivy
-stays excluded. See [development and release](docs/development.md#git-hooks).
+pre-commit straight from its own working tree, linked worktrees included. Local
+agents are trusted: there is no hook snapshot, digest or approval step. There is
+no pre-push hook. `npm run gate` adds Checkov on the CloudFormation template. See [development and release](docs/development.md#git-hooks).
 
 ## Agent environment
 

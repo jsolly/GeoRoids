@@ -43,10 +43,8 @@ under `tests/`. Give each setting one repository-owned home.
   selects the actual framework/testing/quality owners and retains Svelte's Vite globs.
 - `quality/yamllint.yaml` and `quality/.markdownlint-cli2.jsonc` are selected by
   the existing YAML command and root-anchored Markdown helper.
-- `security/zizmor.yml`, `security/osv-scanner.toml` and `security/checkov.yml` own
-  the recorded workflow audit ignores, the osv-scanner advisory exceptions and
-  the Checkov skips for the prepared CloudFormation template. The security
-  workflow and `scripts/security-scan.sh` select those files.
+- `security/checkov.yml` owns the Checkov skips for the prepared CloudFormation
+  template. `scripts/check-checkov.sh` selects it.
 
 Required native exceptions remain: package manifests and lockfiles, `.npmrc`,
 `.nvmrc`, `.mise.toml`, `mise.lock`, Git files, `.worktreeinclude`, `.github/`, native agent

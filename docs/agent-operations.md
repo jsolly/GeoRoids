@@ -64,7 +64,7 @@ demand. Generated JS/CSS now uses `/_vercel/immutable/<salt-digest>/` URLs.
 full SHA-256 immutable manifest. This CLI, `verify-retained-assets.mjs` and
 `benchmark-build-receipt.mjs` are generated from their `.mts` sources with the pinned
 TypeScript 7 CLI. After editing those sources or their typed graph dependency, run
-`node scripts/generate-asset-boundaries.ts --write`; `check:ts` checks their freshness.
+`node scripts/generate-asset-boundaries.ts` and commit the output; `check:ts` typechecks the sources but no check compares the committed output with them.
 The existing CLI paths and retained asset URLs stay stable. The same generator owns
 `production-sanity-entry.mjs`, `production-sanity-network.mjs` and
 `production-sanity-scenario.mjs` from their typed sources. The deployed sanity command,
@@ -430,7 +430,7 @@ npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
 npm run fix                # biome write + tsc + benchmark tsc
 npm run check:wiki         # flag gameplay changes that need a Wiki review (runs in build)
-npm run check:changed      # pre-push static checks
+npm run check:changed      # static checks before publication
 npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
 
 # Scenario tests (see tests/AGENTS.md)

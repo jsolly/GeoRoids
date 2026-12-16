@@ -76,15 +76,17 @@ function git(root: string, args: readonly string[]): string {
 type FileRow = { file: string; deleted: true } | { file: string; mode: number; sha256: string };
 
 function fileRows(root: string, paths: readonly string[]): FileRow[] {
-  return [...new Set(paths)].sort().map((file): FileRow => {
-    const path = join(root, file);
-    if (!existsSync(path)) {
-      return { file, deleted: true };
-    }
-    const info = lstatSync(path);
-    assert(info.isFile(), `Build receipt refuses non-file input: ${file}`);
-    return { file, mode: info.mode & 0o777, sha256: digest(readFileSync(path)) };
-  });
+  return [...new Set(paths)]
+    .sort((a, b) => a.localeCompare(b))
+    .map((file): FileRow => {
+      const path = join(root, file);
+      if (!existsSync(path)) {
+        return { file, deleted: true };
+      }
+      const info = lstatSync(path);
+      assert(info.isFile(), `Build receipt refuses non-file input: ${file}`);
+      return { file, mode: info.mode & 0o777, sha256: digest(readFileSync(path)) };
+    });
 }
 
 function inputs(root: string, websocketUrl: string) {

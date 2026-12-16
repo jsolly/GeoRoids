@@ -157,7 +157,7 @@ export class BotFleet {
       return;
     }
     const anchor = humans[0];
-    if (!anchor) {
+    if (anchor === undefined) {
       return;
     }
     this.worker ??= {
@@ -209,7 +209,7 @@ export class BotFleet {
             rock.size + hullRadiusForKit(actor.kitId)
         );
       });
-    if (obstacle) {
+    if (obstacle !== undefined) {
       turn = Math.PI / 2;
     }
     const maxTurn = (SHIP.TURN_SPEED * Math.PI) / 180 / GAME.FPS;

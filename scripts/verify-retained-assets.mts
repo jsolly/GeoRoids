@@ -98,8 +98,8 @@ async function captureRetainedAssets(fetchAsset: FetchAsset = fetch): Promise<Re
     assets.push({ path, bytes: bytes.length, sha256: hash(bytes) });
   }
   assert.deepEqual(
-    [...(await currentPaths(fetchAsset))].sort(),
-    [...current].sort(),
+    [...(await currentPaths(fetchAsset))].sort((a, b) => a.localeCompare(b)),
+    [...current].sort((a, b) => a.localeCompare(b)),
     'Deployment changed during capture'
   );
   return { version: 1, origin, capturedAt: new Date().toISOString(), assets };

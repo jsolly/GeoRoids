@@ -123,7 +123,7 @@ function liveInputHashes(root = ROOT) {
     .filter(Boolean);
   function digest(files: string[]) {
     const hash = createHash('sha256');
-    for (const path of [...new Set(files)].sort()) {
+    for (const path of [...new Set(files)].sort((a, b) => a.localeCompare(b))) {
       hash.update(path).update('\0');
       hash.update(existsSync(join(root, path)) ? readFileSync(join(root, path)) : '<deleted>');
       hash.update('\0');

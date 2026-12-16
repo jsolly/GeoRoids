@@ -76,7 +76,9 @@ export class AuthoritativeProjectileField {
   reconcileShip(ship: Ship, ownerId: string): void {
     this.expirePendingShots();
     const previous = new Map(
-      ship.lasers.filter((laser) => laser.serverId).map((laser) => [laser.serverId, laser])
+      ship.lasers
+        .filter((laser) => laser.serverId != null && laser.serverId !== '')
+        .map((laser) => [laser.serverId, laser])
     );
     ship.lasers = this.rows
       .filter((row) => row.ownerId === ownerId)

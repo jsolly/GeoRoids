@@ -102,7 +102,7 @@ export class LaserCombat {
       id: laser.id,
       ownerId: laser.ownerId,
       position,
-      ...(laser.charged ? { charged: true } : {}),
+      ...(laser.charged === true ? { charged: true } : {}),
     }));
   }
 

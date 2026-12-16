@@ -119,7 +119,8 @@ export const PROFILES = {
     },
     // 2x CSS pixels: crisp enough to judge, a third of native DPR-3 encode cost.
     video: { width: 780, height: 1688 },
-    followDistance: 100,
+    // Two Haulers abreast stay clear of each other (hull radius up to about 48).
+    followDistance: 125,
     standoff: 90,
     // Rock and hauler both stay inside the 390 px-wide view.
     towStandoff: 130,
@@ -220,6 +221,10 @@ function installAudioTap() {
       recorder,
       chunks: [],
       startedEpoch: null,
+      // When the page asked the recorder to start. The 'start' event below can
+      // reach a busy main thread hundreds of milliseconds after the recorder
+      // began taking samples, which used to slide a whole clip's sound late.
+      requestedEpoch: null,
       sampleRate: context.sampleRate,
       mimeType: mimeType || recorder.mimeType,
     };
@@ -232,6 +237,7 @@ function installAudioTap() {
       entry.startedEpoch = performance.timeOrigin + performance.now();
     });
     state.recordings.push(entry);
+    entry.requestedEpoch = performance.timeOrigin + performance.now();
     recorder.start(1000);
   };
   const tapFor = (context) => {
@@ -299,6 +305,7 @@ function installAudioTap() {
       });
       results.push({
         startedEpoch: entry.startedEpoch,
+        requestedEpoch: entry.requestedEpoch,
         sampleRate: entry.sampleRate,
         mimeType: entry.mimeType,
         bytes: blob.size,

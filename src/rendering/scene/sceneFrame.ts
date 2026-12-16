@@ -9,7 +9,7 @@ import { FLOOR_LIGHT, FLOOR_LIGHT_ROW, type FloorTint } from './floorLook';
 import type { MeshEntry } from './meshes';
 import { bankedReach } from './meshPlacement';
 import { ParticleRing } from './particles';
-import type { RockForm } from './rockGeometry';
+import { type RockForm, rockHash } from './rockGeometry';
 import type { Rgb } from './shading';
 
 type ContourSegment = ContourLevel['segments'][number];
@@ -244,32 +244,56 @@ interface RockLook {
   hitY?: number;
   /** 0..1: the form is pressed flatter along the hit direction (a wobble). */
   squash?: number;
+  /** Rock-local unit direction of the first blow: damage fissures spread from there (0, 0: a seeded fault). */
+  struckX?: number;
+  struckY?: number;
   /** Facet density: the outline is resampled to this many vertices (0 keeps its own). */
   vertices?: number;
+  /**
+   * Seeded irregularity of the outline before it is fitted to the band: each
+   * corner sinks by up to `lump` of its offset, and the rock is squeezed by up
+   * to `stretch` across a seeded axis, so it reads lumpy or long.
+   */
+  lump?: number;
+  stretch?: number;
 }
 
 /** The canon's rock band: the smallest normalized outline offset. */
 const ROCK_BAND = 0.85;
 
+const LUMP_SALT = 220;
+const STRETCH_SALT = 221;
+
 /**
  * Normalize a rock's outline offsets into `out` (16 slots): the largest offset
  * becomes 1 and the smallest at least `floor` (0.85 for rocks), so the rock
  * lies between 0.85×size and size. The outline is resampled around itself to `vertices` corners when
- * given, and always to at most 16. Returns the vertex count used.
+ * given, and always to at most 16; seeded lumps and a stretch shape it first.
+ * Returns the vertex count used.
  */
 function normalizeRockOffsets(
   offsets: readonly number[],
   out: Float32Array,
   at: number,
   vertices: number,
-  floor: number
+  floor: number,
+  seed: number,
+  lump: number,
+  stretch: number
 ): number {
   const source = offsets.length > 0 ? offsets : [1, 1, 1, 1, 1, 1];
   const count = Math.min(Math.max(vertices > 0 ? vertices : source.length, 3), ROCK_MAX_VERTICES);
+  const axis = rockHash(seed, STRETCH_SALT) * Math.PI;
+  const squeeze = stretch * (0.35 + 0.65 * rockHash(seed, STRETCH_SALT + 1));
   let max = 0;
   let min = Infinity;
   for (let i = 0; i < count; i++) {
-    const value = sampleOffset(source, (i * source.length) / count);
+    const across = Math.sin((i / count) * Math.PI * 2 - axis);
+    const value =
+      sampleOffset(source, (i * source.length) / count) *
+      (1 - lump * rockHash(seed, LUMP_SALT + i * 3)) *
+      (1 - squeeze * across * across);
+    out[at + i] = value;
     max = Math.max(max, value);
     min = Math.min(min, value);
   }
@@ -277,11 +301,11 @@ function normalizeRockOffsets(
     throw new Error('Rock outline offsets must be positive and finite');
   }
   const lowest = min / max;
-  const squeeze = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
+  const fit = lowest < floor ? (1 - floor) / (1 - lowest) : 1;
   for (let i = 0; i < ROCK_MAX_VERTICES; i++) {
     if (i < count) {
-      const value = sampleOffset(source, (i * source.length) / count) / max;
-      out[at + i] = 1 - (1 - value) * squeeze;
+      const value = (out[at + i] as number) / max;
+      out[at + i] = 1 - (1 - value) * fit;
     } else {
       out[at + i] = 0;
     }
@@ -326,7 +350,10 @@ export function pushRock(
     d,
     o + ROCK_OFFSETS,
     look.vertices ?? 0,
-    look.band ?? ROCK_BAND
+    look.band ?? ROCK_BAND,
+    seed,
+    look.lump ?? 0,
+    look.stretch ?? 0
   );
   d[o + 5] = seed;
   d[o + 6] = look.flash ?? 0;
@@ -344,8 +371,8 @@ export function pushRock(
   d[o + 18] = look.hitY ?? 0;
   d[o + 19] = look.squash ?? 0;
   d[o + 20] = look.heat ?? 0;
-  d[o + 21] = 0;
-  d[o + 22] = 0;
+  d[o + 21] = look.struckX ?? 0;
+  d[o + 22] = look.struckY ?? 0;
   d[o + 23] = 0;
   frame.rockCount += 1;
 }

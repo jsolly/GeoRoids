@@ -75,7 +75,7 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
+/** A rock broke in view: it holds briefly with its fissures blazing, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   motion: Parameters<SceneBuilder['queueRockBreak']>[1],
@@ -94,7 +94,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at, performance.now());
+  sceneBuilder.queueRockHit(roid, at);
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */

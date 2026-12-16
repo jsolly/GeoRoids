@@ -55,7 +55,7 @@ import {
   rockRimWidth,
   rockSurface,
 } from './rockMinerals';
-import { rockFaultSpread, rockVeinSegments } from './rockVeins';
+import { rockCrackleSegments, rockFaultSpread, rockVeinSegments } from './rockVeins';
 import {
   LINE_GLOW_ALPHA,
   LINE_ROW,
@@ -131,7 +131,6 @@ const corner0Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner1Local: [number, number, number, number] = [0, 0, 0, 0];
 const corner2Local: [number, number, number, number] = [0, 0, 0, 0];
 const form: RockForm = { count: 0, mineral: 0, seed: 0, squash: 0, dirX: 1, dirY: 0, chip: 0 };
-const veinColor: Rgb = [0, 0, 0];
 const heatColor: Rgb = [0, 0, 0];
 const rimColor: Rgb = [0, 0, 0];
 /**
@@ -777,10 +776,11 @@ export class CanvasSceneRenderer {
       this.paintRockEdges(ctx, frame, o, pixel, cos, sin);
       const heat = Math.min(1, Math.max(0, d[o + 20] as number));
       if (heat > 0) {
-        // White heat over the whole body, as the GL fragment mixes it.
+        // Heat lifts the body toward white as light, so the facets underneath still read.
         rockHeatColor(identity, heatColor);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = colorStyle(heatColor[0], heatColor[1], heatColor[2], heat * alpha);
+        const k = heat * (ROCK_LIGHT.heatLift + ROCK_LIGHT.heatGain * 0.25) * alpha;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = colorStyle(heatColor[0] * k, heatColor[1] * k, heatColor[2] * k, 1);
         this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
         ctx.fill();
       }
@@ -837,6 +837,8 @@ export class CanvasSceneRenderer {
     const alpha = d[o + 7] as number;
     const damage = d[o + 16] as number;
     const flash = d[o + 6] as number;
+    // Damage dims the body's own light as it does in the GL fragment.
+    const bodyLight = alpha * (1 - ROCK_LIGHT.damageDim * damage);
     ctx.save();
     this.traceRockOutline(ctx, d, o, x, y, size, cos, sin);
     ctx.clip();
@@ -844,7 +846,7 @@ export class CanvasSceneRenderer {
     if (look.inner > 0) {
       const heart = ctx.createRadialGradient(x, y, 0, x, y, size);
       for (const [at, share] of HEART_FALLOFF) {
-        const k = look.inner * share * alpha;
+        const k = look.inner * share * bodyLight;
         heart.addColorStop(
           at,
           colorStyle(
@@ -861,7 +863,7 @@ export class CanvasSceneRenderer {
     if (look.fresnel > 0) {
       const glass = ctx.createRadialGradient(x, y, 0, x, y, size);
       for (const [at, share] of EDGE_RISE) {
-        const k = look.fresnel * share * alpha;
+        const k = look.fresnel * share * bodyLight;
         glass.addColorStop(
           at,
           colorStyle(
@@ -880,7 +882,7 @@ export class CanvasSceneRenderer {
       const gx = x + GLINT_AT[0] * size;
       const gy = y + GLINT_AT[1] * size;
       const reach = size * Math.min(0.5, 2.2 / Math.sqrt(look.glintExponent));
-      const k = Math.min(1, look.glint * look.smooth) * alpha;
+      const k = Math.min(1, look.glint * look.smooth) * bodyLight;
       const spot = ctx.createRadialGradient(gx, gy, 0, gx, gy, reach);
       spot.addColorStop(0, colorStyle(k, k * 0.97, k * 0.92, 1));
       spot.addColorStop(1, colorStyle(0, 0, 0, 1));
@@ -889,56 +891,27 @@ export class CanvasSceneRenderer {
       ctx.arc(gx, gy, reach, 0, Math.PI * 2);
       ctx.fill();
     }
-    const segments = rockVeinSegments(form.seed, look.veinSites);
-    rockVeinColor(identity, form.mineral, veinColor);
-    for (let i = 0; i < segments.length; i += 5) {
-      const ax = segments[i] as number;
-      const ay = segments[i + 1] as number;
-      const bx = segments[i + 2] as number;
-      const by = segments[i + 3] as number;
-      const spread = rockFaultSpread(form.seed, (ax + bx) / 2, (ay + by) / 2, damage);
-      const strength = rockVeinStrength(form.mineral, damage, spread) * (segments[i + 4] as number);
-      const width = look.veinWidth * (1 + ROCK_LIGHT.veinDamageWidth * damage * spread) * size;
-      const drawn = Math.max(width, pixel * ROCK_LIGHT.veinMinPixels);
-      const coverage = Math.min(1, width / (pixel * ROCK_LIGHT.veinMinPixels));
-      const fromX = x + (cos * ax - sin * ay) * size;
-      const fromY = y + (sin * ax + cos * ay) * size;
-      const toX = x + (cos * bx - sin * by) * size;
-      const toY = y + (sin * bx + cos * by) * size;
-      if (look.veinLip > 0) {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = colorStyle(0, 0, 0, look.veinLip * coverage * alpha * 0.8);
-        ctx.lineWidth = drawn * 2.4;
-        ctx.beginPath();
-        ctx.moveTo(fromX, fromY);
-        ctx.lineTo(toX, toY);
-        ctx.stroke();
-        ctx.globalCompositeOperation = 'lighter';
-      }
-      if (strength <= 0) {
-        continue;
-      }
-      const glow = strength * 0.2 * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * glow,
-        veinColor[1] * glow,
-        veinColor[2] * glow,
-        1
+    const struckX = d[o + 21] as number;
+    const struckY = d[o + 22] as number;
+    const network = { x, y, size, pixel, cos, sin, alpha, damage, struckX, struckY, look };
+    this.strokeRockVeins(ctx, network, rockVeinSegments(form.seed, look.veinSites), 1, 1, true);
+    const fine = Math.min(
+      1,
+      Math.max(
+        0,
+        (size / pixel - ROCK_LIGHT.crackleFromPixels) /
+          (ROCK_LIGHT.crackleFullPixels - ROCK_LIGHT.crackleFromPixels)
+      )
+    );
+    if (fine > 0 && (look.crackle > 0 || damage > 0)) {
+      this.strokeRockVeins(
+        ctx,
+        network,
+        rockCrackleSegments(form.seed, look.crackleScale),
+        ROCK_LIGHT.crackleWidth,
+        fine,
+        false
       );
-      ctx.lineWidth = drawn * ROCK_LIGHT.veinGlow;
-      ctx.beginPath();
-      ctx.moveTo(fromX, fromY);
-      ctx.lineTo(toX, toY);
-      ctx.stroke();
-      const core = strength * coverage * alpha;
-      ctx.strokeStyle = colorStyle(
-        veinColor[0] * core,
-        veinColor[1] * core,
-        veinColor[2] * core,
-        1
-      );
-      ctx.lineWidth = drawn;
-      ctx.stroke();
     }
     if (flash > 0) {
       // The bolt's burning spot with its bloom, just inside the struck rim.
@@ -963,6 +936,101 @@ export class CanvasSceneRenderer {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /**
+   * Stroke one fissure network (the major veins or the fine crackle) the way
+   * the GL fragment lights it: a dark lip on rough stone, a soft glow and a
+   * core, burning brighter and wider where damage has spread from the fault.
+   */
+  private strokeRockVeins(
+    ctx: SceneCanvasContext,
+    rock: {
+      x: number;
+      y: number;
+      size: number;
+      pixel: number;
+      cos: number;
+      sin: number;
+      alpha: number;
+      damage: number;
+      struckX: number;
+      struckY: number;
+      look: ReturnType<typeof rockSurface>;
+    },
+    segments: Float32Array,
+    widthShare: number,
+    fade: number,
+    major: boolean
+  ): void {
+    const { x, y, size, pixel, cos, sin, alpha, damage, look } = rock;
+    for (let i = 0; i < segments.length; i += 5) {
+      const ax = segments[i] as number;
+      const ay = segments[i + 1] as number;
+      const bx = segments[i + 2] as number;
+      const by = segments[i + 3] as number;
+      const spread = rockFaultSpread(
+        form.seed,
+        rock.struckX,
+        rock.struckY,
+        (ax + bx) / 2,
+        (ay + by) / 2,
+        damage
+      );
+      const strength =
+        (major
+          ? rockVeinStrength(form.mineral, damage, spread)
+          : look.crackle + ROCK_LIGHT.crackleDamage * damage * spread) *
+        (segments[i + 4] as number) *
+        fade;
+      const width =
+        look.veinWidth * widthShare * (1 + ROCK_LIGHT.veinDamageWidth * damage * spread) * size;
+      const drawn = Math.max(width, pixel * ROCK_LIGHT.veinMinPixels);
+      const thin = width / (pixel * ROCK_LIGHT.veinMinPixels);
+      const coverage = Math.min(
+        1,
+        major ? ROCK_LIGHT.veinCoverageFloor + (1 - ROCK_LIGHT.veinCoverageFloor) * thin : thin
+      );
+      const fromX = x + (cos * ax - sin * ay) * size;
+      const fromY = y + (sin * ax + cos * ay) * size;
+      const toX = x + (cos * bx - sin * by) * size;
+      const toY = y + (sin * bx + cos * by) * size;
+      if (major && look.veinLip > 0) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = colorStyle(0, 0, 0, look.veinLip * coverage * alpha * 0.8);
+        ctx.lineWidth = drawn * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(fromX, fromY);
+        ctx.lineTo(toX, toY);
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      if (strength <= 0) {
+        continue;
+      }
+      const veinColor = rockVeinColor(form.mineral);
+      const glow = strength * 0.2 * alpha;
+      ctx.strokeStyle = colorStyle(
+        veinColor[0] * glow,
+        veinColor[1] * glow,
+        veinColor[2] * glow,
+        1
+      );
+      ctx.lineWidth = drawn * ROCK_LIGHT.veinGlow;
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+      const core = strength * coverage * alpha;
+      ctx.strokeStyle = colorStyle(
+        veinColor[0] * core,
+        veinColor[1] * core,
+        veinColor[2] * core,
+        1
+      );
+      ctx.lineWidth = drawn;
+      ctx.stroke();
+    }
   }
 
   /**

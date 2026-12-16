@@ -110,7 +110,7 @@ export async function createManifest(
   if ((await lstat(join(root, 'public'))).isSymbolicLink()) {
     throw new Error('Symlink is not an asset input: public');
   }
-  for (const path of [...references].sort()) {
+  for (const path of [...references].sort((a, b) => a.localeCompare(b))) {
     if (!PUBLIC_PATH.test(path) || path.includes('..') || path.includes('//')) {
       throw new Error(`Unsafe public path: ${path}`);
     }

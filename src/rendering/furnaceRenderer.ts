@@ -788,7 +788,9 @@ export function drawFurnacePipes(viewerPosition: Position, now = performance.now
       });
       const from = clip(start),
         to = clip(end);
-      const key = [`${from.x},${from.y}`, `${to.x},${to.y}`].sort().join(':');
+      const key = [`${from.x},${from.y}`, `${to.x},${to.y}`]
+        .sort((a, b) => a.localeCompare(b))
+        .join(':');
       if (frontierSegments.has(key)) {
         continue;
       }

@@ -62,7 +62,7 @@ export function clientAssetGraph(manifest, entries) {
     gameplay.every((path) => reachable.has(path)),
     'Gameplay bundle is unreachable'
   );
-  return [...reachable].sort();
+  return [...reachable].sort((a, b) => a.localeCompare(b));
 }
 /** Astro hydration loads island entries from attributes, alongside ordinary scripts. */
 export function clientDocumentAssets(html) {

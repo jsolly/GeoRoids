@@ -65,7 +65,7 @@ export class CollisionAuthority {
           canHit(ship.id, candidate) &&
           circlesOverlap(ship.position, ship.radius, candidate.position, candidate.size)
       );
-      if (rock) {
+      if (rock !== undefined) {
         hits.push({ shipId: ship.id, asteroidId: rock.id });
       }
     }
@@ -132,7 +132,7 @@ export class CollisionAuthority {
             asteroidCollisionRadius(candidate)
           )
       );
-      if (asteroid) {
+      if (asteroid !== undefined) {
         hits.push({ asteroidId: asteroid.id, pickupId: pickup.id });
       }
     }

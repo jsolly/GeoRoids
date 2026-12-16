@@ -323,7 +323,7 @@ function drawDiscoveredBelt(
     context.stroke();
   }
   const label = revealed[Math.floor(revealed.length / 2)];
-  if (label) {
+  if (label !== undefined) {
     context.save();
     context.translate(label.x, label.y);
     context.font = `${11 / frame.scale}px monospace`;
@@ -467,7 +467,7 @@ function drawNearbyResources(
             .find((value) => value !== undefined);
     const x = roid.position.x * frame.scale;
     const y = roid.position.y * frame.scale;
-    const size = universeMapMarkScreenSize(material ? 5 : 3, frame.zoom);
+    const size = universeMapMarkScreenSize(material !== undefined ? 5 : 3, frame.zoom);
     drawResourceMapMark(context, 'asteroid', x, y, size, asteroidMapInk(material), material);
     if (roid.surge === true) {
       drawSurgeMapRing(context, x, y, size);
@@ -580,7 +580,7 @@ function drawCrew(
   const players = local ? [local, ...crew] : crew;
   for (const player of players) {
     // A downed pilot's rescue beacon marks its hull on the chart.
-    if (player.ship.downedUntil) {
+    if ((player.ship.downedUntil ?? 0) > 0) {
       const beacon = player.ship.position;
       context.save();
       context.strokeStyle = '#ffbd69';
@@ -644,7 +644,7 @@ function accessibleLocations(assets: readonly MapAsset[]): string[] {
     isRevealed(position, getWorldExploration())
   );
   const locations = [
-    ...(knownBelt
+    ...(knownBelt !== undefined
       ? [{ name: 'Asteroid belt · rich mining / surface crawlers', position: knownBelt }]
       : []),
     { name: `${RICOCHET_COURT.name} · bank-shot dueling`, position: RICOCHET_COURT.center },

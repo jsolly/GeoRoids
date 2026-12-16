@@ -101,12 +101,16 @@ while the surviving deterministic cases define the automated proof.
   Resource Tap and Boost Coupling instead select a living host within a fixed
   280-unit hull gap; Boost Coupling cannot couple a spider. Resource Tap extracts
   four spaced canister bursts across 90 frames and leaves the rock intact.
-  The attached cable preserves the asteroid's momentum and applies a correction
-  only while stretched; it never reels or throws attached cargo. A towed rock delivered inside a furnace's
-  85-unit intake is consumed and awards the Hauler plus every recorded Scout
-  the full material reward. Towed ordinary cargo that overlaps another asteroid uses the
-  ordinary collision break on both rocks and drops the cable; a towed colossal
-  deposit breaks the other rock and keeps its cables. Towed ordinary cargo that
+  The attached cable is a damped two-way spring (`shared/physics/towSpring.ts`):
+  it tugs on attach, lets cargo swing and settle, holds the Hauler back by the
+  cargo's share of the load, and snaps past its tension cap while overstretched.
+  A rock delivers when its own centre enters a furnace's 85-unit intake, on the
+  cable or slung off it (for `TOW_SPRING.SLING_FRAMES` while still moving at
+  `TOW_SPRING.SLING_MIN_SPEED` or faster), wherever the Hauler is; it awards the
+  Hauler plus every recorded Scout the full material reward. Towed ordinary cargo
+  that strikes another asteroid with at least `IMPACT.CARGO_SMASH_IMPULSE`
+  shatters both rocks and drops the cable, while a softer blow bounces them
+  apart; a towed colossal deposit breaks the other rock and keeps its cables. Towed ordinary cargo that
   overlaps another ship deals an asteroid impact, then breaks and drops the
   cable. The Hauler remains unharmed by its own cargo. A colossal deposit needs
   two Tow Cables before it hauls; one Boost Coupling ignites it at a crawl and two give full speed; rams

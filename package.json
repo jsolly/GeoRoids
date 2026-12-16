@@ -117,7 +117,9 @@
     "smol-toml": "^1.6.1",
     "markdownlint-cli2": {
       "markdown-it": "^14.2.0"
-    }
+    },
+    "css-what": "8.1.0",
+    "katex": "0.18.2"
   },
   "allowScripts": {
     "canvas@3.2.3": true,

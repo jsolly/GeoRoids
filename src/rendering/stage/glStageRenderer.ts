@@ -79,6 +79,7 @@ int g_mineral;
 uint g_seed;
 float g_squash;
 vec2 g_dir;
+float g_chip;
 float rockOffset(int k) {
   return 1.0;
 }

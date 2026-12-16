@@ -464,7 +464,7 @@ export function stageRockMesh(seed: number, mineral: number): StageMesh {
   for (let i = 0; i < count; i++) {
     offsets.push(0.74 + next() * 0.26);
   }
-  const form: RockForm = { count, mineral, seed, squash: 0, dirX: 1, dirY: 0 };
+  const form: RockForm = { count, mineral, seed, squash: 0, dirX: 1, dirY: 0, chip: 0 };
   const builder = new StageMeshBuilder(seed);
   const corner: [number, number, number, number] = [0, 0, 0, 0];
   const facets = count * ROCK_FACETS_PER_VERTEX;

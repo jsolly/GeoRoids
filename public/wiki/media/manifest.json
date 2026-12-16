@@ -8,7 +8,7 @@
   "height": 360,
   "fps": 10,
   "frameCount": 48,
-  "encoder": "Pillow 12.3.0",
+  "encoder": "Pillow 13.0.0",
   "assets": {
     "scout": {
       "frameHashes": [

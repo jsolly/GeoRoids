@@ -17,7 +17,10 @@ browser suites; he kept the server connection tests the same day.
 
 Vitest runs through `config/testing/vitest.ts`, selected by `TEST_SUITE` (an unknown name fails).
 `npm test` runs both suites; `TEST_SUITE=e2e` needs `npm run build` and `npm run browser:install`
-first, and `npm run test:server` needs neither. Each runs at most four files at once, never more
+first, and `npm run test:server` needs neither. In a Claude Code cloud session, `.cursor/install-app.sh`
+installs the pinned Chromium instead and exports `PLAYWRIGHT_BROWSERS_PATH` (its printed line, or
+the session environment the SessionStart hook writes). When the download host refuses, the image's
+older `/opt/pw-browsers` build stands in under the pinned revision's name; CI runs the pinned one. Each runs at most four files at once, never more
 than the CPUs the machine gives it, because each file runs its own game server (and, for `e2e`,
 Chromium). The server holds one world per process, so each file runs in its own forked worker.
 
@@ -39,7 +42,7 @@ Chromium). The server holds one world per process, so each file runs in its own 
   with a fresh in-memory world, serving `dist/` on its own origin as a Railway preview does, so the
   client joins over the real same-origin `/ws`.
 - The game page finds its controls by the element ids and roles in
-  `scripts/ci-browser-sanity-controls.ts`, which the hosted sanity check shares. What the canvas
+  `scripts/ci-browser-sanity-controls.ts`; the hosted sanity check loads the candidate's copy. What the canvas
   draws is read from the frames the server sends the page (`watchPoses` in
   `tests/game/game.helpers.ts`), never from the page's own state.
 - Write each scenario from what a player or caller would really do; a test must fail if the
@@ -65,7 +68,8 @@ npm test -- tests/game/joining.test.ts     # one area
 ```
 
 CI's `scenario-tests` lane builds and runs both suites; `npm run check:changed` runs only the static
-checks before a push, and `npm run gate` runs the complete battery locally.
+checks before a push, and `npm run gate` runs CI's static, Actions and scenario lanes locally
+([CI and local review](../docs/ci-and-local-review.md)).
 
 ## Basic manual browser sanity check
 
@@ -76,57 +80,33 @@ cloud-session mechanics live in [cloud sessions](../docs/agent-operations.md#clo
 
 ## Hosted browser sanity
 
-The `Browser sanity` workflow runs the basic sanity check once daily at 10:23 UTC against
-the scheduled `main` commit. It uses an ephemeral local world on a hosted runner,
-so the daily run checks the repository build rather than the live production site.
-GitHub scheduling is best effort. Manual dispatch remains available with an exact
-candidate commit as a scoped alternative to the basic local sanity check.
-For a UI change, dispatch from `main`, with the candidate PR kept in draft.
-The verification script comes from the workflow commit, separately from the
-candidate checkout. It checks desktop and mobile Chromium viewports, joins through
-the start screen, sends playfield input, opens and closes the map, visits `/wiki/`
-and `/debug`, and fails on page or console errors. Because that script is older
-than the candidate it checks, `scripts/ci-browser-sanity-controls.ts` finds what it
-drives by the components' element ids (plus the role each control must keep),
-never by visible copy, so a candidate may rename a control and still pass before
-it lands. To rename one of those ids, first land a script change that accepts the
-old and the new id, then the component change, then drop the old id. The mobile
-profile opens the map as a phone pilot does, holding a touch on the radar until
-the map appears, since a tap leaves it closed. It retains screenshots, short
-videos, the server log and a receipt, including on failures. It also prints the
-receipt JSON in the `Run the local browser sanity` step's log, so an agent can
-read the verdict without downloading the artifact. The receipt also records up
-to 50 console warnings and a dropped-warning count. Inspect every warning; a
-truncated warning inventory cannot establish a clean console.
+The `Browser sanity` workflow is an optional check of the WebGL2 renderer in real
+Chromium; the `e2e` scenarios draw with the Canvas 2D renderer. Every exercise
+opens the game with `?renderer=webgl2` (plus `performance=1`, or `collect` for
+`phone-diagnostics`, which exposes the backend the page reports) and fails unless
+the page draws WebGL2 frames, because the renderer falls back to Canvas 2D
+silently. Hosted runners have no GPU, so Chromium draws WebGL2 in software:
+the run checks that the renderer starts and draws, not GPU behavior or
+performance. Dispatch it from `main` with an exact commit when a renderer change
+needs that look. It also runs
+daily at 10:23 UTC against `main`, and skips a day when `main` has not moved since
+the last successful daily run. It serves the candidate with an ephemeral local
+world on a hosted runner, never the live site. The `basic` exercise joins on
+desktop and mobile Chromium viewports, sends playfield input, opens and closes
+the map, visits `/wiki/` and `/debug`, and fails on page or console errors. It
+loads `scripts/ci-browser-sanity-controls.ts` from the candidate, so a change
+that renames a control id updates that module in the same commit. It retains
+screenshots, short videos, the server log and a receipt, and prints the receipt
+JSON in the `Run the local browser sanity` step's log. Mobile emulation does not
+establish physical touch, audio or iPhone memory behavior. Regression assertions
+belong in the scenario suites.
 
-Read the actual receipt and inspect the images before marking the PR ready. Then
-arm native squash auto-merge on that head
-(`gh pr merge <n> --auto --squash --match-head-commit <sha>`). A green job alone
-does not certify appearance.
-Missing, failed or mismatched-commit evidence remains unverified. This workflow
-does not replace the mandatory local code gate, independent review, production
-sanity check or physical-device acceptance. Mobile emulation does not establish iPhone
-memory behavior, physical touch, audio or remote-motion quality. Regression assertions
-belong in the scenario suite; keep this a small manual sanity check.
-
-The optional `focus` input selects one brief exercise, with `basic` retaining the
-default checks above. `remote-motion` joins two independent pilots, retains the
-observer's video and before/after images, and records only their identified
-authoritative poses while the subject steers. It does not interrupt snapshots or
-assert packet-free animation or perceptual quality. `phone-diagnostics` uses
-`/?performance=collect` in one mobile-viewport runtime, records a short flight
-and map visit through Start/Stop/Download, and retains the raw export plus a
-checksum-verified summary. Its receipt counts optional bitmap-budget and
-heartbeat fields; absent fields on a main self-check do not prove a candidate
-implements them. Inspect the actual candidate's raw fields and clocks. These
-exercises remain manual evidence, with physical iPhone acceptance still required.
-
-The remote observer loads the exact candidate's production snapshot decoder as
-code under test. Trusted workflow code verifies the checkout and decoder file,
-then validates only the identified finite poses it needs; the sanity assertions
-stay in the verification checkout. The receipt records both commit identities
-and the candidate decoder file hash. Protocol rejection or a malformed result
-fails the focus without retaining joined credentials or raw worlds.
+The optional `focus` input selects one other exercise. `remote-motion` joins two
+pilots and records the observer's view of the subject's authoritative poses while
+it steers, decoding them with the candidate's own snapshot decoder, which trusted
+workflow code verifies against the checked-out commit first. `phone-diagnostics`
+records a short flight and map visit through `/?performance=collect&renderer=webgl2` in a mobile
+viewport and retains the raw export with a checksum-verified summary.
 
 ## Manual performance and media tools
 

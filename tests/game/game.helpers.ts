@@ -8,14 +8,20 @@ import type { GameServer } from '../helpers/game-server';
 // Black-box helpers for the game page: opening it as a new visitor, joining as a named pilot, and
 // reading from the frames the server sends the page who the pilot is and where every ship is.
 
-export async function openGame(browser: Browser, game: GameServer, device: Device) {
+/** Opens the game page, or with `route: '/debug'` the same game with its diagnostics. */
+export async function openGame(
+  browser: Browser,
+  game: GameServer,
+  device: Device,
+  route: '/' | '/debug' = '/'
+) {
   const context = await newVisitor(browser, device);
   const page = await context.newPage();
   const errors = collectErrors(page);
   // Attached before the page loads, so it sees the game socket from its first frame.
   const seen = watchPoses(page);
   page.setDefaultTimeout(15_000);
-  const response = await page.goto(game.origin);
+  const response = await page.goto(`${game.origin}${route}`);
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
   }

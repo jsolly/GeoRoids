@@ -14,7 +14,7 @@ from pathlib import Path
 import PIL
 from PIL import Image
 
-EXPECTED_PILLOW = "12.3.0"
+EXPECTED_PILLOW = "13.0.0"
 
 
 class EncoderArguments(argparse.Namespace):

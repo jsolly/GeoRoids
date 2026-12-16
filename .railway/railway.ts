@@ -7,8 +7,8 @@ export default defineRailway(() => {
     build: {
       builder: 'RAILPACK',
       buildEnvironment: 'V3',
-      // Railway cannot be pinned; this is the release production last built with, so CI's
-      // railpack-build lane reproduces that build. Move it with scripts/railpack-build.sh.
+      // Railway cannot be pinned; this is a release production has built with, bumped when
+      // convenient, which CI's railpack-build lane builds. Move it with scripts/railpack-build.sh.
       // railpack.json keeps .mise.toml and mise.lock out of the build; .nvmrc pins Node.
       railpackVersion: '0.46.1',
     },

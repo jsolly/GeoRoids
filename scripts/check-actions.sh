@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lint GitHub Actions workflows with actionlint + ShellCheck.
+# Lint GitHub Actions workflows with actionlint + ShellCheck, and check that every
+# `npm run <script>` a workflow runs is a package.json script.
 #
 # Both tools come from official release archives pinned by version and SHA-256
 # per platform below, never from an npm wrapper: neither upstream release is
@@ -9,7 +10,7 @@
 # caller's SHELLCHECK_OPTS is dropped.
 #
 # This repository owns this helper at scripts/check-actions.sh. package.json
-# selects it with check:actions, scripts/gate.mjs runs it, and CI runs
+# selects it with check:actions, gate/run.sh runs it, and CI runs
 # `npm run check:actions` after actions/checkout. No npm dependency.
 set -euo pipefail
 unset SHELLCHECK_OPTS
@@ -19,6 +20,27 @@ cd "$ROOT"
 # actionlint lints the nearest ancestor holding both, so anywhere else it would lint a parent repo.
 if [[ ! -d .github/workflows || ! -e .git ]]; then
   echo "✗ $ROOT is not a repository root with .github/workflows — run this as <repo>/scripts/check-actions.sh" >&2
+  exit 1
+fi
+
+# actionlint cannot see package.json, so a workflow step that runs a removed npm script passes it
+# and fails only when that workflow next runs. Every `npm run <script>` must name a defined script.
+# shellcheck disable=SC2016  # the program's ${…} template literals are JavaScript, not shell
+missing="$(node -e '
+  const { readFileSync, readdirSync } = require("node:fs");
+  const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts ?? {};
+  for (const file of readdirSync(".github/workflows").filter((name) => /\.ya?ml$/u.test(name))) {
+    const lines = readFileSync(`.github/workflows/${file}`, "utf8").split("\n");
+    lines.forEach((line, index) => {
+      for (const [, name] of line.matchAll(/\bnpm run(?:-script)? ([^\s;&|)"\x27]+)/gu)) {
+        if (!Object.hasOwn(scripts, name)) console.log(`.github/workflows/${file}:${index + 1}: npm run ${name}`);
+      }
+    });
+  }
+')"
+if [[ -n "$missing" ]]; then
+  echo "✗ workflows run npm scripts that package.json does not define:" >&2
+  echo "$missing" >&2
   exit 1
 fi
 

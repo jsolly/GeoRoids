@@ -132,7 +132,7 @@ const FPS = 10;
 const FRAME_COUNT = 48;
 const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
-const ENCODER_VERSION = 'Pillow 12.3.0';
+const ENCODER_VERSION = 'Pillow 13.0.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 const STAR_SEED = 0x9e3779b9;
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize

@@ -31,11 +31,11 @@ The Svelte shell imports the browser runtime after mounting and sends commands t
 
 The companion player manual is built at `/wiki/` on the same client origin. It covers ship abilities and game mechanics with searchable articles, a ship comparison, and playable GIF demonstrations. The game title screen links to it.
 
-See [manual maintenance](docs/wiki-maintenance.md) for content, reproducible media generation, and the source-review gate, and [coverage](docs/wiki-coverage.md) for the mechanic inventory. `npm run check:wiki` is part of the production build and flags gameplay changes that need a documentation review.
+See [manual maintenance](docs/wiki-maintenance.md) for content and media generation, and [coverage](docs/wiki-coverage.md) for the mechanic inventory.
 
 ## Verification
 
-The automated tests are two player-scenario suites, Chromium on the built client and real WebSocket clients against a real game server; [tests/AGENTS.md](tests/AGENTS.md) explains them. Run the complete gate before publication; [CI and local review](docs/ci-and-local-review.md#local-review) owns its stages and evidence requirements.
+The automated tests are two player-scenario suites, Chromium on the built client and real WebSocket clients against a real game server; [tests/AGENTS.md](tests/AGENTS.md) explains them. Before a push, run `npm run check:changed`; CI is the required gate, and [CI and local review](docs/ci-and-local-review.md) owns what runs where.
 
 TypeScript checks the client, server, shared protocol, scripts, tests and build configuration. `strict` (including `noImplicitAny`) is enforced alongside checked indexed access, exact optional properties, index-signature bracket access and side-effect import checking. Clear absent optional state with `delete`; use `| undefined` only when an API intentionally distinguishes clearing a value from leaving it unchanged.
 
@@ -63,7 +63,7 @@ Successful production Git deployments establish the release; metadata is diagnos
 
 The recovered reference sheets, canonical vector assets, palette and provenance are indexed in [georoids-art/README.md](georoids-art/README.md). Runtime ship, EO satellite and mineral geometry generates the matching SVG assets.
 
-Contributions use topic branches and pull requests that merge on green `CI / ci`. The agent that opens a pull request arms native squash auto-merge on its reviewed head; convert one to a draft, or run `gh pr merge --disable-auto`, to hold it. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
+Contributions use topic branches and pull requests that merge on green `CI / ci`. [AGENTS.md](AGENTS.md#ship) owns merging. Direct pushes to `main` are reserved for an emergency the maintainer explicitly authorizes. Use Conventional Commits with a scope and include relevant validation.
 
 [Apache-2.0 license](LICENSE)
 

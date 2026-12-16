@@ -14,10 +14,9 @@
 # .mise.toml pins local development tools only; Railway must never read it.
 #
 # RAILPACK_VERSION must equal build.railpackVersion in .railway/railway.ts, and
-# START_COMMAND its deploy.startCommand; scripts/railpack-build.test.ts fails
-# otherwise. Railway cannot be pinned and builds with its current release, so
-# the pin follows the release production's build log last named
-# (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
+# START_COMMAND its deploy.startCommand; keep them in step by hand. Railway cannot
+# be pinned and builds with its current release, so the pin is a release
+# production has used, bumped when convenient (.railway/README.md). The release archive is checked against its pinned SHA-256, and the
 # frontend and BuildKit images are pinned by digest. Railpack's plan names its own
 # builder and runtime images by tag, exactly as on Railway. Not reproduced:
 # Railway's BuildKit daemon, its service variables and build secrets. No Railway

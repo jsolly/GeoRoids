@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import type { Locator, Page } from 'playwright';
 
-// The trusted sanity script comes from the workflow commit while the page under test comes from
-// the candidate, so it finds what it drives by the element ids the components already carry and
-// the role each one must still have. Visible copy is the candidate's to change: matching a label
-// here made a candidate that renamed the join button fail until it had landed on main.
+// The e2e scenarios and the hosted Browser sanity check (which loads the candidate checkout's copy
+// of this module) find what they drive by the element ids the components carry and the role each
+// one must keep, never by visible copy, so rewording a control breaks neither. A change that
+// renames an id updates it here in the same commit.
 function control(page: Page, id: string, role: 'button' | 'dialog' | 'heading' | 'textbox') {
   return page.locator(`#${id}`).and(page.getByRole(role));
 }

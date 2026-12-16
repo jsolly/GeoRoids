@@ -45,11 +45,11 @@ gate_enter_committing_tree() { # <shim path> [<hook arguments>…]: the hook is 
     }
 
     # === Pre-commit checks ==========================================================
-# Commits run only the fast checks: the staged secrets scan, the offline workflow audit, Markdown lint
-# when Markdown is staged, the Bash floor and lint. Before a push, `npm run check:changed` runs the checks
-# the change reaches; GitHub Actions CI runs every step of the complete battery (`npm run gate`,
-# gate/run.sh) on each push. Secrets,
-# markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
+# Commits run only the fast checks: Markdown lint when Markdown is staged, the Bash floor, then the
+# hook's auto-fix of fully staged files, lint and component formatting. Before a push,
+# `npm run check:changed` runs the static checks; GitHub Actions CI is the required gate, and
+# docs/ci-and-local-review.md owns what runs where.
+# Markdown-lint-on-change and the failure trap are keyed off `git diff --cached` (the staged index).
 # DEFINITIONS ONLY — no side effects on source.
 
 gate__on_commit_err() {
@@ -85,25 +85,17 @@ gate_markdown_lint_staged() {
   gate__markdown_lint_paths < <(git diff --cached --name-only --diff-filter=ACMRT)
 }
 
-# gate_begin_commit: the pre-commit preamble in one call. Skips on the two states where checking is
-# wrong or wasteful, then runs staged Markdown lint and arms the failure trap; the hook runs its repo-specific steps after. Calls
-# `exit 0` itself on every skip path.
+# gate_begin_commit: the pre-commit preamble in one call. Skips a commit that stages no change, then
+# runs staged Markdown lint and arms the failure trap; the hook runs its repo-specific steps after. A
+# merge, rebase or cherry-pick commit is checked like any other: conflict resolution can break lint as
+# easily as any edit. Calls `exit 0` itself on the skip path.
 gate_begin_commit() { # <repo-name>
   GATE_REPO="$1"
-  local gitdir
   if [ -z "${GATE_COMMITTING_TREE:-}" ] || [ "$GATE_COMMITTING_TREE" != "${ROOT:-}" ]; then
     echo "✗ $GATE_REPO: .git-hooks/pre-commit must call gate_enter_committing_tree \"\${BASH_SOURCE[0]}\" right after sourcing gate-lib and must not reassign ROOT — otherwise a linked worktree commit can gate another checkout's tree (anthropics/claude-code#88747)" >&2
     exit 1
   fi
-  gitdir="$(git rev-parse --git-dir 2>/dev/null || echo .git)"
-  # (1) Merge / rebase / cherry-pick in progress: the commits being replayed were already checked
-  # on their original authoring, so pass.
-  if [ -e "$gitdir/MERGE_HEAD" ] || [ -e "$gitdir/CHERRY_PICK_HEAD" ] \
-     || [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]; then
-    echo "▶ merge/rebase in progress — skipping the remaining checks (replayed commits were already checked; CI validates the result)"
-    exit 0
-  fi
-  # (2) Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new tree to check.
+  # Nothing staged vs HEAD: a message-only `--amend` or an empty commit — no new tree to check.
   if git diff --cached --quiet 2>/dev/null; then
     echo "▶ no staged changes vs HEAD — skipping the checks (message-only amend / empty commit)"
     exit 0

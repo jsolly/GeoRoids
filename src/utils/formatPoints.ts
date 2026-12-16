@@ -10,8 +10,8 @@
  * the furnace-lot cost at :77 but interpolates the Town Store offer costs raw
  * at :103, so the Wiki reference reads "1000 banked points" where the store
  * panel now reads "1,000". That split is out of this module's reach -- the Wiki
- * reference is generated prose with its own review gate -- and is recorded
- * rather than cited as agreement.
+ * reference is generated prose owned by `src/wiki/gameReference.ts` -- and is
+ * recorded rather than cited as agreement.
  *
  * The practical hazard is a comma-decimal locale: a furnace plate reading
  * "SCORE 24,000" is twenty-four thousand in en-US and twenty-four in de-DE.

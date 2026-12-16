@@ -1,7 +1,7 @@
 ---
 # Checkov for the prepared CloudFormation template at
 # config/aws/static-assets/template.json. YAML syntax stays with yamllint.
-# scripts/security-scan.sh requires the template and this file before invoking
+# scripts/check-checkov.sh requires the template and this file before invoking
 # uvx, because checkov exits 0 on a missing -f path. No CKV_* wildcards.
 # Resource-level comments would mute the same IDs; keep justifications here.
 framework:

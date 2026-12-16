@@ -93,8 +93,8 @@ const PHONE = {
   gap: 6,
 } as const;
 
-/** Room the phone tool menu takes under the top cluster before notices may start. */
-const PHONE_TOOL_MENU_ROOM = 96;
+/** Notices start this far under the phone's top cluster. */
+const PHONE_NOTICE_GAP = 14;
 
 function safeAreaProbe(): HTMLElement | null {
   return typeof document === 'undefined'
@@ -227,8 +227,7 @@ export function computeHudLayout(
         y: viewport.height - padBottom - TOUCH.ACTION_RESERVE - miniMapSize,
         size: miniMapSize,
       };
-  // The phone tool menu hangs under the roster on the right, so the event line takes the left
-  // column under the build order, and notices drop below the menu.
+  // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
 
   return {
@@ -240,7 +239,7 @@ export function computeHudLayout(
     objective,
     roster,
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
-    notificationY: topClusterBottom + PHONE_TOOL_MENU_ROOM,
+    notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
     // Brake, Contour Lock and the fire stick share the band above the bottom safe area.
     controls: {

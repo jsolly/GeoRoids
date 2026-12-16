@@ -125,10 +125,13 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
 
 /**
  * The layers every physical impact is built from: a crack transient, the
- * struck body's pitched voice, a sub drop and a debris tail.
+ * struck body's pitched voice, a sub drop and a debris tail. A shot-apart
+ * rock also shatters (glass for ice and crystal, metal for gold and rubble),
+ * so the break's bright transient rides well above any chip that led to it.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 3 },
+  { asset: shatterOf, gainDb: 0 },
   { asset: mineral('body'), gainDb: 0, sizePitch: [3, -5] },
   { asset: 'impact-sub', gainDb: -3, sizePitch: [2, -3], sizeGainDb: [-6, 1] },
   { asset: mineral('debris'), gainDb: -9, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-3, 1] },
@@ -428,24 +431,99 @@ export const CUES = {
     minIntervalMs: 30,
     priority: 1,
   },
-  'ui-select': {
+  /** Ship picks: each hull answers in its own voice, a nimble chirp or a heavy servo and rev. */
+  'select-scout': {
     ...base,
     bus: 'ui',
-    asset: 'ui-select',
-    gainDb: -10,
+    asset: 'select-scout',
+    gainDb: -9,
     voices: 2,
-    pitchJitter: 0.15,
-    priority: 1,
+    pitchJitter: 0,
+    priority: 2,
   },
-  'ui-confirm': {
+  'select-hauler': {
     ...base,
     bus: 'ui',
-    asset: 'ui-confirm',
+    asset: 'select-hauler',
     gainDb: -8,
+    voices: 2,
+    pitchJitter: 0,
+    priority: 2,
+  },
+  /** Enter Universe: spool, whoosh and the ignition hit that lands on the launch's flash. */
+  'launch-ignition': {
+    ...base,
+    bus: 'focus',
+    asset: 'launch-ignition',
+    gainDb: -4,
     voices: 1,
     pitchJitter: 0,
-    duck: [5, 0.5],
-    priority: 6,
+    gainJitterDb: 0,
+    priority: 9,
+  },
+  /**
+   * The HUD's credits counter taking a reward as its flying figure lands: a bright confirm over
+   * a glitter of coins, on the interface bus so it cuts through a busy fight.
+   */
+  'hud-credit': {
+    ...base,
+    bus: 'ui',
+    layers: [
+      { asset: 'ui-confirm', gainDb: 0 },
+      { asset: 'reward-glitter', gainDb: -4, delayMs: 20 },
+    ],
+    gainDb: -3,
+    voices: 2,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    priority: 5,
+  },
+  /** The counter rolling up to its new balance: quick ticks climbing in pitch (`semitones`). */
+  'hud-count': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-tick',
+    gainDb: -6,
+    voices: 3,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 45,
+    priority: 3,
+  },
+  /** A mote of ore landing in the hold bar. */
+  'hud-ore': {
+    ...base,
+    bus: 'ui',
+    asset: 'ui-tick',
+    gainDb: -8,
+    voices: 3,
+    pitchJitter: 0.4,
+    minIntervalMs: 50,
+    priority: 3,
+  },
+  /** The hull alarm repeating while the hull stays critical, so the danger never goes quiet. */
+  'hud-hull-critical': {
+    ...base,
+    bus: 'focus',
+    asset: 'hull-alarm',
+    gainDb: -13,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 1500,
+    priority: 7,
+  },
+  /** A partner went down and needs a rescue. */
+  'hud-partner-down': {
+    ...base,
+    bus: 'ui',
+    asset: 'warning',
+    gainDb: -10,
+    voices: 1,
+    pitchJitter: 0,
+    gainJitterDb: 0,
+    minIntervalMs: 800,
+    priority: 7,
   },
   /**
    * A hull or towed cargo striking a body: a knock whose weight follows

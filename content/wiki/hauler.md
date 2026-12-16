@@ -17,7 +17,7 @@ media:
 
 ## Utility slot
 
-Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel or keys 1–3, or the Equipment menu on a phone. E, middle-click or tapping your own ship on a phone uses the selected tool.
+Hauler is the larger cargo ship with stronger mining lasers and Tow Cable as its starter tool. Find Resource Tap and Boost Coupling as [rare equipment drops](/wiki/#loot-growth), usually in spider nests, then switch owned tools live with the scroll wheel or keys 1–3, or the Tool chip on a phone. E, middle-click or tapping your own ship on a phone uses the selected tool.
 
 ## Resource Tap E
 
@@ -25,15 +25,15 @@ Middle-click near a rock to extract collectible canisters without destroying it;
 
 ## Tow cable E
 
-Aim at a rock or spider and middle-click to shoot a tow line; it attaches on contact, a miss reels back, and distinct cues mark launch, attachment, and disengagement. Fly latched cargo close to a lit furnace's intake, or middle-click again to release it early; only one Hauler can tow an ordinary rock, and no one can shoot a latched rock. Leave room for cargo to trail behind you; [delivery pays contributors](/wiki/#teamwork) when the furnace takes it in.
+Aim at a rock or spider and middle-click to shoot a tow line; it attaches on contact with a tug, a miss reels back, and distinct cues mark launch, attachment, and disengagement. The line is springy: cargo swings wide on turns and settles behind you, and a heavy rock holds your Hauler back until it gets moving. Drag cargo into a lit furnace's intake, or sling it there by releasing it while it is still moving; only one Hauler can tow an ordinary rock, and no one can shoot a latched rock. [Delivery pays contributors](/wiki/#teamwork) when the furnace takes it in.
 
 ## Cargo collisions
 
-Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash lands heavy with a crumple of metal or a burst of glass, the snapping cable whips, the cable creaks each time it snaps taut and again as it keeps hauling, and a rising tone builds as the cargo picks up speed.
+Swing towed cargo hard into another rock and both shatter and the cable drops; a gentle nudge just bounces them apart. A taut line holds even at full thrust against a fixed bumper, but racing a contour rail away from one with slack in the line snaps it. Cargo that hits another ship strikes it like any rock, and colossal deposits survive every smash and need two Haulers towing together to move. With Sound Effects on, the smash lands heavy with a crumple of metal or a burst of glass, the snapping cable whips, the cable creaks each time it snaps taut and again as it keeps hauling, and a rising tone builds as the cargo picks up speed.
 
 ## Reach and release
 
-Resource Tap and Boost Coupling choose a nearby eligible hull; an empty attempt costs no cooldown. Tow Cable follows your aim, uses recharge even on a miss, and middle-click can recall the outgoing line or release latched cargo during recharge. Changing utilities releases attachments, and they break if their host dies or gets too far away; towing preserves momentum rather than reeling the cargo in.
+Resource Tap and Boost Coupling choose a nearby eligible hull; an empty attempt costs no cooldown. Tow Cable follows your aim, uses recharge even on a miss, and middle-click can recall the outgoing line or release latched cargo during recharge. Changing utilities releases attachments, and they break if their host dies or gets too far away; the cable pulls cargo along rather than reeling it in.
 
 ## Boost Coupling E
 

@@ -197,8 +197,8 @@ and `<out>/summary.json` with each run's world (seed, worker,
 spiders, staged), its steps (measurements and notes, no pass or fail), a
 harness `error` if the run itself broke, how many harness
 pilots and ships were on screen at each frame, page errors, the clip's audio
-analysis, its sync readings and the browser used. Phone clips are recorded at 780x1688 (half the
-DPR 3 backing size).
+analysis, its sync readings and the browser used. Phone clips are recorded at the 390x844 CSS
+viewport: Playwright records CSS pixels and never scales up, so a larger size only pads the picture.
 
 How the sound is captured: an init script wraps `AudioNode.connect` so every
 connection to an `AudioContext`'s speakers is mirrored into a
@@ -434,7 +434,7 @@ or retries a throw: `tow` turns onto the cargo from rest and throws once
 `missed` or `tool did not fire` with the aim error and gap. `mine` fires at
 its staged rock and reports the rock if it gave up; `deliver` and `smash` line
 up and make one straight run (the cargo shatters only on a hard blow,
-`IMPACT.CARGO_SMASH`, so `smash` passes the target's flank at cruise); `ram`
+`IMPACT.CARGO_SMASH_IMPULSE`, so `smash` passes the target's flank at cruise); `ram`
 flies into its staged wall.
 
 ## Known limitations

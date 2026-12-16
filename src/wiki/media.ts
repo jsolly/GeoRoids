@@ -34,11 +34,11 @@ export const media: Record<string, WikiMediaEntry> = {
     title: 'Hauler tow cable and furnace delivery',
     alt: 'A Hauler tows a spinning asteroid behind its hull toward a furnace while a Scout watches the shared delivery score.',
     caption:
-      'Controlled demonstration: aim and E shoot a line that attaches on contact with a moving asteroid, the rock trails behind normal Hauler movement, and the crew brings it to a furnace for equal Hauler and Scout credit.',
+      'Controlled demonstration: aim and E shoot a line that attaches on contact with a moving asteroid, the springy cable hauls the rock behind the Hauler while its weight holds the hull back, and the crew brings it into a furnace intake for equal Hauler and Scout credit.',
     sources: [
       'shared/shipAbilities.ts',
       'src/entities/ship/harpoonField.ts',
-      'shared/towCable.ts',
+      'shared/physics/towSpring.ts',
       'shared/shipKits.ts',
       'src/entities/ship/shipRenderer.ts',
       'src/entities/ship/hullOutlines.ts',

@@ -210,6 +210,16 @@ export class Session {
           continue;
         }
         const leader = state?.players.find((player) => player.name === this.options.observerName);
+        if (state && leader && mode === 'orbit' && this.wingmanMode.orbit) {
+          await this.orbitInTrail(pilot, state, leader, index);
+          const target = state.rocks.find((rock) => rock.distance < 320);
+          if (fire && target && Date.now() - lastShot > 650) {
+            lastShot = Date.now();
+            await pilot.fire(state, target);
+          }
+          await sleep(110);
+          continue;
+        }
         if (!(state && leader) || mode === 'idle') {
           await pilot.brake(true);
           await sleep(200);
@@ -248,6 +258,30 @@ export class Session {
       }
       await sleep(110);
     }
+  }
+
+  /**
+   * `orbit`: fly the circle the observer's `cruise` is carving, in trail behind it, so a
+   * circling crew stays a formation on screen (a slot abreast of a circling leader lies on a
+   * wider circle, which the shared cruise speed can never hold). Wingman `index` keeps
+   * `lag * (index + 1)` radians of arc behind the observer: when it falls behind it cuts
+   * inside the circle to gain angle, and when it runs ahead it brakes.
+   */
+  async orbitInTrail(pilot, state, leader, index) {
+    const { centre, radius, clockwise } = this.wingmanMode.orbit;
+    const turn = clockwise === false ? -1 : 1;
+    const lag = (this.wingmanMode.lag ?? 0.85) * (index + 1);
+    const bearingOf = (point) => Math.atan2(point.y - centre.y, point.x - centre.x);
+    const mine = bearingOf(state.ship);
+    const wanted = bearingOf(leader) - turn * lag;
+    const behind = Math.atan2(Math.sin(wanted - mine), Math.cos(wanted - mine)) * turn;
+    await pilot.brake(behind < -0.12);
+    const lane = radius - Math.min(Math.max(behind, 0) * 90, radius * 0.45);
+    const ahead = mine + turn * 0.55;
+    await pilot.steerToward(state, {
+      x: centre.x + Math.cos(ahead) * lane,
+      y: centre.y + Math.sin(ahead) * lane,
+    });
   }
 
   /**

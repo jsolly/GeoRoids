@@ -200,6 +200,14 @@ export class GameStateBroadcaster {
       );
     }
     this.flushImpacts();
+    for (const data of this.gameEngine.abilities.drainTowEvents()) {
+      // A cable's tug or snap is felt by every pilot near its cargo.
+      this.broadcastToAll(
+        { type: 'towEvent', data, timestamp: this.gameEngine.getServerTime() },
+        undefined,
+        (pilot) => isWithinWorldInterest(data.position, pilot.position)
+      );
+    }
     for (const data of this.gameEngine.abilities.drainTapEjections()) {
       this.broadcastToAll({ type: 'tapEjected', data, timestamp: this.gameEngine.getServerTime() });
     }

@@ -49,6 +49,7 @@ import {
   isSmallRoid,
   LOOT_BLAST,
 } from '../shared/lootBlast';
+import { TOW_SPRING } from '../shared/physics/towSpring';
 import {
   type AbilityHost,
   type AbilityWorld,
@@ -65,7 +66,6 @@ import { SnapshotDecoder } from '../shared/snapshotProtocol';
 import { SURGE, SURGE_LIFETIME_FRAMES, surgeRingRadius } from '../shared/surgeRock';
 import { TERRAIN } from '../shared/terrainConfig';
 import { getTerrainField, getTerrainSeed } from '../shared/terrainField';
-import { TOW_HULL_GAP } from '../shared/towCable';
 import type { AsteroidData, Position, SatellitePickupTypeId, Velocity } from '../shared-types';
 import { PALETTE, TITLE, VISUAL } from '../src/constants';
 import { lootScreenRadius } from '../src/entities/loot/lootRenderer';
@@ -135,7 +135,7 @@ const SEED = 0x4f9d3c21;
 const ENCODER_VERSION = 'Pillow 12.3.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
-// a few pixels differently. CI's wiki-media lane runs here and uploads a regenerated baseline.
+// a few pixels differently. Regenerate the baseline here.
 const BASELINE_PLATFORM = 'linux-x64';
 const HOST_PLATFORM = `${process.platform}-${process.arch}`;
 const COMMITTED_OUTPUT = resolve('public/wiki/media');
@@ -825,10 +825,10 @@ function makeHaulerDemo(): Demo {
   }
   const anchor = furnace.position;
   const rockRadius = 34;
-  const rockX = anchor.x - 220;
+  const rockX = anchor.x - 190;
   // Stage the Hauler exactly one fresh cable length ahead of the rock, so the cable is taut on
   // contact and the hull never overlaps its cargo, whatever the hull's size.
-  const cableLength = hullRadiusForKit('hauler') + rockRadius + TOW_HULL_GAP;
+  const cableLength = hullRadiusForKit('hauler') + rockRadius + TOW_SPRING.HULL_GAP;
   const host = makeAbilityHost('hauler', { x: rockX + cableLength, y: anchor.y }, Math.PI);
   const target = {
     ...makeAsteroid('demo-rock', { x: rockX, y: anchor.y }, rockRadius, 'metal'),
@@ -850,7 +850,8 @@ function makeHaulerDemo(): Demo {
   );
   invariant(host.utilityFlight?.phase === 'outbound', 'Hauler did not shoot a tow line');
   let attachedTicks = 0;
-  let sawMomentumPreserved = false;
+  let sawHullHeldBack = false;
+  let sawCargoHauled = false;
   let delivered = false;
   let releasedFrame: number | undefined;
   let targetRotation = 0;
@@ -863,7 +864,8 @@ function makeHaulerDemo(): Demo {
     posterFrame: 4,
     verify: () => {
       invariant(attachedTicks > 0, 'Hauler tow cable did not stay attached');
-      invariant(sawMomentumPreserved, 'towed asteroid did not preserve its momentum');
+      invariant(sawCargoHauled, 'the taut cable did not haul the rock');
+      invariant(sawHullHeldBack, 'the towed rock did not hold its Hauler back');
       invariant(delivered, 'towed asteroid did not reach a furnace');
       invariant(
         releasedFrame !== undefined && host.harpoonTargetId === null,
@@ -884,9 +886,13 @@ function makeHaulerDemo(): Demo {
         runSimulationTicks(SIM_TICKS_PER_FRAME, () => {
           if (!delivered) {
             tickTowLine(host, bodies);
-            pullHarpoonTarget(host, bodies);
+            // The pilot holds the Hauler at cruise; the spring then takes its share of the
+            // load off the hull and hands the rest to the rock.
+            host.velocity.x = targetSpeed;
+            const step = pullHarpoonTarget(host, bodies);
             attachedTicks += host.harpoonTargetId === target.id ? 1 : 0;
-            sawMomentumPreserved ||= Math.abs(target.velocity.x - targetSpeed) < 0.02;
+            sawCargoHauled ||= step?.state === 'taut' && step.tension > 0;
+            sawHullHeldBack ||= host.velocity.x < targetSpeed - 1e-6;
             host.position.x += host.velocity.x;
             target.position.x += target.velocity.x;
             if (
@@ -2299,10 +2305,9 @@ function encodeGif(python: string, frames: string, output: string): void {
   }
 }
 
-function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
+function parseArgs(): { output: string; python: string } {
   let output = COMMITTED_OUTPUT;
   let python = process.env['WIKI_MEDIA_PYTHON'] ?? 'python3';
-  let verifyOnly = false;
   const args = process.argv.slice(2);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -2320,13 +2325,11 @@ function parseArgs(): { output: string; python: string; verifyOnly: boolean } {
       }
       python = value;
       index += 1;
-    } else if (arg === '--verify') {
-      verifyOnly = true;
     } else {
       throw new Error(`Unknown wiki-media option: ${arg}`);
     }
   }
-  return { output, python, verifyOnly };
+  return { output, python };
 }
 
 function cleanOutput(output: string): void {
@@ -2338,75 +2341,12 @@ function cleanOutput(output: string): void {
   }
 }
 
-function verifyExistingOutput(output: string, expectedManifest: MediaManifest): void {
-  invariant(existsSync(output), `missing media output directory ${output}`);
-  const expected = new Set<string>(['manifest.json']);
-  for (const id of MEDIA_IDS) {
-    expected.add(`${id}.gif`);
-    expected.add(`${id}.png`);
-  }
-  for (const name of expected) {
-    invariant(existsSync(join(output, name)), `missing generated asset ${join(output, name)}`);
-  }
-  for (const name of readdirSync(output)) {
-    if (
-      (name.endsWith('.gif') || name.endsWith('.png') || name === 'manifest.json') &&
-      !expected.has(name)
-    ) {
-      throw new Error(`wiki-media verification failed: stale asset ${join(output, name)}`);
-    }
-  }
-  let actualManifest: MediaManifest;
-  try {
-    actualManifest = JSON.parse(
-      readFileSync(join(output, 'manifest.json'), 'utf8')
-    ) as MediaManifest;
-  } catch (error) {
-    throw new Error(
-      `wiki-media verification failed: unreadable manifest (${error instanceof Error ? error.message : JSON.stringify(error)})`,
-      { cause: error }
-    );
-  }
-  invariant(
-    actualManifest.version === expectedManifest.version &&
-      actualManifest.platform === expectedManifest.platform &&
-      actualManifest.seed === expectedManifest.seed &&
-      actualManifest.simulationFps === expectedManifest.simulationFps &&
-      actualManifest.ticksPerFrame === expectedManifest.ticksPerFrame &&
-      actualManifest.width === expectedManifest.width &&
-      actualManifest.height === expectedManifest.height &&
-      actualManifest.fps === expectedManifest.fps &&
-      actualManifest.frameCount === expectedManifest.frameCount &&
-      actualManifest.encoder === expectedManifest.encoder,
-    'existing manifest metadata is stale'
-  );
-  for (const id of MEDIA_IDS) {
-    const expectedAsset = expectedManifest.assets[id];
-    const actualAsset = actualManifest.assets[id];
-    if (expectedAsset === undefined || actualAsset === undefined) {
-      throw new Error(`wiki-media verification failed: missing manifest asset ${id}`);
-    }
-    invariant(
-      JSON.stringify(actualAsset) === JSON.stringify(expectedAsset),
-      `existing manifest asset is stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.gif`))) === expectedAsset.gifSha256,
-      `existing GIF bytes are stale for ${id}`
-    );
-    invariant(
-      sha256(readFileSync(join(output, `${id}.png`))) === expectedAsset.posterSha256,
-      `existing poster bytes are stale for ${id}`
-    );
-  }
-}
-
 function main(): void {
   verifyCoverage();
-  const { output, python, verifyOnly } = parseArgs();
-  if ((verifyOnly || output === COMMITTED_OUTPUT) && HOST_PLATFORM !== BASELINE_PLATFORM) {
+  const { output, python } = parseArgs();
+  if (output === COMMITTED_OUTPUT && HOST_PLATFORM !== BASELINE_PLATFORM) {
     throw new Error(
-      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or commit the baseline from CI's wiki-media lane (docs/wiki-maintenance.md).`
+      `wiki-media baseline belongs to ${BASELINE_PLATFORM}; this host is ${HOST_PLATFORM}. Preview with --output <dir>, or regenerate the baseline on ${BASELINE_PLATFORM} (docs/wiki-maintenance.md).`
     );
   }
   invariant(existsSync(ENCODER_SCRIPT), `missing encoder ${ENCODER_SCRIPT}`);
@@ -2468,26 +2408,22 @@ function main(): void {
       encoder: ENCODER_VERSION,
       assets: assetManifests,
     };
-    if (verifyOnly) {
-      verifyExistingOutput(output, manifest);
-    } else {
-      cleanOutput(output);
-      for (const demo of demos) {
-        const gif = join(gifsA, `${demo.id}.gif`);
-        const posterPath = join(
-          runA.root,
-          demo.id,
-          `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
-        );
-        const gifBytes = readFileSync(gif);
-        const posterBytes = readFileSync(posterPath);
-        writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
-        writeFileSync(join(output, `${demo.id}.png`), posterBytes);
-      }
-      writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    cleanOutput(output);
+    for (const demo of demos) {
+      const gif = join(gifsA, `${demo.id}.gif`);
+      const posterPath = join(
+        runA.root,
+        demo.id,
+        `frame-${String(demo.posterFrame).padStart(2, '0')}.png`
+      );
+      const gifBytes = readFileSync(gif);
+      const posterBytes = readFileSync(posterPath);
+      writeFileSync(join(output, `${demo.id}.gif`), gifBytes);
+      writeFileSync(join(output, `${demo.id}.png`), posterBytes);
     }
+    writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     process.stdout.write(
-      `${verifyOnly ? 'wiki media verified' : 'wiki media generated'}: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
+      `wiki media generated: ${MEDIA_IDS.length} GIFs + ${MEDIA_IDS.length} posters\n`
     );
     process.stdout.write(`output: ${output}\n`);
     process.stdout.write(

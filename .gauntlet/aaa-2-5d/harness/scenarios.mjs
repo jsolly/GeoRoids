@@ -25,8 +25,8 @@ const TOWN = { x: 0, y: 0 };
  * scenes that need no hearth.
  */
 const OPEN = { x: 1800, y: -500 };
-/** Hauler hull radius (shared/shipKits.ts: the hauler is 60 across). */
-const HAULER_R = 30;
+/** Hauler hull radius (shared/shipKits.ts: HAULER_SIZE 96, hit radius 48). */
+const HAULER_R = 48;
 /** Surface gap between a hauler at rest and the rock it throws its cable at (reach is 280). */
 const THROW_GAP = 110;
 
@@ -361,7 +361,7 @@ export const scenarios = {
     observerKit: 'scout',
     stage: (layout) => flightScene(layout, { ringRadius: 400, count: 10 }),
     steps: [
-      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'wingmen', mode: 'orbit', fire: true },
       {
         action: 'cruise',
         ms: 9000,
@@ -383,7 +383,7 @@ export const scenarios = {
     wingmanKits: ['scout', 'hauler'],
     stage: (layout) => flightScene(layout, { ringRadius: 480 }),
     steps: [
-      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'wingmen', mode: 'orbit', fire: true },
       {
         action: 'cruise',
         ms: 9000,
@@ -546,7 +546,7 @@ export const scenarios = {
     // One straight run: the target stands beside the hauler's line, its rim 8 off the hull's
     // path and 18 into the path of the wider cargo trailing straight behind on its cable.
     stage: (layout) =>
-      haulScene(layout, { material: 'ice', size: 56, look: 2 }, [
+      haulScene(layout, { material: 'ice', size: 74, look: 2 }, [
         { name: 'target', material: 'metal', size: 50, at: layout.at(700, HAULER_R + 50 + 8) },
       ]),
     steps: [
@@ -554,6 +554,8 @@ export const scenarios = {
       {
         action: 'smash',
         target: 'target',
+        // The hull passes 8 clear of the target's rim; the wider cargo trailing behind does not.
+        hullClearance: HAULER_R + 8,
         captures: { pass: 'swing', impact: 'impact', after: 'debris' },
       },
       { action: 'wait', ms: 1000 },
@@ -647,8 +649,59 @@ export const scenarios = {
   },
 };
 
+/**
+ * A one-pilot staged moment with the crew added, for judging co-op audio: each wingman holds
+ * a lane out from the observer's start and chips a tough rock of its own, so the clip carries
+ * teammates' lasers and hits (panned, a layer back) under the observer's own moment. These
+ * are opt-in by name (`--scenarios smash-crew`); `all` keeps the solo originals.
+ */
+function withCrew(name) {
+  const solo = scenarios[name];
+  return {
+    ...solo,
+    description: `${solo.description} The crew mines beside it.`,
+    pilots: 3,
+    crewVariant: true,
+    stage: (layout) => {
+      const scene = solo.stage(layout);
+      const lane = layout.profile.touch ? 150 : 260;
+      const back = -180;
+      const ahead = back + 26 + layout.profile.standoff + 20;
+      return {
+        ...scene,
+        wingmen: [layout.at(back, lane), layout.at(back, -lane)],
+        rocks: [
+          ...scene.rocks,
+          {
+            name: 'left-wing',
+            material: 'ice',
+            size: 26,
+            health: 100_000,
+            at: layout.at(ahead, lane),
+          },
+          {
+            name: 'right-wing',
+            material: 'rubble',
+            size: 26,
+            look: 2,
+            health: 100_000,
+            at: layout.at(ahead, -lane),
+          },
+        ],
+      };
+    },
+    steps: [
+      { action: 'wingmen', mode: 'hold', fire: true, targets: ['left-wing', 'right-wing'] },
+      ...solo.steps,
+    ],
+  };
+}
+for (const name of ['tow', 'deliver', 'smash', 'take-damage']) {
+  scenarios[`${name}-crew`] = withCrew(name);
+}
+
 /** Where each scenario's scene is laid out from, unless it lays itself out from Town Square. */
 export const STAGE_ORIGIN = OPEN;
 
-/** Default order for `capture.mjs --scenarios all`. */
-export const ALL_SCENARIOS = Object.keys(scenarios);
+/** Default order for `capture.mjs --scenarios all`; the crew variants run only by name. */
+export const ALL_SCENARIOS = Object.keys(scenarios).filter((name) => !scenarios[name].crewVariant);

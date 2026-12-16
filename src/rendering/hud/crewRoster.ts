@@ -1,7 +1,7 @@
 import { formatPoints } from '../../utils/formatPoints';
-import { kitGlyph } from './hudIcons';
+import { kitGlyph, pointsIcon } from './hudIcons';
 import type { HudLayout } from './hudLayout';
-import type { HudCrewMember } from './hudModel';
+import { HULL_CRITICAL, type HudCrewMember } from './hudModel';
 import {
   chevron,
   drawLabel,
@@ -64,6 +64,7 @@ export function drawCrewRoster(
   layout: HudLayout,
   crew: readonly HudCrewMember[],
   now: number,
+  ownPoints: number,
   clear = 0
 ): void {
   if (crew.length === 0) {
@@ -104,7 +105,15 @@ export function drawCrewRoster(
     const lineY = rowY + (compact ? 8 : 10);
     const subY = rowY + (compact ? 18 : 22);
     const glyphX = rect.x + pad + 5;
-    const ink = member.downed && !member.you ? RESCUE_INK : member.color;
+    const hurt = member.you && !member.dead && member.health < HULL_CRITICAL;
+    const ink = member.downed && !member.you ? RESCUE_INK : hurt ? HUD_INK.danger : member.color;
+    if (hurt) {
+      // Your own row warms red with the pilot panel while the hull is critical.
+      ctx.fillStyle = HUD_INK.danger;
+      ctx.globalAlpha = 0.12 + 0.1 * Math.sin(now / 140) ** 2;
+      ctx.fillRect(rect.x + 2, rowY + 1, rect.width - 4, roster.rowHeight - 2);
+      ctx.globalAlpha = 1;
+    }
 
     // A slim accent tab in the pilot's crew color marks the row as theirs.
     ctx.fillStyle = ink;
@@ -116,16 +125,21 @@ export function drawCrewRoster(
     // Right column: the partner's range and a chevron pointing at them; your own score on yours.
     let rightWidth: number;
     if (member.you) {
+      // Credits wear the gold star the pilot panel's counter wears, so the figure reads as credits,
+      // and roll with that counter, so a delivery lands in both at once.
+      const px = compact ? 10 : 11;
       rightWidth = drawValue(
         ctx,
-        formatPoints(member.score),
+        formatPoints(ownPoints),
         right,
         lineY,
-        compact ? 10 : 11,
-        HUD_INK.muted,
+        px,
+        HUD_INK.points,
         'right',
-        500
+        600
       );
+      pointsIcon(ctx, right - rightWidth - px * 0.6, lineY, px * 0.42);
+      rightWidth += px * 1.2;
     } else {
       const status = member.dead ? 'down' : formatRange(member.distance);
       rightWidth = drawValue(
@@ -176,7 +190,17 @@ export function drawCrewRoster(
         { segments: compact ? 8 : 10, gap: 1.5 }
       );
       if (!compact && !member.you) {
-        drawValue(ctx, formatPoints(member.score), right, subY, 9.5, HUD_INK.muted, 'right', 500);
+        const width = drawValue(
+          ctx,
+          formatPoints(member.score),
+          right,
+          subY,
+          9.5,
+          HUD_INK.points,
+          'right',
+          500
+        );
+        pointsIcon(ctx, right - width - 6, subY, 4);
       }
     }
     ctx.globalAlpha = 1;

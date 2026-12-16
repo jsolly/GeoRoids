@@ -1,6 +1,5 @@
 import { CHARGED_WEAPON } from '../../../shared/chargedWeapon';
-import { GAME, SHIP } from '../../../shared/constants/gameplay';
-import { cargoCapacity } from '../../../shared/economy';
+import { GAME } from '../../../shared/constants/gameplay';
 import { planFurnaceRoute } from '../../../shared/furnaceTravel';
 import { NAVIGATION_SALVAGE } from '../../../shared/navigationSalvage';
 import { SHIP_ABILITY } from '../../../shared/shipKits';
@@ -12,7 +11,6 @@ import { readAbilityChrome } from '../../input/touchAbility';
 import { canvasManager } from '../../rendering/canvasSurface';
 import type { DrawingContext } from '../../rendering/drawingContext';
 import type { PlayfieldSize } from '../../rendering/playfieldCamera';
-import { strokeBurstTicks } from '../../rendering/vectorJuice';
 import { hexToRgba } from '../../utils/colorUtils';
 import type { Ship } from './Ship';
 
@@ -20,30 +18,6 @@ import type { Ship } from './Ship';
 /** Latch tip / hook head. Game Director PASS: amber tip on the cream cable. */
 
 const shipScreen = { x: 0, y: 0 };
-
-// Helper function to draw player name under ship
-function drawPlayerName(
-  name: string,
-  x: number,
-  y: number,
-  shipRadius: number,
-  color: string = PALETTE.HUD
-): void {
-  const ctx = canvasManager.getContext();
-  if (!ctx) {
-    return;
-  }
-
-  const nameY = y + shipRadius + 14;
-
-  ctx.save();
-  ctx.fillStyle = hexToRgba(color, VISUAL.NAME_LABEL_ALPHA);
-  ctx.font = VISUAL.NAME_LABEL_FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(name, x, nameY);
-  ctx.restore();
-}
 
 /** Fast travel adds a flame behind the equipped hull. */
 function drawFurnaceTravelFlame(
@@ -72,12 +46,7 @@ function drawFurnaceTravelFlame(
 }
 
 // Ship rendering with world coordinates (for other players)
-export function drawShipAtPosition(
-  ship: Ship,
-  shipPosition: { x: number; y: number },
-  color?: string,
-  playerName?: string
-): void {
+export function drawShipAtPosition(ship: Ship, shipPosition: { x: number; y: number }): void {
   const ctx = canvasManager.getContext();
   const cvs = canvasManager.getCanvas();
 
@@ -137,8 +106,6 @@ export function drawShipAtPosition(
     ctx.stroke();
     ctx.restore();
   }
-  drawFloatingHealthCapsule(ctx, ship, screenX, screenY, shipR);
-  drawFloatingCargoCapsule(ctx, ship, screenX, screenY, shipR);
   drawAbilityRecharge(ctx, ship, screenX, screenY, shipR);
 
   if (ship.furnaceTransit) {
@@ -168,17 +135,9 @@ export function drawShipAtPosition(
     return;
   }
 
-  const shipColor = color ?? ship.color;
-
-  // The lit hull itself is a scene mesh; this pass paints only its floating chrome.
+  // The lit hull itself is a scene mesh; this pass paints only its floating chrome. Names, hull
+  // arcs and hit rings are the HUD's ship tags (`src/rendering/hud/shipTags.ts`).
   drawScoutScanFx(ctx, ship, screenX, screenY, shipR, canvasManager.getViewportSize());
-
-  drawShipImpactFlash(ctx, ship, screenX, screenY, shipR);
-
-  // Draw player name under ship if provided
-  if (playerName != null && playerName !== '') {
-    drawPlayerName(playerName, screenX, screenY, shipR, shipColor);
-  }
   drawToolCycleNotice(ctx, ship, screenX, screenY, shipR);
 }
 
@@ -355,115 +314,6 @@ export function drawScoutScanFx(
       ctx.restore();
     }
   }
-}
-
-function drawShipImpactFlash(
-  ctx: DrawingContext,
-  ship: Ship,
-  screenX: number,
-  screenY: number,
-  shipR: number
-): void {
-  if (ship.impactFlashFrames <= 0) {
-    return;
-  }
-
-  const t = 1 - ship.impactFlashFrames / SHIP.IMPACT_FLASH_FRAMES;
-  const alpha = 1 - t * 0.7;
-  const ring = shipR * (1.15 + t * 0.55);
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(PALETTE.DANGER, alpha);
-  ctx.lineWidth = 1.15;
-  ctx.beginPath();
-  ctx.arc(screenX, screenY, ring, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-  strokeBurstTicks(
-    ctx,
-    screenX,
-    screenY,
-    VISUAL.EXPLOSION_HIT_TICKS,
-    t,
-    shipR * 0.85,
-    ring * 1.25,
-    PALETTE.DANGER,
-    alpha,
-    1
-  );
-}
-
-function drawFloatingHealthCapsule(
-  ctx: DrawingContext,
-  ship: Ship,
-  screenX: number,
-  screenY: number,
-  shipR: number
-): void {
-  const damaged = ship.health < ship.maxHealth;
-  if (ship.isLocalPlayer && !damaged && ship.impactFlashFrames <= 0) {
-    return;
-  }
-
-  const barWidth = shipR * 2.4;
-  const barY = screenY - shipR - 10;
-  const barX = screenX - barWidth / 2;
-  const healthPercent = Math.max(0, ship.health / ship.maxHealth);
-  const currentWidth = barWidth * healthPercent;
-
-  // Two hairline strokes: a muted track and the remaining-health segment on top.
-  ctx.save();
-  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.45);
-  ctx.beginPath();
-  ctx.moveTo(barX, barY);
-  ctx.lineTo(barX + barWidth, barY);
-  ctx.stroke();
-  if (currentWidth > 0) {
-    ctx.strokeStyle = PALETTE.HEALTH;
-    ctx.beginPath();
-    ctx.moveTo(barX, barY);
-    ctx.lineTo(barX + currentWidth, barY);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-/**
- * The local pilot's hold, as a hairline just above the health line, filling
- * toward a full hold. Hidden while the hold is empty.
- */
-function drawFloatingCargoCapsule(
-  ctx: DrawingContext,
-  ship: Ship,
-  screenX: number,
-  screenY: number,
-  shipR: number
-): void {
-  if (!ship.isLocalPlayer || ship.cargo <= 0) {
-    return;
-  }
-  const capacity = cargoCapacity(ship.kitId);
-  const barWidth = shipR * 2.4;
-  const barY = screenY - shipR - 14;
-  const barX = screenX - barWidth / 2;
-  const fill = barWidth * Math.min(1, ship.cargo / capacity);
-
-  ctx.save();
-  ctx.lineWidth = VISUAL.HEALTH_CAPSULE_HEIGHT;
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = hexToRgba(PALETTE.HUD_MUTED, 0.35);
-  ctx.beginPath();
-  ctx.moveTo(barX, barY);
-  ctx.lineTo(barX + barWidth, barY);
-  ctx.stroke();
-  ctx.strokeStyle = hexToRgba(PALETTE.LOOT, 0.85);
-  ctx.beginPath();
-  ctx.moveTo(barX, barY);
-  ctx.lineTo(barX + fill, barY);
-  ctx.stroke();
-  ctx.restore();
 }
 
 /**

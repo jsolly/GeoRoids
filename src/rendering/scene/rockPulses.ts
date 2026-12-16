@@ -3,8 +3,8 @@
  * pulse in the rock's own frame, so the flash stays on the struck facet while
  * the rock spins. Each frame the scene builder asks a rock's pose: how bright
  * its struck side flashes, how far it rocks about its spin, and how much it is
- * pressed flatter along the blow. Pressing only pulls points inward, so a
- * wobbling rock never draws past its hit circle.
+ * pressed flatter along the blow and punched smaller. Pressing and punching
+ * only pull points inward, so a wobbling rock never draws past its hit circle.
  */
 
 import type { ImpactEvent, Position } from '../../../shared-types';
@@ -16,9 +16,10 @@ const ROCK_WOBBLE = {
   /** Wobble cycle and its decay. */
   periodMs: 150,
   decayMs: 150,
-  /** Peak turn and press of a full-strength hit on a reference-size rock. */
-  turn: 0.11,
-  squash: 0.09,
+  /** Peak turn, press and scale punch of a full-strength hit on a reference-size rock. */
+  turn: 0.14,
+  squash: 0.1,
+  punch: 0.04,
   /** Smaller rocks rock harder: amplitude scales by reference / radius, clamped. */
   referenceRadius: 30,
   minScale: 0.45,
@@ -52,6 +53,8 @@ export interface RockPose {
   flash: number;
   turn: number;
   squash: number;
+  /** 0..~0.06: the body is drawn this share smaller (a squash-and-recoil punch). */
+  punch: number;
   hitX: number;
   hitY: number;
 }
@@ -94,10 +97,13 @@ export class RockPulses {
       this.pendingImpacts.push({
         x: impact.position.x,
         y: impact.position.y,
-        strength: Math.min(
-          1,
-          Math.max(ROCK_WOBBLE.impactMinStrength, impact.speed / ROCK_WOBBLE.impactFullSpeed)
-        ),
+        // A cargo smash shakes everything it touched at full strength.
+        strength: impact.smash
+          ? 1
+          : Math.min(
+              1,
+              Math.max(ROCK_WOBBLE.impactMinStrength, impact.speed / ROCK_WOBBLE.impactFullSpeed)
+            ),
       });
     }
   }
@@ -133,6 +139,7 @@ export class RockPulses {
     out.flash = 0;
     out.turn = 0;
     out.squash = 0;
+    out.punch = 0;
     out.hitX = 1;
     out.hitY = 0;
     const pulse = this.pulses.get(rock.id);
@@ -157,7 +164,9 @@ export class RockPulses {
     const phase = (age / ROCK_WOBBLE.periodMs) * Math.PI * 2;
     // The blow turns the rock away from the struck side, then it rocks back and settles.
     out.turn = ROCK_WOBBLE.turn * envelope * Math.sin(phase);
-    out.squash = Math.min(0.2, ROCK_WOBBLE.squash * envelope * (0.5 + 0.5 * Math.cos(phase)));
+    const press = 0.5 + 0.5 * Math.cos(phase);
+    out.squash = Math.min(0.2, ROCK_WOBBLE.squash * envelope * press);
+    out.punch = Math.min(0.06, ROCK_WOBBLE.punch * envelope * press);
     return out;
   }
 
@@ -168,6 +177,10 @@ export class RockPulses {
 
   private flashAt(pulse: Pulse, nowMs: number): number {
     const t = (nowMs - pulse.startedAt) / ROCK_LIGHT.flashMs;
-    return t >= 1 || t < 0 ? 0 : pulse.flash * (1 - t) * (1 - t);
+    if (t >= 1 || t < 0) {
+      return 0;
+    }
+    const fade = Math.max(0, t - ROCK_LIGHT.flashHold) / (1 - ROCK_LIGHT.flashHold);
+    return pulse.flash * (1 - fade) * (1 - fade);
   }
 }

@@ -5,7 +5,7 @@ import { readCrewReadout } from '../rendering/hud/hudModel';
 export interface HudReadoutView {
   /** The world event the event line counts down, such as `Meteor shower ends in 29s`. */
   readonly hazard: string | null;
-  /** Each crewmate nearest first, such as `Ash, 600 m north-east`. */
+  /** Each crewmate nearest first, such as `Ash, pink, hull 93%, 600 m north-east`. */
   readonly crewmates: readonly string[];
 }
 

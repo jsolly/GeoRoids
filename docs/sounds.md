@@ -74,7 +74,7 @@ import { playCue } from '../audio/soundEngine';
 
 playCue('rock-break', { at: rock.position, material: rock.material });
 playCue('shot', { at: laser.position, kit: ship.kitId });
-playCue('ui-confirm');
+playCue('launch-ignition');
 ```
 
 `src/audio/cues.ts` maps each cue to its asset or its `layers` (either may
@@ -180,7 +180,7 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Low hull | `hull-alarm` | Three soft, filtered pulses, 14 dB under the hit, sounded once as the hull falls past 40% and again, a step higher, past 20%; a hit on a repaired or respawned hull re-arms both lines |
 | Respawn | `respawn` | A rising swell into a warm chord as the hull assembles, sealed by a sub thump and a burst of short inharmonic glints that thin out within a quarter second (no held tone) |
 | Tow launch, latch, release | `tow-launch`, `tow-latch`, `tow-release` | Cable whip, clamp seat, unclamp |
-| Tow under load | loop, `tow-creak` | Creaking cable strain that follows the cable's pull on its cargo (`towCablePull` in `shared/towCable.ts`); a `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) as the line snaps taut past 55% pull, and another each time pull worth about 0.6 s at full tension builds up while the cargo drags, so a haul is a run of strains |
+| Tow under load | loop, `tow-creak` | Creaking cable strain that follows the cable's pull on its cargo (`towTension` in `shared/physics/towSpring.ts`); a `tow-creak` (a groan bending down, a stick-slip crackle and the line singing) as the line snaps taut past 55% pull, and another each time pull worth about 0.6 s at full tension builds up while the cargo drags, so a haul is a run of strains |
 | Towed rock gaining speed | loop | `tow-riser`, an endlessly rising Shepard glissando over a sixteenth-note rush of air; silent below 20% of a hull's top speed, then louder and climbing faster up to 90%, so a swing builds tension toward the smash. It peaks under the score (`0.1` of its rendered level), so the smash still lands 12 dB over the bed it ends. It has no key, so it never clashes with the score |
 | Furnace intake | `furnace-swallow` | A roaring flare with crackle on the frame the rock vanishes, over the impact sub and a fireball a layer back, then an updraft sweeping up the stack; the finished delivery plays `furnace-reward` (a register clack and bright coin chord, a warm brass C major stab and a rising music-box chime, with no noise layer, so it never sounds like a smash), a `reward-glitter` cascade of coin glints, and the `delivery` stinger, all 0.35 s after the swallow's hit (`REWARD_DELAY_SECONDS`), so the hit falls away before the reward rises with the HUD's +N |
 | Lit furnace nearby | loop | `furnace-roar`, swelling and brightening as the ship nears the rim, panned to the furnace's side, silent beyond 700 units past the rim |
@@ -194,7 +194,9 @@ budgeted; wire them by calling `playCue` or `playStinger` from the owning event.
 | Engine | loop | One loop per hull class: a pitched turbine on whole harmonics of the hull's note (Scout 110 Hz, Hauler 55 Hz), a plasma thrum pulsing six (Scout) or four (Hauler) times a second, a narrow band of air and a low roar; level, pitch and brightness follow thrust and speed and lean up through a turn |
 | Rock skimming past | `pass-by` | Air torn by the pass, its band rising as the rock closes and falling as it recedes, a faint whistle gliding with it and a low push of air; 4 takes, each swelling for 0.3 s to its loudest; from the rock's motion relative to the hull the game predicts the nearest point of each pass and, when it lies within 320 units (rim to rim) at more than 35% of top speed, starts the take 0.3 s ahead of it at the rock, up to 14 dB quieter for a slow or distant pass, once per pass |
 | Wingmen | loop | The two loudest other pilots on screen play their hull's engine loop, well under the pilot's own, panned and dulled by distance |
-| Interface | `ui-hover`, `ui-tick`, `ui-select`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, ship selection, Enter Universe (click, thump, rising whoosh and bell dyad, then the `launch` stinger) |
+| Interface | `ui-hover`, `ui-tick`, `ui-confirm` | Title-screen hover glints (once per control), overlay toggles, and the HUD's credits counter taking a reward (click, thump, rising whoosh and bell dyad) |
+| Ship pick | `select-scout`, `select-hauler` | Each hull answers in its own voice: the Scout a light latch and a bright two-note chirp, the Hauler heavy servos, a clamp and one deep engine rev |
+| Enter Universe | `launch-ignition` | Engine spool-up under a rising whoosh, then the ignition: crack, crunch, sub thump, shockwave and a roaring burn, landing at `LAUNCH_SWELL_SECONDS` with the title launch's white flash and the `launch` stinger's downbeat |
 | Permanent disconnect | `connection-lost` | Quiet two-note warning, once |
 
 Automatic thrust, steering, regeneration, map pan/zoom, ordinary snapshot updates
@@ -335,8 +337,11 @@ say) gets its audio context at once and starts it the moment its policy
 permits, at load where autoplay is allowed or on the first touch otherwise,
 and WebKit, which unlocks audio only for a context created inside a gesture,
 waits for that touch. Enter Universe plays the `launch`
-swell, fades the title under it and starts the flight score, whose stems swell
-in over about a second, so the hand-over has no gap.
+swell, fades the title over 1.2 seconds and schedules the flight score on the
+swell's downbeat, the instant the launch ignites (`LAUNCH_SWELL_SECONDS` after
+the click), whether or not the server has answered the join yet; the score's
+stems swell in over about a second, so the hand-over has no gap, and a failed
+join brings the title theme back.
 
 The flight score is one 16-bar arrangement at 120 BPM (Am F C G Am F Dm G, two
 bars per chord) rendered as four stems that start on the same sample and loop

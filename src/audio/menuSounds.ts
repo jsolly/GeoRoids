@@ -1,7 +1,7 @@
 /**
  * Menu feel: a soft tick when the pointer or keyboard focus arrives on a
  * control of a menu screen (title, ship picker, preferences, Enter Universe).
- * Clicks keep their own cues (`ui-select`, `ui-confirm`, `ui-tick`); this only
+ * Clicks keep their own cues (`select-scout`, `select-hauler`, `launch-ignition`, `ui-tick`); this only
  * voices arriving, once per control, so sweeping across a card is not a buzz.
  */
 import { playCue } from './soundEngine';

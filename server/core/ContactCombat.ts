@@ -330,9 +330,11 @@ export class ContactCombat {
   }
 
   /**
-   * Towed cargo against whatever it swings into. A blow past
-   * `IMPACT.CARGO_SMASH` shatters both rocks, scored to the towing crew, and
-   * the cable drops; a softer one bounces the cargo off. A burning rock flies
+   * Towed cargo against whatever it swings into. A blow carrying
+   * `IMPACT.CARGO_SMASH_IMPULSE` shatters both rocks, scored to the towing
+   * crew, reports a smash impact, and the cable drops; a softer one bounces
+   * the cargo off. Impulse, not speed change, decides: a rock flung hard on
+   * its cable carries its momentum into the blow. A burning rock flies
    * itself and takes part in no contact.
    */
   private resolveCargoContacts(
@@ -400,8 +402,14 @@ export class ContactCombat {
         }
         this.settleRock(cargo, this.first.spin);
         this.settleRock(other, this.second.spin);
-        this.inputs.impacts.record(contact, 'cargo', owners.has(other.id) ? 'cargo' : 'rock');
-        if (Math.max(contact.deltaA, contact.deltaB) >= IMPACT.CARGO_SMASH) {
+        const smash = contact.impulse >= IMPACT.CARGO_SMASH_IMPULSE;
+        this.inputs.impacts.record(
+          contact,
+          'cargo',
+          owners.has(other.id) ? 'cargo' : 'rock',
+          smash
+        );
+        if (smash) {
           smashes.push({ cargoId: cargo.id, otherId: other.id, scorerId });
         }
       }

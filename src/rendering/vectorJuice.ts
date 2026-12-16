@@ -1,24 +1,4 @@
-import { hexToRgba } from '../utils/colorUtils';
-import type { DrawingContext } from './drawingContext';
-
 type Vec2 = { x: number; y: number };
-
-function burstTick(
-  x: number,
-  y: number,
-  angle: number,
-  inner: number,
-  outer: number
-): { x1: number; y1: number; x2: number; y2: number } {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return {
-    x1: x + c * inner,
-    y1: y - s * inner,
-    x2: x + c * outer,
-    y2: y - s * outer,
-  };
-}
 
 export function thrusterFlameGeometry(
   x: number,
@@ -72,64 +52,4 @@ export function thrusterFlameGeometry(
       y: rear.y + Math.sin(angle) * coreLength,
     },
   };
-}
-
-/** One crisp HUD polyline; the world's glow belongs to the lit scene, not Canvas blur. */
-export function strokePhosphorPolyline(
-  ctx: DrawingContext,
-  points: readonly Vec2[],
-  color: string,
-  width: number,
-  closed: boolean,
-  alpha = 1
-): void {
-  const first = points[0];
-  if (first === undefined) {
-    return;
-  }
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = width;
-  ctx.strokeStyle = hexToRgba(color, alpha);
-  ctx.beginPath();
-  ctx.moveTo(first.x, first.y);
-  for (let i = 1; i < points.length; i++) {
-    const point = points[i];
-    if (point !== undefined) {
-      ctx.lineTo(point.x, point.y);
-    }
-  }
-  if (closed) {
-    ctx.closePath();
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function strokeBurstTicks(
-  ctx: DrawingContext,
-  x: number,
-  y: number,
-  count: number,
-  phase: number,
-  inner: number,
-  outer: number,
-  color: string,
-  alpha: number,
-  width: number
-): void {
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(color, alpha);
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  // Keep each tick disconnected while stroking them as one path.
-  ctx.beginPath();
-  for (let i = 0; i < count; i++) {
-    const tick = burstTick(x, y, phase + (i * Math.PI * 2) / count, inner, outer);
-    ctx.moveTo(tick.x1, tick.y1);
-    ctx.lineTo(tick.x2, tick.y2);
-  }
-  ctx.stroke();
-  ctx.restore();
 }

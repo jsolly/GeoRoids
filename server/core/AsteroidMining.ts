@@ -37,9 +37,19 @@ export class AsteroidMining {
         );
       }
       const points = pointsForRoidSize(result.destroyed.size);
-      this.inputs.loot.spawnPoints(result.destroyed.position, points);
+      this.inputs.loot.spawnPoints(
+        result.destroyed.position,
+        points,
+        undefined,
+        result.destroyed.material
+      );
       const shardMass = asteroidShardMass(result.destroyed.material);
-      this.inputs.loot.spawnShard(result.destroyed.position, this.inputs.currentFrame(), shardMass);
+      this.inputs.loot.spawnShard(
+        result.destroyed.position,
+        this.inputs.currentFrame(),
+        shardMass,
+        result.destroyed.material
+      );
       if (cause === 'laser' && this.inputs.rng.random() < EQUIPMENT_DROPS.ASTEROID_CHANCE) {
         const equipment =
           EQUIPMENT_IDS[Math.floor(this.inputs.rng.random() * EQUIPMENT_IDS.length)];

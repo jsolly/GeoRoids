@@ -34,6 +34,7 @@ import {
 } from './contourLaserRenderer';
 import { drawContourLayers } from './contourRenderer';
 import { drawContourTrack } from './contourTrackRenderer';
+import { crewCallsigns } from './crewCallsigns';
 import { drawFurnaceLabels } from './furnaceRenderer';
 import { drawHeadingCue } from './headingCueRenderer';
 import { drawHud, lowHullPulse, resetHud } from './hud/hud';
@@ -74,12 +75,17 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: particles now, plus a short camera kick and hit-stop. */
+/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   consumedByFurnace: boolean
 ): void {
-  sceneBuilder.queueRockBreak(roid, consumedByFurnace);
+  sceneBuilder.queueRockBreak(roid, consumedByFurnace, performance.now());
+}
+
+/** A rock entered the belt: a fragment of a fresh break is born from its burst. */
+export function presentRockCreated(roid: Parameters<SceneBuilder['noteRockCreated']>[0]): void {
+  sceneBuilder.noteRockCreated(roid, performance.now());
 }
 
 /** A laser chipped a durable rock at world point `at`: hit flash, wobble and chips. */
@@ -252,12 +258,7 @@ function drawWorldLayers(
     const isLocal = player.id === localId;
     const ship = isLocal ? currShip : player.ship;
     if (shouldDrawShipHull(ship)) {
-      drawShipAtPosition(
-        ship,
-        currShip.position,
-        isLocal ? currPlayer.color : player.color,
-        isLocal ? currPlayer.name : player.name
-      );
+      drawShipAtPosition(ship, currShip.position);
     }
   }
 
@@ -283,6 +284,7 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
 
   const now = performance.now();
   const viewport = canvasManager.getViewportSize();
+  crewCallsigns.update(currPlayer.id, allPlayers);
   canvasManager.easeZoomToward(scanCameraZoom(currShip, viewport.width, viewport.height), now);
   const roids = currRoidBelt.getRoids();
   const loot = LootField.getInstance().getAll();

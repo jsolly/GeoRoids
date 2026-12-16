@@ -46,7 +46,7 @@ export type ActionControlsView = {
   braking: boolean;
   /** The latest scroll attempt to switch tools; the desktop dock replays its reaction per attempt. */
   toolCycle: { count: number; changed: boolean };
-  /** The kit's tools for the phone equipment menu. */
+  /** The kit's tools for the phone Tool chip. */
   tools: ShipToolsView['tools'];
 };
 type TouchControlDiagnostics = {

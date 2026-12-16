@@ -24,7 +24,7 @@ const root = process.cwd();
 const manifestPath = resolve(root, 'config/aws/static-assets/manifest.json');
 if (command === 'inventory') {
   const manifest = await createManifest(root, await publishedReferences(root));
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, '\t')}\n`);
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   process.stdout.write(
     `Inventoried ${manifest.assets.length} published media files, ${manifest.assets.reduce((sum, asset) => sum + asset.bytes, 0)} bytes\n`
   );

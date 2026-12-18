@@ -15,8 +15,10 @@ under `tests/`. Give each setting one repository-owned home.
 - `app/.env.example` is the non-secret development/benchmark template. Runners
   create native `.env.local` only when missing. Existing local environment settings,
   databases and platform secrets stay with their owners.
-- `server/debug-reports.json` owns debug-report routing. Server imports, release
-  classification and benchmark product fingerprints follow that owner.
+- Debug-report storage limits and the stdout log schema live with
+  `server/debugReports/`. There is no Todoist credential in config. The retired
+  `server/debug-reports.json` destination stays in the server-release classifier
+  so a historical diff still counts as a server input.
 - `typescript/tsconfig.json` owns compiler policy, with empty `files` and `include`
   so it does not independently select inputs during native discovery. Root
   `tsconfig.json` owns the original explicit project membership; Vite, TSX and

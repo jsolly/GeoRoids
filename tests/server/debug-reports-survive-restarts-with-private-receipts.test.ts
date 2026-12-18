@@ -1,10 +1,12 @@
 /* @vitest-environment node */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createServerInstance } from '../../server/createServer';
+import { SERVER_RELEASE_ID } from '../../server/release';
 import type { DebugReportSubmission } from '../../shared-types';
 
 const servers: ReturnType<typeof createServerInstance>[] = [];
@@ -37,7 +39,12 @@ const report: DebugReportSubmission = {
 
 async function start(
   path: string,
-  options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string } = {}
+  options: {
+    nodeEnv?: 'test' | 'production';
+    serveClientFrom?: string;
+    holdDelivery?: boolean;
+    testLogPath?: string;
+  } = {}
 ) {
   const server = createServerInstance({
     port: 0,
@@ -45,9 +52,8 @@ async function start(
     ...(options.serveClientFrom === undefined ? {} : { serveClientFrom: options.serveClientFrom }),
     debugReports: {
       path,
-      token: '',
-      projectId: 'project-one',
-      sectionId: 'section-one',
+      ...(options.holdDelivery === true ? { holdDelivery: true } : {}),
+      ...(options.testLogPath === undefined ? {} : { testLogPath: options.testLogPath }),
       limits: { minimumFreeBytes: 0 },
     },
   });
@@ -67,43 +73,139 @@ test('debug route variants remain excluded from indexing without static client s
   expect((await fetch(`${origin}/health`)).headers.get('X-Robots-Tag')).toBeNull();
 });
 
-test('a disconnected browser saves through HTTP, then retries after server restart without losing its receipt', async () => {
+const LOG_LINE_MAX_BYTES = 8192;
+
+function recordedReport(token: string): DebugReportSubmission {
+  return {
+    ...report,
+    receiptToken: token,
+    description: `${token} Ship "stopped" with \\\\ a disconnected socket. ${'detail '.repeat(400)}`,
+    diagnostics: {
+      ...report.diagnostics,
+      state: { ...report.diagnostics.state, browser: 'B'.repeat(12_000) },
+    },
+  };
+}
+
+async function waitUntilDelivered(
+  origin: string,
+  submission: DebugReportSubmission
+): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const status = await fetch(`${origin}/debug-reports/${submission.id}`, {
+        headers: { Authorization: `Bearer ${submission.receiptToken}` },
+      });
+      expect(status.status).toBe(200);
+      expect(await status.json()).toEqual({ id: submission.id, state: 'delivered' });
+    },
+    { timeout: 20_000, interval: 50 }
+  );
+}
+
+function reconstructLog(path: string, submission: DebugReportSubmission): void {
+  const lines = readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0);
+  expect(lines.length).toBeGreaterThan(1);
+  const parts = lines.map((line) => {
+    expect(Buffer.byteLength(`${line}\n`)).toBeLessThanOrEqual(LOG_LINE_MAX_BYTES);
+    const value: unknown = JSON.parse(line);
+    expect(value).toEqual(expect.any(Object));
+    return value as Record<string, unknown>;
+  });
+  const [first] = parts;
+  if (!first) {
+    throw new Error('Missing debug report log');
+  }
+  expect(first['kind']).toBe('georoids-debug-report');
+  expect(first['reportId']).toBe(submission.id);
+  expect(first['releaseId']).toBe(SERVER_RELEASE_ID);
+  expect(first['receivedAt']).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u));
+  const partCount = first['partCount'];
+  expect(partCount).toEqual(expect.any(Number));
+  expect(partCount as number).toBeGreaterThan(1);
+  expect(partCount).toBe(parts.length);
+  const ordered = [...parts].sort(
+    (left, right) => Number(left['partIndex']) - Number(right['partIndex'])
+  );
+  const indexes = ordered.map((part) => part['partIndex']);
+  expect(indexes).toEqual(Array.from({ length: ordered.length }, (_, index) => index + 1));
+  for (const part of parts) {
+    expect(part['partCount']).toBe(partCount);
+    expect(part['totalBytes']).toBe(first['totalBytes']);
+    expect(part['sha256']).toBe(first['sha256']);
+    expect(part['receivedAt']).toBe(first['receivedAt']);
+    expect(part['releaseId']).toBe(first['releaseId']);
+    expect(part['excerpt']).toBe(first['excerpt']);
+    expect(part['reportId']).toBe(submission.id);
+  }
+  const bytes = Buffer.concat(ordered.map((part) => Buffer.from(String(part['chunk']), 'base64')));
+  expect(bytes.byteLength).toBe(first['totalBytes']);
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(first['sha256']);
+  const bundle = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+  expect(bundle['id']).toBe(submission.id);
+  expect(bundle['releaseId']).toBe(SERVER_RELEASE_ID);
+  expect(bundle['description']).toEqual(expect.any(String));
+  expect(String(bundle['description'])).not.toContain(submission.receiptToken);
+  expect(String(bundle['description'])).toContain('disconnected socket');
+  expect(bundle['excerpt']).toBe(first['excerpt']);
+  expect(String(first['excerpt'])).not.toContain(submission.receiptToken);
+  expect(String(first['excerpt']).length).toBeLessThanOrEqual(100);
+  const serialized = readFileSync(path, 'utf8');
+  expect(serialized).not.toContain(submission.receiptToken);
+  expect(serialized).not.toContain('TODOIST_API_TOKEN');
+  expect(serialized).not.toContain('api.todoist.com');
+}
+
+test('a disconnected browser saves through HTTP, then the restarted server logs it without a Todoist credential', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'georoids-report-http-'));
   directories.push(directory);
   const path = join(directory, 'reports.sqlite');
-  const first = await start(path);
+  const logPath = join(directory, 'stdout-log.txt');
+  const submission = recordedReport('ab'.repeat(32));
+  const first = await start(path, { holdDelivery: true, testLogPath: logPath });
   const saved = await fetch(`${first.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://www.georoids.com' },
-    body: JSON.stringify(report),
+    body: JSON.stringify(submission),
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: submission.id, state: 'pending' });
   await first.server.close();
-  const second = await start(path);
+  const second = await start(path, { testLogPath: logPath });
+  await waitUntilDelivered(second.origin, submission);
+  reconstructLog(logPath, submission);
+  const logged = readFileSync(logPath);
   const duplicate = await fetch(`${second.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(report),
+    body: JSON.stringify(submission),
   });
   expect(duplicate.status).toBe(202);
-  const status = await fetch(`${second.origin}/debug-reports/${report.id}`, {
-    headers: { Authorization: `Bearer ${report.receiptToken}` },
-  });
-  expect(await status.json()).toEqual({ id: report.id, state: 'blocked' });
-  const hidden = await fetch(`${second.origin}/debug-reports/${report.id}`, {
+  expect(await duplicate.json()).toEqual({ id: submission.id, state: 'delivered' });
+  const hidden = await fetch(`${second.origin}/debug-reports/${submission.id}`, {
     headers: { Authorization: `Bearer ${'b'.repeat(64)}` },
   });
   expect(hidden.status).toBe(404);
-  expect(await hidden.text()).not.toContain(report.description);
-  const health = await fetch(`${second.origin}/health`);
-  expect(health.status).toBe(200);
-  expect(await health.json()).toMatchObject({
-    debugReports: { blocked: 1 },
-    debugReportPosts: { requests: 1, outcomes: { accepted: 1 } },
-    world: { players: 0 },
-  });
+  expect(await hidden.text()).not.toContain('disconnected socket');
+  await vi.waitFor(
+    async () => {
+      const health = await fetch(`${second.origin}/health`);
+      expect(health.status).toBe(200);
+      expect(await health.json()).toMatchObject({
+        debugReports: { pending: 0, blocked: 0 },
+        debugReportPosts: { requests: 1, outcomes: { accepted: 1 } },
+        world: { players: 0 },
+      });
+    },
+    { timeout: 20_000, interval: 50 }
+  );
+  await second.server.close();
+  const third = await start(path, { testLogPath: logPath });
+  await waitUntilDelivered(third.origin, submission);
+  expect(readFileSync(logPath)).toEqual(logged);
 });
 
 test('invalid origins and malformed reports are refused without making the game unhealthy', async () => {
@@ -212,13 +314,14 @@ test('a preview browser saves a report from its own origin and keeps its receipt
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe(browserOrigin);
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: report.id, state: 'pending' });
+  await waitUntilDelivered(origin, report);
   const status = await fetch(`${origin}/debug-reports/${report.id}`, {
     headers: { Origin: browserOrigin, Authorization: `Bearer ${report.receiptToken}` },
   });
   expect(status.status).toBe(200);
   expect(status.headers.get('Access-Control-Allow-Origin')).toBe(browserOrigin);
-  expect(await status.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await status.json()).toEqual({ id: report.id, state: 'delivered' });
   const hidden = await fetch(`${origin}/debug-reports/${report.id}`, {
     headers: { Origin: browserOrigin, Authorization: `Bearer ${'b'.repeat(64)}` },
   });
@@ -301,5 +404,5 @@ test('production reporting still requires an explicitly allowed origin when it s
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: report.id, state: 'pending' });
 });

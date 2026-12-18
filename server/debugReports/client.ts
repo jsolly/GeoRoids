@@ -162,8 +162,8 @@ interface ReportThread {
 }
 
 /**
- * No SQLite, credential-bearing HTTP, parsing, or diagnostic redaction runs on
- * the game thread.
+ * No SQLite, report parsing, or diagnostic redaction runs on the game thread.
+ * The report thread writes delivery to stdout.
  *
  * Two different failures, deliberately: a thread-level failure -- an uncaught
  * error, an unexpected exit, or a request past its deadline -- retires that
@@ -231,8 +231,8 @@ export class DebugReportWorker {
   // but sharing the module constant makes one future in-place write corrupt
   // the value every other reset reads from.
   private stats: QueueDiagnostics = { ...UNMEASURED_QUEUE };
-  // Retained, although it carries the Todoist credential, because a
-  // replacement thread needs it. It stays on the server and is never logged.
+  // Retained because a replacement thread needs the same store path and limits.
+  // It stays on the server and is never logged.
   constructor(private readonly config: DebugReportConfiguration) {
     this.thread = this.spawn();
   }

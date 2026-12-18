@@ -1,3 +1,5 @@
+// Historical Todoist exports only. Reports the server stores now are stdout
+// lines of kind `georoids-debug-report`; see docs/agent-operations.md.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

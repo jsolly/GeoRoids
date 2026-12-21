@@ -105,8 +105,8 @@ with this evidence. This proves initial cross-deployment availability, not the
 passage of 30 days or browser rendering. The public inventory is generated from the
 exact native manifest and served with `Cache-Control: no-store`.
 
-The repo adapts the merged website-update contract from dotagents
-`f861d7c961a7bb1e6229d4565b7c787d91279e1c` in these instructions and code tests;
+The repo adapts the merged website-update contract from the retired `jsolly/dotagents`,
+commit `f861d7c961a7bb1e6229d4565b7c787d91279e1c`, in these instructions and code tests;
 there is no runtime/build dependency on that repository. Manual browser evidence
 follows `tests/AGENTS.md`, rather than adding an automated browser suite. `/debug`
 and `/wiki` also accept trailing slashes and retain query parameters; ordinary

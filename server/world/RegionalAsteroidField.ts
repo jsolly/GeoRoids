@@ -6,6 +6,7 @@ import {
   beltSlots,
 } from '../../shared/asteroidBelt';
 import { DEPOSIT_FIELD } from '../../shared/constants/gameplay';
+import { isRockFragment } from '../../shared/physics/fragments';
 import { parseSectorId, sectorAt, WORLD } from '../../shared/world';
 import type { AsteroidData, Position } from '../../shared-types';
 import type { AsteroidManager } from '../core/AsteroidManager';
@@ -260,7 +261,7 @@ export class RegionalAsteroidField {
     for (let y = start.y; y <= end.y; y++) {
       for (let x = start.x; x <= end.x; x++) {
         const host = this.dormant.get(`${x},${y}`)?.find((rock) => rock.id === home.id);
-        if (host) {
+        if (host !== undefined) {
           return host;
         }
       }
@@ -343,7 +344,13 @@ export class RegionalAsteroidField {
     const retained = new Set([...wanted, ...probeSectors]);
     // Partition current positions, including rocks carried across sector boundaries.
     const bySector = new Map<string, AsteroidData[]>([...this.active].map((id) => [id, []]));
+    const fragments: AsteroidData[] = [];
     for (const rock of manager.getAllAsteroids()) {
+      // Break fragments are never saved: a sector going to sleep drops its own.
+      if (isRockFragment(rock)) {
+        fragments.push(rock);
+        continue;
+      }
       const id = sectorAt(rock.position).id;
       let rows = bySector.get(id);
       if (!rows) {
@@ -369,6 +376,11 @@ export class RegionalAsteroidField {
       }
       for (const rock of rows) {
         manager.removeAsteroid(rock.id);
+      }
+    }
+    for (const fragment of fragments) {
+      if (!retained.has(sectorAt(fragment.position).id)) {
+        manager.removeAsteroid(fragment.id);
       }
     }
   }
@@ -397,6 +409,10 @@ export class RegionalAsteroidField {
     this.sleepDistantSectors(manager, this.active);
     const awake = new Map<string, AsteroidData[]>([...this.active].map((id) => [id, []]));
     for (const rock of manager.getAllAsteroids()) {
+      // A break fragment is transient: it is neither saved nor a change of membership.
+      if (isRockFragment(rock)) {
+        continue;
+      }
       const id = sectorAt(rock.position).id;
       const sector = awake.get(id);
       if (!sector) {

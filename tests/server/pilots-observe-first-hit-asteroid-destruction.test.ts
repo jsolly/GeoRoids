@@ -28,12 +28,20 @@ test('A pilot can break a large ice rock with one shot while a crewmate watches,
   [first, second].forEach((pilot, index) => {
     const told = pilot.wire.messages.slice(marks[index]);
     expect(told.filter((message) => message.type === 'asteroidDestroy')).toEqual([
-      { type: 'asteroidDestroy', data: { asteroidId: 'wire-first-hit', origin: rock } },
+      {
+        type: 'asteroidDestroy',
+        data: {
+          asteroidId: 'wire-first-hit',
+          origin: rock,
+          debris: { velocity: { x: 0, y: 0 }, spin: 0, size: 50, material: 'ice' },
+        },
+      },
     ]);
-    expect(told.filter((message) => message.type === 'asteroidCreateBatch')).toEqual([]);
   });
   for (const view of views) {
     expect(view.state.asteroids.some((row) => row.id === 'wire-first-hit')).toBe(false);
+    // What the break left is fragments alone: no new deposit, and nothing to mine.
+    expect(view.state.asteroids.every((row) => row.fragment !== undefined)).toBe(true);
     expect(
       view.state.loot.filter((drop) => drop.kind === 'points').map((drop) => drop.points)
     ).toEqual([ROID.POINTS_LARGE]);

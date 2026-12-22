@@ -77,7 +77,6 @@ def wheel_hashes(name: str, version: str) -> list[str]:
     # The scheme and host are fixed and name/version come from our own pinned
     # requirements file, so no file:// or foreign URL can reach urlopen here.
     # urllib (not http.client) is kept because it honours HTTPS_PROXY.
-    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(url, timeout=60) as response:
         files = json.load(response)['urls']
     hashes: set[str] = set()

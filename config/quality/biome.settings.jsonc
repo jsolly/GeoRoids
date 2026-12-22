@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -103,7 +103,13 @@
         "useLiteralKeys": "off",
         "useOptionalChain": "error",
         "useRegexLiterals": "error",
-        "useSimpleNumberKeys": "error"
+        "useSimpleNumberKeys": "error",
+        "noExcessiveNestedCallbacks": "error",
+        "noPlaywrightUselessAwait": "error",
+        "noUnnecessaryTemplateExpression": "error",
+        "useArraySome": "error",
+        "useMathMinMax": "error",
+        "useRegexpTest": "error"
       },
       "correctness": {
         "noPrivateImports": "error",
@@ -121,96 +127,55 @@
         "noUnusedLabels": "error",
         "noUnusedPrivateClassMembers": "error",
         "noUnusedVariables": "error",
-        "useParseIntRadix": "error"
+        "useParseIntRadix": "error",
+        "noDuplicateFieldDefinitionNames": "error",
+        "noPlaywrightMissingAwait": "error",
+        "usePlaywrightValidDescribeCallback": "error"
       },
       "nursery": {
         "noBaseToString": "error",
         "noBunModules": "error",
-        // HOLD: fixed parameter rows and protocol event dispatch have deliberate
-        // branch-specific assertions; conditional calls alone do not imply flakiness.
-        "noConditionalExpect": "off",
-        "noDuplicateFieldDefinitionNames": "error",
-        "noDuplicateSelectors": "error",
-        "noEmptyObjectKeys": "error",
-        "noExcessiveNestedCallbacks": "error",
         "noExtendNative": "error",
         "noFloatingPromises": "error",
-        "noIdenticalTestTitle": "error",
         "noImpliedEval": "error",
-        "noInlineStyles": "error",
         "noInvalidFileInputAccept": "error",
         "noInvalidPropertyInitValue": "error",
         "noJsonUnsafeValues": "error",
-        "noLoopFunc": "error",
         "noMeaninglessVoidOperator": "error",
         "noMisleadingReturnType": "error",
         "noMisusedPromises": "error",
         "noNegationInEqualityCheck": "error",
         "noNonScalableViewport": "error",
         "noObsoleteTags": "error",
-        "noPlaywrightElementHandle": "error",
-        "noPlaywrightEval": "error",
-        "noPlaywrightForceOption": "error",
-        "noPlaywrightMissingAwait": "error",
-        "noPlaywrightNetworkidle": "error",
-        "noPlaywrightPagePause": "error",
-        "noPlaywrightUselessAwait": "error",
-        "noPlaywrightWaitForNavigation": "error",
-        "noPlaywrightWaitForSelector": "error",
-        "noPlaywrightWaitForTimeout": "error",
         "noReturnInFinally": "error",
         "noThisOutsideOfClass": "error",
         "noUndeclaredClasses": "error",
         "noUndeclaredCustomProperties": "error",
         "noUnmodifiedLoopCondition": "error",
-        "noUnnecessaryTemplateExpression": "error",
         "noUnsafeIframeSandbox": "error",
         "noUnsafePlusOperands": "error",
         // HOLD: Biome 2.5.9 treats every `as T` except `as const` as unsafe.
         // Snapshot/WS/DOM boundaries are typed assertions, not Zod parsers.
         "noUnsafeTypeAssertion": "off",
-        "noUntrustedLicenses": "error",
         // HOLD: Biome 2.5 only sees HTML/JSX class attributes. Game and wiki
         // class names are applied from TypeScript.
         "noUnusedClasses": "off",
         "noUselessTypeConversion": "error",
         "noXorAsExponentiation": "error",
-        "useArraySome": "error",
         "useAwaitThenable": "error",
         "useBetterDomTraversing": "error",
-        "useConsistentTestIt": {
-          "level": "error",
-          "options": {
-            "function": "test",
-            "withinDescribe": "test"
-          }
-        },
         "useControlLabel": "error",
         "useDisposables": "error",
-        "useDomNodeTextContent": "error",
-        "useDomQuerySelector": "error",
         "useExhaustiveSwitchCases": "error",
-        "useExpect": "error",
         "useFlatMathMinMax": "error",
-        "useIframeSandbox": "error",
         "useIncludes": "error",
         "useLayeredStyles": "error",
-        "useMathMinMax": "error",
         "useModernMathApis": "error",
         "useNamedLayer": "error",
         "useNullishCoalescing": "error",
-        "usePlaywrightValidDescribeCallback": "error",
-        "useReduceTypeParameter": "error",
         "useRegexpExec": "error",
-        "useRegexpTest": "error",
         "useStringStartsEndsWith": "error",
         "useStrictBooleanExpressions": "error",
-        "useTestHooksInOrder": "error",
-        "useTestHooksOnTop": "error",
-        // HOLD: singleton/factory methods often exist for a stable instance API
-        // without reading this.
-        "useThisInClassMethods": "off",
-        "useUnicodeRegex": "error",
         // HOLD: treats `RegExp.prototype.test` as a Vitest title helper.
         "useValidTestTitle": "off"
       },
@@ -223,7 +188,8 @@
         "noDynamicNamespaceImportAccess": "error",
         "noNamespaceImport": "error",
         "noReExportAll": "error",
-        "useTopLevelRegex": "error"
+        "useTopLevelRegex": "error",
+        "useDomNodeTextContent": "error"
       },
       "security": {
         "noBlankTarget": "error",
@@ -240,7 +206,8 @@
           "options": {
             "entropyThreshold": 48
           }
-        }
+        },
+        "useIframeSandbox": "error"
       },
       "style": {
         "noCommonJs": "error",
@@ -261,7 +228,26 @@
         "useLiteralEnumMembers": "error",
         "useNodejsImportProtocol": "error",
         "useShorthandFunctionType": "error",
-        "useTemplate": "error"
+        "useTemplate": "error",
+        "noInlineStyles": "error",
+        "noPlaywrightElementHandle": "error",
+        "noPlaywrightEval": "error",
+        "noPlaywrightWaitForSelector": "error",
+        "useConsistentTestIt": {
+          "level": "error",
+          "options": {
+            "function": "test",
+            "withinDescribe": "test"
+          }
+        },
+        "useDomQuerySelector": "error",
+        "useReduceTypeParameter": "error",
+        "useTestHooksInOrder": "error",
+        "useTestHooksOnTop": "error",
+        // HOLD: singleton/factory methods often exist for a stable instance API
+        // without reading this.
+        "useThisInClassMethods": "off",
+        "useUnicodeRegex": "error"
       },
       "suspicious": {
         "noApproximativeNumericConstant": "error",
@@ -316,7 +302,21 @@
         "useBiomeIgnoreFolder": "error",
         "useDefaultSwitchClauseLast": "error",
         "useGoogleFontDisplay": "error",
-        "useIsArray": "error"
+        "useIsArray": "error",
+        // HOLD: fixed parameter rows and protocol event dispatch have deliberate
+        // branch-specific assertions; conditional calls alone do not imply flakiness.
+        "noConditionalExpect": "off",
+        "noDuplicateSelectors": "error",
+        "noEmptyObjectKeys": "error",
+        "noIdenticalTestTitle": "error",
+        "noLoopFunc": "error",
+        "noPlaywrightForceOption": "error",
+        "noPlaywrightNetworkidle": "error",
+        "noPlaywrightPagePause": "error",
+        "noPlaywrightWaitForNavigation": "error",
+        "noPlaywrightWaitForTimeout": "error",
+        "noUntrustedLicenses": "error",
+        "useExpect": "error"
       }
     }
   },
@@ -342,7 +342,7 @@
       }
     },
     {
-      "includes": ["tests/**", "benchmarks/**", "scripts/**"],
+      "includes": ["tests/**", "benchmarks/**", "scripts/**", ".gauntlet/**"],
       "linter": {
         "rules": {
           "performance": {
@@ -353,14 +353,27 @@
       }
     },
     {
-      "includes": ["benchmarks/**", "scripts/**"],
+      "includes": ["tests/**", "benchmarks/**", ".gauntlet/**"],
+      // Test and harness code never ships: the unstable nursery group and
+      // noShadow stay on for src/, server/ and shared/ only.
       "linter": {
         "rules": {
-          "nursery": {
+          "nursery": "off",
+          "suspicious": { "noShadow": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["scripts/**"],
+      "linter": {
+        "rules": {
+          "style": {
             "useConsistentTestIt": "off",
-            "useExpect": "off",
             "useTestHooksInOrder": "off",
             "useTestHooksOnTop": "off"
+          },
+          "suspicious": {
+            "useExpect": "off"
           }
         }
       }
@@ -372,6 +385,11 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
+  // HOLD: Biome 2.6 formats Markdown, which markdownlint-cli2 already owns. Reformatting the
+  // tables in every doc collides with open work, so adopting it is its own change.
+  "markdown": { "formatter": { "enabled": false } },
+  // yamllint owns YAML formatting: Biome puts one space before a comment, yamllint wants two.
+  "yaml": { "formatter": { "enabled": false } },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",

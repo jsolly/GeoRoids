@@ -38,6 +38,7 @@ import { GLOWTOY } from '../../shared/glowtoy';
 import { LOOT_BLAST } from '../../shared/lootBlast';
 import { NAVIGATION_SALVAGE } from '../../shared/navigationSalvage';
 import { MATERIAL_BODIES, PHYSICS } from '../../shared/physics/body';
+import { FRAGMENT, fragmentCount } from '../../shared/physics/fragments';
 import { IMPACT } from '../../shared/physics/impact';
 import { TOW_SPRING } from '../../shared/physics/towSpring';
 import { PILOT_HOLDER_MEMORY_MS } from '../../shared/pilotResume';
@@ -186,6 +187,12 @@ export const gameReference: Record<string, { heading: string; paragraphs: string
       heading: 'Mining and score values',
       paragraphs: [
         `Ordinary ice and crystal rocks break on one laser hit. Large scoring starts at size ${ROID.LARGE_MIN_SIZE}. Colossal deposits begin at size ${ROID.COLOSSAL_MIN_SIZE}, need ${ROID.COLOSSAL_CREW} Tow Cables to haul or Boost Couplings for full burn speed, take ${ROID.COLOSSAL_LASER_HITS} Scout laser hits, and appear in 1 of every ${ROID.COLOSSAL_SECTOR_PERIOD} sectors outside the ${ROID.COLOSSAL_CORE_EXCLUSION * 2 - 1}×${ROID.COLOSSAL_CORE_EXCLUSION * 2 - 1} launch neighborhood. Asteroid point drops are colossal ${ROID.POINTS_COLOSSAL}, large ${ROID.POINTS_LARGE}, medium ${ROID.POINTS_MEDIUM}, and small ${ROID.POINTS_SMALL}.`,
+      ],
+    },
+    {
+      heading: 'Break fragment values',
+      paragraphs: [
+        `A rock of size ${FRAGMENT.MIN_PARENT_SIZE} or more breaks into ${fragmentCount(FRAGMENT.MIN_PARENT_SIZE)} to ${FRAGMENT.MAX_PER_BREAK} tumbling fragments, one more per ${FRAGMENT.SIZE_STEP} size past that. Each keeps its point of the rock's drift and spin, flies out at ${(FRAGMENT.BURST_SPEED * GAME.FPS).toLocaleString('en-US')} world units per second, loses ${Math.round(FRAGMENT.LINEAR_DRAG * 100)}% of its speed a frame, and vanishes ${frameValue(FRAGMENT.LIFETIME_FRAMES)} after the break, shrinking over the last ${frameValue(FRAGMENT.FADE_FRAMES)}. A sector holds at most ${FRAGMENT.SECTOR_CAP} live fragments and the world ${FRAGMENT.WORLD_CAP}; a break past either cap throws fewer, or only dust. Fragments hold no ore, pay nothing, take no tool and are never saved.`,
       ],
     },
     {

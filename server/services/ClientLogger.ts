@@ -157,7 +157,7 @@ function sanitize(value: unknown): Payload | undefined {
     record,
     sessionId,
     ...(userAgent != null && userAgent !== '' ? { userAgent } : {}),
-    ...(pageUrl ? { pageUrl } : {}),
+    ...(pageUrl != null && pageUrl !== '' ? { pageUrl } : {}),
   };
 }
 

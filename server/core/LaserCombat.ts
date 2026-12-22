@@ -17,6 +17,7 @@ import {
   isSmallRoid,
   LOOT_BLAST,
 } from '../../shared/lootBlast';
+import { breakDebris } from '../../shared/physics/fragments';
 import { getShipKit, hullRadiusForKit } from '../../shared/shipKits';
 import { SURVEY_PROBE } from '../../shared/surveyProbe';
 import { WORLD } from '../../shared/world';
@@ -101,7 +102,7 @@ export class LaserCombat {
       id: laser.id,
       ownerId: laser.ownerId,
       position,
-      ...(laser.charged ? { charged: true } : {}),
+      ...(laser.charged === true ? { charged: true } : {}),
     }));
   }
 
@@ -484,6 +485,7 @@ export class LaserCombat {
             points: pointsForRoidSize(rock.size),
             newAsteroids: result.newAsteroids,
             origin: { ...rock.position },
+            ...(result.outcome === 'destroyed' ? { debris: breakDebris(rock) } : {}),
           };
         }
         laser.velocity = reflectVector(laser.velocity, impact.normal);

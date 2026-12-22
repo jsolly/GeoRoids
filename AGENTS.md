@@ -4,13 +4,13 @@
 
 Ship profile: `vercel-static`.
 
-**Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per dotagents `rules/pr-auto-merge.md`), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
+**Integration: branch → reviewed PR → merge on green `CI / ci`.** The agent that opens a pull request owns it: it opens ready work as non-draft and arms native squash auto-merge on the reviewed head with its own session (`gh pr merge <n> --auto --squash --match-head-commit <sha>`, per the `/ship` skill), and GitHub merges it once the required checks pass. The merge is attributed to the agent's account, so push workflows start normally. Hold one by converting it to a draft or running `gh pr merge --disable-auto`. Follow [local release instructions](docs/development.md). Agents never push to `main`, change rulesets, or admin-merge.
 
-Local checks: before a push, run `npm run check:changed` — types, Astro/Svelte diagnostics, unused-code checks and the determinism check (`check:determinism`: no hidden randomness, wall-clock read or timer in the game rules beyond its per-call-site allow-list; scope and sources in [architecture](docs/agent-operations.md#architecture)); it runs no tests. CI is the complete gate and is required to merge; `npm run gate` runs that complete battery locally when CI is unavailable or a lane needs reproducing. Ahead of the battery it runs Checkov on the CloudFormation template. CI runs independent static, Actions-contract, scenario-test and Railpack build lanes; all must pass. GitHub secret scanning with push protection and Dependabot alerts cover secrets and vulnerable dependencies. The scenario-test lane compiles and links every WebGL2 program the renderer builds (`check:shaders`), builds the client and runs both player-scenario suites ([tests/AGENTS.md](tests/AGENTS.md)). Automatic frame-work/constrained-client gates are retired. John's November 12 authorization permits the bounded manual `Browser sanity` workflow as a hosted alternative to blocked local browser verification. John's November 15 authorization adds one daily basic run against main. Keep a UI-change PR draft until its exact head's run and screenshots are checked; then mark it ready and arm native squash auto-merge on that head. See [hosted browser sanity](tests/AGENTS.md#hosted-browser-sanity).
+Before a push, run `npm run check:changed`; it includes the determinism check (`check:determinism`: no hidden randomness, wall-clock read or timer in the game rules beyond its per-call-site allow-list; scope and sources in [architecture](docs/agent-operations.md#architecture)). CI is the required gate; `npm run gate` runs its static, Actions and scenario lanes locally, and the scenario lane compiles and links every WebGL2 program the renderer builds (`check:shaders`). [CI and local review](docs/ci-and-local-review.md) owns what runs where.
 
 Deploy: Vercel Git at <https://www.georoids.com> plus Railway Git at <https://georoids-production-2403.up.railway.app>. Classify server inputs with `scripts/server-release-inputs.mjs` from the merged checkout; its server/shared/setup/manifest inputs determine which Railway release needs verification, and it fails if server code imports `src/`. A successful client deployment cannot prove the server deployed. Successful production Git deployments establish the release. Do not gate builds or production sanity on served release metadata, bundle SHA searches or server SHA ancestry. Follow the canonical sanity check receipt through asset availability, genuine join, snapshots, movement, accepted firing and healthy persistence. Production sanity uses HTTP/assets and WebSocket protocol evidence; it does not certify browser rendering, keyboard/touch controls, graphics or audio. Skipped, cancelled, failed or missing sanity checks are unverified.
 
-Before deployment operations, read [agent operations](docs/agent-operations.md). Never apply unrelated staged Railway patches; fallback deploys must name the exact merged SHA. World persistence requires the production `world-data` volume mounted at `/data` and `GEOROIDS_WORLD_PATH=/data/world.sqlite`, both set by hand in Railway; confirm both before server deployment. The game loop never waits for disk writes. Production configuration and destructive data changes remain human-owned. Railway cannot pin Railpack, so production builds with Railway's current release; `.railway/railway.ts` records the release production's build log last named, so CI builds the same one ([Railpack version](.railway/README.md#railpack-version)). No workflow changes production Railway settings.
+Before deployment operations, read [agent operations](docs/agent-operations.md). Never apply unrelated staged Railway patches; fallback deploys must name the exact merged SHA. World persistence requires the production `world-data` volume mounted at `/data` and `GEOROIDS_WORLD_PATH=/data/world.sqlite`, both set by hand in Railway; confirm both before server deployment. The game loop never waits for disk writes. Production configuration and destructive data changes remain human-owned. Railway cannot pin Railpack, so production builds with Railway's current release; CI's `railpack-build` lane builds with the release `.railway/railway.ts` pins, which is bumped when convenient ([Railpack version](.railway/README.md#railpack-version)). No workflow changes production Railway settings.
 
 ## Project
 
@@ -44,13 +44,9 @@ In this repo `/preview-link` means both previews, because the Vercel one joins t
 
 Report both links, and say which one exercises the server. The Railway `preview` environment is one shared slot with a disposable world: the newest `/preview` on any PR replaces it, and it never proves a production data change such as a saved-world cleanup.
 
-## CI
-
-Git runs the tracked hooks straight from the working tree (`core.hooksPath` is `.git-hooks`). The pre-commit hook runs only fast checks: staged Markdown, the Bash floor and lint. There is no pre-push hook. `npm run check:changed` runs the static checks for a branch before publication. `npm run gate` (`gate/run.sh`) runs the complete battery: Checkov on the CloudFormation template, then lint, unused-code checks, the determinism check, Actions lint, types, the WebGL2 shader check, build and both player-scenario suites. CI runs that battery's validation lanes and is the required gate. Checkov stays in the local gate. Exact receipts may reuse unchanged validation; candidate reuse requires index parity. The repository pins and checksum-verifies its own actionlint/ShellCheck releases.
-
 ## Commands
 
-Run `npm run check:changed` before publication; CI runs the complete battery. Testing instructions, suite ownership, runner isolation and manual browser sanity-check policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
+Testing instructions, suite ownership, runner isolation and manual browser sanity-check policy live in [tests/AGENTS.md](tests/AGENTS.md). Read [commands](docs/agent-operations.md#commands) before operating local services.
 
 ## Architecture
 
@@ -69,193 +65,35 @@ Read [tests/AGENTS.md](tests/AGENTS.md) for all testing instructions.
 - **No barrel files / re-exports** — import from the defining module.
 - **Relative paths only** — no `@`-style aliases.
 - **No CDN for app assets** — never load runtime CSS or JS from CDNs. Prefer npm, local files, or same-origin Vite/Railway builds.
-- **Biome** checks all authored formats it supports, including JavaScript/TypeScript, JSON/JSONC, CSS, HTML, and SVG (`config/quality/biome.settings.jsonc`). It respects `.gitignore` and excludes the generated npm lockfile. Pinned Prettier formats Astro/Svelte documents (`check:format`); `astro check` and `svelte-check` run framework diagnostics. Knip, ts-prune and the unused-member check cover unused code; Markdownlint, Yamllint, actionlint, and ShellCheck cover their respective files. Every enabled lint diagnostic must fail its check, including Knip hints and ShellCheck info/style findings.
-- **Production managers use `getInstance()`** (`GameController`, `PlayerManager`, `CollisionManager`, etc.). `GameController` supplies PlayerManager's complete network capabilities at creation; later access cannot rebind them. Isolated runtime tests may construct PlayerManager with explicit capabilities; CollisionManager flashes local collision feedback, reports contact to its caller, and takes none. `src/runtime/gameRuntime.ts` owns production EventLoop wiring and disposal. The Svelte shell owns its mount lifetime.
-- **The 60 Hz game loop never touches the disk or does O(world) work.** The saved world is read once at startup and lives in memory; changes leave the loop once a second as a batch through `WorldPersistence` (`server/world/`); unchanged-membership asteroid sectors persist drift every `WORLD.driftFlushCheckpoints` checkpoints. Do not add SQLite calls, `fs` calls, or per-saved-sector scans to `advanceOneFrame` or the message handlers; no automated test guards this now, so review must. The work half is the same kind of rule: an ordinary frame owes the asteroid belt exactly one motion pass, and only two frames may cost more: the once-a-second frame — 7 belt copies in production, where `AsteroidField.advanceRegions` and `WorldCheckpointer.checkpoint` both land — and the frame the last pilot leaves, which pays once for the pause checkpoint (4 copies), never on top of the once-a-second cost. The rock-on-rock contact pass considers only the rocks in its active body set (`shared/physics/activeBodies.ts`), which must stay near the moving rocks and never grow toward belt size. No automated test counts belt passes, copies or active-set size now either; that note's tables record which maintenance points the retired guard rejected and which it could not. Inside the frame, reach a rare case through a tracked set or `spatialIndex()`, not `getAllAsteroids()`. See [belt passes per frame](docs/performance/belt-passes-per-frame.md).
-- **Snapshots and terrain work stay local.** Snapshots send each player only nearby world entities (loot, projectiles, and other players' pickups within `WORLD.interestRadius`; asteroids within the smaller `WORLD.asteroidInterestRadius` radar circle, widened to the interest square while that pilot's Mineral Scan zooms the camera out; a player's own pickups always ship) (`shared/world.ts`; applied in `server/services/GameStateBroadcaster.ts`, with sectors waking at `WORLD.interestRadius` in `server/world/RegionalAsteroidField.ts`), and the client builds contours in local patches (`src/physics/terrain/terrainSession.ts`). Never broadcast or rebuild the whole world. `tests/server/player-motion-cross-real-sockets.test.ts` checks that a joining pilot's first snapshot holds only asteroids within `WORLD.asteroidInterestRadius`; no automated test guards regional asteroid queries, contour patches, per-player filtering of loot, projectiles and non-owned pickup rows, own-pickup visibility or stored-inventory privacy now.
-- **Unused-code ownership.** Knip owns unused files and unused module exports;
-  it stops checking a module's individual exports as soon as any resolvable path
-  string reaches it (a `package.json` script, a `new URL('./x.mjs', import.meta.url)`,
-  a dynamic `import('./x.mjs')`), which covers most runners under `scripts/`. So
-  ts-prune owns unused exports for those: `config/typescript/prune.jsonc` sets
-  `allowJs` to keep `scripts/**/*.mjs` in its program; no automated test
-  catches that setting being dropped now. Biome's
-  `noUnusedPrivateClassMembers` owns unused `private` and `#private` class
-  members, and `scripts/check-unused-class-members.ts` — the gate's
-  `check:members` stage, its own stage so that its verdicts do not read as a
-  ts-prune failure — owns public methods, fields and accessors, on class
-  declarations and class expressions alike, that nothing outside the declaring
-  class reaches. Remove one with no references, narrow one used only internally
-  to `private` so Biome takes over, or give one a caller.
-- **What that member check leaves alone.** It judges `src/`, `server/` and
-  `shared/` by directory prefix, so `setup/`, `.railway/`, `benchmarks/`,
-  `scripts/` whatever the extension, and the repo-root modules (`server.ts`,
-  `shared-types.ts`) all sit outside it, as do test doubles and benchmark
-  harnesses that exist to satisfy external shapes. `protected` members are out
-  of scope too, and Biome's rule covers only private ones, so an unused
-  protected member answers to neither gate. An `abstract`, `declare` or
-  `override` member defers to the declaration that owns it — for an `override`
-  that declaration owns its visibility too, so `private override` is a type
-  error and neither remedy this check prints would be sound; nothing escapes by
-  being overridden, because the base member is judged in its own right. One
-  shape does slip through that pair: an abstract base deferring to an
-  implementation that is itself an `override` leaves neither judged. Properties
-  of plain objects and constants have no owner at all, and nor does a member
-  whose name is not an identifier — a string, computed or numeric one. Those
-  are named in the run's own output rather than passed in silence. So a member
-  is skipped for being `private` or `protected`, `abstract`, `declare` or
-  `override`, for having a name that is not an identifier, for being an
-  overload signature with no body, or for being a plain constructor
-  parameter — and nothing else. Each kind is judged by the access that reaches
-  it: a field by reads and writes, a getter by reads, a setter by writes — a
-  pair shares one symbol, so judging either by every reference would let its
-  partner speak for it. What counts is the shape of the reference, not the
-  language service's one `isWriteAccess` boolean: a compound assignment and an
-  increment read a getter as well as assigning it, and a shorthand `{ value }`
-  pattern binds a local, so it only reads. A write is recognised through the
-  wrappers that do not change where an assignment lands — parentheses, a
-  non-null assertion, `as`, an angle-bracket assertion and `satisfies` — and
-  through a bracket key, an array or object destructuring target, and a
-  `for (m.value of …)` or `for (m.value in …)` initializer. Recognising only
-  the left operand of a bare `=` reported setters that every one of those
-  spellings still assigns, and `tsc` rejects that remedy with TS2540 or
-  TS7053. The key side of a destructuring target is the mirror case: there the
-  object literal reads the member, so discounting its key as a declaration
-  reported a getter the destructuring still calls. A shape the check cannot resolve to an
-  access reaches nothing rather than counting as a read, because a default of
-  read let a `{@link C.m}` doc comment or an indexed-access type retire a
-  member permanently: a gate that cannot tell must report rather than clear. Of the fields the check reports, one
-  nothing reads is dead storage however it is written, so its remedy is removal
-  rather than a narrowing Biome would then report. No class is skipped for its
-  shape, though: one that extends, implements, is extended or is abstract has
-  every member judged that the list above does not except. The language service links a member to the base or
-  interface declaration it implements, and that link is a trap rather than
-  coverage — the declaration comes back among the member's references, so
-  counting it as a use would let one `implements` clause retire a member
-  silently. A reference that is itself a member declaration is therefore not a
-  use, which is also why an overload signature and a get/set partner reach
-  nothing. An object literal that satisfies a port declares the member the same
-  way, so it is not a caller either — while that was missed, the verdict turned
-  on whether the implementation was spelled `{ hook() {} }` or
-  `{ hook: () => 1 }`, and a port touched only by such a literal cleared a
-  member with an audit line claiming a relationship nothing exercises.
-- **A member with no reference of its own is cleared only by a type
-  relationship.** For each one the check asks the type checker whether a
-  structural type the class satisfies declares it and something exercises that
-  port, whether an `in` probe tests an object the class could be, whether a
-  string names a key of an object that carries it the way `vi.spyOn(target,
-  'name')` does, or — for a field only — whether a spread copies an instance of
-  the class whole, which reads every own field without leaving a reference at
-  any declaration (`src/rendering/beltRenderer.ts` spreads a `Roid`; removing
-  such a field would quietly empty the copy — that is the only instance spread
-  on this tree, and no member is currently cleared by this rule). A method is reached only by
-  calling it, so its port must also offer a call signature; a field is reached
-  by reading or assigning it, so an ordinary `number` port reaches one, which is
-  how `Ship.tapExtractFrames` is reached through `shared/shipAbilities.ts`. A
-  spread clears no method or accessor: a method lives on the prototype and an
-  accessor is not an own property, so neither is copied. The check rejects what
-  looks like a relationship but is not: a declaration of the same name the class
-  does not satisfy, a method port typed so loosely it offers no way to invoke
-  anything, an `unknown`, `any` or `object` counterparty that every class is
-  assignable to, and a shape nothing ever touches — writing an interface is no
-  more a way to quiet this check than deleting a component's call site. Bracket
-  access needs no allowance for finding a reference, because the service
-  resolves `object['name']()` itself; classifying one does need the allowance
-  above, since the reference arrives at the key inside the quotes. Each member kept this way is printed with the relationship and the
-  file it was found in, so a run that reports nothing can be audited instead of
-  trusted — that audit line is what exposed a dead `SatellitePickup.velocity`
-  hiding behind a port no pickup is ever passed to. No automated test drives
-  the check's rules now, so a rule whose deletion leaves the check's output
-  unchanged fails open silently; before trusting that a rule works, delete it
-  and watch the output on a tree that exercises it. Three guards are
-  unreachable rather than untested: `namesAKey`'s `undefined` early return,
-  `declaresMember`'s `parent.name === name`, and `isExercised`'s identifier
-  guard, which cannot fire because the index only holds port members whose
-  name is an identifier. No test pins the kind list against `checkableKind` in
-  the other direction either; keep them in step by hand, because a kind missing
-  from it is counted as a use.
-- **What that still does not prove.** The evidence may sit anywhere in the prune
-  program — `tests/`, `benchmarks/`, `scripts/`, `setup/`, `.railway/` and
-  `config/` included — even though classes in those directories are not judged;
-  `CanvasManager.getGpuFrameStats` is reached from a benchmark, which is a real
-  consumer. And a relationship is not a caller: the check establishes that the
-  class satisfies a port something declared, not that any value of the class
-  ever flows into it. Asked of every judged member rather than only the ones
-  without a reference, the rules would clear about one method in six but roughly
-  three fields in five, because a field's type is ordinary — a `number`, a
-  shared `Position` — and this codebase deliberately hands entities to `shared/`
-  helpers by shape. So a clean run is good evidence for a method and weaker
-  evidence for a field, and in neither case a proof. Narrowing that further
-  needs to follow values into the positions those types occupy, which risks
-  reporting live code and is deliberately not attempted. A spread is the only
-  whole-object read the check models, and on this tree it is the only one that
-  exists: a serializer, an `Object.values` or an object rest pattern over an
-  instance would read every field just as invisibly, so introducing one means a
-  field reached only that way is reported. The write side is the same and is
-  not modelled at all: `Object.assign(instance, { stored: 1 })` writes the
-  field through a fresh inferred property that is no reference to the member,
-  so a field written only that way looks wholly unreferenced. Two further
-  residuals are known. A
-  field written only from OUTSIDE the class and read nowhere is accepted rather
-  than reported, because the write is a use and nothing here establishes that
-  anything reads it — the alternative reports a field whose only reader is a
-  serializer. And a structural port exercised only from a `.svelte` or `.astro`
-  file is not seen as exercised, because the program holds no component, so a
-  class satisfying it is reported; cover the behavior from a test, and never
-  delete the member. Letting a
-  component's names exercise a port instead would be worse: the component index
-  attributes every name a component uses to every module it imports, so DOM
-  names like `close`, `filter` and `show` would clear unrelated ports.
-- **A component's call is not a reference the check can find**, since its
-  program resolves no `.svelte` or `.astro` file. It therefore reads the
-  components that import a module and counts a member one of them names as
-  used, since browser scenarios reach it through the page; markup counts,
-  because two of `WikiScrollMemory`'s ten public methods — `noteScroll` and
-  `prepareForTraversal` — are reached only from outside its script block. That
-  keeps the check from suggesting "make it private", because privatizing a
-  member a component calls would break its call site. The signal is a name
-  match within an importing module, so a component holding an instance it did
-  not import stays invisible: never delete a component's call site, or the
-  method behind it, to quiet this check, and rely on `svelte-check` to catch it
-  if you do. `WikiScrollMemory.release` is the worked example — no TypeScript
-  caller and one call site in `WikiShell.svelte`, which clears it; no automated
-  test checks the scroll it restores now.
-- **Two unused-code blind spots genuinely cannot be closed from here:** a module
-  reached by a dynamic `import()` has every export counted as used by both tools
-  (`scripts/gate-receipt.mjs`), and a hand-written sibling declaration file wins
-  module resolution so its implementation never enters the program at all
-  (`scripts/validation-admission.d.mts` hides `scripts/validation-admission.mjs`).
-  Do not add another `.d.mts` beside a `.mjs`; no automated test catches one now.
+- **Biome** checks all authored formats it supports, including JavaScript/TypeScript, JSON/JSONC, CSS, HTML, and SVG (`config/quality/biome.settings.jsonc`). It respects `.gitignore` and excludes the generated npm lockfile. Pinned Prettier formats Astro/Svelte documents (`check:format`); `astro check` and `svelte-check` run framework diagnostics. Knip and ts-prune cover unused code; Markdownlint, Yamllint, actionlint, and ShellCheck cover their respective files. Every enabled lint diagnostic must fail its check, including Knip hints and ShellCheck info/style findings.
+- **Debug output.** Lint bans only `console.log`. Debug with `console.debug` (always allowed) or an uncommitted `console.log`, and delete debug lines before committing. Never commit someone else's in-progress debug edit to satisfy a hook.
+- **Production managers use `getInstance()`** (`GameController`, `PlayerManager`, `CollisionManager`, etc.). `GameController` supplies PlayerManager's complete network capabilities at creation; later access cannot rebind them. CollisionManager flashes local collision feedback, reports contact to its caller, and takes no capabilities. `src/runtime/gameRuntime.ts` owns production EventLoop wiring and disposal. The Svelte shell owns its mount lifetime.
+- **The 60 Hz game loop never touches the disk or does O(world) work.** The saved world is read once at startup and lives in memory; changes leave the loop once a second as a batch through `WorldPersistence` (`server/world/`); unchanged-membership asteroid sectors persist drift every `WORLD.driftFlushCheckpoints` checkpoints. Do not add SQLite calls, `fs` calls, or per-saved-sector scans to `advanceOneFrame` or the message handlers; no automated test guards this, so review must. The work half is the same kind of rule: an ordinary frame owes the asteroid belt exactly one motion pass, and only two frames may cost more: the once-a-second frame — 7 belt copies in production, where `AsteroidField.advanceRegions` and `WorldCheckpointer.checkpoint` both land — and the frame the last pilot leaves, which pays once for the pause checkpoint (4 copies), never on top of the once-a-second cost. The rock-on-rock contact pass considers only the rocks in its active body set (`shared/physics/activeBodies.ts`), which must stay near the moving rocks and never grow toward belt size. No automated test counts belt passes, copies or active-set size either, so review must. Inside the frame, reach a rare case through a tracked set or `spatialIndex()`, not `getAllAsteroids()`. See [belt passes per frame](docs/performance/belt-passes-per-frame.md).
+- **`WORLD.generation` erases saved worlds.** A server that starts with a changed value wipes its saved world, production included, so never change it as a test reset ([saved world](docs/gameplay-changes.md#saved-world)). For a fresh local world, point `GEOROIDS_WORLD_PATH` at another file or `:memory:`.
+- **Snapshots and terrain work stay local.** Snapshots send each player only nearby world entities (loot, projectiles, and other players' pickups within `WORLD.interestRadius`; asteroids within the smaller `WORLD.asteroidInterestRadius` radar circle, widened to the interest square while that pilot's Mineral Scan zooms the camera out; a player's own pickups always ship) (`shared/world.ts`; applied in `server/services/GameStateBroadcaster.ts`, with sectors waking at `WORLD.interestRadius` in `server/world/RegionalAsteroidField.ts`), and the client builds contours in local patches (`src/physics/terrain/terrainSession.ts`). Never broadcast or rebuild the whole world. `tests/server/player-motion-cross-real-sockets.test.ts` checks that a joining pilot's first snapshot holds only asteroids within `WORLD.asteroidInterestRadius`; no automated test guards regional asteroid queries, contour patches, per-player filtering of loot, projectiles and non-owned pickup rows, own-pickup visibility or stored-inventory privacy.
+- **Unused code.** Knip owns unused files and exports, ts-prune owns unused exports in the `scripts/` runners Knip stops checking (`config/typescript/prune.jsonc`), and Biome's `noUnusedPrivateClassMembers` owns unused private class members. Do not add another `.d.mts` beside a `.mjs`: it keeps the implementation out of ts-prune's program.
+- **Generated scripts.** The `scripts/*.mjs` files that have a `.mts` source, and `scripts/client-asset-graph.js`, are generated. Edit the source, run `node scripts/generate-asset-boundaries.ts` and commit the output; no check catches a stale copy.
 - **Shared types** go in `shared-types.ts` at repo root, not duplicated per side.
 - **Conventional Commits** (`feat`, `fix`, `chore`, `refactor`, `test`, `perf`, `docs`) with a scope (e.g. `feat(network): ...`).
 
 ## Local development
 
-Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. Before provisioning native dependencies or running a sanity check, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line that setup prints last, never through `mise exec` or mise's shims ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
+Node 26 matches `.nvmrc`. Never attach to another checkout's services or kill listeners by port alone. Use `npm run dev`, `dev:check`, and `dev:kill` for this checkout's interactive session. The dev game server does not reload: after changing `server.ts`, `server/`, `shared/`, `shared-types.ts` or `setup/`, run `dev:kill`, then `dev`. Before provisioning native dependencies or running a sanity check, read [local development](docs/agent-operations.md#local-development). Before `npm run gate`, `npm run dev`, `git commit` or `git push` in a Claude Code cloud session whose SessionStart hook did not run, run `bash .cursor/install-app.sh`, then start each command with the `export PATH` line it prints ([cloud sessions](docs/agent-operations.md#cloud-sessions)).
 
 ## Local UI verification
 
 Start `npm run dev`; verify at origin `http://127.0.0.1:5173/` (routes `/`, `/debug`, `/wiki`) with no auth, following the basic manual browser sanity check in [tests/AGENTS.md](tests/AGENTS.md#basic-manual-browser-sanity-check). A `/preview` URL is verified the same way at its preview origin. Personal skills are optional helpers.
 
-## Pull-request CI
-
-PRs run static checks, Actions contracts, both player-scenario suites (`scenario-tests`) and the Railpack server build concurrently.
-The final `ci` job requires all four lanes to succeed; failed, cancelled or
-skipped results fail `ci`. Every push to `main` runs every lane again.
-`npm run gate` runs both scenario suites locally too. Manual performance measurements remain outside it.
-The required `ci` name and deployment triggers stay intact.
-
 ## Dependabot CI
 
-Dependabot PRs run the same `ci` check as every other PR; labels start no runs.
-Dependabot also bumps the pinned GitHub Actions in one weekly pull request; to
-add an action, pin it to a release commit with the release named in a trailing
-comment, as the existing pins are. No automated check audits pins; review owns
-a hand-edited pin's commit and release comment.
-Agents never approve, rebase, arm or merge a Dependabot PR unless John asks.
-Skipped and absent checks cannot satisfy required `ci`. Merge only the reviewed
-current head with successful real CI. See the repository workflow and
-[release instructions](docs/development.md).
+Dependabot opens one monthly pull request per ecosystem (npm and the pinned
+GitHub Actions), a separate monthly one for Biome, and grouped security updates
+as soon as an advisory lands ([dependabot.yml](.github/dependabot.yml)). To add
+an action, pin it to a release commit with the release named in a trailing
+comment, as the existing pins are. Review owns a hand-edited pin's commit and
+release comment. Dependabot PRs auto-merge once `ci` passes
+(`dependabot-auto-merge.yml`). Agents still don't rebase or re-run them by hand:
+that saves CI minutes.
 
 ## Configuration
 
@@ -277,9 +115,10 @@ and a separate verified PR in each affected repository.
 
 This repo owns `gate/gate-lib.sh` and `.git-hooks/`. Setup sets
 `core.hooksPath` to the relative `.git-hooks`, so Git runs each checkout's
-pre-commit straight from its own working tree, linked worktrees included. Local
-agents are trusted: there is no hook snapshot, digest or approval step. There is
-no pre-push hook. `npm run gate` adds Checkov on the CloudFormation template. See [development and release](docs/development.md#git-hooks).
+hooks straight from its own working tree, linked worktrees included. Pre-commit
+fixes formatting in fully staged files and restages them. Local agents are
+trusted: there is no hook snapshot, digest or approval step. See
+[development and release](docs/development.md#git-hooks).
 
 ## Agent environment
 

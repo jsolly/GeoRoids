@@ -314,7 +314,12 @@ export class GameController {
         },
         performance.now()
       );
-      presentRockBreak(roid, event.consumedBy === 'furnace');
+      // The break's own report of the rock's drift and spin, so its debris flies where the crew saw it go.
+      presentRockBreak(
+        roid,
+        event.debris ?? { velocity: roid.velocity, spin: roid.angularVelocity },
+        event.consumedBy === 'furnace'
+      );
     }
     this.currRoidBelt.remove(roid);
   };

@@ -361,7 +361,7 @@ export const scenarios = {
     observerKit: 'scout',
     stage: (layout) => flightScene(layout, { ringRadius: 400, count: 10 }),
     steps: [
-      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'wingmen', mode: 'orbit', fire: true },
       {
         action: 'cruise',
         ms: 9000,
@@ -383,7 +383,7 @@ export const scenarios = {
     wingmanKits: ['scout', 'hauler'],
     stage: (layout) => flightScene(layout, { ringRadius: 480 }),
     steps: [
-      { action: 'wingmen', mode: 'follow', fire: true },
+      { action: 'wingmen', mode: 'orbit', fire: true },
       {
         action: 'cruise',
         ms: 9000,
@@ -481,6 +481,8 @@ export const scenarios = {
         action: 'mine',
         rock: 'ore',
         shotIntervalMs: 420,
+        // The colossal block takes a long burst under software rendering: give it room to break.
+        timeoutMs: 90_000,
         hitWhenLanded: true,
         captures: { hit: 'hit', break: 'break', after: 'debris' },
         damageCaptures: [

@@ -1,9 +1,17 @@
 /* @vitest-environment node */
+import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { DebugReportSubmission } from '../../shared-types';
-import { previewClient, reportServer, scratchDirectory } from './server.helpers';
+import {
+  expectWholeReportInLog,
+  previewClient,
+  recordedReport,
+  reportServer,
+  scratchDirectory,
+  waitUntilDelivered,
+} from './server.helpers';
 
 // Each scenario's report store lives in a scratch directory made before its server starts, so the
 // directory is removed only after every server the scenario started has closed its store.
@@ -36,42 +44,47 @@ test('An operator can keep every debug route out of search indexes on a server t
   expect((await fetch(`${origin}/health`)).headers.get('X-Robots-Tag')).toBeNull();
 });
 
-test('A pilot can save a debug report over HTTP while disconnected and retry it after a restart without losing the receipt', async () => {
+test('A pilot can save a debug report while disconnected, and the restarted server logs it once without its receipt', async () => {
   const directory = scratchDirectory('report-http');
   const path = join(directory, 'reports.sqlite');
+  const logPath = join(directory, 'stdout-log.txt');
+  const submission = recordedReport(report, 'ab'.repeat(32));
   const first = await reportServer(path);
   const saved = await fetch(`${first.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://www.georoids.com' },
-    body: JSON.stringify(report),
+    body: JSON.stringify(submission),
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: submission.id, state: 'pending' });
   await first.shutdown();
-  const second = await reportServer(path);
+  const second = await reportServer(path, { logPath });
+  await waitUntilDelivered(second.origin, submission);
+  expectWholeReportInLog(logPath, submission);
+  const logged = readFileSync(logPath);
   const duplicate = await fetch(`${second.origin}/debug-reports`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(report),
+    body: JSON.stringify(submission),
   });
   expect(duplicate.status).toBe(202);
-  const status = await fetch(`${second.origin}/debug-reports/${report.id}`, {
-    headers: { Authorization: `Bearer ${report.receiptToken}` },
-  });
-  expect(await status.json()).toEqual({ id: report.id, state: 'blocked' });
-  const hidden = await fetch(`${second.origin}/debug-reports/${report.id}`, {
+  expect(await duplicate.json()).toEqual({ id: submission.id, state: 'delivered' });
+  const hidden = await fetch(`${second.origin}/debug-reports/${submission.id}`, {
     headers: { Authorization: `Bearer ${'b'.repeat(64)}` },
   });
   expect(hidden.status).toBe(404);
-  expect(await hidden.text()).not.toContain(report.description);
+  expect(await hidden.text()).not.toContain('disconnected socket');
   const health = await fetch(`${second.origin}/health`);
   expect(health.status).toBe(200);
   expect(await health.json()).toMatchObject({
-    debugReports: { blocked: 1 },
     debugReportPosts: { requests: 1, outcomes: { accepted: 1 } },
     world: { players: 0 },
   });
+  await second.shutdown();
+  const third = await reportServer(path, { logPath });
+  await waitUntilDelivered(third.origin, submission);
+  expect(readFileSync(logPath)).toEqual(logged);
 });
 
 test('An operator can see foreign origins and malformed reports refused while the game stays healthy', async () => {
@@ -170,13 +183,13 @@ test('A pilot on a preview can save a debug report from the preview’s own orig
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe(browserOrigin);
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: report.id, state: 'pending' });
   const status = await fetch(`${origin}/debug-reports/${report.id}`, {
     headers: { Origin: browserOrigin, Authorization: `Bearer ${report.receiptToken}` },
   });
   expect(status.status).toBe(200);
   expect(status.headers.get('Access-Control-Allow-Origin')).toBe(browserOrigin);
-  expect(await status.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await status.json()).toEqual({ id: report.id, state: 'pending' });
   const hidden = await fetch(`${origin}/debug-reports/${report.id}`, {
     headers: { Origin: browserOrigin, Authorization: `Bearer ${'b'.repeat(64)}` },
   });
@@ -254,5 +267,5 @@ test('An operator can rely on production accepting reports only from an allowed 
   });
   expect(saved.status).toBe(202);
   expect(saved.headers.get('Access-Control-Allow-Origin')).toBe('https://www.georoids.com');
-  expect(await saved.json()).toEqual({ id: report.id, state: 'blocked' });
+  expect(await saved.json()).toEqual({ id: report.id, state: 'pending' });
 });

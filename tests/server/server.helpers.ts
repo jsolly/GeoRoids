@@ -1,7 +1,7 @@
 import { type ChildProcess, fork, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { Agent, get } from 'node:http';
 import { createConnection, type Socket } from 'node:net';
@@ -11,12 +11,13 @@ import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { expect, onTestFinished } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { parkSatellitePickups } from '../../scripts/harness/satellitePickups';
 import type { GameEngine } from '../../server/core/GameEngine';
 import { SteppedServerClock } from '../../server/core/ServerClock';
 import { createServerInstance } from '../../server/createServer';
+import { SERVER_RELEASE_ID } from '../../server/release';
 import { BROADCAST_EVERY_FRAMES } from '../../server/services/GameStateBroadcaster';
 import { AI_SHIPS } from '../../shared/aiShips';
 import { GAME, LASER, SHIP } from '../../shared/constants/gameplay';
@@ -28,6 +29,7 @@ import type {
   AsteroidData,
   AsteroidMaterial,
   ContourLockState,
+  DebugReportSubmission,
   FurnaceDelivery,
   ImpactEvent,
   Position,
@@ -111,6 +113,8 @@ interface Scene {
     readonly size: number;
     readonly at: Position;
     readonly velocity?: Position;
+    /** Spin in radians per tick; a scene rock otherwise starts still. */
+    readonly spin?: number;
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -480,7 +484,7 @@ class TestWorld {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
         this.engine.asteroidLifecycle.insert(
-          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity)
+          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin)
         );
       }
     }
@@ -719,6 +723,60 @@ export function rockIn(frame: AppliedFrame, id: string): AsteroidData {
   return row;
 }
 
+/** The break fragments a frame shows, in the order the server named them. */
+export function fragmentsIn(frame: AppliedFrame): AsteroidData[] {
+  return frame.state.asteroids
+    .filter((row) => row.fragment !== undefined)
+    .sort((a, b) => fragmentNumber(a.id) - fragmentNumber(b.id));
+}
+
+function fragmentNumber(id: string): number {
+  const number = Number(/^fragment-(\d+)$/u.exec(id)?.[1]);
+  if (!Number.isSafeInteger(number)) {
+    throw new Error(`A fragment is named ${id}, not fragment-N`);
+  }
+  return number;
+}
+
+/** The deposits a frame shows: every rock that is not a break fragment. */
+export function depositsIn(frame: AppliedFrame): AsteroidData[] {
+  return frame.state.asteroids.filter((row) => row.fragment === undefined);
+}
+
+/** The mean of `points`: a ring of fragments' shared drift, or the middle of their spread. */
+export function centroid(points: readonly Position[]): Position {
+  if (points.length === 0) {
+    throw new Error('No points to average');
+  }
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+  };
+}
+
+/** `count` spots evenly around `center` at `distance`, starting at angle 0; `skip` leaves gaps by index. */
+export function ringAround(
+  center: Position,
+  count: number,
+  distance: number,
+  skip: readonly number[] = []
+): Position[] {
+  return Array.from({ length: count }, (_, index) => index)
+    .filter((index) => !skip.includes(index))
+    .map((index) => {
+      const angle = (index * Math.PI * 2) / count;
+      return {
+        x: center.x + Math.cos(angle) * distance,
+        y: center.y + Math.sin(angle) * distance,
+      };
+    });
+}
+
+/** The frames `pilot` applied after `afterTick`, oldest first. */
+export function framesAfter(pilot: Pilot, afterTick: number): AppliedFrame[] {
+  return pilot.frames.filter((frame) => frame.tick > afterTick);
+}
+
 /** Moves pilots to `spots` with the named test hook, so a scene does not wait on flying there. */
 function placePilots(engine: GameEngine, spots: ReadonlyArray<[Pilot, Position]>): void {
   for (const [pilot, spot] of spots) {
@@ -739,13 +797,14 @@ function clearTheSky(engine: GameEngine): void {
   }
 }
 
-/** A round rock with no spin; `size` is the radius ships and lasers meet. */
+/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
 function rock(
   id: string,
   material: AsteroidMaterial,
   size: number,
   position: Position,
-  velocity: Position = { x: 0, y: 0 }
+  velocity: Position = { x: 0, y: 0 },
+  spin = 0
 ): AsteroidData {
   return {
     id,
@@ -756,7 +815,7 @@ function rock(
     ore: material,
     jaggedness: 0,
     rotation: 0,
-    angularVelocity: 0,
+    angularVelocity: spin,
     health: 400,
     maxHealth: 400,
     vertices: 8,
@@ -1236,7 +1295,7 @@ export function refusedUpgrade(
  */
 export function reportServer(
   path: string,
-  options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string } = {}
+  options: { nodeEnv?: 'test' | 'production'; serveClientFrom?: string; logPath?: string } = {}
 ): Promise<TestWorld> {
   return testWorld({
     seed: 43,
@@ -1247,13 +1306,105 @@ export function reportServer(
         : { serveClientFrom: options.serveClientFrom }),
       debugReports: {
         path,
-        token: '',
-        projectId: 'project-one',
-        sectionId: 'section-one',
+        ...(options.logPath === undefined
+          ? { holdDelivery: true }
+          : { testLogPath: options.logPath }),
         limits: { minimumFreeBytes: 0 },
       },
     },
   });
+}
+
+/** Railway splits a longer line, which would break the JSON of a logged report. */
+const LOG_LINE_MAX_BYTES = 8192;
+
+/** `report` grown past one log line, with its receipt token typed into the description. */
+export function recordedReport(
+  report: DebugReportSubmission,
+  token: string
+): DebugReportSubmission {
+  return {
+    ...report,
+    receiptToken: token,
+    description: `${token} Ship "stopped" with \\\\ a disconnected socket. ${'detail '.repeat(400)}`,
+    diagnostics: {
+      ...report.diagnostics,
+      state: { ...report.diagnostics.state, browser: 'B'.repeat(12_000) },
+    },
+  };
+}
+
+/** Waits for the worker, which writes a stored report on its own one-second timer. */
+export async function waitUntilDelivered(
+  origin: string,
+  submission: DebugReportSubmission
+): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const status = await fetch(`${origin}/debug-reports/${submission.id}`, {
+        headers: { Authorization: `Bearer ${submission.receiptToken}` },
+      });
+      expect(status.status).toBe(200);
+      expect(await status.json()).toEqual({ id: submission.id, state: 'delivered' });
+    },
+    { timeout: HANG_GUARD_MS, interval: 50 }
+  );
+}
+
+/** Joins the log lines of one report and checks that nothing is missing or private. */
+export function expectWholeReportInLog(path: string, submission: DebugReportSubmission): void {
+  const lines = readFileSync(path, 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0);
+  expect(lines.length).toBeGreaterThan(1);
+  const parts = lines.map((line) => {
+    expect(Buffer.byteLength(`${line}\n`)).toBeLessThanOrEqual(LOG_LINE_MAX_BYTES);
+    const value: unknown = JSON.parse(line);
+    expect(value).toEqual(expect.any(Object));
+    return value as Record<string, unknown>;
+  });
+  const [first] = parts;
+  if (!first) {
+    throw new Error('Missing debug report log');
+  }
+  expect(first['kind']).toBe('georoids-debug-report');
+  expect(first['reportId']).toBe(submission.id);
+  expect(first['releaseId']).toBe(SERVER_RELEASE_ID);
+  expect(first['receivedAt']).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/u));
+  const partCount = first['partCount'];
+  expect(partCount).toEqual(expect.any(Number));
+  expect(partCount as number).toBeGreaterThan(1);
+  expect(partCount).toBe(parts.length);
+  const ordered = [...parts].sort(
+    (left, right) => Number(left['partIndex']) - Number(right['partIndex'])
+  );
+  const indexes = ordered.map((part) => part['partIndex']);
+  expect(indexes).toEqual(Array.from({ length: ordered.length }, (_, index) => index + 1));
+  for (const part of parts) {
+    expect(part['partCount']).toBe(partCount);
+    expect(part['totalBytes']).toBe(first['totalBytes']);
+    expect(part['sha256']).toBe(first['sha256']);
+    expect(part['receivedAt']).toBe(first['receivedAt']);
+    expect(part['releaseId']).toBe(first['releaseId']);
+    expect(part['excerpt']).toBe(first['excerpt']);
+    expect(part['reportId']).toBe(submission.id);
+  }
+  const bytes = Buffer.concat(ordered.map((part) => Buffer.from(String(part['chunk']), 'base64')));
+  expect(bytes.byteLength).toBe(first['totalBytes']);
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(first['sha256']);
+  const bundle = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+  expect(bundle['id']).toBe(submission.id);
+  expect(bundle['releaseId']).toBe(SERVER_RELEASE_ID);
+  expect(bundle['description']).toEqual(expect.any(String));
+  expect(String(bundle['description'])).not.toContain(submission.receiptToken);
+  expect(String(bundle['description'])).toContain('disconnected socket');
+  expect(bundle['excerpt']).toBe(first['excerpt']);
+  expect(String(first['excerpt'])).not.toContain(submission.receiptToken);
+  expect(String(first['excerpt']).length).toBeLessThanOrEqual(100);
+  const serialized = readFileSync(path, 'utf8');
+  expect(serialized).not.toContain(submission.receiptToken);
+  expect(serialized).not.toContain('TODOIST_API_TOKEN');
+  expect(serialized).not.toContain('api.todoist.com');
 }
 
 /** A built client of one page in `directory`, for a server to serve as a preview does. */

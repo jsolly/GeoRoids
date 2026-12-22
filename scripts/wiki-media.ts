@@ -24,6 +24,7 @@ import type { GameEntity } from '../server/core/EntityManager';
 import { GameEngine } from '../server/core/GameEngine';
 import { LootManager } from '../server/core/LootManager';
 import { RNGService } from '../server/core/RNGService';
+import { RockFragments } from '../server/core/RockFragments';
 import { SatellitePickupManager } from '../server/core/SatellitePickupManager';
 import { SurgeRings } from '../server/core/SurgeRings';
 import { WorldIds } from '../server/core/WorldIds';
@@ -132,7 +133,7 @@ const FPS = 10;
 const FRAME_COUNT = 48;
 const SIM_TICKS_PER_FRAME = GAME.FPS / FPS;
 const SEED = 0x4f9d3c21;
-const ENCODER_VERSION = 'Pillow 12.3.0';
+const ENCODER_VERSION = 'Pillow 13.0.0';
 const ENCODER_SCRIPT = resolve('scripts/wiki-media-encode.py');
 // Committed assets are rendered and verified on this platform only; arm64 and macOS rasterize
 // a few pixels differently. Regenerate the baseline here.
@@ -692,7 +693,8 @@ function makeScoutDemo(): Demo {
       drawShip(ctx, 'scout', host.position, Math.PI / 2, PALETTE.LOCAL);
       drawShip(ctx, 'hauler', teammate.position, Math.PI, WIRE_PALETTE.REMOTE);
       for (const rock of rocks) {
-        const material = rock.surveyedBy?.length ? rock.material : scannedMaterial(host, rock);
+        const material =
+          (rock.surveyedBy?.length ?? 0) > 0 ? rock.material : scannedMaterial(host, rock);
         classified ||= material !== undefined;
         if (material !== undefined) {
           rock.surveyedBy ??= [];
@@ -1559,6 +1561,7 @@ function makeSurgeDemo(): Demo {
   const field = new AsteroidManager(
     new RNGService(0x5e4e),
     new WorldIds(),
+    new RockFragments(() => surgeTick),
     undefined,
     (destroyed) => rings.ignite(destroyed)
   );
@@ -1794,7 +1797,7 @@ function makeReflectionDemo(): Demo {
           2,
           3.5
         );
-        if (fraction >= 1 && segment.asteroidId) {
+        if (fraction >= 1 && segment.asteroidId != null && segment.asteroidId !== '') {
           const impact = preview.impacts[impactIndex];
           impactIndex += 1;
           if (impact) {
@@ -2089,7 +2092,7 @@ function makePickupsDemo(): Demo {
       });
       const pickups = manager.getAllPickups();
       const firstPickup = pickups.find((pickup) => pickup.id === first.id);
-      if (firstPickup) {
+      if (firstPickup !== undefined) {
         if (firstPickup.state === 'orbiting') {
           drawRing(
             ctx,
@@ -2119,7 +2122,7 @@ function makePickupsDemo(): Demo {
         drawPickup(ctx, firstPickup, pickupScale);
       }
       const loose = pickups.find((pickup) => pickup.id !== first.id);
-      if (loose) {
+      if (loose !== undefined) {
         drawPickup(ctx, loose, 0.35);
       }
       drawShip(ctx, 'scout', { x: 0, y: 0 }, 0, PALETTE.LOCAL, getShipKit('scout').size / 2);
@@ -2165,7 +2168,7 @@ function verifyCoverage(): void {
   const metadataIds = Object.keys(media).sort((left, right) =>
     left < right ? -1 : left > right ? 1 : 0
   );
-  const expectedIds = [...MEDIA_IDS].sort();
+  const expectedIds = [...MEDIA_IDS].sort((a, b) => a.localeCompare(b));
   invariant(
     JSON.stringify(metadataIds) === JSON.stringify(expectedIds),
     'media metadata IDs do not match generator IDs'

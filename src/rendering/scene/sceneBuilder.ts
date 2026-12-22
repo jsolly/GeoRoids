@@ -247,6 +247,9 @@ export class SceneBuilder {
     radius: number;
     material: AsteroidMaterial | undefined;
     furnace: boolean;
+    /** The broken rock's drift in px per second, which its sparks, smoke and ring carry on. */
+    vx: number;
+    vy: number;
   }[] = [];
   /** Shot-apart rocks frozen white-hot through the break's hold, then thrown apart. */
   private readonly breaking: (ShatteredRock & {
@@ -310,22 +313,16 @@ export class SceneBuilder {
   /**
    * A rock left the belt in front of the player. Fed to a furnace, it bursts in
    * danger-red at once; shot apart, it is held white-hot through the break's
-   * hold and then shatters into shards of its mineral.
+   * hold and then shatters into shards of its mineral. `motion` is the
+   * break's own report of the rock's drift (px per tick) and spin (rad per
+   * tick), which the shards, sparks and smoke carry on.
    */
   queueRockBreak(
     roid: Pick<
       Roid,
-      | 'id'
-      | 'position'
-      | 'r'
-      | 'material'
-      | 'angle'
-      | 'offsets'
-      | 'velocity'
-      | 'angularVelocity'
-      | 'health'
-      | 'maxHealth'
+      'id' | 'position' | 'r' | 'material' | 'angle' | 'offsets' | 'health' | 'maxHealth'
     >,
+    motion: { velocity: Position; spin: number },
     furnace: boolean,
     nowMs: number
   ): void {
@@ -338,6 +335,8 @@ export class SceneBuilder {
           radius: roid.r,
           material: roid.material,
           furnace,
+          vx: motion.velocity.x * GAME.FPS,
+          vy: motion.velocity.y * GAME.FPS,
         });
       }
       return;
@@ -348,9 +347,9 @@ export class SceneBuilder {
     this.breaking.push({
       x: roid.position.x,
       y: roid.position.y,
-      vx: roid.velocity.x * GAME.FPS,
-      vy: roid.velocity.y * GAME.FPS,
-      spin: roid.angularVelocity * GAME.FPS,
+      vx: motion.velocity.x * GAME.FPS,
+      vy: motion.velocity.y * GAME.FPS,
+      spin: motion.spin * GAME.FPS,
       angle: roid.angle,
       size: roid.r,
       material: roid.material,
@@ -856,7 +855,7 @@ export class SceneBuilder {
           Math.abs(rock.startedMs - birth.createdMs) <= ROCK_BREAK.matchMs &&
           Math.hypot(rock.x - roid.position.x, rock.y - roid.position.y) <= rock.radius + roid.r
       );
-      if (!parent) {
+      if (parent === undefined) {
         this.born.delete(roid.id);
         return 0;
       }
@@ -1337,8 +1336,8 @@ export class SceneBuilder {
           PARTICLE_KIND.spark,
           rock.x,
           rock.y,
-          Math.cos(angle) * speed,
-          Math.sin(angle) * speed,
+          rock.vx + Math.cos(angle) * speed,
+          rock.vy + Math.sin(angle) * speed,
           0.45 + this.random() * 0.4,
           2.2,
           0.6,
@@ -1356,8 +1355,8 @@ export class SceneBuilder {
           PARTICLE_KIND.smoke,
           rock.x,
           rock.y,
-          Math.cos(angle) * speed,
-          Math.sin(angle) * speed - 30,
+          rock.vx + Math.cos(angle) * speed,
+          rock.vy + Math.sin(angle) * speed - 30,
           0.9 + this.random() * 0.5,
           rock.radius * 0.35,
           rock.radius * 0.9,

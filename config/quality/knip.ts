@@ -12,7 +12,6 @@ const config = {
     'scripts/**/*.mts',
     'scripts/verify-retained-assets.mjs',
     // Shell scripts and documented manual commands run these directly.
-    'scripts/gate.mjs',
     'scripts/runner-receipt.mjs',
     'scripts/test-ports.mjs',
     'scripts/benchmark-build-receipt.mjs',
@@ -46,7 +45,14 @@ const config = {
   // tooling; Knip cannot infer those non-TypeScript consumers.
   // uvx comes with mise.lock's uv.
   ignoreBinaries: ['uvx'],
-  ignoreDependencies: ['concurrently', 'markdownlint-cli2', 'jsonc-parser', 'shadcn-svelte'],
+  // scripts/check-unused-typescript.ts runs ts-prune from node_modules/.bin.
+  ignoreDependencies: [
+    'concurrently',
+    'markdownlint-cli2',
+    'jsonc-parser',
+    'shadcn-svelte',
+    'ts-prune',
+  ],
   astro: { config: ['config/app/astro.ts'] },
   svelte: { entry: ['config/app/svelte.ts', 'vite.config.{js,mjs,ts,cjs,mts,cts}'] },
   vitest: { config: ['config/testing/vitest.ts'] },

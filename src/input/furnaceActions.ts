@@ -88,7 +88,7 @@ export function chooseFurnaceAction(
   action: FurnaceAction
 ): string {
   const offered = actionsForTarget(player, target).find((item) => item.action === action);
-  if (!offered || offered.disabled) {
+  if (offered === undefined || offered.disabled) {
     return offered?.label ?? 'Action unavailable';
   }
   if (action === 'enter') {

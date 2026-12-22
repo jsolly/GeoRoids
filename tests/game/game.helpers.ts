@@ -24,21 +24,28 @@ import { HANG_GUARD_MS } from '../helpers/hang-guard';
 // the page sends) who the pilot is and where every ship is heading.
 
 /**
- * The game page on its Canvas 2D world renderer: the supported fallback paints the same scene on
- * every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
+ * The game page's query: its Canvas 2D world renderer, the supported fallback that paints the same
+ * scene on every machine, so no scenario depends on the GPU, its driver or WebGL2 support.
  */
-const GAME_PAGE = '/?worldRenderer=canvas2d';
+const GAME_QUERY = '?worldRenderer=canvas2d';
 
 /**
- * Opens the game as a new visitor on `device`. `seed` is the page's own: its random draws (where
- * it asks to spawn among them) repeat on every run, so give each page in a scenario its own.
+ * Opens the game as a new visitor on `device`, or with `route: '/debug'` the same game with its
+ * diagnostics. `seed` is the page's own: its random draws (where it asks to spawn among them)
+ * repeat on every run, so give each page in a scenario its own.
  */
-export async function openGame(browser: Browser, game: GameServer, device: Device, seed: number) {
+export async function openGame(
+  browser: Browser,
+  game: GameServer,
+  device: Device,
+  seed: number,
+  route: '/' | '/debug' = '/'
+) {
   const context = await newVisitor(browser, device);
   const page = await heldPage(context, seed);
   const errors = collectErrors(page);
   const seen = new Seen(page);
-  const response = await page.goto(`${game.origin}${GAME_PAGE}`);
+  const response = await page.goto(`${game.origin}${route}${GAME_QUERY}`);
   if (!response?.ok()) {
     throw new Error(`The game page answered ${response?.status()}`);
   }

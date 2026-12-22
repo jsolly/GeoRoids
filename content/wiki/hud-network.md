@@ -76,7 +76,7 @@ A disconnected-from-server banner names the cause: your nickname is in use (try 
 
 ## Diagnostics
 
-On `/debug`, open **Report a problem** on the title screen or from the bug icon during play, describe the issue, then **Send**. **Saved, pending delivery** confirms server storage; **Delivered** confirms the team's inbox. Reports include editor event counts and focus state without recording keys or clipboard content; keep secrets out and save a copy until storage is confirmed.
+On `/debug`, open **Report a problem** on the title screen or from the bug icon during play, describe the issue, then **Send**. **Saved, pending delivery** confirms server storage; **Delivered** confirms the server recorded the report for the team. Reports include editor event counts and focus state without recording keys or clipboard content; keep secrets out and save a copy until storage is confirmed.
 
 Opening the report button after delivery starts a fresh report; **New report** beside a pending or blocked receipt opens another editor without closing the dialog. Failed sends can still use the submission limit, so keep your copy and try later if sending is refused.
 

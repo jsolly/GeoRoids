@@ -4,9 +4,9 @@ Read root `AGENTS.md` for controls. This guide owns commands, deployment procedu
 
 ## Ship
 
-Run the complete gate before publication and after review fixes; [CI and local review](ci-and-local-review.md#local-review) owns its stages and evidence requirements.
+Before each push, review fixes included, run `npm run check:changed`; CI is the required gate. [CI and local review](ci-and-local-review.md) owns what runs where.
 
-After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. Read that deployment's build log line `using build driver railpack-v…`: when it names a release other than `.railway/railway.ts`'s `railpackVersion`, Railway has moved, so open a pull request that moves the pin ([Railpack version](../.railway/README.md#railpack-version)). If the deployment's log shows `✗ railway-start:`, production is down (the world volume means Railway stopped the previous deployment first): ask John to recover it at once with the fallback start command, then land the fix forward ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
+After merging, confirm Vercel's production Git deployment is READY at <https://www.georoids.com>. Classify server inputs with the classifier's `--changed` mode using the actual base and merge SHAs from the ship receipt. If the graph requires a server deployment, independently confirm Railway's production Git deployment succeeded; client success alone is insufficient. If the deployment's log shows `✗ railway-start:`, production is down (the world volume means Railway stopped the previous deployment first): ask John to recover it at once with the fallback start command, then land the fix forward ([Recovering from a failed start](../.railway/README.md#recovering-from-a-failed-start)). Successful host deployments establish the release. Do not compare served metadata or search bundle text for a commit SHA. Railway auto-deploys main. If deployment is absent or red, inspect the actual trigger and staged platform changes before any pinned-commit fallback; never upload an arbitrary local tree as a production release.
 
 Follow the repository-owned Production sanity workflow and inspect its exact-release receipt; optional personal release helpers are not prerequisites. The Production sanity receipt uses `releaseSha` and `requestId` to identify the checked-out scenario and verification request. The runner checks the build-generated `client-assets.json` module graph, gameplay entry reachability, declared asset availability, HTTP health and a genuine current-protocol WebSocket pilot, which joins as a current client does (a client-made guest key, `pageSession`, `takeover`) and whose `joined` must echo that key with a `pilot-` id; the snapshots, movement and accepted shot all come from that pilot. A server from before guest keys answers the join `sessionExpired`, which fails the sanity check with "Server predates guest keys: the server release is not live", because a sanity check that reached an older server has not proved the server release is live. The workflow runs automatically only on a successful Railway production `deployment_status` (Vercel and preview statuses also start it, and its `if:` skips them), so the automatic run follows the server deployment. A manual `workflow_dispatch` can run at any time, including before Railway finishes deploying the release, and then fails this way; re-run it once the Railway deployment has succeeded. The sanity pilot is named with the `Sanity` prefix. It banks, carries and buys nothing, so a run normally leaves no saved row (a shot that happens to hit a rock names the pilot in that rock's mining history, which saves it); the sanity check's healthy-persistence evidence is `/health` (worker mode, `failed: false`, zero loop stalls, volume diagnostics), which never depended on that row. Older-client admission is covered by unit and integration tests, not the sanity check. Preserve healthy persistent-worker state, zero game-loop stalls, protocol admission, authoritative snapshots, movement and a correlated accepted-shot acknowledgement. It does not compare client/server release metadata or certify browser rendering, keyboard/touch controls, graphics or audio.
 
@@ -106,8 +106,8 @@ with this evidence. This proves initial cross-deployment availability, not the
 passage of 30 days or browser rendering. The public inventory is generated from the
 exact native manifest and served with `Cache-Control: no-store`.
 
-The repo adapts the merged website-update contract from dotagents
-`f861d7c961a7bb1e6229d4565b7c787d91279e1c` in these instructions and code tests;
+The repo adapts the merged website-update contract from the retired `jsolly/dotagents`,
+commit `f861d7c961a7bb1e6229d4565b7c787d91279e1c`, in these instructions and code tests;
 there is no runtime/build dependency on that repository. Manual browser evidence
 follows `tests/AGENTS.md`, rather than adding an automated browser suite. `/debug`
 and `/wiki` also accept trailing slashes and retain query parameters; ordinary
@@ -158,9 +158,10 @@ server owns shutdown signals. The maintenance deployment passes
 Restarts do not install packages or start the Astro development client. John sets the start command by hand in production and
 `preview` ([Railway IaC](../.railway/README.md#node-and-the-start-command)).
 The IaC package is a development-only dependency and the CLI must be at least
-5.42.1. `build.railpackVersion` records the Railpack release production's
-build log last named, and CI's `railpack-build` lane builds every PR with it, so
-a change that breaks Railway's `mise install` or build fails before merge.
+5.42.1. `build.railpackVersion` records a Railpack release production's build log has
+named, bumped when convenient, and CI's `railpack-build` lane builds every PR
+with it, so a change that breaks Railway's `mise install` or build fails before
+merge.
 Railway itself cannot be pinned and builds with its current release
 ([Railpack version](../.railway/README.md#railpack-version)). No workflow
 changes production Railway settings. All production configuration stays
@@ -206,19 +207,19 @@ Never point this workflow at production, apply `.railway/railway.ts` to `preview
 
 ## Debug report operations
 
-The **Unverified client reports** intake section already exists in Todoist project
-`6hWp83X3jfHJpW8v`, section `6hmMfqqQ4rwgJFGv`. Delivery identifies the section
-by its stable ID and project membership, not its editable name. The worker still
-verifies the exact owner account, project and section IDs and rejects archived
-destinations before publishing. Renaming the section does not redirect reports.
-Runtime delivery requires
-John to configure `TODOIST_API_TOKEN` as a Railway server secret for account
-`17333018`, `todoist@jsolly.com`. The connected chat's Todoist login cannot
-supply credentials to the running game. Do not expose the token through client
-environment variables, logs or source. A personal API token grants access to
-its account; protect and rotate it as a server credential.
+The game server does not call Todoist. Railway and Vercel hold no Todoist API
+key. `POST /debug-reports` still stores the report in SQLite. The report worker
+then writes the stored bundle to stdout as one or more JSON lines. Railway
+retains that stdout. A daily Grok Bot routine reads those lines through the
+Railway connector and files each verified report into Todoist project
+`jsolly/georoids` (`6hWp83X3jfHJpW8v`), section **Unverified client reports**
+(`6hmMfqqQ4rwgJFGv`). The routine uses the bot's own Todoist connection. Do not
+put a Todoist API token in Railway, Vercel, `config/app/.env.example`, or the
+server environment. A live `TODOIST_API_TOKEN` or
+`GEOROIDS_DEBUG_REPORTS_SECTION_ID` on the Railway service is leftover
+configuration; John removes it in the dashboard. Agents do not apply
+`.railway/railway.ts` to delete it.
 
-`GEOROIDS_DEBUG_REPORTS_SECTION_ID` defaults to the verified section above.
 `GEOROIDS_DEBUG_REPORTS_PATH` defaults beside `GEOROIDS_WORLD_PATH`, giving
 `/data/debug-reports.sqlite` in production. It must be a separate database on
 the mounted Railway volume. Include that file and its journals in volume
@@ -226,8 +227,8 @@ backup policy. `GEOROIDS_DEBUG_REPORTS_ENABLED=0` disables reporting without
 changing gameplay. Local development uses ignored `.data/debug-reports.sqlite`.
 Automated tests use explicit temporary stores, never the developer's queue.
 
-Only the report worker parses, redacts and persists report bodies or contacts
-Todoist. The main server accepts at most two concurrent uploads and eight
+Only the report worker parses, redacts, persists report bodies, and writes the
+stdout records. The main server accepts at most two concurrent uploads and eight
 worker requests, with a ten-second request deadline; shutdown waits two
 seconds for the worker to stop. A server on the manual loop (the test scenarios)
 has neither deadline, nor the handover deadline for a replacement worker, so no
@@ -350,11 +351,13 @@ counted. `oldestPendingAt` is different: it is null when no undelivered report
 is queued, which is the healthy steady state, and also null whenever the counts
 are null, so it cannot be read as a depth signal on its own. Read the two counts
 first, and the delivery error beside them when it is set. Reporting failure does not make gameplay
-unhealthy. Credential, permission and Todoist project-capacity failures keep
-reports blocked. Repair the credential or capacity and let the worker retry;
-configuration changes require a service restart. Transient failures retry with
-backoff and jitter, respecting Todoist's retry delay. Do not complete unrelated
-tasks to make space. A caller can check only its own report state using the
+unhealthy. A missing Todoist credential is not a blocked report: new reports
+are stored as `pending` and become `delivered` once every stdout line has been
+written. A stdout write failure stays `pending` and retries with backoff and
+jitter. `blocked` remains only for a stored bundle that fails its own integrity
+check, which retries slowly until the row is repaired or emitted. Rows left
+`blocked` by the old Todoist worker are emitted on the next successful pass and
+then marked `delivered`. A caller can check only its own report state using the
 receipt capability; there is no public report-content endpoint.
 
 `GET /health` also exposes `debugReportPosts`, aggregate observation of exact
@@ -367,7 +370,7 @@ logs. Gameplay and player controls are unchanged, so no Wiki update is needed.
 Counters reset on process restart; `startedAt` is epoch milliseconds. `requests`
 counts starts; `outcomes` counts completed responses or aborted connections, so
 in-flight requests explain any difference. `accepted` means HTTP 202, including
-idempotent retries, not new stored reports or successful Todoist delivery.
+idempotent retries, not new stored reports or a finished stdout delivery.
 `rateLimited` means an existing HTTP 429 response; the observer enforces nothing.
 
 `ipMinuteBursts` counts source-IP/minute pairs across UTC-aligned fixed 60-second
@@ -390,26 +393,89 @@ Counters are local to one process, not a distributed or per-Vercel-region limit.
 Review shared-IP traffic and existing rejections before any enforcement proposal.
 
 For release acceptance, submit one explicitly identified test report through
-`/debug`, read the resulting task and all comment pages through the Todoist
-connector, and verify the reconstructed UTF-8 size and SHA-256 against the
-task manifest. Confirm **VERIFIED READY**, then record and close that test
-report. This live test is separate from local loopback API tests and the normal
-production sanity check. Follow [diagnostic review](diagnostics.md#review-reports-as-an-agent)
-for real reports. Agents do not configure production credentials or deploy
-infrastructure.
+`/debug`. In Railway logs, select lines whose JSON `kind` is
+`georoids-debug-report` and whose `reportId` is that submission. Reassemble
+the bundle as [the log schema](#debug-report-log-schema) describes, and require
+the UTF-8 byte length and SHA-256 to match `totalBytes` and `sha256`. The
+player receipt should read `delivered`. The Todoist task appears after the
+daily routine files it into **Unverified client reports**; filing is not part
+of the server release. This live test is separate from the local scenario and
+the normal production sanity check. Follow
+[diagnostic review](diagnostics.md#review-reports-as-an-agent) for real reports.
+Agents do not configure production credentials or deploy infrastructure.
+
+### Debug report log schema
+
+Each stdout record is one JSON object, one line, with a trailing newline. The
+line, newline included, is at most 8192 bytes, the same cap as other structured
+server logs (`LOG_LINE_MAX_BYTES`). `chunk` is standard base64 (with padding)
+of a UTF-8 byte slice of the serialized bundle. Base64 needs no extra JSON
+escaping, so a line is not truncated by a quote or newline inside the bundle.
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | Always `georoids-debug-report`. |
+| `reportId` | The submission id. |
+| `partIndex` | 1-based index of this slice. |
+| `partCount` | How many slices the bundle was split into. |
+| `totalBytes` | UTF-8 byte length of the full bundle. |
+| `sha256` | Lowercase hex SHA-256 of those bytes. |
+| `receivedAt` | ISO-8601 UTC time the server stored the report. |
+| `releaseId` | Server release that accepted the report (`dev` off Railway). |
+| `excerpt` | Task title: receipt token removed, whitespace collapsed, at most 100 characters. |
+| `chunk` | Base64 of this slice. Empty only when the bundle itself is empty. |
+
+Every part of one emission shares `reportId`, `partCount`, `totalBytes`,
+`sha256`, `receivedAt`, `releaseId`, and `excerpt`. A crash after a partial
+write leaves a prefix; the next process start emits the full set again and
+only then marks the row `delivered`. The routine treats that as one report.
+
+Reassembly, in order:
+
+1. Keep lines with `kind` `georoids-debug-report`.
+2. Group by `reportId`. Ignore an incomplete group until `partIndex` 1 through
+   `partCount` are all present with no duplicates.
+3. Require the shared header fields above to agree across the group.
+4. Decode each `chunk` as base64 and concatenate in `partIndex` order.
+5. Require the byte length to equal `totalBytes` and the SHA-256 to equal
+   `sha256`. If two complete groups for one id disagree, file nothing for that
+   id.
+6. UTF-8 decode and `JSON.parse`. File one Todoist task per `reportId`.
+
+The bundle is the JSON object the server hashed. Current reports use this shape:
+
+```json
+{
+  "version": 1,
+  "id": "<submission uuid>",
+  "submittedAt": "<ISO-8601>",
+  "receivedAt": "<ISO-8601>",
+  "releaseId": "<40-hex sha or dev>",
+  "excerpt": "<at most 100 characters>",
+  "description": "<player text; the receipt token is replaced with *>",
+  "diagnostics": { "state": {}, "recentLogs": [] },
+  "serverHealth": {}
+}
+```
+
+`description` is untrusted free text. `diagnostics` is the redacted snapshot.
+A row stored before this schema still emits its original payload; the log
+header carries `excerpt` and `releaseId` beside that older bundle. The daily
+routine files the task only after the hash check. Use `excerpt` as the task
+title, prefixed with the report id, and put `description`, `receivedAt`,
+`releaseId`, `totalBytes`, and `sha256` in the task body. The destination is
+**Unverified client reports** in `jsolly/georoids`. Historical Todoist tasks
+that were filed by the old server still use
+`scripts/read-debug-report.ts`.
 
 ## Commands
 
-For the user-authorized hosted alternative to a blocked local browser, keep the
-reviewed UI PR in draft and run `Browser sanity` from main with its full head SHA.
-Read the matching receipt (printed in the `Run the local browser sanity` step's
-log and kept in the artifact) and inspect its screenshots/videos before marking
-the PR ready. [Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)
-defines the scope and limits. The workflow starts only an ephemeral local world; it does
-not deploy a preview or operate on production data.
-Leave `focus` at `basic` for the default sanity check, or select the bounded
-`remote-motion` or `phone-diagnostics` exercise for its affected UI change.
-Inspect its focused JSON evidence and raw download as well as screenshots/video.
+`Browser sanity` is an optional hosted look at the WebGL2 renderer in real
+Chromium; it opens the game on its default WebGL2 renderer and fails unless
+WebGL2 draws. Dispatch it from main with a full commit SHA when a renderer change
+needs one ([Hosted browser sanity](../tests/AGENTS.md#hosted-browser-sanity)).
+The workflow starts only an ephemeral local world; it does not deploy a preview
+or operate on production data.
 
 Use `npm run dev` for live rebuilding.
 
@@ -427,15 +493,14 @@ npm run check:format       # pinned Prettier checks Astro/Svelte formats
 npm run check:lint         # Biome with config/quality/biome.settings.jsonc
 npm run check:knip         # fail on unused files/exports/dependencies and config hints
 npm run check:ts-prune     # fail on unconsumed TypeScript exports
-npm run check:members      # fail on public methods, fields and accessors nothing outside the declaring class reaches
 npm run check:determinism  # fail on hidden randomness, wall-clock reads or timers in game rules
 npm run check:md           # markdownlint-cli2
 npm run check:yaml         # yamllint --strict
 npm run check:actions      # actionlint + ShellCheck
 npm run check:fix          # Biome write with config/quality/biome.settings.jsonc
-npm run fix                # biome write + tsc + benchmark tsc
+npm run fix                # biome write + prettier write + tsc + benchmark tsc
 npm run check:changed      # static checks before publication
-npm run gate               # complete battery (CI runs it); see docs/ci-and-local-review.md
+npm run gate               # Checkov, then CI's static, Actions and scenario lanes locally; see docs/ci-and-local-review.md
 
 # Scenario tests (see tests/AGENTS.md)
 npm test                   # both suites; run npm run build && npm run browser:install first
@@ -583,15 +648,16 @@ Logs are structured JSONL. Use `npm run --silent logs -- --player <id>` to merge
 - **Environment:** `npm run dev` copies `config/app/.env.example` to `.env.local` when missing; the server loads it with `--env-file=.env.local`. A missing or unreadable example fails startup.
 - **Canvas backend:** Only Wiki media uses the native `canvas` package; it needs Cairo, Pango, libjpeg, libgif and librsvg dev headers only when npm finds no prebuilt binary and builds it from source. Linux setup installs those headers with APT, or, without root or noninteractive sudo whose policy permits its exact APT command lines, stops before any package or tool step and names them, with the reason sudo refused each command line ([development](development.md)).
 - **Playwright browsers:** `npm run browser:install` installs the Chromium the `e2e` scenario suite drives; manual benchmarks install the browser they need with `npx --no-install playwright install chromium`. Preserve owned media and measurement outputs; these tools remain outside the gate.
-- **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Set `WIKI_MEDIA_PYTHON` to the prepared Python executable; browser binaries are unnecessary.
+- **Wiki media:** node-canvas and Python with the pin in `scripts/wiki-media-requirements.txt` render demonstrations. Setup prepares that Python and prints its `export WIKI_MEDIA_PYTHON=…` line; browser binaries are unnecessary.
 
 ### Cloud sessions
 
-Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs setup and adds one guarded line to the session environment that puts mise's shims first on PATH, so later commands, hooks included, run on the `mise.lock` Node. When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
+Claude Code cloud containers start on an image Node and without dependencies. The repo's SessionStart hook runs `.cursor/install-app.sh --session-hook`. It runs setup, which adds one guarded line to the session environment that puts mise's shims first on PATH, so later commands, hooks included, run on the `mise.lock` Node. It then makes `.nvmrc`'s Node mise's global default outside a checkout, trusts repository copies under `/tmp`, and exports `PLAYWRIGHT_BROWSERS_PATH` for the pinned Chromium ([tests/AGENTS.md](../tests/AGENTS.md)). When a session is rooted above the repository (multi-repo sessions, or a repository added mid-session), that hook does not run. Bootstrap from the repository root:
 
 ```shell
-bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env
-export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints last
+bash .cursor/install-app.sh                  # native libraries, mise.lock tools, npm ci, .env, Chromium
+export PATH="<mise shims>:$PATH"             # paste the export PATH line setup prints
+export PLAYWRIGHT_BROWSERS_PATH=<cache>      # and the line after it, for the e2e scenarios
 node --version                               # .nvmrc's exact version
 npm run check:changed
 ```
@@ -604,7 +670,7 @@ For a brief manual sanity check ([tests/AGENTS.md](../tests/AGENTS.md#basic-manu
 1. Start `npm run dev` in the background, from a shell that ran the `export PATH` line.
 2. Wait for `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5173/` to return `200` and `curl http://127.0.0.1:3001/health` to answer.
 3. Open the affected route with the session's browser controls and exercise the changed control or a brief join/steer/fire flow. Check console and page errors. For layout changes, inspect desktop and mobile widths and attach both screenshots; report the routes, interactions, errors and observed result.
-4. If the repository's pinned Playwright expects a different browser revision than `/opt/pw-browsers`, use the image's preinstalled Playwright from a scratch directory, never as a package script. Wait for the game canvas rather than a fixed delay. Report missing browser access as unverified. Personal skills may help with the check but are not a bootstrap requirement.
+4. Drive Chromium with the repository's Playwright; without the hook, run the `export PLAYWRIGHT_BROWSERS_PATH` line first. Wait for the game canvas rather than a fixed delay. Report missing browser access as unverified. Personal skills may help with the check but are not a bootstrap requirement.
 5. Stop with `npm run dev:kill`.
 
 ### Local playground

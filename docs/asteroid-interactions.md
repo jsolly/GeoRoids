@@ -66,6 +66,35 @@ asleep and drifts through other sleepers until something wakes it. Each awake
 rock tests only the neighbours it listed within `PHYSICS.SCAN_MARGIN` of its
 circle, and lists again once drift could have used up that margin.
 
+## Break fragments
+
+A rock of radius `FRAGMENT.MIN_PARENT_SIZE` or more throws a ring of tumbling
+fragments when it breaks (`shared/physics/fragments.ts`). Each starts on the
+parent's rim at its own heading with the velocity that point of the spinning
+parent had (drift plus spin × lever arm), the parent's spin, an outward
+`FRAGMENT.BURST_SPEED` and a signed `FRAGMENT.TUMBLE`; the ring is even, so the
+pieces carry exactly the parent's drift and spin between them. No random draw
+is involved, and the server names them from its own counter (`fragment-N`).
+Fragments are ordinary rock rows with a `fragment` marker, so they collide
+with rocks, ships and each other through the same contact solver and reach
+every pilot within `WORLD.asteroidInterestRadius` in the snapshot like any
+rock. Both sides bleed `FRAGMENT.LINEAR_DRAG` of their speed and
+`FRAGMENT.ANGULAR_DRAG` of their spin a tick after the belt step
+(`stepRockMotion`), so a fragment settles; over its last `FRAGMENT.FADE_FRAMES`
+it shrinks to `FRAGMENT.FADE_FLOOR`, and the server removes it on the
+`expiresAt` frame its marker names, `FRAGMENT.LIFETIME_FRAMES` after the break.
+
+`server/core/RockFragments.ts` owns the live set: at most
+`FRAGMENT.SECTOR_CAP` in the broken rock's sector and `FRAGMENT.WORLD_CAP` in
+the world, so a burst of breaks throws fewer pieces, then none. A fragment
+holds no ore and pays no points or loot when shot or rammed, never breaks into
+more, cannot be harpooned, coupled, probed, crawled onto or claimed by a
+spider, and is never saved: a checkpoint skips it, a sleeping sector drops it,
+and a saved sector holding one is rejected at load. Smaller debris, dust and
+sparks are the browser's own: every `asteroidDestroy` carries `debris` (the
+broken rock's drift, spin, size and material), and the break burst drifts with
+the rock.
+
 ## Reflective clusters
 
 Flat, faceted metal clusters reflect shots from their actual polygon faces. Each

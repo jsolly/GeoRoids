@@ -81,7 +81,9 @@ Earlier setups kept a toolchain in `~/.local/share/georoids-toolchain` (or under
 pinned-tools record under the Git directory. Nothing reads either now; delete
 `<git common dir>/pinned-tools` and the toolchain directory once no shell sources its `env.sh`.
 Setup deletes neither.
-Claude Code's `startup|resume` hook passes `--session-hook`. A fresh checkout
+Claude Code's `startup|resume` hook runs `.cursor/install-app.sh --session-hook`, which passes
+`--session-hook` to setup and then runs the cloud steps in
+[cloud sessions](agent-operations.md#cloud-sessions). A fresh checkout
 without `node_modules` runs setup; an existing tree is checked without installing
 tools or dependencies. Setup records the manifest, lockfile, repository tool and
 npm settings, resolved Node/npm runtime, installed lock and package manifests after
@@ -101,8 +103,8 @@ graph until the next explicit setup.
 
 Static checks never launch or download browsers; only the `e2e` scenario suite and the WebGL2
 shader check (`npm run check:shaders`, run by the gate and CI's `scenario-tests` lane) do, after
-`npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery,
-which `npm run gate` reproduces locally:
+`npm run browser:install`. Before a push, run the static checks from a shell that ran the `export PATH` line setup printed; CI runs the complete battery
+([CI and local review](ci-and-local-review.md)):
 
 ```bash
 npm run check:changed
@@ -118,10 +120,10 @@ that the gate ran. No setup command deploys the application or infrastructure.
 The complete gate and static CI lane run `check:python` as an explicit step,
 using pinned mypy 2.4.1 in strict mode
 with implicit `Any` expressions rejected. It checks the complete Wiki GIF
-encoder with Pillow 12.3.0's inline types and targets Python 3.11. The typed
+encoder with Pillow 13.0.0's inline types and targets Python 3.11. The typed
 argument namespace describes the same parser conversions and defaults. This
-is not complete repository Python coverage. Production builds do not require
-uv or mypy. No Wiki behavior or media baseline changes.
+is not complete repository Python coverage. Production builds do not require uv or
+mypy. No Wiki behavior or media baseline changes.
 
 ## Offline asset tools
 
@@ -134,7 +136,7 @@ rules and the rejected tools are in [asset pipeline](asset-pipeline.md).
 ## Git hooks
 
 Local agents are trusted. Setup runs `git config --local core.hooksPath .git-hooks`,
-so Git runs `.git-hooks/pre-commit` straight from the
+so Git runs `.git-hooks/pre-commit` and `.git-hooks/pre-merge-commit` straight from the
 working tree, with no snapshot, digest or approval. The path is relative, so each
 linked worktree runs its own hooks; setup gives a worktree-scoped `core.hooksPath`
 the same value, and fails loudly if a dependency install changed it. Claude desktop
@@ -145,21 +147,13 @@ commits. A change to a hook, `gate/gate-lib.sh` or setup takes effect on the nex
 commit, with nothing to approve or reinstall. The warm session hook sets the same
 path.
 
-Pre-commit runs only fast checks, in about 15 seconds. Before a push, run
-`npm run check:changed`: types, Astro/Svelte diagnostics, unused-code checks and the determinism
-check; it runs no tests. CI is required to merge and is the backstop
-for everything the hooks check. `npm run gate` (`gate/run.sh`) runs the complete battery locally.
-
-| Where | Checks |
-| --- | --- |
-| `pre-commit` | staged Markdown, from `gate_begin_commit`; the Bash floor; Biome lint |
-| Full local gate | Checkov on `config/aws/static-assets/template.json` (`scripts/check-checkov.sh`), then the rest of the battery |
-| Pull-request CI | the four validation lanes; no security scanner |
-
-GitHub secret scanning with push protection blocks pushed secrets, and Dependabot alerts and
-security updates cover vulnerable dependencies. Checkov runs in the full local gate because this
-repository has a CloudFormation template and no Terraform. It does not run in CI. Trivy stays
-excluded (CVE-2026-33634).
+Pre-commit runs only fast checks, in about 15 seconds. It formats and applies Biome's
+safe fixes to each fully staged file and stages the result; a partly staged file is only
+checked, so its unstaged edits stay out of the commit. `npm run fix` applies the same fixes to
+the whole tree. Before a push, run `npm run check:changed`: types, Astro/Svelte diagnostics,
+unused-code checks and the determinism check; it runs no tests.
+[CI and local review](ci-and-local-review.md#where-each-check-runs) lists what
+each hook, `npm run check:changed`, `npm run gate` and CI run.
 
 Never check out or execute third-party/fork PR code in a trusted clone; review its
 diff through GitHub. Use a separate disposable environment when execution of
@@ -181,23 +175,13 @@ release age; agents do not lower it on their own.
 
 Work from fresh main on an isolated branch. Review the actual final diff for bugs,
 secrets, security, tests and repository guidelines; use an independent reviewer
-for substantial or sensitive changes. Run the required complete local gate before
-pushing. Create a same-repository PR; use a draft while approval/work remains.
+for substantial or sensitive changes. Run `npm run check:changed` before
+pushing; CI is the required gate. Create a same-repository PR; use a draft while approval/work remains.
 Merge only when the required CI validates the exact current head. Never push to
 the default branch, weaken rulesets, bypass checks or use an admin merge. Optional
 personal review skills may help, but they are not prerequisites for this flow.
 
-The agent that opens a pull request owns it. It opens ready work as non-draft
-and, right after the last of opening it, marking it ready, or pushing the final reviewed head, arms native squash auto-merge on the reviewed head
-with its own session: `gh pr merge <n> --auto --squash --match-head-commit <sha>`
-(dotagents `rules/pr-auto-merge.md`). GitHub merges once `ci` and `security`
-succeed on that head. The merge is attributed to the agent's account, so the
-repository's normal push workflows start. Hold a pull request by converting it
-to a draft or running `gh pr merge --disable-auto`. Dependabot pull requests are
-never armed unless John asks. Dependabot cannot run the local gate, so its pull
-requests also run both scenario suites in CI's `scenario-tests` lane, which `ci` requires
-on them ([CI and local review](ci-and-local-review.md#required-pr-checks)).
-Repository auto-merge stays enabled. Rulesets are unchanged.
+Merging follows [Ship](../AGENTS.md#ship); repository auto-merge stays enabled.
 
 Preserve existing code-only Deploy, production-main-only Vercel and opt-in Preview
 rules. Never trigger a preview merely to validate this migration. Verify the

@@ -1,0 +1,292 @@
+import { cargoCapacity } from '../../../shared/economy';
+import { EQUIPMENT, isEquipmentId } from '../../../shared/equipment';
+import { explorationCellAt, isCellExplored } from '../../../shared/exploration';
+import { CIVIC_LOTS, TOWN_HEARTH } from '../../../shared/furnaces';
+import { TAP_SALVAGE_LABELS } from '../../../shared/navigationSalvage';
+import { RICOCHET_COURT } from '../../../shared/ricochetCourt';
+import type { LootData, Position } from '../../../shared-types';
+import { PALETTE } from '../../constants';
+import { isProminentLoot } from '../../entities/loot/lootRenderer';
+import type { Player } from '../../entities/player/Player';
+import type { Roid } from '../../entities/roid/Roid';
+import { readToolCycleNotice, TOOL_CYCLE_NOTICE_MS } from '../../input/toolCycleNotice';
+import { getWorldExploration, worldFurnaces } from '../../network/worldExploration';
+import { formatPoints } from '../../utils/formatPoints';
+import { getBeltRecovery } from '../beltRenderer';
+import { aroundSpots, type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
+import { HUD_INK } from './hudStyle';
+
+type WorldToScreen = (out: { x: number; y: number }, world: Position) => void;
+
+/** Subtitle ink under a furnace's name: the furnace ring's lilac, lifted for contrast. */
+const FURNACE_USE_INK = '#D6CCFF';
+const SUPPLY_INK = '#78DDDC';
+const COURT_INK = '#A9D9F5';
+
+const at = { x: 0, y: 0 };
+
+export interface LabelScene {
+  ctx: CanvasRenderingContext2D;
+  labels: HudLabels;
+  project: WorldToScreen;
+  /** HUD units per world unit. */
+  worldScale: number;
+  viewport: { width: number; height: number };
+  compact: boolean;
+}
+
+/** Whether a world point, `reach` HUD units across, could show a label; projects into `at`. */
+function onScreen(scene: LabelScene, position: Position, reach: number): boolean {
+  scene.project(at, position);
+  return (
+    at.x > -reach &&
+    at.y > -reach &&
+    at.x < scene.viewport.width + reach &&
+    at.y < scene.viewport.height + reach
+  );
+}
+
+/** Names a place: its name over the ring, and what it is for under the name. */
+function requestPlace(
+  scene: LabelScene,
+  id: string,
+  rank: number,
+  position: Position,
+  radius: number,
+  name: string,
+  use: string,
+  inks: { name: string; use: string; rim: string }
+): void {
+  const reach = radius * scene.worldScale;
+  if (!onScreen(scene, position, reach + 60)) {
+    return;
+  }
+  const px = scene.compact ? 12.5 : 13.5;
+  const plate = plateLabel(
+    scene.ctx,
+    [
+      { text: name, px, ink: inks.name },
+      { text: use, px: scene.compact ? 11 : 11.5, ink: inks.use },
+    ],
+    inks.rim
+  );
+  scene.labels.request({
+    id,
+    rank,
+    width: plate.width,
+    height: plate.height,
+    spots: aroundSpots(at.x, at.y, reach + 8, plate.width, plate.height, 'above'),
+    paint: plate.paint,
+  });
+}
+
+/**
+ * The names of places, holds and pickups on the playfield. They all go through one layout
+ * (`HudLabels`), so a furnace's name gives way to a crewmate's and nothing prints over anything.
+ */
+export function requestWorldLabels(
+  scene: LabelScene,
+  players: readonly Player[],
+  roids: readonly Roid[],
+  loot: readonly LootData[],
+  viewer: Position,
+  now: number
+): void {
+  requestFurnaces(scene, viewer);
+  requestHolds(scene, players);
+  requestPickups(scene, roids, loot);
+  requestWarnings(scene);
+  requestToolNotice(scene, viewer, now);
+  if (onScreen(scene, RICOCHET_COURT.center, 0)) {
+    const plate = plateLabel(
+      scene.ctx,
+      [
+        { text: RICOCHET_COURT.name, px: 13, ink: COURT_INK },
+        { text: 'Bank shots, fly through', px: 11, ink: HUD_INK.text },
+      ],
+      COURT_INK
+    );
+    scene.labels.request({
+      id: 'court',
+      rank: LABEL_RANK.landmark,
+      width: plate.width,
+      height: plate.height,
+      spots: [
+        { x: at.x, y: at.y - 100 * scene.worldScale },
+        { x: at.x, y: at.y + 100 * scene.worldScale },
+      ],
+      paint: plate.paint,
+    });
+  }
+}
+
+function requestFurnaces(scene: LabelScene, viewer: Position): void {
+  const reach = Math.hypot(scene.viewport.width, scene.viewport.height) / scene.worldScale;
+  const exploration = getWorldExploration();
+  for (const furnace of worldFurnaces.nearby(viewer, reach)) {
+    const cell = explorationCellAt(furnace.position);
+    if (cell === null || !isCellExplored(exploration, cell)) {
+      continue;
+    }
+    requestPlace(
+      scene,
+      `furnace:${furnace.id}`,
+      LABEL_RANK.furnace,
+      furnace.position,
+      furnace.radius,
+      furnace.name,
+      furnace.id === TOWN_HEARTH.id ? 'STORE' : 'DELIVERY ZONE',
+      { name: HUD_INK.text, use: FURNACE_USE_INK, rim: HUD_INK.furnace }
+    );
+  }
+  for (const lot of CIVIC_LOTS) {
+    if (
+      worldFurnaces.isLit(lot.id) ||
+      Math.hypot(lot.position.x - viewer.x, lot.position.y - viewer.y) > reach
+    ) {
+      continue;
+    }
+    requestPlace(
+      scene,
+      `lot:${lot.id}`,
+      LABEL_RANK.furnace,
+      lot.position,
+      lot.radius,
+      lot.name,
+      `SCORE ${formatPoints(lot.cost)}`,
+      { name: HUD_INK.text, use: FURNACE_USE_INK, rim: HUD_INK.muted }
+    );
+  }
+}
+
+/** A full hold, or cargo draining into the furnace the ship sits in. */
+function requestHolds(scene: LabelScene, players: readonly Player[]): void {
+  for (const player of players) {
+    const { ship } = player;
+    if (
+      player.cargo <= 0 ||
+      ship.health <= 0 ||
+      ship.exploding ||
+      ship.furnaceTransit ||
+      !onScreen(scene, ship.position, 80)
+    ) {
+      continue;
+    }
+    const banking = worldFurnaces.intakeAt(ship.position, ship.r) !== null;
+    const full = player.cargo >= cargoCapacity(ship.kitId);
+    if (!(banking || full)) {
+      continue;
+    }
+    const text = banking ? `BANKING, ${formatPoints(player.cargo)} LEFT` : 'CARGO FULL';
+    const plate = plateLabel(
+      scene.ctx,
+      [{ text, px: scene.compact ? 11 : 12, ink: PALETTE.LOOT }],
+      PALETTE.LOOT
+    );
+    // Clear of the ship's own ring and, for a partner, of the nameplate under it.
+    const reach = Math.max(ship.r * scene.worldScale * 1.7, scene.compact ? 21 : 26) + 6;
+    scene.labels.request({
+      id: `hold:${player.id}`,
+      rank: banking ? LABEL_RANK.offload : LABEL_RANK.cargoFull,
+      width: plate.width,
+      height: plate.height,
+      spots: aroundSpots(at.x, at.y, reach, plate.width, plate.height),
+      paint: plate.paint,
+    });
+  }
+}
+
+function pickupName(drop: LootData): string {
+  if (isEquipmentId(drop.kind)) {
+    return EQUIPMENT[drop.kind].name.toUpperCase();
+  }
+  return drop.salvage ? TAP_SALVAGE_LABELS[drop.salvage] : 'TAP CANISTER';
+}
+
+function requestPickups(
+  scene: LabelScene,
+  roids: readonly Roid[],
+  loot: readonly LootData[]
+): void {
+  const named = (id: string, text: string, ink: string, position: Position, radius: number) => {
+    const reach = radius * scene.worldScale + 6;
+    if (!onScreen(scene, position, reach)) {
+      return;
+    }
+    const plate = plateLabel(scene.ctx, [{ text, px: 11, ink }], ink);
+    scene.labels.request({
+      id,
+      rank: LABEL_RANK.pickup,
+      width: plate.width,
+      height: plate.height,
+      spots: aroundSpots(at.x, at.y, reach, plate.width, plate.height),
+      paint: plate.paint,
+    });
+  };
+  for (const drop of loot) {
+    if (isProminentLoot(drop)) {
+      named(`loot:${drop.id}`, pickupName(drop), PALETTE.LOOT, drop.position, 28);
+    }
+  }
+  for (const roid of roids) {
+    if (roid.supply) {
+      named(
+        `supply:${roid.id}`,
+        `SUPPLY, ${roid.supply.value} ORE`,
+        SUPPLY_INK,
+        roid.position,
+        roid.r
+      );
+    }
+  }
+}
+
+/** Rocks about to grow back: keep out of the ring. */
+function requestWarnings(scene: LabelScene): void {
+  for (const warning of getBeltRecovery()) {
+    const reach = warning.size * scene.worldScale + 14;
+    if (!onScreen(scene, warning.position, reach)) {
+      continue;
+    }
+    const plate = plateLabel(
+      scene.ctx,
+      [{ text: 'REFORMING, KEEP CLEAR', px: 11.5, ink: HUD_INK.warning }],
+      HUD_INK.warning
+    );
+    scene.labels.request({
+      id: `reform:${warning.position.x}:${warning.position.y}`,
+      rank: LABEL_RANK.warning,
+      width: plate.width,
+      height: plate.height,
+      spots: aroundSpots(at.x, at.y, reach, plate.width, plate.height, 'above'),
+      paint: plate.paint,
+    });
+  }
+}
+
+/** Fade the note over its last stretch so it leaves without a pop. */
+const TOOL_NOTICE_FADE_MS = 400;
+
+/** Answers each scroll under your ship: the tool now equipped, or that there is no other. */
+function requestToolNotice(scene: LabelScene, viewer: Position, now: number): void {
+  const notice = readToolCycleNotice();
+  const age = now - notice.at;
+  if (notice.count === 0 || age < 0 || age >= TOOL_CYCLE_NOTICE_MS) {
+    return;
+  }
+  scene.project(at, viewer);
+  const ink = notice.changed ? PALETTE.LOCAL : HUD_INK.label;
+  const plate = plateLabel(scene.ctx, [{ text: notice.message, px: 12.5, ink }], ink);
+  const fade = Math.min(1, (TOOL_CYCLE_NOTICE_MS - age) / TOOL_NOTICE_FADE_MS);
+  scene.labels.request({
+    id: 'tool-notice',
+    rank: LABEL_RANK.toolNotice,
+    width: plate.width,
+    height: plate.height,
+    spots: aroundSpots(at.x, at.y, scene.compact ? 30 : 36, plate.width, plate.height),
+    paint: (ctx, x, y) => {
+      ctx.globalAlpha *= fade;
+      plate.paint(ctx, x, y);
+    },
+  });
+}

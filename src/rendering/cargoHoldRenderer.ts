@@ -102,17 +102,4 @@ export function drawCargoHoldArtwork(
     }
   }
   ctx.restore();
-  if (full) {
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.font = 'bold 10px Arial';
-    const text = 'CARGO FULL';
-    const badgeWidth = ctx.measureText(text).width + 10;
-    ctx.fillStyle = hexToRgba(PALETTE.BG, 0.9);
-    ctx.fillRect(position.x - badgeWidth / 2, position.y + radius + 27, badgeWidth, 17);
-    ctx.fillStyle = PALETTE.LOOT;
-    ctx.fillText(text, position.x, position.y + radius + 29);
-    ctx.restore();
-  }
 }

@@ -1,15 +1,8 @@
 import type { Position } from '../../../shared-types';
 import { hexToRgba } from '../../utils/colorUtils';
+import { type HudLabels, LABEL_RANK, plateLabel } from './hudLabels';
 import type { HudMarker } from './hudModel';
-import {
-  chevron,
-  drawFloatingValue,
-  formatRange,
-  HUD_INK,
-  type HudRect,
-  RESCUE_INK,
-  valueFont,
-} from './hudStyle';
+import { chevron, formatRange, HUD_INK, type HudRect, RESCUE_INK } from './hudStyle';
 
 const EDGE = 30;
 // Room for the halo and the two-line label beside it, so neither touches a panel.
@@ -227,6 +220,7 @@ function clearOfMarkers(point: EdgePoint, width: number, height: number): void {
  */
 export function drawEdgeMarkers(
   ctx: CanvasRenderingContext2D,
+  labels: HudLabels,
   markers: readonly HudMarker[],
   project: WorldToScreen,
   origin: Position,
@@ -241,7 +235,7 @@ export function drawEdgeMarkers(
   project(screen, origin);
   const originX = screen.x;
   const originY = screen.y;
-  const px = compact ? 10 : 11;
+  const px = compact ? 12 : 13;
   placed.length = 0;
   ctx.save();
   for (const marker of markers) {
@@ -297,35 +291,56 @@ export function drawEdgeMarkers(
       chevron(ctx, point.x, point.y, size, bearing, ink);
     }
 
-    // Label inward from the edge: name, then range.
-    const label = marker.kind === 'downed-partner' ? `${marker.label} · rescue` : marker.label;
-    const range = formatRange(marker.distance);
-    ctx.font = valueFont(px, 600);
-    const labelWidth = Math.min(ctx.measureText(label).width, compact ? 96 : 140);
-    ctx.font = valueFont(px - 1, 500);
-    const rangeWidth = ctx.measureText(range).width;
-    const blockWidth = Math.max(labelWidth, rangeWidth);
-    let lx = point.x;
-    let ly = point.y;
-    let align: CanvasTextAlign = 'center';
-    const gap = size + 9;
-    if (point.edge === 'left') {
-      lx = point.x + gap;
-      align = 'left';
-    } else if (point.edge === 'right') {
-      lx = point.x - gap;
-      align = 'right';
-    } else if (point.edge === 'top') {
-      ly = point.y + gap + 4;
-    } else {
-      ly = point.y - gap - 14;
-    }
-    if (align === 'center') {
-      lx = Math.max(blockWidth / 2 + 6, Math.min(viewport.width - blockWidth / 2 - 6, lx));
-    }
-    const topLine = align === 'center' ? ly : ly - 6;
-    drawFloatingValue(ctx, label, lx, topLine, px, ink, align, 600, labelWidth);
-    drawFloatingValue(ctx, range, lx, topLine + px + 1, px - 1, HUD_INK.label, align, 500);
+    // Name and range on one plate: inward from the edge, or along it when something is there.
+    const plate = plateLabel(
+      ctx,
+      [
+        { text: marker.label, px, ink },
+        {
+          text:
+            marker.kind === 'downed-partner'
+              ? `RESCUE, ${formatRange(marker.distance)}`
+              : formatRange(marker.distance),
+          px: px - 1,
+          ink: HUD_INK.text,
+        },
+      ],
+      ink
+    );
+    labels.reserve(point.x, point.y, (size + 5) * 2, (size + 5) * 2);
+    labels.request({
+      id: `beacon:${marker.id}`,
+      rank: LABEL_RANK.beacon,
+      width: plate.width,
+      height: plate.height,
+      spots: beaconSpots(point, size + 9, plate.width, plate.height),
+      paint: plate.paint,
+    });
   }
   ctx.restore();
+}
+
+/** Beside a beacon, starting on the side away from its edge. */
+function beaconSpots(
+  point: EdgePoint,
+  gap: number,
+  width: number,
+  height: number
+): Array<{ x: number; y: number }> {
+  const right = { x: point.x + gap + width / 2, y: point.y };
+  const left = { x: point.x - gap - width / 2, y: point.y };
+  const under = { x: point.x, y: point.y + gap + height / 2 };
+  const over = { x: point.x, y: point.y - gap - height / 2 };
+  switch (point.edge) {
+    case 'left':
+      return [right, under, over];
+    case 'right':
+      return [left, under, over];
+    case 'top':
+      return [under, right, left];
+    case 'bottom':
+      return [over, right, left];
+    default:
+      throw new Error(`Unknown screen edge: ${point.edge satisfies never}`);
+  }
 }

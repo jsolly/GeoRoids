@@ -1,6 +1,6 @@
 import { PALETTE } from '../../constants';
 import { hexToRgba } from '../../utils/colorUtils';
-import { formatRange, HUD_INK, labelFont, setTracking } from './hudStyle';
+import { formatRange, HUD_INK, labelFont } from './hudStyle';
 
 /** One sweep of the radar arm takes this long. */
 const SWEEP_MS = 3200;
@@ -94,7 +94,7 @@ export function drawRadarHousing(
   ctx.restore();
 }
 
-/** Range rings and a crosshair, under the marks. */
+/** The half-range ring and a short crosshair, under the marks. */
 export function drawRadarGrid(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -102,21 +102,23 @@ export function drawRadarGrid(
   radius: number
 ) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(125, 211, 252, 0.13)';
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, radius / 3, 0, Math.PI * 2);
-  ctx.moveTo(cx + (radius * 2) / 3, cy);
-  ctx.arc(cx, cy, (radius * 2) / 3, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius / 2, 0, Math.PI * 2);
   ctx.moveTo(cx - radius, cy);
+  ctx.lineTo(cx - radius * 0.86, cy);
+  ctx.moveTo(cx + radius * 0.86, cy);
   ctx.lineTo(cx + radius, cy);
   ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx, cy - radius * 0.86);
+  ctx.moveTo(cx, cy + radius * 0.86);
   ctx.lineTo(cx, cy + radius);
   ctx.stroke();
   ctx.restore();
 }
 
-/** The sweeping arm: a bright leading edge with a fading wedge behind it. */
+/** The sweeping arm: a quiet wedge of light that never competes with a mark. */
 export function drawRadarSweep(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -134,19 +136,19 @@ export function drawRadarSweep(
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, a0, a1);
     ctx.closePath();
-    ctx.fillStyle = hexToRgba(ink, 0.12 * (1 - i / SWEEP_SLICES));
+    ctx.fillStyle = hexToRgba(ink, 0.07 * (1 - i / SWEEP_SLICES));
     ctx.fill();
   }
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(cx + Math.cos(lead) * radius, cy + Math.sin(lead) * radius);
-  ctx.strokeStyle = hexToRgba(ink, 0.55);
-  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = hexToRgba(ink, 0.22);
+  ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
 }
 
-/** North letter on the bezel and the radar's range under it. */
+/** North and the dial's range, each on its own plate on the bezel so the plot stays clean. */
 export function drawRadarLegend(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -155,40 +157,34 @@ export function drawRadarLegend(
   worldRadius: number,
   compact: boolean
 ): void {
-  const bezel = radarBezelWidth(radius * 2);
-  const px = compact ? 7.5 : 9;
+  const ring = radius + radarBezelWidth(radius * 2) / 2;
+  const px = compact ? 11 : 10.5;
   ctx.save();
   ctx.font = labelFont(px);
-  setTracking(ctx, 0.12);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // A small plate behind the N so it reads over the bezel.
-  const ny = cy - radius - bezel - px * 0.9;
-  ctx.fillStyle = 'rgba(4, 8, 20, 0.8)';
-  ctx.beginPath();
-  ctx.arc(cx, ny, px * 0.95, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = HUD_INK.text;
-  ctx.fillText('N', cx + 0.5, ny + 0.5);
-  // Each range ring wears its distance just inside it, on the quiet lower-right diagonal.
-  const ringPx = compact ? 7 : 8.5;
-  ctx.font = labelFont(ringPx);
-  ctx.textAlign = 'left';
-  for (const share of [1 / 3, 2 / 3]) {
-    const a = Math.PI * 0.28;
-    const r = radius * share;
-    const lx = cx + Math.cos(a) * r + 2;
-    const ly = cy + Math.sin(a) * r + ringPx * 0.4;
-    ctx.fillStyle = 'rgba(4, 8, 20, 0.6)';
-    const text = formatRange(worldRadius * share);
-    ctx.fillRect(lx - 1, ly - ringPx * 0.6, ctx.measureText(text).width + 2, ringPx * 1.2);
-    ctx.fillStyle = 'rgba(148, 197, 230, 0.8)';
-    ctx.fillText(text, lx, ly);
-  }
-  ctx.font = labelFont(px);
-  ctx.fillStyle = HUD_INK.label;
-  ctx.textAlign = 'right';
-  ctx.fillText(`${formatRange(worldRadius)}`, cx - radius * 0.72, cy + radius + bezel - 2);
-  setTracking(ctx, 0);
+  bezelPlate(ctx, 'N', cx, cy - ring, px, HUD_INK.text);
+  bezelPlate(ctx, formatRange(worldRadius), cx, cy + ring, px, '#C6D3E3');
   ctx.restore();
+}
+
+function bezelPlate(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  px: number,
+  ink: string
+): void {
+  const width = ctx.measureText(text).width + px;
+  const height = px * 1.4;
+  ctx.beginPath();
+  ctx.roundRect(x - width / 2, y - height / 2, width, height, 3);
+  ctx.fillStyle = '#0B1526';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 197, 230, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.fillText(text, x, y + 0.5);
 }

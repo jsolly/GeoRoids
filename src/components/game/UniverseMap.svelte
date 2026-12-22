@@ -1,14 +1,19 @@
 <script lang="ts">
+  import ListIcon from '@lucide/svelte/icons/list';
+  import LocateIcon from '@lucide/svelte/icons/locate-fixed';
+  import MinusIcon from '@lucide/svelte/icons/minus';
+  import PlusIcon from '@lucide/svelte/icons/plus';
+  import XIcon from '@lucide/svelte/icons/x';
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { focusReturnTarget, isExternalFocusTarget } from '../../ui/focusReturn';
   import {
-    MAP_LEGEND_KINDS,
     paintMapLegend,
     UNIVERSE_MAP_ZOOM,
     type UniverseMapChrome,
     type UniverseMapController,
   } from '../../ui/universeMap';
+  import { MAP_LEGEND_KINDS } from '../../ui/universeMapPainter';
   import Button from '../ui/button/button.svelte';
   import Dialog from '../ui/dialog/dialog.svelte';
   import DialogContent from '../ui/dialog/dialog-content.svelte';
@@ -50,12 +55,10 @@
   let opener: HTMLElement | null = null;
   let closeButton = $state<HTMLButtonElement | null>(null);
   let stage: HTMLDivElement | null = null;
-  let compass: HTMLDivElement | null = null;
+  let header: HTMLDivElement | null = null;
   let legend: HTMLDivElement | null = null;
-  let locate = $state<HTMLButtonElement | null>(null);
   let tools: HTMLDivElement | null = null;
   let showLocations = $state(false);
-  const frame = $derived(chrome?.frame ?? { x: 0, y: 0, size: 180 });
 
   function openFocus(event: Event) {
     event.preventDefault();
@@ -81,17 +84,17 @@
     }
     const origin = stage.getBoundingClientRect();
     controller.setOcclusions(
-      [compass, legend, locate, tools].flatMap((element) => {
+      [header, legend, closeButton, tools].flatMap((element) => {
         if (!element) {
           return [];
         }
         const bounds = element.getBoundingClientRect();
         return [
           {
-            left: bounds.left - origin.left,
-            right: bounds.right - origin.left,
-            top: bounds.top - origin.top,
-            bottom: bounds.bottom - origin.top,
+            x: bounds.left - origin.left,
+            y: bounds.top - origin.top,
+            width: bounds.width,
+            height: bounds.height,
           },
         ];
       })
@@ -159,11 +162,11 @@
       <Button
         id={UNIVERSE_MAP_IDS.close}
         bind:ref={closeButton}
-        class="universe-map-close"
+        class="map-slab universe-map-close"
         aria-keyshortcuts={touch ? undefined : 'Escape'}
         onclick={onclose}
       >
-        Close{#if !touch}{' '}<kbd aria-hidden="true">Esc</kbd>{/if}
+        <XIcon aria-hidden="true" />Close{#if !touch}<kbd aria-hidden="true">Esc</kbd>{/if}
       </Button>
       <p id="universe-map-navigation" class="sr-only">
         {touch
@@ -183,66 +186,30 @@
         aria-details={UNIVERSE_MAP_IDS.locations}
         {@attach attachCanvas}
       ></canvas>
-      <div
-        class="universe-map-compass"
-        bind:this={compass}
-        style:left={`${frame.x + 12}px`}
-        style:top={`${frame.y + 12}px`}
-        aria-hidden="true"
-      >
-        <span>N</span><i></i>
+      <div class="map-slab universe-map-header" bind:this={header} aria-hidden="true">
+        <span class="map-north"><i></i>N</span>
+        <span class="map-title">
+          <strong>Universe map</strong>
+          <small>{(chrome?.atlasSyncing ?? true) ? 'Chart syncing' : chrome?.span}</small>
+        </span>
       </div>
-      <Button
-        id={UNIVERSE_MAP_IDS.center}
-        bind:ref={locate}
-        class="universe-map-locate"
-        style={`left:${frame.x + frame.size - 56}px;top:${frame.y + frame.size - 56}px;right:auto;bottom:auto`}
-        aria-label={UNIVERSE_MAP_LOCATE_LABEL}
-        title={UNIVERSE_MAP_LOCATE_LABEL}
-        aria-keyshortcuts={touch ? undefined : 'Home'}
-        aria-pressed={chrome?.centered ?? true}
-        onclick={() => controller?.center()}
-      >
-        <svg
-          class="universe-map-locate-icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <title>{UNIVERSE_MAP_LOCATE_LABEL}</title><circle
-            class="universe-map-locate-dot"
-            cx="12"
-            cy="12"
-            r="3"
-          /><circle class="universe-map-locate-ring" cx="12" cy="12" r="7" /><path
-            class="universe-map-locate-cross"
-            d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2"
-          />
-        </svg>
-      </Button>
-      <div
-        class="universe-map-tools"
-        bind:this={tools}
-        style:left={`${frame.x + frame.size - 56}px`}
-        style:top={`${frame.y + frame.size / 2}px`}
-        style:transform="translateY(-50%)"
-      >
+      <div class="map-slab universe-map-tools" bind:this={tools}>
         <Button
-          variant="outline"
+          variant="ghost"
           aria-label="Zoom in"
           onclick={() => controller?.zoomBy(UNIVERSE_MAP_ZOOM.step)}
         >
-          +
+          <PlusIcon aria-hidden="true" />
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           aria-label="Zoom out"
           onclick={() => controller?.zoomBy(1 / UNIVERSE_MAP_ZOOM.step)}
         >
-          −
+          <MinusIcon aria-hidden="true" />
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           aria-label="Locations"
           title="Locations"
           aria-expanded={showLocations}
@@ -251,30 +218,27 @@
             showLocations = !showLocations;
           }}
         >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            focusable="false"
-            class="universe-map-list-icon"
-          >
-            <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
-          </svg>
+          <ListIcon aria-hidden="true" />
+        </Button>
+        <Button
+          id={UNIVERSE_MAP_IDS.center}
+          variant="ghost"
+          aria-label={UNIVERSE_MAP_LOCATE_LABEL}
+          title={UNIVERSE_MAP_LOCATE_LABEL}
+          aria-keyshortcuts={touch ? undefined : 'Home'}
+          aria-pressed={chrome?.centered ?? true}
+          onclick={() => controller?.center()}
+        >
+          <LocateIcon aria-hidden="true" />
         </Button>
       </div>
-      <div
-        class="universe-map-legend"
-        bind:this={legend}
-        style:left={`${frame.x + 12}px`}
-        style:top={`${frame.y + frame.size - 12}px`}
-        style:max-width={`${Math.max(0, frame.size - 80)}px`}
-        style:transform="translateY(-100%)"
-      >
+      <div class="map-slab universe-map-legend" bind:this={legend}>
         {#each MAP_LEGEND_KINDS as kind (kind)}
           <span>
             <canvas
               class="map-key"
-              width="32"
-              height="32"
+              width="40"
+              height="40"
               aria-hidden="true"
               {@attach (canvas) => paintMapLegend(canvas, kind)}
             ></canvas>{kind}
@@ -283,7 +247,7 @@
       </div>
     </div>
     <section
-      class={showLocations ? 'map-location-panel' : 'sr-only'}
+      class={showLocations ? 'map-slab map-location-panel' : 'sr-only'}
       aria-label="Revealed landmarks and crew coordinates"
       onfocusin={() => {
         showLocations = true;
@@ -322,6 +286,7 @@
   :global(.universe-map-dialog) {
     display: flex;
     flex-direction: column;
+    background: #04070f;
   }
   .universe-map-stage {
     position: relative;
@@ -336,48 +301,156 @@
     height: 100%;
     display: block;
   }
-  :global(.universe-map-close) {
+  #universe-map-canvas:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  /*
+   * Every control over the chart is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts):
+   * navy glass, cut corners, a pale bevel on the lit edges and a crew-teal rim on the others.
+   */
+  :global(.universe-map-dialog .map-slab) {
+    --map-edge: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --hud-cut: 10px;
     position: absolute;
-    z-index: 3;
-    top: 0;
-    right: 0;
+    z-index: 2;
+    border: 0;
+    border-radius: 0;
+    clip-path: polygon(
+      var(--hud-cut) 0,
+      100% 0,
+      100% calc(100% - var(--hud-cut)),
+      calc(100% - var(--hud-cut)) 100%,
+      0 100%,
+      0 var(--hud-cut)
+    );
+    background:
+      linear-gradient(180deg, rgb(203 213 225 / 12%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(23 36 58 / 94%), rgb(6 10 22 / 94%));
+    box-shadow:
+      inset 1px 1px 0 rgb(226 232 240 / 24%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 60%);
+    color: #e2e8f0;
+    font-family: var(--font-sans, system-ui, sans-serif);
+  }
+  :global(.universe-map-dialog .universe-map-close) {
+    top: max(16px, env(safe-area-inset-top, 0px));
+    right: var(--map-edge);
+    height: 48px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  :global(.universe-map-dialog .universe-map-close:hover) {
+    color: #5eead4;
+  }
+  :global(.universe-map-close kbd) {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border: 1px solid rgb(148 163 184 / 40%);
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 11px;
+  }
+  .universe-map-header {
+    top: max(16px, env(safe-area-inset-top, 0px));
+    left: var(--map-edge);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+    padding: 0 18px 0 14px;
+  }
+  .map-north {
+    display: grid;
+    justify-items: center;
+    color: #5eead4;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .map-north i {
+    width: 12px;
+    height: 11px;
+    background: currentColor;
+    clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
+  }
+  .map-title {
+    display: grid;
+    line-height: 1.25;
+  }
+  .map-title strong {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .map-title small {
+    color: #b6c4d6;
+    font-size: 12px;
   }
   .universe-map-tools {
-    position: absolute;
-    z-index: 2;
+    right: var(--map-edge);
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    padding: 4px;
   }
-  .universe-map-list-icon {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
+  .universe-map-tools :global(button) {
+    width: 44px;
+    height: 44px;
+    color: #e2e8f0;
   }
-  .map-location-panel {
-    position: absolute;
-    z-index: 2;
-    left: 0.75rem;
-    bottom: 4rem;
+  .universe-map-tools :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .universe-map-tools :global(button[aria-pressed='true']),
+  .universe-map-tools :global(button[aria-expanded='true']) {
+    color: #5eead4;
+  }
+  .universe-map-legend {
+    left: var(--map-edge);
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    max-width: calc(100% - 2 * var(--map-edge) - 64px);
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .universe-map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .map-key {
+    width: 20px;
+    height: 20px;
+  }
+  :global(.universe-map-touch) .universe-map-legend {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 4px 12px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  :global(.universe-map-dialog .map-location-panel) {
+    left: var(--map-edge);
+    bottom: 84px;
     max-height: 60dvh;
-    max-width: calc(100vw - 1.5rem);
+    max-width: min(420px, calc(100vw - 104px));
     overflow: auto;
-    padding: 1rem;
-    background: var(--card);
-    color: var(--card-foreground);
-    font-family: var(--font-sans, system-ui, sans-serif);
-    border: 1px solid var(--border);
+    padding: 14px 16px;
+    font-size: 13px;
   }
   .map-location-panel nav {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
+    margin-top: 0.5rem;
   }
   .map-location-panel li {
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.35rem;
   }
 </style>

@@ -1,4 +1,13 @@
 <script lang="ts">
+  import CableIcon from '@lucide/svelte/icons/cable';
+  import ChevronsRightIcon from '@lucide/svelte/icons/chevrons-right';
+  import LockIcon from '@lucide/svelte/icons/lock';
+  import LockOpenIcon from '@lucide/svelte/icons/lock-open';
+  import OctagonPauseIcon from '@lucide/svelte/icons/octagon-pause';
+  import PickaxeIcon from '@lucide/svelte/icons/pickaxe';
+  import RadarIcon from '@lucide/svelte/icons/radar';
+  import RocketIcon from '@lucide/svelte/icons/rocket';
+  import SatelliteDishIcon from '@lucide/svelte/icons/satellite-dish';
   import { untrack } from 'svelte';
   import type { HaulerUtilityId, ScoutUtilityId } from '../../../shared-types';
   import type { ActionControlsView, TouchActionElements } from '../../input/touchControls';
@@ -13,6 +22,14 @@
     mountActions: (elements: TouchActionElements) => () => void;
     onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
   } = $props();
+  /** Each tool's phone pad: a one-word label that fits it, and an icon. */
+  const TOOL_PADS = {
+    mineral_scan: { label: 'Scan', icon: RadarIcon },
+    survey_probe: { label: 'Probe', icon: SatelliteDishIcon },
+    tow_cable: { label: 'Tow', icon: CableIcon },
+    resource_tap: { label: 'Tap', icon: PickaxeIcon },
+    boost_coupling: { label: 'Boost', icon: RocketIcon },
+  } as const satisfies Record<HaulerUtilityId | ScoutUtilityId, unknown>;
   let ability = $state<HTMLButtonElement | null>(null);
   let contourLock = $state<HTMLButtonElement | null>(null);
   let brake = $state<HTMLButtonElement | null>(null);
@@ -51,23 +68,6 @@
   hidden={!view.inPlay}
   aria-hidden={!view.inPlay}
 >
-  {#if view.touchMode && equipped}
-    <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this chip names the tool and a tap switches to the next owned one. -->
-    <Button
-      id="equipment-chip"
-      variant="outline"
-      class="equipment-chip"
-      onclick={cycleTool}
-      disabled={view.ability.unavailable || nextTool === null}
-      aria-label={nextTool
-        ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
-        : `Equipment: ${equipped.name}.`}
-    >
-      <span class="equipment-label">Tool</span>
-      <span class="equipment-name">{equipped.name}</span>
-      {#if nextTool}<span class="equipment-cycle" aria-hidden="true"></span>{/if}
-    </Button>
-  {/if}
   <div class="action-dock">
     <Button
       bind:ref={ability}
@@ -105,6 +105,19 @@
         ></span>{/if}
     </Button>
     <Button
+      bind:ref={brake}
+      class={['touch-brake', { 'is-pressed': view.braking }]}
+      variant="outline"
+      title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
+      aria-keyshortcuts={view.touchMode ? undefined : 'S'}
+    >
+      {#if view.touchMode}
+        <OctagonPauseIcon aria-hidden="true" /><span class="pad-label">Brake</span>
+      {:else}
+        BRAKE<kbd class="dock-kbd">S</kbd>
+      {/if}
+    </Button>
+    <Button
       bind:ref={contourLock}
       id="touch-contour-lock"
       variant="outline"
@@ -113,32 +126,68 @@
         {
           'is-pressed': view.contourLock.pressed,
           'is-active': view.contourLock.active,
-          'is-unavailable': view.contourLock.disabled,
+          'is-idle': view.contourLock.disabled,
         },
       ]}
+      aria-label={view.contourLock.label}
       aria-pressed={view.contourLock.active}
       aria-disabled={view.contourLock.disabled}
       disabled={view.contourLock.disabled}
       hidden={!view.touchMode}
       title={view.contourLock.name}
     >
-      {view.contourLock.label}
+      {#if view.contourLock.active}
+        <LockIcon aria-hidden="true" /><span class="pad-label">Release</span>
+      {:else}
+        <LockOpenIcon aria-hidden="true" /><span class="pad-label">Lock</span>
+      {/if}
     </Button>
-    <Button
-      bind:ref={brake}
-      class={['touch-brake', { 'is-pressed': view.braking }]}
-      variant="outline"
-      title={view.touchMode ? 'Brake: hold to slow to a stop' : 'Brake: hold to slow to a stop (S)'}
-      aria-keyshortcuts={view.touchMode ? undefined : 'S'}
-    >
-      BRAKE{#if !view.touchMode}<kbd class="dock-kbd">S</kbd>{/if}
-    </Button>
+    {#if view.touchMode && equipped}
+      {@const pad = TOOL_PADS[equipped.id]}
+      <!-- Phones fire by tapping the playfield and use the tool by tapping their ship; this pad shows the tool and its charge, and a tap switches to the next owned one. -->
+      <Button
+        id="equipment-chip"
+        variant="outline"
+        class={[
+          'equipment-chip',
+          {
+            'is-active': view.ability.active,
+            'is-cooling': view.ability.cooling && !view.ability.active,
+            'is-idle': view.ability.unavailable,
+          },
+        ]}
+        style={`--action-energy: ${view.ability.energy}`}
+        onclick={cycleTool}
+        disabled={view.ability.unavailable || nextTool === null}
+        aria-label={nextTool
+          ? `Equipment: ${equipped.name}. Tap to switch to ${nextTool.name}.`
+          : `Equipment: ${equipped.name}.`}
+      >
+        <pad.icon aria-hidden="true" />
+        <span class="pad-label">
+          {pad.label}{#if nextTool}<ChevronsRightIcon class="pad-cycle" aria-hidden="true" />{/if}
+        </span>
+        <span class="pad-charge" aria-hidden="true"></span>
+      </Button>
+    {/if}
   </div>
 </div>
 
 <style>
+  /*
+   * The phone's pads: one row of equal cells on the radar's baseline, left of it, so the thumb
+   * finds each by place. Every state is a full slab: dim ink while a pad has nothing to do, crew
+   * teal when it is ready, a lit body while it works, and a charge line that refills on cooldown.
+   */
   .is-touch .action-dock {
-    display: contents;
+    --pad-gap: 8px;
+    position: absolute;
+    left: 16px;
+    bottom: max(20px, env(safe-area-inset-bottom, 0px));
+    display: grid;
+    /* The radar and its margins keep the right-hand side (hudLayout.ts). */
+    grid-template-columns: repeat(3, minmax(48px, min(76px, calc((100vw - 170px) / 3))));
+    gap: var(--pad-gap);
   }
   /*
    * The desktop dock is one of the HUD's lit slabs (src/rendering/hud/hudStyle.ts): navy glass
@@ -187,17 +236,6 @@
     background: color-mix(in srgb, currentColor 10%, transparent);
     opacity: 0.9;
   }
-  .is-touch :global(.touch-brake) {
-    position: absolute;
-    pointer-events: auto;
-    touch-action: none;
-    min-width: 56px;
-    min-height: 48px;
-    bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  }
-  .is-touch :global(.touch-brake) {
-    left: 16px;
-  }
   .touch-controls {
     position: absolute;
     inset: 0;
@@ -208,47 +246,26 @@
   .touch-controls :global([hidden]) {
     display: none;
   }
-  .is-touch :global(.touch-contour-lock) {
+  .is-touch .action-dock > :global(button) {
+    --hud-cut: 9px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 60px;
+    padding: 0 2px 4px;
+    border: 0;
+    border-radius: 0;
+    opacity: 1;
     pointer-events: auto;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    -webkit-user-drag: none;
     -webkit-tap-highlight-color: transparent;
-    position: absolute;
-    box-sizing: border-box;
-    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 8px);
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    padding: 0;
-    font-family: var(--font-sans, system-ui, sans-serif);
-    font-size: 0.56rem;
-    text-shadow: none;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--foreground);
-    background: color-mix(in srgb, var(--card) 95%, transparent);
-    border: 1px solid var(--border);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
-  }
-  .is-touch :global(.touch-contour-lock) {
-    left: 50%;
-    transform: translateX(-50%);
-    width: 152px;
-    border-radius: 9px;
-    overflow: hidden;
-    isolation: isolate;
-    font-size: 0.62rem;
-    z-index: 1;
-  }
-  /* On phones the brake and contour-lock pads wear the same lit slab as the desktop dock. */
-  .is-touch :global(.touch-brake),
-  .is-touch :global(.touch-contour-lock) {
-    --hud-cut: 10px;
-    border: 0;
-    border-radius: 0;
     clip-path: polygon(
       var(--hud-cut) 0,
       100% 0,
@@ -258,27 +275,70 @@
       0 var(--hud-cut)
     );
     background:
-      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
-      linear-gradient(160deg, rgb(23 36 58 / 82%), rgb(6 10 22 / 82%));
+      linear-gradient(180deg, rgb(203 213 225 / 14%), rgb(203 213 225 / 0%) 55%),
+      linear-gradient(160deg, rgb(27 42 68 / 96%), rgb(8 13 28 / 96%));
     box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 22%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 55%);
-    color: #e2e8f0;
+      inset 1px 1px 0 rgb(226 232 240 / 26%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 65%);
+    color: #5eead4;
     font-family: var(--font-sans, system-ui, sans-serif);
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.14em;
   }
-  .is-touch :global(.touch-brake.is-pressed),
-  .is-touch :global(.touch-contour-lock.is-pressed),
-  .is-touch :global(.touch-contour-lock.is-active) {
-    background:
-      linear-gradient(180deg, rgb(204 251 241 / 22%), rgb(204 251 241 / 0%) 60%),
-      linear-gradient(160deg, rgb(20 120 112 / 92%), rgb(8 52 56 / 92%));
+  .is-touch .action-dock > :global(button > svg) {
+    width: 24px;
+    height: 24px;
+    stroke-width: 2.2;
+  }
+  .pad-label {
+    display: inline-flex;
+    align-items: center;
+    color: #f1f5f9;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  .pad-label :global(.pad-cycle) {
+    width: 12px;
+    height: 12px;
+    margin-right: -4px;
+    color: #5eead4;
+  }
+  .pad-charge {
+    position: absolute;
+    left: 10px;
+    right: 14px;
+    bottom: 5px;
+    height: 3px;
+    background: linear-gradient(
+      90deg,
+      currentColor calc(var(--action-energy) * 100%),
+      rgb(148 163 184 / 28%) 0
+    );
+  }
+  .is-touch .action-dock > :global(button.is-idle) {
+    color: #8ea0bb;
     box-shadow:
-      inset 1px 1px 0 rgb(204 251 241 / 45%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 90%);
+      inset 1px 1px 0 rgb(226 232 240 / 14%),
+      inset -1.5px -1.5px 0 rgb(148 163 184 / 35%);
+  }
+  .is-touch .action-dock > :global(button.is-idle .pad-label) {
+    color: #a9b8cf;
+  }
+  .is-touch .action-dock > :global(button.is-cooling) {
+    color: #fdba74;
+  }
+  .is-touch .action-dock > :global(button.is-pressed),
+  .is-touch .action-dock > :global(button.is-active) {
+    background:
+      linear-gradient(180deg, rgb(204 251 241 / 30%), rgb(204 251 241 / 0%) 60%),
+      linear-gradient(160deg, rgb(20 130 120 / 98%), rgb(8 58 62 / 98%));
+    box-shadow:
+      inset 1px 1px 0 rgb(204 251 241 / 50%),
+      inset -1.5px -1.5px 0 rgb(94 234 212 / 95%);
     color: #f0fdfa;
+  }
+  .is-touch .action-dock > :global(button.is-pressed) {
+    transform: translateY(1px);
   }
   .is-desktop :global(.touch-ability),
   .is-desktop :global(.touch-brake) {
@@ -380,20 +440,12 @@
     mask-composite: exclude;
   }
 
-  .touch-controls :global(.touch-contour-lock.is-active) {
-    border-color: var(--primary);
-    color: var(--primary-foreground);
-    background: var(--primary);
-  }
-  .touch-controls :global(.touch-contour-lock:disabled) {
-    cursor: not-allowed;
-  }
-  .touch-controls :global(.is-pressed),
-  .touch-controls :global(.is-active) {
+  .is-desktop :global(.is-pressed),
+  .is-desktop :global(.is-active) {
     background: var(--accent);
     color: var(--accent-foreground);
   }
-  .touch-controls :global(.is-unavailable) {
+  .is-desktop :global(.is-unavailable) {
     opacity: 0.42;
   }
   .touch-controls :global(button:focus-visible) {
@@ -401,84 +453,11 @@
     outline-offset: 3px;
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .is-touch :global(.touch-contour-lock) {
-      width: 140px;
-      height: 48px;
-      bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 8px);
-      font-size: 0.5rem;
+    .is-touch .action-dock {
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
     }
-  }
-  /*
-   * The phone tool chip sits above Brake, under the thumb, and wears the HUD's lit slab: cut
-   * corners, navy glass, a bevel on the lit edges and a crew-teal rim. A tap switches tools.
-   */
-  .is-touch :global(.equipment-chip) {
-    --hud-cut: 8px;
-    position: absolute;
-    left: 16px;
-    bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 68px);
-    display: grid;
-    grid-template-columns: auto auto;
-    grid-template-rows: auto auto;
-    column-gap: 10px;
-    align-items: center;
-    justify-items: start;
-    height: auto;
-    min-height: 44px;
-    max-width: 46vw;
-    padding: 5px 12px 6px;
-    border: 0;
-    border-radius: 0;
-    pointer-events: auto;
-    touch-action: manipulation;
-    clip-path: polygon(
-      var(--hud-cut) 0,
-      100% 0,
-      100% calc(100% - var(--hud-cut)),
-      calc(100% - var(--hud-cut)) 100%,
-      0 100%,
-      0 var(--hud-cut)
-    );
-    background:
-      linear-gradient(180deg, rgb(203 213 225 / 10%), rgb(203 213 225 / 0%) 55%),
-      linear-gradient(160deg, rgb(23 36 58 / 86%), rgb(6 10 22 / 86%));
-    box-shadow:
-      inset 1px 1px 0 rgb(226 232 240 / 22%),
-      inset -1.5px -1.5px 0 rgb(94 234 212 / 60%);
-    color: #e2e8f0;
-    font-family: var(--font-sans, system-ui, sans-serif);
-    text-align: left;
-  }
-  .equipment-label {
-    grid-column: 1;
-    grid-row: 1;
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: #5eead4;
-  }
-  .equipment-name {
-    grid-column: 1;
-    grid-row: 2;
-    overflow: hidden;
-    max-width: 100%;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* Two stacked chevrons say a tap moves on to the next tool. */
-  .equipment-cycle {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    width: 9px;
-    height: 14px;
-    background: #5eead4;
-    clip-path: polygon(0 0, 100% 50%, 0 100%, 0 72%, 55% 50%, 0 28%);
-  }
-  .is-touch :global(.equipment-chip:disabled) {
-    opacity: 0.6;
+    .is-touch .action-dock > :global(button) {
+      height: 52px;
+    }
   }
 </style>

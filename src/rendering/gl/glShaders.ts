@@ -580,7 +580,7 @@ void main() {
 /**
  * One composite: the contour floor (elevation tint, haze, star dust, floor-light pools and
  * contact shadows) under the scene, bloom, tonemap shoulder,
- * vignette, damage pulse, dither. The scene target starts transparent and every
+ * vignette, dither. The scene target starts transparent and every
  * pass blends premultiplied, so its alpha is how much of the floor is covered.
  */
 export const COMPOSITE_FRAGMENT = `${HEADER}
@@ -590,7 +590,6 @@ uniform sampler2D u_bloom;
 uniform sampler2D u_floor;
 uniform float u_bloomGain;
 uniform float u_aspect;
-uniform float u_damage;
 uniform vec4 u_sceneRect;
 uniform vec4 u_world;    // view center x, y, visible world width, height
 uniform vec4 u_floorMap; // floor origin x, y, cells per world unit, 1 / samples per side (0: no floor)
@@ -625,7 +624,6 @@ void main() {
   float edge = length(q) * 1.05;
   float vignette = smoothstep(0.95, 0.25, edge);
   c *= mix(0.55, 1.0, vignette);
-  c += vec3(0.95, 0.16, 0.22) * u_damage * smoothstep(0.35, 1.0, edge) * 0.45;
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   outColor = vec4(c, 1.0);
 }`;

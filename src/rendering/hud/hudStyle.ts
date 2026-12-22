@@ -48,7 +48,7 @@ export function valueFont(px: number, weight = 600): string {
 type Spaced = CanvasRenderingContext2D & { letterSpacing?: string };
 
 /** Track text out where the browser supports it; other contexts draw it untracked. */
-export function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
+function setTracking(ctx: CanvasRenderingContext2D, em: number): void {
   const spaced = ctx as Spaced;
   if ('letterSpacing' in spaced) {
     spaced.letterSpacing = em === 0 ? '0px' : `${em}em`;

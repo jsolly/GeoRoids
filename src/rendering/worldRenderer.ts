@@ -27,7 +27,7 @@ function sceneCapacity(phone: boolean): SceneCapacity {
     meshes: 512,
     rocks: 768,
     floorLines: 4096,
-    lines: 768,
+    lines: 1536,
     ribbonSegments: 1024,
     particles: phone ? PARTICLE_CAPS.phone : PARTICLE_CAPS.desktop,
   };

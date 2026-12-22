@@ -14,16 +14,18 @@ import { drawEventLine, drawToast } from './eventLine';
 import { type HudThreat, type HudThreatSet, PanelClearance } from './hudClearance';
 import { HudDamage } from './hudDamage';
 import { HudFx, type HudFxShip, hudPayoffQuiet, noteHudEngaged } from './hudFx';
+import { HudLabels } from './hudLabels';
 import type { HudLayout } from './hudLayout';
 import { readHudModel } from './hudModel';
 import { HudMotion } from './hudMotion';
 import type { HudRect } from './hudStyle';
 import { HullAlert } from './hullAlert';
-import { drawMiniMap } from './minimap';
-import { drawObjectiveCard } from './objectiveCard';
+import { drawMiniMap, resetRadar } from './minimap';
+import { ObjectiveCard } from './objectiveCard';
 import { drawPilotPanel, pilotPanelAnchors } from './pilotPanel';
 import { RockTarget } from './rockTarget';
 import { ShipTags } from './shipTags';
+import { requestWorldLabels } from './worldLabels';
 
 const motion = new HudMotion();
 const fx = new HudFx();
@@ -31,6 +33,10 @@ const damage = new HudDamage();
 const tags = new ShipTags();
 const hullAlert = new HullAlert();
 const rockTarget = new RockTarget();
+const buildOrder = new ObjectiveCard();
+const labels = new HudLabels();
+/** A load this close to its furnace opens the build order. */
+const ARRIVAL_RANGE = 700;
 const anchors = { points: { x: 0, y: 0 }, ore: { x: 0, y: 0 }, counterPx: 16 };
 const fxShip: HudFxShip = { position: { x: 0, y: 0 }, intake: null };
 const payoffSafe: HudRect = { x: 0, y: 0, width: 0, height: 0 };
@@ -63,8 +69,11 @@ export function resetHud(): void {
   tags.reset();
   hullAlert.reset();
   rockTarget.reset();
+  buildOrder.reset();
+  labels.reset();
   clearance.reset();
   crewCallsigns.reset();
+  resetRadar();
 }
 
 /**
@@ -89,6 +98,14 @@ export function drawHud(
   fxShip.intake = worldFurnaces.intakeAt(ship.position, ship.r)?.position ?? null;
   fx.observe(model, fxShip, now);
   motion.observe(model, now, fx.heldPoints());
+  const objective = fx.buildOrder(model.objective, now);
+  const laden = model.pilot.tow !== null || model.pilot.cargo > 0;
+  const hearth = worldFurnaces.nearest(ship.position);
+  const arriving =
+    laden &&
+    Math.hypot(hearth.position.x - ship.position.x, hearth.position.y - ship.position.y) <
+      hearth.radius + ARRIVAL_RANGE;
+  buildOrder.observe(objective, arriving, now);
   hullAlert.observe(model.pilot, now);
   rockTarget.observe(roids, now);
   if (
@@ -114,10 +131,11 @@ export function drawHud(
     x: layout.roster.x,
     y: layout.roster.y,
     width: layout.roster.width,
-    height: crewRosterHeight(layout.roster, crewRosterRows(model.crew, layout.compact).length),
+    height: crewRosterHeight(layout.roster, crewRosterRows(model.crew).length),
   };
   glass.length = 0;
-  glass.push(layout.pilot, layout.objective, rosterRect);
+  const objectiveRect = buildOrder.place(layout.objective, layout.compact);
+  glass.push(layout.pilot, objectiveRect, rosterRect);
   const alertPresence = hullAlert.presence(now);
   const alertRect = hullAlert.place(layout, hudViewport.width);
   if (alertPresence > 0) {
@@ -132,6 +150,7 @@ export function drawHud(
       position: ship.position,
       r: ship.r,
       health: model.pilot.health,
+      maxHealth: model.pilot.maxHealth,
       alive: model.pilot.alive,
     },
     threats,
@@ -151,7 +170,7 @@ export function drawHud(
   panels.length = 0;
   panels.push(
     layout.pilot,
-    layout.objective,
+    objectiveRect,
     rosterRect,
     {
       x: layout.miniMap.x - radarPad,
@@ -164,6 +183,8 @@ export function drawHud(
   if (alertPresence > 0) {
     panels.push(alertRect);
   }
+  labels.begin(panels);
+  const worldScale = canvasManager.presentedWorldScale() / scale;
 
   ctx.save();
   try {
@@ -177,6 +198,7 @@ export function drawHud(
     );
     drawEdgeMarkers(
       ctx,
+      labels,
       model.markers,
       project,
       ship.position,
@@ -188,8 +210,10 @@ export function drawHud(
 
     rockTarget.draw(
       ctx,
+      labels,
+      model.crew,
       project,
-      canvasManager.presentedWorldScale() / scale,
+      worldScale,
       panels,
       layout.compact ? layout.topClusterBottom : 0,
       layout.compact,
@@ -200,27 +224,38 @@ export function drawHud(
     const pxPerWorld = Math.max(1e-6, canvasManager.presentedWorldScale());
     radarView.halfWidth = viewport.width / 2 / pxPerWorld;
     radarView.halfHeight = viewport.height / 2 / pxPerWorld;
-    drawMiniMap(ctx, layout, ship, roids, loot, pickups, others, radarView, now);
+    drawMiniMap(
+      ctx,
+      layout,
+      ship,
+      { roids, loot, pickups },
+      others,
+      model.markers,
+      { towing: model.pilot.tow !== null, laden },
+      radarView,
+      now
+    );
     drawPilotPanel(
       ctx,
       layout.pilot,
       model.pilot,
       motion,
       fx,
+      { rock: rockTarget.mining(now), streak: rockTarget.streak(now) },
       layout.compact,
       now,
       clearance.level(PILOT_GLASS)
     );
-    drawObjectiveCard(
+    buildOrder.draw(
       ctx,
       layout.objective,
-      model.objective,
-      fx,
+      objective,
+      model.pilot.tow?.material ?? null,
       layout.compact,
       now,
       clearance.level(OBJECTIVE_GLASS)
     );
-    drawCrewRoster(ctx, layout, model.crew, now, motion.points(), clearance.level(ROSTER_GLASS));
+    drawCrewRoster(ctx, layout, model.crew, now, clearance.level(ROSTER_GLASS));
     drawEventLine(ctx, layout, model.events[0], motion.eventIn(now), alertDrop, now);
     hullAlert.draw(
       ctx,
@@ -236,19 +271,29 @@ export function drawHud(
     if (!hudPayoffQuiet(now)) {
       drawToast(ctx, layout, model.toast, motion.toastIn(now), alertDrop, hudViewport.width);
     }
-    // Crew tags and flying rewards ride above the panels: a partner under the build order keeps
-    // their name, and a reward visibly lands in the counter.
+    // Crew rings and flying rewards ride above the panels, so a reward visibly lands in the
+    // counter; every word on the playfield then takes its place in one layout.
     tags.draw(
       ctx,
       players,
       model.crew,
       local.id,
       project,
-      canvasManager.presentedWorldScale() / scale,
+      worldScale,
       hudViewport,
       panels,
+      labels,
       damage,
+      alertPresence > 0,
       layout.compact,
+      now
+    );
+    requestWorldLabels(
+      { ctx, labels, project, worldScale, viewport: hudViewport, compact: layout.compact },
+      players,
+      roids,
+      loot,
+      ship.position,
       now
     );
     pilotPanelAnchors(layout.pilot, layout.compact, anchors);
@@ -256,7 +301,8 @@ export function drawHud(
     payoffSafe.y = layout.topClusterBottom + 8;
     payoffSafe.width = hudViewport.width;
     payoffSafe.height = Math.max(40, layout.controls.y - 8 - payoffSafe.y);
-    fx.draw(ctx, project, anchors, payoffSafe, anchors.counterPx, layout.compact, now);
+    fx.draw(ctx, labels, project, anchors, payoffSafe, anchors.counterPx, layout.compact, now);
+    labels.paint(ctx, hudViewport, now);
   } finally {
     ctx.restore();
   }

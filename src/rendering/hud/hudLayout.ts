@@ -1,4 +1,4 @@
-import { TOUCH, VISUAL } from '../../constants';
+import { VISUAL } from '../../constants';
 import { queryViewport, shouldUseTouchControls } from '../../ui/viewportChrome';
 import type { PlayfieldSize } from '../playfieldCamera';
 import type { HudRect } from './hudStyle';
@@ -92,11 +92,14 @@ const PHONE = {
   rosterHeader: 0,
   rosterRow: 25,
   rosterRows: 2,
-  radar: 104,
+  radar: 112,
   radarShort: 72,
   gap: 6,
-  /** Brake and Contour Lock with the tool chip stacked above Brake (`ActionControls.svelte`). */
-  controlBand: 124,
+  /** The radar's range plate hangs this far under its rim. */
+  radarPlate: 8,
+  /** The row of pads left of the radar: Brake, Lock and Tool (`ActionControls.svelte`). */
+  padsWidth: 262,
+  padsHeight: 80,
 } as const;
 
 /** Notices start this far under the phone's top cluster. */
@@ -223,17 +226,13 @@ export function computeHudLayout(
   const leftColumnBottom = pilot.y + pilot.height;
   const topClusterBottom = Math.max(leftColumnBottom, objective.y + objective.height);
   const miniMapSize = compactHeight ? PHONE.radarShort : PHONE.radar;
-  const miniMap = compactHeight
-    ? {
-        x: viewport.width - padRight - miniMapSize,
-        y: viewport.height - padBottom - miniMapSize,
-        size: miniMapSize,
-      }
-    : {
-        x: viewport.width - padRight - miniMapSize,
-        y: viewport.height - padBottom - TOUCH.ACTION_RESERVE - miniMapSize,
-        size: miniMapSize,
-      };
+  // The radar stands in the bottom right corner, on one baseline with the pads left of it, so the
+  // whole middle of the screen is sky.
+  const miniMap = {
+    x: viewport.width - padRight - miniMapSize,
+    y: viewport.height - Math.max(padBottom, 20) - PHONE.radarPlate - miniMapSize,
+    size: miniMapSize,
+  };
   // The event line takes the left column under the build order; notices sit under the roster.
   const eventY = leftColumnBottom + 18;
 
@@ -248,13 +247,11 @@ export function computeHudLayout(
     event: { centerX: pilot.x + pilot.width / 2, y: eventY, maxWidth: pilot.width },
     notificationY: topClusterBottom + PHONE_NOTICE_GAP,
     miniMap,
-    // Brake, Contour Lock, the tool chip above Brake and the fire stick share the band above
-    // the bottom safe area; beacons and payouts keep above it.
     controls: {
       x: 0,
-      y: viewport.height - padBottom - PHONE.controlBand,
-      width: viewport.width,
-      height: PHONE.controlBand + padBottom,
+      y: viewport.height - PHONE.padsHeight - Math.max(0, safe.bottom - 20),
+      width: Math.min(PHONE.padsWidth, viewport.width),
+      height: PHONE.padsHeight + Math.max(0, safe.bottom - 20),
     },
     economyBottomY: leftColumnBottom,
     topClusterBottom,

@@ -78,7 +78,10 @@ export interface GameEntity {
 
   harpoonTargetId: string | null;
   harpoonLatchPos?: Position;
-  /** The attached tow cable; written by `shared/towCable.ts`, sent on every snapshot row. */
+  /**
+   * The attached tow cable: made by `attachTowCable` (`shared/physics/towSpring.ts`), dropped by
+   * `pullHarpoonTarget` (`shared/shipAbilities.ts`), sent on every snapshot row.
+   */
   towCable: TowCable | null;
   utilityFlight?: UtilityFlight | null;
   haulerUtility?: HaulerUtilityId;

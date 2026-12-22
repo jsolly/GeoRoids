@@ -1157,7 +1157,7 @@ export class ConnectionManager {
     if (!ship || ship.furnaceTransit) {
       return false;
     }
-    const pose = this.motionReconciliation.buildHandoffPose(ship);
+    const pose = this.motionReconciliation.buildPose(ship, this.rockMotion.takeBounces());
     if (pose) {
       Object.assign(playerState, pose);
     }
@@ -2278,10 +2278,17 @@ export class ConnectionManager {
   }
 
   private handleAsteroidDestroyed(data: AsteroidDestroyEvent): void {
+    const debris = isBreakDebris(data.debris) ? data.debris : undefined;
+    if (data.debris !== undefined && !debris) {
+      // The rock still broke: only its dust and sparks are lost with the report.
+      logger.error('NETWORK', 'Rejected invalid break debris', undefined, {
+        asteroidId: data.asteroidId,
+      });
+    }
     notifyAsteroidDestroyed({
       asteroidId: data.asteroidId,
       ...(data.origin !== undefined ? { origin: data.origin } : {}),
-      ...(isBreakDebris(data.debris) ? { debris: data.debris } : {}),
+      ...(debris ? { debris } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
       ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
     });

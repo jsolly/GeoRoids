@@ -178,13 +178,16 @@ export function readWikiArticles(root = process.cwd()): WikiArticle[] {
     const bodyHtml = groups
       .map((group, index) => {
         const headingId = `${id}-section-${index}`;
-        if (group.heading) {
+        if (group.heading != null && group.heading !== '') {
           group.tokens[0]?.attrSet('id', headingId);
         }
         const html = markdown.renderer.render(group.tokens, markdown.options, {});
-        const name = group.heading ? byHeading.get(group.heading) : undefined;
+        const name =
+          group.heading != null && group.heading !== '' ? byHeading.get(group.heading) : undefined;
         if (name == null || name === '') {
-          return group.heading ? `<section aria-labelledby="${headingId}">${html}</section>` : html;
+          return group.heading != null && group.heading !== ''
+            ? `<section aria-labelledby="${headingId}">${html}</section>`
+            : html;
         }
         demonstrations.push(name);
         const item = media[name];

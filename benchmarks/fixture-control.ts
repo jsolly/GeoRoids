@@ -594,7 +594,7 @@ export async function prepareFixture(path: string, request: FixtureRequest) {
   });
   assert.deepEqual(
     baselines.map((entry) => entry.id).sort(),
-    [...request.participants].sort(),
+    [...request.participants].sort((a, b) => a.localeCompare(b)),
     'Fixture baseline recipients differ'
   );
   assert.equal(

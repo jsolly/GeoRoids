@@ -377,7 +377,7 @@ const COMPASS = [
 ] as const;
 
 /** The compass point of a canvas bearing (0 = east, y grows south). */
-function compassPoint(bearing: number): string {
+function compassPoint(bearing: number) {
   const step = Math.round(bearing / (Math.PI / 4));
   return COMPASS[((step % 8) + 8) % 8] ?? 'east';
 }

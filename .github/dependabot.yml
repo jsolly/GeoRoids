@@ -7,37 +7,45 @@
 version: 2
 updates:
   # Maintain dependencies for npm. No cooldown here: .npmrc's seven-day release age covers npm.
-  # Weekly, with packages that must move together in one pull request. Dependabot puts each
-  # update in the first group that matches it, so the coupled groups come before the broad one.
+  # Monthly, in one pull request for every version update, merged by dependabot-auto-merge.yml
+  # once `ci` passes. Security updates still open as soon as an advisory lands, in their own
+  # group. Dependabot puts each update in the first group that matches it, so the security and
+  # Biome groups come before the broad one.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: 'weekly'
+      interval: 'monthly'
+    open-pull-requests-limit: 2
     groups:
-      vitest:
+      npm-security:
+        applies-to: 'security-updates'
         patterns:
-          - 'vitest'
-          - '@vitest/*'
-      prettier:
+          - '*'
+      # A Biome release can rename rules and change formatting, so it needs a config migration
+      # and code fixes. Alone, it cannot hold back the rest of the npm group.
+      biome:
         patterns:
-          - 'prettier'
-          - 'prettier-plugin-*'
-      dev-dependencies:
-        dependency-type: 'development'
-        update-types:
-          - 'minor'
-          - 'patch'
+          - '@biomejs/*'
+      npm:
+        patterns:
+          - '*'
 
-  # Maintain the release commits every workflow pins. One weekly pull request
+  # Maintain the release commits every workflow pins. One monthly pull request
   # moves each action's commit and its same-line release comment in every
-  # workflow at once. Seven days matches the release age .npmrc applies to npm.
+  # workflow at once. Seven days matches the release age .npmrc applies to npm;
+  # the cooldown never delays the separate security group.
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
-      interval: 'weekly'
+      interval: 'monthly'
+    open-pull-requests-limit: 2
     cooldown:
       default-days: 7
     groups:
+      github-actions-security:
+        applies-to: 'security-updates'
+        patterns:
+          - '*'
       github-actions:
         patterns:
           - '*'

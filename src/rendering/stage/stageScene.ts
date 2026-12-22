@@ -1694,13 +1694,17 @@ export class TitleStageScene {
     if (this.path && since >= 0 && veil > 0.01) {
       const speed = Math.max(0, (flown(dive + 0.02) - flown(dive)) / 0.02);
       const here = flown(dive);
+      // Every line runs the way the ship is heading right now, so a curved launch never tangles.
+      const { tx, ty } = pathAt(this.path, here);
+      const going = Math.hypot(tx, ty) || 1;
+      const [dx, dy] = [tx / going, ty / going];
       for (const rush of RUSH) {
         const at = pathAt(this.path, rush.along);
         const size = Math.hypot(at.tx, at.ty) || 1;
-        const [dx, dy] = [at.tx / size, at.ty / size];
-        const [px, py] = [at.x - dy * rush.side, at.y + dx * rush.side];
+        const px = at.x - (at.ty / size) * rush.side;
+        const py = at.y + (at.tx / size) * rush.side;
         // Drawn out while the ship is passing, and dim well ahead of it and behind.
-        const near = Math.exp(-(((rush.along - here) / 0.34) ** 2));
+        const near = Math.exp(-(((rush.along - here) / 0.26) ** 2));
         const half = (rush.length * Math.min(1, speed / 2.2)) / 2;
         streaks.push({
           a: [px - dx * half, py - dy * half, rush.z],

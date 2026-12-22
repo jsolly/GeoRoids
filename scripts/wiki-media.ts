@@ -82,10 +82,8 @@ import { drawCargoHoldArtwork } from '../src/rendering/cargoHoldRenderer';
 import { drawCargoOffloadArtwork } from '../src/rendering/cargoOffloadRenderer';
 import type { DrawingContext } from '../src/rendering/drawingContext';
 import { asteroidMapInk, drawResourceMapMark } from '../src/rendering/hud/resourceMapMark';
-import {
-  CanvasSceneRenderer,
-  type SceneCanvasContext,
-} from '../src/rendering/scene/canvasSceneRenderer';
+import { CanvasSceneRenderer } from '../src/rendering/scene/canvasSceneRenderer';
+import type { SceneCanvasContext } from '../src/rendering/scene/canvasStyle';
 import { emitHearth } from '../src/rendering/scene/furnaceScene';
 import { eoMeshId, type MeshId, meshAtlas, shipMeshId } from '../src/rendering/scene/meshes';
 import { emitMineralRock } from '../src/rendering/scene/rockScene';
@@ -473,7 +471,7 @@ function drawRoid(
     y: screen.y,
     size: radius,
     angle: rock.rotation,
-    offsets: rock.offsets,
+    ...(rock.phenomenon?.kind === 'reflective' ? { mirror: rock.offsets } : {}),
     seed: rockSeed(rock.offsets),
     material: rock.material,
     damage: 1 - health,

@@ -87,7 +87,7 @@ duck, reach and priority from one rung of `LOUDNESS_LADDER`, loudest first:
 | --- | --- | --- | --- | --- |
 | `smash` | `tow-smash` | -12 dB | 10 dB for 0.4 s | 2.2x |
 | `delivery` | `furnace-swallow` (`furnace-reward` -15 dB, 0.7 s later) | -10.5 dB | 8 dB for 0.4 s | 2x |
-| `break` | `rock-break` (a rock someone else broke 7 dB down) | -11.5 dB | 8 dB for 0.3 s | 1.8x |
+| `break` | `rock-break` (a rock someone else broke 7 dB down) | -11.5 dB | 8 dB for 0.6 s | 1.8x |
 | `damage` | `hull-damage`, `ship-death` | -13 dB | 7 dB for 0.3 s (death 9 dB for 0.8 s) | local |
 | `attach` | `tow-latch` (`tow-snap` -17, `tow-launch` -20, `tow-release` -22) | -16 dB | none | 1.2x |
 | `chip` | `mining-hit` | -15 dB | none | 1x |
@@ -101,7 +101,9 @@ limiter. That second rule is what makes an impact a spike: when every break
 drove the limiter 15 dB deep, it held each event's tail at the same ceiling
 for a second, so a break, a smash, a delivery and a hull hit all peaked alike
 and none of them decayed. A break now stands about 20 dB over the score at
-mid intensity and is 12-13 dB down 150 ms later. The score's lows duck twice
+mid intensity; its debris (ice tinkling, metal ringing, gravel scattering)
+starts as the crack clears and settles over the next 400-900 ms, with the score
+held down under it. The score's lows duck twice
 as deep as the broadband figure, up to 18 dB (see [Mix](#mix)). Cues off the
 ladder (pickups, satellites, contour, boost, the interface) stay at or under
 the latch.

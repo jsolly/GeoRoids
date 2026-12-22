@@ -92,7 +92,7 @@ export type CueSpec = (
 const LOUDNESS_LADDER = {
   smash: { gainDb: -12, duck: [10, 0.4], reach: 2.2, priority: 9 },
   delivery: { gainDb: -10.5, duck: [8, 0.4], reach: 2, priority: 8 },
-  break: { gainDb: -11.5, duck: [8, 0.3], reach: 1.8, priority: 7 },
+  break: { gainDb: -11.5, duck: [8, 0.6], reach: 1.8, priority: 7 },
   damage: { gainDb: -13, duck: [7, 0.3], reach: 1, priority: 6 },
   attach: { gainDb: -16, reach: 1.2, priority: 4 },
   chip: { gainDb: -15, reach: 1, priority: 3 },
@@ -128,13 +128,15 @@ const BIG_BREAK_INTENSITY = Math.sqrt(BIG_ROCK_SIZE / ROID.COLOSSAL_MIN_SIZE);
  * struck body's pitched voice, a sub drop and a debris tail. A shot-apart
  * rock also shatters (glass for ice and crystal, metal for gold and rubble),
  * so the break's bright transient rides well above any chip that led to it.
+ * The debris starts as the crack clears and stays loud enough, with the score
+ * held down under it, to hear the pieces of that mineral settle.
  */
 const ROCK_BREAK_LAYERS: readonly CueLayer[] = [
   { asset: 'impact-crack', gainDb: 3 },
   { asset: shatterOf, gainDb: 0 },
   { asset: mineral('body'), gainDb: 0, sizePitch: [3, -5] },
   { asset: 'impact-sub', gainDb: -3, sizePitch: [2, -3], sizeGainDb: [-6, 1] },
-  { asset: mineral('debris'), gainDb: -9, delayMs: 12, sizePitch: [3, -4], sizeGainDb: [-3, 1] },
+  { asset: mineral('debris'), gainDb: -4, delayMs: 60, sizePitch: [3, -4], sizeGainDb: [-2, 1] },
   { asset: 'boom', gainDb: -8, minIntensity: BIG_BREAK_INTENSITY, sizeGainDb: [-6, 0] },
 ];
 

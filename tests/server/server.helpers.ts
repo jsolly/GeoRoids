@@ -106,7 +106,7 @@ interface Scene {
     /** A current game page's session, so an unknown key makes a new pilot under it. */
     readonly page?: string;
   }>;
-  /** When given, the sky around the placed pilots is cleared and holds only these round rocks. */
+  /** When given, the sky around the placed pilots is cleared and holds only these rocks. */
   readonly rocks?: ReadonlyArray<{
     readonly id: string;
     readonly material: AsteroidMaterial;
@@ -115,6 +115,8 @@ interface Scene {
     readonly velocity?: Position;
     /** Spin in radians per tick; a scene rock otherwise starts still. */
     readonly spin?: number;
+    /** The spiky outline a grown rock carries, as shares of its size; absent for a round rock. */
+    readonly outline?: readonly number[];
   }>;
   /** Point loot lying where a scenario wants it. */
   readonly loot?: ReadonlyArray<{
@@ -484,7 +486,15 @@ class TestWorld {
       clearTheSky(this.engine);
       for (const entry of scene.rocks) {
         this.engine.asteroidLifecycle.insert(
-          rock(entry.id, entry.material, entry.size, entry.at, entry.velocity, entry.spin)
+          rock(
+            entry.id,
+            entry.material,
+            entry.size,
+            entry.at,
+            entry.velocity,
+            entry.spin,
+            entry.outline
+          )
         );
       }
     }
@@ -797,14 +807,15 @@ function clearTheSky(engine: GameEngine): void {
   }
 }
 
-/** A round rock, still unless given a spin; `size` is the radius ships and lasers meet. */
+/** A rock, round unless given an outline and still unless given a spin; `size` is the radius ships and lasers meet. */
 function rock(
   id: string,
   material: AsteroidMaterial,
   size: number,
   position: Position,
   velocity: Position = { x: 0, y: 0 },
-  spin = 0
+  spin = 0,
+  outline: readonly number[] = [1, 1, 1, 1, 1, 1, 1, 1]
 ): AsteroidData {
   return {
     id,
@@ -818,8 +829,8 @@ function rock(
     angularVelocity: spin,
     health: 400,
     maxHealth: 400,
-    vertices: 8,
-    offsets: [1, 1, 1, 1, 1, 1, 1, 1],
+    vertices: outline.length,
+    offsets: [...outline],
   };
 }
 

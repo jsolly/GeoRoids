@@ -58,3 +58,33 @@ test('Two pilots can chip a metal boulder from two sides, and each chip shows th
   expect(Math.hypot(southFace.x, southFace.y)).toBeLessThan(RIM.max);
   expect(southFace.y).toBeGreaterThan(RIM.min);
 });
+
+/** A jagged boulder's outline: spikes at its full size with hollows cut halfway in between them. */
+const SPIKES = [1, 0.5, 1, 0.5, 1, 0.5, 1, 0.5];
+
+test('A bolt fired into a hollow of a jagged boulder chips it at the edge a hull would bump, not deep inside', async () => {
+  const world = await testWorld({
+    seed: 31,
+    scene: {
+      pilots: [
+        // Due west, facing a spike, and south-west, facing the hollow beside it.
+        { name: 'Spike', kit: 'scout', at: FIELD },
+        { name: 'Hollow', kit: 'scout', at: { x: BOULDER.x - 150, y: BOULDER.y + 150 } },
+      ],
+      rocks: [{ id: 'boulder', material: 'metal', size: SIZE, at: BOULDER, outline: SPIKES }],
+      pickupsAt: { x: FIELD.x - 2_400, y: FIELD.y - 2_400 },
+    },
+  });
+  for (const name of ['Spike', 'Hollow']) {
+    const pilot = world.pilot(name);
+    const mark = pilot.wire.mark();
+    await world.shoot(pilot, 'boulder');
+    const boulder = rockIn(await pilot.frame(), 'boulder');
+    const depths = chipsSince(pilot.wire, mark).map((chip) =>
+      Math.hypot(chip.position.x - boulder.position.x, chip.position.y - boulder.position.y)
+    );
+    expect(depths, name).toHaveLength(1);
+    expect(depths[0], name).toBeGreaterThan(RIM.min);
+    expect(depths[0], name).toBeLessThan(RIM.max);
+  }
+});

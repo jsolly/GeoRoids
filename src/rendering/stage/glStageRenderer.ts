@@ -2,14 +2,14 @@
  * WebGL2 menu stage: the title's hero models drawn with a perspective matrix
  * and a depth buffer (art canon, "Menu stage in both backends"). Facets are
  * lit by the GLSL string-built from `../scene/shading.ts`, rocks by play's
- * `ROCK_LIGHT_GLSL`, and the floor ink by play's `FLOOR_LIGHT_GLSL` under
+ * `ROCK_FACE_GLSL`, and the floor ink by play's `FLOOR_LIGHT_GLSL` under
  * `FLOOR_INK_GLSL`, so this renderer and the Canvas 2D twin agree.
  */
 
 import { CONTOUR_INK, FLOOR_LIGHT_GLSL } from '../scene/floorLook';
-import { ROCK_GEOMETRY_GLSL } from '../scene/rockGeometry';
-import { ROCK_LIGHT_GLSL } from '../scene/rockLight';
-import { FACET_HASH_GLSL, glslFloat, MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
+import { ROCK_FACE_GLSL } from '../scene/rockLight';
+import { ROCK_MINERAL_GLSL } from '../scene/rockMinerals';
+import { glslFloat, MATERIAL_GLSL, SHADING_GLSL } from '../scene/shading';
 import { STAGE_FLOATS_PER_VERTEX, type StageMesh } from './stageGeometry';
 import {
   FLASH_COLOR,
@@ -73,29 +73,13 @@ void main() {
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
 
-/**
- * Stage rocks: play's `shadeRockFacet` on the baked facets. Play raises its
- * rocks in the vertex shader from these globals; the stage bakes them into the
- * mesh, so here they only satisfy `ROCK_GEOMETRY_GLSL`, whose `rockHash` and
- * mineral tables the rock light reads.
- */
+/** Stage rocks: play's rock light on the baked facets of the same cut forms. */
 const ROCK_FRAGMENT = `${HEADER}
-int g_count;
-int g_mineral;
-uint g_seed;
-float g_squash;
-vec2 g_dir;
-float g_chip;
-float rockOffset(int k) {
-  return 1.0;
-}
-${FACET_HASH_GLSL}
 ${SHADING_GLSL}
-${ROCK_GEOMETRY_GLSL}
-${ROCK_LIGHT_GLSL}
+${ROCK_MINERAL_GLSL}
+${ROCK_FACE_GLSL}
 ${STAGE_RIM_GLSL}
-uniform vec3 u_identity;
-uniform vec4 u_look; // albedo, gloss, core glow, mineral id
+uniform vec4 u_look; // 0, 0, core glow, mineral id
 uniform float u_fresnel;
 flat in vec3 v_normal;
 flat in float v_tone;
@@ -104,8 +88,7 @@ out vec4 outColor;
 void main() {
   float material = floor(v_tone + 0.001);
   float edge = stageRimEdge(v_edge, v_normal.z, u_fresnel);
-  vec3 lit = shadeRockFacet(v_normal, vec2(0.0), edge, v_tone - material, int(u_look.w + 0.5),
-                            u_identity, u_look.y, u_look.x, 0.0, u_look.z, 0.0, vec2(1.0, 0.0));
+  vec3 lit = rockSolid(v_normal, v_tone - material, edge, u_look.z, int(u_look.w + 0.5));
   outColor = vec4(tonemapShoulder(lit.r), tonemapShoulder(lit.g), tonemapShoulder(lit.b), 1.0);
 }`;
 

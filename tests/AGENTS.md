@@ -31,7 +31,7 @@ Chromium). The server holds one world per process, so each file runs in its own 
 - A test file holds only its scenarios, their wiring and the constants they read; every function
   they call lives in a helpers module. Each area has one, `<area>.helpers.ts`. `tests/helpers/`
   holds only what two or more areas use: `fixtures.ts` (below), `browser.ts` (the loopback-only
-  Chromium, the `PHONE` and `DESKTOP` visitors, the held page clock and console error collection),
+  Chromium, the `PHONE`, `DESKTOP` and `HALF_DESKTOP` visitors, the held page clock and console error collection),
   `game-server.ts` (the built client served by the real server), `hang-guard.ts` (the one hang
   bound every wait shares), and for `server/` the `wire-client.ts` socket client. Whatever a
   server helper opens (a socket, a child process, a scratch directory) it closes with

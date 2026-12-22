@@ -44,8 +44,8 @@ test('A pilot can see another pilot in the universe and watch them steer right, 
   game,
   browser,
 }) => {
-  const observer = await openGame(browser, game, 'desktop', 5);
-  const subject = await openGame(browser, game, 'desktop', 6);
+  const observer = await openGame(browser, game, 'half-desktop', 5);
+  const subject = await openGame(browser, game, 'half-desktop', 6);
   const frames = new Frames([observer.page, subject.page], game);
   let subjectId = '';
   const observerSeesSubject = async (after = 0) =>

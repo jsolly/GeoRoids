@@ -362,15 +362,15 @@ export async function showsLatestHeading(
 const VOLLEY_FRAMES = 30;
 
 /**
- * Two pilots join `game` on desktop pages seeded 7 and 8 and fly two frames without firing. Then
+ * Two pilots join `game` in two desktop windows seeded 7 and 8 and fly two frames without firing. Then
  * each taps fire between the same two frames, the first page first: `Frames.act` waits until the
  * server has read the first page's shot before the second page's key goes down. Returns the
  * shots in flight before the volley and after its first frame, the world's digest after every
  * frame from the volley on, and the pages' console errors.
  */
 export async function crewVolley(browser: Browser, game: GameServer) {
-  const first = await openGame(browser, game, 'desktop', 7);
-  const second = await openGame(browser, game, 'desktop', 8);
+  const first = await openGame(browser, game, 'half-desktop', 7);
+  const second = await openGame(browser, game, 'half-desktop', 8);
   try {
     // Each join settles before the next page joins, so the first page's acknowledgement of its
     // join frame and the second page's join reach the server in the same order on every run.

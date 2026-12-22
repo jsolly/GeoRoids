@@ -154,6 +154,31 @@ Builders and critics act on these; the lead adopts the tools in `docs/asset-pipe
 
 - **`harness.lock` is only for recordings and live play.** On 2026-12-22 it had 13 jobs waiting, some for an hour. Run Vitest, `e2e` tests included, through `gate-slot.sh`: those scenarios step the world by hand, so a busy machine cannot change their result. Start a stack (`stack.mjs start`) with no lock, before you queue. Hold the lock for one capture command at a time, and queue only the scenarios you will look at.
 
+## Restarted after the usage limit (2026-12-22 23:10)
+
+Every running agent was cut off at about 22:40 to 23:00 and started again with the same prompt. **Pick up your own piece's half-finished work; do not start over or discard it.** In your worktree read `git status`, `git diff` and the last commits first, keep what is sound, then finish the step. End commit messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and the session line; that replaces the older trailer in your prompt.
+
+- **p1-floor capture r4:** both recordings finished (`captures/p1-floor/r4` and `r4-solo`; `r4.done` holds their exit codes). Check them, then build the blind sets.
+- **p2-ships capture r4:** `captures/p2-ships/r4` and `blind/p2-ships/r4` are partly done. Check what is there and add only what is missing.
+- **audio capture r7:** `captures/audio/r7` and part of `blind/audio/r7` exist. Reuse them the same way, and match every set to its key.
+- **p3-rocks, p16-hangar build r4:** all work so far is committed on the branch (a140e95, f22d237).
+- **p14-hud build r4:** about 10 changed files, plus `tests/game/zz-look.test.ts` and `zz-deliver.test.ts`, which are scratch: never commit them, and delete them when done.
+- **p15-title build r4:** 49aac88 plus 6 uncommitted files.
+
+**Merge `gauntlet/aaa-2-5d` into your branch before you finish.** It now holds the whole joined round-3 game.
+
+The integration run (`/home/user/wt-integrate`) owns these fixes, so leave them to it: holding a new ship safe until its first input, two pilots spawning on one spot, the Tool meter's recharge figures and the fitted tool's name in the HUD, and how far a Deep Array scan zooms out.
+
+## Open faults seen in the joined round-3 game (2026-12-22)
+
+Each piece's next build fixes its own rows, then deletes them here.
+
+- **HUD:** an off-screen beacon draws over a crewmate who is still on screen; the "Enter" prompt covers the STORE sign and name tags; the "Town Square" label prints over ships; "1.0 km" sits outside the radar bezel and "670 m" runs into its rim on phones; the Town Square panel and Hangar button still use the plain dark style.
+- **Hangar:** with a slot selected, the tabs and the "Docked at" line are unreadable over the bright ship and floor lettering; on phones the Close button takes its own row and leaves an empty band.
+- **Title and launch:** ENTER UNIVERSE is cut off at 1280x720, 360x640 and 844x390; a new pilot drifted into a rock and lost 20 hull with no input, though a ship must stay parked and safe until its first input; two pilots can spawn on the same spot.
+- **Rocks:** the Canvas 2D twin draws thicker white rims than WebGL2; facet boundaries inside rocks step by one pixel on phones.
+- **Physics:** merge fda1708 and later (no conflicts in a trial merge); 3 of 3,904 sweep runs still cause one extra correction when a tab returns during a large latency jump and a very fast boulder lands.
+
 ## Disk space (John, 2026-12-22: "clean up as you go")
 
 - **Agents:** when your step ends, delete the scratch only you made and nobody will read again: code copies and mutation trees, `git worktree` checkouts (`git worktree remove`), rendered sounds, frame dumps and failed or superseded takes. Keep the takes the next capture agent or critic reads, and commit anything worth keeping first.

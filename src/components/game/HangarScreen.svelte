@@ -64,8 +64,8 @@
   let exploded = $state(false);
   let selected = $state<LoadoutSlot | null>(null);
   let hovered = $state<LoadoutSlot | null>(null);
-  /** The module card under the pointer: its deltas ghost onto the systems bars. */
-  let ghost = $state<HangarModuleView | null>(null);
+  /** The module card under the pointer. */
+  let ghostId = $state<HangarModuleView['id'] | null>(null);
   let snaps = $state(0);
   let backend = $state('');
   let preview = $state<Partial<Record<HangarTab, string>>>({});
@@ -95,7 +95,11 @@
   const comparesItem = $derived(item !== null && !item.equipped && view?.tab !== 'ship');
   const slotView = $derived(view?.slots.find((slot) => slot.slot === selected) ?? null);
   const focusSlot = $derived(hovered ?? selected);
-  const systemsRows = $derived(ghost && !ghost.equipped ? ghost.systems : (view?.systems ?? []));
+  /** Until it is fitted, that module's deltas ghost onto the systems bars. */
+  const ghost = $derived(
+    slotView?.modules.find((module) => module.id === ghostId && !module.equipped) ?? null
+  );
+  const systemsRows = $derived(ghost?.systems ?? view?.systems ?? []);
 
   const subject = $derived.by((): HangarSubject | null => {
     if (!view) {
@@ -122,7 +126,7 @@
     if (!open) {
       selected = null;
       hovered = null;
-      ghost = null;
+      ghostId = null;
       exploded = false;
       preview = {};
     }
@@ -238,14 +242,14 @@
     controller?.setExploded(next);
     if (!next) {
       selected = null;
-      ghost = null;
+      ghostId = null;
     }
   }
 
   /** Choosing a part opens the refit: the ship flies apart along its mount axes. */
   function chooseSlot(slot: LoadoutSlot | null) {
     selected = slot;
-    ghost = null;
+    ghostId = null;
     if (slot !== null && !exploded) {
       setExploded(true);
     }
@@ -262,7 +266,7 @@
     if (module && !module.equipped) {
       playCue('ui-hover');
     }
-    ghost = module;
+    ghostId = module?.id ?? null;
   }
 
   function openFocus(event: Event) {
@@ -374,7 +378,7 @@
               aria-labelledby="hangar-systems"
             >
               <h2 id="hangar-systems" class="panel-label">
-                Systems{#if ghost && !ghost.equipped}<span class="ghost-note">
+                Systems{#if ghost}<span class="ghost-note">
                     with {ghost.name}
                   </span>{/if}
               </h2>
@@ -393,7 +397,7 @@
               {/if}
               <HangarStatBars
                 rows={systemsRows}
-                compare={ghost !== null && !ghost.equipped}
+                compare={ghost !== null}
                 label={`${view.kitName} systems`}
               />
             </section>

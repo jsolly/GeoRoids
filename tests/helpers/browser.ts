@@ -6,6 +6,8 @@ import { HANG_GUARD_MS } from './hang-guard';
 
 const PHONE = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1280, height: 900 } as const;
+/** Two windows side by side on one desktop screen, for a scenario that draws two pages a frame. */
+const HALF_DESKTOP = { width: 640, height: 720 } as const;
 
 /** The instant every page's clock starts at, held: 2026-01-01T00:00:00Z. */
 const PAGE_CLOCK_START = new Date(Date.UTC(2026, 0, 1));
@@ -25,20 +27,25 @@ export function launchLoopbackBrowser(): Promise<Browser> {
   });
 }
 
-export type Device = 'desktop' | 'phone';
+export type Device = 'desktop' | 'half-desktop' | 'phone';
 
 /** The time zone and locale every visitor has, so a date or number a page formats never follows the host. */
 const EVERY_MACHINE = { timezoneId: 'UTC', locale: 'en-US' } as const;
 
 /**
- * A fresh visitor on `device`: a phone is a touch screen at phone size. Vercel, not the game
+ * A fresh visitor on `device`: a phone is a touch screen at phone size, and a half desktop is a
+ * desktop window beside another. Vercel, not the game
  * server, serves the Speed Insights script in production, so the visitor gets an empty one here.
  */
 export async function newVisitor(browser: Browser, device: Device): Promise<BrowserContext> {
   const context = await browser.newContext(
     device === 'phone'
       ? { ...EVERY_MACHINE, viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }
-      : { ...EVERY_MACHINE, viewport: DESKTOP, deviceScaleFactor: 1 }
+      : {
+          ...EVERY_MACHINE,
+          viewport: device === 'half-desktop' ? HALF_DESKTOP : DESKTOP,
+          deviceScaleFactor: 1,
+        }
   );
   await context.route('**/_vercel/speed-insights/script.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: '' })

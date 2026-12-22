@@ -243,17 +243,18 @@ A break and a furnace swallow arrive between frames, but their shatter is drawn
 on the next presented scene, so `playRockDestroyed` holds the sound and
 `flushFrameSounds` voices it from the frame that draws it, the way the hull
 crunch is voiced from the frame that draws the red flash. A held sound older
-than 250 ms (a hidden tab, a stalled scene) is dropped rather than played late.
+than 600 ms (a hidden tab, a stalled scene) is dropped rather than played late.
 A built frame reaches the screen about one frame period later, so these
 frame-synced sounds (the break or smash with its stinger and duck, the
 swallow, the hull crunch) start `framePresentationDelay()` seconds late
-(`CueOptions.delaySeconds`): 0.6 of the measured frame period (averaged over
-about ten frames), the part of a frame left for drawing and compositing after
-its scene is built, less the audio output's own latency, at most 0.15 s. At
-60 Hz this is about nothing; on a slow phone drawing ten frames a second it
-keeps the crack from leading its flash. The share is measured: on the harness's
-phone capture the smash's sound led its flash by 35 ms with no hold and
-trailed it by 63 ms holding a whole period.
+(`CueOptions.delaySeconds`): 0.9 of the measured frame period (averaged over
+about five frames, gaps past 600 ms left out as stalls), less the audio
+output's own latency, at most 0.5 s. At 60 Hz this is about nothing; on a slow
+phone drawing ten frames a second it keeps the crack from leading its flash.
+The share is measured: over 41 hits in the harness's desktop and phone captures
+the frame showed one whole period after its scene was built. The score's
+breath lets go, and its band comes back in, at that same delayed moment, so the
+bass never returns ahead of the hit.
 
 ## Mix
 

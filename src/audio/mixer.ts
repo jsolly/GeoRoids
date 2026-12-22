@@ -164,9 +164,10 @@ export interface Mixer {
   duckLayers(depthDb: number, holdSeconds: number, at?: number): void;
   /**
    * Take the score's low end away as a payoff nears: 0 breathes freely, 1
-   * holds only the top. `snap` gives it back at once, on a hit.
+   * holds only the top. With `hitIn` it is given back at once, that many
+   * seconds from now, on the hit it was held for.
    */
-  holdBreath(amount: number, snap?: boolean): void;
+  holdBreath(amount: number, hitIn?: number): void;
   /** Close a low-pass over the world and score for `seconds` (at most 0.4 s, once a second), then open it. */
   muffle(cutoffHz: number, seconds: number): void;
   /** Close the effect and interface buses at once when Sound Effects turn off. */
@@ -488,18 +489,24 @@ export function createMixer(context: AudioContext): Mixer {
     },
     duckLayers: (depthDb, holdSeconds, at) =>
       duck(layers.gain, context, depthDb, holdSeconds, layerState, at),
-    holdBreath: (amount, snap = false) => {
+    holdBreath: (amount, hitIn) => {
       const held = Math.min(1, Math.max(0, amount));
       if (Math.abs(held - breathHeld) < 0.02) {
         return;
       }
-      const target = BREATH_OPEN_HZ * (BREATH_HELD_HZ / BREATH_OPEN_HZ) ** held;
-      const release = snap ? BREATH_SNAP : BREATH_OUT;
+      const cutoff = (share: number) => BREATH_OPEN_HZ * (BREATH_HELD_HZ / BREATH_OPEN_HZ) ** share;
+      const release = hitIn === undefined ? BREATH_OUT : BREATH_SNAP;
       for (const { frequency } of breath) {
         const now = context.currentTime;
         frequency.cancelScheduledValues(now);
         frequency.setValueAtTime(frequency.value, now);
-        frequency.setTargetAtTime(target, now, held > breathHeld ? BREATH_IN : release);
+        if (held > breathHeld) {
+          frequency.setTargetAtTime(cutoff(held), now, BREATH_IN);
+          continue;
+        }
+        // Until the hit is heard the breath goes on closing.
+        frequency.setTargetAtTime(cutoff(breathHeld), now, BREATH_IN);
+        frequency.setTargetAtTime(cutoff(held), now + (hitIn ?? 0), release);
       }
       breathHeld = held;
     },

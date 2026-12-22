@@ -133,8 +133,8 @@ function stopSources(voice: Voice, when?: number): void {
 }
 
 /** Longest a cue may be held back for its frame to reach the screen, and a layer for its burst, s. */
-const MAX_DELAY_SECONDS = 0.15;
-const MAX_BURST_SECONDS = 0.35;
+const MAX_DELAY_SECONDS = 0.5;
+const MAX_BURST_SECONDS = 0.5;
 
 class SoundEngine {
   private readonly voices: Voice[] = [];
@@ -157,7 +157,7 @@ class SoundEngine {
       return false;
     }
     // The score follows what the pilot is doing even with Sound Effects off.
-    noteCueActivity(cue, plan.volumeScale, options.progress);
+    noteCueActivity(cue, plan.volumeScale, options.progress, options.delaySeconds);
     const mixer = getRunningMixer();
     if (!soundIsOn() || !mixer) {
       return false;

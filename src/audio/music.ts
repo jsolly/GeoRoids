@@ -394,9 +394,9 @@ function stemLevels(level: number, build = 0): Record<StemId, number> {
   return out;
 }
 
-/** The next line of `grid` at least the scheduling lead from now, on the score's clock. */
-function nextGridTime(mixer: Mixer, grid: Grid): number {
-  const now = mixer.context.currentTime + SCHEDULE_LEAD_SECONDS;
+/** The next line of `grid` at least the scheduling lead, or `delay` seconds, from now, on the score's clock. */
+function nextGridTime(mixer: Mixer, grid: Grid, delay = 0): number {
+  const now = mixer.context.currentTime + Math.max(SCHEDULE_LEAD_SECONDS, delay);
   const unit = GRID_SECONDS[grid];
   if (!stems || unit === 0) {
     return now;
@@ -416,8 +416,11 @@ function chordVariantAt(at: number): number {
   return Math.max(0, SCORE_CHORD_SET.indexOf(chord));
 }
 
-/** Follow the intensity and the build-up; `onHit` when a cue just resolved or lifted them. */
-function applyIntensity(onHit = false): void {
+/**
+ * Follow the intensity and the build-up. `hitIn` is set when a cue just
+ * resolved or lifted them: the seconds until that cue is heard.
+ */
+function applyIntensity(hitIn?: number): void {
   const mixer = getRunningMixer();
   if (!mixer || !stems) {
     return;
@@ -426,14 +429,14 @@ function applyIntensity(onHit = false): void {
   intensity = readMusicIntensity();
   const now = mixer.context.currentTime;
   const build = readBuildUp();
-  mixer.holdBreath(build, onHit);
+  mixer.holdBreath(build, hitIn);
   if (now < dropUntil) {
     return;
   }
   const next = stemLevels(intensity, build);
   // A sudden surge (a break, a smash, a hit) brings the band in on the next
   // eighth note; a gentle rise still waits for the beat.
-  const entry = nextGridTime(mixer, intensity - previous >= SURGE ? 'eighth' : 'beat');
+  const entry = nextGridTime(mixer, intensity - previous >= SURGE ? 'eighth' : 'beat', hitIn);
   for (const id of STEMS) {
     const loop = stems.get(id);
     const target = next[id];
@@ -697,9 +700,7 @@ registerMusicThreatListener(() => {
 registerRouteMusicListener(() => {
   applyIntensity();
 });
-registerIntensityJumpListener(() => {
-  applyIntensity(true);
-});
+registerIntensityJumpListener(applyIntensity);
 
 let listenerScope: AbortController | null = null;
 

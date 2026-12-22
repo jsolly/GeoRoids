@@ -60,7 +60,8 @@ const PHONE: PanelMetrics = {
   kitY: 31,
   labelPx: 11,
   rowYs: [50, 65, 80],
-  barX: 50,
+  /** Clear of SHIELD, the longest label a bar follows. */
+  barX: 64,
   barRight: 38,
   barH: 7,
   segments: 12,

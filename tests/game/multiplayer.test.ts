@@ -1,10 +1,10 @@
 import { expect } from 'vitest';
 import { playfield } from '../../scripts/ci-browser-sanity-controls';
-import { SHIP } from '../../shared/constants/gameplay';
 import { Frames } from '../helpers/browser';
 import { it as test } from '../helpers/fixtures';
 import {
   crewmateFrom,
+  crewmateOverWire,
   crewReadout,
   crewVolley,
   joinAs,
@@ -137,30 +137,23 @@ test('A pilot can tell crewmates apart by color and read from the HUD how damage
   browser,
 }) => {
   const observer = await openGame(browser, game, 'desktop', 11);
-  const first = await openGame(browser, game, 'desktop', 12);
-  const second = await openGame(browser, game, 'desktop', 13);
-  const pilots = [observer, first, second];
-  const frames = new Frames(
-    pilots.map(({ page }) => page),
-    game
-  );
+  const frames = new Frames([observer.page], game);
+  const crew: Awaited<ReturnType<typeof crewmateOverWire>>[] = [];
   try {
     await frames.act(() => joinAs(observer.page, 'Observer'));
-    await frames.act(() => joinAs(first.page, 'Lyra'));
-    await frames.act(() => joinAs(second.page, 'Orion'));
     const self = await observer.seen.pilotId();
-    const partners = new Map([
-      ['Lyra', await first.seen.pilotId()],
-      ['Orion', await second.seen.pilotId()],
-    ]);
-
-    // Every pilot holds the brake until they rest, so the ranges the HUD shows stand still.
-    for (const { page } of pilots) {
-      await frames.act(async () => {
-        await playfield(page).focus();
-        await page.keyboard.down('s');
-      });
+    const partners = new Map<string, string>();
+    for (const name of ['Lyra', 'Orion']) {
+      const mate = await crewmateOverWire(game, name);
+      crew.push(mate);
+      partners.set(name, mate.id);
     }
+
+    // The crew sits where it joined and the observer brakes to rest, so the ranges stand still.
+    await frames.act(async () => {
+      await playfield(observer.page).focus();
+      await observer.page.keyboard.down('s');
+    });
     await frames.play(BRAKE_TO_REST_FRAMES);
     await frames.until(
       async () => (await crewReadout(observer.page)).length === 2,
@@ -187,14 +180,14 @@ test('A pilot can tell crewmates apart by color and read from the HUD how damage
     expect(colors.size).toBe(2);
     expect(colors.has('teal')).toBe(false);
 
-    for (const { page } of pilots) {
-      await frames.act(() => page.keyboard.up('s'));
+    for (const { wire } of crew) {
+      wire.assertHealthy();
     }
-    const failures = await Promise.all(pilots.map(({ seen }) => seen.decodeFailures()));
-    expect(failures.flat()).toEqual([]);
-    expect(pilots.flatMap(({ errors }) => errors)).toEqual([]);
+    expect(await observer.seen.decodeFailures()).toEqual([]);
+    expect(observer.errors).toEqual([]);
   } finally {
-    await Promise.all(pilots.map(({ context }) => context.close()));
+    await Promise.all(crew.map(({ wire }) => wire.close()));
+    await observer.context.close();
   }
 });
 
@@ -203,27 +196,19 @@ test('A pilot can read from the HUD that a downed crewmate needs rescue, how far
   browser,
 }) => {
   const observer = await openGame(browser, game, 'desktop', 21);
-  const partner = await openGame(browser, game, 'desktop', 22);
-  const pilots = [observer, partner];
-  const frames = new Frames(
-    pilots.map(({ page }) => page),
-    game
-  );
+  const frames = new Frames([observer.page], game);
+  const partner = await crewmateOverWire(game, 'Lyra');
   try {
     await frames.act(() => joinAs(observer.page, 'Observer'));
-    await frames.act(() => joinAs(partner.page, 'Lyra'));
     const self = await observer.seen.pilotId();
-    const partnerId = await partner.seen.pilotId();
+    game.wreck(partner.id);
 
-    // Both hold the brake until they rest and the partner's spawn protection has run out.
-    for (const { page } of pilots) {
-      await frames.act(async () => {
-        await playfield(page).focus();
-        await page.keyboard.down('s');
-      });
-    }
-    await frames.play(Math.max(BRAKE_TO_REST_FRAMES, SHIP.INVINCIBILITY_DURATION_FRAMES + 1));
-    game.wreck(partnerId);
+    // The downed partner drifts nowhere; the observer brakes to rest, so the range holds still.
+    await frames.act(async () => {
+      await playfield(observer.page).focus();
+      await observer.page.keyboard.down('s');
+    });
+    await frames.play(BRAKE_TO_REST_FRAMES);
     await frames.until(
       async () => DOWNED_CREWMATE.test((await crewReadout(observer.page))[0] ?? ''),
       "the observer's HUD calls for the partner's rescue",
@@ -231,7 +216,7 @@ test('A pilot can read from the HUD that a downed crewmate needs rescue, how far
     );
 
     const shown = DOWNED_CREWMATE.exec((await crewReadout(observer.page))[0] ?? '')?.groups;
-    const truth = await crewmateFrom(observer.seen, self, partnerId);
+    const truth = await crewmateFrom(observer.seen, self, partner.id);
     const metres = Number(shown?.['amount']) * (shown?.['unit'] === 'km' ? 1000 : 1);
     expect(shown?.['name']).toBe('Lyra');
     expect(truth.hull).toBe(0);
@@ -239,10 +224,11 @@ test('A pilot can read from the HUD that a downed crewmate needs rescue, how far
     expect(Math.abs(metres - truth.range)).toBeLessThanOrEqual(rounding + 1);
     expect(truth.compass).toContain(shown?.['compass']);
 
-    const failures = await Promise.all(pilots.map(({ seen }) => seen.decodeFailures()));
-    expect(failures.flat()).toEqual([]);
-    expect(pilots.flatMap(({ errors }) => errors)).toEqual([]);
+    partner.wire.assertHealthy();
+    expect(await observer.seen.decodeFailures()).toEqual([]);
+    expect(observer.errors).toEqual([]);
   } finally {
-    await Promise.all(pilots.map(({ context }) => context.close()));
+    await partner.wire.close();
+    await observer.context.close();
   }
 });

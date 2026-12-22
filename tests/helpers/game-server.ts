@@ -42,7 +42,8 @@ export interface GameServer {
   shots(): Array<{ id: string; ownerId: string }>;
   /**
    * Lands a rock's blow heavier than any hull on a pilot, through the engine's own damage path, so
-   * a crew world downs them where they are. Throws while spawn protection still shields them.
+   * a crew world downs them where they are. Spawn protection ends first, as a scene staged with
+   * `joinProtection: false` has it.
    */
   wreck(pilotId: string): void;
   /** Waits until the server has seen every page's sockets close. */
@@ -154,8 +155,9 @@ export async function serveGame(worldPath = ':memory:'): Promise<GameServer> {
     worldHash: () => worldHash(server.gameEngine),
     shots: () => server.gameEngine.laserCombat.shots().map(({ id, ownerId }) => ({ id, ownerId })),
     wreck(pilotId) {
+      server.gameEngine.updatePlayer(pilotId, { spawnProtectionTimer: 0 });
       if (!server.gameEngine.shipDamage.apply(pilotId, 'asteroid', HULL_BREAKING_BLOW).applied) {
-        throw new Error(`${pilotId} took no damage: spawn protection is still up`);
+        throw new Error(`${pilotId} took no damage`);
       }
     },
     async pagesGone() {

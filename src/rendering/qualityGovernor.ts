@@ -4,7 +4,8 @@
  * frames runs long, and back up only after a sustained run of fast windows. It
  * scales only the offscreen scene target: the world canvas backbuffer stays at
  * the capped ratio, so a step never reallocates it, and the HUD canvas never
- * changes resolution with it, so text stays crisp.
+ * changes resolution with it, so text stays crisp. A diagnostic `renderDpr` holds it
+ * at that ratio, so a comparison or a capture never changes resolution midway.
  */
 
 const GOVERNOR_TUNING = {
@@ -26,13 +27,15 @@ export class QualityGovernor {
   private windowCount = 0;
   private fastStreak = 0;
 
-  /** Reset for a device pixel ratio; returns the starting render scale. */
-  configure(devicePixelRatio: number): number {
+  /** Reset for a device pixel ratio, or hold at it when `fixed`. */
+  configure(devicePixelRatio: number, fixed: boolean): void {
     const top = Math.max(1, Math.min(devicePixelRatio, GOVERNOR_TUNING.dprCap));
     const levels = [top];
-    for (const step of GOVERNOR_TUNING.steps) {
-      if (step < top - 1e-6) {
-        levels.push(step);
+    if (!fixed) {
+      for (const step of GOVERNOR_TUNING.steps) {
+        if (step < top - 1e-6) {
+          levels.push(step);
+        }
       }
     }
     this.levels = levels;
@@ -40,7 +43,6 @@ export class QualityGovernor {
     this.windowTotal = 0;
     this.windowCount = 0;
     this.fastStreak = 0;
-    return top;
   }
 
   /** The capped device pixel ratio: the backbuffer ratio every step renders into. */

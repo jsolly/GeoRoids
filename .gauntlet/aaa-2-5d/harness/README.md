@@ -182,6 +182,7 @@ node capture.mjs --client-port 4310 --out ../harness-out/tow-only \
 | `--profiles` | `desktop,phone` | Observer profiles |
 | `--scenarios` | `all` | Comma-separated names |
 | `--pilots N` | 3 | Pilots including the observer |
+| `--render-dpr` | `2` | world resolution of the observer page, held whatever the frame rate; `governed` keeps the real quality governor |
 | `--image-format` | `jpeg` | `jpeg` (quality 90) or `png` |
 | `--max-clip-s N` | 20 | Longer clips keep their last N seconds |
 | `--no-sound` | off | Leave the observer's sound off |

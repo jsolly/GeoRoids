@@ -1835,6 +1835,8 @@ export class PredictingClient {
   private owed = 0;
   /** No frame heard before this client has played this frame arrives until then (`stall`). */
   private heldUntil = 0;
+  /** No pose this client sends before then reaches the server sooner (`losePose`). */
+  private sentUntil = 0;
 
   constructor(
     readonly pilot: Pilot,
@@ -1928,6 +1930,14 @@ export class PredictingClient {
    */
   stall(frames: number): void {
     this.heldUntil = this.played + this.latency + frames;
+  }
+
+  /**
+   * The segment holding this client's next pose is lost: that pose and every one behind it reach
+   * the server together, `frames` frames later than they would have.
+   */
+  losePose(frames: number): void {
+    this.sentUntil = this.played + this.latency + frames;
   }
 
   /**
@@ -2041,7 +2051,7 @@ export class PredictingClient {
     }
     this.rocks.notePoseSent(pose.motionSequence, pose.motionTick, pose, localHullRams(ship, 0));
     this.outbox.push({
-      due: this.played + this.latency,
+      due: Math.max(this.played + this.latency, this.sentUntil),
       data: { id: this.pilot.id, ...pose },
     });
   }

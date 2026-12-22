@@ -15,28 +15,35 @@ import { pushRock, type SceneFrame } from './sceneFrame';
 
 /** How a break throws its shards and how they live. */
 const ROCK_SHARD = {
-  capacity: 224,
+  capacity: 320,
   /** A break throws `min + radius / perCount` shards, at most `max`. */
-  min: 10,
-  max: 20,
+  min: 15,
+  max: 30,
   perCount: 5,
-  /** Shard radius as a share of the parent's, and never below `floor` world units. */
-  sizeMin: 0.14,
-  sizeMax: 0.36,
-  floor: 2.4,
-  /** Radial kick, world units per second, before the parent's own motion is added. */
-  kickMin: 70,
-  kickMax: 230,
+  /**
+   * Mixed sizes, as shares of the parent's radius: `chunks` big pieces, then a
+   * `mediumShare` of the rest medium, the remainder small. Never below `floor` world units.
+   */
+  chunks: 3,
+  chunk: [0.26, 0.4],
+  mediumShare: 0.4,
+  medium: [0.13, 0.22],
+  small: [0.06, 0.12],
+  floor: 2.2,
+  /** Radial kick, world units per second, before the parent's own motion is added; small pieces fly faster. */
+  kickMin: 50,
+  kickMax: 300,
   /** Extra tumble, radians per second, either way. */
   spinMin: 2.5,
   spinMax: 11,
   /** Velocity and tumble damping per second. */
   drag: 1.7,
-  /** Seconds a shard lives. */
-  lifeMin: 0.4,
-  lifeMax: 1.2,
+  /** Seconds each kind of piece lives: big chunks tumble longest, splinters vanish first. */
+  chunkLife: [1, 1.5],
+  mediumLife: [0.7, 1.2],
+  smallLife: [0.45, 0.9],
   /** A shard is white-hot for this long after it is thrown, then cools. */
-  hotSeconds: 0.16,
+  hotSeconds: 0.1,
   /** Fraction of its life after which a shard fades out. */
   fadeFrom: 0.55,
   /** Outline corners, and the lowest normalized offset: shards are jagged. */
@@ -46,6 +53,20 @@ const ROCK_SHARD = {
   /** Shards start this high over the floor (in their radius) and sink to `liftEnd`. */
   liftStart: 0.45,
   liftEnd: 0.1,
+} as const;
+
+/** Chips a laser knocks off the struck face: tiny, quick, short-lived. */
+const ROCK_CHIP = {
+  count: 2,
+  sizeMin: 0.05,
+  sizeMax: 0.09,
+  floor: 1.4,
+  kickMin: 60,
+  kickMax: 170,
+  /** Radians either side of the face's normal. */
+  spread: 0.7,
+  lifeMin: 0.3,
+  lifeMax: 0.55,
 } as const;
 
 /** Flakes chipped off a failing rock: small, slow, short-lived shards. */
@@ -88,25 +109,76 @@ export class RockShards {
 
   constructor(private readonly random: () => number) {}
 
-  /** A rock broke at effects time `time`: throw its shards. */
-  shatter(rock: ShatteredRock, time: number): void {
+  /**
+   * A rock broke at effects time `time`: throw 15-30 shards of mixed sizes from
+   * all through its body, each `lead` seconds or less into its flight. Big
+   * chunks fly slowest and live longest.
+   */
+  shatter(rock: ShatteredRock, time: number, lead: number): void {
     const count = Math.min(
       ROCK_SHARD.max,
       ROCK_SHARD.min + Math.floor(rock.size / ROCK_SHARD.perCount)
     );
-    const heft = 0.7 + 0.3 * Math.min(1, rock.size / 40);
+    const mediumUntil =
+      ROCK_SHARD.chunks + Math.round((count - ROCK_SHARD.chunks) * ROCK_SHARD.mediumShare);
     for (let i = 0; i < count; i++) {
-      // Bigger shards first, so every break carries a few chunks that read.
-      const share = ROCK_SHARD.sizeMax - ((ROCK_SHARD.sizeMax - ROCK_SHARD.sizeMin) * i) / count;
-      const size = Math.max(ROCK_SHARD.floor, rock.size * share * (0.8 + 0.4 * this.random()));
-      const direction = ((i + this.random() * 0.8) / count) * Math.PI * 2;
-      const reach = rock.size * (0.2 + 0.5 * this.random());
+      const range =
+        i < ROCK_SHARD.chunks
+          ? ROCK_SHARD.chunk
+          : i < mediumUntil
+            ? ROCK_SHARD.medium
+            : ROCK_SHARD.small;
+      const share = range[0] + (range[1] - range[0]) * this.random();
+      const size = Math.max(ROCK_SHARD.floor, rock.size * share);
+      // From anywhere in the body, thrown out from the centre, faster the smaller it is.
+      const direction = this.random() * Math.PI * 2;
+      const reach = rock.size * 0.75 * Math.sqrt(this.random());
+      const nimble = 1.25 - share * 1.6;
       const kick =
-        (ROCK_SHARD.kickMin + (ROCK_SHARD.kickMax - ROCK_SHARD.kickMin) * this.random()) * heft;
-      this.spawn(rock, time, direction, reach, kick, size, true, {
-        lifeMin: ROCK_SHARD.lifeMin,
-        lifeMax: ROCK_SHARD.lifeMax,
-      });
+        (ROCK_SHARD.kickMin + (ROCK_SHARD.kickMax - ROCK_SHARD.kickMin) * this.random() ** 1.4) *
+        nimble;
+      const life =
+        i < ROCK_SHARD.chunks
+          ? ROCK_SHARD.chunkLife
+          : i < mediumUntil
+            ? ROCK_SHARD.mediumLife
+            : ROCK_SHARD.smallLife;
+      this.spawn(
+        rock,
+        time - lead * (0.5 + 0.5 * this.random()),
+        direction,
+        reach,
+        kick,
+        size,
+        true,
+        {
+          lifeMin: life[0],
+          lifeMax: life[1],
+        }
+      );
+    }
+  }
+
+  /** Chips a laser knocked off the face whose outward normal is (nx, ny), at the contact point `rock.x, rock.y`. */
+  chip(rock: ShatteredRock, nx: number, ny: number, time: number, lead: number): void {
+    const facing = Math.atan2(ny, nx);
+    for (let i = 0; i < ROCK_CHIP.count; i++) {
+      const direction = facing + (this.random() - 0.5) * 2 * ROCK_CHIP.spread;
+      const size = Math.max(
+        ROCK_CHIP.floor,
+        rock.size * (ROCK_CHIP.sizeMin + (ROCK_CHIP.sizeMax - ROCK_CHIP.sizeMin) * this.random())
+      );
+      const kick = ROCK_CHIP.kickMin + (ROCK_CHIP.kickMax - ROCK_CHIP.kickMin) * this.random();
+      this.spawn(
+        rock,
+        time - lead * (0.5 + 0.5 * this.random()),
+        direction,
+        0,
+        kick,
+        size,
+        true,
+        ROCK_CHIP
+      );
     }
   }
 
@@ -228,7 +300,7 @@ export class RockShards {
       ROCK_SHARD.cornersMin +
       Math.floor((ROCK_SHARD.cornersMax - ROCK_SHARD.cornersMin + 1) * this.random());
     d[o + 11] = corners;
-    d[o + 12] = hot ? 0.9 : 0;
+    d[o + 12] = hot ? 0.55 : 0;
     d[o + 13] = hot ? 0.7 : 0.35;
     const outline = this.outlines[index] as number[];
     for (let k = 0; k < corners; k++) {

@@ -98,6 +98,7 @@ export const media: Record<string, WikiMediaEntry> = {
       'shared/furnaceField.ts',
       'src/rendering/cargoOffloadRenderer.ts',
       'src/rendering/cargoHoldRenderer.ts',
+      'src/rendering/scene/shipModels.ts',
     ],
   },
   loot: {

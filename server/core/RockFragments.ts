@@ -98,7 +98,9 @@ export class RockFragments {
     this.expired.length = 0;
   }
 
+  /** A new world: no fragments, named from 1 again. */
   clear(): void {
     this.live.clear();
+    this.named = 0;
   }
 }

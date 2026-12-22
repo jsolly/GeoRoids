@@ -1,16 +1,24 @@
 /**
  * Hit flashes and wobbles of rocks. A laser chip or a physical knock records a
  * pulse in the rock's own frame, so the flash stays on the struck facet while
- * the rock spins. Each frame the scene builder asks a rock's pose: how bright
- * its struck side flashes, how far it rocks about its spin, and how much it is
- * pressed flatter along the blow and punched smaller. Pressing and punching
- * only pull points inward, so a wobbling rock never draws past its hit circle.
+ * the rock spins. A pulse starts on the first frame that draws it, not when its
+ * event arrived, so that frame always shows the blow at its peak however long
+ * frames are. Each frame the scene asks a rock's pose: how bright its struck
+ * side flashes, how far it rocks about its spin, how much it is pressed flatter
+ * along the blow and punched smaller, and how far it is knocked back from the
+ * blow. Pressing and punching only pull points inward, and the knock never
+ * moves the body farther than the punch shrank it, so a wobbling rock never
+ * draws past its hit circle.
  */
 
 import type { ImpactEvent, Position } from '../../../shared-types';
 import { ROCK_LIGHT } from './rockMinerals';
 
 const ROCK_WOBBLE = {
+  /** The turn starts this far (radians) into its cycle, so the first frame already shows it. */
+  turnLead: 0.9,
+  /** Share of the punch the body is knocked back by. */
+  knock: 0.9,
   /** A pulse is forgotten after this long. */
   lifeMs: 620,
   /** Wobble cycle and its decay. */
@@ -19,10 +27,10 @@ const ROCK_WOBBLE = {
   /** Peak turn, press and scale punch of a full-strength hit on a reference-size rock. */
   turn: 0.14,
   squash: 0.1,
-  punch: 0.04,
+  punch: 0.055,
   /** Smaller rocks rock harder: amplitude scales by reference / radius, clamped. */
   referenceRadius: 30,
-  minScale: 0.45,
+  minScale: 0.6,
   maxScale: 1.6,
   /** Knocks lighter than a full laser chip: speed change (px per tick) for full strength. */
   impactFullSpeed: 0.9,
@@ -34,9 +42,15 @@ const ROCK_WOBBLE = {
 } as const;
 
 interface Pulse {
-  startedAt: number;
+  /** Null until the first frame draws it. */
+  startedAt: number | null;
   hitX: number;
   hitY: number;
+  /** World unit direction from the blow to the rock's centre: the way it is knocked. */
+  pushX: number;
+  pushY: number;
+  /** +1 or -1: which way the blow turns the rock. */
+  spin: number;
   strength: number;
   flash: number;
 }
@@ -57,6 +71,9 @@ export interface RockPose {
   punch: number;
   hitX: number;
   hitY: number;
+  /** World offset, as a share of the radius, the blow knocks the body back by (never past `punch`). */
+  knockX: number;
+  knockY: number;
 }
 
 const PENDING_LIMIT = 48;
@@ -64,9 +81,14 @@ const PENDING_LIMIT = 48;
 export class RockPulses {
   private readonly pulses = new Map<string, Pulse>();
   private readonly pendingImpacts: { x: number; y: number; strength: number }[] = [];
+  private pulseCount = 0;
+  private lastFrameMs = 0;
 
-  /** A blow landed on `rock` at world point `at` with 0..1 `strength`. */
-  strike(rock: RockBody, at: Position, nowMs: number, strength = 1, flash = 1): void {
+  /**
+   * A blow landed on `rock` at world point `at` with 0..1 `strength`; it starts
+   * on the next frame drawn. Returns the rock-local unit direction of the blow.
+   */
+  strike(rock: RockBody, at: Position, strength = 1, flash = 1): { x: number; y: number } {
     const dx = at.x - rock.position.x;
     const dy = at.y - rock.position.y;
     const length = Math.hypot(dx, dy);
@@ -75,14 +97,23 @@ export class RockPulses {
     const ux = length > 1e-6 ? dx / length : 1;
     const uy = length > 1e-6 ? dy / length : 0;
     const previous = this.pulses.get(rock.id);
-    const carried = previous ? this.flashAt(previous, nowMs) : 0;
-    this.pulses.set(rock.id, {
-      startedAt: nowMs,
+    const carried = previous
+      ? previous.startedAt === null
+        ? previous.flash
+        : this.flashAt(previous, this.lastFrameMs)
+      : 0;
+    const pulse: Pulse = {
+      startedAt: null,
       hitX: cos * ux - sin * uy,
       hitY: sin * ux + cos * uy,
+      pushX: -ux,
+      pushY: -uy,
+      spin: (this.pulseCount++ & 1) === 0 ? 1 : -1,
       strength: Math.min(1, Math.max(strength, carried)),
       flash: Math.min(1, Math.max(flash * strength, carried)),
-    });
+    };
+    this.pulses.set(rock.id, pulse);
+    return { x: pulse.hitX, y: pulse.hitY };
   }
 
   /** Physical contacts near this pilot: each knocks the rocks it touched once they are in view. */
@@ -113,25 +144,26 @@ export class RockPulses {
    * they touched; `rocks` is the drawn set.
    */
   beginFrame(rocks: readonly RockBody[], nowMs: number): void {
-    for (const [id, pulse] of this.pulses) {
-      if (nowMs - pulse.startedAt >= ROCK_WOBBLE.lifeMs) {
-        this.pulses.delete(id);
-      }
-    }
-    if (this.pendingImpacts.length === 0) {
-      return;
-    }
+    this.lastFrameMs = nowMs;
     for (const impact of this.pendingImpacts) {
       for (const rock of rocks) {
         const reach = rock.r + ROCK_WOBBLE.contactSlack;
         const dx = impact.x - rock.position.x;
         const dy = impact.y - rock.position.y;
         if (dx * dx + dy * dy <= reach * reach) {
-          this.strike(rock, impact, nowMs, impact.strength, ROCK_WOBBLE.impactFlash);
+          this.strike(rock, impact, impact.strength, ROCK_WOBBLE.impactFlash);
         }
       }
     }
     this.pendingImpacts.length = 0;
+    for (const [id, pulse] of this.pulses) {
+      if (pulse.startedAt === null) {
+        // The blow lands on this frame, at its peak.
+        pulse.startedAt = nowMs;
+      } else if (nowMs - pulse.startedAt >= ROCK_WOBBLE.lifeMs) {
+        this.pulses.delete(id);
+      }
+    }
   }
 
   /** Pose of `rock` at `nowMs`; `still` (reduced motion) keeps the flash and drops the wobble. */
@@ -142,8 +174,10 @@ export class RockPulses {
     out.punch = 0;
     out.hitX = 1;
     out.hitY = 0;
+    out.knockX = 0;
+    out.knockY = 0;
     const pulse = this.pulses.get(rock.id);
-    if (!pulse) {
+    if (!pulse || pulse.startedAt === null) {
       return out;
     }
     const age = nowMs - pulse.startedAt;
@@ -162,11 +196,15 @@ export class RockPulses {
     );
     const envelope = Math.exp(-age / ROCK_WOBBLE.decayMs) * pulse.strength * scale;
     const phase = (age / ROCK_WOBBLE.periodMs) * Math.PI * 2;
-    // The blow turns the rock away from the struck side, then it rocks back and settles.
-    out.turn = ROCK_WOBBLE.turn * envelope * Math.sin(phase);
+    // The blow turns the rock away from the struck side at once, then it rocks back and settles.
+    out.turn = ROCK_WOBBLE.turn * envelope * Math.sin(phase + ROCK_WOBBLE.turnLead) * pulse.spin;
     const press = 0.5 + 0.5 * Math.cos(phase);
     out.squash = Math.min(0.2, ROCK_WOBBLE.squash * envelope * press);
     out.punch = Math.min(0.06, ROCK_WOBBLE.punch * envelope * press);
+    // Knocked back from the blow by no more than the punch shrank it, so it stays in its hit circle.
+    const knock = out.punch * ROCK_WOBBLE.knock;
+    out.knockX = pulse.pushX * knock;
+    out.knockY = pulse.pushY * knock;
     return out;
   }
 
@@ -176,6 +214,9 @@ export class RockPulses {
   }
 
   private flashAt(pulse: Pulse, nowMs: number): number {
+    if (pulse.startedAt === null) {
+      return pulse.flash;
+    }
     const t = (nowMs - pulse.startedAt) / ROCK_LIGHT.flashMs;
     if (t >= 1 || t < 0) {
       return 0;

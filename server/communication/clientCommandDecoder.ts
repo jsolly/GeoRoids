@@ -1,5 +1,7 @@
 import { EXPLORATION_VERSION } from '../../shared/atlasTransport';
 import { isContourLockState } from '../../shared/contourLock';
+import { isShipLoadout, type ShipLoadout } from '../../shared/loadout';
+import { SHIP_CONTACT } from '../../shared/physics/shipContact';
 import { isGuestKey, isPageSessionId } from '../../shared/pilotResume';
 import { PLAYER_ID_MAX_BYTES } from '../../shared/player';
 import { readReleaseId } from '../../shared/releaseId';
@@ -80,12 +82,19 @@ export type ClientCommand =
       offerId: string;
     }
   | {
+      type: 'setLoadout';
+      id: string;
+      loadout: ShipLoadout;
+    }
+  | {
       type: 'update';
       id: string;
       update: PlayerMovementUpdate;
       motionEpoch?: number;
       motionSequence?: number;
       motionTick?: number;
+      bounced?: string[];
+      kicked?: number;
     }
   | {
       type: 'shoot';
@@ -117,6 +126,15 @@ function isRecord(value: unknown): value is WireRecord {
 
 function asRecord(value: unknown): WireRecord {
   return isRecord(value) ? value : {};
+}
+
+/** The rocks a pose says its hull bounced off (`PlayerUpdate.bounced`). */
+function isBounceList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= SHIP_CONTACT.MAX_BOUNCES &&
+    value.every((id) => typeof id === 'string' && id.length > 0)
+  );
 }
 
 function readString(value: unknown): string | undefined {
@@ -206,6 +224,14 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
   if (rawMotionTick !== undefined && (motionTick === undefined || motionTick < 0)) {
     return invalid('update', 'Invalid motion tick');
   }
+  const bounced = fields['bounced'];
+  if (bounced !== undefined && !isBounceList(bounced)) {
+    return invalid('update', 'Invalid list of rocks bounced off');
+  }
+  const kicked = readSafeInteger(fields['kicked']);
+  if (fields['kicked'] !== undefined && (kicked === undefined || kicked < 0)) {
+    return invalid('update', 'Invalid count of kicks felt');
+  }
   return {
     ok: true,
     command: {
@@ -215,6 +241,8 @@ function decodeUpdate(id: string, fields: WireRecord): ClientCommandDecodeResult
       ...(motionEpoch !== undefined ? { motionEpoch } : {}),
       ...(motionSequence !== undefined ? { motionSequence } : {}),
       ...(motionTick !== undefined ? { motionTick } : {}),
+      ...(bounced !== undefined ? { bounced } : {}),
+      ...(kicked !== undefined ? { kicked } : {}),
     },
   };
 }
@@ -387,6 +415,15 @@ export function decodeClientCommand(message: unknown): ClientCommandDecodeResult
       return isScoutUtilityId(utilityId)
         ? { ok: true, command: { type, id, utilityId } }
         : invalid(type, 'Invalid Scout utility');
+    }
+    case 'setLoadout': {
+      if (!id) {
+        return invalid(type, 'Missing player ID for setLoadout');
+      }
+      const loadout = fields['loadout'];
+      return isShipLoadout(loadout)
+        ? { ok: true, command: { type, id, loadout } }
+        : invalid(type, 'Invalid ship loadout');
     }
     case 'buyStoreItem': {
       if (!id) {

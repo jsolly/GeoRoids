@@ -755,12 +755,7 @@ export async function runWireLedgerSample(
           const actor = engine.getPlayer(stream.id);
           assert(actor, 'Wire fixture lost a participant');
           const motion = engine.playerMotion.getState(actor.id);
-          if (
-            actor.health > 0 &&
-            !actor.exploding &&
-            motion &&
-            ['free', 'handoff'].includes(motion.mode)
-          ) {
+          if (actor.health > 0 && !actor.exploding && motion && motion.mode !== 'carried') {
             work.motionOffered++;
             const outcome = engine.playerMotion.acceptFreePose(
               stream.peer,

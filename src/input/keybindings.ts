@@ -1,4 +1,5 @@
-import { GAME, SHIP } from '../../shared/constants/gameplay';
+import { GAME } from '../../shared/constants/gameplay';
+import { loadoutTurnSpeed } from '../../shared/loadoutStats';
 import { playCue } from '../audio/soundEngine';
 import type { Player } from '../entities/player/Player';
 import { worldFurnaces } from '../network/worldExploration';
@@ -168,7 +169,7 @@ function updateTurnFromKeys(player: Player): void {
   const pressed = getPressedKeysForPlayer(player);
   const turningLeft = pressed.has('ArrowLeft') || pressed.has('KeyA');
   const turningRight = pressed.has('ArrowRight') || pressed.has('KeyD');
-  const turnSpeed = (SHIP.TURN_SPEED * Math.PI) / (180 * GAME.FPS);
+  const turnSpeed = (loadoutTurnSpeed(player.ship) * Math.PI) / (180 * GAME.FPS);
 
   if (turningLeft && !turningRight) {
     player.ship.angularVelocity = turnSpeed;

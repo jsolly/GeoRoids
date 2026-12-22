@@ -1,6 +1,6 @@
 /* @vitest-environment node */
 import { expect, it as test } from 'vitest';
-import { SHIP } from '../../shared/constants/gameplay';
+import { GAME, SHIP } from '../../shared/constants/gameplay';
 import { hullRadiusForKit } from '../../shared/shipKits';
 import type { Velocity } from '../../shared-types';
 import type { Ship } from '../../src/entities/ship/Ship';
@@ -59,8 +59,9 @@ test('A pilot pressed against a rock can steer away at once, and the shove never
   );
 
   // The pilot turns away. The server reads the first pose a trip later and follows it at once:
-  // within that trip, a frame back and a dozen frames of flight, the hull is clear of the rock.
-  const AWAY_FRAMES = 2 * ONE_WAY_FRAMES + 2 + 12;
+  // within that trip, a frame back and a quarter second of flight, the hull is clear of the rock.
+  // The engines first win back the speed the press gave the hull along with the rock.
+  const AWAY_FRAMES = 2 * ONE_WAY_FRAMES + 2 + 15;
   await flyTogether(world, [client], AWAY_FRAMES, () => thrustX(-1));
   const away = latestFrame(scout);
   const awayAt = actor(away, scout.id).position;
@@ -73,7 +74,8 @@ test('A pilot pressed against a rock can steer away at once, and the shove never
 });
 
 test('A pilot who rams a rock cannot claim to bounce off it faster than the rock throws them', async () => {
-  const boulder = { x: FIELD.x + hullRadiusForKit('scout') + 40 + 6, y: FIELD.y };
+  const touching = hullRadiusForKit('scout') + 40;
+  const boulder = { x: FIELD.x + touching + 30, y: FIELD.y };
   const world = await testWorld({
     seed: 22,
     scene: {
@@ -84,30 +86,32 @@ test('A pilot who rams a rock cannot claim to bounce off it faster than the rock
   });
   const scout = world.pilot('Scout');
   const client = new PredictingClient(scout, await scout.frame(), 0);
-  // Fly at the boulder until the hull bounces off it.
+  // Fly at the boulder until the next frame of flight would run the hull into it.
   let frames = 0;
-  while (client.diagnostics.report().localContacts === 0) {
+  while (gap(client.ship.position, boulder) - touching > 1.5 * client.ship.velocity.x) {
     frames += 1;
-    expect(frames).toBeLessThan(60);
+    expect(frames).toBeLessThan(120);
     await flyTogether(world, [client], 1, () => thrustX(1));
   }
-  await flyTogether(world, [client], 1, () => hold);
   const honest = await scout.frame();
   const motion = actor(honest, scout.id).playerMotion;
-  expect(motion?.mode).toBe('free');
-
-  // A pose that says the bounce threw the hull back at four times its cruise is refused: the
-  // server puts the hull back where it last accepted it and opens a new epoch.
-  const claimed: Velocity = { x: -4 * SHIP.MAX_VELOCITY, y: 0 };
   const at = actor(honest, scout.id).position;
+  expect(motion?.mode).toBe('free');
+  expect(client.diagnostics.report().localContacts).toBe(0);
+
+  // The next pose sits against the boulder's rim, names the boulder as the rock it bounced off,
+  // and says the bounce threw the hull back at four times its cruise. A real ram gives back at most
+  // what the hull brought, so the pose is refused: the server puts the hull back where it last
+  // accepted it and opens a new epoch.
   scout.send('update', {
     id: scout.id,
     motionEpoch: motion?.epoch,
     motionSequence: (motion?.ack ?? 0) + 1,
-    position: { x: at.x + claimed.x, y: at.y },
-    velocity: claimed,
+    position: { x: boulder.x - touching - 0.5, y: at.y },
+    velocity: { x: -4 * SHIP.MAX_VELOCITY, y: 0 },
     angle: 0,
     thrusting: false,
+    bounced: ['boulder'],
   });
   const corrected = actor(await scout.frame(), scout.id);
   expect(corrected.position).toEqual(at);
@@ -153,7 +157,8 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
   // four times its cruise, barely closing on the rock. Only the velocity the server accepted
   // before the pose decides how fast the graze may throw the hull, so the pose is refused: the
   // hull goes back where the server last accepted it under a new epoch, no faster than it was
-  // honestly flying.
+  // honestly flying. That speed holds the bonus a contour under the hull gives, so it, not a
+  // Scout's flat-ground top speed, is the most the hull may keep.
   const claimed: Velocity = { x: 0.5, y: -4 * SHIP.MAX_VELOCITY };
   scout.send('update', {
     id: scout.id,
@@ -163,6 +168,7 @@ test('A pilot who grazes a rock cannot claim the graze threw them faster than th
     velocity: claimed,
     angle: 0,
     thrusting: false,
+    bounced: ['boulder'],
   });
   const refused = await scout.frame();
   expect(actor(refused, scout.id).position).toEqual(at);
@@ -205,7 +211,10 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
     throw new Error('A client did not start');
   }
   const ids = ['boulder', 'cobble'];
-  const ledger = new PredictedAgainstServer(alice, rammer, ids);
+  const ledgers = [
+    new PredictedAgainstServer(alice, rammer, ids),
+    new PredictedAgainstServer(bob, parked, ids),
+  ];
   // Alice eases up to the boulder at most of her flat-ground top speed, braking off any extra a
   // run along the contours gives, then leans on it at full thrust: a shove, not a ram.
   const easy = cruise(0, 0.8 * SHIP.MAX_VELOCITY);
@@ -216,18 +225,34 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
       gap(hull.position, boulder.position) < hullRadiusForKit('hauler') + boulder.r + 10;
     return leaning ? thrustX(1)(hull) : easy(hull);
   };
-  // Thrust at the boulder and keep thrusting for two and a half seconds, then brake and wait a
-  // second and a half: Alice's last contact reaches the server a trip later, the others a frame
-  // and a second trip after that, they draw it 100 ms behind, and a correction eases over
-  // about 150 ms.
+  // Alice thrusts at the boulder for two and a half seconds, then brakes. The whole scene plays
+  // under the 300 frames an inhabited world waits before the AI Worker arrives, so no worker flies
+  // through it.
   const SHOVE_FRAMES = 150;
-  const SETTLE_FRAMES = 90;
+  const spreads: { tick: number; widest: number }[] = [];
+  // The tick of every contact each hull flown near the boulder made with it.
+  const contacts = [rammer, parked].map((client) => ({ client, ticks: [] as number[], felt: 0 }));
   await flyTogether(
     world,
     clients,
-    SHOVE_FRAMES + SETTLE_FRAMES,
-    (client, frame) => (client !== rammer ? hold : frame < SHOVE_FRAMES ? shove : hold),
-    () => ledger.record()
+    SHOVE_FRAMES + 140,
+    (client, frame) => (client === rammer && frame < SHOVE_FRAMES ? shove : hold),
+    () => {
+      for (const ledger of ledgers) {
+        ledger.record();
+      }
+      const { tick } = latestFrame(alice);
+      for (const hull of contacts) {
+        const felt = hull.client.diagnostics.report().localContacts;
+        if (felt > hull.felt) {
+          hull.felt = felt;
+          hull.ticks.push(tick);
+        }
+      }
+      if (clients.every((client) => ids.every((id) => client.roid(id)))) {
+        spreads.push({ tick, widest: Math.max(...ids.map((id) => rockSpread(clients, id))) });
+      }
+    }
   );
 
   // The boulder really was shoved by many contacts, it knocked the cobble on its way, and Bob's
@@ -237,42 +262,51 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
   expect(
     gap(rockIn(settled, 'cobble').position, { x: FIELD.x + 215, y: FIELD.y + 40 })
   ).toBeGreaterThan(20);
+  for (const { client, felt } of contacts) {
+    expect(felt, client.pilot.name).toBeGreaterThan(5);
+  }
 
-  // Throughout, Alice draws both rocks where the server puts them on the tick she draws them at,
+  // Alice draws both rocks where the server puts them, on the tick she draws them at, all along:
   // though her contacts reach the server a trip later, the rocks' contact with each other is the
   // server's, and Bob's hull meets the boulder on the server before any frame tells her.
+  const [aliceLedger, bobLedger] = ledgers;
   for (const id of ids) {
-    const { worst, compared } = ledger.worst(id);
-    expect(compared, id).toBeGreaterThan(SHOVE_FRAMES / 2);
-    expect(worst, id).toBeLessThan(ROCK_AGREEMENT_PX);
-  }
-  expect(rammer.diagnostics.report().localContacts).toBeGreaterThan(5);
-  expect(parked.diagnostics.report().localContacts).toBeGreaterThan(5);
-
-  // A hull's own contact changes a rock's velocity and spin, never its position: the server
-  // repeats the contact without pushing the rock.
-  for (const client of clients) {
-    expect(client.contactPushPx, client.pilot.name).toBe(0);
-    expect(client.epochs.size, client.pilot.name).toBe(1);
+    const alices = aliceLedger?.worst(id);
+    expect(alices?.compared, id).toBeGreaterThan(SHOVE_FRAMES / 2);
+    expect(alices?.worst, id).toBeLessThan(ROCK_AGREEMENT_PX);
   }
 
-  // Once the shove has reached everyone, all three draw both rocks in one place: Alice and Bob
-  // predicting them, Carol from frames, each carried to one tick. The whole scene plays under
-  // the 300 frames an inhabited world waits before the AI Worker arrives, so no worker flies
-  // through it.
-  let settledSpread = 0;
-  await flyTogether(
-    world,
-    clients,
-    50,
-    () => hold,
-    () => {
-      for (const id of ids) {
-        settledSpread = Math.max(settledSpread, rockSpread(clients, id));
-      }
-    }
+  // Word of a blow takes two trips to reach a crewmate, and until it does they draw the
+  // rock where it was going before: apart by no more than Alice's top speed takes it in that time.
+  const NEWS_FRAMES = 2 * ONE_WAY_FRAMES;
+  for (const id of ids) {
+    expect(bobLedger?.worst(id).worst, id).toBeLessThan(NEWS_FRAMES * SHIP.MAX_VELOCITY);
+  }
+  for (const { tick, widest } of spreads) {
+    expect(widest, `tick ${tick}`).toBeLessThan(NEWS_FRAMES * SHIP.MAX_VELOCITY);
+  }
+
+  // The last blow is the last contact that threw a hull clear of the boulder for longer than a
+  // trip; after it the boulder only leans on Bob's braked hull. From when word of that blow has
+  // reached everyone, and Carol, who draws the rocks 100 ms behind, has come to it, all three draw
+  // both rocks in one place for the rest of the scene, and Bob draws them where the server has them.
+  const end = spreads.at(-1)?.tick ?? 0;
+  const lastBlow = Math.max(
+    ...contacts.flatMap(({ ticks }) =>
+      ticks.filter((tick, index) => (ticks[index + 1] ?? end) - tick > ONE_WAY_FRAMES)
+    )
   );
-  expect(settledSpread).toBeLessThan(ROCK_AGREEMENT_PX);
+  const agreed = lastBlow + NEWS_FRAMES + (100 * GAME.FPS) / 1000;
+  const after = spreads.filter(({ tick }) => tick >= agreed);
+  expect(after.length).toBeGreaterThan(80);
+  for (const { tick, widest } of after) {
+    expect(widest, `tick ${tick}`).toBeLessThan(ROCK_AGREEMENT_PX);
+  }
+  for (const id of ids) {
+    const bobs = bobLedger?.worst(id, agreed);
+    expect(bobs?.compared, id).toBeGreaterThan(40);
+    expect(bobs?.worst, id).toBeLessThan(ROCK_AGREEMENT_PX);
+  }
   expect(latestFrame(alice).state.entities.map((entity) => entity.id)).toEqual(
     expect.not.arrayContaining(['bot-1'])
   );
@@ -285,7 +319,13 @@ test('A Hauler pilot can shove a rock into another and past a parked crewmate, a
       id
     ).toEqual([true, true, false]);
   }
+
+  // A hull's own contact changes a rock's velocity and spin, never its position: the server
+  // repeats the contact without pushing the rock. And no pilot's flight was ever started over,
+  // Bob's least of all, whom the boulder pushed along to the end.
   for (const client of clients) {
+    expect(client.contactPushPx, client.pilot.name).toBe(0);
+    expect(client.epochs.size, client.pilot.name).toBe(1);
     expect(client.diagnostics.report().rockSnaps, client.pilot.name).toBe(0);
   }
 });

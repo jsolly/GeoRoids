@@ -1,5 +1,6 @@
 import { SHIP } from '../../shared/constants/gameplay';
-import { SHIP_ABILITY } from '../../shared/shipKits';
+import type { LoadoutHost } from '../../shared/loadout';
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { isActiveScanner } from '../../shared/surveyScan';
 import { getTerrainField } from '../../shared/terrainField';
 import type { ContourLockState, ImpactEvent, Position } from '../../shared-types';
@@ -23,7 +24,6 @@ import { getSpiderField } from '../physics/terrain/spiderSession';
 import { drawBeltEncounters, getBeltRecovery } from './beltRenderer';
 import { drawCampaign } from './campaignRenderer';
 import { canvasManager } from './canvasSurface';
-import { drawCargoHolds } from './cargoHoldRenderer';
 import { drawCargoOffloads } from './cargoOffloadRenderer';
 import { drawContourBridges } from './contourBridgeRenderer';
 import {
@@ -51,7 +51,7 @@ const SCAN_VIEW_MARGIN = 1.15;
 
 /** Zoom out while the local Scout's scan pulse runs so the full scan area is visible. */
 function scanCameraZoom(
-  ship: Parameters<typeof isActiveScanner>[0],
+  ship: Parameters<typeof isActiveScanner>[0] & LoadoutHost,
   width: number,
   height: number
 ) {
@@ -62,7 +62,7 @@ function scanCameraZoom(
     1,
     Math.min(width, height) /
       2 /
-      (SHIP_ABILITY.SCAN_RANGE * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
+      (loadoutScanReach(ship) * SCAN_VIEW_MARGIN * canvasManager.getPlayfieldScale())
   );
 }
 
@@ -71,7 +71,7 @@ const liveLaserScratch: Position[] = [];
 const sceneBuilder = new SceneBuilder();
 let lastSceneAt: number | null = null;
 
-/** A rock broke in view: it holds white-hot, then shatters, with a short camera kick and hit-stop. */
+/** A rock broke in view: it holds briefly with its fissures blazing, then shatters, with a short camera kick and hit-stop. */
 export function presentRockBreak(
   roid: Parameters<SceneBuilder['queueRockBreak']>[0],
   motion: Parameters<SceneBuilder['queueRockBreak']>[1],
@@ -90,7 +90,7 @@ export function presentRockHit(
   roid: Parameters<SceneBuilder['queueRockHit']>[0],
   at: Position
 ): void {
-  sceneBuilder.queueRockHit(roid, at, performance.now());
+  sceneBuilder.queueRockHit(roid, at);
 }
 
 /** Physical contacts near this pilot: the rocks they touched flash and wobble. */
@@ -148,6 +148,7 @@ function presentWorldScene(
         : { height: navigationTarget.height, locked: ship.contourLock !== null },
     dtMs,
     nowMs: now,
+    launchingLocal: canvasManager.isLaunchViewOn(),
   });
   // Breaks and furnace swallows queued since the last frame sound with the frame that draws them.
   flushFrameSounds(now);
@@ -191,7 +192,8 @@ function drawWorldLayers(
 
   drawShipHeadlights(
     currShip.position,
-    allPlayers.map((player) => player.ship)
+    allPlayers.map((player) => player.ship),
+    currShip
   );
   drawRouteWaypoints(currShip.position);
   drawContourBridges(currShip.position);
@@ -241,7 +243,6 @@ function drawWorldLayers(
   }
 
   drawCampaign(currShip.position, Date.now() + currShip.furnaceClockOffsetMs);
-  drawCargoHolds(allPlayers, currShip.position);
   drawCargoOffloads(allPlayers, currShip.position);
 
   drawHeadingCue(ctx, currShip);
@@ -318,6 +319,11 @@ export function drawGame(currPlayer: Player, currRoidBelt: RoidBelt, allPlayers:
     drawHeadingCue(ctx, currShip);
   } else {
     presentWorldScene(currPlayer, roids, loot, satellitePickups, allPlayers, navigationTarget, now);
+    if (canvasManager.isLaunchViewOn()) {
+      // Under the title launch's dive only the lit world shows; the HUD and the world's
+      // overlays arrive with the landing, on play's own camera.
+      return;
+    }
     hudStarted = clientPerformance.enabled ? performance.now() : 0;
     // Always close the zoomed layer so a painter failure cannot leave the HUD viewport inflated.
     canvasManager.beginWorldLayers(ctx);

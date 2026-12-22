@@ -10,7 +10,7 @@ const SWEEP_MS = 520;
 /** Losing this share of the hull at once alarms the panel at full strength; less, by its share. */
 const FULL_ALARM = 0.2;
 /** Points roll up to a new balance over this long. */
-const ROLL_MS = 650;
+export const ROLL_MS = 650;
 const EVENT_IN_MS = 260;
 const TOAST_IN_MS = 220;
 

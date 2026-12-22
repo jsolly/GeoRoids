@@ -166,6 +166,8 @@ interface Pose {
   readonly position: { readonly x: number; readonly y: number };
   /** The share of its hull the frame shows the ship holding, 0 to 1. */
   readonly hull: number;
+  /** Counts the times the server took the ship from its pilot's browser and moved it itself. */
+  readonly takeovers: number;
 }
 
 /** The signed smallest change from heading `from` to heading `to`, in radians. */
@@ -305,9 +307,32 @@ class Seen {
         angle: entity.angle,
         position: { x: entity.position.x, y: entity.position.y },
         hull: entity.health / Math.max(1, entity.maxHealth),
+        takeovers: entity.playerMotion?.epoch ?? 0,
       });
     }
   }
+}
+
+/**
+ * Stops `page` painting, as a busy machine or a long screenshot does: its timers and sockets run
+ * on, but no animation frame is served until the returned function lets them through again.
+ */
+export async function stopPainting(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const serve = window.requestAnimationFrame.bind(window);
+    const owed: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => owed.push(callback);
+    Object.assign(window, {
+      __paintAgain: () => {
+        window.requestAnimationFrame = serve;
+        for (const callback of owed) {
+          serve(callback);
+        }
+      },
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __paintAgain: () => void }).__paintAgain());
 }
 
 /**

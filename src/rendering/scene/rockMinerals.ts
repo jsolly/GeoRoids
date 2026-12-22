@@ -42,6 +42,11 @@ interface RockShape {
   twist: number;
   /** The apex leans off centre by up to this much, seeded per rock. */
   lean: number;
+  /** The outline is resampled to at least this many corners, so no mineral is a hexagon token. */
+  corners: number;
+  /** Seeded outline lumps and stretch (`pushRock`), before the outline is fitted to the band. */
+  lump: number;
+  stretch: number;
 }
 
 /** How a mineral's facets and pixels are shaded on top of the shared model. */
@@ -75,12 +80,17 @@ interface RockSurface {
   vein: number;
   /** Fissure core width, in rock-local units. */
   veinWidth: number;
+  /** Emissive light along the fine crackle between the veins, and its cells per rock-local unit. */
+  crackle: number;
+  crackleScale: number;
   /** A dark lip round each fissure: rubble's cracks between chunks. */
   veinLip: number;
-  /** Fissure light is the identity with this share of its grey pulled out (deeper, more saturated). */
-  veinSaturate: number;
-  /** Fissure light lifted this far toward white: a hot core. */
-  veinWhite: number;
+  /**
+   * The light that burns in the fissures: a saturated, hotter cousin of the
+   * identity (frost cyan, molten gold, ember orange, electric violet), so the
+   * cracks glow against a darker body instead of fading into it.
+   */
+  veinColor: Rgb;
   /** Light inside the body, strongest at its heart: ice and crystal are translucent. */
   inner: number;
   /** Glassy lightening toward the silhouette (a Fresnel edge). */
@@ -92,7 +102,7 @@ interface RockSurface {
   smooth: number;
   /** 1: the glint is a brushed, anisotropic streak across the plates (polished metal). */
   aniso: number;
-  /** Per-pixel speckle darkening the surface: rough, matte stone. */
+  /** Smooth per-pixel noise darkening the surface: rough, matte stone. */
   grit: number;
 }
 
@@ -110,6 +120,9 @@ const SHAPES: readonly RockShape[] = [
     fine: true,
     twist: 0.1,
     lean: 0.14,
+    corners: 9,
+    lump: 0.3,
+    stretch: 0.3,
   },
   // ice: broad smooth facets under a high glassy crown.
   {
@@ -124,6 +137,9 @@ const SHAPES: readonly RockShape[] = [
     fine: false,
     twist: 0.18,
     lean: 0.1,
+    corners: 9,
+    lump: 0.22,
+    stretch: 0.35,
   },
   // metal: a low, polished nugget with a flat plateau.
   {
@@ -138,6 +154,9 @@ const SHAPES: readonly RockShape[] = [
     fine: false,
     twist: 0,
     lean: 0.06,
+    corners: 10,
+    lump: 0.18,
+    stretch: 0.3,
   },
   // rubble: chunky, uneven lumps on broad facets.
   {
@@ -152,6 +171,9 @@ const SHAPES: readonly RockShape[] = [
     fine: false,
     twist: 0.14,
     lean: 0.14,
+    corners: 12,
+    lump: 0.45,
+    stretch: 0.25,
   },
   // crystal: sharp ridges rising to a tall point.
   {
@@ -166,6 +188,9 @@ const SHAPES: readonly RockShape[] = [
     fine: false,
     twist: 0,
     lean: 0,
+    corners: 7,
+    lump: 0.12,
+    stretch: 0.45,
   },
 ];
 
@@ -187,10 +212,11 @@ const SURFACES: readonly RockSurface[] = [
     grain: 1.3,
     veinSites: 5,
     vein: 0,
+    crackle: 0.08,
+    crackleScale: 3,
     veinWidth: 0.012,
     veinLip: 0.45,
-    veinSaturate: 0.3,
-    veinWhite: 0.3,
+    veinColor: [0.66, 0.78, 0.92],
     inner: 0,
     fresnel: 0,
     glint: 0.12,
@@ -204,24 +230,25 @@ const SURFACES: readonly RockSurface[] = [
     identity: hexToRgb('#A5F3FC'),
     body: [0.3, 0.64, 1],
     gloss: 1.45,
-    albedo: 0.55,
+    albedo: 0.46,
     metal: 0.15,
     sheen: 0.12,
     edgeDark: 0,
     crease: 0,
-    rimLine: 1.6,
+    rimLine: 2.4,
     core: 0.22,
     halo: 0.5,
     pulse: 0.25,
     grain: 0.8,
     veinSites: 8,
-    vein: 0.55,
-    veinWidth: 0.011,
+    vein: 1.1,
+    crackle: 0.5,
+    crackleScale: 3.4,
+    veinWidth: 0.012,
     veinLip: 0,
-    veinSaturate: 0.8,
-    veinWhite: 0.2,
+    veinColor: [0.45, 0.92, 1],
     inner: 0.55,
-    fresnel: 0.6,
+    fresnel: 0.7,
     glint: 2.4,
     glintExponent: 160,
     smooth: 0.6,
@@ -232,26 +259,27 @@ const SURFACES: readonly RockSurface[] = [
   {
     identity: hexToRgb('#FDE68A'),
     body: [1, 0.72, 0.26],
-    gloss: 1.15,
-    albedo: 0.6,
+    gloss: 0.85,
+    albedo: 0.55,
     metal: 1,
-    sheen: 0.9,
+    sheen: 0.42,
     edgeDark: 0.3,
     crease: 0.35,
-    rimLine: 1.2,
+    rimLine: 2,
     core: 0,
-    halo: 0,
+    halo: 0.35,
     pulse: 0,
     grain: 1.6,
     veinSites: 5,
-    vein: 0.3,
+    vein: 1.1,
+    crackle: 0.3,
+    crackleScale: 2.6,
     veinWidth: 0.009,
     veinLip: 0.35,
-    veinSaturate: 0.5,
-    veinWhite: 0.4,
+    veinColor: [1, 0.74, 0.22],
     inner: 0,
     fresnel: 0,
-    glint: 1.5,
+    glint: 1.3,
     glintExponent: 70,
     smooth: 0.5,
     aniso: 1,
@@ -260,24 +288,25 @@ const SURFACES: readonly RockSurface[] = [
   // rubble: rough matte burnt orange, chunks parted by deep cracks with embers deep inside.
   {
     identity: hexToRgb('#FDBA74'),
-    body: [1, 0.56, 0.24],
+    body: [0.85, 0.4, 0.18],
     gloss: 0.1,
-    albedo: 0.8,
+    albedo: 0.5,
     metal: 0,
     sheen: 0,
     edgeDark: 0.45,
     crease: 0.45,
-    rimLine: 1,
+    rimLine: 1.8,
     core: 0,
-    halo: 0,
+    halo: 0.3,
     pulse: 0,
     grain: 1.7,
     veinSites: 6,
-    vein: 0.35,
+    vein: 1.2,
+    crackle: 0.55,
+    crackleScale: 3.8,
     veinWidth: 0.014,
-    veinLip: 0.7,
-    veinSaturate: 0.9,
-    veinWhite: 0.1,
+    veinLip: 0.55,
+    veinColor: [1, 0.42, 0.08],
     inner: 0,
     fresnel: 0,
     glint: 0.06,
@@ -289,27 +318,28 @@ const SURFACES: readonly RockSurface[] = [
   // crystal: deep violet gem, glowing violet veins through a translucent body, a breathing core.
   {
     identity: hexToRgb('#D8B4FE'),
-    body: [0.55, 0.26, 1],
+    body: [0.42, 0.18, 0.95],
     gloss: 1,
-    albedo: 0.5,
+    albedo: 0.3,
     metal: 0.3,
     sheen: 0.15,
     edgeDark: 0,
     crease: 0,
-    rimLine: 1.7,
-    core: 0.75,
+    rimLine: 2.4,
+    core: 0.7,
     halo: 1.5,
     pulse: 0.45,
     grain: 1.2,
     veinSites: 7,
-    vein: 1.5,
-    veinWidth: 0.013,
+    vein: 3.1,
+    crackle: 0.7,
+    crackleScale: 3.1,
+    veinWidth: 0.016,
     veinLip: 0,
-    veinSaturate: 0.95,
-    veinWhite: 0.25,
-    inner: 0.7,
+    veinColor: [0.74, 0.36, 1],
+    inner: 0.5,
     fresnel: 0.3,
-    glint: 1.3,
+    glint: 0.85,
     glintExponent: 110,
     smooth: 0.35,
     aniso: 0,
@@ -331,20 +361,20 @@ export const ROCK_LIGHT = {
   flashMs: 90,
   flashHold: 0.35,
   /** Light added at full flash on the facet facing the blow. */
-  flashGain: 0.9,
+  flashGain: 0.95,
   /** How tightly the facet flash hugs the hit direction (cosine power). */
-  flashFocus: 10,
+  flashFocus: 11,
   /** The whole rock lifts this share of the facet flash. */
   flashFloor: 0.03,
   /** The flash is the canon's hot orange, leaning this far toward the mineral. */
-  flashTint: 0.25,
+  flashTint: 0.4,
   /**
    * The burning spot where the bolt landed: a hot core `spotCore` wide (squared
    * rock-local radius) at `spotGain`, inside a bloom `spotBloom` wide at
    * `bloomGain`, just inside the rim at `spotInset` of the radius.
    */
-  spotCore: 0.02,
-  spotGain: 3.2,
+  spotCore: 0.025,
+  spotGain: 2.8,
   spotBloom: 0.12,
   bloomGain: 0.9,
   spotInset: 0.9,
@@ -353,17 +383,36 @@ export const ROCK_LIGHT = {
   edgeWidthMin: 0.3,
   edgeWidthMax: 0.85,
   /** The silhouette rim fades inward over this share of the rock's radius, within the clamp (pixels). */
-  rimWidth: 0.05,
-  rimWidthMin: 1.2,
-  rimWidthMax: 5,
+  rimWidth: 0.07,
+  rimWidthMin: 1.5,
+  rimWidthMax: 7,
   /**
    * Fissures burn this much brighter, and this much wider, at full damage:
    * the cracks that spread from a rock's fault are how wear reads.
    */
-  veinDamage: 2.4,
+  veinDamage: 1.5,
   veinDamageWidth: 1.8,
-  /** Fissures never draw under this many device pixels wide; thinner ones fade instead. */
+  /**
+   * Fissures never draw under this many device pixels wide; thinner ones fade
+   * instead, but a major vein keeps at least `veinCoverageFloor` of its light,
+   * so a small rock still shows its network.
+   */
   veinMinPixels: 0.9,
+  veinCoverageFloor: 0.5,
+  /**
+   * The fine crackle is this share of a vein's width, burns `crackleDamage`
+   * brighter at full damage, and fades in as the rock grows from
+   * `crackleFromPixels` to `crackleFullPixels` device pixels in radius, so a
+   * pebble never turns to noise.
+   */
+  crackleWidth: 0.55,
+  crackleDamage: 1.0,
+  crackleFromPixels: 12,
+  crackleFullPixels: 34,
+  /** Rough stone's grain is about this many device pixels across. */
+  gritPixels: 2.2,
+  /** Brushed metal's grain runs this many soft bands per rock-local unit across the brushing. */
+  brushCells: 7,
   /** A fissure's soft glow reaches this many core widths. */
   veinGlow: 3.5,
   /** A rock's halo reaches this many radii (the glow's falloff radius). */
@@ -371,9 +420,9 @@ export const ROCK_LIGHT = {
   /** A hit lights a halo this bright round any rock at full flash: the blow's burst of light. */
   flashHalo: 0.8,
   /** The silhouette's rim keeps this share of its light on the side facing the key. */
-  rimLineFloor: 0.18,
+  rimLineFloor: 0.38,
   /** Facets dim by up to this share as damage rises. */
-  damageDim: 0.32,
+  damageDim: 0.42,
   /** Exponent of the broad sheen lobe. */
   sheenExponent: 7,
   /** Core pulse period, in seconds. */
@@ -382,6 +431,13 @@ export const ROCK_LIGHT = {
   heatColor: [1.7, 1.6, 1.5] as Rgb,
   /** Heat keeps this share of the mineral's hue. */
   heatTint: 0.3,
+  /**
+   * Heat multiplies the lit body by up to `1 + heatGain` and adds `heatLift` of
+   * the heat color on top, so a white-hot rock keeps its facets instead of
+   * going flat.
+   */
+  heatGain: 1.4,
+  heatLift: 0.3,
 } as const;
 
 /**
@@ -467,9 +523,9 @@ export const ROCK_MINERAL_GLSL = [
   table(SURFACES, (s) => s.veinSites, 'SURFACE_VEIN_SITES'),
   table(SURFACES, (s) => s.vein, 'SURFACE_VEIN'),
   table(SURFACES, (s) => s.veinWidth, 'SURFACE_VEIN_WIDTH'),
+  table(SURFACES, (s) => s.crackle, 'SURFACE_CRACKLE'),
+  table(SURFACES, (s) => s.crackleScale, 'SURFACE_CRACKLE_SCALE'),
   table(SURFACES, (s) => s.veinLip, 'SURFACE_VEIN_LIP'),
-  table(SURFACES, (s) => s.veinSaturate, 'SURFACE_VEIN_SATURATE'),
-  table(SURFACES, (s) => s.veinWhite, 'SURFACE_VEIN_WHITE'),
   table(SURFACES, (s) => s.inner, 'SURFACE_INNER'),
   table(SURFACES, (s) => s.fresnel, 'SURFACE_FRESNEL'),
   table(SURFACES, (s) => s.glint, 'SURFACE_GLINT'),
@@ -478,4 +534,5 @@ export const ROCK_MINERAL_GLSL = [
   table(SURFACES, (s) => s.aniso, 'SURFACE_ANISO'),
   table(SURFACES, (s) => s.grit, 'SURFACE_GRIT'),
   vectorTable(SURFACES, (s) => s.body, 'SURFACE_BODY'),
+  vectorTable(SURFACES, (s) => s.veinColor, 'SURFACE_VEIN_COLOR'),
 ].join('\n');

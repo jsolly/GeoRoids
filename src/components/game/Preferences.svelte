@@ -100,7 +100,8 @@
     background: #94a3b8;
   }
   .setting :global(.setting-switch[data-state='checked'] [data-slot='switch-thumb']) {
-    transform: translateX(16px);
+    /* Replaces the primitive's own `translate`; a transform would add to it. */
+    translate: 16px 0;
     background: #f0fdfa;
   }
 </style>

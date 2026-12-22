@@ -97,9 +97,9 @@ const PHONE = {
   gap: 6,
   /** The radar's range plate hangs this far under its rim. */
   radarPlate: 8,
-  /** The row of pads left of the radar: Brake, Lock and Tool (`ActionControls.svelte`). */
+  /** The pads left of the radar: Hangar over Brake, Lock and Tool (`ActionControls.svelte`). */
   padsWidth: 262,
-  padsHeight: 80,
+  padsHeight: 128,
 } as const;
 
 /** Notices start this far under the phone's top cluster. */

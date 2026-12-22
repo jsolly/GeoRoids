@@ -8,6 +8,7 @@
   import RadarIcon from '@lucide/svelte/icons/radar';
   import RocketIcon from '@lucide/svelte/icons/rocket';
   import SatelliteDishIcon from '@lucide/svelte/icons/satellite-dish';
+  import WrenchIcon from '@lucide/svelte/icons/wrench';
   import { untrack } from 'svelte';
   import type { HaulerUtilityId, ScoutUtilityId } from '../../../shared-types';
   import type { ActionControlsView, TouchActionElements } from '../../input/touchControls';
@@ -17,10 +18,12 @@
     view,
     mountActions,
     onequip,
+    onhangar,
   }: {
     view: ActionControlsView;
     mountActions: (elements: TouchActionElements) => () => void;
     onequip: (toolId: HaulerUtilityId | ScoutUtilityId) => void;
+    onhangar: () => void;
   } = $props();
   /** Each tool's phone pad: a one-word label that fits it, and an icon. */
   const TOOL_PADS = {
@@ -170,6 +173,34 @@
         <span class="pad-charge" aria-hidden="true"></span>
       </Button>
     {/if}
+    {#if view.touchMode}
+      <Button
+        id="hangar-chip"
+        variant="outline"
+        class={['hangar-chip', { 'is-idle': view.ability.unavailable }]}
+        onclick={onhangar}
+        disabled={view.ability.unavailable}
+        aria-label={`Hangar. Flying with ${view.fitted}.`}
+      >
+        <WrenchIcon aria-hidden="true" /><span class="pad-label">Hangar</span>
+      </Button>
+    {/if}
+    {#if !view.touchMode}
+      <Button
+        id="hangar-dock"
+        variant="outline"
+        class="hangar-dock"
+        title={`Hangar (H). Flying with ${view.fitted}.`}
+        aria-keyshortcuts="H"
+        disabled={view.ability.unavailable}
+        onclick={onhangar}
+      >
+        <span class="hangar-dock-text">
+          <span>HANGAR<kbd class="dock-kbd">H</kbd></span>
+          <span class="hangar-fit">{view.fitted}</span>
+        </span>
+      </Button>
+    {/if}
   </div>
 </div>
 
@@ -283,6 +314,21 @@
     color: #5eead4;
     font-family: var(--font-sans, system-ui, sans-serif);
   }
+  /* Refits happen between flights, so the way into the hangar is a slimmer pad over the row. */
+  .is-touch .action-dock > :global(button.hangar-chip) {
+    flex-direction: row;
+    grid-row: 1;
+    grid-column: 1 / span 2;
+    justify-self: start;
+    gap: 6px;
+    width: auto;
+    height: 44px;
+    padding: 0 14px 0 12px;
+  }
+  .is-touch .action-dock > :global(button.hangar-chip > svg) {
+    width: 18px;
+    height: 18px;
+  }
   .is-touch .action-dock > :global(button > svg) {
     width: 24px;
     height: 24px;
@@ -341,6 +387,7 @@
     transform: translateY(1px);
   }
   .is-desktop :global(.touch-ability),
+  .is-desktop :global(.hangar-dock),
   .is-desktop :global(.touch-brake) {
     position: static;
     transform: none;
@@ -372,6 +419,7 @@
       gap: 10px;
     }
     .is-desktop :global(.touch-ability),
+    .is-desktop :global(.hangar-dock),
     .is-desktop :global(.touch-brake) {
       height: 46px;
       font-size: 0.8rem;
@@ -380,6 +428,19 @@
   .is-desktop :global(.touch-ability.is-cooling),
   .is-desktop :global(.touch-ability[aria-disabled='true']) {
     color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  }
+  /* The way into the hangar names the drive and laser the ship flies with. */
+  .hangar-dock-text {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    line-height: 1.1;
+  }
+  .hangar-fit {
+    color: #5eead4;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   /* Each scroll answers on the button: the new tool slides in, or the only one shakes. */
   .tool-name {

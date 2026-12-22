@@ -108,6 +108,7 @@ function lowEndFloor(
   const impacts: readonly SfxAssetId[] = [
     'impact-sub',
     'boom',
+    'smash-roll',
     'hull-plate',
     'furnace-swallow',
     'tow-snap',
@@ -124,23 +125,22 @@ const STINGER_GLUE: CompressorOptions = {
   kneeDb: 6,
 };
 
-/** The score leaves the low end to impacts: below this it rolls off at 24 dB per octave. */
-const SCORE_FLOOR_HZ = 100;
+/** Under this a loop only eats headroom: no speaker the game is heard on plays it. */
+const LOOP_FLOOR_HZ = 32;
 
 /**
- * Carve the score's sub out of a loop: a 40-100 Hz drone under every bar is
- * what made a smash's thump vanish into the bed. The loop is filtered as its
- * second of two tiled copies, so the filter enters it already settled and
- * the seam stays seamless.
+ * Clear a music loop's subsonics. The loop is filtered as the second of two
+ * tiled copies, so the filter enters it already settled and the seam stays
+ * seamless.
  */
-function carveScoreLoop(bus: Stereo): Stereo {
+function clearLoopSubsonic(bus: Stereo): Stereo {
   const length = bus.left.length;
   const out: Stereo = { left: new Float32Array(length), right: new Float32Array(length) };
   for (const side of ['left', 'right'] as const) {
     const tiled = new Float32Array(length * 2);
     tiled.set(bus[side], 0);
     tiled.set(bus[side], length);
-    filter(tiled, 'highpass', SCORE_FLOOR_HZ, 0.7, 0, 2);
+    filter(tiled, 'highpass', LOOP_FLOOR_HZ, 0.7, 0, 2);
     out[side] = tiled.slice(length);
   }
   return out;
@@ -256,22 +256,25 @@ function* renderAll(options: Options): Generator<Rendered> {
     }
   }
   if (wanted('title')) {
-    const raw = TITLE_RECIPE();
+    const raw = clearLoopSubsonic(TITLE_RECIPE());
     yield {
       id: 'title',
       variant: 1,
       bus: padLoop(master(raw, integratedLufs(raw), SCORE_TARGET_LUFS - 1, true)),
     };
   }
-  const stemIds = ['score-pad', 'score-pulse', 'score-drums', 'score-lead'] as const;
+  const stemIds = ['score-cruise', 'score-pulse', 'score-drums', 'score-lead'] as const;
   if (stemIds.some(wanted)) {
     const rendered = renderScoreStems();
-    const pad = carveScoreLoop(rendered.pad);
-    const stems = [pad, ...[rendered.pulse, rendered.drums, rendered.lead].map(carveScoreLoop)];
+    const cruise = clearLoopSubsonic(rendered.cruise);
+    const stems = [
+      cruise,
+      ...[rendered.pulse, rendered.drums, rendered.lead].map(clearLoopSubsonic),
+    ];
     // One gain for all four keeps the composed balance between stems.
     const together: Stereo = {
-      left: pad.left.map((_, i) => stems.reduce((sum, stem) => sum + (stem.left[i] ?? 0), 0)),
-      right: pad.right.map((_, i) => stems.reduce((sum, stem) => sum + (stem.right[i] ?? 0), 0)),
+      left: cruise.left.map((_, i) => stems.reduce((sum, stem) => sum + (stem.left[i] ?? 0), 0)),
+      right: cruise.right.map((_, i) => stems.reduce((sum, stem) => sum + (stem.right[i] ?? 0), 0)),
     };
     const level = integratedLufs(together);
     for (const [index, id] of stemIds.entries()) {

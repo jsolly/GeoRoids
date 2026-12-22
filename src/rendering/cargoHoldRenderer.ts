@@ -1,14 +1,12 @@
-import { cargoCapacity } from '../../shared/economy';
 import type { Position, ShipKitId } from '../../shared-types';
 import { PALETTE } from '../constants';
-import type { Player } from '../entities/player/Player';
 import { hexToRgba } from '../utils/colorUtils';
-import { canvasManager } from './canvasSurface';
 import type { DrawingContext } from './drawingContext';
 
-const holdScreen = { x: 0, y: 0 };
-
-/** Hull-local holds sit aft of the cockpit and clear of the equipped tool. */
+/**
+ * The Wiki art's hull-local holds, aft of the cockpit and clear of the equipped
+ * tool; the game's lit bays (`cargoBay` in `scene/shipModels.ts`) sit on the same decks.
+ */
 const CARGO_BAYS: Record<
   ShipKitId,
   { forward: number; length: number; width: number; columns: number; rows: number }
@@ -17,36 +15,7 @@ const CARGO_BAYS: Record<
   hauler: { forward: -0.6, length: 0.4, width: 0.52, columns: 4, rows: 3 },
 };
 
-export function drawCargoHolds(players: readonly Player[], viewer: Position): void {
-  const ctx = canvasManager.getContext();
-  if (!ctx) {
-    return;
-  }
-  const scale = canvasManager.getPlayfieldScale();
-  const now = performance.now();
-  for (const player of players) {
-    if (
-      player.ship.health <= 0 ||
-      player.ship.exploding ||
-      player.ship.furnaceTransit ||
-      (player.ship.blinkCount > 0 && !player.ship.blinkOn)
-    ) {
-      continue;
-    }
-    canvasManager.worldToScreenInto(holdScreen, player.ship.position, viewer);
-    drawCargoHoldArtwork(ctx, {
-      position: holdScreen,
-      radius: player.ship.r * scale,
-      angle: player.ship.angle,
-      kitId: player.ship.kitId,
-      color: player.color,
-      fraction: player.cargo / cargoCapacity(player.ship.kitId),
-      now,
-    });
-  }
-}
-
-/** Cargo crates fill the ship's recessed bay from aft to fore as the hold fills. */
+/** Flat Wiki demonstration art: cargo crates fill the bay from aft to fore as the hold fills. */
 export function drawCargoHoldArtwork(
   ctx: DrawingContext,
   {

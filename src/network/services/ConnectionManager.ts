@@ -1,4 +1,6 @@
 import { isAsteroidMaterial } from '../../../shared/asteroidMaterials';
+import { STOCK_LOADOUT, sameLoadout } from '../../../shared/loadout';
+import { loadoutShotCooldown } from '../../../shared/loadoutStats';
 import { readImpacts } from '../../../shared/physics/impact';
 import { readTowEvent } from '../../../shared/physics/towSpring';
 import {
@@ -51,7 +53,7 @@ import { resetRouteMusic } from '../../audio/routeMusic';
 import { stopSatelliteOrbit, syncSatelliteOrbit } from '../../audio/satelliteOrbitSound';
 import { playCue } from '../../audio/soundEngine';
 import { withoutWorldAudio } from '../../audio/spatialAudio';
-import { noteRockChip, playImpacts, playSettlementMilestone } from '../../audio/worldSounds';
+import { playImpacts, playRockChip, playSettlementMilestone } from '../../audio/worldSounds';
 import { GameStateManager } from '../../core/services/GameStateManager';
 import {
   noteDebugPingSent,
@@ -78,6 +80,7 @@ import { setRolyPolys } from '../../physics/terrain/rolyPolySession';
 import { setSpiderField } from '../../physics/terrain/spiderSession';
 import { setBeltRecovery } from '../../rendering/beltRenderer';
 import { clearSurgeRings, noteSurgeRing } from '../../rendering/surgeRingRenderer';
+import { getPreferredLoadout } from '../../runtime/shipLoadout';
 import { getSelectedShipKitId } from '../../runtime/shipSelection';
 import { getClientReleaseId } from '../../utils/buildInfo';
 import { setClientLogContext } from '../../utils/clientLogContext';
@@ -1156,7 +1159,7 @@ export class ConnectionManager {
     if (!ship || ship.furnaceTransit) {
       return false;
     }
-    const pose = this.motionReconciliation.buildHandoffPose(ship);
+    const pose = this.motionReconciliation.buildPose(ship, this.rockMotion.takeBounces());
     if (pose) {
       Object.assign(playerState, pose);
     }
@@ -1464,6 +1467,9 @@ export class ConnectionManager {
         break;
       case 'townStoreResult':
         window.dispatchEvent(new CustomEvent('townStoreResult', { detail: data }));
+        break;
+      case 'loadoutResult':
+        window.dispatchEvent(new CustomEvent('loadoutResult', { detail: data }));
         break;
       case 'furnaceDelivery':
         this.handleFurnaceDelivery(data as FurnaceDelivery);
@@ -1910,6 +1916,14 @@ export class ConnectionManager {
           delete entity.ship.playerMotion;
         }
         entity.name = entityData.name;
+        const loadout = entityData.loadout ?? STOCK_LOADOUT;
+        if (!sameLoadout(entity.ship.loadout, loadout)) {
+          entity.ship.loadout = loadout;
+          entity.ship.shotCooldown = loadoutShotCooldown(entity.ship);
+          if (entity.type === 'local') {
+            window.dispatchEvent(new CustomEvent('loadoutChanged'));
+          }
+        }
         if (entityData.botRole) {
           entity.botRole = entityData.botRole;
         } else {
@@ -2229,6 +2243,11 @@ export class ConnectionManager {
           data: { utilityId: utility },
         });
       }
+      // The title hangar's refit flies with the pilot inside the launch window.
+      const refit = getPreferredLoadout();
+      if (refit) {
+        this.sendMessage({ type: 'setLoadout', id: localPlayer.id, data: { loadout: refit } });
+      }
     }
   }
 
@@ -2259,10 +2278,17 @@ export class ConnectionManager {
   }
 
   private handleAsteroidDestroyed(data: AsteroidDestroyEvent): void {
+    const debris = isBreakDebris(data.debris) ? data.debris : undefined;
+    if (data.debris !== undefined && !debris) {
+      // The rock still broke: only its dust and sparks are lost with the report.
+      logger.error('NETWORK', 'Rejected invalid break debris', undefined, {
+        asteroidId: data.asteroidId,
+      });
+    }
     notifyAsteroidDestroyed({
       asteroidId: data.asteroidId,
       ...(data.origin !== undefined ? { origin: data.origin } : {}),
-      ...(isBreakDebris(data.debris) ? { debris: data.debris } : {}),
+      ...(debris ? { debris } : {}),
       ...(data.consumedBy === 'furnace' ? { consumedBy: 'furnace' as const } : {}),
       ...(data.cause === 'smash' ? { cause: 'smash' as const } : {}),
     });
@@ -2283,14 +2309,16 @@ export class ConnectionManager {
     }
     notifyAsteroidHit(data);
     const own = data.shooterId === PlayerManager.getInstance().getLocalPlayer()?.id;
-    noteRockChip(data.asteroidId, own);
-    playCue(own ? 'mining-hit' : 'wing-hit', {
-      at: data.position,
-      ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
-      ...(typeof data.wear === 'number' && Number.isFinite(data.wear)
-        ? { progress: data.wear }
-        : {}),
-    });
+    playRockChip(
+      {
+        asteroidId: data.asteroidId,
+        at: data.position,
+        own,
+        ...(isAsteroidMaterial(data.material) ? { material: data.material } : {}),
+        ...(typeof data.wear === 'number' && Number.isFinite(data.wear) ? { wear: data.wear } : {}),
+      },
+      performance.now()
+    );
   }
 
   /**
@@ -2305,7 +2333,7 @@ export class ConnectionManager {
       return;
     }
     notifyRockImpacts(impacts);
-    playImpacts(impacts);
+    playImpacts(impacts, performance.now());
   }
 
   /**

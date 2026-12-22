@@ -1,6 +1,7 @@
 <script lang="ts">
   import { injectSpeedInsights } from '@vercel/speed-insights';
   import { onMount, untrack } from 'svelte';
+  import { STOCK_LOADOUT } from '../../../shared/loadout';
   import type { DebugDiagnosticSnapshot, ShipKitId } from '../../../shared-types';
   import { debugIsOn } from '../../constants/user-preferences';
   import {
@@ -21,6 +22,7 @@
   import DebugReportForm from './DebugReportForm.svelte';
   import FieldHints from './FieldHints.svelte';
   import GameOverlay from './GameOverlay.svelte';
+  import HangarScreen from './HangarScreen.svelte';
   import HudReadout from './HudReadout.svelte';
   import PhoneCollector from './PhoneCollector.svelte';
   import ShipToolsPanel from './ShipToolsPanel.svelte';
@@ -33,6 +35,7 @@
       initialName: '',
       fallbackName: 'Pilot',
       selectedKit: 'scout',
+      loadout: STOCK_LOADOUT,
       preferences: {
         sound: false,
         music: false,
@@ -49,6 +52,7 @@
     failureNotice: null,
     overlay: null,
     shipTools: null,
+    hangar: null,
     townStore: null,
     townTravel: null,
     debug: null,
@@ -61,6 +65,7 @@
       braking: false,
       toolCycle: { count: 0, changed: false },
       tools: [],
+      fitted: '',
       ability: {
         name: 'Ability',
         ready: false,
@@ -185,6 +190,34 @@
   // Leaving play, or unmounting the shell, drops a hold in progress. The derived value changes
   // only when play starts or ends, so ordinary view updates leave a hold alone.
   const radarInPlay = $derived(view.inPlay);
+  /**
+   * Enter Universe's panels fade over `MENU_FADE_MS` (`StartScreen.svelte`); a join answered
+   * sooner keeps the menu up, inert, until they are gone, so it never vanishes on one frame.
+   */
+  const MENU_FADE_MS = 220;
+  let menuFading = $state(false);
+  let joinedFromMenu = false;
+  $effect(() => {
+    // In play, only play's start or end re-runs this, so the fade's timer survives view updates.
+    if (!radarInPlay) {
+      if (view.joining) {
+        joinedFromMenu = true;
+      }
+      return;
+    }
+    if (!joinedFromMenu) {
+      return;
+    }
+    joinedFromMenu = false;
+    menuFading = true;
+    const timer = setTimeout(() => {
+      menuFading = false;
+    }, MENU_FADE_MS);
+    return () => {
+      clearTimeout(timer);
+      menuFading = false;
+    };
+  });
   $effect(() => {
     if (!radarInPlay) {
       cancelRadarPress();
@@ -279,6 +312,11 @@
   function setPreference(kind: GamePreference, enabled: boolean) {
     if (startup.kind === 'ready') {
       startup.runtime.commands.setPreference(kind, enabled);
+    }
+  }
+  function openHangar() {
+    if (startup.kind === 'ready') {
+      startup.runtime.commands.openHangar();
     }
   }
   function closeShipTools() {
@@ -382,7 +420,7 @@
 <div id="safe-area-probe" aria-hidden="true"></div>
 <canvas id="title-stage" bind:this={titleCanvas} aria-hidden="true"></canvas>
 <main id="gameWrapper" bind:this={wrapper}>
-  <div id="start-screen" hidden={view.inPlay}>
+  <div id="start-screen" hidden={view.inPlay && !menuFading} inert={view.inPlay}>
     <StartScreen
       view={view.menu}
       bind:playerName={
@@ -400,6 +438,7 @@
       onretry={() => retry()}
       onselectship={selectShip}
       onpreference={setPreference}
+      onhangar={openHangar}
     >
       {#if view.debug && startup.kind === 'ready'}
         <DebugPanel
@@ -425,6 +464,7 @@
         view={view.controls}
         mountActions={startup.runtime.commands.mountTouchActions}
         onequip={startup.runtime.commands.equipShipTool}
+        onhangar={openHangar}
       />
       <!-- The radar itself opens the universe map: a click on desktop, a press and hold on a phone. -->
       <button
@@ -500,6 +540,7 @@
         travel={view.townTravel}
         ontravel={startup.runtime.commands.requestFurnaceTravel}
         onclose={() => closeTownStore(true)}
+        onhangar={openHangar}
       />
     {/if}
   </GameOverlay>
@@ -533,6 +574,18 @@
       onclose={startup.runtime.commands.closeUniverseMap}
       fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
       restoreFocus={view.overlay === null && view.inPlay}
+    />
+    <HangarScreen
+      open={view.overlay === 'hangar'}
+      view={view.hangar}
+      touch={touchControls}
+      onclose={startup.runtime.commands.closeHangar}
+      ontab={startup.runtime.commands.selectHangarTab}
+      onfit={startup.runtime.commands.fitModule}
+      onequip={startup.runtime.commands.equipShipTool}
+      onselectship={selectShip}
+      fallbackFocusTarget={() => (view.inPlay ? canvas : null)}
+      restoreFocus={view.overlay === null}
     />
     <FieldHints hints={view.hints} onactivate={startup.runtime.commands.activateHint} />
     {#if view.phone}<div hidden={view.overlay !== null}>

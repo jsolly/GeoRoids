@@ -1,3 +1,4 @@
+import { loadoutScanReach } from '../../shared/loadoutStats';
 import { isRockFragment } from '../../shared/physics/fragments';
 import { clearHaulerLatch } from '../../shared/shipAbilities';
 import { hullRadiusForKit } from '../../shared/shipKits';
@@ -53,10 +54,12 @@ export class SpiderField {
             : {}),
           radius: hullRadiusForKit(entity.kitId),
           cargo: entity.cargo,
-          scanning:
+          scanReach:
             entity.kitId === 'scout' &&
             scoutUtilityOf(entity) === 'mineral_scan' &&
-            entity.abilityActiveFrames > 0,
+            entity.abilityActiveFrames > 0
+              ? loadoutScanReach(entity)
+              : 0,
         })),
       nowFrame: frame,
       onNestCreated: (nest) => {

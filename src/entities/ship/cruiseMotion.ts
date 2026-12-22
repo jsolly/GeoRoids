@@ -1,15 +1,24 @@
 import { GAME, SHIP } from '../../../shared/constants/gameplay';
+import { loadoutThrust } from '../../../shared/loadoutStats';
+import { cruiseVelocity } from '../../../shared/shipFlight';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { terrainCruiseVelocity } from '../../../shared/terrainTravel';
 import type { Ship } from './Ship';
 
-/** Cruise follows the nose with a bidirectional bonus for following contours. */
+/**
+ * Cruise follows the nose with a bidirectional bonus for following contours.
+ * The engines push along the nose and hold off any drift across it, so only the
+ * speed the hull already has along the nose carries on. That speed is negative
+ * for a hull a tow cable or a bounce sent backwards, and the engines have to
+ * win it back.
+ */
 export function advanceCruiseVelocity(
-  ship: Pick<Ship, 'position' | 'velocity' | 'angle'>,
+  ship: Pick<Ship, 'position' | 'velocity' | 'angle' | 'kitId' | 'loadout'>,
   speedLimit: number
 ): void {
-  const speed = Math.hypot(ship.velocity.x, ship.velocity.y);
-  const acceleration = SHIP.THRUST / GAME.FPS;
+  const nose = cruiseVelocity(ship.angle, 1);
+  const speed = ship.velocity.x * nose.x + ship.velocity.y * nose.y;
+  const acceleration = loadoutThrust(ship) / GAME.FPS;
   const target = terrainCruiseVelocity(ship.position, ship.angle, speedLimit);
   const targetSpeed = Math.hypot(target.x, target.y);
   const propelledSpeed =

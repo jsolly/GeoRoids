@@ -28,7 +28,7 @@
  *   the camera's motion, so fast and slow flight read differently.
  */
 
-import { splineWeights } from '../../../shared/heightfield';
+import { splineSlopes, splineWeights } from '../../../shared/heightfield';
 import { TERRAIN } from '../../../shared/terrainConfig';
 import { PALETTE } from '../../constants';
 import type { TerrainHeights } from '../../physics/terrain/terrainSession';
@@ -45,7 +45,7 @@ const CONTOUR_INDEX_EVERY = 5;
  */
 const RELIEF = {
   /** Basin, flank and ridge albedo of the terraces. */
-  deep: [0.062, 0.038, 0.158] as Rgb,
+  deep: [0.074, 0.046, 0.186] as Rgb,
   flank: [0.03, 0.084, 0.186] as Rgb,
   high: [0.112, 0.244, 0.296] as Rgb,
   /** Height at which the tint is ~76% of the way from the middle to an extreme. */
@@ -71,8 +71,12 @@ const RELIEF = {
   stepShadowShade: 0.62,
   lipWidth: 5,
   lip: [0.1, 0.14, 0.19] as Rgb,
-  /** Below this slope (height per world unit) terraces are too far apart to cast steps. */
-  stepSlope: 0.00012,
+  /**
+   * Ground flatter than `stepSlope` (height per world unit) has no terrace edge to speak of: the
+   * steps melt into it, and are fully cut from `stepFull` up.
+   */
+  stepSlope: 0.00006,
+  stepFull: 0.0002,
   /** Cavity: a sample this far (in height) under its neighbourhood's mean is fully occluded. */
   cavityScale: 0.08,
   /** Neighbourhood half width, in samples, the cavity is measured against. */
@@ -170,7 +174,7 @@ export const FLOOR_LIGHT = {
   /** Lights one frame carries; when full, a stronger light replaces the weakest. */
   capacity: 16,
   /** Contour ink brightness with no light near it, as a share of its lit look. */
-  ambient: 0.4,
+  ambient: 0.46,
   /** The most light can lift a line, as a share of its lit look. */
   maxGain: 1.4,
   /** How far a fully lit line turns toward the light's color. */
@@ -625,6 +629,11 @@ export function reliefNormal(sample: Readonly<ReliefSample>, out: ReliefNormal):
 
 const shadeNormal: ReliefNormal = [0, 0, 1];
 
+function smoothstep(from: number, to: number, value: number): number {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
 /** Where a point sits among the terrace steps around it (see `terraceAt`). */
 interface TerraceSample {
   /** Height of the terrace under the point, blended across its edges within one pixel. */
@@ -661,20 +670,22 @@ function terraceAt(
   // How much of this pixel lies on the terrace over the edge above, and under the one below.
   const over = Math.max(0, 0.5 - toUp / footprint);
   const under = Math.max(0, 0.5 - toDown / footprint);
-  out.height = (Math.floor(level) + 0.5 + over - under) * interval;
+  const cut = smoothstep(r.stepSlope, r.stepFull, steep);
+  const terrace = (Math.floor(level) + 0.5 + over - under) * interval;
+  out.height = sample.height + (terrace - sample.height) * cut;
   out.shadow = 0;
   out.lip = 0;
-  if (steep < r.stepSlope) {
+  if (cut <= 0) {
     return out;
   }
   const facing = (sample.slopeX * KEY_PLANAR[0] + sample.slopeY * KEY_PLANAR[1]) / steep;
   if (facing > 0) {
     const t = Math.max(0, 1 - toUp / (r.stepShadow * facing + footprint));
-    out.shadow = Math.max(t * t * (1 - over), under);
+    out.shadow = Math.max(t * t * (1 - over), under) * cut;
   } else {
     const width = r.lipWidth + footprint;
     const t = Math.max(0, 1 - toDown / width);
-    out.lip = Math.max(t * t * (1 - under), over) * -facing * (r.lipWidth / width);
+    out.lip = Math.max(t * t * (1 - under), over) * -facing * (r.lipWidth / width) * cut;
   }
   return out;
 }
@@ -809,6 +820,8 @@ export function floorReliefFor(terrain: TerrainHeights): FloorRelief {
   return relief;
 }
 
+const splineSlopeX = new Float64Array(4);
+const splineSlopeY = new Float64Array(4);
 const splineX = new Float64Array(4);
 const splineY = new Float64Array(4);
 
@@ -829,6 +842,8 @@ export function reliefAt(
   const j = Math.floor(v);
   splineWeights(u - i, splineX, 0);
   splineWeights(v - j, splineY, 0);
+  splineSlopes(u - i, splineSlopeX);
+  splineSlopes(v - j, splineSlopeY);
   out.height = 0;
   out.slopeX = 0;
   out.slopeY = 0;
@@ -837,9 +852,10 @@ export function reliefAt(
     for (let k = 0; k < 4; k++) {
       const weight = (splineX[k] as number) * (splineY[m] as number);
       const o = ((j - 1 + m) * dim + i - 1 + k) * 4;
-      out.height += weight * (samples[o] as number);
-      out.slopeX += (weight * (samples[o + 1] as number)) / RELIEF.slopeStore;
-      out.slopeY += (weight * (samples[o + 2] as number)) / RELIEF.slopeStore;
+      const height = samples[o] as number;
+      out.height += weight * height;
+      out.slopeX += ((splineSlopeX[k] as number) * (splineY[m] as number) * height) / cell;
+      out.slopeY += ((splineX[k] as number) * (splineSlopeY[m] as number) * height) / cell;
       out.cavity += weight * (samples[o + 3] as number);
     }
   }
@@ -908,7 +924,7 @@ float cellHash(ivec2 c, uint seed) {
 
 /**
  * GLSL twin of the relief: `sampleRelief` rebuilds the terrain surface at a
- * world point from a patch's control heights (a cubic B-spline in four bilinear taps); `reliefSampleNormal` and `shadeRelief` are
+ * world point from a patch's control heights (a cubic B-spline); `reliefSampleNormal` and `shadeRelief` are
  * `reliefNormal` and `shadeRelief`. `map` is the patch's origin x and y,
  * lattice samples per world unit and 1 / samples per side.
  */
@@ -931,31 +947,33 @@ float hazeDensity(vec2 world) {
   float t = clamp((n - ${glslFloat(RELIEF.hazeFrom)}) / ${glslFloat(RELIEF.hazeTo - RELIEF.hazeFrom)}, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
-vec4 reliefTap(sampler2D bake, vec2 texel, float inverseDim) {
-  vec4 s = texture(bake, texel * inverseDim);
-  return vec4(s.x, s.yz / ${glslFloat(RELIEF.slopeStore)}, s.w);
-}
-// height, slope x, slope y (height per world unit), cavity.
+// height, slope x, slope y (height per world unit), cavity: the exact surface, from the 4 x 4
+// control points round the point. The bake holds full floats, which are fetched, never filtered:
+// half floats and filter weights are too coarse to put a gentle slope's ledge on its line.
 vec4 sampleRelief(sampler2D bake, vec2 world, vec4 map) {
   vec2 st = (world - map.xy) * map.z;
-  vec2 i = floor(st);
-  vec2 f = st - i;
+  vec2 cell = floor(st);
+  vec2 f = st - cell;
   vec2 f2 = f * f;
   vec2 f3 = f2 * f;
-  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
-  vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
-  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
-  vec2 w3 = f3 / 6.0;
-  vec2 g0 = w0 + w1;
-  vec2 g1 = w2 + w3;
-  vec2 h0 = i - 0.5 + w1 / g0;
-  vec2 h1 = i + 1.5 + w3 / g1;
-  return g0.y * (g0.x * reliefTap(bake, vec2(h0.x, h0.y), map.w) + g1.x * reliefTap(bake, vec2(h1.x, h0.y), map.w))
-    + g1.y * (g0.x * reliefTap(bake, vec2(h0.x, h1.y), map.w) + g1.x * reliefTap(bake, vec2(h1.x, h1.y), map.w));
+  vec4 wx = vec4(1.0 - 3.0 * f.x + 3.0 * f2.x - f3.x, 4.0 - 6.0 * f2.x + 3.0 * f3.x, 1.0 + 3.0 * f.x + 3.0 * f2.x - 3.0 * f3.x, f3.x) / 6.0;
+  vec4 wy = vec4(1.0 - 3.0 * f.y + 3.0 * f2.y - f3.y, 4.0 - 6.0 * f2.y + 3.0 * f3.y, 1.0 + 3.0 * f.y + 3.0 * f2.y - 3.0 * f3.y, f3.y) / 6.0;
+  vec4 sx = vec4(-1.0 + 2.0 * f.x - f2.x, -4.0 * f.x + 3.0 * f2.x, 1.0 + 2.0 * f.x - 3.0 * f2.x, f2.x) * 0.5 * map.z;
+  vec4 sy = vec4(-1.0 + 2.0 * f.y - f2.y, -4.0 * f.y + 3.0 * f2.y, 1.0 + 2.0 * f.y - 3.0 * f2.y, f2.y) * 0.5 * map.z;
+  ivec2 last = textureSize(bake, 0) - 1;
+  vec4 relief = vec4(0.0);
+  for (int m = 0; m < 4; m++) {
+    for (int k = 0; k < 4; k++) {
+      vec2 control = texelFetch(bake, clamp(ivec2(cell) + ivec2(k - 1, m - 1), ivec2(0), last), 0).xw;
+      relief += vec4(control.x * vec3(wx[k] * wy[m], sx[k] * wy[m], wx[k] * sy[m]), control.y * wx[k] * wy[m]);
+    }
+  }
+  return relief;
 }
-// One bilinear tap: enough for a line fragment's normal.
+// One bilinear tap of the half-float bake: enough for a line fragment's normal.
 vec4 sampleReliefFast(sampler2D bake, vec2 world, vec4 map) {
-  return reliefTap(bake, (world - map.xy) * map.z + 0.5, map.w);
+  vec4 s = texture(bake, ((world - map.xy) * map.z + 0.5) * map.w);
+  return vec4(s.x, s.yz / ${glslFloat(RELIEF.slopeStore)}, s.w);
 }
 vec3 reliefSampleNormal(vec4 relief) {
   return normalize(vec3(-relief.yz * ${glslFloat(RELIEF.exaggeration)}, 1.0));
@@ -970,16 +988,17 @@ vec4 terraceAt(vec4 relief, float footprint) {
   float toDown = above * run;
   float over = max(0.0, 0.5 - toUp / footprint);
   float under = max(0.0, 0.5 - toDown / footprint);
-  float height = (floor(level) + 0.5 + over - under) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)};
-  if (steep < ${glslFloat(RELIEF.stepSlope)}) { return vec4(height, 0.0, 0.0, steep); }
+  float cut = smoothstep(${glslFloat(RELIEF.stepSlope)}, ${glslFloat(RELIEF.stepFull)}, steep);
+  float height = mix(relief.x, (floor(level) + 0.5 + over - under) * ${glslFloat(TERRAIN.CONTOUR_INTERVAL)}, cut);
+  if (cut <= 0.0) { return vec4(height, 0.0, 0.0, steep); }
   float facing = dot(relief.yz, vec2(${glslFloat(KEY_PLANAR[0])}, ${glslFloat(KEY_PLANAR[1])})) / steep;
   if (facing > 0.0) {
     float t = max(0.0, 1.0 - toUp / (${glslFloat(RELIEF.stepShadow)} * facing + footprint));
-    return vec4(height, max(t * t * (1.0 - over), under), 0.0, steep);
+    return vec4(height, max(t * t * (1.0 - over), under) * cut, 0.0, steep);
   }
   float width = ${glslFloat(RELIEF.lipWidth)} + footprint;
   float t = max(0.0, 1.0 - toDown / width);
-  float lip = max(t * t * (1.0 - under), over) * -facing * ${glslFloat(RELIEF.lipWidth)} / width;
+  float lip = max(t * t * (1.0 - under), over) * -facing * ${glslFloat(RELIEF.lipWidth)} / width * cut;
   return vec4(height, 0.0, lip, steep);
 }`;
 

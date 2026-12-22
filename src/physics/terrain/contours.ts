@@ -313,21 +313,37 @@ const TRACE = {
   knotSpacing: 20,
   jointTurn: 0.09,
   bulge: 0.08,
-  /** A span turning more than this is split at its middle, at most `splits` times over. */
+  /**
+   * A span turning more than `splitTurn`, or whose middle strays more than `stray` world units
+   * from the level, is split there, at most `splits` times over. The middle may move `reach`
+   * of the span's chord to arrive; farther is another branch of the level.
+   */
   splitTurn: 0.35,
+  stray: 0.3,
+  reach: 0.5,
   splits: 4,
+  /** A shorter span that turns more than `pinchTurn` is a level pinching at a saddle. */
   shortestSpan: 3,
+  pinchTurn: 1.6,
   /** The most Newton steps onto the level, and the height error at which a point has arrived. */
   settleSteps: 6,
   settled: 1e-6,
   /** Below this slope the surface has no usable tangent and the line's own chord stands in. */
   flatSlope: 1e-5,
   /**
-   * A closed loop shorter than this is a speck, not a rail: it would ring the hull like a
-   * selection mark and carry a locked ship in circles, so it is neither drawn nor caught.
+   * A closed loop shorter than this rings a knoll narrower than a hull: a speck, left out.
    */
-  shortestLoop: 260,
+  shortestLoop: 110,
 } as const;
+
+/** A closed loop shorter than this would only carry a locked ship in circles. */
+const SHORTEST_RIDE = 260;
+
+/** Whether Contour Lock may catch `segment` of `level`: a knoll's small ring is drawn, never ridden. */
+export function isRideable(level: ContourLevel, segment: ContourSegment): boolean {
+  const rail = level.rails?.[segment.rail ?? -1];
+  return rail === undefined || !rail.closed || rail.length >= SHORTEST_RIDE;
+}
 
 const surface: SurfaceSample = { height: 0, slopeX: 0, slopeY: 0 };
 
@@ -526,10 +542,14 @@ function curveSpan(
   // The Hermite tangent length that reproduces a circular arc of this turn.
   const pull = (2 * chord) / (1 + Math.cos(Math.min(turn, Math.PI) / 2));
   // Where a level pinches at a saddle two knots can all but touch: join them straight.
-  const stub = chord < TRACE.shortestSpan;
-  if (turn > TRACE.splitTurn && depth < TRACE.splits && !stub) {
+  const stub = chord < TRACE.shortestSpan && turn > TRACE.pinchTurn;
+  if (depth < TRACE.splits && !stub) {
     const middle = curvePoint(a, b, pull, 0.5);
-    if (settle(field, middle, height, chord / 3)) {
+    const { x, y } = middle;
+    if (
+      settle(field, middle, height, chord * TRACE.reach) &&
+      (turn > TRACE.splitTurn || Math.hypot(middle.x - x, middle.y - y) > TRACE.stray)
+    ) {
       tangentAt(field, middle, dx / chord, dy / chord);
       const half = curveSpan(field, height, a, middle, rail, from, out, depth + 1);
       return curveSpan(field, height, middle, b, rail, half, out, depth + 1);

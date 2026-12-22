@@ -64,8 +64,8 @@ let prefetchSuspended = false;
 // keeps the camera from seeing a gap when it crosses a patch boundary.
 const CONTOUR_REGION_STEP = 1024;
 const CONTOUR_REGION_RADIUS = 1536;
-/** Cells per side of a 4096-unit patch: two to each cell of the terrain surface. */
-const CONTOUR_REGION_GRID_SIZE = 128;
+/** Cells per side of a 4096-unit patch: three to each cell of the terrain surface. */
+const CONTOUR_REGION_GRID_SIZE = 192;
 const EAGER_CONTOUR_RADIUS = 8000;
 const MAX_CONTOUR_PATCHES = 9;
 

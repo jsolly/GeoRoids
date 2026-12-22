@@ -204,8 +204,8 @@ export function splineWeights(t: number, out: Float64Array, at: number): void {
   out[at + 3] = t3 / 6;
 }
 
-/** Their derivatives by `t`. */
-function splineSlopes(t: number, out: Float64Array): void {
+/** The derivatives of `splineWeights` by `t`. */
+export function splineSlopes(t: number, out: Float64Array): void {
   const t2 = t * t;
   out[0] = (-1 + 2 * t - t2) / 2;
   out[1] = (-4 * t + 3 * t2) / 2;

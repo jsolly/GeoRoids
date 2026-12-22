@@ -4,6 +4,7 @@ import { getTerrainField } from '../../../shared/terrainField';
 import type { ContourLockState, Position } from '../../../shared-types';
 import { canvasManager } from '../../rendering/canvasSurface';
 import { createContourQuery } from '../../rendering/contourSpatialIndex';
+import { isRideable } from './contours';
 import { getTerrainContours } from './terrainSession';
 
 const captureCandidates = createContourQuery();
@@ -33,6 +34,9 @@ export function findContourCapture(
       continue;
     }
     for (const segment of captureCandidates(levels, ordinal, view)) {
+      if (!isRideable(level, segment)) {
+        continue;
+      }
       const dx = segment.bx - segment.ax;
       const dy = segment.by - segment.ay;
       const length = dx * dx + dy * dy;
@@ -105,6 +109,9 @@ export function findContourHop(
       continue;
     }
     for (const segment of captureCandidates(levels, ordinal, view)) {
+      if (!isRideable(level, segment)) {
+        continue;
+      }
       const sx = segment.bx - segment.ax;
       const sy = segment.by - segment.ay;
       const cross = rx * sy - ry * sx;

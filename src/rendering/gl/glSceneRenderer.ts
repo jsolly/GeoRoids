@@ -174,7 +174,9 @@ export class GlSceneRenderer {
   private contourCount = 0;
   private readonly contourSources: (readonly Segment[])[] = [];
   private readonly ink: ContourInkStyle = { color: [0, 0, 0], alpha: 0, halfWidth: 0, glow: 0 };
+  /** The relief twice: half floats the line shader filters, and full ones the composite fetches. */
   private floorTexture: WebGLTexture | null = null;
+  private floorControls: WebGLTexture | null = null;
   private floorDim = 0;
   private floorSource: FloorRelief | null = null;
   private readonly floorArray: WebGLVertexArrayObject;
@@ -580,7 +582,11 @@ export class GlSceneRenderer {
     gl.uniform1f(lu.u_widthScale as WebGLUniformLocation, 1 / view.zoom);
     gl.uniform1f(lu.u_glowAlpha as WebGLUniformLocation, CONTOUR_INK.glowAlpha);
     gl.uniform1f(lu.u_floorLit as WebGLUniformLocation, 1);
-    this.bindFloor(lu.u_floor as WebGLUniformLocation, lu.u_floorMap as WebGLUniformLocation);
+    this.bindFloor(
+      this.floorTexture,
+      lu.u_floor as WebGLUniformLocation,
+      lu.u_floorMap as WebGLUniformLocation
+    );
     this.setLights(
       lu.u_lights as WebGLUniformLocation,
       lu.u_lightCount as WebGLUniformLocation,
@@ -768,7 +774,11 @@ export class GlSceneRenderer {
       1 / view.zoom
     );
     gl.uniform2f(cu.u_dustStreak as WebGLUniformLocation, frame.dustStreak[0], frame.dustStreak[1]);
-    this.bindFloor(cu.u_floor as WebGLUniformLocation, cu.u_floorMap as WebGLUniformLocation);
+    this.bindFloor(
+      this.floorControls,
+      cu.u_floor as WebGLUniformLocation,
+      cu.u_floorMap as WebGLUniformLocation
+    );
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.grain);
     gl.uniform1i(cu.u_grain as WebGLUniformLocation, 3);
@@ -784,11 +794,15 @@ export class GlSceneRenderer {
   }
 
   /** Bind the current relief to texture unit 2 for the bound program, or mark it absent. */
-  private bindFloor(sampler: WebGLUniformLocation, map: WebGLUniformLocation): void {
+  private bindFloor(
+    texture: WebGLTexture | null,
+    sampler: WebGLUniformLocation,
+    map: WebGLUniformLocation
+  ): void {
     const gl = this.gl;
     const floor = this.floorSource;
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, floor ? this.floorTexture : null);
+    gl.bindTexture(gl.TEXTURE_2D, floor ? texture : null);
     gl.uniform1i(sampler, 2);
     if (floor) {
       gl.uniform4f(map, floor.originX, floor.originY, 1 / floor.cell, 1 / floor.dim);
@@ -934,29 +948,35 @@ export class GlSceneRenderer {
       return;
     }
     const gl = this.gl;
-    if (this.floorTexture && this.floorDim !== floor.dim) {
-      this.owner.releaseTargets([this.floorTexture], [], []);
+    if (this.floorTexture && this.floorControls && this.floorDim !== floor.dim) {
+      this.owner.releaseTargets([this.floorTexture, this.floorControls], [], []);
       this.floorTexture = null;
+      this.floorControls = null;
     }
-    if (!this.floorTexture) {
+    if (!this.floorTexture || !this.floorControls) {
       // Half floats filter linearly in WebGL2 without an extension.
       this.floorTexture = this.owner.texture(floor.dim, floor.dim, gl.RGBA16F);
-      this.floorDim = floor.dim;
       this.linear();
+      this.floorControls = this.owner.texture(floor.dim, floor.dim, gl.RGBA32F);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      this.floorDim = floor.dim;
     }
-    gl.bindTexture(gl.TEXTURE_2D, this.floorTexture);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      floor.dim,
-      floor.dim,
-      gl.RGBA,
-      gl.FLOAT,
-      floor.samples
-    );
-    this.frameStats.uploadedBytes += floor.samples.byteLength;
+    for (const texture of [this.floorTexture, this.floorControls]) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        floor.dim,
+        floor.dim,
+        gl.RGBA,
+        gl.FLOAT,
+        floor.samples
+      );
+    }
+    this.frameStats.uploadedBytes += floor.samples.byteLength * 2;
   }
 
   private link<Name extends string>(

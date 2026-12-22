@@ -117,7 +117,54 @@ function light(c: Readonly<Rgb>, gain: number): string {
   return colorStyle(c[0] * k, c[1] * k, c[2] * k);
 }
 
+/** Brightness steps the edges of a rock are stroked in: one path a step, however many edges it has. */
+const EDGE_STEPS = [0.2, 0.5, 1] as const;
+
+/** Edges of one kind waiting to be stroked, grouped by `EDGE_STEPS`; each step shines at its mean. */
+class EdgeBatch {
+  private readonly steps = [0, ...EDGE_STEPS].map(() => ({ at: [] as number[], total: 0 }));
+
+  add(gain: number, ax: number, ay: number, bx: number, by: number): void {
+    const step = this.steps[EDGE_STEPS.filter((from) => gain >= from).length];
+    if (gain > 0 && step) {
+      step.at.push(worldX(ax, ay), worldY(ax, ay), worldX(bx, by), worldY(bx, by));
+      step.total += gain;
+    }
+  }
+
+  /** Stroke every step with each `[share of its gain, width]`, then empty the batch. */
+  stroke(
+    ctx: SceneCanvasContext,
+    c: Readonly<Rgb>,
+    passes: readonly (readonly [number, number])[]
+  ): void {
+    for (const step of this.steps) {
+      const { at } = step;
+      if (at.length === 0) {
+        continue;
+      }
+      ctx.beginPath();
+      for (let k = 0; k < at.length; k += 4) {
+        ctx.moveTo(at[k] as number, at[k + 1] as number);
+        ctx.lineTo(at[k + 2] as number, at[k + 3] as number);
+      }
+      const gain = step.total / (at.length / 4);
+      for (const [share, width] of passes) {
+        ctx.strokeStyle = light(c, gain * share);
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+      at.length = 0;
+      step.total = 0;
+    }
+  }
+}
+
 export class CanvasRocks {
+  private readonly rims = new EdgeBatch();
+  private readonly burns = new EdgeBatch();
+  private readonly hairs = new EdgeBatch();
+
   /** The soft contact shadow round each foot and the outline cast along (sx, sy). */
   paintShadows(ctx: SceneCanvasContext, frame: SceneFrame, sx: number, sy: number): void {
     const d = frame.rocks;
@@ -284,9 +331,6 @@ export class CanvasRocks {
         const ay = face.points[k * 2 + 1] as number;
         const bx = face.points[((k + 1) % count) * 2] as number;
         const by = face.points[((k + 1) % count) * 2 + 1] as number;
-        ctx.beginPath();
-        ctx.moveTo(worldX(ax, ay), worldY(ax, ay));
-        ctx.lineTo(worldX(bx, by), worldY(bx, by));
         const mx = (ax + bx) / 2;
         const my = (ay + by) / 2;
         if (other < 0) {
@@ -296,8 +340,7 @@ export class CanvasRocks {
             (rock.cos * mx - rock.sin * my) / r,
             (rock.sin * mx + rock.cos * my) / r
           );
-          this.strokeLight(ctx, surface.identity, rim * 0.2, rimWide * 3);
-          this.strokeLight(ctx, surface.identity, rim * 0.5, rimWide);
+          this.rims.add(rim, ax, ay, bx, by);
           continue;
         }
         const wear = rock.damage * rockFaultSpread(rock.fault, mx, my, rock.damage);
@@ -310,15 +353,22 @@ export class CanvasRocks {
           seam
         );
         if (seam.burn > 0) {
-          const width = Math.max(pixel, surface.veinWidth * (0.8 + 0.4 * wear) * rock.size);
-          const burn = seam.burn * (1 + L.heatVein * rock.heat) * 0.8;
-          this.strokeLight(ctx, surface.veinColor, burn * 0.2, width * L.veinGlow);
-          this.strokeLight(ctx, surface.veinColor, burn, width);
-        } else if (seam.hair * fine > 0) {
-          this.strokeLight(ctx, surface.veinColor, seam.hair * fine * 0.5, pixel);
+          this.burns.add(seam.burn * (1 + L.heatVein * rock.heat) * 0.8, ax, ay, bx, by);
+        } else {
+          this.hairs.add(seam.hair * fine * 0.5, ax, ay, bx, by);
         }
       }
     }
+    const width = Math.max(pixel, surface.veinWidth * (0.8 + 0.4 * rock.damage) * rock.size);
+    this.rims.stroke(ctx, surface.identity, [
+      [0.2, rimWide * 3],
+      [0.5, rimWide],
+    ]);
+    this.burns.stroke(ctx, surface.veinColor, [
+      [0.2, width * L.veinGlow],
+      [1, width],
+    ]);
+    this.hairs.stroke(ctx, surface.veinColor, [[1, pixel]]);
   }
 
   private strokeCracks(ctx: SceneCanvasContext, pixel: number): void {
